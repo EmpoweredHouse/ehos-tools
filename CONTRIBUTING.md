@@ -65,7 +65,7 @@ it. There are no milestones here; a step's issues here are linked from the eh-os
    judge. Work with no issue keeps the three in its pull request's description.
 2. **A branch** `stage-<n>/<issue>-<short-name>` for a step's part (`stage-7/110-agreements`),
    `issue-<issue>/<short-name>` for an issue of its own, and `release/<component>-X.Y.Z` for a
-   release and for the move to the next `-dev` after it. Branches before 12 October 2026 also used
+   release, which the release workflow opens. Branches before 12 October 2026 also used
    the eh-os step's number (`stage-7/15-template-verify`).
 3. **Commit subjects end with the issue**: `… (#110)` for an issue here, `… (eh-os#385)` when the
    only issue is eh-os's.
@@ -247,32 +247,33 @@ a pipe after it.
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on every `v*`
-tag, and on a push to `main` only when a `mix.lock` or a `.tool-versions` changes, to save the
-caches pull requests restore. A pull request checks only the packages it touches, and trying the
-binaries end to end waits for a tag, because the macOS runners cost ten times as much as Linux
-ones ([T-04](docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md)). A pull request
-that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`, `rel/`, `priv/`,
-`mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`, `priv/` or `mix.exs`, which it
-compiles in, the stylesheets and fonts of `ehos_design` its sign-in page inlines, or `ci.yml`)
-builds them, on Linux alone; `Ehosctl.BuildPathsTest` holds that list, in `ci.yml`, to the one the
-`changelog` check reads. To try them end to end on a
-branch before a tag, start CI by hand, which takes write access to the repository:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, on a push to
+`main` only when a `mix.lock` or a `.tool-versions` changes, to save the caches pull requests
+restore, and in the release run of every component, on the release's merge commit
+(`release-pull-request.yml`, below). A pull request checks only the packages it touches, and
+trying the binaries end to end waits for a release of `ehosctl`, because the macOS runners cost ten
+times as much as Linux ones ([T-04](docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md),
+[T-34](docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)).
+A pull request that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`,
+`rel/`, `priv/`, `mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`,
+`priv/` or `mix.exs`, which it compiles in, the stylesheets and fonts of `ehos_design` its sign-in
+page inlines, or `ci.yml`) builds them, on Linux alone; `Ehosctl.BuildPathsTest` holds that list,
+in `ci.yml`, to the one the `changelog` check reads. To try them end to end on a branch before a
+release, start CI by hand, which takes write access to the repository:
 `gh workflow run CI --ref <branch>`, or "Run workflow" in the Actions tab. Do it for a change to
-how `init` runs or to what the template generates. Started on `main`, the run also shows what a
-release of that commit would publish (`release`, below). Each job proves one thing:
+how `init` runs or to what the template generates. In a release run, every job checks out the
+release's commit, and nothing is restored from a cache into what it builds and tests. Each job
+proves one thing:
 
 | Job | Proves |
 | --- | --- |
 | `changes` | nothing: it lists the packages a pull request touches, counting the files outside a package that its tests read (the list is in `ci.yml`). Anything but a pull request lists them all |
 | `check` | `mix check` passes in every package `changes` lists, under each package's own `.tool-versions`. For `ehos_design`, with Node and the Chromium Playwright installs (`mix browser.setup`), for its browser test. For `ehos_app`, `mix check.static` passes: the gate without the tests, which `test-ehos-app` runs |
 | `test-ehos-app` | when `changes` lists `ehos_app`: the tests of its `mix check` pass. 6 jobs, `test (ehos_app, 1/6)` to `test (ehos_app, 6/6)`, each run one part of `mix test --partitions 6`. With the tests in 1 job, `check (ehos_app)` took up to 24 minutes |
-| `build` | on a `v*` tag, a run started by hand, or a pull request that changes what goes into a binary: Linux builds all four binaries in one job (Burrito cross-compiles with Zig, macOS included), and `mix ehosctl.release_file` writes their `release.json` |
-| `e2e` | after `build`, on a `v*` tag or a run started by hand only: on macOS arm64, macOS x64, Linux x64 and Linux arm64, the binary built for it runs `ehosctl init shop` with only mise installed, and the generated project passes `mix ecto.setup` and `mix precommit` against PostgreSQL |
-| `ci-passed` | every job above that ran passed: none failed or was cancelled, and a job its `if` skipped counts as passed. The protection of `main` requires its check `CI passed`, `changelog` and `review section`. It cannot require `check` and `test-ehos-app`: they run, each under its package's name, only for the packages a pull request touches |
-| `release` | on a pushed `v*` tag, or a run started by hand on `main`: the commit is on `main`, the binaries and `release.json` are its, and `packages/ehosctl/CHANGELOG.md` has a section for it that is not empty. On a tag, also that the tag is of the form `vX.Y.Z`, names the run's commit and is the version the binaries were built as, and the section is that version's; on `main`, the section is `## [Unreleased]`, or the version's own when it has no `-dev`, as on a release's merged pull request. It writes the notes and `release.json` into its summary, with a read-only token |
-| `publish` | on a pushed `v*` tag only, in the environment `release`: the binaries, `SHA256SUMS` and `release.json` are published as a GitHub release whose notes are the section `release` took, marked latest when it is the highest `v*` version. The one job whose token may write to the repository, and it compiles and runs nothing |
-| `install` | after `publish`: on each of the four platforms, `mise use -g github:EmpoweredHouse/ehos-tools@<version>` installs that release and `ehosctl --version` prints it |
+| `build` | in a release run, a run started by hand, or a pull request that changes what goes into a binary: Linux builds all four binaries in one job (Burrito cross-compiles with Zig, macOS included), and `mix ehosctl.release_file` writes their `release.json`. In the release run of `ehosctl`, the binaries are built as a release's (`EHOSCTL_RELEASE`), of the release's commit (`EHOSCTL_COMMIT`) |
+| `e2e` | after `build`, in the release run of `ehosctl` or a run started by hand only: on macOS arm64, macOS x64, Linux x64 and Linux arm64, the binary built for it runs `ehosctl init shop` with only mise installed, and the generated project passes `mix ecto.setup` and `mix precommit` against PostgreSQL |
+| `pins` | on a pull request: `ehos-pins.yml`, below |
+| `ci-passed` | every job above that ran passed: none failed or was cancelled, and a job its `if` skipped counts as passed. The protection of `main` requires its check `CI passed`, `changelog` and `review section`. It cannot require `check` and `test-ehos-app`: they run, each under its package's name, only for the packages a pull request touches. In a release run, a job the release needs also fails it when it was skipped, since the caller sees only this workflow's result |
 
 [`.github/workflows/review.yml`](.github/workflows/review.yml) runs one more job on every pull
 request, and again whenever its description is edited, so that an edit does not run the whole of
@@ -287,7 +288,19 @@ changelog, on every pull request and every edit of its description, and on every
 
 | Job | Proves |
 | --- | --- |
-| `changelog` | for each of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` and `ehos_release` whose shipped code the pull request changes (for `ehosctl`, what goes into the binary, as `build` reads it: its `lib/`, `config/`, `rel/`, `priv/`, `mix.exs`, `mix.lock` and `.tool-versions`, `ehos_platform`'s `lib/`, `priv/` and `mix.exs`, the files of `ehos_design` its sign-in page inlines, and `.github/workflows/ehos-service.yml`, which its tag releases; for `ehos_release`, also its `mix.lock` and `.tool-versions`, the root `.tool-versions`, which gives its Erlang and Elixir, and `.github/workflows/ehos-release.yml` and `ehos-pins.yml`, which its tag releases and which run it; for the others, their `lib/`, `priv/` and `mix.exs`), its `CHANGELOG.md` changes too, or the description has a line `No changelog: <why>`; every package without one is named. A change to `ehos_platform` is `ehosctl`'s too: both lines, or a `No changelog:`. And no released version's section of a `packages/*/CHANGELOG.md` changes, unless the change is that package's release, which sets a version with no `-dev` in `mix.exs`, above every one released before it, and adds its section above the others (`mix review.changelog`, [#585](https://github.com/EmpoweredHouse/ehos-tools/issues/585)). Both read the pull request's merge commit against its base, what merging would make. On a push to `main`, only the released sections are checked, each commit the push adds against its first parent, which catches a release merged after a pull request's last run. A pull request that means to change released notes, such as one repairing them, fails too, and is merged over the failure with the reason in its description. And a commit that changes a plugin in `plugins/` fails when the version in its `plugin.json` already has the tag `<plugin>-v<version>`, unless the plugin is as the tag has it (`mix review.plugins`), on a pull request and on each commit a push to `main` adds; the checkout fetches the tags for it |
+| `changelog` | for each of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` and `ehos_release` whose shipped code the pull request changes (for `ehosctl`, what goes into the binary, as `build` reads it: its `lib/`, `config/`, `rel/`, `priv/`, `mix.exs`, `mix.lock` and `.tool-versions`, `ehos_platform`'s `lib/`, `priv/` and `mix.exs`, the files of `ehos_design` its sign-in page inlines, and `.github/workflows/ehos-service.yml`, which its tag releases; for `ehos_release`, also its `mix.lock` and `.tool-versions`, the root `.tool-versions`, which gives its Erlang and Elixir, and `.github/workflows/ehos-release.yml` and `ehos-pins.yml`, which its tag releases and which run it; for the others, their `lib/`, `priv/` and `mix.exs`), the pull request adds or changes a changie fragment in `.changes/unreleased/` whose `project` is that package, or the description has a line `No changelog: <why>`; every package without one is named. A change to `ehos_platform` is `ehosctl`'s too: a fragment of each, or a `No changelog:`. And no released version's notes change, in a `packages/*/CHANGELOG.md` or a `.changes/<package>/X.Y.Z.md`, and no section is added above a changelog's released ones, unless the change is that package's release, which sets in `mix.exs` a version above every one released before it, and adds its section above the others (`mix review.changelog`, [#585](https://github.com/EmpoweredHouse/ehos-tools/issues/585)). Both read the pull request's merge commit against its base, what merging would make. On a push to `main`, only the released notes are checked, each commit the push adds against its first parent, which catches a release merged after a pull request's last run. A pull request that means to change released notes, such as one repairing them, fails too, and is merged over the failure with the reason in its description. And a commit that changes a plugin in `plugins/` fails when the version in its `plugin.json` already has the tag `<plugin>-v<version>`, unless the plugin is as the tag has it (`mix review.plugins`), on a pull request and on each commit a push to `main` adds; the checkout fetches the tags for it |
+
+[`.github/workflows/release-ehosctl.yml`](.github/workflows/release-ehosctl.yml) publishes
+`ehosctl` on its tag `vX.Y.Z`, which the release workflow makes. It builds and tests nothing:
+
+| Job | Proves |
+| --- | --- |
+| `release` | the tag is of the form `vX.Y.Z`, annotated, names a commit on `main`, and its message names a run, `ehos-release: run <id>`, of this repository's `release-pull-request.yml`, from a push or a dispatch, whose `build` and four `e2e` jobs passed. It takes that run's binaries, and checks that `release.json` names the tag's commit and that the binaries say the tag's version. It takes the version's section of `packages/ehosctl/CHANGELOG.md`, and writes the notes and `release.json` into its summary, with a read-only token |
+| `publish` | in the environment `release`: the binaries of the same run, `SHA256SUMS` and `release.json` are published as a GitHub release whose notes are the section `release` took, marked latest when it is the highest `v*` version. The one job whose token may write to the repository, and it compiles and runs nothing |
+| `install` | after `publish`: on each of the four platforms, `mise use -g github:EmpoweredHouse/ehos-tools@<version>` installs that release and `ehosctl --version` prints it |
+
+A tag made by hand, whose message names no such run, publishes nothing. The run's artifact lasts 7
+days.
 
 [`.github/workflows/release-package.yml`](.github/workflows/release-package.yml) releases
 `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` and `ehos_release`, on a tag `<package>-v*`, or started
@@ -295,7 +308,7 @@ by hand with a package and a commit or branch of `main` (`-f package=ehos_app -f
 
 | Job | Proves |
 | --- | --- |
-| `Prepare` | the commit is on `main`, and `mix <package>.release_file` writes its `release.json`; the package's `CHANGELOG.md` has a section that is not empty, the tag's version's on a tag, and otherwise `## [Unreleased]` (or the version's own when it has no `-dev`). On a tag, also that the tag names the run's commit and is the version in the package's `mix.exs`. It writes the notes and `release.json` into its summary, with a read-only token |
+| `Prepare` | the commit is on `main`, and `mix <package>.release_file` writes its `release.json`; the package's `CHANGELOG.md` has a section that is not empty, for the version in its `mix.exs`. On a tag, also that the tag names the run's commit and is the version in the package's `mix.exs`. It writes the notes and `release.json` into its summary, with a read-only token |
 | `Publish` | on a tag only, in the environment `release`: the GitHub release, never marked latest, with the section as its notes and `release.json`. The one job whose token may write, and it runs nothing but `gh` |
 
 The environment `release` lets a job deploy only from the tags it lists, one pattern per released
@@ -309,9 +322,10 @@ and publishes nothing; once the pattern is added, re-run the failed job on the s
 [`.github/workflows/ehos-release.yml`](.github/workflows/ehos-release.yml) and
 [`.github/workflows/ehos-pins.yml`](.github/workflows/ehos-pins.yml) are reusable workflows for
 eh-os, ehos_contract and this repository to call, which `ehos_release`'s tag releases
-([`packages/ehos_release`](packages/ehos_release/README.md)). No workflow of this repository calls
-them yet: a repository's `release-pull-request.yml` will call `ehos-release.yml`, and its CI
-`ehos-pins.yml`. `ehos-release.yml` runs in three stages, each a value of its input `stage`:
+([`packages/ehos_release`](packages/ehos_release/README.md)). This repository calls its own
+copies: [`release-pull-request.yml`](.github/workflows/release-pull-request.yml) calls
+`ehos-release.yml`, and `ci.yml` calls `ehos-pins.yml` on a pull request. `ehos-release.yml` runs
+in three stages, each a value of its input `stage`:
 
 | Job | Proves |
 | --- | --- |
@@ -322,6 +336,16 @@ them yet: a repository's `release-pull-request.yml` will call `ehos-release.yml`
 | `merged, verdict` | what the caller's checks wait for: `refused` is empty only when the check passed |
 | `tag` | on the stage `tag`, when nothing was refused and the caller's checks passed, in the environment `release-app`: through the API, an administrator merged the release's one commit into `main`, it changed its files alone, and the commit is on `main`; then it creates the annotated tag with the App's token. It runs only `gh`, `jq` and the token action |
 | `tag, refused` | when the stage `tag` does not tag: an issue that says why, with the job's own token |
+
+`release-pull-request.yml` runs on a dispatch on `main` and on every push to `main`, and is the one
+workflow that passes the release App's secrets:
+
+| Job | Proves |
+| --- | --- |
+| `open` | started by hand with the action `open` and a component (and a `version` above the one the fragments give): the stage `open` |
+| `merged` | on a push to `main`, or started by hand with the action `tag` and a merge commit: the stage `merged`. On a push that is no release's merge, every job after it is skipped |
+| `checks` | for a release's merge that `merged` did not refuse: `ci.yml` on the merge commit, with `e2e` for `ehosctl` |
+| `tag` | after `checks`, whatever it ended as: the stage `tag`, which tags the merge commit when nothing was refused and `checks` passed, and otherwise opens an issue |
 
 `ehos-pins.yml` has one job, `pins`: on a pull request, `mix ehos_release.pins` finds that every pin
 the pull request adds or moves names a commit its producer's `main` contains. It holds no key.
@@ -404,27 +428,30 @@ describes. The `ehos-dev:release` skill says how to apply it.
 
 - **Versions.** `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` and `ehos_release` each follow
   [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0.0, any minor version may
-  break what the one before it offered. Between releases a package's version is the next minor's
-  `-dev`: `0.3.0-dev` after `0.2.0`. Only a release's pull request sets a plain version, and only
-  the pull request after its tag moves to the next `-dev`: a feature's pull request never changes
-  a version. `packages/review` is never released.
-- **A line for every change a user can see.** It goes under `## [Unreleased]` in the package's
-  `CHANGELOG.md`, in the pull request that makes the change. A pull request without one says why
-  on a line of its description, `No changelog: <why>`, and the `changelog` check fails it
-  otherwise. A user of `ehosctl` sees what goes into its binary, the files CI's `build` filter
-  lists, and one of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs
-  and CI are not seen. A section below `## [Unreleased]` is a release's notes: only that
-  package's release changes them, and the check fails any other pull request that does.
-- **The format** is [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) as written:
-  one `## [Unreleased]` and a `## [X.Y.Z] - YYYY-MM-DD` per release; only the subsections `Added`,
-  `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`; prose only between a heading and its
-  first subsection; no link references at the end. A breaking change starts its line with
-  `**Breaking:**`. A release's section becomes its GitHub release's notes, so a line links another
-  file by its GitHub URL, not by a relative path.
+  break what the one before it offered. `main` keeps each package's last released version, and
+  the commit tells a build apart ([eh-os D-205](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md)).
+  Only a release's pull request, which the release workflow opens, sets a new version: a feature's
+  pull request never changes one. `packages/review` is never released.
+- **A fragment for every change a user can see.** The pull request that makes the change adds a
+  changie fragment of the package: `changie new --projects <package>` asks for the kind, the line,
+  whether it breaks something (`Breaking`), and the issue it belongs to (`Issue`,
+  `EmpoweredHouse/<repository>#<number>`). changie is pinned in the root `mise.toml`. A change to
+  `ehos_platform` that `ehosctl` ships names both projects. A pull request without one says why on
+  a line of its description, `No changelog: <why>`, and the `changelog` check fails it otherwise.
+  A user of `ehosctl` sees what goes into its binary, the files CI's `build` filter lists, and one
+  of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs and CI are not seen.
+- **The changelog** is written by a release alone, from the fragments: `changie batch` writes
+  `.changes/<package>/X.Y.Z.md`, and `changie merge` writes `CHANGELOG.md` from those files and
+  `.changes/header.tpl.md`. Never edit either by hand: the `changelog` check fails a change to a
+  released section, in either file, or a section added above the released ones. The format is
+  [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), with its six kinds. A breaking
+  line starts with `**Breaking:**`, and each line ends with its issue. A release's section becomes
+  its GitHub release's notes, so a line links another file by its GitHub URL, not by a relative
+  path.
 - **Releases.** Each tag publishes a GitHub release whose notes are the version's section, and
   which carries `release.json` (schema `ehos.release/v1`), written from the package's code:
-  `vX.Y.Z` for `ehosctl`, with its binaries and `SHA256SUMS` (`ci.yml`), and `<package>-vX.Y.Z`
-  for the others (`release-package.yml`). Only `ehosctl`'s highest release is
+  `vX.Y.Z` for `ehosctl`, with its binaries and `SHA256SUMS` (`release-ehosctl.yml`), and
+  `<package>-vX.Y.Z` for the others (`release-package.yml`). Only `ehosctl`'s highest release is
   marked latest: mise installs `github:EmpoweredHouse/ehos-tools` from the release GitHub marks
   latest. A release job stops, publishing nothing, when the tag is not of its form, does not name
   a commit on `main`, is not the version in the package's `mix.exs`, or the changelog has no
@@ -433,57 +460,58 @@ describes. The `ehos-dev:release` skill says how to apply it.
   a project takes it by moving its dependency to the commit the release's tag names.
 - **`ehosctl`.** A release pins one template. Changing any pin in `lib/ehosctl/template.ex` is a new
   release of `ehosctl`.
-- **Releasing a package.** On a branch, set the version in the package's `mix.exs` (`X.Y.Z`, the
-  `-dev` dropped), rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a new empty
-  `## [Unreleased]` above it, and open, review and merge the pull request. Then tag the merge
-  commit and push the tag; the release job publishes. The next pull request moves the version to
-  the next minor's `-dev`, with `No changelog: moves to the next -dev` in its description.
-- **Releasing `ehosctl`.** Before the tag, run CI by hand on `main` (`gh workflow run CI --ref
-  main`) and wait for `e2e` to pass on all four platforms, and read `release`'s summary of what the
-  tag will publish: the tag runs them again, and a tag whose `e2e` fails publishes nothing and is
-  not moved, so the fix would be the next version. Then tag the merge commit `vX.Y.Z` and push the
-  tag. CI publishes the release and installs it back through mise on all four platforms. The pull
-  request that moves to the next `-dev` also moves the `ehosctl` that the template's CI pins to
-  the release, by the two values every job reads: `ci.yml.eex`'s `PINNED_EHOSCTL_VERSION`, and
-  `PINNED_EHOSCTL_SHA256`, the SHA-256 alone from the `ehosctl_linux_x64` line in `SHA256SUMS`. A
-  gate `verify` gains then reaches applications' CI with the next `ehos_app`;
-  `Ehosctl.TemplateTest` fails until it does. When an `ehos_app` release wrote the workflow it
-  replaces, that workflow's hash goes in `@earlier_ci_workflows`, with its fixture. The tag of a
-  release also releases `.github/workflows/ehos-service.yml`, a utility service's shared pipeline:
-  at its commit, it installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there,
-  which is that release's
-  ([T-27](docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)).
-  Make no release between a change to that
-  workflow and the change `ehosctl init --service` makes for it. No job of CI runs that workflow:
-  its first run is a service's, after the tag, so a change to it is tried by hand first, from a
-  repository that calls it at the branch's commit.
-- **Releasing `ehos_app`.** Read what the tag will publish first:
-  `gh workflow run release-package.yml -f package=ehos_app -f ref=main`. Then tag the merge commit
-  `ehos_app-vX.Y.Z` and push the tag. `ehosctl` installs `packages/ehos_app` at the commit that
-  tag names (`git rev-parse ehos_app-vX.Y.Z^{commit}`), so point `lib/ehosctl/template.ex` at it,
-  its `@template_ref` at that commit and its `@template_version` at the version, which is a release
-  of `ehosctl`. A test fails while the two disagree, and another while the table of pins in
-  `packages/ehosctl/docs/commands/init.md` does not say the same.
-  Before the tag, point the `commit` of `ehos-app` in `EhosApp.PluginPins` at the commit the
-  pinned `ehos-app-vX.Y.Z` tag names (`git rev-parse ehos-app-vX.Y.Z^{commit}`): Codex installs
-  the plugin by that commit, and refuses a review while its version is not the one pinned. No
-  test holds the two together.
-- **Releasing `ehos_design`.** The same, with `-f package=ehos_design` and the tag
-  `ehos_design-vX.Y.Z`. Applications take it by raising their dependency, and `ehos_app` pins new
-  projects to the commit that tag names, since a tag can be moved: raising that pin is a release of
-  `ehos_app`. A removed or renamed token, component class or component attribute is a major
-  version, since an application may use any of them by name.
-- **Releasing `ehos_diagrams`.** The same, with `-f package=ehos_diagrams` and the tag
-  `ehos_diagrams-vX.Y.Z`. A repository that draws diagrams takes it by moving its pin to the commit
-  that tag names ([T-21](docs/adr/0021-eh-os-s-diagram-generator-is-shared-as-ehos-diagrams-a-package-here-that-takes-its-vocabulary-and-ehos-design-from-its-host.md)).
+- **Releasing a package.** A maintainer starts the release on `main`:
+  `gh workflow run release-pull-request.yml --ref main -f action=open -f component=<package>`,
+  with `-f version=X.Y.Z` for a higher version than the fragments give. The workflow opens
+  `release/<package>-X.Y.Z` with the release App's token, and only the App pushes to it: a wrong
+  version is closed and started again. An administrator reads its description, each fragment's
+  issue and its state, and merges it. On the merge, the workflow checks the merge commit again,
+  runs `ci.yml` on it, and tags it; the tag's release job publishes. When it does not tag, it
+  opens an issue that says why and what to do. Nothing moves to a `-dev` after it. The App, its
+  environment `release-app` and the rulesets are set up as
+  [`packages/ehos_release/docs/set-up-a-repository.md`](packages/ehos_release/docs/set-up-a-repository.md)
+  says.
+- **Releasing `ehosctl`.** The same: its release run runs `e2e` on the merge commit on all four
+  platforms, and the tag publishes the binaries that run built (`release-ehosctl.yml`), then
+  installs them back through mise. A pull request after the tag moves the `ehosctl` that the
+  template's CI pins to the release, by the two values every job reads: `ci.yml.eex`'s
+  `PINNED_EHOSCTL_VERSION`, and `PINNED_EHOSCTL_SHA256`, the SHA-256 alone from the
+  `ehosctl_linux_x64` line in `SHA256SUMS`, with a fragment of `ehos_app`. A gate `verify` gains
+  then reaches applications' CI with the next `ehos_app`; `Ehosctl.TemplateTest` fails until it
+  does. When an `ehos_app` release wrote the workflow it replaces, that workflow's hash goes in
+  `@earlier_ci_workflows`, with its fixture. The tag of a release also releases
+  `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
+  installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there, which is that
+  release's
+  ([T-27](docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md),
+  [T-35](docs/adr/0035-ehos-service-yml-installs-the-ehosctl-that-mix-exs-names-at-its-own-commit-and-only-a-release-s-build-pins-it-by-its-commit.md)).
+  Make no release between a change to that workflow and the change `ehosctl init --service` makes
+  for it. No job of CI runs that workflow: its first run is a service's, after the tag, so a
+  change to it is tried by hand first, from a repository that calls it at the branch's commit.
+- **Releasing `ehos_app`.** Before you start its release, point the `commit` of `ehos-app` in
+  `EhosApp.PluginPins` at the commit the pinned `ehos-app-vX.Y.Z` tag names
+  (`git rev-parse ehos-app-vX.Y.Z^{commit}`): Codex installs the plugin by that commit, and refuses
+  a review while its version is not the one pinned. No test holds the two together. `ehosctl`
+  installs `packages/ehos_app` at the commit its tag names (`git rev-parse ehos_app-vX.Y.Z^{commit}`),
+  so after the tag point `lib/ehosctl/template.ex` at it, its `@template_ref` at that commit and its
+  `@template_version` at the version, which is a release of `ehosctl`. A test fails while the two
+  disagree, and another while the table of pins in `packages/ehosctl/docs/commands/init.md` does
+  not say the same.
+- **Releasing `ehos_design`.** The same, with the tag `ehos_design-vX.Y.Z`. Applications take it
+  by raising their dependency, and `ehos_app` pins new projects to the commit that tag names, since
+  a tag can be moved: raising that pin is a release of `ehos_app`. A removed or renamed token,
+  component class or component attribute is a major version, since an application may use any of
+  them by name.
+- **Releasing `ehos_diagrams`.** The same, with the tag `ehos_diagrams-vX.Y.Z`. A repository that
+  draws diagrams takes it by moving its pin to the commit that tag names ([T-21](docs/adr/0021-eh-os-s-diagram-generator-is-shared-as-ehos-diagrams-a-package-here-that-takes-its-vocabulary-and-ehos-design-from-its-host.md)).
   A change to what an output looks like changes every host's outputs when it moves its pin.
-- **Releasing `ehos_tunnel`.** The same, with `-f package=ehos_tunnel` and the tag
-  `ehos_tunnel-vX.Y.Z`. eh-os moves its pin to the commit that tag names; a change of the wire is
-  a new subprotocol, served beside the old one while a released `ehosctl` speaks it (eh-os D-179).
-- **Releasing `ehos_release`.** The same, with `-f package=ehos_release` and the tag
-  `ehos_release-vX.Y.Z`. Its tag also releases `.github/workflows/ehos-release.yml` and
-  `ehos-pins.yml`: a repository that calls them moves its pins of both to the commit that tag
-  names. A workflow of this repository that calls them names them by their local path.
+- **Releasing `ehos_tunnel`.** The same, with the tag `ehos_tunnel-vX.Y.Z`. eh-os moves its pin to
+  the commit that tag names; a change of the wire is a new subprotocol, served beside the old one
+  while a released `ehosctl` speaks it (eh-os D-179).
+- **Releasing `ehos_release`.** The same, with the tag `ehos_release-vX.Y.Z`. Its tag also
+  releases `.github/workflows/ehos-release.yml` and `ehos-pins.yml`: a repository that calls them
+  moves its pins of both to the commit that tag names. This repository calls them by their local
+  path, so its own releases run the copy at the commit being released.
 - **Releasing the `ehos-dev` plugin.** Raise `version` in
   `plugins/ehos-dev/.claude-plugin/plugin.json` in the pull request that changes the plugin, then
   tag its merge commit `ehos-dev-vX.Y.Z` and push the tag; it publishes no GitHub release. CI's

@@ -79,9 +79,10 @@ Code, since `/reload-plugins` does not load it (#1227).
   (`CONTRIBUTING.md`, "Commits and pull requests").
 - **The first line** names the issue and, for a step's part, the eh-os step: "Closes #110. Part of
   EmpoweredHouse/eh-os#371 (Stage 7, step 14)." (`CONTRIBUTING.md`, "From an issue to `main`").
-- **A changelog line.** A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`,
-  `ehos_platform`, `ehos_tunnel` or `ehos_release` can see has its line under `## [Unreleased]`. Otherwise the description has a
-  line `No changelog: <why>`, at the end of "What", which CI's `changelog` check reads.
+- **A changelog fragment.** A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`,
+  `ehos_platform`, `ehos_tunnel` or `ehos_release` can see adds a changie fragment of that package.
+  Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
+  `changelog` check reads.
 - **A change to a procedure of `ehos-core`** says in "How it was tested" that no benchmark exists
   yet, until the benchmark T-33 describes is merged: the line `No benchmark exists yet.` The same
   holds for a change to this repository's part of `plan` or `retro`: a move of the `ref` in
@@ -281,29 +282,28 @@ Look for these on purpose; each one has already happened here.
 - A change to what the installer writes reaches a project only through an `ehos_app` release; a
   release of `ehos_app` is a release of `ehosctl` once `template.ex` points at it. Unreleased fixes
   do not reach anyone who installs a binary.
-- No version changes outside a release's pull request, or the one after its tag that moves to the
-  next `-dev` (`ehos-dev:release`).
+- No version changes outside a release's pull request, which the release workflow opens
+  (`ehos-dev:release`); `main` keeps the last released version.
 - Every repository a generated project reads that is private (`ehos_contract`, this one) is
   readable in its CI workflow and through its Dockerfile's build secret.
 - A CI check of what a pull request changes reads its merge commit, the checkout's `HEAD`
-  against `HEAD^1`, not `base.sha` against `head.sha`: a branch cut before a release still holds
-  the `[Unreleased]` line that merging carries into the release's section (#585).
-- A patch release sets a version below the `-dev` it replaces (`0.13.0-dev` to `0.12.1`): code
-  that tells a release by its version compares it with the versions released, not with the
-  `-dev` (#585).
+  against `HEAD^1`, not `base.sha` against `head.sha`: a branch cut before a release lacks the
+  release, which merging carries in (#585).
+- A version on `main` is a released one, and a build of it is not that release: code that tells a
+  release's build apart reads what CI says of it (`Ehosctl.Build.release?/1`), not its version
+  (T-35).
 
 **Docs and messages**
 
 - Documentation says what the code does. A commit message that claims a fix the code makes only
   in part costs the next round; the review compares the two.
-- A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see has its changelog line under
-  `## [Unreleased]`, in one of the six standard subsections, describing the change for a reader of
-  the package and wrapped at 100 columns; or the description has `No changelog: <why>`. A
-  breaking change's line starts with `**Breaking:**`, and a link in it is a GitHub URL, since the
-  section becomes the release's notes.
-- A change that edits an `[Unreleased]` line stays there only while its package is unreleased.
-  A release cut while the pull request is open moves the line under its version, and a clean
-  rebase, or the merge button, carries the edit there, into notes the release never had (#576).
+- A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see adds a changie fragment
+  of that package, of one of the six kinds, describing the change for a reader of the package,
+  with `Breaking` and the issue; or the description has `No changelog: <why>`. A link in it is a
+  GitHub URL, since the section becomes the release's notes.
+- A change edits a fragment only while it is in `.changes/unreleased/`. A release cut while the
+  pull request is open removes it, and the merge brings it back as a new fragment of a release
+  that has it already (#576).
   CI's `changelog` check fails such a pull request when the release is on `main` as it runs, and
   `main` after the merge when it was not (#585). Before merging a pull request whose package was
   released since the check last ran, merge `main` into it, so the check runs on the release.
