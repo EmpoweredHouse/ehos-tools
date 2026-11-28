@@ -188,10 +188,12 @@ What a mistake here costs someone outside this repository.
 ## Traps already found
 
 - **Burrito binaries run stale code.** A `prod` binary reuses the payload it unpacked for its
-  version. Between releases every build is the same `-dev` version, so after rebuilding run
+  version. Between releases `main` keeps the last released version, so every build, and the
+  release that mise installed, share one payload. After rebuilding, run
   `burrito_out/ehosctl_<target> maintenance uninstall`, or you are testing the old code. It asks
   to confirm, and input that is not a terminal answers no, so a script pipes `y` to it
-  (`echo y | … maintenance uninstall`). `ehosctl --version` names the commit a `-dev` build runs.
+  (`echo y | … maintenance uninstall`). The second line of `ehosctl --version` names the commit
+  that the payload was built from.
 - **Burrito argv reaches Elixir's own CLI** unless the command halts in `Application.start/2` (see
   `Ehosctl.Application`). Keep it synchronous.
 - **Burrito's ERTS CDN lags the newest OTP patch.** `packages/ehosctl/.tool-versions` pins a version
