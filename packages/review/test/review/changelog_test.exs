@@ -237,19 +237,22 @@ defmodule Review.ChangelogTest do
     end
 
     # changie writes CHANGELOG.md from these files, one released section each.
-    test "a change to a released section's file in .changes fails, and a new one passes" do
+    test "a change to a released section's file in .changes fails, and the release's new one passes" do
       mock_first_parents("base", "merge", ["merge"])
 
       mock_changed_files("merge", [
         ".changes/ehos_platform/0.12.0.md",
         ".changes/ehos_platform/0.13.0.md",
-        ".changes/unreleased/ehos_platform-01.yaml"
+        ".changes/unreleased/ehos_platform-01.yaml",
+        @platform_mix
       ])
 
       mock_file(%{
         {"merge^1", ".changes/ehos_platform/0.12.0.md"} => "## [0.12.0] - 2026-10-29\n",
         {"merge", ".changes/ehos_platform/0.12.0.md"} => "## [0.12.0] - 2026-10-30\n",
-        {"merge", ".changes/ehos_platform/0.13.0.md"} => "## [0.13.0] - 2026-10-31\n"
+        {"merge", ".changes/ehos_platform/0.13.0.md"} => "## [0.13.0] - 2026-10-31\n",
+        {"merge^1", @platform_mix} => mix("0.12.0"),
+        {"merge", @platform_mix} => mix("0.13.0")
       })
 
       assert check("base", "merge") ==
@@ -259,6 +262,23 @@ defmodule Review.ChangelogTest do
                     ".changes/ehos_platform/0.12.0.md",
                     "ehos_platform",
                     "it changes a released version's notes"
+                  )
+                ]}
+    end
+
+    # A section changie would write into the next release's changelog, which no release made.
+    test "a section added to .changes by a change that releases nothing fails" do
+      mock_first_parents("base", "merge", ["merge"])
+      mock_changed_files("merge", [".changes/ehosctl/0.99.0.md"])
+      mock_file(%{{"merge", ".changes/ehosctl/0.99.0.md"} => "## [0.99.0] - 2026-10-31\n"})
+
+      assert check("base", "merge") ==
+               {:error,
+                [
+                  message(
+                    ".changes/ehosctl/0.99.0.md",
+                    "ehosctl",
+                    "it adds a section that is no release's"
                   )
                 ]}
     end

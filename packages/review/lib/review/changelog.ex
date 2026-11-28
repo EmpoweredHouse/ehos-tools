@@ -91,15 +91,34 @@ defmodule Review.Changelog do
   end
 
   # changie writes a package's CHANGELOG.md from `.changes/<package>/X.Y.Z.md`, one released
-  # section each: a release adds one, and nothing changes or removes one.
+  # section each: a release adds the one of the version it sets, and nothing changes or removes one.
   defp released_file_errors(git, dir, path, commit) do
-    with [_path, package] <- Regex.run(@released_file, path),
-         before when is_binary(before) <- git.file(dir, "#{commit}^1", path),
-         true <- git.file(dir, commit, path) != before do
-      ["#{path}, in #{short(commit)}: it changes a released version's notes. #{remedy(package)}"]
-    else
-      _added_or_same -> []
+    case Regex.run(@released_file, path) do
+      [_path, package] ->
+        released_file_error(git, dir, path, package, commit, git.file(dir, "#{commit}^1", path))
+
+      nil ->
+        []
     end
+  end
+
+  defp released_file_error(git, dir, path, package, commit, nil) do
+    release =
+      release(git.file(dir, "#{commit}^1", mix(package)), git.file(dir, commit, mix(package)))
+
+    if Path.basename(path, ".md") == release,
+      do: [],
+      else: [
+        "#{path}, in #{short(commit)}: it adds a section that is no release's. #{remedy(package)}"
+      ]
+  end
+
+  defp released_file_error(git, dir, path, package, commit, before) do
+    if git.file(dir, commit, path) == before,
+      do: [],
+      else: [
+        "#{path}, in #{short(commit)}: it changes a released version's notes. #{remedy(package)}"
+      ]
   end
 
   defp package_errors(git, dir, {path, package}, from, to) do

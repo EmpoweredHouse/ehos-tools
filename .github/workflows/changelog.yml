@@ -155,16 +155,26 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           # The projects of the fragments the merge commit, HEAD, adds or changes against the
-          # base it merges onto, HEAD^1, one per line (changie writes `project: <key>`), and of
-          # the released sections it adds, `.changes/<project>/X.Y.Z.md`: a release's pull
-          # request removes its fragments and adds its section.
+          # base it merges onto, HEAD^1, one per line (changie writes `project: <key>`), and of a
+          # release: a release's pull request removes its fragments, adds its section
+          # `.changes/<project>/X.Y.Z.md`, and sets `X.Y.Z` in `packages/<project>/mix.exs`.
+          # A section added without that version is no release's, and covers nothing.
           projects=$(
             git diff --name-only --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
               while IFS= read -r fragment; do
                 git show "HEAD:$fragment" | sed -n 's/^project: \([a-z_]*\)$/\1/p'
               done
             git diff --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/*/*.md' |
-              sed -n 's|^\.changes/\([a-z_]*\)/[^/]*\.md$|\1|p' | grep -vx unreleased || true
+              while IFS= read -r section; do
+                if [[ "$section" =~ ^\.changes/([a-z_]+)/([0-9]+\.[0-9]+\.[0-9]+)\.md$ ]]; then
+                  project=${BASH_REMATCH[1]}
+                  line="  @version \"${BASH_REMATCH[2]}\""
+                  if git show "HEAD:packages/$project/mix.exs" 2>/dev/null | grep -Fx "$line" >/dev/null &&
+                    ! git show "HEAD^1:packages/$project/mix.exs" 2>/dev/null | grep -Fx "$line" >/dev/null; then
+                    echo "$project"
+                  fi
+                fi
+              done
           )
           missing=()
           check() {
