@@ -303,6 +303,10 @@ jobs:
     timeout-minutes: 30
     env:
       MIX_ENV: prod
+      # The binaries of a release's tag are that release's build: they pin a utility service's
+      # shared workflow by their own commit, where any other build names its version's tag
+      # (`Ehosctl.Build.release?/1`).
+      EHOSCTL_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
     defaults:
       run:
         working-directory: packages/ehosctl
@@ -542,7 +546,7 @@ jobs:
             release.json
           chmod +x ehosctl_*
           # Only the first line, `ehosctl <version>`, is compared, so that a later line (the
-          # commit a -dev build is made from, eh-os D-91) leaves the check working.
+          # commit the build is made from) leaves the check working.
           built=$(./ehosctl_linux_x64 --version | sed -n 1p)
           if [ "$built" != "ehosctl $version" ]; then
             echo "::error::The binaries say '$built', release.json says $version"

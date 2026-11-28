@@ -7,6 +7,8 @@ consulted: [EmpoweredHouse/ehos-tools#917; the application template's ci.yml.eex
 
 # T-27 · A utility service's pipeline is a workflow of ehos-tools, released by `ehosctl`'s tag `vX.Y.Z`, which installs the `ehosctl` of that tag
 
+Amended by [T-35](0035-ehos-service-yml-installs-the-ehosctl-that-mix-exs-names-at-its-own-commit-and-only-a-release-s-build-pins-it-by-its-commit.md): the workflow installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds at its own commit, not a literal, and only CI's build of a release pins it by that build's commit.
+
 ## Context and problem statement
 
 A utility service is a program with no contract, in any language, that EHOS deploys once in an

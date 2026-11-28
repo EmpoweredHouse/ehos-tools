@@ -15,13 +15,9 @@ defmodule Ehosctl.CLITest do
   test "prints the version" do
     printed = capture_io(fn -> assert Ehosctl.CLI.main(["--version"]) == 0 end)
 
-    # A -dev build says on a second line the commit it was built from; CI compares only the
-    # first with a release's tag.
-    commit_line =
-      case Version.parse!(Ehosctl.version()) do
-        %Version{pre: []} -> ""
-        _dev -> Enum.map_join(List.wrap(Ehosctl.commit()), &"commit #{&1}\n")
-      end
+    # A build says on a second line the commit it was built from, when it knows it; CI compares
+    # only the first with a release's tag.
+    commit_line = Enum.map_join(List.wrap(Ehosctl.commit()), &"commit #{&1}\n")
 
     # Then what `init` creates an application from, which `Ehosctl.CLISourceTest` reads.
     [version, _pins] = String.split(printed, "\nCreates applications from:\n", parts: 2)

@@ -49,7 +49,7 @@ is newer and the installation does not refuse it.
 
 ### Where the version in use comes from
 
-- For `ehosctl`: its own version, and its commit for a build between releases.
+- For `ehosctl`: its own version, and the commit that it was built from.
 - For `ehos`: what the installation says that it runs, at `GET /api/v1`.
 - For the others: what `mix.lock` locks.
 

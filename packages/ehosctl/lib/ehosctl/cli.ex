@@ -507,22 +507,13 @@ defmodule Ehosctl.CLI do
     ["Creates applications from:"] ++ lines ++ override
   end
 
-  # The version on the first line, which CI compares with the tag; for a build between releases,
-  # the commit it was built from on a second (eh-os D-91); then what `init` creates an
-  # application from.
-  defp version_text, do: Enum.join(version_lines() ++ [""] ++ template(), "\n")
+  # The version on the first line, which CI compares with the tag; the commit it was built from
+  # on a second, since builds of one version differ by it alone (eh-os D-205); then what `init`
+  # creates an application from.
+  defp version_text, do: Enum.join(version_lines(Ehosctl.commit()) ++ [""] ++ template(), "\n")
 
-  defp version_lines do
-    version = Ehosctl.version()
-
-    case {Version.parse(version), Ehosctl.commit()} do
-      {{:ok, %Version{pre: [_ | _]}}, commit} when is_binary(commit) ->
-        ["ehosctl #{version}", "commit #{commit}"]
-
-      _release ->
-        ["ehosctl #{version}"]
-    end
-  end
+  defp version_lines(nil), do: ["ehosctl #{Ehosctl.version()}"]
+  defp version_lines(commit), do: ["ehosctl #{Ehosctl.version()}", "commit #{commit}"]
 
   defp say(text) do
     IO.puts(text)
