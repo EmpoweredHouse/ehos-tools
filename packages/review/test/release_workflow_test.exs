@@ -10,9 +10,10 @@ defmodule ReleaseWorkflowTest do
   @workflows Path.expand("../../../.github/workflows", __DIR__)
   @release Path.join(@workflows, "ehos-release.yml")
   @pins Path.join(@workflows, "ehos-pins.yml")
+  @caller Path.join(@workflows, "release-pull-request.yml")
 
-  # Step 3 adds release-pull-request.yml, the one caller that passes the key.
-  @naming_the_key ["ehos-release.yml"]
+  # The workflow and its one caller, which passes the key by name.
+  @naming_the_key ["ehos-release.yml", "release-pull-request.yml"]
 
   # What the jobs that hold the key may use, and what their `run:` may not: a program that runs
   # other code, a shell started again, or a file of the checkout run as a program.
@@ -161,6 +162,57 @@ defmodule ReleaseWorkflowTest do
 
   test "the check of pins names no secret and no environment" do
     refute File.read!(@pins) =~ ~r/secrets\.|environment:/
+  end
+
+  test "release-pull-request.yml alone calls ehos-release.yml, on a dispatch or a push to main" do
+    callers =
+      for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
+          path != @release,
+          File.read!(path) =~ ~r/uses:.*ehos-release\.yml/,
+          do: Path.basename(path)
+
+    assert callers == ["release-pull-request.yml"]
+
+    caller = workflow(@caller)
+    assert Map.keys(caller["on"]) == ["push", "workflow_dispatch"]
+    assert caller["on"]["push"] == %{"branches" => ["main"]}
+    assert caller["permissions"] == %{}
+  end
+
+  test "release-pull-request.yml passes the key by name to open and tag, and checks reads alone" do
+    key = %{
+      "RELEASE_APP_CLIENT_ID" => "${{ secrets.RELEASE_APP_CLIENT_ID }}",
+      "RELEASE_APP_PRIVATE_KEY" => "${{ secrets.RELEASE_APP_PRIVATE_KEY }}"
+    }
+
+    stages = %{"contents" => "read", "pull-requests" => "read", "issues" => "write"}
+
+    for {name, job} <- jobs(@caller) do
+      {uses, secrets, permissions} =
+        case name do
+          "checks" ->
+            {"./.github/workflows/ci.yml", nil,
+             %{"contents" => "read", "pull-requests" => "read"}}
+
+          "merged" ->
+            {"./.github/workflows/ehos-release.yml", nil, stages}
+
+          _keyed ->
+            {"./.github/workflows/ehos-release.yml", key, stages}
+        end
+
+      assert {job["uses"], job["secrets"], job["permissions"]} == {uses, secrets, permissions},
+             name
+    end
+
+    assert Enum.sort(Map.keys(jobs(@caller))) == ["checks", "merged", "open", "tag"]
+    assert jobs(@caller)["tag"]["with"]["checks"] == "${{ needs.checks.result }}"
+  end
+
+  test "the tag job refuses a run that is not on main, and a release that leaves out a version " <>
+         "file, before the token" do
+    assert before_token("tag") =~ ~s([ "$GITHUB_REF" = "refs/heads/main" ] || refuse)
+    assert before_token("tag") =~ "all($comp.version_files[]; .path as $p | any($files[]"
   end
 
   defp before_token(job) do
