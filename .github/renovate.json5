@@ -102,7 +102,7 @@
       // request has no `No changelog:`, so the changelog check asks for the line.
       matchDepNames: ["ghcr.io/empoweredhouse/acme-dns"],
       commitMessageTopic: "acme-dns's pinned image",
-      prHeader: "No issue: a dependency update by Renovate (T-24). Add the changelog lines for `ehos_platform` (and `ehosctl`) under `## [Unreleased]` before merging.",
+      prHeader: "No issue: a dependency update by Renovate (T-24). Before merging, add a changelog fragment for `ehos_platform` and `ehosctl` with `changie new --projects ehos_platform,ehosctl`.",
     },
   ],
 }
