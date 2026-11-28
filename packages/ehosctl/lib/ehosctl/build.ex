@@ -20,16 +20,22 @@ defmodule Ehosctl.Build do
   def release?(env \\ System.get_env()), do: env["EHOSCTL_RELEASE"] == "true"
 
   @doc """
-  CI's `GITHUB_SHA`, else the checkout's `HEAD`, else `nil`; only 40 hexadecimal digits are a
-  commit. Never fails: without git or a checkout, there is none.
+  `EHOSCTL_COMMIT`, which CI's build sets to the commit it checked out, else CI's `GITHUB_SHA`,
+  else the checkout's `HEAD`, else `nil`; only 40 hexadecimal digits are a commit. Never fails:
+  without git or a checkout, there is none.
 
-  On a pull request `GITHUB_SHA` is GitHub's merge commit, not the branch's head; releases are
-  built from a tag or `main`, where it is the commit itself.
+  On a pull request `GITHUB_SHA` is GitHub's merge commit, not the branch's head, and in the
+  release workflow started by hand it is `main`'s head, not the release's commit (T-34), so CI
+  names the commit itself.
+
+      iex> Ehosctl.Build.commit(%{"EHOSCTL_COMMIT" => String.duplicate("ab", 20), "GITHUB_SHA" => String.duplicate("cd", 20)})
+      "abababababababababababababababababababab"
   """
   @spec commit(%{String.t() => String.t()}) :: String.t() | nil
   def commit(env \\ System.get_env()) do
-    case env["GITHUB_SHA"] do
-      sha when is_binary(sha) and sha != "" -> sha
+    case {env["EHOSCTL_COMMIT"], env["GITHUB_SHA"]} do
+      {sha, _github} when is_binary(sha) and sha != "" -> sha
+      {_none, sha} when is_binary(sha) and sha != "" -> sha
       _none -> head()
     end
     |> sha()
