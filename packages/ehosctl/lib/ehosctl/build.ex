@@ -2,8 +2,8 @@ defmodule Ehosctl.Build do
   @moduledoc """
   The commit a build of `ehosctl` is made from, and whether it is a release's build, read when
   `Ehosctl` is compiled, and again by Mix before each compile, so a build that is not forced takes
-  a new commit (the `__mix_recompile__?` function of `Ehosctl`). Between releases `main` keeps the
-  last released version, so the commit tells a build apart (eh-os D-205).
+  a new commit (the `__mix_recompile__?` function of `Ehosctl`). Builds of one version differ by
+  their commit alone.
   """
 
   @doc """

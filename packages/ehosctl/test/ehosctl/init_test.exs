@@ -37,8 +37,8 @@ defmodule Ehosctl.InitTest do
   """
 
   # T-27: a release's ehosctl calls the shared workflow at its own commit, the one its tag names,
-  # with the tag beside it. Any other build calls it at the tag of its version, the last release
-  # (eh-os D-205), so the workflow and the ehosctl it installs are that release's.
+  # with the tag beside it. Any other build calls it at the tag of its version, so the workflow and
+  # the ehosctl it installs are that release's.
   test "init --service calls the shared workflow at the commit of this ehosctl's release" do
     commit = String.duplicate("0123456789", 4)
 

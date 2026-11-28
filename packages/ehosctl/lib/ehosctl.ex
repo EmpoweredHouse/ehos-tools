@@ -36,7 +36,7 @@ defmodule Ehosctl do
 
   @doc """
   Whether this binary is a release's build, the one its version's tag publishes. A build from a
-  checkout has a released version too, since `main` keeps the last one (eh-os D-205).
+  checkout is not, whatever its version.
   """
   @spec release?() :: boolean()
   # Through `Ehosctl.Build.release?/1`, so the compiler does not take this build's for the only

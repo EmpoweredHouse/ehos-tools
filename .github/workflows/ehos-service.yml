@@ -28,11 +28,9 @@ on:
 
 # The ehosctl each job installs: the release of the version `packages/ehosctl/mix.exs` holds at
 # this workflow's own commit, `job.workflow_sha`, and only if `ehosctl_linux_x64` is the binary
-# that release's `SHA256SUMS` names (T-27). The commit an `ehosctl` release's tag names holds that
-# release's version, and a commit of `main` between releases the last release's, since `main`
-# keeps the last released version (eh-os D-205); the merge of a release names its version a few
-# minutes before the tag publishes it. A version written here would need the release's pull request
-# to change this file, which the release App may not push.
+# that release's `SHA256SUMS` names (T-27), `-dev` dropped. The commit an `ehosctl` release's tag
+# names holds that release's version. A version written here would need the release's pull
+# request to change this file, which the release App of eh-os D-205 may not push.
 jobs:
   # `ehos.yaml` checked and the bundle written, as `ehosctl verify` does it in the service's
   # directory: the file against `ehos.yaml/v8`, EHOS's reasons for what a utility service may not
@@ -57,7 +55,7 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This workflow installs ehosctl only when it runs from a commit of EmpoweredHouse/ehos-tools, and GitHub names '$WORKFLOW_REPOSITORY' at '$WORKFLOW_SHA'"; exit 1; }
-          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)(-dev)?"$/\1/p')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
           gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
@@ -234,7 +232,7 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This workflow installs ehosctl only when it runs from a commit of EmpoweredHouse/ehos-tools, and GitHub names '$WORKFLOW_REPOSITORY' at '$WORKFLOW_SHA'"; exit 1; }
-          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)(-dev)?"$/\1/p')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
           gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
@@ -344,7 +342,7 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This workflow installs ehosctl only when it runs from a commit of EmpoweredHouse/ehos-tools, and GitHub names '$WORKFLOW_REPOSITORY' at '$WORKFLOW_SHA'"; exit 1; }
-          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)(-dev)?"$/\1/p')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
           gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
@@ -506,7 +504,7 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This workflow installs ehosctl only when it runs from a commit of EmpoweredHouse/ehos-tools, and GitHub names '$WORKFLOW_REPOSITORY' at '$WORKFLOW_SHA'"; exit 1; }
-          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)(-dev)?"$/\1/p')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
           gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)

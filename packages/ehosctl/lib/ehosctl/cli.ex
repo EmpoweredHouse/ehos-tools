@@ -508,8 +508,8 @@ defmodule Ehosctl.CLI do
   end
 
   # The version on the first line, which CI compares with the tag; the commit it was built from
-  # on a second, since `main` keeps the last released version between releases and only the
-  # commit tells a build apart (eh-os D-205); then what `init` creates an application from.
+  # on a second, since builds of one version differ by it alone (eh-os D-205); then what `init`
+  # creates an application from.
   defp version_text, do: Enum.join(version_lines(Ehosctl.commit()) ++ [""] ++ template(), "\n")
 
   defp version_lines(nil), do: ["ehosctl #{Ehosctl.version()}"]

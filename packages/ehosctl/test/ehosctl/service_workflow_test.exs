@@ -24,12 +24,12 @@ defmodule Ehosctl.ServiceWorkflowTest do
        %{workflow: workflow} do
     refute Map.has_key?(workflow, "env")
 
-    # What each install's `sed` reads: exactly one line, this package's version.
+    # What each install's `sed` reads: exactly one line, this package's version without `-dev`.
     mix_exs = File.read!(Path.expand("../../mix.exs", __DIR__))
 
-    assert Regex.scan(~r/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/m, mix_exs,
+    assert Regex.scan(~r/^  @version "([0-9]+\.[0-9]+\.[0-9]+)(?:-dev)?"$/m, mix_exs,
              capture: :all_but_first
-           ) == [[Mix.Project.config()[:version]]]
+           ) == [[String.replace_suffix(Mix.Project.config()[:version], "-dev", "")]]
   end
 
   test "runs the binary of each install only if the release's SHA256SUMS names it",
@@ -52,7 +52,7 @@ defmodule Ehosctl.ServiceWorkflowTest do
 
       assert lines == [
                ~S([[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This workflow installs ehosctl only when it runs from a commit of EmpoweredHouse/ehos-tools, and GitHub names '$WORKFLOW_REPOSITORY' at '$WORKFLOW_SHA'"; exit 1; }),
-               ~S<version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')>,
+               ~S<version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)(-dev)?"$/\1/p')>,
                ~S([[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }),
                ~S(gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"),
                ~S<(cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)>,

@@ -140,7 +140,7 @@ defmodule Ehosctl.InitServiceTest do
               ✓ ehosctl wrote the missing file of the utility service.
                 ehos.yaml                    existed already, kept as it is
                 .github/workflows/ehos.yml   written
-                Shared workflow              #{InitService.tag(Ehosctl.version())}
+                Shared workflow              #{shared_said()}
 
               """ <> @image <> @next_verify, ""}
 
@@ -209,6 +209,23 @@ defmodule Ehosctl.InitServiceTest do
     refute File.exists?(Path.join(service, "ehos.yaml"))
   end
 
+  # How `init --service` names the pin it wrote: a release's build by its commit, any other by the
+  # tag of its version, which a -dev build has not released yet.
+  defp shared_said do
+    tag = InitService.tag(Ehosctl.version())
+
+    cond do
+      Ehosctl.release?() ->
+        "#{tag}, at its commit #{Ehosctl.commit()}"
+
+      String.ends_with?(Ehosctl.version(), "-dev") ->
+        "#{tag}, by its tag, not released yet: " <> "the pipeline runs once it is"
+
+      true ->
+        "#{tag}, by its tag"
+    end
+  end
+
   defp lines(dir, path), do: dir |> Path.join(path) |> File.read!() |> String.split("\n")
 
   # What `init --service` prints when it writes both files, with the API on `port`.
@@ -217,7 +234,7 @@ defmodule Ehosctl.InitServiceTest do
     ✓ ehosctl wrote the files of the utility service.
       ehos.yaml                    written
       .github/workflows/ehos.yml   written
-      Shared workflow              #{InitService.tag(Ehosctl.version())}
+      Shared workflow              #{shared_said()}
 
     EHOS runs the image of the service as it is. Make sure that the image:
       - runs as a user that is not root

@@ -12,7 +12,8 @@ defmodule Ehosctl.InitService do
       `Ehosctl.ServiceYaml` before it is written, so a value EHOS would refuse is refused here with
       EHOS's reason.
     * `.github/workflows/ehos.yml`, a few lines that call ehos-tools' shared workflow
-      `ehos-service.yml` at the commit that this `ehosctl`'s release tag names (`ref/2`), and that
+      `ehos-service.yml` at the commit that this `ehosctl`'s release tag names, or by that tag for a
+      build that is not a release's (`ref/3`), and that
       workflow installs the `ehosctl` of that release ([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)).
 
   A file that exists is kept as it is and named, so a second run changes nothing the author owns.
@@ -100,7 +101,7 @@ defmodule Ehosctl.InitService do
          {:ok, ehos_yaml, values} <- ehos_yaml_file(dir, name, given) do
       [{@ehos_yaml, ehos_yaml}, {@workflow, workflow(name, ref)}]
       |> Enum.reduce_while({:ok, []}, &written(dir, &1, &2))
-      |> said(values)
+      |> said(values, ref)
     end
   end
 
@@ -155,16 +156,15 @@ defmodule Ehosctl.InitService do
 
   @doc """
   The workflow that calls ehos-tools' shared workflow for the utility service `name`, at `ref`,
-  as `ref/2` gives it.
+  as `ref/3` gives it.
   """
   @spec workflow(String.t(), String.t()) :: String.t()
   def workflow(name, ref) do
     """
-    # The pipeline of the utility service #{name}. It calls the shared workflow of ehos-tools at
-    # the commit that the tag of an ehosctl release names, the tag beside it, and that workflow
-    # installs the ehosctl of that release. A tag can be moved, a commit cannot. To move to a
-    # later pipeline, change both to those of a later release, never to a branch: ehosctl init
-    # writes this file once.
+    # The pipeline of the utility service #{name}. #{calls(ref)}
+    # That workflow installs the ehosctl of that release. To move to a later pipeline, change
+    # the commit and the tag to those of a later release, never to a branch: ehosctl init writes
+    # this file once.
     #
     # The shared workflow builds the image for amd64 and arm64 and runs `ehosctl verify`. Once
     # the repository variable EHOSCTL_URL names the installation, it registers the build there:
@@ -205,21 +205,24 @@ defmodule Ehosctl.InitService do
   end
 
   @doc """
-  The tag of the `ehosctl` release `version` names.
+  The tag of the `ehosctl` release `version` names, `-dev` dropped.
 
       iex> Ehosctl.InitService.tag("0.41.0")
       "v0.41.0"
+
+      iex> Ehosctl.InitService.tag("0.41.0-dev")
+      "v0.41.0"
   """
   @spec tag(String.t()) :: String.t()
-  def tag(version), do: "v" <> version
+  def tag(version), do: "v" <> String.replace_suffix(version, "-dev", "")
 
   @doc """
   How the pipeline names the shared workflow for the `ehosctl` built as `version` from `commit`
   (T-27). A release's build names its commit, which its tag names and which a tag cannot move, with
-  the tag beside it. Any other build names the tag of its version, which is the last release's,
-  since `main` keeps the last released version (eh-os D-205): the workflow and the `ehosctl` it
-  installs are then that release's, and a commit GitHub may not have is never written. A release's
-  build that does not know its commit is refused, rather than pinned by a tag that can be moved.
+  the tag beside it. Any other build names the tag of its version (`tag/1`), so the workflow and
+  the `ehosctl` it installs are that release's, and a commit GitHub may not have is never written.
+  A release's build that does not know its commit is refused, rather than pinned by a tag that can
+  be moved.
 
       iex> Ehosctl.InitService.ref("0.41.0", "0123456789abcdef0123456789abcdef01234567", true)
       {:ok, "0123456789abcdef0123456789abcdef01234567 # v0.41.0"}
@@ -238,6 +241,14 @@ defmodule Ehosctl.InitService do
     {:error, :failed,
      "This ehosctl #{version} does not know the commit it was built from, so it cannot pin " <>
        "the shared workflow, and wrote nothing. Install a released ehosctl with mise."}
+  end
+
+  defp calls(ref) do
+    if String.contains?(ref, " # "),
+      do:
+        "It calls the shared workflow of ehos-tools\n# at the commit that the tag of an ehosctl release names, the tag beside it.",
+      else:
+        "It calls the shared workflow of ehos-tools\n# by the tag of an ehosctl release. A tag can be moved, a commit cannot: name the commit\n# that the tag names, with the tag beside it."
   end
 
   defp not_an_application(dir) do
@@ -366,7 +377,7 @@ defmodule Ehosctl.InitService do
   defp before([]), do: ""
   defp before(paths), do: " ehosctl wrote #{Enum.join(paths, " and ")} before it."
 
-  defp said({:ok, done}, values) do
+  defp said({:ok, done}, values, ref) do
     done = Enum.reverse(done)
     written = for {:written, path} <- done, do: path
     kept = for {:kept, path} <- done, do: path
@@ -376,7 +387,7 @@ defmodule Ehosctl.InitService do
        text:
          Output.lines([
            outcome(written),
-           Output.values(Enum.map(done, &file_value/1) ++ shared(@workflow in written)),
+           Output.values(Enum.map(done, &file_value/1) ++ shared(@workflow in written, ref)),
            "",
            image(values),
            "",
@@ -386,7 +397,7 @@ defmodule Ehosctl.InitService do
      }}
   end
 
-  defp said(error, _values), do: error
+  defp said(error, _values, _ref), do: error
 
   # Of its two files, none, both or one was written.
   defp outcome([]),
@@ -402,9 +413,23 @@ defmodule Ehosctl.InitService do
   defp file_value({:kept, path}), do: {path, "existed already, kept as it is"}
 
   # The ref a kept pipeline calls is its own, and is not said.
-  defp shared(false), do: []
+  defp shared(false, _ref), do: []
 
-  defp shared(true), do: [{"Shared workflow", tag(Ehosctl.version())}]
+  defp shared(true, ref) do
+    said =
+      case String.split(ref, " # ") do
+        [commit, tag] -> "#{tag}, at its commit #{commit}"
+        [tag] -> "#{tag}, by its tag" <> released(Ehosctl.version())
+      end
+
+    [{"Shared workflow", said}]
+  end
+
+  defp released(version) do
+    if String.ends_with?(version, "-dev"),
+      do: ", not released yet: the pipeline runs once it is",
+      else: ""
+  end
 
   defp image(values),
     do: [
