@@ -36,13 +36,13 @@ defmodule Ehosctl.InitTest do
     mix setup
   """
 
-  # T-27: a utility service's pipeline calls the shared workflow at the commit the tag of the
-  # ehosctl release names, the tag beside it, and that workflow installs the ehosctl of that
-  # release; a build between releases names the tag of the release to come.
-  test "init --service calls the shared workflow at the commit of this ehosctl's release" do
+  # T-27: a utility service's pipeline calls the shared workflow at the commit this ehosctl was
+  # built from, the tag of its version beside it, and that workflow installs the ehosctl of that
+  # release (eh-os D-205: between releases, `main` keeps the last released version).
+  test "init --service calls the shared workflow at the commit of this ehosctl" do
     commit = String.duplicate("0123456789", 4)
 
-    for {version, ref} <- [{"0.41.0", "#{commit} # v0.41.0"}, {"0.41.0-dev", "v0.41.0"}] do
+    for {version, ref} <- [{"0.41.0", "#{commit} # v0.41.0"}] do
       uses =
         for line <-
               String.split(

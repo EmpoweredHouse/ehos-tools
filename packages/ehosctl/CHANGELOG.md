@@ -13,6 +13,17 @@ it changes what `ehosctl init` generates.
 
 ## [Unreleased]
 
+### Changed
+
+- `ehosctl --version` prints the commit that the binary was built from on a second line, for a
+  release too. `ehosctl versions` shows that commit beside the version of `ehosctl`.
+- `ehosctl init --service` pins the shared workflow by the commit of the binary, with its tag in a
+  comment, also for a build between two releases. A build that does not know its commit is
+  refused.
+- The shared workflow of a utility service installs the `ehosctl` release whose version
+  `packages/ehosctl/mix.exs` holds at the commit that the service pins. It keeps no version of its
+  own.
+
 ## [0.54.0] - 2026-11-28
 
 ### Added

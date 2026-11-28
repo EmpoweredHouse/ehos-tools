@@ -140,7 +140,7 @@ defmodule Ehosctl.InitServiceTest do
               ✓ ehosctl wrote the missing file of the utility service.
                 ehos.yaml                    existed already, kept as it is
                 .github/workflows/ehos.yml   written
-                Shared workflow              #{InitService.tag(Ehosctl.version())}#{dev_note()}
+                Shared workflow              #{InitService.tag(Ehosctl.version())}
 
               """ <> @image <> @next_verify, ""}
 
@@ -211,19 +211,13 @@ defmodule Ehosctl.InitServiceTest do
 
   defp lines(dir, path), do: dir |> Path.join(path) |> File.read!() |> String.split("\n")
 
-  defp dev_note do
-    if String.ends_with?(Ehosctl.version(), "-dev"),
-      do: ", not released yet: the pipeline runs once it is",
-      else: ""
-  end
-
   # What `init --service` prints when it writes both files, with the API on `port`.
   defp written(port) do
     """
     ✓ ehosctl wrote the files of the utility service.
       ehos.yaml                    written
       .github/workflows/ehos.yml   written
-      Shared workflow              #{InitService.tag(Ehosctl.version())}#{dev_note()}
+      Shared workflow              #{InitService.tag(Ehosctl.version())}
 
     EHOS runs the image of the service as it is. Make sure that the image:
       - runs as a user that is not root

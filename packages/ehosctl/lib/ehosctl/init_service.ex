@@ -205,47 +205,35 @@ defmodule Ehosctl.InitService do
   end
 
   @doc """
-  The tag of the `ehosctl` release `version` names, the one its pipeline is called at.
-
-      iex> Ehosctl.InitService.tag("0.41.0-dev")
-      "v0.41.0"
+  The tag of the `ehosctl` release `version` names.
 
       iex> Ehosctl.InitService.tag("0.41.0")
       "v0.41.0"
   """
   @spec tag(String.t()) :: String.t()
-  def tag(version), do: "v" <> String.replace_suffix(version, "-dev", "")
+  def tag(version), do: "v" <> version
 
   @doc """
   How the pipeline names the shared workflow for the `ehosctl` built as `version` from `commit`
-  (T-27): a release names the commit its tag names, which is the one it was built from, with the
-  tag beside it, since a tag can be moved; a build between releases, whose commit no tag names
-  yet, the tag of the release to come. A release that does not know its commit is refused,
-  rather than pinned by a tag that can be moved.
+  (T-27): by that commit, which a tag cannot move, with the tag of `version` beside it. The
+  workflow at a commit installs the release its `packages/ehosctl/mix.exs` names: the release
+  whose tag names the commit, or between releases the last one, since `main` keeps the last
+  released version (eh-os D-205). A build that does not know its commit is refused, rather than
+  pinned by a tag that can be moved.
 
       iex> Ehosctl.InitService.ref("0.41.0", "0123456789abcdef0123456789abcdef01234567")
       {:ok, "0123456789abcdef0123456789abcdef01234567 # v0.41.0"}
-
-      iex> Ehosctl.InitService.ref("0.41.0-dev", nil)
-      {:ok, "v0.41.0"}
 
       iex> {:error, :failed, _why} = Ehosctl.InitService.ref("0.41.0", nil)
   """
   @spec ref(String.t(), String.t() | nil) ::
           {:ok, String.t()} | {:error, :failed, Ehosctl.Failure.message()}
-  def ref(version, commit) do
-    cond do
-      String.ends_with?(version, "-dev") ->
-        {:ok, tag(version)}
+  def ref(version, commit) when is_binary(commit), do: {:ok, "#{commit} # #{tag(version)}"}
 
-      is_binary(commit) ->
-        {:ok, "#{commit} # #{tag(version)}"}
-
-      true ->
-        {:error, :failed,
-         "This ehosctl #{version} does not know the commit it was built from, so it cannot pin " <>
-           "the shared workflow, and wrote nothing. Install a released ehosctl with mise."}
-    end
+  def ref(version, nil) do
+    {:error, :failed,
+     "This ehosctl #{version} does not know the commit it was built from, so it cannot pin " <>
+       "the shared workflow, and wrote nothing. Install a released ehosctl with mise."}
   end
 
   defp not_an_application(dir) do
@@ -412,14 +400,7 @@ defmodule Ehosctl.InitService do
   # The ref a kept pipeline calls is its own, and is not said.
   defp shared(false), do: []
 
-  defp shared(true),
-    do: [{"Shared workflow", tag(Ehosctl.version()) <> released(Ehosctl.version())}]
-
-  defp released(version) do
-    if String.ends_with?(version, "-dev"),
-      do: ", not released yet: the pipeline runs once it is",
-      else: ""
-  end
+  defp shared(true), do: [{"Shared workflow", tag(Ehosctl.version())}]
 
   defp image(values),
     do: [

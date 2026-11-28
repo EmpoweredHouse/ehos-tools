@@ -28,7 +28,9 @@ defmodule Ehosctl do
   told it and had no git checkout to ask.
   """
   @spec commit() :: String.t() | nil
-  def commit, do: @commit
+  # Through `Ehosctl.Build.sha/1` again, so the compiler does not take this build's commit for the
+  # only one there is.
+  def commit, do: Ehosctl.Build.sha(@commit)
 
   @doc """
   The command that installs `version` of `ehosctl` and makes it the one that runs. It names the

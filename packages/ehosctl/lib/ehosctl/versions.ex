@@ -337,10 +337,8 @@ defmodule Ehosctl.Versions do
 
     in_use = %{
       version: version,
-      commit: if(dev?(version), do: Ehosctl.commit()),
-      said:
-        version <>
-          if(dev?(version) and Ehosctl.commit(), do: " (#{short(Ehosctl.commit())})", else: "")
+      commit: Ehosctl.commit(),
+      said: version <> if(Ehosctl.commit(), do: " (#{short(Ehosctl.commit())})", else: "")
     }
 
     newest(releases["ehosctl"], jsons, %{
@@ -834,8 +832,8 @@ defmodule Ehosctl.Versions do
       accepted: Acceptance.document(installation, schema)
     }
 
-  defp dev?(version), do: match?({:ok, %Version{pre: [_ | _]}}, Version.parse(version))
   defp short(commit), do: String.slice(commit, 0, 7)
+
   # An error's message quoted in a sentence of this report, without its full stop.
   defp trim(message), do: message |> Ehosctl.Failure.sentence() |> String.trim_trailing(".")
 

@@ -2,7 +2,8 @@
 # language, that EHOS deploys once in an environment for the applications there to share (eh-os
 # D-175). A service's repository calls it from the file `ehosctl init --service` writes there,
 # `.github/workflows/ehos.yml`, at the commit that the tag of an `ehosctl` release names; this file
-# at that commit installs the `ehosctl` of that release, `PINNED_EHOSCTL_VERSION` below (T-27). It is the
+# at that commit installs the `ehosctl` of that release, the version `packages/ehosctl/mix.exs`
+# holds at that commit (T-27, "The ehosctl each job installs" below). It is the
 # application template's pipeline (`packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`)
 # without its Elixir: the service's image is built from its own Dockerfile, and `ehosctl verify`
 # checks its `ehos.yaml` and writes its bundle.
@@ -25,14 +26,13 @@ name: EHOS utility service
 on:
   workflow_call:
 
-# The `ehosctl` every job runs: the release of this version, and only if `ehosctl_linux_x64` is the
-# binary that release's `SHA256SUMS` names (T-27). `Ehosctl.ServiceWorkflowTest` holds it to
-# `packages/ehosctl/mix.exs`'s version without `-dev`, so the commit an `ehosctl` release's tag
-# names installs that release. The prefix keeps it out of the `EHOSCTL_*` variables `ehosctl`
-# reads.
-env:
-  PINNED_EHOSCTL_VERSION: 0.55.0
-
+# The ehosctl each job installs: the release of the version `packages/ehosctl/mix.exs` holds at
+# this workflow's own commit, `job.workflow_sha`, and only if `ehosctl_linux_x64` is the binary
+# that release's `SHA256SUMS` names (T-27). The commit an `ehosctl` release's tag names holds that
+# release's version, and a commit of `main` between releases the last release's, since `main`
+# keeps the last released version (eh-os D-205); the merge of a release names its version a few
+# minutes before the tag publishes it. A version written here would need the release's pull request
+# to change this file, which the release App may not push.
 jobs:
   # `ehos.yaml` checked and the bundle written, as `ehosctl verify` does it in the service's
   # directory: the file against `ehos.yaml/v8`, EHOS's reasons for what a utility service may not
@@ -50,11 +50,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
+      - name: Install the ehosctl this workflow's commit names
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
+          [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1; }
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
+          gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
           install -m 0755 "$RUNNER_TEMP/ehosctl/ehosctl_linux_x64" /usr/local/bin/ehosctl
           ehosctl --version
@@ -222,11 +227,16 @@ jobs:
           path: ehos-deployment
           if-no-files-found: error
       - if: vars.EHOSCTL_URL != ''
-        name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
+        name: Install the ehosctl this workflow's commit names
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
+          [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1; }
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
+          gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
           install -m 0755 "$RUNNER_TEMP/ehosctl/ehosctl_linux_x64" /usr/local/bin/ehosctl
           ehosctl --version
@@ -327,11 +337,16 @@ jobs:
             printf '%s\n' "$EHOSCTL_CA_PEM" > "$RUNNER_TEMP/ehos-ca.pem"
             echo "EHOSCTL_CA_FILE=$RUNNER_TEMP/ehos-ca.pem" >> "$GITHUB_ENV"
           fi
-      - name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
+      - name: Install the ehosctl this workflow's commit names
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
+          [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1; }
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
+          gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
           install -m 0755 "$RUNNER_TEMP/ehosctl/ehosctl_linux_x64" /usr/local/bin/ehosctl
           ehosctl --version
@@ -484,11 +499,16 @@ jobs:
             echo "EHOSCTL_CA_FILE=$RUNNER_TEMP/ehos-ca.pem" >> "$GITHUB_ENV"
           fi
       - if: steps.preview.outputs.environment != '' && !github.event.pull_request.merged
-        name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
+        name: Install the ehosctl this workflow's commit names
         env:
           GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
+          [[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1; }
+          version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }
+          gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"
           (cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)
           install -m 0755 "$RUNNER_TEMP/ehosctl/ehosctl_linux_x64" /usr/local/bin/ehosctl
           ehosctl --version

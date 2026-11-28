@@ -18,8 +18,20 @@ defmodule Ehosctl.Build do
       sha when is_binary(sha) and sha != "" -> sha
       _none -> head()
     end
-    |> then(&if(is_binary(&1) and &1 =~ ~r/\A[0-9a-f]{40}\z/, do: &1))
+    |> sha()
   end
+
+  @doc """
+  `value` when it is a commit, 40 hexadecimal digits, else `nil`.
+
+      iex> Ehosctl.Build.sha("0123456789abcdef0123456789abcdef01234567")
+      "0123456789abcdef0123456789abcdef01234567"
+
+      iex> Ehosctl.Build.sha("main")
+      nil
+  """
+  @spec sha(term()) :: String.t() | nil
+  def sha(value), do: if(is_binary(value) and value =~ ~r/\A[0-9a-f]{40}\z/, do: value)
 
   defp head do
     case System.cmd("git", ["rev-parse", "HEAD"], cd: __DIR__, stderr_to_stdout: true) do

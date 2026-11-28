@@ -18,26 +18,43 @@ defmodule Ehosctl.ServiceWorkflowTest do
     %{text: text, workflow: YamlElixir.read_from_string!(text), caller: caller}
   end
 
-  test "installs the ehosctl of the release that mix.exs names, without -dev",
+  # eh-os D-205: a release's pull request sets the version in mix.exs, and the App that opens it
+  # may not change a workflow, so the workflow keeps no version of its own.
+  test "keeps no version of ehosctl, and reads the one mix.exs holds at its own commit",
        %{workflow: workflow} do
-    version = String.replace_suffix(Mix.Project.config()[:version], "-dev", "")
-    assert workflow["env"] == %{"PINNED_EHOSCTL_VERSION" => version}
+    refute Map.has_key?(workflow, "env")
+
+    # What each install's `sed` reads: exactly one line, this package's version.
+    mix_exs = File.read!(Path.expand("../../mix.exs", __DIR__))
+
+    assert Regex.scan(~r/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/m, mix_exs,
+             capture: :all_but_first
+           ) == [[Mix.Project.config()[:version]]]
   end
 
   test "runs the binary of each install only if the release's SHA256SUMS names it",
        %{workflow: workflow} do
     installs =
       for {job, %{"steps" => steps}} <- workflow["jobs"],
-          %{"run" => run} <- steps,
+          %{"run" => run} = step <- steps,
           run =~ "gh release download",
-          do: {job, String.split(run, "\n", trim: true)}
+          do: {job, step["env"], String.split(run, "\n", trim: true)}
 
     assert Enum.map(installs, &elem(&1, 0)) |> Enum.sort() ==
              ~w(check preview preview-remove publish)
 
-    for {_job, lines} <- installs do
+    for {_job, env, lines} <- installs do
+      assert env == %{
+               "GH_TOKEN" => "${{ github.token }}",
+               "WORKFLOW_REPOSITORY" => "${{ job.workflow_repository }}",
+               "WORKFLOW_SHA" => "${{ job.workflow_sha }}"
+             }
+
       assert lines == [
-               ~S(gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"),
+               ~S([[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1; }),
+               ~S<version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')>,
+               ~S([[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }),
+               ~S(gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"),
                ~S<(cd "$RUNNER_TEMP/ehosctl" && grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' SHA256SUMS | sha256sum --check --strict -)>,
                ~S(install -m 0755 "$RUNNER_TEMP/ehosctl/ehosctl_linux_x64" /usr/local/bin/ehosctl),
                "ehosctl --version"

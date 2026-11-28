@@ -1781,16 +1781,12 @@ defmodule Ehosctl.VersionsCommandTest do
     end)
   end
 
-  # This ehosctl's version, as `versions` says it: with its commit while it is a `-dev`.
+  # This ehosctl's version, as `versions` says it: with the commit it was built from, when it knows
+  # it.
   defp version_said do
-    version = Ehosctl.version()
-
-    case {Version.parse!(version), Ehosctl.commit()} do
-      {%Version{pre: [_ | _]}, commit} when is_binary(commit) ->
-        "#{version} (#{String.slice(commit, 0, 7)})"
-
-      _release ->
-        version
+    case Ehosctl.commit() do
+      nil -> Ehosctl.version()
+      commit -> "#{Ehosctl.version()} (#{String.slice(commit, 0, 7)})"
     end
   end
 
@@ -1843,7 +1839,7 @@ defmodule Ehosctl.VersionsCommandTest do
     component_json("ehosctl", %{
       "in_use" => %{
         "version" => version,
-        "commit" => if(Version.parse!(version).pre != [], do: Ehosctl.commit()),
+        "commit" => Ehosctl.commit(),
         "said" => version_said()
       },
       "accepted" => verdict("yes"),
