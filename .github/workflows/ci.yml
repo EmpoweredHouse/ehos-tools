@@ -58,7 +58,8 @@ jobs:
   # This workflow is in every list, since it decides how they all run.
   #
   # And whether a pull request changes what goes into a binary, so that `build`, which is
-  # Linux alone and cheap, proves it before a release does. `e2e` waits for the release of ehosctl.
+  # Linux alone and cheap, proves it before a release does. `e2e` waits for the release of
+  # ehosctl, or a run started by hand.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -72,7 +73,7 @@ jobs:
       # On a pull request it lists the changed files through the API, with no checkout.
       - id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             ehosctl:
@@ -168,7 +169,7 @@ jobs:
       # `ehosctl_code` is this list but for ci.yml; `Ehosctl.BuildPathsTest` holds the two equal.
       - id: build
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             build:
@@ -228,7 +229,7 @@ jobs:
         with:
           working_directory: packages/${{ matrix.package }}
       # `test-ehos-app` restores ehos_app's under the same key and paths, copied there.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             packages/${{ matrix.package }}/deps
@@ -240,11 +241,11 @@ jobs:
       # ehos_design's browser test drives a page with Playwright, which needs Node, and the
       # browser it downloads, cached by the version its lock file pins.
       - if: matrix.package == 'ehos_design'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - if: matrix.package == 'ehos_design'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_design/test/browser/package-lock.json') }}
@@ -297,7 +298,7 @@ jobs:
         with:
           working_directory: packages/ehos_app
       # `check (ehos_app)`'s cache, read and never written: that job saves it.
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             packages/ehos_app/deps
@@ -344,6 +345,7 @@ jobs:
         with:
           version: 0.16.0
           # Burrito's wrapper is built through Zig's global cache, which goes into every binary.
+          # setup-zig restores the compiler itself from its own cache whatever this says.
           use-cache: ${{ !inputs.release }}
       - run: mix local.hex --force --if-missing
       - run: mix deps.get --only prod
@@ -389,11 +391,11 @@ jobs:
     steps:
       # Without the job's token in `.git/config`: the steps below compile and run third-party
       # Hex packages in this checkout, and none of them needs git to authenticate through it.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ehosctl
           path: ${{ runner.temp }}/bin
@@ -404,7 +406,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # Only mise itself, as a developer would have it: `ehosctl init` installs the pinned
       # Erlang and Elixir through it.
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           install: false
           cache: false
@@ -413,12 +415,12 @@ jobs:
       # on a clean machine is part of what this job proves, and it is where a Linux-only bug in
       # `mise exec` was found.
       - if: ${{ !inputs.release }}
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.hex/packages
           key: hex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_app/lib/**', 'packages/ehosctl/lib/ehosctl/template.ex') }}
           restore-keys: hex-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ikalnytskyi/action-setup-postgres@v8
+      - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
       # `ehosctl init` makes the project's first commit.
       - run: git config --global user.name "ehos-tools CI" && git config --global user.email "ci@ehos-tools.invalid"
       # Git's own default branch, as on most Linux distributions, so that the check after `init`
@@ -466,7 +468,7 @@ jobs:
       # Not from the cache in a release, which compiles afresh rather than run code another run
       # wrote, as `build` does.
       - if: matrix.target == 'linux_x64' && !inputs.release
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             packages/ehos_app/deps

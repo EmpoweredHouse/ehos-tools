@@ -34,6 +34,10 @@ defmodule ReleaseEhosctlTest do
           ~s(git merge-base --is-ancestor "$GITHUB_SHA" origin/main),
           ~s(git merge-base --is-ancestor "$head" origin/main),
           ~s(git merge-base --is-ancestor "$GITHUB_SHA" "$head"),
+          ~s(.event == "push" and .head_sha == $sha),
+          ~s(.event == "workflow_dispatch" and .head_branch == "main"),
+          ~s(actions/runs/$run/artifacts?name=ehosctl),
+          ~s{(.artifacts[0].created_at | fromdateiso8601) <= ($built | fromdateiso8601)},
           ~s(" / build"),
           ~s(" / e2e \\\\(")
         ] do
@@ -44,10 +48,12 @@ defmodule ReleaseEhosctlTest do
     assert Enum.any?(steps, &(&1["run"] && &1["run"] =~ ~s(.commit == $commit)))
   end
 
-  test "every action that builds or publishes a release is pinned by a commit" do
+  # Every job of a release run can replace its artifact, so every action ci.yml runs is pinned.
+  test "every action that builds, tests or publishes a release is pinned by a commit" do
     steps =
-      jobs(@ci)["build"]["steps"] ++
-        Enum.flat_map(jobs(@release), fn {_name, job} -> job["steps"] end)
+      Enum.flat_map(Map.merge(jobs(@ci), jobs(@release)), fn {_name, job} ->
+        Map.get(job, "steps", [])
+      end)
 
     for step <- steps, step["uses"] do
       assert step["uses"] =~ ~r/@[0-9a-f]{40}$/, step["uses"]
