@@ -155,12 +155,16 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           # The projects of the fragments the merge commit, HEAD, adds or changes against the
-          # base it merges onto, HEAD^1, one per line. changie writes `project: <key>`.
+          # base it merges onto, HEAD^1, one per line (changie writes `project: <key>`), and of
+          # the released sections it adds, `.changes/<project>/X.Y.Z.md`: a release's pull
+          # request removes its fragments and adds its section.
           projects=$(
             git diff --name-only --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
               while IFS= read -r fragment; do
                 git show "HEAD:$fragment" | sed -n 's/^project: \([a-z_]*\)$/\1/p'
               done
+            git diff --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/*/*.md' |
+              sed -n 's|^\.changes/\([a-z_]*\)/[^/]*\.md$|\1|p' | grep -vx unreleased || true
           )
           missing=()
           check() {
