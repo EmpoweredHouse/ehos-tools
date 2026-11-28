@@ -7,14 +7,16 @@ defmodule Ehosctl do
   declared command) follow as EHOS grows the API they go through.
   """
 
-  # The commit this build is made from (`Ehosctl.Build`).
+  # The commit this build is made from, and whether it is a release's (`Ehosctl.Build`).
   @commit Ehosctl.Build.commit()
+  @release Ehosctl.Build.release?()
 
   @doc false
-  # Asked by Mix before a compile: a checkout that moved to another commit recompiles this module,
-  # so an incremental build does not keep the commit it was first compiled at. Never fails.
+  # Asked by Mix before a compile: a checkout that moved to another commit, or a release's build
+  # after another, recompiles this module, so an incremental build does not keep what it was first
+  # compiled with. Never fails.
   def __mix_recompile__? do
-    Ehosctl.Build.commit() != @commit
+    Ehosctl.Build.commit() != @commit or Ehosctl.Build.release?() != @release
   rescue
     _error -> false
   end
@@ -31,6 +33,15 @@ defmodule Ehosctl do
   # Through `Ehosctl.Build.sha/1` again, so the compiler does not take this build's commit for the
   # only one there is.
   def commit, do: Ehosctl.Build.sha(@commit)
+
+  @doc """
+  Whether this binary is a release's build, the one its version's tag publishes. A build from a
+  checkout has a released version too, since `main` keeps the last one (eh-os D-205).
+  """
+  @spec release?() :: boolean()
+  # Through `Ehosctl.Build.release?/1`, so the compiler does not take this build's for the only
+  # answer there is.
+  def release?, do: Ehosctl.Build.release?(%{"EHOSCTL_RELEASE" => to_string(@release)})
 
   @doc """
   The command that installs `version` of `ehosctl` and makes it the one that runs. It names the

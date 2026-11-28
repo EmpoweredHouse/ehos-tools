@@ -28,7 +28,7 @@ defmodule Ehosctl.InitServiceTest do
   """
 
   @tag_line "    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-service.yml@" <>
-              elem(InitService.ref(Ehosctl.version(), Ehosctl.commit()), 1)
+              elem(InitService.ref(Ehosctl.version(), Ehosctl.commit(), Ehosctl.release?()), 1)
 
   setup %{tmp_dir: tmp_dir, opts: opts} do
     service = Path.join(tmp_dir, "invoice-pdf")

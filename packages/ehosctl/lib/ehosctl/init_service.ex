@@ -96,7 +96,7 @@ defmodule Ehosctl.InitService do
 
     with :ok <- not_an_application(dir),
          :ok <- no_link(dir),
-         {:ok, ref} <- ref(Ehosctl.version(), Ehosctl.commit()),
+         {:ok, ref} <- ref(Ehosctl.version(), Ehosctl.commit(), Ehosctl.release?()),
          {:ok, ehos_yaml, values} <- ehos_yaml_file(dir, name, given) do
       [{@ehos_yaml, ehos_yaml}, {@workflow, workflow(name, ref)}]
       |> Enum.reduce_while({:ok, []}, &written(dir, &1, &2))
@@ -215,22 +215,26 @@ defmodule Ehosctl.InitService do
 
   @doc """
   How the pipeline names the shared workflow for the `ehosctl` built as `version` from `commit`
-  (T-27): by that commit, which a tag cannot move, with the tag of `version` beside it. The
-  workflow at a commit installs the release its `packages/ehosctl/mix.exs` names: the release
-  whose tag names the commit, or between releases the last one, since `main` keeps the last
-  released version (eh-os D-205). A build that does not know its commit is refused, rather than
-  pinned by a tag that can be moved.
+  (T-27). A release's build names its commit, which its tag names and which a tag cannot move, with
+  the tag beside it. Any other build names the tag of its version, which is the last release's,
+  since `main` keeps the last released version (eh-os D-205): the workflow and the `ehosctl` it
+  installs are then that release's, and a commit GitHub may not have is never written. A release's
+  build that does not know its commit is refused, rather than pinned by a tag that can be moved.
 
-      iex> Ehosctl.InitService.ref("0.41.0", "0123456789abcdef0123456789abcdef01234567")
+      iex> Ehosctl.InitService.ref("0.41.0", "0123456789abcdef0123456789abcdef01234567", true)
       {:ok, "0123456789abcdef0123456789abcdef01234567 # v0.41.0"}
 
-      iex> {:error, :failed, _why} = Ehosctl.InitService.ref("0.41.0", nil)
-  """
-  @spec ref(String.t(), String.t() | nil) ::
-          {:ok, String.t()} | {:error, :failed, Ehosctl.Failure.message()}
-  def ref(version, commit) when is_binary(commit), do: {:ok, "#{commit} # #{tag(version)}"}
+      iex> Ehosctl.InitService.ref("0.41.0", "0123456789abcdef0123456789abcdef01234567", false)
+      {:ok, "v0.41.0"}
 
-  def ref(version, nil) do
+      iex> {:error, :failed, _why} = Ehosctl.InitService.ref("0.41.0", nil, true)
+  """
+  @spec ref(String.t(), String.t() | nil, boolean()) ::
+          {:ok, String.t()} | {:error, :failed, Ehosctl.Failure.message()}
+  def ref(version, _commit, false), do: {:ok, tag(version)}
+  def ref(version, commit, true) when is_binary(commit), do: {:ok, "#{commit} # #{tag(version)}"}
+
+  def ref(version, nil, true) do
     {:error, :failed,
      "This ehosctl #{version} does not know the commit it was built from, so it cannot pin " <>
        "the shared workflow, and wrote nothing. Install a released ehosctl with mise."}

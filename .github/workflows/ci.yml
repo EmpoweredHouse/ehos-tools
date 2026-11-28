@@ -303,6 +303,10 @@ jobs:
     timeout-minutes: 30
     env:
       MIX_ENV: prod
+      # The binaries of a release's tag are that release's build: they pin a utility service's
+      # shared workflow by their own commit, where any other build names its version's tag
+      # (`Ehosctl.Build.release?/1`).
+      EHOSCTL_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
     defaults:
       run:
         working-directory: packages/ehosctl

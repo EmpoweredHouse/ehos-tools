@@ -1,9 +1,23 @@
 defmodule Ehosctl.Build do
   @moduledoc """
-  The commit a build of `ehosctl` is made from (eh-os D-91: a build between releases says what
-  it was built from), read when `Ehosctl` is compiled, and again by Mix before each compile, so a
-  build that is not forced takes a new commit (the `__mix_recompile__?` function of `Ehosctl`).
+  The commit a build of `ehosctl` is made from, and whether it is a release's build, read when
+  `Ehosctl` is compiled, and again by Mix before each compile, so a build that is not forced takes
+  a new commit (the `__mix_recompile__?` function of `Ehosctl`). Between releases `main` keeps the
+  last released version, so the commit tells a build apart (eh-os D-205).
   """
+
+  @doc """
+  Whether this is the build of a release: CI's build of a release sets `EHOSCTL_RELEASE` to
+  `true`. Any other build, a developer's included, is not one, though its version is a release's.
+
+      iex> Ehosctl.Build.release?(%{"EHOSCTL_RELEASE" => "true"})
+      true
+
+      iex> Ehosctl.Build.release?(%{})
+      false
+  """
+  @spec release?(%{String.t() => String.t()}) :: boolean()
+  def release?(env \\ System.get_env()), do: env["EHOSCTL_RELEASE"] == "true"
 
   @doc """
   CI's `GITHUB_SHA`, else the checkout's `HEAD`, else `nil`; only 40 hexadecimal digits are a

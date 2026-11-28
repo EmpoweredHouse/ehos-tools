@@ -13,7 +13,7 @@ defmodule Ehosctl.ServiceWorkflowTest do
 
   setup_all do
     text = File.read!(Path.join(@root, @path))
-    {:ok, ref} = InitService.ref("1.2.3", String.duplicate("a", 40))
+    {:ok, ref} = InitService.ref("1.2.3", String.duplicate("a", 40), true)
     caller = YamlElixir.read_from_string!(InitService.workflow("invoice-pdf", ref))
     %{text: text, workflow: YamlElixir.read_from_string!(text), caller: caller}
   end
@@ -51,7 +51,7 @@ defmodule Ehosctl.ServiceWorkflowTest do
              }
 
       assert lines == [
-               ~S([[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1; }),
+               ~S([[ "$WORKFLOW_REPOSITORY" = EmpoweredHouse/ehos-tools && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This workflow installs ehosctl only when it runs from a commit of EmpoweredHouse/ehos-tools, and GitHub names '$WORKFLOW_REPOSITORY' at '$WORKFLOW_SHA'"; exit 1; }),
                ~S<version=$(gh api "repos/$WORKFLOW_REPOSITORY/contents/packages/ehosctl/mix.exs?ref=$WORKFLOW_SHA" -H "Accept: application/vnd.github.raw" | sed -nE 's/^  @version "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p')>,
                ~S([[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::packages/ehosctl/mix.exs at $WORKFLOW_SHA names no one version"; exit 1; }),
                ~S(gh release download "v$version" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --pattern SHA256SUMS --dir "$RUNNER_TEMP/ehosctl"),
@@ -93,7 +93,7 @@ defmodule Ehosctl.ServiceWorkflowTest do
   end
 
   test "is the workflow the caller names" do
-    {:ok, ref} = InitService.ref("1.2.3", String.duplicate("a", 40))
+    {:ok, ref} = InitService.ref("1.2.3", String.duplicate("a", 40), true)
 
     assert InitService.workflow("invoice-pdf", ref) =~
              "uses: EmpoweredHouse/ehos-tools/#{@path}@#{ref}\n"
