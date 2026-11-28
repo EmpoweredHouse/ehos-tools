@@ -258,9 +258,9 @@ also ends your own.
 
 `ehosctl` 0.51.0 to 0.54.0 could rotate the client CA of the cluster. If such a rotation stopped
 part way on your server, EHOS can be stopped and a copy of the keys of k3s can be on its disk. On
-the server, `sudo test -e /var/lib/ehosctl/client-ca` succeeds then. Finish or undo the rotation
-with `ehosctl server rotate-client-ca` of 0.54.0:
-`mise exec github:EmpoweredHouse/ehos-tools@0.54.0 -- ehosctl server rotate-client-ca`.
+the server, `sudo test -e /var/lib/ehosctl/client-ca` succeeds then. Finish or undo it first with
+`ehosctl server rotate-client-ca --installation <name>` of 0.54.0, for that installation. Run
+that version with `mise exec github:EmpoweredHouse/ehos-tools@0.54.0 -- ehosctl …`.
 
 ## The certificate in the kubeconfig
 

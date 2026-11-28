@@ -1577,7 +1577,8 @@ defmodule EhosPlatform.Server.Administrators do
        "Delete its private key on each workstation that has it. A kubeconfig that `tunnel` " <>
          "wrote with that key holds the admin certificate of k3s, which works for up to a " <>
          "year wherever the API server of the cluster answers: on the server and from inside " <>
-         "the cluster. Delete each such kubeconfig, and run `tunnel` again with a key of your own."}
+         "the cluster. Delete each such kubeconfig, and run `tunnel` again with a key of your own. " <>
+         "An SSH session or a tunnel that is open with that key lasts until it closes."}
 
   defp other_ways_in(name),
     do:

@@ -1089,7 +1089,8 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                   "`tunnel` wrote with that key holds the admin certificate of k3s, which works " <>
                   "for up to a year wherever the API server of the cluster answers: on the " <>
                   "server and from inside the cluster. Delete each such kubeconfig, and run " <>
-                  "`tunnel` again with a key of your own."}
+                  "`tunnel` again with a key of your own. An SSH session or a tunnel that is " <>
+                  "open with that key lasts until it closes."}
     end
 
     test "remove takes out the person's line, then their bindings", %{opts: opts} do
