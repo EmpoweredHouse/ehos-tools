@@ -165,7 +165,7 @@ says what it did before, and says what to do.
   `system:masters`, which no binding grants, so `remove` cannot take it back. It works for up to
   a year, and `admin list` cannot show it. The API server of the cluster answers only on the
   server and from inside the cluster: without an SSH key that the server takes, the certificate
-  does not reach it from a workstation.
+  does not reach it from a workstation, once the SSH sessions they have open close.
 
 ## See who can reach the server
 
@@ -252,7 +252,15 @@ Each still works for up to a year. After step 3:
 
 A copy of the administrator certificate of k3s that someone kept reaches the API server only from
 the server or from inside the cluster. Once the shared key is gone, a person without a key of their
-own reaches neither.
+own cannot open a new SSH session, or a new tunnel. An SSH session that is open, and its tunnel,
+last until it closes: end it on the server, for example with `sudo pkill -u ubuntu sshd`, which
+also ends your own.
+
+`ehosctl` 0.51.0 to 0.54.0 could rotate the client CA of the cluster. If such a rotation stopped
+part way on your server, EHOS can be stopped and a copy of the keys of k3s can be on its disk. On
+the server, `sudo test -e /var/lib/ehosctl/client-ca` succeeds then. Finish or undo the rotation
+with `ehosctl server rotate-client-ca` of 0.54.0:
+`mise exec github:EmpoweredHouse/ehos-tools@0.54.0 -- ehosctl server rotate-client-ca`.
 
 ## The certificate in the kubeconfig
 

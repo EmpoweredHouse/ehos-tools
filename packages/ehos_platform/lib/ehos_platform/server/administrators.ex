@@ -375,7 +375,7 @@ defmodule EhosPlatform.Server.Administrators do
          outcome: "#{name} is no longer an installation administrator of ehos-#{server.name}.",
          values: removed_values(plan.steps),
          next: [command(server, "admin list")],
-         warnings: plan.warnings ++ [other_ways_in(name, server)]
+         warnings: plan.warnings ++ [other_ways_in(name)]
        }}
     end
   end
@@ -720,25 +720,19 @@ defmodule EhosPlatform.Server.Administrators do
        "Ask an installation administrator to give each person a key of their own."}
   end
 
-  @doc """
-  Whether the server in `state` still keeps the key that every administrator shares, given the
-  `provisioning` key: a line named `shared`, the provisioning key on cloud-init's or GCP's
-  agent's line while no person's line holds it, or no person with a line at all, whose server any
-  key that logs in reaches. On GCP the agent's line keeps the provisioning key once it is a
-  person's, which is not the shared key.
-  """
-  @spec shared_kept?(state(), AuthorizedKeys.key() | nil) :: boolean()
-  def shared_kept?(state, provisioning) do
+  # Whether the server in `state` still keeps the key that every administrator shares, given the
+  # `provisioning` key: a line named `shared`, the provisioning key on cloud-init's or GCP's
+  # agent's line while no person's line holds it, or no person with a line at all, whose server any
+  # key that logs in reaches. On GCP the agent's line keeps the provisioning key once it is a
+  # person's, which is not the shared key.
+  defp shared_kept?(state, provisioning) do
     Enum.any?(state.keys, &(&1.kind == :named and &1.name == @shared)) or
       not Enum.any?(state.keys, &person_line?/1) or
       unnamed_provisioning?(state.keys, provisioning)
   end
 
-  @doc """
-  The provisioning key that `up` recorded for `server`, as a key, or `nil`.
-  """
-  @spec provisioning(Server.t()) :: AuthorizedKeys.key() | nil
-  def provisioning(server), do: server |> Server.provisioning_key() |> AuthorizedKeys.key_of()
+  # The provisioning key that `up` recorded for `server`, as a key, or `nil`.
+  defp provisioning(server), do: server |> Server.provisioning_key() |> AuthorizedKeys.key_of()
 
   defp unnamed_provisioning?(_keys, nil), do: false
 
@@ -1374,13 +1368,10 @@ defmodule EhosPlatform.Server.Administrators do
 
   defp count_warnings(_two_or_more), do: []
 
-  @doc """
-  The names of the installation administrators in `state`: those with a line that holds an id. A
-  name in a binding alone reaches no server over SSH, and does not count as one, so a binding made
-  by hand neither lets the last administrator go nor hides that one remains.
-  """
-  @spec persons(state()) :: [String.t()]
-  def persons(state) do
+  # The names of the installation administrators in `state`: those with a line that holds an id. A
+  # name in a binding alone reaches no server over SSH, and does not count as one, so a binding made
+  # by hand neither lets the last administrator go nor hides that one remains.
+  defp persons(state) do
     Enum.uniq(for %{kind: :named, name: name, id: id} <- state.keys, id != nil, do: name)
   end
 
@@ -1580,7 +1571,7 @@ defmodule EhosPlatform.Server.Administrators do
   # server keeps the shared key, is in the group system:masters, which no binding grants. The API
   # server is reached only through SSH to the server (eh-os D-199, amended on 28 November 2026), so
   # removing the key that reaches it ends what such a copy does from a workstation.
-  defp other_ways_in(@shared, _server),
+  defp other_ways_in(@shared),
     do:
       {"The key that every administrator shared can still give access.",
        "Delete its private key on each workstation that has it. A kubeconfig that `tunnel` " <>
@@ -1588,7 +1579,7 @@ defmodule EhosPlatform.Server.Administrators do
          "year wherever the API server of the cluster answers: on the server and from inside " <>
          "the cluster. Delete each such kubeconfig, and run `tunnel` again with a key of your own."}
 
-  defp other_ways_in(name, _server),
+  defp other_ways_in(name),
     do:
       {"#{name} can still have other ways in.",
        "This does not end their access to the cloud account, their copy of the state and its " <>

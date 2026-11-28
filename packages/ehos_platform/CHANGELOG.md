@@ -9,7 +9,6 @@ break what the one before it offered, and a line that does starts with **Breakin
 
 ### Added
 
-- `EhosPlatform.Server.Administrators.persons/1`, `shared_kept?/2` and `provisioning/1`.
 - `EhosPlatform.Server.Administrators.parse_metadata/1` reads the values of GCP's metadata that
   GCP's guest agent reads SSH keys from, as the script that `remove/2` runs on the server prints
   them.
