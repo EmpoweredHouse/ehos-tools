@@ -1,7 +1,7 @@
-# eh-os D-91 (https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md): a change a
-# user of a released package can see gets a line under `## [Unreleased]` in that package's
-# CHANGELOG.md, in its own pull request, or the description says why not, on a line
-# `No changelog: <why>`. What a user sees is the code that ships: for `ehosctl` what goes into the
+# eh-os D-91 and D-205: a change a user of a released package can see adds a changie fragment for
+# that package in `.changes/unreleased/` (`changie new --projects <package>`), in its own pull
+# request, or the description says why not, on a line `No changelog: <why>`. Only a release writes
+# the package's CHANGELOG.md, from its fragments (T-34). What a user sees is the code that ships: for `ehosctl` what goes into the
 # binary, as ci.yml's `build` filter lists it (its code, dependencies and toolchain, `ehos_platform`
 # with its `priv/`, a path dependency `mix.lock` does not name, and the parts of `ehos_design` its
 # sign-in page inlines); for `ehos_platform` too, its `lib/`, `priv/` and `mix.exs`, so a change
@@ -14,12 +14,12 @@
 # out deliberate. It reads the description, so it runs again on every edit of it, which ci.yml
 # does not listen to.
 #
-# A section below `## [Unreleased]` is a release's notes, and only that package's release changes
-# them: `mix review.changelog` fails a change that edits one (ehos-tools#585). Both checks read what
-# merging makes, the pull request's merge commit against its base, since a branch cut before a
-# release still has the line under `[Unreleased]` that merging carries into the release's section
-# (ehos-tools#583). A release merged after a pull request's last run is not in that merge commit,
-# so each push to `main` runs the released sections' check again, on each commit it adds.
+# Each section of a CHANGELOG.md, and each `.changes/<package>/X.Y.Z.md` changie writes it from, is
+# a release's notes, and only that package's release adds one: `mix review.changelog` fails a
+# change that edits one, or that adds a section above them, such as `## [Unreleased]`
+# (ehos-tools#585). Both checks read what merging makes, the pull request's merge commit against
+# its base. A release merged after a pull request's last run is not in that merge commit, so each
+# push to `main` runs the released notes' check again, on each commit it adds.
 #
 # A Claude Code plugin in `plugins/` is cached by its version, so a change to one under a version
 # already tagged `<plugin>-v<version>` reaches nobody: `mix review.plugins` fails it, on the same
@@ -67,7 +67,7 @@ jobs:
         working-directory: packages/review
       - run: mix deps.get --only dev --check-locked
         working-directory: packages/review
-      - name: No released version's section of a CHANGELOG.md changes, unless it is the release
+      - name: No released version's notes change, unless it is the release
         working-directory: packages/review
         env:
           FROM: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
@@ -106,38 +106,26 @@ jobs:
               - packages/ehos_design/priv/static/ehos_design/fonts/albert-sans-latin-400-normal.woff2
               - packages/ehos_design/priv/static/ehos_design/fonts/albert-sans-latin-500-normal.woff2
               - packages/ehos_design/priv/static/ehos_design/fonts/jetbrains-mono-latin-400-normal.woff2
-            ehosctl_changelog:
-              - packages/ehosctl/CHANGELOG.md
             ehos_app_code:
               - packages/ehos_app/lib/**
               - packages/ehos_app/priv/**
               - packages/ehos_app/mix.exs
-            ehos_app_changelog:
-              - packages/ehos_app/CHANGELOG.md
             ehos_design_code:
               - packages/ehos_design/lib/**
               - packages/ehos_design/priv/**
               - packages/ehos_design/mix.exs
-            ehos_design_changelog:
-              - packages/ehos_design/CHANGELOG.md
             ehos_diagrams_code:
               - packages/ehos_diagrams/lib/**
               - packages/ehos_diagrams/priv/**
               - packages/ehos_diagrams/mix.exs
-            ehos_diagrams_changelog:
-              - packages/ehos_diagrams/CHANGELOG.md
             ehos_platform_code:
               - packages/ehos_platform/lib/**
               - packages/ehos_platform/priv/**
               - packages/ehos_platform/mix.exs
-            ehos_platform_changelog:
-              - packages/ehos_platform/CHANGELOG.md
             ehos_tunnel_code:
               - packages/ehos_tunnel/lib/**
               - packages/ehos_tunnel/priv/**
               - packages/ehos_tunnel/mix.exs
-            ehos_tunnel_changelog:
-              - packages/ehos_tunnel/CHANGELOG.md
             # Its tag releases the two workflows too (T-34).
             ehos_release_code:
               - packages/ehos_release/lib/**
@@ -148,10 +136,8 @@ jobs:
               - .tool-versions
               - .github/workflows/ehos-release.yml
               - .github/workflows/ehos-pins.yml
-            ehos_release_changelog:
-              - packages/ehos_release/CHANGELOG.md
 
-      - name: A change a user can see has a line in its package's CHANGELOG.md, or says why not
+      - name: A change a user can see adds a fragment for its package, or says why not
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         # The description is handed over in an environment variable, never pasted into the
         # script, so text in it cannot become a command; the template's HTML comments are
@@ -160,45 +146,39 @@ jobs:
         # package without its line is named, in one run.
         env:
           EHOSCTL_CODE: ${{ steps.filter.outputs.ehosctl_code }}
-          EHOSCTL_CHANGELOG: ${{ steps.filter.outputs.ehosctl_changelog }}
           EHOS_APP_CODE: ${{ steps.filter.outputs.ehos_app_code }}
-          EHOS_APP_CHANGELOG: ${{ steps.filter.outputs.ehos_app_changelog }}
           EHOS_DESIGN_CODE: ${{ steps.filter.outputs.ehos_design_code }}
-          EHOS_DESIGN_CHANGELOG: ${{ steps.filter.outputs.ehos_design_changelog }}
           EHOS_DIAGRAMS_CODE: ${{ steps.filter.outputs.ehos_diagrams_code }}
-          EHOS_DIAGRAMS_CHANGELOG: ${{ steps.filter.outputs.ehos_diagrams_changelog }}
           EHOS_PLATFORM_CODE: ${{ steps.filter.outputs.ehos_platform_code }}
-          EHOS_PLATFORM_CHANGELOG: ${{ steps.filter.outputs.ehos_platform_changelog }}
           EHOS_TUNNEL_CODE: ${{ steps.filter.outputs.ehos_tunnel_code }}
-          EHOS_TUNNEL_CHANGELOG: ${{ steps.filter.outputs.ehos_tunnel_changelog }}
           EHOS_RELEASE_CODE: ${{ steps.filter.outputs.ehos_release_code }}
-          EHOS_RELEASE_CHANGELOG: ${{ steps.filter.outputs.ehos_release_changelog }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          # A package's `## [Unreleased]` section at a commit, empty where the file is not: at
-          # the merge commit, HEAD, and at the base it merges onto, HEAD^1.
-          unreleased() {
-            { git show "$2:packages/$1/CHANGELOG.md" 2>/dev/null || true; } |
-              awk '/^## \[Unreleased\]/ { inside = 1; next } /^## \[/ { inside = 0 } inside'
-          }
+          # The projects of the fragments the merge commit, HEAD, adds or changes against the
+          # base it merges onto, HEAD^1, one per line. changie writes `project: <key>`.
+          projects=$(
+            git diff --name-only --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
+              while IFS= read -r fragment; do
+                git show "HEAD:$fragment" | sed -n 's/^project: \([a-z_]*\)$/\1/p'
+              done
+          )
           missing=()
           check() {
             if [ "$2" != "true" ]; then
               echo "$1: nothing a user sees changes."
-            elif [ "$3" = "true" ] && [ "$(unreleased "$1" HEAD^1)" != "$(unreleased "$1" HEAD)" ]; then
-              # A line edited in an older version's section is not the change's line.
-              echo "$1: its CHANGELOG.md's Unreleased section has the change."
+            elif printf '%s\n' "$projects" | grep -Fx "$1" >/dev/null; then
+              echo "$1: a fragment has the change."
             else
               missing+=("$1")
             fi
           }
-          check ehosctl "$EHOSCTL_CODE" "$EHOSCTL_CHANGELOG"
-          check ehos_app "$EHOS_APP_CODE" "$EHOS_APP_CHANGELOG"
-          check ehos_design "$EHOS_DESIGN_CODE" "$EHOS_DESIGN_CHANGELOG"
-          check ehos_diagrams "$EHOS_DIAGRAMS_CODE" "$EHOS_DIAGRAMS_CHANGELOG"
-          check ehos_platform "$EHOS_PLATFORM_CODE" "$EHOS_PLATFORM_CHANGELOG"
-          check ehos_tunnel "$EHOS_TUNNEL_CODE" "$EHOS_TUNNEL_CHANGELOG"
-          check ehos_release "$EHOS_RELEASE_CODE" "$EHOS_RELEASE_CHANGELOG"
+          check ehosctl "$EHOSCTL_CODE"
+          check ehos_app "$EHOS_APP_CODE"
+          check ehos_design "$EHOS_DESIGN_CODE"
+          check ehos_diagrams "$EHOS_DIAGRAMS_CODE"
+          check ehos_platform "$EHOS_PLATFORM_CODE"
+          check ehos_tunnel "$EHOS_TUNNEL_CODE"
+          check ehos_release "$EHOS_RELEASE_CODE"
 
           if [ "${#missing[@]}" -eq 0 ]; then
             exit 0
@@ -208,6 +188,6 @@ jobs:
           fi
 
           for package in "${missing[@]}"; do
-            echo "::error::This pull request changes what a user of $package sees. Add a line under '## [Unreleased]' in packages/$package/CHANGELOG.md, or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'."
+            echo "::error::This pull request changes what a user of $package sees. Add a fragment with 'changie new --projects $package', or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'."
           done
           exit 1

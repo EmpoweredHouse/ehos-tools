@@ -25,7 +25,7 @@ defmodule Review.ChangelogTest do
   """
 
   describe "released_sections/3" do
-    test "a change to the Unreleased section alone passes" do
+    test "a change to the header alone passes" do
       assert Review.Changelog.released_sections(
                changelog("- Requests.\n"),
                changelog("- Requests, 70m and 336Mi.\n"),
@@ -33,21 +33,39 @@ defmodule Review.ChangelogTest do
              ) == :ok
     end
 
-    test "a release moves Unreleased under the version mix.exs sets" do
+    test "a release adds its section above the others, as mix.exs sets its version" do
       assert Review.Changelog.released_sections(
-               changelog("### Added\n\n- Requests.\n"),
-               "# Changelog\n\n## [Unreleased]\n\n## [0.13.0] - 2026-10-30\n\n### Added\n\n" <>
-                 "- Requests.\n\n" <> @released,
+               changelog(""),
+               "# Changelog\n\n## [0.13.0] - 2026-10-30\n\n### Added\n\n- Requests.\n\n" <>
+                 @released,
                "0.13.0"
              ) == :ok
     end
 
     test "a package's first release adds its first section" do
       assert Review.Changelog.released_sections(
-               "# Changelog\n\n## [Unreleased]\n\n- First.\n",
-               "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-10-03\n\n- First.\n",
+               "# Changelog\n",
+               "# Changelog\n\n## [0.1.0] - 2026-10-03\n\n- First.\n",
                "0.1.0"
              ) == :ok
+    end
+
+    test "the move from an Unreleased section to changie's fragments passes" do
+      assert Review.Changelog.released_sections(
+               "# Changelog\n\n## [Unreleased]\n\n- Requests.\n\n" <> @released,
+               changelog("Written from changie's fragments.\n"),
+               nil
+             ) == :ok
+    end
+
+    # eh-os D-205: a pull request's line is a fragment; a section above the released ones would
+    # never be released.
+    test "a section above the released ones, such as Unreleased, fails" do
+      assert Review.Changelog.released_sections(
+               changelog(""),
+               changelog("## [Unreleased]\n\n- Requests.\n"),
+               nil
+             ) == {:error, "line 3, `## [Unreleased]`, is a section no release made"}
     end
 
     test "an edit carried into a section a release made fails, naming its line and section" do
@@ -57,7 +75,7 @@ defmodule Review.ChangelogTest do
                nil
              ) ==
                {:error,
-                "line 10, under `## [0.12.0] - 2026-10-29`, changes a released version's notes"}
+                "line 8, under `## [0.12.0] - 2026-10-29`, changes a released version's notes"}
     end
 
     test "a release that also edits an older version's section fails" do
@@ -65,21 +83,21 @@ defmodule Review.ChangelogTest do
 
       assert Review.Changelog.released_sections(
                changelog("- Requests.\n"),
-               "## [Unreleased]\n\n## [0.13.0] - 2026-10-30\n\n- Requests.\n\n" <> released,
+               "## [0.13.0] - 2026-10-30\n\n- Requests.\n\n" <> released,
                "0.13.0"
              ) ==
                {:error,
-                "line 17, under `## [0.11.0] - 2026-10-28`, changes a released version's notes"}
+                "line 15, under `## [0.11.0] - 2026-10-28`, changes a released version's notes"}
     end
 
     test "a section for a version mix.exs does not set fails" do
       assert Review.Changelog.released_sections(
                changelog("- Requests.\n"),
-               "## [Unreleased]\n\n## [0.13.0] - 2026-10-30\n\n- Requests.\n\n" <> @released,
+               "## [0.13.0] - 2026-10-30\n\n- Requests.\n\n" <> @released,
                nil
              ) ==
                {:error,
-                "line 3, under `## [0.13.0] - 2026-10-30`, changes a released version's notes"}
+                "line 1, under `## [0.13.0] - 2026-10-30`, changes a released version's notes"}
     end
 
     test "removing a released section fails" do
@@ -152,8 +170,8 @@ defmodule Review.ChangelogTest do
         {"merge^1", @platform} => changelog("- Requests.\n"),
         {"merge", @platform} => changelog("- Requests.\n") <> "- Requests, carried over.\n",
         {"merge", "packages/other/CHANGELOG.md"} => "## [0.1.0] - 2026-10-01\n",
-        {"merge^1", "packages/review/CHANGELOG.md"} => "## [Unreleased]\n",
-        {"merge", "packages/review/CHANGELOG.md"} => "## [Unreleased]\n\n- The check.\n"
+        {"merge^1", "packages/review/CHANGELOG.md"} => "# Changelog\n",
+        {"merge", "packages/review/CHANGELOG.md"} => "# Changelog\n\nThe check.\n"
       })
 
       assert check("base", "merge") ==
@@ -162,7 +180,7 @@ defmodule Review.ChangelogTest do
                   message(
                     @platform,
                     "ehos_platform",
-                    "line 18, under `## [0.11.0] - 2026-10-28`, changes a released " <>
+                    "line 16, under `## [0.11.0] - 2026-10-28`, changes a released " <>
                       "version's notes"
                   ),
                   message(
@@ -190,7 +208,7 @@ defmodule Review.ChangelogTest do
                   message(
                     @platform,
                     "ehos_platform",
-                    "line 5, under `## [0.12.0] - 2026-10-30`, changes a released version's notes"
+                    "line 3, under `## [0.12.0] - 2026-10-30`, changes a released version's notes"
                   )
                 ]}
     end
@@ -212,8 +230,35 @@ defmodule Review.ChangelogTest do
                   message(
                     @platform,
                     "ehos_platform",
-                    "line 5, under `## [0.13.0-dev] - 2026-10-30`, changes a released " <>
+                    "line 3, under `## [0.13.0-dev] - 2026-10-30`, changes a released " <>
                       "version's notes"
+                  )
+                ]}
+    end
+
+    # changie writes CHANGELOG.md from these files, one released section each.
+    test "a change to a released section's file in .changes fails, and a new one passes" do
+      mock_first_parents("base", "merge", ["merge"])
+
+      mock_changed_files("merge", [
+        ".changes/ehos_platform/0.12.0.md",
+        ".changes/ehos_platform/0.13.0.md",
+        ".changes/unreleased/ehos_platform-01.yaml"
+      ])
+
+      mock_file(%{
+        {"merge^1", ".changes/ehos_platform/0.12.0.md"} => "## [0.12.0] - 2026-10-29\n",
+        {"merge", ".changes/ehos_platform/0.12.0.md"} => "## [0.12.0] - 2026-10-30\n",
+        {"merge", ".changes/ehos_platform/0.13.0.md"} => "## [0.13.0] - 2026-10-31\n"
+      })
+
+      assert check("base", "merge") ==
+               {:error,
+                [
+                  message(
+                    ".changes/ehos_platform/0.12.0.md",
+                    "ehos_platform",
+                    "it changes a released version's notes"
                   )
                 ]}
     end
@@ -245,22 +290,21 @@ defmodule Review.ChangelogTest do
 
   defp check(from, to), do: Review.Changelog.check("repo", from, to, git: Review.GitMock)
 
-  defp changelog(unreleased),
-    do: "# Changelog\n\n## [Unreleased]\n\n" <> unreleased <> "\n" <> @released
+  # A changelog whose header is `header`, above the released sections.
+  defp changelog(header),
+    do: "# Changelog\n\n" <> header <> "\n" <> @released
 
   defp release(version),
-    do:
-      "# Changelog\n\n## [Unreleased]\n\n## [#{version}] - 2026-10-30\n\n- Requests.\n\n" <>
-        @released
+    do: "# Changelog\n\n## [#{version}] - 2026-10-30\n\n- Requests.\n\n" <> @released
 
   defp mix(version), do: ~s(  @version "#{version}"\n)
 
   defp message(path, package, problem),
     do:
-      "#{path}, in merge: #{problem}. A pull request's line goes under `## [Unreleased]`, and only " <>
-        "#{package}'s release turns that section into a version's. When #{package} was " <>
-        "released while this pull request was open, merge `main` into it, put the released " <>
-        "section back as it was released, and write the change under `## [Unreleased]`."
+      "#{path}, in merge: #{problem}. A pull request's line is a fragment that " <>
+        "`changie new --projects #{package}` writes in `.changes/unreleased/`, and only " <>
+        "#{package}'s release writes its CHANGELOG.md. Put the released notes back as they " <>
+        "were released, and add the change as a fragment."
 
   defp mock_first_parents(from, to, commits),
     do: expect(Review.GitMock, :first_parents, fn "repo", ^from, ^to -> commits end)

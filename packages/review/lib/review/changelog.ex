@@ -1,30 +1,32 @@
 defmodule Review.Changelog do
   @moduledoc """
-  Checks that a change leaves every released version's section of a package's `CHANGELOG.md` as
-  it was, unless the change is that package's release (ehos-tools#585).
+  Checks that a change leaves every released version's notes as they were, unless the change is
+  that package's release (ehos-tools#585).
 
-  A pull request's changelog line goes under `## [Unreleased]`. Each section below it is a
-  release's notes, published with its tag, and a change that edits one describes a version as
-  something it was not. Nobody has to mean it: when a package is released while a pull request
-  that edits one of its `[Unreleased]` lines is open, merging carries the edit into the new
-  version's section (ehos-tools#583). So the `changelog` workflow checks what merging a pull
-  request makes against the base it merges onto, and each commit a push to `main` adds against
-  the one before it.
+  A pull request's changelog line is a changie fragment in `.changes/unreleased/`, and only a
+  release writes a package's `CHANGELOG.md` from them (eh-os D-205, T-34). Each section of the
+  file is a release's notes, published with its tag, and `.changes/<package>/X.Y.Z.md` is the
+  same section, which changie writes the file from. A change that edits either describes a
+  version as something it was not. So the `changelog` workflow checks what merging a pull request
+  makes against the base it merges onto, and each commit a push to `main` adds against the one
+  before it.
 
-  A release's own pull request renames `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and sets
-  `X.Y.Z`, with no `-dev`, in the package's `mix.exs`. When `X.Y.Z` is above every version the
-  changelog has released, the released sections may gain that one section at their top, and
-  nothing else. A change that means to edit released notes, a repair among them, fails too: it is
-  merged over the failure, with the reason in its description.
+  A release's own pull request adds `## [X.Y.Z] - YYYY-MM-DD` and sets `X.Y.Z` in the package's
+  `mix.exs`. When `X.Y.Z` is above every version the changelog has released, the released
+  sections may gain that one section at their top, and nothing else. Above the released sections
+  is the header alone: a section there, such as `## [Unreleased]`, is no release's. A change that
+  means to edit released notes, a repair among them, fails too: it is merged over the failure,
+  with the reason in its description.
   """
 
   @changelog ~r{\Apackages/([^/]+)/CHANGELOG\.md\z}
+  @released_file ~r{\A\.changes/([^/]+)/[^/]+\.md\z}
 
   @doc """
   Checks each commit on the first-parent line from `from`, exclusive, to `to`, in the git
-  repository `dir` is in, against its first parent: every `packages/*/CHANGELOG.md` it changes.
-  A pull request's merge commit is one such commit; a push to `main` is one for each pull request
-  it merges, so a release and the move to the next `-dev` pushed together are each judged alone.
+  repository `dir` is in, against its first parent: every `packages/*/CHANGELOG.md` and
+  `.changes/<package>/*.md` it changes. A pull request's merge commit is one such commit; a push
+  to `main` is one for each pull request it merges, so each is judged alone.
 
   Returns `:ok`, or one message for each changelog whose released sections a commit changes.
   Raises when git fails. `:git` replaces `Review.GitImpl`, for a test.
@@ -46,16 +48,30 @@ defmodule Review.Changelog do
   change releases nothing), when that version is above every one `from` has released. Otherwise
   says which released section it changes, and at which line of `to`.
 
-      iex> from = "## [Unreleased]\n\n## [0.1.0] - 2026-10-01\n\n- First.\n"
+      iex> from = "# Changelog\n\n## [0.1.0] - 2026-10-01\n\n- First.\n"
       iex> Review.Changelog.released_sections(from, from <> "- Second.\n", nil)
       {:error, "line 6, under `## [0.1.0] - 2026-10-01`, changes a released version's notes"}
+
+      iex> Review.Changelog.released_sections("# Changelog\n", "# Changelog\n\n## [Unreleased]\n", nil)
+      {:error, "line 3, `## [Unreleased]`, is a section no release made"}
   """
   @spec released_sections(String.t(), String.t(), String.t() | nil) :: :ok | {:error, String.t()}
   def released_sections(from, to, release) do
-    {_unreleased, old} = split(from)
+    {_header, old} = split(from)
+    {header, _released} = split(to)
     {above, new} = to |> split() |> without_release(newer(release, old))
 
-    if new == old, do: :ok, else: {:error, change(old, new, above)}
+    cond do
+      section = Enum.find_index(header, &String.starts_with?(&1, "## ")) ->
+        {:error,
+         "line #{section + 1}, `#{Enum.at(header, section)}`, is a section no release made"}
+
+      new == old ->
+        :ok
+
+      true ->
+        {:error, change(old, new, above)}
+    end
   end
 
   defp changelog_package(path) do
@@ -66,10 +82,24 @@ defmodule Review.Changelog do
   end
 
   defp commit_errors(git, dir, commit) do
-    dir
-    |> git.changed_files(commit)
-    |> Enum.flat_map(&changelog_package/1)
-    |> Enum.flat_map(&package_errors(git, dir, &1, "#{commit}^1", commit))
+    files = git.changed_files(dir, commit)
+
+    Enum.flat_map(files, fn path ->
+      changelog_package(path)
+      |> Enum.flat_map(&package_errors(git, dir, &1, "#{commit}^1", commit))
+    end) ++ Enum.flat_map(files, &released_file_errors(git, dir, &1, commit))
+  end
+
+  # changie writes a package's CHANGELOG.md from `.changes/<package>/X.Y.Z.md`, one released
+  # section each: a release adds one, and nothing changes or removes one.
+  defp released_file_errors(git, dir, path, commit) do
+    with [_path, package] <- Regex.run(@released_file, path),
+         before when is_binary(before) <- git.file(dir, "#{commit}^1", path),
+         true <- git.file(dir, commit, path) != before do
+      ["#{path}, in #{short(commit)}: it changes a released version's notes. #{remedy(package)}"]
+    else
+      _added_or_same -> []
+    end
   end
 
   defp package_errors(git, dir, {path, package}, from, to) do
@@ -88,18 +118,17 @@ defmodule Review.Changelog do
 
   defp remedy(package),
     do:
-      "A pull request's line goes under `## [Unreleased]`, and only #{package}'s release " <>
-        "turns that section into a version's. When #{package} was released while this pull " <>
-        "request was open, merge `main` into it, put the released section back as it was " <>
-        "released, and write the change under `## [Unreleased]`."
+      "A pull request's line is a fragment that `changie new --projects #{package}` writes in " <>
+        "`.changes/unreleased/`, and only #{package}'s release writes its CHANGELOG.md. Put " <>
+        "the released notes back as they were released, and add the change as a fragment."
 
   defp short(commit), do: String.slice(commit, 0, 12)
 
   defp mix(package), do: "packages/#{package}/mix.exs"
 
-  # The version the change sets in a package's `mix.exs`, when it sets one with no `-dev`: what
-  # a release's pull request does, and nothing else. A patch release sets one below the `-dev`
-  # it replaces (0.13.0-dev to 0.12.1), so how it compares with that says nothing.
+  # The version the change sets in a package's `mix.exs`, when it sets one with no pre-release:
+  # what a release's pull request does, and nothing else. Whether it is above the versions
+  # released before is read from the changelog (`newer/2`).
   defp release(mix_before, mix_after) do
     with version when version != nil <- version(mix_after),
          true <- version != version(mix_before),
