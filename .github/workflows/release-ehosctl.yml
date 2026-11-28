@@ -1,0 +1,234 @@
+# eh-os D-91 and D-205, as T-34 builds them: a tag `vX.Y.Z` publishes the `ehosctl` binaries that
+# the release run built and tested with `e2e`, on the commit the tag names, with its section of
+# `packages/ehosctl/CHANGELOG.md` as the notes and `release.json` beside them, and installs them
+# back through mise, the way the README tells people to. Nothing is built or run again here.
+#
+# `ehos-release.yml`'s stage `tag` names its run in the tag's message, `ehos-release: run <id>`.
+# The run is checked before its binaries are taken: it is a run of release-pull-request.yml in this
+# repository, of a push or a dispatch, and its build and every e2e passed; the binaries'
+# release.json names the tag's commit, and the binaries say the tag's version. A tag made by hand,
+# without such a message, publishes nothing: an administrator starts the tagging through
+# release-pull-request.yml instead, which builds and tests in a run of its own.
+#
+# Two jobs, so that no token that can write to the repository is present while anything is run:
+# `release` reads, checks and runs the binary it checks, and `publish`, which may write, runs
+# nothing but `sha256sum` and `gh` on what `release` checked. `publish` runs in the environment
+# `release`, whose protection rules (which tags may deploy, and who must approve where the plan
+# allows it) are the repository's settings.
+name: Release ehosctl
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the release run, its jobs and its artifact
+    outputs:
+      tag: ${{ steps.run.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      run: ${{ steps.run.outputs.run }}
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      # The commit the tag names, with all of history, to check that it is on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: run
+        name: The tag is a version on main, and names a release run that built and tested it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "$TAG is not a release tag of ehosctl, vX.Y.Z"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || refuse "$GITHUB_SHA is not on main"
+          # Asked for as `refs/tags/<tag>`: a bare name resolves to a branch of the same name first.
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          [ "$(jq -r .object.type <<< "$ref")" = "tag" ] || refuse "$TAG is not an annotated tag of the release workflow"
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$(jq -r .object.sha <<< "$ref")")
+          [ "$(jq -r .object.sha <<< "$tag")" = "$GITHUB_SHA" ] || refuse "$TAG names another commit than $GITHUB_SHA now"
+          message=$(jq -r .message <<< "$tag")
+          # `$(…)` drops the message's last newline; a message of more lines does not match.
+          [[ "$message" =~ ^ehos-release:\ run\ ([0-9]+)$ ]] || refuse "$TAG names no run of the release workflow"
+          run=${BASH_REMATCH[1]}
+          # The run is of this repository's release-pull-request.yml, from a push or a dispatch.
+          # Its head_branch is not trusted: a tag named `main` reports it too.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg r "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/release-pull-request.yml"
+            and (.repository.full_name | ascii_downcase) == ($r | ascii_downcase)
+            and (.event == "push" or .event == "workflow_dispatch")' > /dev/null \
+            || refuse "Run $run is not this repository's release-pull-request.yml"
+          # Its build and every e2e passed, in the latest attempt of each job.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
+            | jq -s '[.[].jobs[]]' > "$RUNNER_TEMP/jobs.json"
+          jq -e '
+            ([.[] | select(.name | endswith(" / build"))] | length == 1 and all(.conclusion == "success"))
+            and ([.[] | select(.name | test(" / e2e \\(")) ] | length == 4 and all(.conclusion == "success"))' \
+            "$RUNNER_TEMP/jobs.json" > /dev/null \
+            || refuse "In run $run, the build and the 4 e2e jobs did not all pass"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl
+          path: ${{ runner.temp }}/dist
+          run-id: ${{ steps.run.outputs.run }}
+          github-token: ${{ github.token }}
+      - id: version
+        name: The binaries and release.json are of this commit, and of the tag's version
+        working-directory: ${{ runner.temp }}/dist
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version release.json)
+          jq -e --arg commit "$GITHUB_SHA" \
+            '.schema == "ehos.release/v1" and .component == "ehosctl" and .commit == $commit' \
+            release.json
+          chmod +x ehosctl_*
+          # Only the first line, `ehosctl <version>`, is compared, so that a later line (the
+          # commit the build is made from) leaves the check working.
+          built=$(./ehosctl_linux_x64 --version | sed -n 1p)
+          if [ "$built" != "ehosctl $version" ]; then
+            echo "::error::The binaries say '$built', release.json says $version"
+            exit 1
+          fi
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::packages/ehosctl/mix.exs says $version, the tag $TAG"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: parse-changelog@0.6.17
+      - name: Take the section from packages/ehosctl/CHANGELOG.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/notes"
+          if ! parse-changelog packages/ehosctl/CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes/notes.md"; then
+            echo "::error::packages/ehosctl/CHANGELOG.md has no section $VERSION"
+            exit 1
+          fi
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes/notes.md"; then
+            echo "::error::packages/ehosctl/CHANGELOG.md's section $VERSION is empty"
+            exit 1
+          fi
+          {
+            echo "## Notes of $TAG"
+            echo
+            cat "$RUNNER_TEMP/notes/notes.md"
+            echo
+            echo "## release.json"
+            echo
+            echo '```json'
+            jq . "$RUNNER_TEMP/dist/release.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ehosctl-notes
+          path: ${{ runner.temp }}/notes/notes.md
+          if-no-files-found: error
+          # `publish` may wait for approval.
+          retention-days: 7
+
+  # Publishes what `release` checked. The one job with a token that may write to the repository,
+  # so it checks nothing out and runs nothing but `sha256sum` and `gh` on the artifacts.
+  publish:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      actions: read # the release run's artifact
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl
+          path: ${{ runner.temp }}/dist
+          run-id: ${{ needs.release.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl-notes
+          path: ${{ runner.temp }}/notes
+      - working-directory: ${{ runner.temp }}/dist
+        run: sha256sum ehosctl_* release.json > SHA256SUMS
+      # Attestations on a private repository need GitHub Enterprise Cloud.
+      - if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            ${{ runner.temp }}/dist/ehosctl_*
+            ${{ runner.temp }}/dist/release.json
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/dist
+        # The tag may not have moved while the release waited in its environment. Asked for as
+        # `refs/tags/<tag>`: a bare name resolves to a branch of the same name before a tag, so a
+        # branch named like the tag at the prepared commit would pass while the tag had moved.
+        # (`commits/tags/<tag>` is refused by the API with 422.)
+        run: |
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG names $tagged now, not $GITHUB_SHA, which the binaries were built from"
+            exit 1
+          fi
+          # mise installs `github:EmpoweredHouse/ehos-tools` from the release GitHub marks latest,
+          # and only ehosctl's releases may be that one; a patch to an older minor, released after
+          # a newer one, may not either. Decided here, not in `release`, since another release may
+          # have been published while this one waited in its environment. Compared with the
+          # releases published, not with the tags: a tag whose run failed publishes nothing, and the
+          # patch that follows it must still become latest.
+          published=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select((.isDraft or .isPrerelease) | not) | .tagName')
+          highest=$(printf '%s\n%s\n' "$published" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
+          gh release create "$TAG" ehosctl_* SHA256SUMS release.json --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "ehosctl $VERSION" --notes-file "$RUNNER_TEMP/notes/notes.md" \
+            --latest="$latest"
+
+  install:
+    name: install (${{ matrix.runner }})
+    needs: publish
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    # mise, from 2026.10, checks a release's GitHub artifact attestations before it installs
+    # from it, through an API the job's token reads only with `attestations: read`. Without
+    # it, every install of v0.1.0 failed with 403 "Resource not accessible by integration".
+    permissions:
+      contents: read
+      attestations: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        with:
+          install: false
+          cache: false
+      # The route the README documents: mise picks the asset for this platform by name.
+      # The token keeps mise off GitHub's anonymous rate limit.
+      - env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: mise use -g "github:${GITHUB_REPOSITORY}@${GITHUB_REF_NAME#v}"
+      # The first line, `ehosctl <version>`, as `release` compares it.
+      - run: test "$(mise exec -- ehosctl --version | sed -n 1p)" = "ehosctl ${GITHUB_REF_NAME#v}"
