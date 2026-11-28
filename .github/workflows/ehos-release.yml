@@ -492,6 +492,9 @@ jobs:
         run: |
           set -euo pipefail
           refuse() { echo "::error::$1"; exit 1; }
+          # Beside the environment's own rule, which admits main alone: that rule is a setting no
+          # test reads, and a run on another branch must not reach the key if it is loosened.
+          [ "$GITHUB_REF" = "refs/heads/main" ] || refuse "A release is tagged from main, not $GITHUB_REF"
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || refuse "The commit is not a full commit"
           [[ "$COMPONENT" =~ ^[a-z][a-z0-9_]*$ ]] || refuse "The component is not a component's name"
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "The version is not X.Y.Z"
@@ -525,9 +528,13 @@ jobs:
           gh api --paginate "repos/$repo/pulls/$number/files?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/files.json"
           [ "$(jq length "$RUNNER_TEMP/files.json")" = "$(jq -r .changed_files <<< "$pull")" ] \
             || refuse "GitHub lists fewer files of pull request $number than it changes"
+          # Every version file is in the pull request, and changes its version lines alone: each
+          # removed line is one of the version lines, as many of each as the file has.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
             $cfg.components[$c] as $comp
-            | all(.[];
+            | . as $files
+            | all($comp.version_files[]; .path as $p | any($files[]; .filename == $p))
+            and all(.[];
                 .filename as $f | .status as $s
                 | ([$comp.version_files[] | select(.path == $f) | .line]) as $lines
                 | ((.patch // "") | split("\n")) as $patch
@@ -537,9 +544,11 @@ jobs:
                     and ($removed | length) == ($lines | length)
                     and ([$patch[] | select(startswith("+")) | .[1:]] | sort)
                         == ([$lines[] | sub("\\{version\\}"; $v)] | sort)
-                    and all($removed[]; . as $old | any($lines[]; split("{version}") as [$before, $after]
-                      | ($old | startswith($before)) and ($old | endswith($after))
-                      and ($old[($before | length):(($old | length) - ($after | length))] | test("^[0-9]+\\.[0-9]+\\.[0-9]+[0-9A-Za-z.+-]*$"))))
+                    and all($lines | unique[]; . as $line
+                      | ([$lines[] | select($line == .)] | length)
+                        == ([$removed[] | select(. as $old | $line | split("{version}") as [$before, $after]
+                             | ($old | startswith($before)) and ($old | endswith($after))
+                             and ($old[($before | length):(($old | length) - ($after | length))] | test("^[0-9]+\\.[0-9]+\\.[0-9]+[0-9A-Za-z.+-]*$")))] | length))
                   elif ($comp.changelogs | index($f)) != null then
                     $s == "modified" or $s == "added"
                   elif ($f | startswith(".changes/")) and ($f | contains("..") | not) then
@@ -626,11 +635,15 @@ jobs:
             echo
             echo "An administrator does one of these:"
             echo
-            echo "- Fix what is refused, then start the tagging again for $COMMIT:"
-            echo "  run \`release-pull-request.yml\` by hand with the action \`tag\` and this commit."
-            echo "  It runs the same checks. A check that failed by chance is re-run with"
-            echo "  \"Re-run failed jobs\" on the run above instead."
-            echo "- Revert the release pull request."
+            echo "- If a check failed by chance, re-run it with \"Re-run failed jobs\" on the run above."
+            echo "- If the reason is a state that can change, such as a pin whose producer is tagged"
+            echo "  since, or a tag that exists already, fix it, then start the tagging again for"
+            echo "  $COMMIT: run \`release-pull-request.yml\` by hand on \`main\`, with the action"
+            echo "  \`tag\` and this commit. It runs the same checks. A run on another branch fails"
+            echo "  before the tag."
+            echo "- If the reason is in the merge commit itself, such as what the release changed,"
+            echo "  who merged it, or a workflow that names the key, a run again refuses it again."
+            echo "  Revert the release pull request, and start a new release."
           } > "$body"
           gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "The release of $COMPONENT $VERSION was not tagged" --body-file "$body"
