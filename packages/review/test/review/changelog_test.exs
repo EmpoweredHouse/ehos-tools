@@ -266,6 +266,18 @@ defmodule Review.ChangelogTest do
                 ]}
     end
 
+    test "a section a changelog had released already may move into .changes" do
+      mock_first_parents("base", "merge", ["merge"])
+      mock_changed_files("merge", [".changes/ehos_platform/0.12.0.md"])
+
+      mock_file(%{
+        {"merge^1", @platform} => changelog(""),
+        {"merge", ".changes/ehos_platform/0.12.0.md"} => "## [0.12.0] - 2026-10-29\n"
+      })
+
+      assert check("base", "merge") == :ok
+    end
+
     # A section changie would write into the next release's changelog, which no release made.
     test "a section added to .changes by a change that releases nothing fails" do
       mock_first_parents("base", "merge", ["merge"])

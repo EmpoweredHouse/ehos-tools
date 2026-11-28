@@ -102,11 +102,17 @@ defmodule Review.Changelog do
     end
   end
 
+  # A release's own section, or one its CHANGELOG.md had released already: the move of a released
+  # history into changie adds those.
   defp released_file_error(git, dir, path, package, commit, nil) do
+    version = Path.basename(path, ".md")
+
     release =
       release(git.file(dir, "#{commit}^1", mix(package)), git.file(dir, commit, mix(package)))
 
-    if Path.basename(path, ".md") == release,
+    changelog = git.file(dir, "#{commit}^1", "packages/#{package}/CHANGELOG.md") || ""
+
+    if version == release or Regex.match?(~r/^## \[#{Regex.escape(version)}\] - /m, changelog),
       do: [],
       else: [
         "#{path}, in #{short(commit)}: it adds a section that is no release's. #{remedy(package)}"
