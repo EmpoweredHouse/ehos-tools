@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Added
-body: |-
-    `EhosPlatform.Server.Administrators.persons/1`, `shared_kept?/2` and `provisioning/1`.
-time: 2026-11-28T21:00:02.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#1836
