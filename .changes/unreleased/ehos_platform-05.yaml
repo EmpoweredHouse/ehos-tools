@@ -1,0 +1,13 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.Server.Administrators.first/4` takes `:made`, `:replaced` or `:none`
+      in place of a boolean. With `:replaced`, it names the person beside the installation
+      administrators the server has, when the provisioning key that `up` just replaced is the key this
+      workstation logs in with, and no line on the server holds it but GCP's guest agent's.
+      `EhosPlatform.Server.up/1` passes it for `:provisioning_key` with `:administrator` on a server
+      made before (eh-os D-208).
+time: 2026-11-28T21:00:05.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#1925

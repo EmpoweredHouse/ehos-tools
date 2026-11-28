@@ -1,0 +1,13 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Server.ClientCa.rotate/1` replaces the client CA of the cluster and the server
+      token of k3s on the server of an installation, in a process on the server, run as the systemd
+      unit `ehosctl-client-ca`, and follows it. Before its checks pass, it tries to undo a failure,
+      and keeps its copy of k3s when the undo cannot finish. Run again, it finishes or undoes a
+      rotation that stopped. `status/2` and `warnings/2` read and report a
+      rotation that runs or did not end.
+time: 2026-11-28T21:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1836
