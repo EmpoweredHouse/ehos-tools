@@ -213,7 +213,10 @@ defmodule Ehosctl.InitServiceTest do
   # tag of its version.
   defp shared_said do
     tag = InitService.tag(Ehosctl.version())
-    if Ehosctl.release?(), do: "#{tag}, at its commit #{Ehosctl.commit()}", else: "#{tag}, by its tag"
+
+    if Ehosctl.release?(),
+      do: "#{tag}, at its commit #{Ehosctl.commit()}",
+      else: "#{tag}, by its tag"
   end
 
   defp lines(dir, path), do: dir |> Path.join(path) |> File.read!() |> String.split("\n")
