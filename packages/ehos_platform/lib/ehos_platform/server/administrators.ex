@@ -48,7 +48,6 @@ defmodule EhosPlatform.Server.Administrators do
   alias EhosPlatform.Report
   alias EhosPlatform.Server
   alias EhosPlatform.Server.AuthorizedKeys
-  alias EhosPlatform.Server.ClientCa
   alias EhosPlatform.Shell
 
   @label "ehos.empowered.house/installation-administrator"
@@ -511,44 +510,22 @@ defmodule EhosPlatform.Server.Administrators do
   Lists, from the installation's server: each administrator, with their key and their binding;
   each line in `authorized_keys` that names nobody; each other subject bound to `cluster-admin`,
   or to a role that grants every verb on every resource, other than k3s's own; and the CSRs the
-  cluster still lists. It warns, as `EhosPlatform.Server.ClientCa.warnings/2` says, about a
-  rotation of the client CA that runs or did not end: EHOS at zero replicas, a copy of k3s's keys on
-  the disk. It says so also when it cannot read the administrators, as while k3s is stopped.
-  `opts` are `EhosPlatform.Server.up/1`'s.
+  cluster still lists. `opts` are `EhosPlatform.Server.up/1`'s.
   """
   @spec list(keyword()) :: Server.result()
   def list(opts) do
-    with {:ok, server, address} <- Server.connect(opts) do
-      rotation = ClientCa.status(server, address)
+    with {:ok, server, address} <- Server.connect(opts),
+         {:ok, state} <- read(server, address) do
+      listing = listing(state)
 
-      server
-      |> read(address)
-      |> listed_with(rotation, server)
+      {:ok,
+       %Report{
+         outcome: listed(persons(state), server),
+         values: listing_values(listing),
+         warnings: listing.warnings
+       }}
     end
   end
-
-  defp listed_with({:ok, state}, rotation, server) do
-    listing = listing(state)
-
-    {:ok,
-     %Report{
-       outcome: listed(persons(state), server),
-       values: listing_values(listing),
-       warnings: listing.warnings ++ ClientCa.warnings(rotation, server)
-     }}
-  end
-
-  # When both reads fail, the error of the administrators' read is the one shown: the two often
-  # fail the same way, as over an SSH that failed, and a second error would repeat it.
-  defp listed_with({:error, message}, {:ok, _status} = rotation, server),
-    do:
-      {:error,
-       Failure.added(message, Enum.map_join(ClientCa.warnings(rotation, server), &warning_said/1))}
-
-  defp listed_with({:error, message}, {:error, _unread}, _server), do: {:error, message}
-
-  defp warning_said({head, nil}), do: "\n" <> head
-  defp warning_said({head, explanation}), do: "\n" <> head <> " " <> explanation
 
   @doc """
   Makes `name` the first installation administrator of a server that has none yet, with the key
@@ -1600,26 +1577,26 @@ defmodule EhosPlatform.Server.Administrators do
   defp removed_value(_step), do: []
 
   # A copy of k3s's admin kubeconfig, which `tunnel` wrote before eh-os D-199 and writes while the
-  # server keeps the shared key, is in the group system:masters, which no binding grants: removing
-  # a person or the shared key does not end it, and only a rotation of the client CA does.
-  defp other_ways_in(@shared, server),
+  # server keeps the shared key, is in the group system:masters, which no binding grants. The API
+  # server is reached only through SSH to the server (eh-os D-199, amended on 28 November 2026), so
+  # removing the key that reaches it ends what such a copy does from a workstation.
+  defp other_ways_in(@shared, _server),
     do:
       {"The key that every administrator shared can still give access.",
        "Delete its private key on each workstation that has it. A kubeconfig that `tunnel` " <>
          "wrote with that key holds the admin certificate of k3s, which works for up to a " <>
-         "year: only a rotation of the client CA of the cluster ends it. Delete each such " <>
-         "kubeconfig, and run `tunnel` again with a key of your own. Then end each copy that " <>
-         "someone kept with `#{command(server, "rotate-client-ca")}`."}
+         "year wherever the API server of the cluster answers: on the server and from inside " <>
+         "the cluster. Delete each such kubeconfig, and run `tunnel` again with a key of your own."}
 
-  defp other_ways_in(name, server),
+  defp other_ways_in(name, _server),
     do:
       {"#{name} can still have other ways in.",
        "This does not end their access to the cloud account, their copy of the state and its " <>
          "passphrase, an SSH session that is open, or access that they made while they were " <>
          "an administrator. `admin list` shows each binding to cluster-admin. It also does not " <>
          "end a kubeconfig with the admin certificate of k3s that an earlier `tunnel` wrote " <>
-         "for them. That certificate works for up to a year, and `admin list` cannot show it. " <>
-         "`#{command(server, "rotate-client-ca")}` ends it."}
+         "for them. That certificate works for up to a year wherever the API server of the " <>
+         "cluster answers: on the server and from inside the cluster. `admin list` cannot show it."}
 
   # Runs `steps` in order and stops at the first that fails.
   # A failure after a step that changed the server says what is already done, so that nobody reads

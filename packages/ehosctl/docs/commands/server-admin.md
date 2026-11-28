@@ -163,9 +163,9 @@ says what it did before, and says what to do.
 - a kubeconfig with the administrator certificate of k3s, which `tunnel` wrote for them with
   `ehosctl` 0.49.0 or earlier, or with the shared key. That certificate is in the group
   `system:masters`, which no binding grants, so `remove` cannot take it back. It works for up to
-  a year, and `admin list` cannot show it. Only a rotation of the client CA of the cluster ends
-  it: `ehosctl server rotate-client-ca`
-  ([End the shared admin certificate of k3s](server-rotate-client-ca.md)).
+  a year, and `admin list` cannot show it. The API server of the cluster answers only on the
+  server and from inside the cluster: without an SSH key that the server takes, the certificate
+  does not reach it from a workstation.
 
 ## See who can reach the server
 
@@ -176,9 +176,7 @@ says what it did before, and says what to do.
 - each other subject bound to `cluster-admin`, or to a role that gives each verb on each resource.
   The subjects of k3s are not shown;
 - each certificate signing request that the cluster still lists;
-- a warning for a person who is in one place but not in the other;
-- a warning for a rotation of the client CA that runs or did not end: k3s stopped, EHOS at zero
-  replicas, or a copy of the keys of the cluster on the disk.
+- a warning for a person who is in one place but not in the other.
 
 `ehosctl doctor` shows the same, after its checks of this machine, for the installation that
 `--installation` or `EHOSCTL_INSTALLATION` names. If neither names one, `doctor` reads no server.
@@ -252,11 +250,9 @@ Each still works for up to a year. After step 3:
 
 `admin remove shared` refuses while no person has access of their own.
 
-4. When the shared key is gone, end each copy of the administrator certificate of k3s that someone
-   kept: run `ehosctl server rotate-client-ca`. It replaces the client CA of the cluster, so that
-   the cluster refuses each certificate of the old client CA. EHOS stops while it runs, and k3s
-   restarts 3 times. Then each person runs `tunnel` again. Read
-   [End the shared admin certificate of k3s](server-rotate-client-ca.md) before you start.
+A copy of the administrator certificate of k3s that someone kept reaches the API server only from
+the server or from inside the cluster. Once the shared key is gone, a person without a key of their
+own reaches neither.
 
 ## The certificate in the kubeconfig
 
@@ -329,5 +325,4 @@ the guest agent of GCP as they are, and writes the file with care:
 ## Next steps
 
 - [The server under an installation](server.md)
-- [End the shared admin certificate of k3s](server-rotate-client-ca.md)
 - [Hand the installation to another installation administrator](server-handover.md)

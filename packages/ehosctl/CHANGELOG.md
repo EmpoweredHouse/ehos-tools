@@ -13,6 +13,17 @@ it changes what `ehosctl init` generates.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** `ehosctl server rotate-client-ca` is gone, and `ehosctl server admin list` and
+  `ehosctl doctor` no longer report a rotation of the client CA. The API server of the cluster is
+  reached only through SSH to the server, so removing the key that every installation
+  administrator shared ends what a copy of k3s's admin certificate does from a workstation
+  (eh-os D-199, amended under [eh-os#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)).
+  Nothing to do, unless a rotation stopped part way on your server, which `admin list` of
+  `ehosctl` 0.54.0 reports: finish or undo it with `ehosctl server rotate-client-ca` of 0.54.0
+  first.
+
 ### Changed
 
 - `ehosctl --version` prints the commit that the binary was built from on a second line, for a
