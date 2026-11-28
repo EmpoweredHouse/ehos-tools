@@ -198,8 +198,9 @@ What a mistake here costs someone outside this repository.
   that ran first decides the code both run. After rebuilding, run
   `burrito_out/ehosctl_<target> maintenance uninstall`, or you are testing the old code. It asks
   to confirm, and input that is not a terminal answers no, so a script pipes `y` to it
-  (`echo y | … maintenance uninstall`). The second line of `ehosctl --version` names the commit
-  that the payload was built from.
+  (`echo y | … maintenance uninstall`). Then run the new build before the installed `ehosctl`, so
+  that its payload is the one unpacked, and check the commit on the second line of its
+  `ehosctl --version`.
 - **Burrito argv reaches Elixir's own CLI** unless the command halts in `Application.start/2` (see
   `Ehosctl.Application`). Keep it synchronous.
 - **Burrito's ERTS CDN lags the newest OTP patch.** `packages/ehosctl/.tool-versions` pins a version
