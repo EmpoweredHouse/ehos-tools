@@ -210,20 +210,10 @@ defmodule Ehosctl.InitServiceTest do
   end
 
   # How `init --service` names the pin it wrote: a release's build by its commit, any other by the
-  # tag of its version, which a -dev build has not released yet.
+  # tag of its version.
   defp shared_said do
     tag = InitService.tag(Ehosctl.version())
-
-    cond do
-      Ehosctl.release?() ->
-        "#{tag}, at its commit #{Ehosctl.commit()}"
-
-      String.ends_with?(Ehosctl.version(), "-dev") ->
-        "#{tag}, by its tag, not released yet: " <> "the pipeline runs once it is"
-
-      true ->
-        "#{tag}, by its tag"
-    end
+    if Ehosctl.release?(), do: "#{tag}, at its commit #{Ehosctl.commit()}", else: "#{tag}, by its tag"
   end
 
   defp lines(dir, path), do: dir |> Path.join(path) |> File.read!() |> String.split("\n")

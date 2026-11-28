@@ -205,16 +205,13 @@ defmodule Ehosctl.InitService do
   end
 
   @doc """
-  The tag of the `ehosctl` release `version` names, `-dev` dropped.
+  The tag of the `ehosctl` release `version` names.
 
       iex> Ehosctl.InitService.tag("0.41.0")
       "v0.41.0"
-
-      iex> Ehosctl.InitService.tag("0.41.0-dev")
-      "v0.41.0"
   """
   @spec tag(String.t()) :: String.t()
-  def tag(version), do: "v" <> String.replace_suffix(version, "-dev", "")
+  def tag(version), do: "v" <> version
 
   @doc """
   How the pipeline names the shared workflow for the `ehosctl` built as `version` from `commit`
@@ -419,16 +416,10 @@ defmodule Ehosctl.InitService do
     said =
       case String.split(ref, " # ") do
         [commit, tag] -> "#{tag}, at its commit #{commit}"
-        [tag] -> "#{tag}, by its tag" <> released(Ehosctl.version())
+        [tag] -> "#{tag}, by its tag"
       end
 
     [{"Shared workflow", said}]
-  end
-
-  defp released(version) do
-    if String.ends_with?(version, "-dev"),
-      do: ", not released yet: the pipeline runs once it is",
-      else: ""
   end
 
   defp image(values),
