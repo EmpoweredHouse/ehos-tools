@@ -302,8 +302,9 @@ Look for these on purpose; each one has already happened here.
   with `Breaking` and the issue; or the description has `No changelog: <why>`. A link in it is a
   GitHub URL, since the section becomes the release's notes.
 - A change edits a fragment only while it is in `.changes/unreleased/`. A release cut while the
-  pull request is open removes it, and the merge brings it back as a new fragment of a release
-  that has it already (#576).
+  pull request is open removes it, and a merge that keeps the edited file brings it back as a new
+  fragment of a release that has it already (#576). No check sees that yet: read a conflict on a
+  fragment as a sign of it.
   CI's `changelog` check fails such a pull request when the release is on `main` as it runs, and
   `main` after the merge when it was not (#585). Before merging a pull request whose package was
   released since the check last ran, merge `main` into it, so the check runs on the release.
@@ -411,8 +412,9 @@ Look for these on purpose; each one has already happened here.
   released version gave them: `ehos.*-<16 characters>` matched a person's own
   `ehos-tools-review-pr-1106-backup`, and the narrower shape that replaced it no longer matched a
   released version's leftovers, the only ones there were (#1108).
-- Burrito binaries reuse an unpacked payload for their version: an end-to-end check after a
-  rebuild at the same `-dev` version runs `maintenance uninstall` first, or it tests the old code.
+- Burrito binaries reuse an unpacked payload for their version, and `main` keeps the last
+  released version, so a local build shares its payload with the release mise installed: an
+  end-to-end check after a rebuild runs `maintenance uninstall` first, or it tests the old code.
 - A page that tells a maintainer how to set up GitHub (an environment, a ruleset, a caller of a
   reusable workflow) is read against what the workflows and the checks read, and against the live
   settings with read-only `gh api` calls. A setting the page names may not exist yet; a ruleset

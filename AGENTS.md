@@ -193,7 +193,9 @@ What a mistake here costs someone outside this repository.
 ## Traps already found
 
 - **Burrito binaries run stale code.** A `prod` binary reuses the payload it unpacked for its
-  version, and every build of one version shares one payload. After rebuilding, run
+  version, and every build of one version shares one payload. `main` keeps the last released
+  version, so a build from `main` also shares it with the release that mise installed: the one
+  that ran first decides the code both run. After rebuilding, run
   `burrito_out/ehosctl_<target> maintenance uninstall`, or you are testing the old code. It asks
   to confirm, and input that is not a terminal answers no, so a script pipes `y` to it
   (`echo y | … maintenance uninstall`). The second line of `ehosctl --version` names the commit
