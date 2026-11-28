@@ -3,6 +3,8 @@ defmodule Ehosctl.BuildTest do
   # is not forced takes a new one.
   use Ehosctl.Case, async: true
 
+  doctest Ehosctl.Build
+
   test "a build says the commit it was made from, and recompiles when the checkout moves on" do
     # Not loaded until something calls it; `function_exported?/3` does not load it.
     assert function_exported?(Code.ensure_loaded!(Ehosctl), :__mix_recompile__?, 0)

@@ -335,11 +335,8 @@ defmodule Ehosctl.Versions do
   defp row("ehosctl", installation, releases, jsons, _known, _project, _opts) do
     version = Ehosctl.version()
 
-    in_use = %{
-      version: version,
-      commit: Ehosctl.commit(),
-      said: version <> if(Ehosctl.commit(), do: " (#{short(Ehosctl.commit())})", else: "")
-    }
+    commit = Ehosctl.commit()
+    in_use = %{version: version, commit: commit, said: said(version, commit)}
 
     newest(releases["ehosctl"], jsons, %{
       component: "ehosctl",
@@ -833,6 +830,9 @@ defmodule Ehosctl.Versions do
     }
 
   defp short(commit), do: String.slice(commit, 0, 7)
+
+  defp said(version, nil), do: version
+  defp said(version, commit), do: "#{version} (#{short(commit)})"
 
   # An error's message quoted in a sentence of this report, without its full stop.
   defp trim(message), do: message |> Ehosctl.Failure.sentence() |> String.trim_trailing(".")
