@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-28
 decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1228; EmpoweredHouse/eh-os#1940; the two reviews of the first pull request of #1228]
@@ -135,5 +135,5 @@ Decided under [EmpoweredHouse/ehos-tools#1228](https://github.com/EmpoweredHouse
 part of [eh-os#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940), step 3 of D-205's plan.
 It amends T-27's two details above; T-27 keeps the rest. Once ehos-tools no longer moves to `-dev`,
 the `-dev` handling in `tag/1` and the install steps has nothing to drop, and goes in a later
-change. Revisit if GitHub's `job` context changes, or if a utility service needs an `ehosctl`
+change. Accepted by the user on 28 November 2026. Revisit if GitHub's `job` context changes, or if a utility service needs an `ehosctl`
 newer than the release its pin names.
