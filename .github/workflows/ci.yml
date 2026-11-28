@@ -58,7 +58,7 @@ jobs:
   # This workflow is in every list, since it decides how they all run.
   #
   # And whether a pull request changes what goes into a binary, so that `build`, which is
-  # Linux alone and cheap, proves it before a tag does. `e2e` still waits for the tag.
+  # Linux alone and cheap, proves it before a release does. `e2e` waits for the release of ehosctl.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -216,7 +216,7 @@ jobs:
       # template's pinned commit against ehos_app's release tag and its `mix.exs` there, and the
       # pinned ehosctl's refusal of a job's token against the template's CI. ehos_app's tests,
       # which read its tags too, run in `test-ehos-app`.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: ${{ matrix.package == 'ehosctl' && '0' || '1' }}
@@ -224,7 +224,7 @@ jobs:
       # Each package's toolchain: `packages/ehosctl/.tool-versions` for the CLI, the root
       # one for the template, the design system and the review gate, with
       # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests.
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           working_directory: packages/${{ matrix.package }}
       # `test-ehos-app` restores ehos_app's under the same key and paths, copied there.
@@ -288,12 +288,12 @@ jobs:
     steps:
       # All of history and the tags: ehos_app's CI test checks the workflow every `ehos_app-v*`
       # tag wrote is one it replaces.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           working_directory: packages/ehos_app
       # `check (ehos_app)`'s cache, read and never written: that job saves it.
@@ -329,20 +329,22 @@ jobs:
       run:
         working-directory: packages/ehosctl
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           working_directory: packages/ehosctl
           # In a release the binaries are the release's, built with a toolchain installed now,
           # never one restored from a cache another run wrote (zizmor's cache-poisoning).
           cache: ${{ !inputs.release }}
       # Burrito 1.6.0 refuses any Zig but 0.16.0. xz, which it also needs, is on the image.
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.16.0
+          # Burrito's wrapper is built through Zig's global cache, which goes into every binary.
+          use-cache: ${{ !inputs.release }}
       - run: mix local.hex --force --if-missing
       - run: mix deps.get --only prod
       # Cross-built: the macOS targets too come from this Linux host.
@@ -351,7 +353,7 @@ jobs:
       # built from, so `release` needs no Elixir of its own and cannot describe another build.
       - run: mix ehosctl.release_file --commit "$EHOSCTL_COMMIT" --output burrito_out/release.json
       # Every binary `mix.exs` names, in one artifact, so a new target needs no new step here.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ehosctl
           path: |

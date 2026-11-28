@@ -62,12 +62,19 @@ jobs:
           [[ "$message" =~ ^ehos-release:\ run\ ([0-9]+)$ ]] || refuse "$TAG names no run of the release workflow"
           run=${BASH_REMATCH[1]}
           # The run is of this repository's release-pull-request.yml, from a push or a dispatch.
-          # Its head_branch is not trusted: a tag named `main` reports it too.
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg r "$GITHUB_REPOSITORY" '
+          # Its head_branch is not trusted: a tag named `main` reports it too. Its head_sha, the
+          # commit whose workflows it ran, is on main, and holds the tag's commit: a run of a
+          # branch's own copy of the workflows is refused.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/run.json"
+          jq -e --arg r "$GITHUB_REPOSITORY" '
             .path == ".github/workflows/release-pull-request.yml"
             and (.repository.full_name | ascii_downcase) == ($r | ascii_downcase)
-            and (.event == "push" or .event == "workflow_dispatch")' > /dev/null \
+            and (.event == "push" or .event == "workflow_dispatch")' "$RUNNER_TEMP/run.json" > /dev/null \
             || refuse "Run $run is not this repository's release-pull-request.yml"
+          head=$(jq -r .head_sha "$RUNNER_TEMP/run.json")
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || refuse "Run $run names no commit"
+          git merge-base --is-ancestor "$head" origin/main || refuse "Run $run ran the workflows of $head, which is not on main"
+          git merge-base --is-ancestor "$GITHUB_SHA" "$head" || refuse "Run $run ran on $head, which does not hold $GITHUB_SHA"
           # Its build and every e2e passed, in the latest attempt of each job.
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
             | jq -s '[.[].jobs[]]' > "$RUNNER_TEMP/jobs.json"
@@ -106,6 +113,9 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # What `publish` checks the files it downloads again against.
+          mkdir -p "$RUNNER_TEMP/notes"
+          sha256sum ehosctl_* release.json > "$RUNNER_TEMP/notes/checked.sha256"
       - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
         with:
           tool: parse-changelog@0.6.17
@@ -136,7 +146,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ehosctl-notes
-          path: ${{ runner.temp }}/notes/notes.md
+          path: |
+            ${{ runner.temp }}/notes/notes.md
+            ${{ runner.temp }}/notes/checked.sha256
           if-no-files-found: error
           # `publish` may wait for approval.
           retention-days: 7
@@ -167,11 +179,16 @@ jobs:
         with:
           name: ehosctl-notes
           path: ${{ runner.temp }}/notes
+      # The same files `release` checked, and no other: a job of the run run again in the meantime
+      # could have uploaded others under the same name.
       - working-directory: ${{ runner.temp }}/dist
-        run: sha256sum ehosctl_* release.json > SHA256SUMS
+        run: |
+          sha256sum --check --strict "$RUNNER_TEMP/notes/checked.sha256"
+          [ "$(ls | sort)" = "$(awk '{ print $2 }' "$RUNNER_TEMP/notes/checked.sha256" | sort)" ]
+          sha256sum ehosctl_* release.json > SHA256SUMS
       # Attestations on a private repository need GitHub Enterprise Cloud.
       - if: github.event.repository.visibility == 'public'
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/dist/ehosctl_*

@@ -32,6 +32,8 @@ defmodule ReleaseEhosctlTest do
           ~s(.repository.full_name),
           ~s(.event == "push" or .event == "workflow_dispatch"),
           ~s(git merge-base --is-ancestor "$GITHUB_SHA" origin/main),
+          ~s(git merge-base --is-ancestor "$head" origin/main),
+          ~s(git merge-base --is-ancestor "$GITHUB_SHA" "$head"),
           ~s(" / build"),
           ~s(" / e2e \\\\(")
         ] do
@@ -40,6 +42,29 @@ defmodule ReleaseEhosctlTest do
 
     assert download["with"]["run-id"] == "${{ steps.run.outputs.run }}"
     assert Enum.any?(steps, &(&1["run"] && &1["run"] =~ ~s(.commit == $commit)))
+  end
+
+  test "every action that builds or publishes a release is pinned by a commit" do
+    steps =
+      jobs(@ci)["build"]["steps"] ++
+        Enum.flat_map(jobs(@release), fn {_name, job} -> job["steps"] end)
+
+    for step <- steps, step["uses"] do
+      assert step["uses"] =~ ~r/@[0-9a-f]{40}$/, step["uses"]
+    end
+
+    for line <- String.split(File.read!(@release), "\n"), line =~ ~r/^\s*(-\s+)?uses:/ do
+      assert line =~ ~r/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, String.trim(line)
+    end
+  end
+
+  test "publish, in the environment release, publishes the files release checked" do
+    publish = jobs(@release)["publish"]
+    assert publish["environment"] == "release"
+    assert Enum.any?(publish["steps"], &(&1["run"] && &1["run"] =~ "sha256sum --check --strict"))
+
+    for {scope, "write"} <- jobs(@release)["release"]["permissions"],
+        do: flunk("release may write #{scope}")
   end
 
   test "publish takes the binaries of the run release checked" do
@@ -57,6 +82,9 @@ defmodule ReleaseEhosctlTest do
     e2e = jobs(@ci)["e2e"]["steps"]
 
     assert Enum.find(build, &(action(&1["uses"]) == "jdx/mise-action"))["with"]["cache"] ==
+             "${{ !inputs.release }}"
+
+    assert Enum.find(build, &(action(&1["uses"]) == "mlugg/setup-zig"))["with"]["use-cache"] ==
              "${{ !inputs.release }}"
 
     for step <- e2e, action(step["uses"]) in ["actions/cache", "actions/cache/restore"] do
