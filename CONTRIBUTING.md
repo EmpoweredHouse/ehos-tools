@@ -481,7 +481,7 @@ describes. The `ehos-dev:release` skill says how to apply it.
   The person who released opens the pull request that sets them, with a fragment of `ehos_app`,
   and closes the issue with it. A gate `verify` gains then reaches applications' CI with the next
   `ehos_app`. Until that pull request merges, `Ehosctl.TemplateTest` fails each pull request that
-  runs `ehosctl`'s tests. If an `install` job fails, no issue opens: run the failed jobs again.
+  runs `ehosctl`'s tests. If an `install` job fails, no issue opens: run the failed jobs again within 30 days.
   When an `ehos_app` release wrote the workflow the pull request replaces, that workflow's hash
   goes in `@earlier_ci_workflows`, with its fixture. The tag of a release also releases
   `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
