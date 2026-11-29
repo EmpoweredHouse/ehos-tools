@@ -816,8 +816,9 @@ defmodule Ehosctl.InstallTest do
                   "run this command again. ehosctl changed nothing."}
     end
 
-    # ehos-tools#1260: Helm's description is set by whoever ran the stopped operation, and the
-    # commands are given apart from it, so a backquote in it never moves where a command starts.
+    # ehos-tools#1260: Helm's description is set by whoever ran the stopped operation, and its
+    # status is whatever the release's record holds; the commands are given apart from both, so a
+    # backquote in either never moves where a command starts.
     test "gives its commands apart from the description Helm recorded, and in words when they cannot be pasted" do
       stub_home("/home/someone")
 
@@ -826,7 +827,7 @@ defmodule Ehosctl.InstallTest do
 
       last = %{
         revision: 34,
-        status: "pending-upgrade",
+        status: "pending-`upgrade`",
         description: "Upgrade `rm -rf ~` started",
         applied: true
       }
@@ -835,7 +836,7 @@ defmodule Ehosctl.InstallTest do
                {:error, :failed,
                 pending(
                   "acme",
-                  "revision 34 of Helm, is pending-upgrade (Upgrade 'rm -rf ~' started)",
+                  "revision 34 of Helm, is pending-'upgrade' (Upgrade 'rm -rf ~' started)",
                   helm
                 ) <>
                   "A Deployment of EHOS names the image of revision 34. Run " <>

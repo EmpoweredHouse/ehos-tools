@@ -1,6 +1,6 @@
 project: ehos_platform
 kind: Fixed
-body: If the last Helm revision is pending, a Deployment can name an image of EHOS from neither that revision nor the deployed one, such as the image of a failed revision. For that case, `EhosPlatform.Install.installed/1` gives `applied: nil`, not `false`.
+body: If the last Helm revision is pending, a Deployment can name an image of EHOS from another revision, such as a failed one. For that case, `EhosPlatform.Install.installed/1` gives `applied: nil`, not `false`.
 time: 2026-11-29T16:36:20.000000+01:00
 custom:
     Breaking: "No"

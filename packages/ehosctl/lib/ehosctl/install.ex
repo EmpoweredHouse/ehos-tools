@@ -911,7 +911,7 @@ defmodule Ehosctl.Install do
 
     {:error, :failed,
      "The last change to EHOS on #{name}, revision #{last.revision} of Helm, is " <>
-       "#{Refusal.shown(status)} (#{described(last.description)}). An install or upgrade " <>
+       "#{described(status)} (#{described(last.description)}). An install or upgrade " <>
        "is running, or one stopped before it ended. Wait for it to end." <>
        Output.offered(
          [" If it stopped, ", {:command, "#{helm} history ehos"}, " shows the revisions."],
@@ -923,10 +923,10 @@ defmodule Ehosctl.Install do
 
   def settled(_installed, _name, _opts), do: :ok
 
-  # Whoever ran the stopped operation wrote the description (`helm --description`): a backquote
-  # in it would read as the start or end of a command ehosctl offers next to it.
-  defp described(description),
-    do: description |> String.replace("`", "'") |> Refusal.shown()
+  # Whoever ran the stopped operation wrote the description (`helm --description`), and the
+  # status is whatever the release's record holds: a backquote in either would read as the start
+  # or end of a command ehosctl offers next to it.
+  defp described(text), do: text |> String.replace("`", "'") |> Refusal.shown()
 
   # ehos-tools#1260: each command is given apart from the words, through `Output.offered/2`, so
   # a backquote in the description Helm recorded never moves where a command starts, and a

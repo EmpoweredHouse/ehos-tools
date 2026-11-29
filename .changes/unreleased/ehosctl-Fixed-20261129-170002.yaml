@@ -1,6 +1,6 @@
 project: ehosctl
 kind: Fixed
-body: If the last Helm revision of EHOS is pending, `ehosctl install`, `ehosctl upgrade` and the `ehosctl resources` commands that change a database name helm and kubectl commands. If a command cannot be pasted, for example because the home directory holds a backslash, they say it in words.
+body: This applies to `ehosctl install`, `ehosctl upgrade` and the `ehosctl resources` commands that change the list of external databases. If the last Helm revision of EHOS is pending, they name helm and kubectl commands. If a command cannot be pasted, they say it in words.
 time: 2026-11-29T16:36:20.000000+01:00
 custom:
     Breaking: "No"

@@ -1256,7 +1256,8 @@ defmodule EhosPlatform.Install do
   name one image, the Deployments name no image of EHOS or one of another revision, such as a
   failed one between the two, neither revision names its `image.repository`, or the revision or
   the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
-  pending or the deployed revision, or one by the deployed digest.
+  pending or the deployed revision, or one by the deployed digest. An image of a revision between
+  the two from a third repository is not seen as EHOS's, so it does not stop `false`.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
