@@ -447,6 +447,32 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
+    test "refuses a release whose chart is outside EHOS's repository before it downloads it", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("a", 64)
+      {tag, release} = release("0.5.0", modules(dir))
+      # With no archive to download: the chart is refused before ehosctl asks for it.
+      release =
+        release
+        |> put_in(["assets", "release.json", "chart"], chart)
+        |> update_in(["assets"], &Map.delete(&1, "ehos-modules.tar.gz"))
+
+      serve_releases(github, [{tag, release}])
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {1, "",
+                "ehosctl: The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository\n"}
+
+      assert platform_calls() == []
+      assert kept(home) == nil
+    end
+
     test "refuses a release that names no modules", %{github: github, opts: opts} do
       serve_releases(github, [
         {"v0.4.0",

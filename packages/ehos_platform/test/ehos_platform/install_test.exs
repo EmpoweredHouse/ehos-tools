@@ -2042,6 +2042,22 @@ defmodule EhosPlatform.InstallTest do
                server_calls(dir, checked_steps() ++ [console_issuer_step()])
     end
 
+    test "refuses a release's chart from another repository before it changes anything", %{
+      opts: opts
+    } do
+      chart = "oci://elsewhere.example/charts/ehos@" <> @digest
+      opts = Keyword.put(opts, :source, %EhosPlatform.Source{chart: {:oci, chart}, modules: nil})
+      calls = record_calls()
+
+      assert Install.server(opts) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository"}
+
+      assert calls.() == []
+    end
+
     test "says GHCR refused the chart, in words that fit, and nothing for another failure", %{
       opts: opts
     } do
@@ -3995,6 +4011,30 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    test "refuses a chart from another repository, and pulls nothing", %{tmp_dir: tmp_dir} do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("1e", 32)
+      calls = record_calls()
+
+      target = %Install{
+        context: "ehos-trial",
+        host: @host,
+        runner: CommandRunnerMock,
+        source: %Source{chart: {:oci, chart}, modules: tmp_dir}
+      }
+
+      assert Install.chart(target,
+               repository: "ghcr.io/empoweredhouse/ehos",
+               digest: @digest,
+               ca_file: Path.join(tmp_dir, "ca.crt")
+             ) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository"}
+
+      assert calls.() == []
+    end
+
     test "gives Helm each values file before the values it sets", %{
       tmp_dir: tmp_dir
     } do
@@ -5643,6 +5683,33 @@ defmodule EhosPlatform.InstallTest do
                   "-f",
                   tmp("ehos-external", "secret.json")
                 ]}
+    end
+
+    test "render_running/1 refuses a recorded chart from another repository, and pulls nothing",
+         %{opts: opts} do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("c", 64)
+      values = %{"installed" => %{@installed | "chart" => chart}}
+      test = self()
+
+      stub(CommandRunnerMock, :run, fn
+        "helm", ["history" | _] ->
+          history([{1, "deployed"}])
+
+        "helm", ["get", "values" | _] ->
+          {Jason.encode!(values), 0}
+
+        program, args ->
+          send(test, {program, args})
+          {"", 0}
+      end)
+
+      assert Install.render_running(opts) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository"}
+
+      assert drain() == []
     end
 
     test "render_running/1 says so when nothing runs, or what runs recorded no release", %{

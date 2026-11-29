@@ -207,6 +207,25 @@ defmodule EhosPlatform.SourceTest do
       end
     end
 
+    test "refuses, unpacking nothing, a chart outside EHOS's repository",
+         %{archive: archive, sha256: sha256, into: into} do
+      for chart <- [
+            "oci://elsewhere.example/charts/ehos@sha256:" <> sha256,
+            "oci://ghcr.io/empoweredhouse/charts/ehos-fork@sha256:" <> sha256,
+            "oci://ghcr.io/empoweredhouse/charts/ehos/other@sha256:" <> sha256,
+            "oci://ghcr.io/someone/charts/ehos@sha256:" <> sha256
+          ] do
+        assert Source.release(chart: chart, modules: {archive, sha256}, into: into) ==
+                 {:error,
+                  "The chart #{chart} is not in EHOS's repository, " <>
+                    "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a " <>
+                    "release's chart only from that repository. Install a release of EHOS, " <>
+                    "whose chart is in that repository"}
+
+        refute File.exists?(into)
+      end
+    end
+
     test "refuses, unpacking nothing, an archive that would write outside deploy/tofu/",
          %{tmp_dir: dir, into: into} do
       for {name, entry} <- [
