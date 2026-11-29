@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-29
-decision-makers: []
+decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1250]
 ---
 
@@ -116,7 +116,7 @@ cluster (T-30).
 ## More information
 
 - Decided under [#1250](https://github.com/EmpoweredHouse/ehos-tools/issues/1250), found by the
-  review of eh-os#1966.
+  review of eh-os#1966. Accepted by Emil on 29 November 2026.
 - Related: T-36 (the keeper "Shared and the owner"), and eh-os's
   [D-208](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   (the recovery kit).

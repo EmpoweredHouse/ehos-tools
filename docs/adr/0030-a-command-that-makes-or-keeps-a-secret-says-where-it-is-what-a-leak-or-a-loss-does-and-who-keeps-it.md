@@ -9,6 +9,8 @@ consulted: []
 
 Amended by [T-36](0036-the-company-that-owns-an-installation-keeps-openbao-s-key-and-a-copy-of-the-state-and-its-passphrase-in-its-recovery-kit.md): the state passphrase and the copy of the state are kept in the shared password manager and in the recovery kit of the company that owns the installation, and OpenBao's key in that recovery kit only.
 
+Amended by [T-37](0037-the-cluster-pulls-with-the-token-of-a-machine-account-which-the-installation-administrators-share-and-the-recovery-kit-holds.md): the pull credential is the token of a machine account, kept in the shared password manager and in the recovery kit of the company that owns the installation.
+
 ## Context and problem statement
 
 `ehosctl` and `ehos_platform` make and keep about twenty secrets: the state passphrase and the
