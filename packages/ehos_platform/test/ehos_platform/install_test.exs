@@ -2042,6 +2042,23 @@ defmodule EhosPlatform.InstallTest do
                server_calls(dir, checked_steps() ++ [console_issuer_step()])
     end
 
+    test "refuses a release's chart from another repository before it changes anything", %{
+      opts: opts
+    } do
+      chart = "oci://elsewhere.example/charts/ehos@" <> @digest
+      opts = Keyword.put(opts, :source, %EhosPlatform.Source{chart: {:oci, chart}, modules: nil})
+      calls = record_calls()
+
+      assert Install.server(opts) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer installs a release's " <>
+                  "chart only from that repository. To install another chart, install from a " <>
+                  "checkout of eh-os"}
+
+      assert calls.() == []
+    end
+
     test "says GHCR refused the chart, in words that fit, and nothing for another failure", %{
       opts: opts
     } do
@@ -3993,6 +4010,31 @@ defmodule EhosPlatform.InstallTest do
                  "ehos-trial",
                  "/k"
                )
+    end
+
+    test "refuses a chart from another repository, and pulls nothing", %{tmp_dir: tmp_dir} do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("1e", 32)
+      calls = record_calls()
+
+      target = %Install{
+        context: "ehos-trial",
+        host: @host,
+        runner: CommandRunnerMock,
+        source: %Source{chart: {:oci, chart}, modules: tmp_dir}
+      }
+
+      assert Install.chart(target,
+               repository: "ghcr.io/empoweredhouse/ehos",
+               digest: @digest,
+               ca_file: Path.join(tmp_dir, "ca.crt")
+             ) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer installs a release's " <>
+                  "chart only from that repository. To install another chart, install from a " <>
+                  "checkout of eh-os"}
+
+      assert calls.() == []
     end
 
     test "gives Helm each values file before the values it sets", %{

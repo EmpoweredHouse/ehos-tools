@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl server up` refuses a release whose `release.json` names a chart that is not in EHOS's
+      repository, `oci://ghcr.io/empoweredhouse/charts/ehos`, and keeps nothing of that release.
+time: 2026-11-29T18:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1269

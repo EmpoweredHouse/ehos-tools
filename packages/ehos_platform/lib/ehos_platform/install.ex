@@ -311,6 +311,8 @@ defmodule EhosPlatform.Install do
     allowed_domains = Keyword.get(opts, :allowed_domains)
 
     with {:ok, digest} <- digest(Keyword.get(opts, :digest)),
+         # Refused before anything changes, not when the chart is pulled after the prerequisites.
+         :ok <- ehos_chart(Keyword.fetch!(opts, :source)),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
          {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
          {:ok, host} <- host(opts, dir, tunnel),
@@ -4575,15 +4577,19 @@ defmodule EhosPlatform.Install do
       if(pull?, do: ["--set", "environments.imagePullSecret=#{@pull_credential}"], else: [])
   end
 
-  # A release's chart is installed by its digest, which Helm checks; a checkout's is packaged first.
+  defp ehos_chart(%Source{chart: {:oci, reference}}), do: Source.ehos_chart(reference)
+  defp ehos_chart(%Source{chart: {:directory, _chart}}), do: :ok
+
   # A release's chart is pulled by its digest, which Helm checks, into the private directory, and
-  # installed from there; a checkout's is packaged first.
+  # installed from there, refused before the pull unless it is EHOS's (`Source.ehos_chart/1`); a
+  # checkout's is packaged first.
   defp chart_reference(
          %__MODULE__{source: %Source{chart: {:oci, reference}}} = target,
          dir,
          auth
-       ),
-       do: pull(target, reference, dir, auth)
+       ) do
+    with :ok <- Source.ehos_chart(reference), do: pull(target, reference, dir, auth)
+  end
 
   defp chart_reference(%__MODULE__{source: %Source{chart: {:directory, chart}}} = target, dir, _),
     do: package(target.runner, chart, dir)
