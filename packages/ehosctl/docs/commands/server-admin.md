@@ -191,7 +191,9 @@ later.
 
 Prerequisites:
 
-- A copy of the folder of the installation, and the state passphrase.
+- A copy of the folder of the installation, made after the last `up`, and the state passphrase.
+  An `up` from an older copy can make a second server or remove resources. The installation
+  guide says how to check the copy against the audit log of the cloud account.
 - On GCP, a role in the project that changes its roles, such as Owner. `roles/compute.admin`
   changes the instance, but cannot remove the roles of the people who left.
 - On Oracle Cloud, membership of the group `Administrators` of the tenancy, or a policy that
