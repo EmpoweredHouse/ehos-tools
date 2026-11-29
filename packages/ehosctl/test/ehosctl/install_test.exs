@@ -722,6 +722,78 @@ defmodule Ehosctl.InstallTest do
                   "run this command again. ehosctl changed nothing."}
     end
 
+    # ehos-tools#1253: a stopped upgrade whose objects Helm applied ends by a rollback to itself;
+    # a rollback to the deployed revision would run older EHOS on a database the newer migrated.
+    test "names the rollback to the pending revision when it is in place, and to the deployed one when it is not" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      head = pending("acme", "revision 34 of Helm, is pending-upgrade (Preparing upgrade)", helm)
+      tail = " Then run this command again. ehosctl changed nothing."
+
+      for {running, in_place, way_out} <- [
+            {%{revision: 33, running: @running}, true,
+             "Revision 34 is in place: each Deployment of EHOS runs its image. Run " <>
+               "`#{helm} rollback ehos 34` to end it. This rollback applies the same objects " <>
+               "again, marks them deployed and changes no pod."},
+            {%{revision: nil, running: :none}, true,
+             "Revision 34 is in place: each Deployment of EHOS runs its image. Run " <>
+               "`#{helm} rollback ehos 34` to end it. This rollback applies the same objects " <>
+               "again, marks them deployed and changes no pod."},
+            {%{revision: 33, running: @running}, false,
+             "Run `#{helm} rollback ehos 33`, the last deployed revision, to end it."},
+            {%{revision: nil, running: :none}, false,
+             "Run `#{helm} uninstall ehos` to remove it, because nothing ran before it."}
+          ] do
+        last = %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          in_place: in_place
+        }
+
+        assert Ehosctl.Install.settled(Map.put(running, :last, last), "acme", []) ==
+                 {:error, :failed, head <> way_out <> tail}
+      end
+    end
+
+    test "names both ways out, and how to choose, when it cannot tell whether the pending revision is in place" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      kubectl =
+        "kubectl --kubeconfig /home/someone/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system"
+
+      head = pending("acme", "revision 34 of Helm, is pending-upgrade (Preparing upgrade)", helm)
+
+      for {running, way_back} <- [
+            {%{revision: 33, running: @running},
+             "`#{helm} rollback ehos 33`, the last deployed revision, to end it"},
+            {%{revision: nil, running: :none},
+             "`#{helm} uninstall ehos` to remove it, because nothing ran before it"}
+          ] do
+        last = %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          in_place: nil
+        }
+
+        assert Ehosctl.Install.settled(Map.put(running, :last, last), "acme", []) ==
+                 {:error, :failed,
+                  head <>
+                    "ehosctl cannot tell if revision 34 is in place. " <>
+                    "`#{kubectl} get deployments -o wide` shows the images that run, and " <>
+                    "`#{helm} get manifest ehos --revision 34` shows the images of revision 34. " <>
+                    "If they are the same, run `#{helm} rollback ehos 34` to end it. If they " <>
+                    "are not, run #{way_back}. Then run this command again. ehosctl changed nothing."}
+      end
+    end
+
     test "quotes the kubeconfig in what it suggests when the home holds a space" do
       stub_home("/home/Jane Doe")
       last = %{revision: 4, status: "pending-upgrade", description: "Preparing upgrade"}

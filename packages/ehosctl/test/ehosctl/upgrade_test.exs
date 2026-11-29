@@ -751,20 +751,30 @@ defmodule Ehosctl.UpgradeTest do
                   "  To install EHOS, run:\n" <>
                   "  ehosctl install --installation trial\n"}
 
+      # ehos-tools#1253: the upgrade stopped after Helm applied its objects, so EHOS already runs
+      # revision 34's image, and a rollback to 33 would run older EHOS.
       runs(recorded("0.5.0"), %{
-        last: %{revision: 7, status: "pending-upgrade", description: "Preparing upgrade"}
+        revision: 33,
+        last: %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          in_place: true
+        }
       })
 
       helm = "helm --kubeconfig #{opts[:home]}/trial/kubeconfig --kube-context ehos-trial"
 
       assert ehosctl(~w(upgrade), opts) ==
                {1, "",
-                "ehosctl: The last change to EHOS on trial, revision 7 of Helm, is " <>
+                "ehosctl: The last change to EHOS on trial, revision 34 of Helm, is " <>
                   "pending-upgrade (Preparing upgrade). An install or upgrade is running, or one " <>
                   "stopped before it ended. Wait for it to end. If it stopped, `#{helm} -n " <>
-                  "ehos-system history ehos` shows the revisions. Run `#{helm} -n ehos-system " <>
-                  "rollback ehos REVISION`, with the last deployed revision, to end it. Then run this command " <>
-                  "again. ehosctl changed nothing.\n"}
+                  "ehos-system history ehos` shows the revisions. Revision 34 is in place: each " <>
+                  "Deployment of EHOS runs its image. Run `#{helm} -n ehos-system rollback ehos " <>
+                  "34` to end it. This rollback applies the same objects again, marks them " <>
+                  "deployed and changes no pod. Then run this command again. ehosctl changed " <>
+                  "nothing.\n"}
 
       assert said() == []
     end

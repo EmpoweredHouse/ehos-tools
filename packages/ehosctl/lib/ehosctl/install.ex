@@ -889,6 +889,12 @@ defmodule Ehosctl.Install do
   running, or one was interrupted, and nothing is changed under it. A last revision that failed is
   said by `warn_failed_before/1`, and one that was uninstalled is installed over, as Helm does; the work
   goes on from what runs. `opts` as `call/3`'s.
+
+  The way out it names follows the revision's `:in_place` (`EhosPlatform.Install.installed/1`):
+  a pending revision already in place is rolled back to itself, which applies the same objects
+  and changes no pod; one that is not, to the last deployed revision, or uninstalled when none
+  was; and when it cannot be told, both are named with how to choose, since a rollback to the
+  deployed revision under one in place runs older EHOS on a database the newer one migrated.
   """
   @spec settled(Platform.installed(), String.t(), keyword()) ::
           :ok | {:error, :failed, Ehosctl.Failure.message()}
@@ -898,23 +904,44 @@ defmodule Ehosctl.Install do
       EhosPlatform.Shell.word(Path.join([Ehosctl.Server.home(opts), name, "kubeconfig"]))
 
     helm = "helm --kubeconfig #{kubeconfig} --kube-context ehos-#{name} -n ehos-system"
-
-    # Interrupted with nothing deployed before it, as a first install can be, it is removed;
-    # over a deployed revision, it is rolled back to that one.
-    way_out =
-      if installed.running == :none,
-        do: "Run `#{helm} uninstall ehos` to remove it, because nothing ran before it",
-        else: "Run `#{helm} rollback ehos REVISION`, with the last deployed revision, to end it"
+    kubectl = "kubectl --kubeconfig #{kubeconfig} --context ehos-#{name} -n ehos-system"
+    way_back = way_back(installed, helm)
 
     {:error, :failed,
      "The last change to EHOS on #{name}, revision #{last.revision} of Helm, is " <>
        "#{Refusal.shown(status)} (#{Refusal.shown(last.description)}). An install or upgrade " <>
        "is running, or one stopped before it ended. Wait for it to end. If it stopped, " <>
-       "`#{helm} history ehos` shows the revisions. #{way_out}. Then run this command " <>
-       "again. ehosctl changed nothing."}
+       "`#{helm} history ehos` shows the revisions. #{way_out(last, way_back, helm, kubectl)}. " <>
+       "Then run this command again. ehosctl changed nothing."}
   end
 
   def settled(_installed, _name, _opts), do: :ok
+
+  defp way_out(%{in_place: true, revision: revision}, _way_back, helm, _kubectl),
+    do:
+      "Revision #{revision} is in place: each Deployment of EHOS runs its image. Run " <>
+        "`#{helm} rollback ehos #{revision}` to end it. This rollback applies the same objects " <>
+        "again, marks them deployed and changes no pod"
+
+  defp way_out(%{in_place: nil, revision: revision}, way_back, helm, kubectl),
+    do:
+      "ehosctl cannot tell if revision #{revision} is in place. " <>
+        "`#{kubectl} get deployments -o wide` shows the images that run, and " <>
+        "`#{helm} get manifest ehos --revision #{revision}` shows the images of revision " <>
+        "#{revision}. If they are the same, run `#{helm} rollback ehos #{revision}` to end it. " <>
+        "If they are not, run #{way_back}"
+
+  defp way_out(_last, way_back, _helm, _kubectl), do: "Run #{way_back}"
+
+  # What ends the pending revision when it is not in place.
+  defp way_back(%{running: :none}, helm),
+    do: "`#{helm} uninstall ehos` to remove it, because nothing ran before it"
+
+  defp way_back(%{revision: deployed}, helm) when is_integer(deployed),
+    do: "`#{helm} rollback ehos #{deployed}`, the last deployed revision, to end it"
+
+  defp way_back(_installed, helm),
+    do: "`#{helm} rollback ehos REVISION`, with the last deployed revision, to end it"
 
   @doc """
   Warns on stderr when the last revision of the release, before this install, failed. Always

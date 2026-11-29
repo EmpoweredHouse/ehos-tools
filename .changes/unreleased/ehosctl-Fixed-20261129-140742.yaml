@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: If the last Helm revision of EHOS is pending, `ehosctl install` and `ehosctl upgrade` check if that revision is already in place before they tell how to end it. If each Deployment of EHOS runs its image, they tell you to roll back to that revision, which changes no pod. If it is not in place, they name the last deployed revision. If they cannot tell, they say so and tell how to choose.
+time: 2026-11-29T14:07:42.848837+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1253

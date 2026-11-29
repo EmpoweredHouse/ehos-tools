@@ -26,6 +26,7 @@ defmodule EhosPlatform.InstallTest do
   @certificate_crd "customresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io"
 
   @digest "sha256:" <> String.duplicate("ab", 32)
+  @pending_digest "sha256:" <> String.duplicate("cd", 32)
   # An eh-os checkout the commands are told about; every command is the mock's.
   @source Source.checkout("/src/eh-os")
   # The operator's home as the system has it, which no test creates.
@@ -4735,26 +4736,137 @@ defmodule EhosPlatform.InstallTest do
       assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 2)
     end
 
-    test "reads the deployed revision when a later one failed or is pending, and says which", %{
+    test "reads the deployed revision when a later one failed, and says which", %{
       opts: opts,
       home: home
     } do
-      for status <- ["failed", "pending-upgrade"] do
-        mock_helm([
-          history([{3, "superseded"}, {4, "deployed"}, {5, status}]),
-          {Jason.encode!(%{"installed" => @installed}), 0},
-          manifest(nil)
+      mock_helm([
+        history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil)
+      ])
+
+      assert Install.installed(opts) ==
+               {:ok,
+                %{
+                  installed(@installed)
+                  | revision: 4,
+                    last: %{revision: 5, status: "failed", description: "failed at 5"}
+                }}
+
+      assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 4)
+    end
+
+    # ehos-tools#1253: a pending revision whose objects Helm applied runs the new image, by digest,
+    # in every Deployment of EHOS; one that did not still runs the deployed revision's.
+    test "says whether a pending revision is in place, from the image each Deployment runs", %{
+      opts: opts,
+      home: home
+    } do
+      for {deployments, in_place} <- [
+            {[deployment([@pending_digest]), deployment([@pending_digest, "busybox:1"])], true},
+            {[deployment([@digest]), deployment(["other@" <> @pending_digest <> "x"])], false},
+            {[deployment(["openbao:2"])], nil},
+            {[deployment([@pending_digest]), deployment([@digest])], nil},
+            # The new image is in the spec, and its pods are still being replaced.
+            {[deployment([@pending_digest], rolled_out?: false)], nil}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
         ])
 
         assert Install.installed(opts) ==
                  {:ok,
                   %{
                     installed(@installed)
-                    | revision: 4,
-                      last: %{revision: 5, status: status, description: "#{status} at 5"}
+                    | digest: @digest,
+                      revision: 4,
+                      last: %{
+                        revision: 5,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at 5",
+                        in_place: in_place
+                      }
                   }}
 
-        assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 4)
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    test "says a pending first install is in place when EHOS runs its image, and not when nothing runs",
+         %{opts: opts} do
+      for {status, deployments, in_place} <- [
+            {"pending-install", [deployment([@pending_digest])], true},
+            {"pending-install", [], false},
+            {"pending-rollback", [deployment(["openbao:2"])], nil}
+          ] do
+        mock_runs([
+          {"helm", history([{1, status}])},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    installed(:none)
+                    | last: %{
+                        revision: 1,
+                        status: status,
+                        description: "#{status} at 1",
+                        in_place: in_place
+                      }
+                  }}
+
+        drain()
+      end
+    end
+
+    test "cannot tell whether a pending revision is in place when it names the deployed image or cannot be read",
+         %{opts: opts} do
+      for answers <- [
+            [{"helm", values(@digest)}],
+            [{"helm", {Jason.encode!(%{"installed" => @installed}), 0}}],
+            [{"helm", {"Error: timed out\n", 1}}],
+            [{"helm", values(@pending_digest)}, {"kubectl", {"Unable to connect\n", 1}}],
+            [{"helm", values(@pending_digest)}, {"kubectl", {"[]\n", 0}}],
+            [
+              {"helm", values(@pending_digest)},
+              {"kubectl",
+               {Jason.encode!(%{"items" => [deployment([@digest, @pending_digest])]},
+                  pretty: true
+                ), 0}}
+            ]
+          ] do
+        mock_runs(
+          [
+            {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
+            {"helm", values(@digest)},
+            {"helm", manifest(nil)}
+          ] ++ answers
+        )
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    installed(@installed)
+                    | digest: @digest,
+                      revision: 4,
+                      last: %{
+                        revision: 5,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at 5",
+                        in_place: nil
+                      }
+                  }}
+
+        drain()
       end
     end
 
@@ -6046,6 +6158,70 @@ defmodule EhosPlatform.InstallTest do
       end)
     end
   end
+
+  defp mock_runs(answers) do
+    test_pid = self()
+
+    for {program, answer} <- answers do
+      expect(CommandRunnerMock, :run, fn ^program, args ->
+        send(test_pid, {String.to_existing_atom(program), args})
+        answer
+      end)
+    end
+  end
+
+  # A revision's values as server/1 writes them, with the image of EHOS it runs by `digest`.
+  defp values(digest),
+    do: {Jason.encode!(%{"installed" => @installed, "image" => %{"digest" => digest}}), 0}
+
+  # A Deployment of `ehos-system` as kubectl gives it, its pods running `images`, an image of
+  # EHOS named by digest as the chart names it.
+  defp deployment(images, opts \\ []) do
+    named =
+      for image <- images,
+          do:
+            if(String.starts_with?(image, "sha256:"),
+              do: "ghcr.io/empoweredhouse/ehos@" <> image,
+              else: image
+            )
+
+    updated = if Keyword.get(opts, :rolled_out?, true), do: 2, else: 1
+
+    %{
+      "metadata" => %{"generation" => 3},
+      "spec" => %{
+        "replicas" => 2,
+        "template" => %{
+          "spec" => %{
+            "initContainers" => [%{"name" => "migrate", "image" => List.first(named)}],
+            "containers" => Enum.map(named, &%{"name" => "c", "image" => &1})
+          }
+        }
+      },
+      "status" => %{"observedGeneration" => 3, "updatedReplicas" => updated}
+    }
+  end
+
+  defp pending_values(home, revision),
+    do:
+      ["get", "values", "ehos", "--namespace", "ehos-system", "--kube-context", "ehos-acme"] ++
+        ["--kubeconfig", Path.join([home, "acme", "kubeconfig"])] ++
+        ["--output", "json", "--revision", "#{revision}"]
+
+  defp deployments_read(home),
+    do: [
+      "--kubeconfig",
+      Path.join([home, "acme", "kubeconfig"]),
+      "--context",
+      "ehos-acme",
+      "get",
+      "deployments",
+      "-n",
+      "ehos-system",
+      "--request-timeout=10s",
+      "-o",
+      "json"
+    ]
 
   defp history(revisions) do
     listed =
