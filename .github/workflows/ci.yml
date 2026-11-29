@@ -67,7 +67,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      packages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["ehosctl","ehos_app","ehos_design","ehos_diagrams","ehos_platform","ehos_tunnel","ehos_release","review"]' }}
+      packages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["ehosctl","ehos_app","ehos_design","ehos_diagrams","ehos_platform","ehos_tunnel","ehos_bus","ehos_release","review"]' }}
       build: ${{ steps.build.outputs.build }}
     steps:
       # On a pull request it lists the changed files through the API, with no checkout.
@@ -140,6 +140,12 @@ jobs:
               - .github/workflows/ci.yml
             ehos_tunnel:
               - packages/ehos_tunnel/**
+              - .tool-versions
+              - .credo.exs
+              - test/support/**
+              - .github/workflows/ci.yml
+            ehos_bus:
+              - packages/ehos_bus/**
               - .tool-versions
               - .credo.exs
               - test/support/**

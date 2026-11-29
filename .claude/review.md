@@ -80,7 +80,7 @@ Code, since `/reload-plugins` does not load it (#1227).
 - **The first line** names the issue and, for a step's part, the eh-os step: "Closes #110. Part of
   EmpoweredHouse/eh-os#371 (Stage 7, step 14)." (`CONTRIBUTING.md`, "From an issue to `main`").
 - **A changelog fragment.** A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`,
-  `ehos_platform`, `ehos_tunnel` or `ehos_release` can see adds a changie fragment of that package.
+  `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment of that package.
   Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
   `changelog` check reads.
 - **A change to a procedure of `ehos-core`** says in "How it was tested" that no benchmark exists
@@ -299,7 +299,7 @@ Look for these on purpose; each one has already happened here.
 
 - Documentation says what the code does. A commit message that claims a fix the code makes only
   in part costs the next round; the review compares the two.
-- A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see adds a changie fragment
+- A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment
   of that package, of one of the six kinds, describing the change for a reader of the package,
   with `Breaking` and the issue; or the description has `No changelog: <why>`. A link in it is a
   GitHub URL, since the section becomes the release's notes.

@@ -86,6 +86,12 @@ ehosctl init shop
   refusals and close codes of eh-os D-179; and `EhosTunnel.Client`, a loopback listener that
   opens one WebSocket to the gateway for each connection. It is released by its own tags,
   `ehos_tunnel-v*`, and eh-os pins one.
+- `packages/ehos_bus` is an application's adapter to its bus proxy ([eh-os D-206](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md),
+  [eh-os D-210](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)):
+  `EhosBus`, an `EhosContract.Bus` that publishes and takes integration events over HTTP at
+  `EHOS_BUS_URL`, and `EhosBus.Proxy`, the proxy's three calls. Its tests run
+  `EhosContract.Bus.Suite` through it against a proxy of their own. It is released by its own
+  tags, `ehos_bus-v*`; a generated project and eh-os's tests pin one.
 - `packages/ehos_release` releases a component of eh-os, ehos-tools or ehos_contract through one
   pull request (eh-os D-205, T-34): it collects the changie fragments, computes the version,
   checks the pins into the three repositories, and checks a release's merge commit again.
@@ -133,7 +139,7 @@ ehosctl init shop
 - **Check a command's own exit code**, not the pipe's:
   `out=$(mix check 2>&1); rc=$?; echo "$out" | tail; echo $rc`.
 - **Run the gate before committing:** `mix check` in each package you touched, then commit.
-- **A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see gets a changie fragment**
+- **A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see gets a changie fragment**
   of that package, in the same pull request (`changie new --projects <package>`, with the kind,
   `Breaking` and the `Issue`), or the description says `No changelog: <why>`; CI's `changelog`
   check fails it otherwise. Never edit a `CHANGELOG.md` or a released file in `.changes/`: only a
@@ -163,8 +169,8 @@ ehosctl init shop
 What a mistake here costs someone outside this repository.
 
 - **A tag and a release are public, and read.** mise installs `ehosctl` from the release marked
-  latest, by its assets' names; a generated project pins `ehos_app`, `ehos_design` and
-  `ehos_contract` by the commit a tag names; eh-os pins `ehos_platform` and `ehos_tunnel`, a repository that calls `ehos_release`'s
+  latest, by its assets' names; a generated project pins `ehos_app`, `ehos_design`, `ehos_bus` and
+  `ehos_contract` by the commit a tag names; eh-os pins `ehos_platform`, `ehos_tunnel` and `ehos_bus`, a repository that calls `ehos_release`'s
   workflows pins them, and a repository that
   draws diagrams pins `ehos_diagrams`. Never move or delete a
   tag, never re-upload an asset, and never push a tag, publish a release or merge without the

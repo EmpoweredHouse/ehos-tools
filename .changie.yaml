@@ -57,6 +57,9 @@ projects:
   - label: ehos_tunnel
     key: ehos_tunnel
     changelog: packages/ehos_tunnel/CHANGELOG.md
+  - label: ehos_bus
+    key: ehos_bus
+    changelog: packages/ehos_bus/CHANGELOG.md
   - label: ehos_release
     key: ehos_release
     changelog: packages/ehos_release/CHANGELOG.md
