@@ -127,7 +127,7 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   ([Get in when no installation administrator is left](server-admin.md#get-in-when-no-installation-administrator-is-left)).
 - `--provisioning-key`: a `.pub` file whose key a new server takes on its first boot. Without it,
   `up` keeps the key that it recorded. On GCP, `up` changes the key in place. On Oracle Cloud,
-  `up` changes the key in the metadata of the server, and the server adds it within 1 minute. On
+  `up` changes the key in the metadata of the server, and the server adds it within 2 minutes. On
   AWS, OVHcloud and an Oracle Cloud server made before EHOS 0.34.0, a new key makes the server
   again, which needs `--replace`.
 - `--availability-domain`, `--ocpus`, `--memory-gb`, `--instance-type`.

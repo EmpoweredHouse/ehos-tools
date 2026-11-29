@@ -211,7 +211,7 @@ Prerequisites:
    `up` changes the key in the metadata of the instance, and the server keeps its disk. On GCP,
    the guest agent of GCP writes the key, and removes its line with the provisioning key from
    before. On Oracle Cloud, a timer on the server adds the key on a line `ehos-provisioning-key`
-   within 1 minute, and `up` waits for it. The key from before still logs in from the line of an
+   within 2 minutes, and `up` waits for it. The key from before still logs in from the line of an
    installation administrator, or from `shared`, until step 3 removes it. SSH admits your address
    in place of the addresses from before, unless you give `--ssh-from`.
 
