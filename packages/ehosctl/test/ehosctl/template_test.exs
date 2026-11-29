@@ -65,9 +65,9 @@ defmodule Ehosctl.TemplateTest do
   # moves (ehos-tools#332). An `ehosctl` release pins the `ehos_app` before it, so the newest the
   # template can pin is the newest released, and a pull request after an `ehosctl` tag moves the
   # pin, from the issue that `release-ehosctl.yml` opens with both values (CONTRIBUTING.md,
-  # "Releasing `ehosctl`"). Only tags released before this commit
-  # count: one on it is the release being built, whose binary does not exist yet, and one off its
-  # history, a newer minor's, is not what a patch to an older minor pins.
+  # "Releasing `ehosctl`"). Only tags released before this commit count: one on it is the release
+  # being built, whose binary does not exist yet, and one off its history, a newer minor's, is not
+  # what a patch to an older minor pins.
   test "the template's CI runs the newest ehosctl this repository released" do
     pinned = pinned_ehosctl()
 
