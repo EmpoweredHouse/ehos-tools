@@ -16,6 +16,7 @@ defmodule EhosRelease.Description do
           tag: String.t(),
           floor: String.t(),
           highest: String.t() | nil,
+          projects: [{project :: String.t(), version :: String.t()}],
           notes: [{changelog :: String.t(), notes :: String.t()}],
           issues: [{issue :: String.t(), state :: String.t() | :unknown}]
         }
@@ -24,7 +25,7 @@ defmodule EhosRelease.Description do
   The description, in Markdown.
 
       iex> EhosRelease.Description.write(%{component: "shop", version: "0.2.0", tag: "v0.2.0",
-      ...>   floor: "0.2.0", highest: "0.1.0", notes: [{"CHANGELOG.md", "## [0.2.0] - 2026-11-28\\n"}],
+      ...>   floor: "0.2.0", highest: "0.1.0", projects: [{"shop", "0.2.0"}], notes: [{"CHANGELOG.md", "## [0.2.0] - 2026-11-28\\n"}],
       ...>   issues: [{"EmpoweredHouse/eh-os#2", "closed"}, {"EmpoweredHouse/eh-os#3", "open"}]})
       ...> |> String.split("\\n") |> Enum.filter(&String.starts_with?(&1, "- EmpoweredHouse"))
       ["- EmpoweredHouse/eh-os#3: open, so its work is unfinished",
@@ -35,7 +36,7 @@ defmodule EhosRelease.Description do
     """
     Releases `#{release.component}` #{release.version}. When an administrator merges this pull \
     request, the release workflow checks the merge commit again and tags it `#{release.tag}`.
-
+    #{projects(release.projects)}
     ## Notes
 
     #{notes(release.notes)}
@@ -58,6 +59,15 @@ defmodule EhosRelease.Description do
     Only the release App can push to this branch. To change the version, close this pull request, \
     delete its branch and start the release again with the version.
     """
+  end
+
+  # A component of several projects names each with the version it takes (T-36).
+  defp projects([_one]), do: ""
+
+  defp projects(projects) do
+    "\nIt releases each project at its own version:\n\n" <>
+      Enum.map_join(projects, "\n", fn {project, version} -> "- `#{project}` #{version}" end) <>
+      "\n"
   end
 
   defp notes(notes) do

@@ -18,6 +18,24 @@ defmodule EhosRelease.Changie do
 
   @doc "Writes every project's changelog from its version files."
   @callback merge(dir :: Path.t()) :: :ok | {:error, String.t()}
+
+  @doc "The latest version `project` released, from its version files."
+  @callback latest(dir :: Path.t(), project :: String.t()) ::
+              {:ok, String.t()} | {:error, String.t()}
+
+  @doc """
+  Writes the version file of `project` for `version` with `text` alone, from no fragment: the
+  tag project's section when only other projects changed (T-36). `text` goes through the header
+  file `header`, a path in the checkout inside the directory of unreleased fragments, which
+  changie reads by its name there and deletes.
+  """
+  @callback batch_alone(
+              dir :: Path.t(),
+              project :: String.t(),
+              version :: String.t(),
+              header :: String.t(),
+              text :: String.t()
+            ) :: :ok | {:error, String.t()}
 end
 
 defmodule EhosRelease.ChangieImpl do
@@ -43,6 +61,33 @@ defmodule EhosRelease.ChangieImpl do
     case changie(dir, ["batch", version, "--project", project]) do
       {:ok, _output} -> :ok
       {:error, _output, status} -> {:error, "changie batch of #{project} exited with #{status}"}
+    end
+  end
+
+  @impl true
+  def latest(dir, project) do
+    case changie(dir, ["latest", "--project", project]) do
+      {:ok, output} -> version(output)
+      {:error, _output, _status} -> {:error, "changie latest of #{project} found no release"}
+    end
+  end
+
+  @impl true
+  def batch_alone(dir, project, version, header, text) do
+    with :ok <- write_header(dir, header, text) do
+      args = ["batch", version, "--project", project, "--allow-no-changes", "--header-path"]
+
+      case changie(dir, args ++ [Path.basename(header)]) do
+        {:ok, _output} -> :ok
+        {:error, _output, status} -> {:error, "changie batch of #{project} exited with #{status}"}
+      end
+    end
+  end
+
+  defp write_header(dir, header, text) do
+    case File.write(Path.join(dir, header), text) do
+      :ok -> :ok
+      {:error, _reason} -> {:error, "the sentence of the release could not be written"}
     end
   end
 

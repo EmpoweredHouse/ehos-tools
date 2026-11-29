@@ -259,11 +259,31 @@ jobs:
             fi
           done < <(git apply --numstat "$patch")
           git apply --index "$patch"
+          # T-36: in a component with a tag project, each project's version is the one its added
+          # .changes/<project>/X.Y.Z.md names, once; the tag project's is the release's.
+          added=$(git diff --cached --name-only --diff-filter=A -- .changes \
+            | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>[0-9]+\\.[0-9]+\\.[0-9]+)\\.md$")?]')
+          jq -en --arg c "$COMPONENT" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
+            $cfg[0].components[$c].tag_project as $tag
+            | ($added | group_by(.p) | all(length == 1))
+              and ($tag == null or any($added[]; .p == $tag and .v == $v))' > /dev/null \
+            || refuse "The patch adds no notes of the tag project at $VERSION, or a project's at two versions"
           # Each removed line is a version line with some version in it, and each added line one
-          # with the new version: a release cannot drop or add another line of a version file.
+          # with its project's new version: a release cannot drop or add another line of a version
+          # file. A version file of a project the release leaves out is not changed.
           while IFS= read -r path; do
             diff=$(git diff --cached --no-ext-diff --no-textconv -U0 -- "$path")
-            jq -en --arg c "$COMPONENT" --arg p "$path" --arg v "$VERSION" --arg diff "$diff" --slurpfile cfg "$config" '
+            want=$(jq -nr --arg c "$COMPONENT" --arg p "$path" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
+              $cfg[0].components[$c] as $comp
+              | if $comp.tag_project == null then $v
+                else first($comp.version_files[] | select(.path == $p) | .project) as $project
+                  | first($added[] | select(.p == $project) | .v) // ""
+                end')
+            if [ -z "$want" ]; then
+              [ -z "$diff" ] || refuse "The patch changes $path, the version file of a project it does not release"
+              continue
+            fi
+            jq -en --arg c "$COMPONENT" --arg p "$path" --arg v "$want" --arg diff "$diff" --slurpfile cfg "$config" '
               [$cfg[0].components[$c].version_files[] | select(.path == $p) | .line] as $lines
               | ($diff | split("\n")) as $d
               | [$d[] | select(startswith("+") and (startswith("+++ ") | not)) | .[1:]] as $added
@@ -528,22 +548,36 @@ jobs:
           gh api --paginate "repos/$repo/pulls/$number/files?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/files.json"
           [ "$(jq length "$RUNNER_TEMP/files.json")" = "$(jq -r .changed_files <<< "$pull")" ] \
             || refuse "GitHub lists fewer files of pull request $number than it changes"
-          # Every version file is in the pull request, and changes its version lines alone: each
-          # removed line is one of the version lines, as many of each as the file has.
+          # Every version file of a project the release moves is in the pull request, and changes
+          # its version lines alone, to its project's version: each removed line is one of the
+          # version lines, as many of each as the file has. In a component with a tag project
+          # (T-36), a project's version is the one its added .changes/<project>/X.Y.Z.md names,
+          # once, the tag project's is the release's, and a project with none is left as it was.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
             $cfg.components[$c] as $comp
             | . as $files
-            | all($comp.version_files[]; .path as $p | any($files[]; .filename == $p))
+            | [$files[] | select(.status == "added") | .filename
+                | capture("^\\.changes/(?<p>[^/]+)/(?<v>[0-9]+\\.[0-9]+\\.[0-9]+)\\.md$")?] as $added
+            | def want($f):
+                if $comp.tag_project == null then $v
+                else first($comp.version_files[] | select(.path == $f) | .project) as $project
+                  | first($added[] | select(.p == $project) | .v) // null
+                end;
+            ($added | group_by(.p) | all(length == 1))
+            and ($comp.tag_project == null or any($added[]; .p == $comp.tag_project and .v == $v))
+            and all($comp.version_files[]; .path as $p | want($p) == null or any($files[]; .filename == $p))
             and all(.[];
                 .filename as $f | .status as $s
                 | ([$comp.version_files[] | select(.path == $f) | .line]) as $lines
                 | ((.patch // "") | split("\n")) as $patch
                 | [$patch[] | select(startswith("-")) | .[1:]] as $removed
                 | if ($lines | length) > 0 then
-                    $s == "modified"
+                    want($f) as $w
+                    | $w != null
+                    and $s == "modified"
                     and ($removed | length) == ($lines | length)
                     and ([$patch[] | select(startswith("+")) | .[1:]] | sort)
-                        == ([$lines[] | sub("\\{version\\}"; $v)] | sort)
+                        == ([$lines[] | sub("\\{version\\}"; $w)] | sort)
                     and all($lines | unique[]; . as $line
                       | ([$lines[] | select($line == .)] | length)
                         == ([$removed[] | select(. as $old | $line | split("{version}") as [$before, $after]

@@ -212,7 +212,19 @@ defmodule ReleaseWorkflowTest do
   test "the tag job refuses a run that is not on main, and a release that leaves out a version " <>
          "file, before the token" do
     assert before_token("tag") =~ ~s([ "$GITHUB_REF" = "refs/heads/main" ] || refuse)
-    assert before_token("tag") =~ "all($comp.version_files[]; .path as $p | any($files[]"
+
+    assert before_token("tag") =~
+             "all($comp.version_files[]; .path as $p | want($p) == null or any($files[]"
+  end
+
+  test "both checks read each version file's project in a component with a tag project (T-36)" do
+    for job <- ["open", "tag"] do
+      assert before_token(job) =~ "tag_project",
+             "the #{job} job does not read the component's tag project before the token"
+
+      assert before_token(job) =~ ~r/select\(\.path == \$[pf]\) \| \.project\)/,
+             "the #{job} job does not read each version file's project before the token"
+    end
   end
 
   defp before_token(job) do

@@ -35,6 +35,18 @@ defmodule EhosRelease.Version do
   end
 
   @doc """
+  The version a patch release after `version` takes.
+
+      iex> EhosRelease.Version.patch("0.19.0")
+      "0.19.1"
+  """
+  @spec patch(String.t()) :: String.t()
+  def patch(version) do
+    %Version{major: major, minor: minor, patch: patch} = Version.parse!(version)
+    "#{major}.#{minor}.#{patch + 1}"
+  end
+
+  @doc """
   The version a release takes: the input when there is one, otherwise the highest of the floors.
   Refused when the input is not `X.Y.Z` or is below a floor, and when the version is not above the
   highest tag.

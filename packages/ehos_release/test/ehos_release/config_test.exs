@@ -82,6 +82,73 @@ defmodule EhosRelease.ConfigTest do
              {:error, ~s("Bad Name" is not a component name)}
   end
 
+  describe "a component whose tag follows one of its projects (T-36)" do
+    @tagged Map.merge(@component, %{
+              "changie_projects" => ["engine", "web"],
+              "changelogs" => ["engine/CHANGELOG.md", "web/CHANGELOG.md"],
+              "tag_project" => "engine",
+              "tag_project_alone" => "Released with {released}.",
+              "version_files" => [
+                %{
+                  "path" => "engine/mix.exs",
+                  "line" => "@version {version}",
+                  "project" => "engine"
+                },
+                %{"path" => "web/mix.exs", "line" => "@version {version}", "project" => "web"}
+              ]
+            })
+
+    test "reads the tag project, its sentence, and each version file's project" do
+      {:ok, config} = Config.parse(json(%{"c" => @tagged}))
+
+      assert Map.take(config.components["c"], [:tag_project, :tag_project_alone, :version_files]) ==
+               %{
+                 tag_project: "engine",
+                 tag_project_alone: "Released with {released}.",
+                 version_files: [
+                   %{path: "engine/mix.exs", line: "@version {version}", project: "engine"},
+                   %{path: "web/mix.exs", line: "@version {version}", project: "web"}
+                 ]
+               }
+    end
+
+    test "refuses a tag project outside the changie projects, or without a sentence" do
+      assert refusal(Map.put(@tagged, "tag_project", "graph")) ==
+               ".github/ehos-release.json: c's tag_project is not one of its changie_projects"
+
+      assert refusal(Map.delete(@tagged, "tag_project_alone")) ==
+               ".github/ehos-release.json: c names a tag_project, and no sentence in " <>
+                 "tag_project_alone"
+
+      assert refusal(
+               @tagged
+               |> Map.delete("tag_project")
+               |> Map.delete("version_files")
+               |> Map.put("version_files", @component["version_files"])
+             ) ==
+               ".github/ehos-release.json: c has tag_project_alone without a tag_project"
+    end
+
+    test "refuses a version file without a project, one of another component, or a project " <>
+           "without one" do
+      [engine, web] = @tagged["version_files"]
+
+      assert refusal(%{@tagged | "version_files" => [engine, Map.delete(web, "project")]}) ==
+               ".github/ehos-release.json: c's web/mix.exs names no project"
+
+      assert refusal(%{@tagged | "version_files" => [engine, %{web | "project" => "graph"}]}) ==
+               ".github/ehos-release.json: c's version_files name projects outside its " <>
+                 "changie_projects: graph"
+
+      assert refusal(%{@tagged | "version_files" => [engine]}) ==
+               ".github/ehos-release.json: c has no version file for web"
+
+      assert refusal(Map.put(@component, "version_files", [engine])) ==
+               ".github/ehos-release.json: c's engine/mix.exs names a project, and c no " <>
+                 "tag_project"
+    end
+  end
+
   defp refusal(fields) do
     {:error, reason} = Config.parse(json(%{"c" => Map.merge(@component, fields)}))
     reason
