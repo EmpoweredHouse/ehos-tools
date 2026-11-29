@@ -149,8 +149,9 @@ defmodule Ehosctl.Server do
       value_name: "FILE",
       help:
         "A .pub file whose key a new server takes on its first boot. Without it, `up` keeps " <>
-          "the key that it recorded. On AWS, Oracle and OVHcloud, a new key makes the server " <>
-          "again, which needs --replace."
+          "the key that it recorded. On GCP, and on Oracle Cloud from EHOS 0.34.0, a new key " <>
+          "reaches the server in place. On AWS, OVHcloud and an older Oracle Cloud server, it " <>
+          "makes the server again, which needs --replace."
     ]
   ]
 

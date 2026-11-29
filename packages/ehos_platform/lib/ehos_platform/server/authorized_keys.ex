@@ -10,7 +10,9 @@ defmodule EhosPlatform.Server.AuthorizedKeys do
       shared before;
     * `:agent`, a key GCP's guest agent wrote, with the line `# Added by Google` before it, which
       is kept as it is, marker and all;
-    * `:unnamed`, any other key, as cloud-init or a person wrote it;
+    * `:unnamed`, any other key, as cloud-init or a person wrote it, or, with the comment
+      `ehos-provisioning-key`, as the timer on an Oracle Cloud server wrote it from the instance's
+      metadata (`from_metadata?/1`);
     * `:unreadable`, a line that is neither blank nor a comment and holds no key that ehosctl
       reads, kept as it is, which `ehosctl server admin list` shows;
     * `:removed`, a comment `# ehos-administrator-removed:<name> <type> <blob>` that a removal
@@ -25,6 +27,7 @@ defmodule EhosPlatform.Server.AuthorizedKeys do
   @shared "shared"
   @agent_marker "# Added by Google"
   @removed_prefix "# ehos-administrator-removed:"
+  @from_metadata "ehos-provisioning-key"
 
   @typedoc "A public key, by its type and its base64 blob, as OpenSSH compares them."
   @type key :: {type :: String.t(), blob :: String.t()}
@@ -43,6 +46,22 @@ defmodule EhosPlatform.Server.AuthorizedKeys do
   @doc "The name of the key every installation administrator shared before eh-os D-199."
   @spec shared() :: String.t()
   def shared, do: @shared
+
+  @doc """
+  Whether a line is the one that the timer on an Oracle Cloud server wrote: a new provisioning key
+  from the instance's metadata, with the comment `ehos-provisioning-key` (eh-os D-208).
+
+      iex> [line] = EhosPlatform.Server.AuthorizedKeys.parse("ssh-ed25519 AAAAb3duZXI= ehos-provisioning-key")
+      iex> EhosPlatform.Server.AuthorizedKeys.from_metadata?(line)
+      true
+
+      iex> [line] = EhosPlatform.Server.AuthorizedKeys.parse("ssh-ed25519 AAAAb3duZXI= ada@laptop")
+      iex> EhosPlatform.Server.AuthorizedKeys.from_metadata?(line)
+      false
+  """
+  @spec from_metadata?(line()) :: boolean()
+  def from_metadata?(%{kind: :unnamed, comment: @from_metadata}), do: true
+  def from_metadata?(_line), do: false
 
   @doc """
   The comment of an administrator's line: `ehos-administrator:<name>:<id>`, or

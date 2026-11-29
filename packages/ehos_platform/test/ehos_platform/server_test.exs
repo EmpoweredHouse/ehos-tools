@@ -1497,6 +1497,99 @@ defmodule EhosPlatform.ServerTest do
       refute Map.has_key?(place(dir), "administrator")
     end
 
+    # eh-os D-208: on Oracle Cloud, the timer on the server adds the new key from the instance's
+    # metadata on a line of its own, which the owner's line then takes the place of.
+    test "names the owner with the key that the timer on an Oracle Cloud server added",
+         %{opts: opts, dir: dir, tmp_dir: tmp_dir} do
+      test = self()
+      made_before_keys_were_recorded(opts, dir, tmp_dir)
+      owner = Path.join(tmp_dir, "owner")
+      File.write!(owner <> ".pub", "ssh-ed25519 AAAAb3duZXI= owner\n")
+
+      keys =
+        "ssh-ed25519 AAAAYWRh ehos-administrator:ada:1a2b3c4d\n" <>
+          "ssh-ed25519 AAAAb3duZXI= ehos-provisioning-key\n"
+
+      mock_tofu(%{
+        "show" => {plan_json(["update"], "oci_core_instance.server", %{}, %{}, true), 0}
+      })
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", args ->
+          command = List.last(args)
+
+          cond do
+            # The wait went through a connection made before; the timer adds the key a little
+            # later, which a new login then sees.
+            "ControlPath=none" in args and Process.put(:refused, true) == nil -> {denied(), 255}
+            command =~ "cloud-init" -> {"status: done\n", 0}
+            command =~ "kubectl get" -> {administrators(keys, [binding("ada", "1a2b3c4d")]), 0}
+            true -> {"", 0}
+          end
+
+        "sh", ["-c", _script, input | args] ->
+          send(test, {:sh, List.last(args), File.read!(input)})
+          {"", 0}
+      end)
+
+      opts =
+        Keyword.merge(opts,
+          ssh_key: owner,
+          provisioning_key: owner <> ".pub",
+          administrator: "owner"
+        )
+
+      assert {:ok, %Report{}} = Server.up(opts)
+      %{"administrator" => "owner", "administrator_id" => id} = place(dir)
+
+      [written] = for {:sh, command, input} <- drain(), command =~ "flock", do: input
+      [_hash, _token, file] = String.split(written, "\n", parts: 3)
+
+      assert file ==
+               "ssh-ed25519 AAAAYWRh ehos-administrator:ada:1a2b3c4d\n" <>
+                 "ssh-ed25519 AAAAb3duZXI= ehos-administrator:owner:#{id}\n"
+    end
+
+    # eh-os D-208: an Oracle Cloud server made before the module put the provisioning key in its
+    # metadata has no timer, and the module no longer makes it again for a new key.
+    test "refuses a new provisioning key on an Oracle Cloud server that does not take it in place",
+         %{opts: opts, dir: dir, tmp_dir: tmp_dir} do
+      made_before_keys_were_recorded(opts, dir, tmp_dir)
+      owner = Path.join(tmp_dir, "owner")
+      File.write!(owner <> ".pub", "ssh-ed25519 AAAAb3duZXI= owner\n")
+
+      mock_tofu(%{
+        "show" => {plan_json(["update"], "oci_core_instance.server", %{}, %{}, false), 0}
+      })
+
+      opts =
+        Keyword.merge(opts,
+          ssh_key: owner,
+          provisioning_key: owner <> ".pub",
+          administrator: "owner"
+        )
+
+      assert Server.up(opts) ==
+               {:error,
+                "ehosctl changed nothing. ehos-trial was made before Oracle Cloud servers took a " <>
+                  "new provisioning key in place, so the new key would never reach it. Make the " <>
+                  "server again with the new key with `mix ehos.server up --provisioning-key " <>
+                  "FILE --replace`: everything on the server is lost. Or keep the provisioning " <>
+                  "key that ehosctl recorded."}
+
+      refute Enum.any?(tofu_runs(), &("apply" in &1))
+      assert vars(dir)["ssh_public_key"] == "ssh-ed25519 AAAAkey operator"
+      refute Map.has_key?(place(dir), "provisioning_replaced")
+
+      # The key that ehosctl recorded changes nothing on the server.
+      assert {:ok, _report} =
+               Server.up(
+                 opts
+                 |> Keyword.delete(:provisioning_key)
+                 |> Keyword.delete(:administrator)
+               )
+    end
+
     # eh-os D-208: a key that is not the one this workstation logs in with, or that the server had
     # already, may be someone else's, so it names nobody beside the installation administrators.
     test "names nobody beside the installation administrators with a provisioning key not its own " <>
@@ -4599,9 +4692,13 @@ defmodule EhosPlatform.ServerTest do
          instance_actions,
          instance \\ "oci_core_instance.server",
          before \\ %{},
-         after_ \\ %{}
+         after_ \\ %{},
+         in_place \\ nil
        ) do
     Jason.encode!(%{
+      "planned_values" => %{
+        "outputs" => %{"provisioning_key_in_place" => %{"value" => in_place}}
+      },
       "resource_changes" => [
         %{"address" => "oci_core_security_list.this", "change" => %{"actions" => ["update"]}},
         %{

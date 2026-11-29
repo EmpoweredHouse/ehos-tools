@@ -127,9 +127,11 @@ defmodule EhosPlatform.Server do
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
       nothing on the server (eh-os D-199).
     * `:provisioning_key` — a public-key file whose key replaces the provisioning key, the
-      `ssh_public_key` the module puts on a new server: in place on GCP, and by a server made
-      again on AWS, Oracle and OVHcloud, which `:replace` must allow. Without it, `up` keeps the
-      key it recorded.
+      `ssh_public_key` the module puts on a new server: in place on GCP, and on an Oracle Cloud
+      server whose module output `provisioning_key_in_place` is true, through its metadata and a
+      timer on the server (eh-os D-208); by a server made again on AWS, OVHcloud and an older
+      Oracle Cloud server, which `:replace` must allow, and asks for there. Without it, `up` keeps
+      the key it recorded.
     * `:administrator` — the name of the first installation administrator, made once the first
       boot is done with the key this workstation logs in with
       (`EhosPlatform.Server.Administrators.first/4`), on a server that this `up` made. With a
@@ -193,7 +195,7 @@ defmodule EhosPlatform.Server do
          :ok <- administrator_named(opts),
          {:ok, own} <- own_name(server, opts),
          {:ok, public_key} <- provisioning(server, opts),
-         {:ok, replaced?} <- replaced(server, opts, public_key),
+         {:ok, replaced} <- replaced(server, opts, public_key),
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
          {:ok, size} <- Provider.size(server.provider, opts, recorded_vars(server)),
          {:ok, ssh_from} <- ssh_from(opts) do
@@ -207,7 +209,7 @@ defmodule EhosPlatform.Server do
 
       with :ok <- same_place(server, vars),
            {:ok, before, made_now?} <-
-             apply_module(server, vars, ssh_from, replace?, pending_mark(own)),
+             apply_module(server, vars, ssh_from, replace?, {pending_mark(own), replaced}),
            {:ok, address} <- address(server),
            :ok <- moved(server, before, address),
            :ok <- carry_host_key(server, before, address),
@@ -219,7 +221,7 @@ defmodule EhosPlatform.Server do
                own: own,
                pending: pending(server),
                made_now?: made_now?,
-               replaced?: replaced?
+               replaced?: replaced != false
              }),
            {:ok, changed?} <- secrets_told(server) do
         forget_previous_address(server)
@@ -305,7 +307,8 @@ defmodule EhosPlatform.Server do
   # with `--administrator` (`EhosPlatform.Server.Administrators.first/4`). Only a key new to the
   # server can be its alone: the one recorded before may be the key every administrator shares.
   # The mark in `installation.json` keeps it for a run again, since the apply records the key
-  # before it can stop, until `record_administrator/3` names the person.
+  # before it can stop, until `record_administrator/3` names the person. The mark is written once
+  # the plan is checked (`mark_replaced/2`), so that an `up` refused before the apply records none.
   defp replaced(server, opts, public_key) do
     cond do
       # A mark of a key that this `up` does not keep is stale.
@@ -313,7 +316,7 @@ defmodule EhosPlatform.Server do
         with :ok <- drop_stale_mark(server, key_words(public_key)), do: {:ok, false}
 
       replaced?(server, opts, public_key) ->
-        with :ok <- mark_replaced(server, public_key), do: {:ok, true}
+        {:ok, {:mark, public_key}}
 
       true ->
         {:ok, replaced_mark(server) == key_words(public_key)}
@@ -324,6 +327,9 @@ defmodule EhosPlatform.Server do
     is_binary(opts[:provisioning_key]) and has_key?(server) and
       key_words(public_key) != key_words(recorded_vars(server)["ssh_public_key"] || "")
   end
+
+  defp mark_replaced(server, {:mark, public_key}), do: mark_replaced(server, public_key)
+  defp mark_replaced(_server, replaced) when is_boolean(replaced), do: :ok
 
   defp mark_replaced(server, public_key) do
     with {:ok, %{} = place} <- recorded_place(server.dir),
@@ -1668,7 +1674,7 @@ defmodule EhosPlatform.Server do
   # interrupt, leaves the recorded variables as they were, so the next `up` without options plans
   # what the server already is, its size included.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, vars, ssh_from, replace?, mark) do
+  defp apply_module(server, vars, ssh_from, replace?, {mark, replaced}) do
     plan = Path.join(server.dir, "up.tfplan")
     next = vars_path(server) <> ".next"
 
@@ -1685,6 +1691,7 @@ defmodule EhosPlatform.Server do
              :ok <- record_new_server_key(server, planned),
              :ok <- secrets_untold(server, planned.changed?),
              :ok <- first_pending(server, made_fresh?(server, planned), mark),
+             :ok <- mark_replaced(server, replaced),
              :ok <- keep_vars(server, next),
              :ok <- run_apply(server, plan, planned.deleted),
              :ok <- made(server, planned.created?, mark) do
@@ -1872,6 +1879,7 @@ defmodule EhosPlatform.Server do
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),
          :ok <- own_key_on_new_server(server, vars, planned),
+         :ok <- key_in_place(server, vars, planned),
          :ok <- record_place(server, vars) do
       {:ok, planned}
     end
@@ -2081,6 +2089,10 @@ defmodule EhosPlatform.Server do
   # identity files that config names for the host, as every command here does, so it shows that
   # this workstation can log in, not that the server took this one key.
   # sobelow_skip ["Traversal.FileModule"]
+  # How many times `up` tries to reach the server over SSH after the apply, and how long apart.
+  @first_boot_attempts 30
+  @first_boot_interval 10_000
+
   defp key_taken(server, address) do
     recorded = portable_path(server.ssh_key, server.user_home)
 
@@ -2102,16 +2114,31 @@ defmodule EhosPlatform.Server do
 
   defp default_key_path(server), do: Env.expand_home(@default_key, server.user_home)
 
-  defp fresh_login(server, address) do
+  # On Oracle Cloud, a timer on the server adds a new key from the metadata within 2 minutes
+  # (eh-os D-208): a login that the key's absence refuses is tried again, as the first boot's is,
+  # since the wait before can have gone through a connection made with another key.
+  defp fresh_login(server, address, attempts \\ @first_boot_attempts) do
     case on_server(server, address, "true", fresh: true) do
       {_output, 0} ->
         :ok
+
+      {output, 255} when is_binary(output) and attempts > 1 ->
+        refused_login(server, address, output, attempts)
 
       {output, 255} when is_binary(output) ->
         {:error, Failure.printed(not_logged_in(server, output), "ssh", output)}
 
       result ->
         failure("ssh", result)
+    end
+  end
+
+  defp refused_login(server, address, output, attempts) do
+    if output =~ "Permission denied (publickey" do
+      server.clock.sleep(@first_boot_interval)
+      fresh_login(server, address, attempts - 1)
+    else
+      {:error, Failure.printed(not_logged_in(server, output), "ssh", output)}
     end
   end
 
@@ -2245,6 +2272,9 @@ defmodule EhosPlatform.Server do
            old != new,
            do: "#{List.last(path)} #{shown(old)} → #{shown(new)}"
          ),
+       # eh-os D-208: false on an Oracle Cloud server that a new provisioning key reaches only
+       # when it is made again; nil where the module has no such output.
+       in_place: dig(plan, ["planned_values", "outputs", "provisioning_key_in_place", "value"]),
        before:
          case dig(plan, ["prior_state", "values", "outputs", "public_ip", "value"]) do
            address when is_binary(address) -> address
@@ -2290,6 +2320,24 @@ defmodule EhosPlatform.Server do
            "#{Shell.word(server.ssh_key <> ".pub")}`, then run this command again"}
     end
   end
+
+  # eh-os D-208: on Oracle Cloud, a server made before the module put the provisioning key in its
+  # metadata has no timer to add a new key, and the module no longer makes it again for one: the
+  # apply would change nothing that logs in, and `up` would wait for SSH in vain.
+  defp key_in_place(server, vars, %{created?: false, in_place: false}) do
+    if key_words(vars["ssh_public_key"] || "") ==
+         key_words(recorded_vars(server)["ssh_public_key"] || ""),
+       do: :ok,
+       else:
+         {:error,
+          "ehosctl changed nothing. ehos-#{server.name} was made before Oracle Cloud servers " <>
+            "took a new provisioning key in place, so the new key would never reach it. Make " <>
+            "the server again with the new key with " <>
+            "#{suggested(server, "up --provisioning-key FILE --replace")}: everything on " <>
+            "the server is lost. Or keep the provisioning key that ehosctl recorded."}
+  end
+
+  defp key_in_place(_server, _vars, _planned), do: :ok
 
   # `--replace` only where the plan replaces the server: one that only makes a server gone missing
   # needs none, and would replace it if it came back.
@@ -2379,10 +2427,6 @@ defmodule EhosPlatform.Server do
         failure("tofu output", result)
     end
   end
-
-  # How many times `up` tries to reach the server over SSH after the apply, and how long apart.
-  @first_boot_attempts 30
-  @first_boot_interval 10_000
 
   # cloud-init's `status --wait` returns once the first boot is done: 0 when every step passed.
   # SSH refuses until the server's sshd starts, which is retried; 255 is ssh's own failure.
