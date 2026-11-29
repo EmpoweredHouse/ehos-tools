@@ -1519,6 +1519,9 @@ defmodule EhosPlatform.ServerTest do
           command = List.last(args)
 
           cond do
+            # The wait went through a connection made before; the timer adds the key a little
+            # later, which a new login then sees.
+            "ControlPath=none" in args and Process.put(:refused, true) == nil -> {denied(), 255}
             command =~ "cloud-init" -> {"status: done\n", 0}
             command =~ "kubectl get" -> {administrators(keys, [binding("ada", "1a2b3c4d")]), 0}
             true -> {"", 0}
@@ -1559,7 +1562,12 @@ defmodule EhosPlatform.ServerTest do
         "show" => {plan_json(["update"], "oci_core_instance.server", %{}, %{}, false), 0}
       })
 
-      opts = Keyword.merge(opts, ssh_key: owner, provisioning_key: owner <> ".pub")
+      opts =
+        Keyword.merge(opts,
+          ssh_key: owner,
+          provisioning_key: owner <> ".pub",
+          administrator: "owner"
+        )
 
       assert Server.up(opts) ==
                {:error,
@@ -1571,9 +1579,15 @@ defmodule EhosPlatform.ServerTest do
 
       refute Enum.any?(tofu_runs(), &("apply" in &1))
       assert vars(dir)["ssh_public_key"] == "ssh-ed25519 AAAAkey operator"
+      refute Map.has_key?(place(dir), "provisioning_replaced")
 
       # The key that ehosctl recorded changes nothing on the server.
-      assert {:ok, _report} = Server.up(Keyword.delete(opts, :provisioning_key))
+      assert {:ok, _report} =
+               Server.up(
+                 opts
+                 |> Keyword.delete(:provisioning_key)
+                 |> Keyword.delete(:administrator)
+               )
     end
 
     # eh-os D-208: a key that is not the one this workstation logs in with, or that the server had

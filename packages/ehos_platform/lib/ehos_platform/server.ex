@@ -195,7 +195,7 @@ defmodule EhosPlatform.Server do
          :ok <- administrator_named(opts),
          {:ok, own} <- own_name(server, opts),
          {:ok, public_key} <- provisioning(server, opts),
-         {:ok, replaced?} <- replaced(server, opts, public_key),
+         {:ok, replaced} <- replaced(server, opts, public_key),
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
          {:ok, size} <- Provider.size(server.provider, opts, recorded_vars(server)),
          {:ok, ssh_from} <- ssh_from(opts) do
@@ -209,7 +209,7 @@ defmodule EhosPlatform.Server do
 
       with :ok <- same_place(server, vars),
            {:ok, before, made_now?} <-
-             apply_module(server, vars, ssh_from, replace?, pending_mark(own)),
+             apply_module(server, vars, ssh_from, replace?, {pending_mark(own), replaced}),
            {:ok, address} <- address(server),
            :ok <- moved(server, before, address),
            :ok <- carry_host_key(server, before, address),
@@ -221,7 +221,7 @@ defmodule EhosPlatform.Server do
                own: own,
                pending: pending(server),
                made_now?: made_now?,
-               replaced?: replaced?
+               replaced?: replaced != false
              }),
            {:ok, changed?} <- secrets_told(server) do
         forget_previous_address(server)
@@ -307,7 +307,8 @@ defmodule EhosPlatform.Server do
   # with `--administrator` (`EhosPlatform.Server.Administrators.first/4`). Only a key new to the
   # server can be its alone: the one recorded before may be the key every administrator shares.
   # The mark in `installation.json` keeps it for a run again, since the apply records the key
-  # before it can stop, until `record_administrator/3` names the person.
+  # before it can stop, until `record_administrator/3` names the person. The mark is written once
+  # the plan is checked (`mark_replaced/2`), so that an `up` refused before the apply records none.
   defp replaced(server, opts, public_key) do
     cond do
       # A mark of a key that this `up` does not keep is stale.
@@ -315,7 +316,7 @@ defmodule EhosPlatform.Server do
         with :ok <- drop_stale_mark(server, key_words(public_key)), do: {:ok, false}
 
       replaced?(server, opts, public_key) ->
-        with :ok <- mark_replaced(server, public_key), do: {:ok, true}
+        {:ok, {:mark, public_key}}
 
       true ->
         {:ok, replaced_mark(server) == key_words(public_key)}
@@ -326,6 +327,9 @@ defmodule EhosPlatform.Server do
     is_binary(opts[:provisioning_key]) and has_key?(server) and
       key_words(public_key) != key_words(recorded_vars(server)["ssh_public_key"] || "")
   end
+
+  defp mark_replaced(server, {:mark, public_key}), do: mark_replaced(server, public_key)
+  defp mark_replaced(_server, replaced) when is_boolean(replaced), do: :ok
 
   defp mark_replaced(server, public_key) do
     with {:ok, %{} = place} <- recorded_place(server.dir),
@@ -1670,7 +1674,7 @@ defmodule EhosPlatform.Server do
   # interrupt, leaves the recorded variables as they were, so the next `up` without options plans
   # what the server already is, its size included.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, vars, ssh_from, replace?, mark) do
+  defp apply_module(server, vars, ssh_from, replace?, {mark, replaced}) do
     plan = Path.join(server.dir, "up.tfplan")
     next = vars_path(server) <> ".next"
 
@@ -1687,6 +1691,7 @@ defmodule EhosPlatform.Server do
              :ok <- record_new_server_key(server, planned),
              :ok <- secrets_untold(server, planned.changed?),
              :ok <- first_pending(server, made_fresh?(server, planned), mark),
+             :ok <- mark_replaced(server, replaced),
              :ok <- keep_vars(server, next),
              :ok <- run_apply(server, plan, planned.deleted),
              :ok <- made(server, planned.created?, mark) do
@@ -2084,6 +2089,10 @@ defmodule EhosPlatform.Server do
   # identity files that config names for the host, as every command here does, so it shows that
   # this workstation can log in, not that the server took this one key.
   # sobelow_skip ["Traversal.FileModule"]
+  # How many times `up` tries to reach the server over SSH after the apply, and how long apart.
+  @first_boot_attempts 30
+  @first_boot_interval 10_000
+
   defp key_taken(server, address) do
     recorded = portable_path(server.ssh_key, server.user_home)
 
@@ -2105,16 +2114,31 @@ defmodule EhosPlatform.Server do
 
   defp default_key_path(server), do: Env.expand_home(@default_key, server.user_home)
 
-  defp fresh_login(server, address) do
+  # On Oracle Cloud, a timer on the server adds a new key from the metadata within 2 minutes
+  # (eh-os D-208): a login that the key's absence refuses is tried again, as the first boot's is,
+  # since the wait before can have gone through a connection made with another key.
+  defp fresh_login(server, address, attempts \\ @first_boot_attempts) do
     case on_server(server, address, "true", fresh: true) do
       {_output, 0} ->
         :ok
+
+      {output, 255} when is_binary(output) and attempts > 1 ->
+        refused_login(server, address, output, attempts)
 
       {output, 255} when is_binary(output) ->
         {:error, Failure.printed(not_logged_in(server, output), "ssh", output)}
 
       result ->
         failure("ssh", result)
+    end
+  end
+
+  defp refused_login(server, address, output, attempts) do
+    if output =~ "Permission denied (publickey" do
+      server.clock.sleep(@first_boot_interval)
+      fresh_login(server, address, attempts - 1)
+    else
+      {:error, Failure.printed(not_logged_in(server, output), "ssh", output)}
     end
   end
 
@@ -2403,10 +2427,6 @@ defmodule EhosPlatform.Server do
         failure("tofu output", result)
     end
   end
-
-  # How many times `up` tries to reach the server over SSH after the apply, and how long apart.
-  @first_boot_attempts 30
-  @first_boot_interval 10_000
 
   # cloud-init's `status --wait` returns once the first boot is done: 0 when every step passed.
   # SSH refuses until the server's sshd starts, which is retried; 255 is ssh's own failure.
