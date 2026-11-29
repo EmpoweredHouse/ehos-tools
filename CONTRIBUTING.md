@@ -458,8 +458,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   section for it or an empty one.
 - **`ehos_app`.** A change to what the installer writes reaches a project only through a release:
   a project takes it by moving its dependency to the commit the release's tag names.
-- **`ehosctl`.** A release pins one template. Changing any pin in `lib/ehosctl/template.ex` is a new
-  release of `ehosctl`.
+- **`ehosctl`.** A release pins one template. Changing any pin in `lib/ehosctl/template.ex` or
+  `priv/pins.json` is a new release of `ehosctl`.
 - **Releasing a package.** A maintainer starts the release on `main`:
   `gh workflow run release-pull-request.yml --ref main -f action=open -f component=<package>`,
   with `-f version=X.Y.Z` for a higher version than the fragments give. The workflow opens
@@ -488,15 +488,15 @@ describes. The `ehos-dev:release` skill says how to apply it.
   Make no release between a change to that workflow and the change `ehosctl init --service` makes
   for it. No job of CI runs that workflow: its first run is a service's, after the tag, so a
   change to it is tried by hand first, from a repository that calls it at the branch's commit.
-- **Releasing `ehos_app`.** Before you start its release, point the `commit` of `ehos-app` in
-  `EhosApp.PluginPins` at the commit the pinned `ehos-app-vX.Y.Z` tag names
-  (`git rev-parse ehos-app-vX.Y.Z^{commit}`): Codex installs the plugin by that commit, and refuses
-  a review while its version is not the one pinned. No test holds the two together. `ehosctl`
-  installs `packages/ehos_app` at the commit its tag names (`git rev-parse ehos_app-vX.Y.Z^{commit}`),
-  so after the tag point `lib/ehosctl/template.ex` at it, its `@template_ref` at that commit and its
-  `@template_version` at the version, which is a release of `ehosctl`. A test fails while the two
-  disagree, and another while the table of pins in `packages/ehosctl/docs/commands/init.md` does
-  not say the same.
+- **Releasing `ehos_app`.** Before you start its release, point the `ref` and `version` of
+  `ehos-app plugin` in `packages/ehos_app/priv/pins.json` at the commit the pinned
+  `ehos-app-vX.Y.Z` tag names (`git rev-parse ehos-app-vX.Y.Z^{commit}`): Codex installs the plugin
+  by that commit, and refuses a review while its version is not the one pinned. The release refuses
+  a commit in that file that no protected tag names. `ehosctl` installs `packages/ehos_app` at the
+  commit its tag names (`git rev-parse ehos_app-vX.Y.Z^{commit}`), so after the tag set the `ref`
+  and `version` of `ehos_app` in `packages/ehosctl/priv/pins.json` to that commit and version,
+  which is a release of `ehosctl`. A test fails while the two disagree, and another while the
+  table of pins in `packages/ehosctl/docs/commands/init.md` does not say the same.
 - **Releasing `ehos_design`.** The same, with the tag `ehos_design-vX.Y.Z`. Applications take it
   by raising their dependency, and `ehos_app` pins new projects to the commit that tag names, since
   a tag can be moved: raising that pin is a release of `ehos_app`. A removed or renamed token,
@@ -559,7 +559,7 @@ describes. The `ehos-dev:release` skill says how to apply it.
   request that first moves there. An application takes it with the next `ehos-app` tag its
   installer pins. So the pull request that changes `ehos-core` raises three versions: its own in
   `plugins/ehos-core/.claude-plugin/plugin.json`, `ehos-dev`'s, and `ehos-app`'s, with the
-  `ehos-app` pin in `EhosApp.PluginPins` and a line in `ehos_app`'s changelog. After the merge,
+  `ehos-app plugin` pin in `packages/ehos_app/priv/pins.json` and a line in `ehos_app`'s changelog. After the merge,
   put the three tags on its merge commit, `ehos-core-vX.Y.Z`, `ehos-dev-vX.Y.Z` and
   `ehos-app-vX.Y.Z`, and push them, on the user's go; then take each domain plugin's further steps
   above. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark T-33

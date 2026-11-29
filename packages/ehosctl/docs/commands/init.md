@@ -71,7 +71,8 @@ of a toolchain adds about 10 seconds, because mise installs precompiled builds.
 ## What it pins
 
 [`lib/ehosctl/template.ex`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/lib/ehosctl/template.ex)
-holds all the pins. So one release of `ehosctl` always generates the same project:
+and [`priv/pins.json`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/priv/pins.json)
+hold all the pins. So one release of `ehosctl` always generates the same project:
 
 | Pin | Value |
 | --- | --- |
