@@ -13,6 +13,7 @@ ehosctl server up --provider oci      # make the server; wait until k3s runs on 
 ehosctl server tunnel                 # an SSH tunnel to its Kubernetes API, and a kubeconfig
 ehosctl server status                 # its address, CPUs, memory and load, first boot and node
 ehosctl server admin list             # the installation administrators, each with a key of their own
+ehosctl server adopt --provider gcp   # a new state for a server that this machine has no state of
 ehosctl server down                   # remove it and all on it, after you type its name
 ```
 
@@ -164,6 +165,59 @@ name as an installation administrator. The kubeconfig holds a key of your own an
 for 12 hours
 ([The certificate in the kubeconfig](server-admin.md#the-certificate-in-the-kubeconfig)). `status` reads the CPUs, the memory and the load of the node before it asks
 Kubernetes, so it shows them when EHOS is stopped.
+
+## Write a new state for a server that exists
+
+`adopt` gives back the state of OpenTofu for a server that has none on this computer. The company
+that owns the installation uses it when no installation administrator is left, and its copy of
+`~/.ehos/<installation>/` is old or lost. After `adopt`, `up`, `tunnel`, `status`, `server admin`
+and `down` work on the server again.
+
+```sh
+export EHOS_STATE_PASSPHRASE=…   # a new passphrase, not the passphrase of the old copy
+ehosctl server adopt --installation <name> --provider gcp --gcp-project <project> --ssh-key ~/.ssh/<name>_owner
+ehosctl server adopt --installation <name> --provider oci --ssh-key ~/.ssh/<name>_owner
+```
+
+Prerequisites:
+
+- On GCP, `gcloud`, signed in to the project with `gcloud auth login`, and the credentials that
+  OpenTofu uses (`gcloud auth application-default login`).
+- On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`.
+- No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
+  the folder holds an old copy, move it aside first.
+
+`adopt` changes nothing in the cloud account. It does these steps:
+
+1. It takes the modules of a release, as the first `up` does: the release that `--version` names,
+   else the newest.
+2. It lists the resources of the account with `gcloud` or `oci`. It looks for each resource that
+   the module makes, by its name `ehos-<installation>`. It also looks for each resource on the
+   network of the module.
+3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
+   or the network holds a resource that the module does not make. The refusal names each resource,
+   and `adopt` writes nothing.
+4. It writes the variables of the module from the resources:
+   - the region, and the zone or availability domain;
+   - the size of the server;
+   - the key in the metadata of the instance;
+   - the addresses that SSH admits. `--ssh-from` gives other addresses.
+
+   If you give `--region`, it must be the region of the server.
+5. It runs `tofu import` for each resource, into a new state that the passphrase encrypts.
+6. It plans with the new state. If the plan makes, removes or replaces a resource, `adopt` deletes
+   the new state and refuses. If the plan changes a resource in place, `adopt` warns. The next `up`
+   shows the same plan.
+7. It records the provider, the account, the region and the path of `--ssh-key` in
+   `installation.json`.
+
+`adopt` names no installation administrator. Run `up` with `--provisioning-key` and
+`--administrator` next
+([Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
+Then put the new folder and the new passphrase in the recovery kit, in place of the old copy.
+
+`adopt` refuses AWS and OVHcloud. On these providers, a new SSH key makes the server again, without
+its disk.
 
 ## Remove the server
 

@@ -64,7 +64,7 @@ gives a state that the next `up` acts on (drivers 2 and 3).
 ```sh
 export EHOS_STATE_PASSPHRASE=…   # a new passphrase, never the one of the old copy
 ehosctl server adopt --installation <name> --provider gcp --gcp-project <project> --ssh-key ~/.ssh/<name>_owner
-ehosctl server adopt --installation <name> --provider oci --oci-profile <profile> --ssh-key ~/.ssh/<name>_owner
+ehosctl server adopt --installation <name> --provider oci --ssh-key ~/.ssh/<name>_owner
 ```
 
 ### What adopt does

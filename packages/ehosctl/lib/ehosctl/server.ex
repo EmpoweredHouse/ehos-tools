@@ -32,6 +32,11 @@ defmodule Ehosctl.Server do
   the key a new server takes, the provisioning key, so that `--ssh-key` chooses only the key this
   workstation logs in with; `--provisioning-key` replaces it.
 
+  `adopt` writes a new state for a server that exists, from the resources its module makes in the
+  cloud account, on GCP and Oracle Cloud (`EhosPlatform.Server.adopt/1`, T-39): the way back to
+  these commands for the company that owns an installation, when its copy of the state is old or
+  lost. It takes the modules of a release as `up` does, and keeps them once it succeeds.
+
   `handover`, mounted here on the local plane, prints what another installation administrator
   needs to take the installation over (`Ehosctl.ServerHandover`).
   """
@@ -231,6 +236,26 @@ defmodule Ehosctl.Server do
             ]
           ]
         ],
+        adopt: [
+          name: "adopt",
+          about:
+            "Write a new state for a server that exists, from the resources of its module in " <>
+              "the cloud account, on GCP and Oracle Cloud. It changes nothing in the account. " <>
+              "For the company that owns the installation, when its copy of the state is old " <>
+              "or lost.",
+          options:
+            Keyword.drop(@where, [:aws_profile, :os_cloud]) ++
+              [
+                ssh_from: [
+                  long: "--ssh-from",
+                  value_name: "CIDR",
+                  multiple: true,
+                  help:
+                    "An IPv4 block or address that the server admits SSH from, /16 or " <>
+                      "narrower. By default the blocks that its firewall admits now."
+                ]
+              ]
+        ],
         invite: [
           name: "invite",
           about:
@@ -288,7 +313,12 @@ defmodule Ehosctl.Server do
     server = Keyword.get(opts, :server, Platform)
     options = parsed.options
 
-    need = if subcommand == :up, do: :up, else: :server
+    need =
+      case subcommand do
+        :up -> :up
+        :adopt -> :adopt
+        _other -> :server
+      end
 
     with {:ok, name} <- installation(options[:installation], opts, need),
          base = name |> base_opts(parsed, opts) |> default_administrator(subcommand),
@@ -323,7 +353,9 @@ defmodule Ehosctl.Server do
     * `:up`, a name the OpenTofu module takes as well as T-07's. When the name was not given,
       but is the current installation's or the fallback `trial`, and no server is under it while
       another installation has one, it is refused too, rather than a second server made:
-      `--installation` says which is meant.
+      `--installation` says which is meant;
+    * `:adopt`, a name the OpenTofu module takes, given with `--installation`: `adopt` writes the
+      state of a server that this machine does not know, so no default can name it.
 
   A refusal for want of a server exits as `:invalid` when another installation has one, since
   naming it is the fix, and as `:failed` when this machine has none.
@@ -331,7 +363,7 @@ defmodule Ehosctl.Server do
   `opts` may name `:home` (`~/.ehos`), `:server` (the module whose `made?/1` is asked) and
   `:config_dir`.
   """
-  @spec installation(String.t() | nil, keyword(), :server | :up) ::
+  @spec installation(String.t() | nil, keyword(), :server | :up | :adopt) ::
           {:ok, String.t()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def installation(flag, opts, need \\ :server) do
     with {:ok, name, from} <- named(flag, opts),
@@ -367,6 +399,23 @@ defmodule Ehosctl.Server do
                " You can also name the installation with --installation or EHOSCTL_INSTALLATION."
              )}
         end
+    end
+  end
+
+  defp known(:adopt, name, from, _servers, _opts) do
+    cond do
+      from != :flag ->
+        {:error, :invalid,
+         "Name the installation with --installation. `adopt` writes the state of the server " <>
+           "ehos-<installation>, which this computer does not know yet, so ehosctl does not " <>
+           "take #{shown(name, from)}."}
+
+      Platform.valid_name?(name) ->
+        {:ok, name}
+
+      true ->
+        {:error, :invalid,
+         "#{shown(name, from)} cannot be the name of a server: #{Platform.name_rule()}"}
     end
   end
 
@@ -572,7 +621,8 @@ defmodule Ehosctl.Server do
         {:ok, base, nil}
 
       true ->
-        command = if subcommand == :up, do: :up, else: :other
+        # `adopt` takes a release as the first `up` does: --version, else the newest.
+        command = if subcommand in [:up, :adopt], do: :up, else: :other
 
         with {:ok, source, version, pending?} <-
                ServerRelease.source(dir, parsed.options[:version], command, opts),
@@ -605,6 +655,18 @@ defmodule Ehosctl.Server do
 
       true ->
         tap(result, fn _ -> ServerRelease.discard(dir) end)
+    end
+  end
+
+  # A release `adopt` downloaded is kept once the new state is written; a refusal writes none.
+  defp run(:adopt, server, _parsed, platform_opts, pending, _opts) do
+    dir = Platform.dir(platform_opts)
+    result = platform(server.adopt(platform_opts))
+
+    cond do
+      is_nil(pending) -> result
+      match?({:ok, _}, result) -> keep_applied(result, dir, platform_opts, pending, &adopt_said/1)
+      true -> tap(result, fn _ -> ServerRelease.discard(dir) end)
     end
   end
 
@@ -642,8 +704,8 @@ defmodule Ehosctl.Server do
   defp forget_warning(result, _name, _opts), do: result
 
   # What ehosctl could not keep comes first, with the command that keeps it, and then what `up`
-  # said, whether it succeeded or failed after the apply.
-  defp keep_applied(result, dir, platform_opts, version) do
+  # said, whether it succeeded or failed after the apply, or what `adopt` said.
+  defp keep_applied(result, dir, platform_opts, version, said \\ &up_said/1) do
     case ServerRelease.keep(dir) do
       :ok ->
         result
@@ -661,7 +723,7 @@ defmodule Ehosctl.Server do
              "To keep them, run:"
            ),
            "",
-           up_said(result)
+           said.(result)
          ])}
     end
   end
@@ -670,6 +732,8 @@ defmodule Ehosctl.Server do
 
   defp up_said({:error, _kind, message}),
     do: ["After the apply, `up` failed: ", to_string(message)]
+
+  defp adopt_said({:ok, text}), do: ["`adopt` wrote the state of the server:\n", text]
 
   # What OpenTofu's state is: it changes when an apply writes it.
   defp state(dir) do
@@ -682,7 +746,8 @@ defmodule Ehosctl.Server do
   # eh-os D-126: an `up` for a server not made yet names its cloud, before a release is looked for
   # or downloaded: the command line's error, or a failure when the installation's record cannot be
   # read (ehos-tools#345).
-  defp provider_named(:up, base), do: Platform.provider_named(base)
+  defp provider_named(subcommand, base) when subcommand in [:up, :adopt],
+    do: Platform.provider_named(base)
 
   defp provider_named(_subcommand, _base), do: :ok
 
