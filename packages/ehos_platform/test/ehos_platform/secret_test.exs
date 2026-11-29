@@ -78,7 +78,7 @@ defmodule EhosPlatform.SecretTest do
            }
   end
 
-  test "gives each kind the keeper of records T-30 and T-36" do
+  test "gives each kind the keeper of records T-30, T-36 and T-37" do
     keepers = Map.new(Secret.kinds(), &{&1, Secret.keeper(&1)})
 
     assert keepers == %{
@@ -90,7 +90,7 @@ defmodule EhosPlatform.SecretTest do
              kubeconfig: :own,
              k3s_kubeconfig: :own,
              refresh_token: :own,
-             pull_credential: :own,
+             pull_credential: :shared_and_owner,
              invitation_link: :one_person,
              ca_key: :cluster,
              acme_account_key: :cluster,
@@ -132,8 +132,10 @@ defmodule EhosPlatform.SecretTest do
                 @share}
 
     assert warning(:pull_credential) ==
-             {"The cluster pulls the images of EHOS with your GitHub token until another person runs ehosctl install.",
-              "Keep it to yourself. Do not share it. Each person with the kubeconfig can read the token."}
+             {"The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token.",
+              "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. " <>
+                "Use the token of a machine account, not a token of your own. Give the account access only to the packages of the installation. Anyone who may read Secrets in an environment can read the token.\n" <>
+                "The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster"}
 
     assert warning(:invitation_link) ==
              {"The link is a password: it signs in as that person one time, within 15 minutes.",

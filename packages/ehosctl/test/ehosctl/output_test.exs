@@ -741,7 +741,7 @@ defmodule Ehosctl.OutputTest do
                  %{
                    "kind" => "pull_credential",
                    "place" => "ehos-system/ehos-pull-credential",
-                   "keeper" => "own",
+                   "keeper" => "shared_and_owner",
                    "new" => true
                  },
                  %{
