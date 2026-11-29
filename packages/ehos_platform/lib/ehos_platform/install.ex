@@ -1251,9 +1251,11 @@ defmodule EhosPlatform.Install do
   before Helm recorded its end, which may be after Helm applied some or all of its objects. Its
   `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
   digest: `true` when one or more name the pending revision's image, so that its EHOS may have
-  started and migrated its database; `false` when none does and the deployed revision's image
-  runs, or no Deployment is there; and `nil` when that cannot be told: the two revisions name one
-  image, the Deployments name neither, or the revision or the Deployments could not be read.
+  started and migrated its database; `false` when no Deployment is there, or when every image of
+  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the two revisions
+  name one image, the Deployments name no image of EHOS or one of another revision, such as a
+  failed one between the two, or the revision or the Deployments could not be read. An image of
+  EHOS is one from the pending revision's `image.repository`, or one by the deployed digest.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -1328,23 +1330,34 @@ defmodule EhosPlatform.Install do
            values(read.runner, read.release ++ ["--output", "json"], revision, []),
          pending when is_binary(pending) and pending != deployed <-
            recorded_digest(at(values, ["image", "digest"])),
+         repository when is_binary(repository) and repository != "" <-
+           at(values, ["image", "repository"]),
          {:ok, deployments} <- deployments(read.target) do
-      applied_in(deployments, pending, deployed)
+      applied_in(deployments, repository, pending, deployed)
     else
       _untold -> nil
     end
   end
 
-  defp applied_in(deployments, pending, deployed) do
+  # ehos-tools#1259: an image of EHOS by neither digest may be a failed revision's, between the
+  # deployed one and the pending one, whose EHOS may have migrated the database too; so the
+  # deployed revision is named only when it is the one image of EHOS that runs.
+  defp applied_in(deployments, repository, pending, deployed) do
+    images = List.flatten(deployments)
+    of_ehos = Enum.filter(images, &(of_repository?(&1, repository) or by?(&1, deployed)))
+
     cond do
-      Enum.any?(deployments, &names?(&1, pending)) -> true
-      deployments == [] or Enum.any?(deployments, &names?(&1, deployed)) -> false
+      Enum.any?(images, &by?(&1, pending)) -> true
+      deployments == [] -> false
+      of_ehos != [] and Enum.all?(of_ehos, &by?(&1, deployed)) -> false
       true -> nil
     end
   end
 
-  defp names?(_images, nil), do: false
-  defp names?(images, digest), do: Enum.any?(images, &String.ends_with?(&1, "@" <> digest))
+  defp of_repository?(image, repository), do: String.starts_with?(image, repository <> "@")
+
+  defp by?(_image, nil), do: false
+  defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
 
   # The images each Deployment in `ehos-system` names for its pods' containers.
   defp deployments(target) do

@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: If the last Helm revision of EHOS is pending, `ehosctl install` and `ehosctl upgrade` can name the rollback to the last deployed revision. They name it only for the case that each Deployment of EHOS runs the image of that revision.
+time: 2026-11-29T16:36:20.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1259

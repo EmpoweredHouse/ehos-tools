@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Fixed
+body: A Deployment can name an image of EHOS from neither the pending revision nor the deployed one, such as the image of a failed revision. For that case, `EhosPlatform.Install.installed/1` gives `applied: nil`, not `false`.
+time: 2026-11-29T16:36:20.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1259
