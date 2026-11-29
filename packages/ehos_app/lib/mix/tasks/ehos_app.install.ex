@@ -488,7 +488,7 @@ if Code.ensure_loaded?(Igniter) do
       )
       |> Igniter.Project.Config.configure_new("test.exs", app, [health, :server], false)
       |> runtime_config(app, repo)
-      |> bus()
+      |> bus(pins)
       |> telemetry(app, repo)
       |> log_redaction()
       |> migrations(repo, upgrade?, engine_behind?)
@@ -504,11 +504,8 @@ if Code.ensure_loaded?(Igniter) do
          {:code, quote(do: Application.get_env(unquote(app), EhosContract.Auth, []))}},
         after: [EhosContract]
       )
-      # The bus in memory of development and the tests, before the engine, whose inboxes
-      # subscribe at boot. Added after the engine's children, so that it lands before the engine
-      # in a new project and in one an earlier version made alike.
-      |> Igniter.Project.Application.add_new_child(EhosContract.Bus.Local, after: [repo, Oban])
       |> sign_in(app, web, endpoint, development?)
+      |> bus_child(pins, repo)
       |> without_phoenix_title(app)
       |> endpoint_last(endpoint)
       |> Igniter.Project.TaskAliases.add_alias(:precommit, "ehos_contract.check",
@@ -1110,7 +1107,13 @@ if Code.ensure_loaded?(Igniter) do
     # where the address is given. In development and the tests, ehos_contract's bus in memory,
     # which the application starts before the engine; in production without the address there is
     # no bus, and a relay waits at its position rather than lose what it would publish.
-    defp bus(igniter) do
+    #
+    # Only where the project is on ehos_contract's release or a commit of it this version knows:
+    # one kept on a commit of its own may be older than the bus, which the warning about the kept
+    # commit says.
+    defp bus(igniter, %{ehos_contract: :other}), do: igniter
+
+    defp bus(igniter, _pins) do
       igniter
       |> bus_dep()
       |> Igniter.Project.Config.configure_new(
@@ -1125,6 +1128,58 @@ if Code.ensure_loaded?(Igniter) do
         [:bus],
         {EhosContract.Bus.Local, []}
       )
+    end
+
+    # The child that starts the bus in memory where the configuration names it, and nothing in
+    # production; just before the engine, whose inboxes subscribe at boot, wherever the developer
+    # put the engine.
+    defp bus_child(igniter, %{ehos_contract: :other}, _repo), do: igniter
+
+    defp bus_child(igniter, _pins, repo) do
+      module = Igniter.Project.Module.module_name(igniter, "Bus")
+
+      igniter
+      |> create_module(module, "bus.ex", module: module)
+      |> Igniter.Project.Application.add_new_child(module, after: [repo, Oban])
+      |> before_engine(module)
+    end
+
+    defp before_engine(igniter, module) do
+      case Igniter.Project.Application.app_module(igniter) do
+        nil ->
+          igniter
+
+        app ->
+          app = with {app, _} <- app, do: app
+
+          Igniter.Project.Module.find_and_update_module!(
+            igniter,
+            app,
+            &with_before_engine(&1, module)
+          )
+      end
+    end
+
+    defp with_before_engine(zipper, module) do
+      engine = quote(do: EhosContract)
+
+      with {:ok, zipper} <- children(zipper),
+           list = Igniter.Code.Common.maybe_move_to_single_child_block(zipper),
+           [_ | _] = items <- Sourceror.Zipper.node(list),
+           at when is_integer(at) <- Enum.find_index(items, &endpoint?(&1, module)),
+           engine_at when is_integer(engine_at) <- Enum.find_index(items, &endpoint?(&1, engine)),
+           true <- at > engine_at,
+           {:ok, list} <- Igniter.Code.List.remove_index(list, at),
+           {:ok, engine_child} <-
+             Igniter.Code.List.move_to_list_item(
+               list,
+               &endpoint?(Sourceror.Zipper.node(&1), engine)
+             ) do
+        # The node itself, so the comments above it and its spelling go with it.
+        {:ok, Sourceror.Zipper.insert_left(engine_child, Enum.at(items, at))}
+      else
+        _ -> {:ok, zipper}
+      end
     end
 
     # A version the developer chose is theirs: the dependency is added only when missing.
@@ -3801,7 +3856,7 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp kept_warning(igniter, kept) do
-      left = Enum.join([engine_left(kept), development_left(igniter, kept)])
+      left = Enum.join([engine_left(kept), development_left(igniter, kept), bus_left(kept)])
 
       Igniter.add_warning(igniter, """
       #{names(kept)} on a source or a commit of ehos_contract that this version of ehos_app
@@ -3819,6 +3874,17 @@ if Code.ensure_loaded?(Igniter) do
 
         The engine's migrations go to version #{@engine_version} of its tables, which needs
         ehos_contract #{@engine_version_release} or a later commit: an earlier engine refuses it.\
+        """
+      end
+    end
+
+    defp bus_left(kept) do
+      if List.keymember?(kept, :ehos_contract, 0) do
+        """
+
+        Events between applications were not set up: ehos_bus, the bus EHOS gives in production,
+        and the bus in memory in development and the tests. Run the installer again once the
+        project is on ehos_contract's release.\
         """
       end
     end

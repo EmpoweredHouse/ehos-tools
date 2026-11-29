@@ -1,11 +1,16 @@
 project: ehos_app
 kind: Added
 body: |-
-    A generated application publishes and takes integration events through its bus proxy: it
-      depends on `ehos_bus`, and `config/runtime.exs` sets `{EhosBus, url: ...}` in production
-      when EHOS gives `EHOS_BUS_URL`. In development and the tests, `EhosContract.Bus.Local`
-      keeps the events in memory, and the application starts it before the engine. Without the
-      address, production has no bus, and a relay keeps its position. An upgrade adds the same.
+    A generated application is set up to publish and take integration events through its bus
+      proxy: it depends on `ehos_bus`, and `config/runtime.exs` sets `{EhosBus, url: ...}` in
+      production when EHOS gives `EHOS_BUS_URL`. EHOS gives it only to a deployment whose
+      manifest lists events, which `ehos_contract` writes from 0.19.0; this version still pins
+      0.18.0. In development and the tests, `EhosContract.Bus.Local` keeps the events in memory,
+      started by the application's `Bus` module before the engine. So a relay's events now go
+      through that bus in the tests: `EhosContract.Testing.drain/1` counts them, and a payload
+      that JSON cannot encode raises there. Without the address, production has no bus, and a
+      relay keeps its position. An upgrade adds the same, except to a project that keeps
+      ehos_contract on a commit of its own.
 time: 2026-11-29T20:00:00.000000+01:00
 custom:
     Breaking: "No"
