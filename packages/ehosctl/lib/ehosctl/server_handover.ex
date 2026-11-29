@@ -325,28 +325,32 @@ defmodule Ehosctl.ServerHandover do
         ),
         say(
           "The recovery kit holds the state passphrase, a copy of #{facts.home}/#{facts.name} " <>
-            "made after each ehosctl server up, the backup of OpenBao's key, and the machine " <>
-            "account that the cluster pulls images with."
+            "made after each ehosctl server up, the backup of OpenBao's key, and the sign-in " <>
+            "and the token of the machine account that the cluster pulls images with."
         ),
-        say(way_in(facts))
+        say(way_in(facts.provider))
       ]
     }
   end
 
-  # On AWS, OVHcloud and an Oracle Cloud server made before its timer, a new key makes the server
-  # again (eh-os D-208).
-  defp way_in(%{provider: provider}) when provider in [:gcp, :oci],
-    do:
-      "With no installation administrator left, the company gets in through the cloud account " <>
-        "with the recovery kit, and the server keeps its disk. The installation guide of EHOS " <>
-        "says how, in \"Get in when no installation administrator is left\". On Oracle Cloud, " <>
-        "this needs a server made with EHOS 0.34.0 or later."
+  # eh-os D-208: on GCP and Oracle Cloud the way in keeps the server, on Oracle Cloud only with the
+  # timer of a server made with EHOS 0.34.0 or later; elsewhere a new key makes the server again.
+  defp way_in(:gcp), do: keeps_disk()
 
-  defp way_in(_facts),
+  defp way_in(:oci),
+    do: keeps_disk() <> " On Oracle Cloud, this needs a server made with EHOS 0.34.0 or later."
+
+  defp way_in(_provider),
     do:
       "With no installation administrator left, the company puts a key of its own on the " <>
         "server through the cloud account. On this provider, that makes the server again, and " <>
         "its databases are lost."
+
+  defp keeps_disk,
+    do:
+      "With no installation administrator left, the company gets in through the cloud account " <>
+        "with the recovery kit, and the server keeps its disk. The installation guide of EHOS " <>
+        "says how, in \"Get in when no installation administrator is left\"."
 
   defp copy(%{op?: true} = facts),
     do: [
@@ -517,7 +521,8 @@ defmodule Ehosctl.ServerHandover do
       say(
         "ehosctl install told you on this machine to keep this backup. Make sure that the " <>
           "recovery kit of the company that owns the installation holds it, apart from the " <>
-          "snapshots of OpenBao."
+          "snapshots of OpenBao. If the password manager that the installation administrators " <>
+          "share holds it, move it to the recovery kit."
       )
     ]
 

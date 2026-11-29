@@ -4,7 +4,10 @@ body: |-
     `ehosctl server handover` says that the company that owns the installation owns the cloud
       account and gives each installation administrator their sign-in, and that it keeps a recovery
       kit of its own: the state passphrase, a copy of the installation, the backup of OpenBao's key,
-      and the machine account that the cluster pulls images with.
+      and the machine account that the cluster pulls images with. It tells you to give the backup of
+      OpenBao's key and a copy of the state to the company for its recovery kit, not to keep the
+      backup in the password manager that the installation administrators share. On AWS and
+      OVHcloud, it says that the company's way in makes the server again.
 time: 2026-11-29T12:00:00.000000+01:00
 custom:
     Breaking: "No"

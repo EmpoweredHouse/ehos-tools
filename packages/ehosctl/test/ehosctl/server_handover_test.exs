@@ -57,8 +57,8 @@ defmodule Ehosctl.ServerHandoverTest do
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
              If the server runs in an account that is not the company's, the installation moves to the company's account only as a new server.
              The company keeps a recovery kit in a password manager of its own, apart from the one that the installation administrators share.
-             The recovery kit holds the state passphrase, a copy of ~/.ehos/acme made after each ehosctl server up, the backup of OpenBao's key, and the machine account that the cluster pulls images with.
-             With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left". On Oracle Cloud, this needs a server made with EHOS 0.34.0 or later.
+             The recovery kit holds the state passphrase, a copy of ~/.ehos/acme made after each ehosctl server up, the backup of OpenBao's key, and the sign-in and the token of the machine account that the cluster pulls images with.
+             With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left".
 
              Add the person to the server
              You have no access of your own to the server yet. Add yourself first, with a new key. YOUR_NAME is your name as an installation administrator:
@@ -290,6 +290,13 @@ defmodule Ehosctl.ServerHandoverTest do
       {:ok, facts} = ServerHandover.facts("office", opts)
       sections = Map.new(ServerHandover.sections(facts), &{&1.id, &1.parts})
 
+      assert List.last(sections.owner) ==
+               {"With no installation administrator left, the company gets in through the cloud " <>
+                  "account with the recovery kit, and the server keeps its disk. The installation " <>
+                  "guide of EHOS says how, in \"Get in when no installation administrator is " <>
+                  "left\". On Oracle Cloud, this needs a server made with EHOS 0.34.0 or later.",
+                []}
+
       assert Enum.at(sections.their_own, 1) ==
                {"In ~/.oci/config, the profile #{profile} with their user, their API key, and " <>
                   "the tenancy and the region of the server. ehosctl server up reads this " <>
@@ -376,7 +383,8 @@ defmodule Ehosctl.ServerHandoverTest do
     assert Enum.find(ServerHandover.sections(facts), &(&1.id == :openbao)).parts |> List.last() ==
              {"ehosctl install told you on this machine to keep this backup. Make sure that the " <>
                 "recovery kit of the company that owns the installation holds it, apart from " <>
-                "the snapshots of OpenBao.", []}
+                "the snapshots of OpenBao. If the password manager that the installation " <>
+                "administrators share holds it, move it to the recovery kit.", []}
   end
 
   test "every command it prints can be pasted, for each provider and each kind of certificate",
