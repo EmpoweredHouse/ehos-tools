@@ -138,6 +138,27 @@
         }
       ]
     },
+    "ehos_bus": {
+      "tag_prefix": "ehos_bus-v",
+      "changie_projects": [
+        "ehos_bus"
+      ],
+      "changelogs": [
+        "packages/ehos_bus/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_bus/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_bus/mix.lock"
+        }
+      ]
+    },
     "ehos_release": {
       "tag_prefix": "ehos_release-v",
       "changie_projects": [

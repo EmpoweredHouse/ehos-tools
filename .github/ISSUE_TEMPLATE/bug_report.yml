@@ -19,6 +19,7 @@ body:
         - ehos_diagrams
         - ehos_platform
         - ehos_tunnel
+        - ehos_bus
         - A Claude Code plugin (ehos-app or ehos-dev)
         - I do not know
     validations:
