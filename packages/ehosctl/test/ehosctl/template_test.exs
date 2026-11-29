@@ -18,13 +18,30 @@ defmodule Ehosctl.TemplateTest do
     assert Regex.run(~r/@version "([^"]+)"/, mix_exs, capture: :all_but_first) == [version]
 
     # What `--version` says of the contract engine is what that commit's installer pins (T-11).
-    {installer, 0} =
-      git(["show", "#{opts[:ref]}:packages/ehos_app/lib/mix/tasks/ehos_app.install.ex"])
+    assert pinned_ehos_contract(opts[:ref]) == Template.ehos_contract_version()
+  end
 
-    assert Regex.run(~r/@(?:ehos|eh_os)_contract_release "v([^"]+)"/, installer,
-             capture: :all_but_first
-           ) ==
-             [Template.ehos_contract_version()]
+  # ehos_release refuses a release of ehosctl whose pins no protected tag names, and it reads
+  # them as data only: the pin the binary installs must be in a file `.github/ehos-release.json`
+  # gives it (T-34).
+  test "the pinned ehos_app is in a pin file that the release reads" do
+    root = Path.expand("../../../..", __DIR__)
+    {:ok, {:ehos_app, _version, opts}} = Template.install_dep()
+
+    %{"components" => %{"ehosctl" => %{"pins" => sources}}} =
+      root |> Path.join(".github/ehos-release.json") |> File.read!() |> JSON.decode!()
+
+    assert %{"kind" => "json", "path" => "packages/ehosctl/priv/pins.json"} in sources
+
+    assert root |> Path.join("packages/ehosctl/priv/pins.json") |> File.read!() |> JSON.decode!() ==
+             %{
+               "ehos_app" => %{
+                 "repository" => opts[:github],
+                 "path" => opts[:sparse],
+                 "ref" => opts[:ref],
+                 "version" => Template.template_version()
+               }
+             }
   end
 
   # The repository root's `.tool-versions` is what the template is developed under. It is
@@ -166,10 +183,10 @@ defmodule Ehosctl.TemplateTest do
     assert audits_itself? == Version.match?(pinned_ehosctl(), "< 0.29.0")
   end
 
-  # The pins live in `Ehosctl.Template` alone (AGENTS.md); `docs/commands/init.md` lists them for
-  # a reader, and moved by hand with every release it could fall behind with nothing failing.
-  # The page says each in its own words, so the rows are built here, and a pin added to
-  # `pins/0` without a row fails as one left behind does.
+  # The pins live in `Ehosctl.Template` and its `priv/pins.json` alone (AGENTS.md);
+  # `docs/commands/init.md` lists them for a reader, and moved by hand with every release it
+  # could fall behind with nothing failing. The page says each in its own words, so the rows are
+  # built here, and a pin added to `pins/0` without a row fails as one left behind does.
   test "the reference page of init lists the pins this release has" do
     {:ok, {:ehos_app, _, opts}} = Template.install_dep()
     ref = opts[:ref]
@@ -284,6 +301,26 @@ defmodule Ehosctl.TemplateTest do
   end
 
   defp git(args), do: System.cmd("git", args, stderr_to_stdout: true)
+
+  # The ehos_contract release an ehos_app commit pins: in its `priv/pins.json` since that file
+  # came (T-34), and in its installer's source before.
+  defp pinned_ehos_contract(ref) do
+    case git(["show", "#{ref}:packages/ehos_app/priv/pins.json"]) do
+      {pins, 0} -> pins |> JSON.decode!() |> get_in(["ehos_contract", "version"])
+      {_missing, _status} -> installer_ehos_contract(ref)
+    end
+  end
+
+  defp installer_ehos_contract(ref) do
+    {installer, 0} = git(["show", "#{ref}:packages/ehos_app/lib/mix/tasks/ehos_app.install.ex"])
+
+    [version] =
+      Regex.run(~r/@(?:ehos|eh_os)_contract_release "v([^"]+)"/, installer,
+        capture: :all_but_first
+      )
+
+    version
+  end
 
   defp workflow,
     do:

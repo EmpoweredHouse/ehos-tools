@@ -123,9 +123,9 @@ flowchart LR
   E --> H["ehos.yaml · docs · CI<br/>Dockerfile · plugin settings"]
 ```
 
-Each `ehosctl` release pins one template, in
-[`template.ex`](packages/ehosctl/lib/ehosctl/template.ex): the Erlang and Elixir versions, the
-`phx_new` and `igniter_new` archives, and the `ehos_app` version. A given version of the tool
+Each `ehosctl` release pins one template: the Erlang and Elixir versions and the `phx_new` and
+`igniter_new` archives in [`template.ex`](packages/ehosctl/lib/ehosctl/template.ex), and the
+commit of `ehos_app` in [`pins.json`](packages/ehosctl/priv/pins.json). A given version of the tool
 always generates the same project, whichever machine runs it, as `phx_new` does.
 
 Four rules the design keeps:

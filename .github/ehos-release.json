@@ -20,6 +20,10 @@
           "path": "packages/ehosctl/mix.lock"
         },
         {
+          "kind": "json",
+          "path": "packages/ehosctl/priv/pins.json"
+        },
+        {
           "kind": "workflows",
           "path": ".github/workflows"
         }
@@ -43,6 +47,10 @@
         {
           "kind": "mix_lock",
           "path": "packages/ehos_app/mix.lock"
+        },
+        {
+          "kind": "json",
+          "path": "packages/ehos_app/priv/pins.json"
         }
       ]
     },

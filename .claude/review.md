@@ -277,10 +277,12 @@ Look for these on purpose; each one has already happened here.
 - A dependency from GitHub is pinned to a commit, with the tag it carries in a comment: a tag can
   move. ehos_contract too: a generated project pins its release by the commit its tag names, and
   moves to a later one with a release of `ehos_app` ([T-11], which superseded T-05's
-  `branch: "main"`). The toolchain, archives and installer version are pinned in
-  `packages/ehosctl/lib/ehosctl/template.ex` alone.
+  `branch: "main"`). The toolchain and archives are pinned in
+  `packages/ehosctl/lib/ehosctl/template.ex` alone, the installer's commit in
+  `packages/ehosctl/priv/pins.json`, and the commits `ehos_app` gives an application in
+  `packages/ehos_app/priv/pins.json`, which the release checks against protected tags.
 - A change to what the installer writes reaches a project only through an `ehos_app` release; a
-  release of `ehos_app` is a release of `ehosctl` once `template.ex` points at it. Unreleased fixes
+  release of `ehos_app` is a release of `ehosctl` once `priv/pins.json` points at it. Unreleased fixes
   do not reach anyone who installs a binary.
 - No version changes outside a release's pull request, which the release workflow opens
   (`ehos-dev:release`); `main` keeps the last released version.

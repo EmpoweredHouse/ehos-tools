@@ -103,8 +103,10 @@ if Code.ensure_loaded?(Igniter) do
     # by git without a ref, so the engine is overridden to the same one. The requirements are
     # checked against each package's own `mix.exs` when the project compiles (not by
     # `deps.get`).
-    @ehos_contract_release "v0.18.0"
-    @ehos_contract_ref "aa9f396472f1208c5d6009c1818d135339a9c694"
+    # The commit and its release are data in `priv/pins.json` (`EhosApp.Pins`, T-34).
+    @ehos_contract_pin EhosApp.Pins.fetch!("ehos_contract")
+    @ehos_contract_release "v" <> @ehos_contract_pin.version
+    @ehos_contract_ref @ehos_contract_pin.ref
     # The first commit with the browser-session Plug that signs people in through EHOS
     # (https://github.com/EmpoweredHouse/ehos_contract/issues/78), under the old name: what a
     # project on a commit of its own needs at least.
@@ -219,14 +221,14 @@ if Code.ensure_loaded?(Igniter) do
 
     # The EmpoweredHouse design system, the application's default look (eh-os D-72). It is
     # not on Hex, and lives in a subdirectory of ehos-tools, hence `sparse:`. Pinned to the
-    # commit tagged `ehos_design-v0.6.0` rather than to the tag, which nothing stops being
-    # moved, as ehos_contract is (T-11). The requirement is checked against the package's own
-    # `mix.exs` when the project compiles (not by `deps.get`), so a commit of another minor
-    # version fails there.
+    # commit an `ehos_design-vX.Y.Z` tag names, in `priv/pins.json` (`EhosApp.Pins`, T-34), rather
+    # than to the tag, which nothing stops being moved, as ehos_contract is (T-11). The
+    # requirement is checked against the package's own `mix.exs` when the project compiles (not
+    # by `deps.get`), so a commit of another minor version fails there.
     @ehos_design_release EhosApp.requires()
                          |> Map.fetch!("ehos_design")
                          |> String.trim_leading("~> ")
-    @ehos_design_ref "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"
+    @ehos_design_ref EhosApp.Pins.fetch!("ehos_design").ref
     @ehos_design {:ehos_design, Map.fetch!(EhosApp.requires(), "ehos_design"),
                   github: "EmpoweredHouse/ehos-tools",
                   sparse: "packages/ehos_design",
