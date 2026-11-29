@@ -68,8 +68,9 @@ defmodule Ehosctl.Landscape do
     do: [
       about:
         "Show the applications of an environment as one system: who publishes each fact and " <>
-          "who subscribes to it, as their deployments there declare it, and the events of each " <>
-          "publisher: in force or declared only, their fields, and who reads them.",
+          "who subscribes to it, as their deployments there declare it. For each publisher " <>
+          "that you can see, list its events, in force or declared only, with their fields " <>
+          "and the applications that read them.",
       options: [
         env: [
           long: "--env",
