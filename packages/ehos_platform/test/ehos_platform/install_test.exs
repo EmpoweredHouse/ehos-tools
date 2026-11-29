@@ -4795,18 +4795,20 @@ defmodule EhosPlatform.InstallTest do
     # migrated the database, and 6 stopped before Helm applied any of it.
     test "cannot tell whether a pending revision is applied when a Deployment names a failed revision's image",
          %{opts: opts, home: home} do
-      for deployments <- [
-            [deployment([@digest]), deployment([@failed_digest])],
-            [deployment([@failed_digest])]
+      # Without the deployed image, the revisions between are not read.
+      for {deployments, between} <- [
+            {[deployment([@digest]), deployment([@failed_digest])], [5]},
+            {[deployment([@failed_digest])], []}
           ] do
-        mock_runs([
-          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
-          {"helm", values(@digest)},
-          {"helm", manifest(nil)},
-          {"helm", values(@pending_digest)},
-          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}},
-          {"helm", values(@failed_digest)}
-        ])
+        mock_runs(
+          [
+            {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+            {"helm", values(@digest)},
+            {"helm", manifest(nil)},
+            {"helm", values(@pending_digest)},
+            {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+          ] ++ for(_revision <- between, do: {"helm", values(@failed_digest)})
+        )
 
         assert Install.installed(opts) ==
                  {:ok,
@@ -4822,7 +4824,8 @@ defmodule EhosPlatform.InstallTest do
 
         assert drain() ==
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
-                   [{:kubectl, deployments_read(home)}, {:helm, pending_values(home, 5)}]
+                   [{:kubectl, deployments_read(home)}] ++
+                   for(revision <- between, do: {:helm, pending_values(home, revision)})
       end
     end
 
@@ -4924,6 +4927,42 @@ defmodule EhosPlatform.InstallTest do
                    [{:kubectl, deployments_read(home)}] ++
                    Enum.map([pending_values(home, 5), pending_values(home, 6)], &{:helm, &1})
       end
+    end
+
+    test "reads as many as 20 revisions between, and says a pending revision is not applied when none of their images runs",
+         %{opts: opts, home: home} do
+      between = Enum.to_list(5..24)
+
+      mock_runs(
+        [
+          {"helm",
+           history(
+             [{4, "deployed"}] ++
+               for(revision <- between, do: {revision, "failed"}) ++ [{25, "pending-upgrade"}]
+           )},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}
+        ] ++ for(_revision <- between, do: {"helm", values(@failed_digest)})
+      )
+
+      assert Install.installed(opts) ==
+               {:ok,
+                %{
+                  pending_upgrade(false)
+                  | last: %{
+                      revision: 25,
+                      status: "pending-upgrade",
+                      description: "pending-upgrade at 25",
+                      applied: false
+                    }
+                }}
+
+      assert drain() ==
+               Enum.map(helm_reads(home, 4) ++ [pending_values(home, 25)], &{:helm, &1}) ++
+                 [{:kubectl, deployments_read(home)}] ++
+                 for(revision <- between, do: {:helm, pending_values(home, revision)})
     end
 
     # Helm removed the revisions past its history's limit, or there are too many to read.

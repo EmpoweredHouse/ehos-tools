@@ -1257,9 +1257,10 @@ defmodule EhosPlatform.Install do
   failed one between the two, neither revision names its `image.repository`, or the revision or
   the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
   pending revision, the deployed one or a revision between the two, or one by the digest of the
-  deployed revision or of a revision between. Before it gives `false`, it reads the values of each
-  revision between, and gives `nil` instead when one names no digest or cannot be read, when the
-  history no longer lists one, or when more than 20 are between.
+  deployed revision or of a revision between. Before it gives `false` where a Deployment runs the
+  deployed image, it reads the values of each revision between, and gives `nil` instead when one
+  names no digest or cannot be read, when the history no longer lists one, or when more than 20
+  are between.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -1342,6 +1343,8 @@ defmodule EhosPlatform.Install do
       cond do
         Enum.any?(images, &by?(&1, pending)) -> true
         deployments == [] -> false
+        # Only the deployed image can give `false`: without it, the revisions between say nothing.
+        not Enum.any?(images, &by?(&1, deployed)) -> nil
         true -> deployed_alone(images, read, on_release, {revision, values}, deployed)
       end
     else
