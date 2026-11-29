@@ -192,8 +192,10 @@ later.
 Prerequisites:
 
 - A copy of the folder of the installation, made after the last `up`, and the state passphrase.
-  An `up` from an older copy can make a second server or remove resources. The installation
-  guide says how to check the copy against the audit log of the cloud account.
+  An `up` from an older copy can make a second server. It refuses a plan that removes or replaces
+  a resource: do not answer that refusal with `--replace`, which makes the server again without its
+  disk. [Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left)
+  says how to check the copy against the audit log of the cloud account.
 - On GCP, a role in the project that changes its roles, such as Owner. `roles/compute.admin`
   changes the instance, but cannot remove the roles of the people who left.
 - On Oracle Cloud, membership of the group `Administrators` of the tenancy, or a policy that
