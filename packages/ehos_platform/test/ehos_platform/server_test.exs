@@ -835,6 +835,24 @@ defmodule EhosPlatform.ServerTest do
       refute File.exists?(Path.join(dir, "up.tfplan"))
     end
 
+    test "refuses a plan that replaces another resource, and does not say the server loses its disk",
+         %{opts: opts} do
+      plan =
+        Jason.encode!(%{
+          "resource_changes" => [
+            %{
+              "address" => "oci_core_security_list.this",
+              "change" => %{"actions" => ["delete", "create"]}
+            },
+            %{"address" => "oci_core_instance.server", "change" => %{"actions" => ["no-op"]}}
+          ]
+        })
+
+      mock_tofu(%{"show" => {plan, 0}})
+
+      assert Server.up(opts) == refused("oci_core_security_list.this", "")
+    end
+
     test "keeps the old server's host key and kubeconfig when the replacement fails", %{
       opts: opts,
       dir: dir
@@ -2963,7 +2981,7 @@ defmodule EhosPlatform.ServerTest do
                    gcp_project: "p",
                    name: name
                  )
-               ) == replacing(instance, name)
+               ) == replacing(instance)
       end
     end
 
@@ -4881,12 +4899,22 @@ defmodule EhosPlatform.ServerTest do
   end
 
   # What `up` answers to a plan that replaces the server, without --replace.
-  defp replacing(instance \\ "oci_core_instance.server", name \\ "trial") do
+  defp replacing(instance \\ "oci_core_instance.server") do
+    refused(
+      instance,
+      " A server made again has a new disk, without the databases on the old one."
+    )
+  end
+
+  # What `up` answers to a plan that removes or replaces `removed`, with what the server loses.
+  defp refused(removed, lost) do
     {:error,
-     "Applying this would remove or replace #{instance}, and everything on ehos-#{name} with " <>
-       "it: a server made again has a new disk, without the databases. Nothing was changed. " <>
-       "A copy of the state older than the last up also gives this plan: then do not use " <>
-       "--replace, and follow https://github.com/EmpoweredHouse/eh-os/blob/main/docs/" <>
+     "Applying this would remove or replace #{removed}. Nothing was changed." <>
+       lost <>
+       " Read which resources the plan names before you choose. A copy of the state older " <>
+       "than the last up is one cause: then do not use --replace. Get a copy made after the " <>
+       "last up from the installation administrator who owns the state. If no installation " <>
+       "administrator is left, follow https://github.com/EmpoweredHouse/eh-os/blob/main/docs/" <>
        "INSTALLING.md#get-in-when-no-installation-administrator-is-left. If the removal is " <>
        "meant, run `mix ehos.server up` again with --replace; a different " <>
        "--availability-domain than before is a different server"}

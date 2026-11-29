@@ -52,14 +52,17 @@ The pull credential's entry in `EhosPlatform.Secret` becomes:
 
 | Field | Value |
 | --- | --- |
-| Weight | The cluster pulls the images of EHOS with this GitHub token until another person runs ehosctl install. |
+| Weight | The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token. |
 | Keeper | Shared and the owner: "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation." |
-| Note | Use the token of a machine account, not a token of your own. Each person with the kubeconfig can read the token. |
+| Note | Use the token of a machine account that sees only the packages of the installation, not a token of your own. Anyone who may read Secrets in an environment can read the token. |
 | Guide | [A token for the cluster](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster) |
 
 `ehosctl server handover` puts the machine account's token in the section of what the
 installation administrators share, and the person who takes over runs `install` with it as
-`GHCR_TOKEN`. It no longer lists a token among what the person makes for themselves.
+`GHCR_TOKEN`. It no longer lists `GHCR_TOKEN` among what the person makes for themselves. When
+the cluster still pulls with the giver's own token, it says to make a machine account first. It
+tells the person who takes over to replace the token after the giver leaves, as the guide does, and
+to put the token in the password manager that it shares.
 
 When the warning is given does not change: on an `install` whose token differs from the one in the
 cluster (T-30).
@@ -69,8 +72,11 @@ cluster (T-30).
 - Good, because `install`, `handover` and the guide name one token, and the cluster's access does
   not end or stay behind when a person leaves.
 - Bad, because the token is in the shared password manager, so each installation administrator,
-  present or past, can read it. Mitigation: it reads only the packages of the installation, and
-  the guide's "If an installation administrator leaves" replaces it.
+  present or past, can read it, and whoever holds the sign-in of the machine account can make
+  another. Mitigation: a machine account set up as the guide says reads only the packages of the
+  installation. The guide's "If an installation administrator leaves", and `handover`'s step for a
+  giver who leaves, replace the token, and change the password and the second factor of the
+  account when the person could sign in as it.
 - Bad, because an installation that pulls with a person's token today sees the new sentence only on
   its next `install` with another token. Mitigation: the guide's "If an installation administrator
   leaves" says to move to the machine account's token.
@@ -83,8 +89,9 @@ cluster (T-30).
   `ehosctl install` prints as it is.
 - `Ehosctl.OutputTest` asserts the keeper `shared_and_owner` of the pull credential under `--json`.
 - `Ehosctl.ServerHandoverTest` asserts that the shared section names the machine account's token,
-  that the person's own section names no `GHCR_TOKEN`, and that the receiver's `install` uses the
-  machine account's.
+  that the person's own section names no `GHCR_TOKEN`, that the receiver's `install` uses the
+  machine account's, that a giver who leaves has the token replaced, and that the password
+  manager's steps hold the token.
 
 ## Pros and cons of the options
 

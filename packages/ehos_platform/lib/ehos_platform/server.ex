@@ -2363,16 +2363,24 @@ defmodule EhosPlatform.Server do
   defp allow_removal(_server, _removed, true), do: :ok
 
   # A copy of the state older than the last `up` also plans removals, and --replace would then
-  # make the server again without its disk (eh-os#1967, ehos-tools#1264), so the refusal names
-  # that cause before it offers --replace.
+  # make the server again without the databases on its disk (eh-os#1967, ehos-tools#1264), so
+  # the refusal names that cause before it offers --replace.
   defp allow_removal(server, removed, false) do
     {:error,
-     "Applying this would remove or replace #{Enum.join(removed, ", ")}, and everything on " <>
-       "ehos-#{server.name} with it: a server made again has a new disk, without the databases. " <>
-       "Nothing was changed. A copy of the state older than the last up also gives this plan: " <>
-       "then do not use --replace, and follow #{@get_in}. If the removal is meant, run " <>
+     "Applying this would remove or replace #{Enum.join(removed, ", ")}. Nothing was changed." <>
+       lost_disk(server, removed) <>
+       " Read which resources the plan names before you choose. A copy of the state older " <>
+       "than the last up is one cause: then do not use --replace. Get a copy made after the " <>
+       "last up from the installation administrator who owns the state. If no installation " <>
+       "administrator is left, follow #{@get_in}. If the removal is meant, run " <>
        "#{suggested(server, "up")} again with --replace; a different --availability-domain " <>
        "than before is a different server"}
+  end
+
+  defp lost_disk(server, removed) do
+    if Provider.instance(server.provider) in removed,
+      do: " A server made again has a new disk, without the databases on the old one.",
+      else: ""
   end
 
   # The state's address is what the last apply saw. One interrupted while the server was being

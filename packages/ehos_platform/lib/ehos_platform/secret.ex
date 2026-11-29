@@ -145,10 +145,10 @@ defmodule EhosPlatform.Secret do
     pull_credential: %{
       label: "Pull credential",
       weight:
-        "The cluster pulls the images of EHOS with this GitHub token until another person runs ehosctl install.",
+        "The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token.",
       keeper: :shared_and_owner,
       note:
-        "Use the token of a machine account, not a token of your own. Each person with the kubeconfig can read the token.",
+        "Use the token of a machine account that sees only the packages of the installation, not a token of your own. Anyone who may read Secrets in an environment can read the token.",
       guide: @pull
     },
     smtp_password: %{

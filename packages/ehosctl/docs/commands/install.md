@@ -26,9 +26,10 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
 `install` needs a GitHub token to read the releases of EHOS while they are private. It also needs
 `GHCR_TOKEN` on each `install` while the packages of EHOS are private. The cluster pulls the image
 of EHOS with it and keeps it after the first install. Helm pulls the chart with it. Use the token
-of a machine account that sees only the packages of the installation, not a token of your own, as
+of a machine account, not a token of your own. The machine account sees only the packages of the
+installation.
 [A token for the cluster](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster)
-says.
+says how to make it.
 
 ## Choose the address of the console
 
