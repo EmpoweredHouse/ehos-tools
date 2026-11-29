@@ -368,23 +368,27 @@ defmodule Ehosctl.ServerHandoverTest do
        %{opts: opts, home: home} do
     gcp(home)
 
-    :ok =
-      Config.write(
-        Config.put_warned(
-          Config.put(%Config{}, "acme", "https://ehos.acme.example"),
-          "acme",
-          :openbao_key
-        ),
-        opts[:config_dir]
-      )
+    # T-30's mark and T-36's both say that install warned of the key here.
+    for mark <- [:openbao_key, :openbao_key_owner] do
+      :ok =
+        Config.write(
+          Config.put_warned(
+            Config.put(%Config{}, "acme", "https://ehos.acme.example"),
+            "acme",
+            mark
+          ),
+          opts[:config_dir]
+        )
 
-    {:ok, facts} = ServerHandover.facts("acme", opts)
+      {:ok, facts} = ServerHandover.facts("acme", opts)
 
-    assert Enum.find(ServerHandover.sections(facts), &(&1.id == :openbao)).parts |> List.last() ==
-             {"ehosctl install told you on this machine to keep this backup. Make sure that the " <>
-                "recovery kit of the company that owns the installation holds it, apart from " <>
-                "the snapshots of OpenBao. If the password manager that the installation " <>
-                "administrators share holds it, move it to the recovery kit.", []}
+      assert Enum.find(ServerHandover.sections(facts), &(&1.id == :openbao)).parts
+             |> List.last() ==
+               {"ehosctl install told you on this machine to keep this backup. Make sure that " <>
+                  "the recovery kit of the company that owns the installation holds it, apart " <>
+                  "from the snapshots of OpenBao. If the password manager that the installation " <>
+                  "administrators share holds it, move it to the recovery kit.", []}
+    end
   end
 
   test "every command it prints can be pasted, for each provider and each kind of certificate",

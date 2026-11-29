@@ -37,7 +37,17 @@ defmodule EhosPlatform.SecretTest do
     for kind <- Secret.kinds() do
       assert Secret.label(kind) =~ ~r/^\S/
       assert Secret.weight(kind) =~ ~r/^[A-Z].*\.$/
-      assert Secret.keeper(kind) in [:shared, :shared_and_owner, :owner, :own, :one_person, :cluster, :none, :public]
+
+      assert Secret.keeper(kind) in [
+               :shared,
+               :shared_and_owner,
+               :owner,
+               :own,
+               :one_person,
+               :cluster,
+               :none,
+               :public
+             ]
     end
   end
 

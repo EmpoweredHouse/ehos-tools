@@ -48,6 +48,9 @@ defmodule Ehosctl.Install do
   Suffix List, the console's host, and allowed domains without public certificates.
   """
 
+  # The name under which config.json marks that OpenBao's key was warned of (T-30, T-36).
+  @openbao_mark :openbao_key_owner
+
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Config
@@ -1108,7 +1111,7 @@ defmodule Ehosctl.Install do
               |> warned(name, report.secrets)}
            ) do
       warn_replaced(read.installations[name], name, url)
-      told? = Config.warned?(read, name, :openbao_key) and read.installations[name]["url"] == url
+      told? = Config.warned?(read, name, @openbao_mark) and read.installations[name]["url"] == url
 
       %{
         report
@@ -1131,10 +1134,12 @@ defmodule Ehosctl.Install do
     end
   end
 
-  # The mark is kept only when the report names OpenBao's key, whose warning is then given.
+  # The mark is kept only when the report names OpenBao's key, whose warning is then given. T-36
+  # moved the key from the shared password manager to the owner's recovery kit, so the mark has a
+  # new name: a machine marked with T-30's `openbao_key` is told the new keeper once.
   defp warned(config, name, secrets) do
     if Enum.any?(secrets, &(&1.kind == :openbao_key)),
-      do: Config.put_warned(config, name, :openbao_key),
+      do: Config.put_warned(config, name, @openbao_mark),
       else: config
   end
 

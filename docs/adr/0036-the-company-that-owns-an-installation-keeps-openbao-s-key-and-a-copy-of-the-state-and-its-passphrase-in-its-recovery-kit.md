@@ -68,7 +68,8 @@ T-30's table of keepers changes in two rows, and gets one more:
 | Shared and the owner | Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation | the state passphrase, the copy of the encrypted state |
 | The owner | Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share | OpenBao's key (away from its snapshots, as before) |
 
-The keeper's sentence still comes before the kind's `note` and the link to the guide. The keepers
+The keeper's sentence still comes before the kind's `note` and the link to the guide. The warning
+that `down` gives about the folder it keeps names the recovery kit too. The keepers
 in `EhosPlatform.Secret` are `:shared_and_owner` and `:owner`, and a `--json` result names them
 `shared_and_owner` and `owner`. The rest of T-30 holds: when a warning is given, how a run finds
 that a secret is new, and how the list travels in a report.
@@ -78,19 +79,23 @@ installation administrator.
 
 ### Consequences
 
-- Good, because `up`, `install` and `handover` now say what the guide says, and a person who reads
-  only the output gives the company its recovery kit.
+- Good, because `up`, `down` and `install` now say what the guide and `ehosctl server handover`
+  say, and a person who reads only the output gives the company its recovery kit.
 - Good, because OpenBao's key is no longer in a place that each installation administrator,
   present or past, can read.
 - Bad, because the warnings of the state and its passphrase get longer by one clause. Mitigation:
   they are given only on an `up` that changed the server (T-30).
 - Bad, because an installation made before this record has OpenBao's key in the shared password
-  manager, and no command moves it. Mitigation: the guide's "Backing up and restoring OpenBao" says
-  to move it, and `install` and `upgrade` give the new warning on a machine whose `config.json` has
-  no mark for it (T-30).
-- Bad, because the company must keep the copy of the state current, which nobody checks: an old
-  copy makes the company's `up` act on an old state. Mitigation: the guide says to read the plan of
-  that `up` first ([eh-os#1967](https://github.com/EmpoweredHouse/eh-os/issues/1967)).
+  manager, and no command moves it. Mitigation: the mark that `config.json` keeps for the warning
+  of OpenBao's key gets a new name, `openbao_key_owner`, so `install` and `upgrade` give the new
+  warning once on a machine that T-30's mark, `openbao_key`, made quiet. The guide's "Share an
+  installation" and `ehosctl server handover` say to move the key to the recovery kit.
+- Bad, because the company must keep the copy of the state current, which no command checks: an
+  old copy makes the company's `up` act on an old state, which can make a second server. `up`
+  refuses a plan that removes or replaces a resource, but not one that makes one. Mitigation: the
+  guide says to check the date of the copy against the audit log of the cloud account before that
+  `up`, and to get in without the copy when it is old
+  ([eh-os#1967](https://github.com/EmpoweredHouse/eh-os/issues/1967)).
 - Neutral: a `--json` result that gave `shared` for these three kinds now gives
   `shared_and_owner` or `owner`. `server` and `install` have no `--json`, so no command's result
   changes today.
@@ -102,7 +107,9 @@ installation administrator.
 - `EhosPlatform.SecretTest` asserts that each keeper with a sentence gives it: "Shared" for the
   shared SSH key.
 - `Ehosctl.ServerTest` and `Ehosctl.InstallTest`, where they compare the output of `up` and
-  `install`, assert the new sentences.
+  `install`, assert the new sentences. `Ehosctl.InstallTest` asserts that a machine with T-30's
+  mark is warned once more, and keeps the new mark.
+- `EhosPlatform.ServerTest` asserts that the warning of `down` names the recovery kit.
 
 ## Pros and cons of the options
 
