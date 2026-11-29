@@ -1,9 +1,10 @@
 project: ehos_platform
 kind: Fixed
 body: |-
-    If the last Helm revision is pending, `EhosPlatform.Install.installed/1` reads the values of
-    each revision between the deployed one and the pending one. If a Deployment runs the image of
-    such a revision, from any repository, it gives `applied: nil`, not `false`.
+    If the last Helm revision is pending, `EhosPlatform.Install.installed/1` gives `applied: false`
+    only after it reads the values of each revision between the deployed one and the pending one.
+    If a Deployment runs the image of such a revision, from any repository, it gives `nil`. It also
+    gives `nil` if it cannot read each of these revisions.
 time: 2026-11-29T19:00:00.000000+01:00
 custom:
     Breaking: "No"

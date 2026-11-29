@@ -1257,8 +1257,9 @@ defmodule EhosPlatform.Install do
   failed one between the two, neither revision names its `image.repository`, or the revision or
   the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
   pending revision, the deployed one or a revision between the two, or one by the digest of the
-  deployed revision or of a revision between: the values of each revision between are read, and
-  one that names no digest, or cannot be read, is `nil` too.
+  deployed revision or of a revision between. Before it gives `false`, it reads the values of each
+  revision between, and gives `nil` instead when one names no digest or cannot be read, when the
+  history no longer lists one, or when more than 20 are between.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -1367,16 +1368,30 @@ defmodule EhosPlatform.Install do
     end
   end
 
+  # The most revisions between that are read, one `helm get values` each: Helm keeps 10 by
+  # default, and more say nothing that `nil` does not.
+  @between_read 20
+
   # The values of each revision after the deployed one and before the pending one, such as a
-  # failed upgrade, whose image may be in a repository neither of the two names.
+  # failed upgrade, whose image may be in a repository neither of the two names, in no order. A
+  # revision Helm no longer lists, past its history's limit, may run an image none names.
   defp between(read, on_release, pending) do
     after_deployed = read.revision || 0
 
-    read.revisions
-    |> Enum.filter(&(&1.revision > after_deployed and &1.revision < pending))
-    |> Enum.reduce_while({:ok, []}, fn %{revision: revision}, {:ok, read_values} ->
-      case values(read.runner, on_release, revision, []) do
-        {:ok, values} -> {:cont, {:ok, read_values ++ [values]}}
+    listed =
+      Enum.filter(read.revisions, &(&1.revision > after_deployed and &1.revision < pending))
+
+    count = length(listed)
+
+    if count == pending - after_deployed - 1 and count <= @between_read,
+      do: read_between(listed, read.runner, on_release),
+      else: :unlisted
+  end
+
+  defp read_between(listed, runner, on_release) do
+    Enum.reduce_while(listed, {:ok, []}, fn %{revision: revision}, {:ok, read_values} ->
+      case values(runner, on_release, revision, []) do
+        {:ok, values} -> {:cont, {:ok, [values | read_values]}}
         error -> {:halt, error}
       end
     end)

@@ -4926,6 +4926,38 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # Helm removed the revisions past its history's limit, or there are too many to read.
+    test "cannot tell whether a pending revision is applied when the history does not list each revision between, or lists too many",
+         %{opts: opts, home: home} do
+      too_many = for revision <- 5..25, do: {revision, "failed"}
+
+      for {between, pending} <- [{[{6, "failed"}], 7}, {too_many, 26}] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}] ++ between ++ [{pending, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    pending_upgrade(nil)
+                    | last: %{
+                        revision: pending,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at #{pending}",
+                        applied: nil
+                      }
+                  }}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, pending)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
     test "tells the images of EHOS by the repository of either revision, and an applied one by its digest alone",
          %{opts: opts, home: home} do
       mirror = "registry.example.com/ehos"
