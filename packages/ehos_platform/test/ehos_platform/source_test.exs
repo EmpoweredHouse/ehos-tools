@@ -219,8 +219,8 @@ defmodule EhosPlatform.SourceTest do
                  {:error,
                   "The chart #{chart} is not in EHOS's repository, " <>
                     "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a " <>
-                    "release's chart only from that repository. Give a release of EHOS whose " <>
-                    "chart is in it"}
+                    "release's chart only from that repository. Install a release of EHOS, " <>
+                    "whose chart is in that repository"}
 
         refute File.exists?(into)
       end

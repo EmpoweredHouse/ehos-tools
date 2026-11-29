@@ -467,7 +467,7 @@ defmodule Ehosctl.ServerTest do
                {1, "",
                 "ehosctl: The chart #{chart} is not in EHOS's repository, " <>
                   "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
-                  "chart only from that repository. Give a release of EHOS whose chart is in it\n"}
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository\n"}
 
       assert platform_calls() == []
       assert kept(home) == nil
