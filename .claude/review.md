@@ -418,9 +418,9 @@ Look for these on purpose; each one has already happened here.
   released version gave them: `ehos.*-<16 characters>` matched a person's own
   `ehos-tools-review-pr-1106-backup`, and the narrower shape that replaced it no longer matched a
   released version's leftovers, the only ones there were (#1108).
-- Burrito binaries reuse an unpacked payload for their version, and `main` keeps the last
-  released version, so a local build shares its payload with the release mise installed: an
-  end-to-end check after a rebuild runs `maintenance uninstall` first, or it tests the old code.
+- Burrito binaries reuse an unpacked payload for their release version. A local build gets a
+  release version of its own (`build_version/1` in `packages/ehosctl/mix.exs`): a change that
+  touches the release's steps keeps that, or a local build runs the code of an earlier one again.
 - A page that tells a maintainer how to set up GitHub (an environment, a ruleset, a caller of a
   reusable workflow) is read against what the workflows and the checks read, and against the live
   settings with read-only `gh api` calls. A setting the page names may not exist yet; a ruleset

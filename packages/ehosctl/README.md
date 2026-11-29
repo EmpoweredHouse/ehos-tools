@@ -284,9 +284,10 @@ Two things to know:
   exists there. It is independent of the Erlang the template pins for generated projects.
 - **Each build unpacks its own payload.** A `prod` binary unpacks its payload once per release
   version, into `ehosctl_erts-<erts>_<version>` in the application data folder of your system. A
-  build that is not a release's has the commit in its release version, such as `0.56.0+0335d521d480`,
-  and a build with uncommitted changes has the time too. So it does not run the payload of an
-  earlier build. Remove old folders with `burrito_out/ehosctl_<target> maintenance uninstall`.
+  build that is not a release's has a release version of its own, with the time of the build and
+  the commit, such as `0.56.0-dev.1795973793.g0335d521d480`. It runs its own code, and removes
+  the folders of older builds when it starts. A release removes them too. The second line of
+  `ehosctl --version` names the commit of the code that runs.
 
 ## Development
 

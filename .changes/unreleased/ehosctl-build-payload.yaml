@@ -1,9 +1,9 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    A build of `ehosctl` that is not a release's runs its own code: its release version carries the
-      commit, and the time when it has uncommitted changes, so Burrito unpacks it into a folder of
-      its own and does not run the payload of an earlier build with the same version.
+    A build of `ehosctl` that is not a release's runs its own code: its release version is a
+      pre-release with the time of the build and the commit, so Burrito unpacks it into a folder of
+      its own, and a newer build or a release removes the folders of older builds.
 time: 2026-11-29T18:00:01.000000+01:00
 custom:
     Breaking: "No"

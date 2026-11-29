@@ -1,0 +1,9 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    The warning of `EhosPlatform.Server.down/1` tells the person to retire the machine account
+      that the cluster pulled images with, if no other installation pulls with it.
+time: 2026-11-29T18:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1992

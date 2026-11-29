@@ -196,15 +196,11 @@ What a mistake here costs someone outside this repository.
 
 ## Traps already found
 
-- **Burrito binaries run stale code.** A `prod` binary reuses the payload it unpacked for its
-  version, and every build of one version shares one payload. `main` keeps the last released
-  version, so a build from `main` also shares it with the release that mise installed: the one
-  that ran first decides the code both run. After rebuilding, run
-  `burrito_out/ehosctl_<target> maintenance uninstall`, or you are testing the old code. It asks
-  to confirm, and input that is not a terminal answers no, so a script pipes `y` to it
-  (`echo y | … maintenance uninstall`). Then run the new build before the installed `ehosctl`, so
-  that its payload is the one unpacked, and check the commit on the second line of its
-  `ehosctl --version`.
+- **Burrito binaries reuse the payload of their release version.** A `prod` binary reuses the
+  payload it unpacked for its release version. A build that is not a release's gets a release
+  version of its own, `<version>-dev.<unix time>.g<commit>` (`build_version/1` in
+  `packages/ehosctl/mix.exs`, #1256), so it runs its own code, and the installed release and a
+  newer build remove its folder. Check the commit on the second line of `ehosctl --version`.
 - **Burrito argv reaches Elixir's own CLI** unless the command halts in `Application.start/2` (see
   `Ehosctl.Application`). Keep it synchronous.
 - **Burrito's ERTS CDN lags the newest OTP patch.** `packages/ehosctl/.tool-versions` pins a version
@@ -242,7 +238,6 @@ What a mistake here costs someone outside this repository.
 ```sh
 cd packages/ehosctl
 MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release --overwrite
-burrito_out/ehosctl_macos_arm64 maintenance uninstall
 cd "$(mktemp -d)"
 EHOSCTL_TEMPLATE_SOURCE=path:<absolute path to packages/ehos_app> <path to the binary> init shop
 cd shop && mix setup && mix precommit

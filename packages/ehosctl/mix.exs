@@ -263,9 +263,10 @@ defmodule Ehosctl.MixProject do
 
   # Burrito unpacks a binary once per release version, into `ehosctl_erts-<erts>_<version>`, and
   # runs what it unpacked before for the same version. Between releases the version on `main`
-  # stays the last release's (eh-os D-205), so a build that is not a release's carries its commit
-  # as semver build metadata, and one with uncommitted changes a time too, so that it runs its own
-  # code (ehos-tools#1256). The release's build keeps the bare version.
+  # stays the last release's (eh-os D-205), so a build that is not a release's gets a pre-release
+  # of its own, `<version>-dev.<unix time>.g<commit>`, and runs its own code (ehos-tools#1256).
+  # Burrito orders the folders by version: a newer build, and the release, remove older builds'.
+  # The release's build keeps the bare version.
   defp build_version(%Mix.Release{} = release) do
     version = release_version(release.version, System.get_env())
     %{release | version: version, version_path: Path.join([release.path, "releases", version])}
@@ -274,16 +275,19 @@ defmodule Ehosctl.MixProject do
   defp release_version(version, %{"EHOSCTL_RELEASE" => "true"}), do: version
 
   defp release_version(version, env) do
-    commit = env["EHOSCTL_COMMIT"] || env["GITHUB_SHA"] || git(["rev-parse", "HEAD"])
-    build = if commit in [nil, ""], do: "local", else: String.slice(commit, 0, 12)
+    dev = "#{version}-dev.#{System.os_time(:second)}"
 
-    if git(["status", "--porcelain"]) in [nil, ""],
-      do: "#{version}+#{build}",
-      else: "#{version}+#{build}.dirty#{System.os_time(:second)}"
+    # Only 40 hexadecimal digits are a commit, as `Ehosctl.Build.sha/1` says: anything else
+    # would make a version that Burrito cannot parse. The `g` keeps the identifier alphanumeric.
+    commit = env["EHOSCTL_COMMIT"] || env["GITHUB_SHA"] || head()
+
+    if is_binary(commit) and commit =~ ~r/\A[0-9a-f]{40}\z/,
+      do: "#{dev}.g#{String.slice(commit, 0, 12)}",
+      else: dev
   end
 
-  defp git(args) do
-    case System.cmd("git", args, cd: __DIR__, stderr_to_stdout: true) do
+  defp head do
+    case System.cmd("git", ["rev-parse", "HEAD"], cd: __DIR__, stderr_to_stdout: true) do
       {out, 0} -> String.trim(out)
       _failed -> nil
     end
