@@ -835,7 +835,7 @@ defmodule Ehosctl.InstallTest do
                {:error, :failed,
                 pending(
                   "acme",
-                  "revision 34 of Helm, is pending-upgrade (Upgrade `rm -rf ~` started)",
+                  "revision 34 of Helm, is pending-upgrade (Upgrade 'rm -rf ~' started)",
                   helm
                 ) <>
                   "A Deployment of EHOS names the image of revision 34. Run " <>
