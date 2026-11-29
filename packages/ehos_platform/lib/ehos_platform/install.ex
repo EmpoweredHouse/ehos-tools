@@ -1256,8 +1256,9 @@ defmodule EhosPlatform.Install do
   name one image, the Deployments name no image of EHOS or one of another revision, such as a
   failed one between the two, neither revision names its `image.repository`, or the revision or
   the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
-  pending or the deployed revision, or one by the deployed digest. An image of a revision between
-  the two from a third repository is not seen as EHOS's, so it does not stop `false`.
+  pending revision, the deployed one or a revision between the two, or one by the digest of the
+  deployed revision or of a revision between: the values of each revision between are read, and
+  one that names no digest, or cannot be read, is `nil` too.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -1307,6 +1308,7 @@ defmodule EhosPlatform.Install do
          values: values,
          revision: deployed && deployed.revision,
          last: last_of(revisions),
+         revisions: revisions,
          release: release,
          kubeconfig: kubeconfig,
          runner: runner,
@@ -1328,20 +1330,45 @@ defmodule EhosPlatform.Install do
   defp placed(last, _read, _deployed), do: last
 
   defp applied(read, revision, deployed) do
-    with {:ok, values} <-
-           values(read.runner, read.release ++ ["--output", "json"], revision, []),
+    on_release = read.release ++ ["--output", "json"]
+
+    with {:ok, values} <- values(read.runner, on_release, revision, []),
          pending when is_binary(pending) and pending != deployed <-
            recorded_digest(at(values, ["image", "digest"])),
+         {:ok, between} <- between(read, on_release, revision),
+         {:ok, digests} <- digests(between),
          {:ok, deployments} <- deployments(read.target) do
-      repositories = repositories([values, read.values])
-      applied_in(deployments, repositories, pending, deployed)
+      repositories = repositories([values, read.values | between])
+      applied_in(deployments, repositories, pending, [deployed | digests])
     else
       _untold -> nil
     end
   end
 
-  # The repositories of EHOS's image the pending and the deployed revisions name: a move between
-  # two registries changes it, and an image of a revision between them may be in either.
+  # ehos-tools#1262: the values of each revision after the deployed one and before the pending
+  # one, such as a failed upgrade, whose image may be in a repository neither of the two names.
+  defp between(read, on_release, pending) do
+    after_deployed = read.revision || 0
+
+    read.revisions
+    |> Enum.filter(&(&1.revision > after_deployed and &1.revision < pending))
+    |> Enum.reduce_while({:ok, []}, fn %{revision: revision}, {:ok, read_values} ->
+      case values(read.runner, on_release, revision, []) do
+        {:ok, values} -> {:cont, {:ok, read_values ++ [values]}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  # The digest each revision between names; a revision that names none may run an image no
+  # digest tells apart.
+  defp digests(between) do
+    digests = Enum.map(between, &recorded_digest(at(&1, ["image", "digest"])))
+    if Enum.all?(digests, &is_binary/1), do: {:ok, digests}, else: :unnamed
+  end
+
+  # The repositories of EHOS's image the pending, the deployed and each revision between name: a
+  # move between two registries changes it.
   defp repositories(values) do
     for %{} = values <- values,
         repository = at(values, ["image", "repository"]),
@@ -1353,10 +1380,15 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1259: an image of EHOS by neither digest may be a failed revision's, between the
   # deployed one and the pending one, whose EHOS may have migrated the database too; so the
   # deployed revision is named only when it is the one image of EHOS that runs, and never when
-  # no repository says which images are EHOS's.
-  defp applied_in(deployments, repositories, pending, deployed) do
+  # no repository says which images are EHOS's. `[deployed | between]` are the digests of the
+  # deployed revision and of each revision between.
+  defp applied_in(deployments, repositories, pending, [deployed | _between] = digests) do
     images = List.flatten(deployments)
-    of_ehos = Enum.filter(images, &(of_ehos?(&1, repositories) or by?(&1, deployed)))
+
+    of_ehos =
+      Enum.filter(images, fn image ->
+        of_ehos?(image, repositories) or Enum.any?(digests, &by?(image, &1))
+      end)
 
     cond do
       Enum.any?(images, &by?(&1, pending)) -> true

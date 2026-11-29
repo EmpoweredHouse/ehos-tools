@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    If the last Helm revision of EHOS is pending, and a Deployment runs the image of a failed
+    revision from another image repository, `ehosctl` does not advise the rollback to the last
+    deployed revision.
+time: 2026-11-29T19:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1262

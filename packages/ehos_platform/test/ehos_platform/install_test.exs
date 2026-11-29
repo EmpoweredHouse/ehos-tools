@@ -4804,6 +4804,7 @@ defmodule EhosPlatform.InstallTest do
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest)},
+          {"helm", values(@failed_digest)},
           {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
         ])
 
@@ -4820,8 +4821,90 @@ defmodule EhosPlatform.InstallTest do
                   }}
 
         assert drain() ==
-                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
-                   [{:kubectl, deployments_read(home)}]
+                 Enum.map(
+                   helm_reads(home, 4) ++ [pending_values(home, 6), pending_values(home, 5)],
+                   &{:helm, &1}
+                 ) ++ [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    # ehos-tools#1262: revision 5 was set by hand to a third repository, and failed after Helm
+    # applied part of it; its image is told by the repository and digest its values name.
+    test "tells the image of a revision between the deployed and the pending one, from its own values",
+         %{opts: opts, home: home} do
+      first = "registry-a.example.com/ehos"
+      second = "registry-b.example.com/ehos"
+      third = "registry-c.example.com/ehos"
+
+      for {failed, deployments, applied} <- [
+            {values(@failed_digest, second),
+             [
+               deployment([first <> "@" <> @digest]),
+               deployment([second <> "@" <> @failed_digest])
+             ], nil},
+            # By its digest alone, whichever repository runs it.
+            {values(@failed_digest, nil),
+             [deployment([first <> "@" <> @digest]), deployment(["other@" <> @failed_digest])],
+             nil},
+            {values(@failed_digest, second), [deployment([first <> "@" <> @digest])], false},
+            {values(@failed_digest, second), [deployment([third <> "@" <> @pending_digest])],
+             true}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values(@digest, first)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest, third)},
+          {"helm", failed},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) == {:ok, pending_at_6(applied)}
+
+        assert drain() ==
+                 Enum.map(
+                   helm_reads(home, 4) ++ [pending_values(home, 6), pending_values(home, 5)],
+                   &{:helm, &1}
+                 ) ++ [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    # A revision between that names no digest may run any image.
+    test "cannot tell whether a pending revision is applied when a revision between names no digest or cannot be read",
+         %{opts: opts, home: home} do
+      for last <- [
+            {"helm",
+             {Jason.encode!(%{"image" => %{"repository" => "registry-b.example.com/ehos"}}), 0}},
+            {"helm", {"Error: timed out\n", 1}}
+          ] do
+        mock_runs([
+          {"helm",
+           history([{4, "deployed"}, {5, "failed"}, {6, "failed"}, {7, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"helm", values(@failed_digest)},
+          last
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    pending_upgrade(nil)
+                    | last: %{
+                        revision: 7,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at 7",
+                        applied: nil
+                      }
+                  }}
+
+        assert drain() ==
+                 Enum.map(
+                   helm_reads(home, 4) ++
+                     [pending_values(home, 7), pending_values(home, 5), pending_values(home, 6)],
+                   &{:helm, &1}
+                 )
       end
     end
 
@@ -6243,6 +6326,18 @@ defmodule EhosPlatform.InstallTest do
           revision: 5,
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
+          applied: applied
+        }
+    }
+
+  # What installed/1 reads with revision 4 deployed, 5 failed and 6 left pending-upgrade.
+  defp pending_at_6(applied),
+    do: %{
+      pending_upgrade(nil)
+      | last: %{
+          revision: 6,
+          status: "pending-upgrade",
+          description: "pending-upgrade at 6",
           applied: applied
         }
     }
