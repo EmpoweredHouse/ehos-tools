@@ -27,6 +27,29 @@ defmodule Ehosctl.TemplateTest do
              [Template.ehos_contract_version()]
   end
 
+  # ehos_release refuses a release of ehosctl whose pins no protected tag names, and it reads
+  # them as data only: the pin the binary installs must be in a file `.github/ehos-release.json`
+  # gives it (T-34).
+  test "the pinned ehos_app is in a pin file that the release reads" do
+    root = Path.expand("../../../..", __DIR__)
+    {:ok, {:ehos_app, _version, opts}} = Template.install_dep()
+
+    %{"components" => %{"ehosctl" => %{"pins" => sources}}} =
+      root |> Path.join(".github/ehos-release.json") |> File.read!() |> JSON.decode!()
+
+    assert %{"kind" => "json", "path" => "packages/ehosctl/priv/pins.json"} in sources
+
+    assert root |> Path.join("packages/ehosctl/priv/pins.json") |> File.read!() |> JSON.decode!() ==
+             %{
+               "ehos_app" => %{
+                 "repository" => opts[:github],
+                 "path" => opts[:sparse],
+                 "ref" => opts[:ref],
+                 "version" => Template.template_version()
+               }
+             }
+  end
+
   # The repository root's `.tool-versions` is what the template is developed under. It is
   # a copy of the pins above, so this keeps the two from drifting apart.
   test "the repository's .tool-versions matches the pinned toolchain" do

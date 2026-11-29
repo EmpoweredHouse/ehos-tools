@@ -24,7 +24,7 @@ defmodule Ehosctl.Template do
   # (`mix igniter.install ehos_app@github:…`) has no `sparse:`. So `init` installs it
   # through `Igniter.Util.Install.install/2`, which takes a dependency as Mix does, and
   # composes the installers it declares (Oban's) as `igniter.install` would. Pinned to the
-  # commit ehos-tools' tag `ehos_app-v0.40.0` names, not to the tag, which nothing stops
+  # commit an ehos-tools tag `ehos_app-vX.Y.Z` names, not to the tag, which nothing stops
   # being moved: this is the code the new project runs as its installer (T-02). Find the
   # commit of a release with `git rev-parse ehos_app-vX.Y.Z^{commit}`. The version that
   # release has in its `mix.exs` goes beside it, and `Ehosctl.TemplateTest` checks the two
@@ -32,12 +32,26 @@ defmodule Ehosctl.Template do
   # fetched, and `init` runs the installer without that check, so a commit of another release
   # copied here by mistake would run, and the project's first compile would refuse it; a
   # later commit of the same version is not caught at all.
-  @template_ref "1fbb9eb245a22132a296bbae08ef27d828212342"
-  @template_version "0.40.0"
+  #
+  # The pin is data in `priv/pins.json`, compiled in, so that ehos_release reads it without
+  # running this code and refuses a release whose pin no protected tag names (T-34).
+  @pins_file Path.expand("../../priv/pins.json", __DIR__)
+  @external_resource @pins_file
+  %{
+    "ehos_app" => %{
+      "repository" => repository,
+      "path" => "packages/ehos_app",
+      "ref" => ref,
+      "version" => version
+    }
+  } = @pins_file |> File.read!() |> JSON.decode!()
+
+  @template_repo repository
+  @template_ref ref
+  @template_version version
   # The ehos_contract release that `ehos_app` @template_version pins (T-11), said by `--version`;
   # `Ehosctl.TemplateTest` holds it to that commit's installer.
   @ehos_contract_version "0.18.0"
-  @template_repo "EmpoweredHouse/ehos-tools"
 
   @phx_new_args "--database postgres"
 
