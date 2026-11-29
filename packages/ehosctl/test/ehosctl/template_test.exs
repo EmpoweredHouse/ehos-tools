@@ -183,10 +183,10 @@ defmodule Ehosctl.TemplateTest do
     assert audits_itself? == Version.match?(pinned_ehosctl(), "< 0.29.0")
   end
 
-  # The pins live in `Ehosctl.Template` alone (AGENTS.md); `docs/commands/init.md` lists them for
-  # a reader, and moved by hand with every release it could fall behind with nothing failing.
-  # The page says each in its own words, so the rows are built here, and a pin added to
-  # `pins/0` without a row fails as one left behind does.
+  # The pins live in `Ehosctl.Template` and its `priv/pins.json` alone (AGENTS.md);
+  # `docs/commands/init.md` lists them for a reader, and moved by hand with every release it
+  # could fall behind with nothing failing. The page says each in its own words, so the rows are
+  # built here, and a pin added to `pins/0` without a row fails as one left behind does.
   test "the reference page of init lists the pins this release has" do
     {:ok, {:ehos_app, _, opts}} = Template.install_dep()
     ref = opts[:ref]

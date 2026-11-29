@@ -27,11 +27,11 @@ defmodule Ehosctl.Template do
   # commit an ehos-tools tag `ehos_app-vX.Y.Z` names, not to the tag, which nothing stops
   # being moved: this is the code the new project runs as its installer (T-02). Find the
   # commit of a release with `git rev-parse ehos_app-vX.Y.Z^{commit}`. The version that
-  # release has in its `mix.exs` goes beside it, and `Ehosctl.TemplateTest` checks the two
-  # agree. Mix checks a git dependency's version when the project compiles, not when it is
-  # fetched, and `init` runs the installer without that check, so a commit of another release
-  # copied here by mistake would run, and the project's first compile would refuse it; a
-  # later commit of the same version is not caught at all.
+  # release has in its `mix.exs` goes beside it, in `priv/pins.json`, and
+  # `Ehosctl.TemplateTest` checks the two agree. Mix checks a git dependency's version when the
+  # project compiles, not when it is fetched, and `init` runs the installer without that check,
+  # so a commit of another release copied there by mistake would run, and the project's first
+  # compile would refuse it; a later commit of the same version is not caught at all.
   #
   # The pin is data in `priv/pins.json`, compiled in, so that ehos_release reads it without
   # running this code and refuses a release whose pin no protected tag names (T-34).

@@ -539,8 +539,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `mix review plugins`, at the start of each session.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin, and
-  in the same pull request the version `Mix.Tasks.EhosApp.Install` pins (`ehos-app`'s entry in `@plugins`), which a test
-  holds to that version; then tag its merge commit `ehos-app-vX.Y.Z` and push the tag, before
+  in the same pull request the `version` of `ehos-app plugin` in `packages/ehos_app/priv/pins.json`,
+  which a test holds to that version; then tag its merge commit `ehos-app-vX.Y.Z` and push the tag, before
   `ehos_app` is released. An application takes it with the next `ehos_app` it moves to, whose
   installer moves the `ref` of the `ehos-app` marketplace in its `.claude/settings.json`. That
   `ref` reaches a machine only when Claude Code adds the marketplace. A machine that has
