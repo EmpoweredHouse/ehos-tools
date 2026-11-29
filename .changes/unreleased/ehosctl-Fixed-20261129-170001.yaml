@@ -1,6 +1,9 @@
 project: ehosctl
 kind: Fixed
-body: This applies to `ehosctl install`, `ehosctl upgrade` and the `ehosctl resources` commands that change the list of external databases. If the last Helm revision of EHOS is pending, they name the rollback to the deployed revision only if each Deployment runs its image.
+body: |-
+    This applies to `ehosctl install`, `ehosctl upgrade` and the `ehosctl resources` commands that
+    change the list of external databases. If the last Helm revision of EHOS is pending, they name
+    the rollback to the deployed revision only if each Deployment runs its image.
 time: 2026-11-29T16:36:20.000000+01:00
 custom:
     Breaking: "No"

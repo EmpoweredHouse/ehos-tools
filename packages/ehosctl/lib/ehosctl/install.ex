@@ -991,15 +991,17 @@ defmodule Ehosctl.Install do
       [
         " If a Deployment runs that image, run ",
         {:command, "#{helm} rollback ehos #{revision}"},
-        " to end it. If each Deployment of EHOS runs the image of #{deployed(installed)}, run ",
+        " to end it. If none does, and each Deployment of EHOS runs the image of " <>
+          "#{deployed(installed)}, run ",
         {:command, command},
         tail
       ],
       " If a Deployment runs that image, roll back the Helm release ehos to revision " <>
-        "#{revision} to end it. If each Deployment of EHOS runs the image of " <>
+        "#{revision} to end it. If none does, and each Deployment of EHOS runs the image of " <>
         "#{deployed(installed)}, #{words}"
     ) <>
-      " If a Deployment runs the image of another revision, roll back to that revision to end it."
+      " If none runs that image, and a Deployment runs the image of another revision, roll " <>
+      "back to that revision to end it."
   end
 
   defp deployed(%{revision: deployed}) when is_integer(deployed), do: "revision #{deployed}"
