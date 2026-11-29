@@ -280,6 +280,38 @@ defmodule EhosRelease.OpenTest do
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
     end
 
+    test "names the tag after the tag project's version, when another project's is higher",
+         %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "a.yaml", "Fixed")
+      fragment!(dir, "b.yaml", "Added", "shop_api")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.4.1"}, "shop_api" => {:ok, "0.10.0"}})
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.4.1"}, {"shop_api", "0.10.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.4.1", tag: "v0.4.1"}} =
+               Open.open(dir, @repository, "shop", nil, mocks())
+
+      assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.0", "shop_api" => "0.10.0"}
+    end
+
+    test "says the tag project's floor is a patch above its latest release when it has no " <>
+           "fragment",
+         %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", "0.4.0", mocks()) ==
+               {:error,
+                ["the version 0.4.0 is below 0.4.1, a patch above the latest release of shop"]}
+    end
+
     test "refuses a header file of its own name the checkout holds already", %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
       fragment!(dir, "b.yaml", "Fixed", "shop_ui")

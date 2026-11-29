@@ -74,6 +74,7 @@ defmodule EhosRelease.Open do
              version: plan.version,
              tag: tag,
              floor: plan.floor,
+             floor_source: plan.why,
              highest: plan.highest,
              projects: listed(component, plan.versions),
              notes: notes,
@@ -106,12 +107,14 @@ defmodule EhosRelease.Open do
 
     with :ok <- refused(refusals),
          tag_floors = tag_floors(component, floors, alone),
-         {:ok, version} <- one(Version.choose(tag_floors, input, highest)) do
+         why = why(component, alone),
+         {:ok, version} <- one(Version.choose(tag_floors, input, highest, why)) do
       {:ok,
        %{
          version: version,
          # Elixir's Version, which compares; the alias is EhosRelease.Version.
          floor: Enum.max(tag_floors, Elixir.Version),
+         why: why,
          highest: highest,
          versions: versions(component, floors, version),
          alone: alone && Map.put(alone, :text, sentence(component, floors)),
@@ -119,6 +122,9 @@ defmodule EhosRelease.Open do
        }}
     end
   end
+
+  defp why(_component, nil), do: "the floor its fragments give"
+  defp why(component, _alone), do: "a patch above the latest release of #{component.tag_project}"
 
   # A component of one version lists none: its pull request names the one.
   defp listed(%{tag_project: nil}, _versions), do: []

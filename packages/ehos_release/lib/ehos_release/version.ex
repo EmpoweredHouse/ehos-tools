@@ -49,7 +49,7 @@ defmodule EhosRelease.Version do
   @doc """
   The version a release takes: the input when there is one, otherwise the highest of the floors.
   Refused when the input is not `X.Y.Z` or is below a floor, and when the version is not above the
-  highest tag.
+  highest tag. `why` says where the floor comes from, in a refusal.
 
       iex> EhosRelease.Version.choose(["0.4.1", "0.5.0"], nil, "0.4.0")
       {:ok, "0.5.0"}
@@ -60,9 +60,9 @@ defmodule EhosRelease.Version do
       iex> EhosRelease.Version.choose(["0.4.0"], nil, "0.4.0")
       {:error, "the version 0.4.0 is not above 0.4.0, the highest tag of the component"}
   """
-  @spec choose([String.t()], String.t() | nil, String.t() | nil) ::
+  @spec choose([String.t()], String.t() | nil, String.t() | nil, String.t()) ::
           {:ok, String.t()} | {:error, String.t()}
-  def choose([_ | _] = floors, input, highest) do
+  def choose([_ | _] = floors, input, highest, why \\ "the floor its fragments give") do
     floor = Enum.max(floors, Version)
     version = input || floor
 
@@ -71,7 +71,7 @@ defmodule EhosRelease.Version do
         {:error, "the version #{inspect(version)} is not X.Y.Z"}
 
       Version.compare(version, floor) == :lt ->
-        {:error, "the version #{version} is below #{floor}, the floor its fragments give"}
+        {:error, "the version #{version} is below #{floor}, #{why}"}
 
       highest != nil and Version.compare(version, highest) != :gt ->
         {:error,
