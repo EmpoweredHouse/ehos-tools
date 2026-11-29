@@ -12,7 +12,7 @@ defmodule ReleaseEhosctlTest do
   test "a v* tag runs no build and no e2e: ci.yml runs on no tag, and the tag's workflow builds nothing" do
     refute Map.has_key?(workflow(@ci)["on"]["push"], "tags")
     assert workflow(@release)["on"] == %{"push" => %{"tags" => ["v*"]}}
-    assert Enum.sort(Map.keys(jobs(@release))) == ["install", "publish", "release"]
+    assert Enum.sort(Map.keys(jobs(@release))) == ["install", "pin", "publish", "release"]
 
     for {name, job} <- jobs(@release), step <- job["steps"], step["run"] do
       refute step["run"] =~ ~r/(^|[\s;&|(])mix\s/m, "#{name} runs mix"
@@ -81,6 +81,39 @@ defmodule ReleaseEhosctlTest do
           do: step["with"]["run-id"]
 
     assert downloads == ["${{ needs.release.outputs.run }}"]
+  end
+
+  # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
+  # after the tag, so the release cannot move the pin: `pin` names it in an issue (ehos-tools#1252).
+  test "pin opens an issue with the SHA-256 release checked, after the latest release installs, while it is latest" do
+    pin = jobs(@release)["pin"]
+
+    assert pin["needs"] == ["release", "publish", "install"]
+    assert pin["if"] == "needs.publish.outputs.latest == 'true'"
+    assert pin["permissions"] == %{"contents" => "read", "issues" => "write"}
+    assert jobs(@release)["publish"]["outputs"]["latest"] == "${{ steps.publish.outputs.latest }}"
+
+    [download, %{"run" => run}] = pin["steps"]
+    assert action(download["uses"]) == "actions/download-artifact"
+    assert download["with"] == %{"name" => "ehosctl-notes", "path" => "${{ runner.temp }}/notes"}
+
+    assert run =~ ~S|$2 == "ehosctl_linux_x64"|
+    assert run =~ ~S|sha=$(linux_x64 "$RUNNER_TEMP/notes/checked.sha256")|
+    assert run =~ ~S|[[ "$sha" =~ ^[0-9a-f]{64}$ ]]|
+    assert run =~ ~S|[ "$(linux_x64 "$RUNNER_TEMP/SHA256SUMS")" != "$sha" ]|
+
+    assert run =~
+             ~S|latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)|
+
+    # A release a newer one has superseded since publish gets no issue: the check stops the job
+    # before the issue is created.
+    [before_issue, _after] = String.split(run, "gh issue create")
+    assert before_issue =~ ~r/if \[ "\$latest" != "\$TAG" \]; then\n(.*\n){2}\s*exit 0\n/
+    assert run =~ ~S|issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all|
+    assert run =~ ~S|any(.[]; .title == $title)|
+    assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)
+    assert run =~ ~s(PINNED_EHOSCTL_SHA256: @SHA256@)
+    assert run =~ "gh issue create"
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do

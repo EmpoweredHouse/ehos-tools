@@ -15,6 +15,8 @@
 # nothing but `sha256sum` and `gh` on what `release` checked. `publish` runs in the environment
 # `release`, whose protection rules (which tags may deploy, and who must approve where the plan
 # allows it) are the repository's settings.
+# `install` then installs the release through mise on four platforms, and `pin`, which may write
+# issues alone, opens the issue that names the template's new pin from what `release` checked.
 name: Release ehosctl
 
 on:
@@ -163,8 +165,9 @@ jobs:
             ${{ runner.temp }}/notes/notes.md
             ${{ runner.temp }}/notes/checked.sha256
           if-no-files-found: error
-          # `publish` may wait for approval.
-          retention-days: 7
+          # `publish` may wait for approval, and `pin` reads checked.sha256 again when the failed
+          # jobs of a release run again, after an `install` failed.
+          retention-days: 30
 
   # Publishes what `release` checked. The one job with a token that may write to the repository,
   # so it checks nothing out and runs nothing but `sha256sum` and `gh` on the artifacts.
@@ -173,6 +176,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
+    outputs:
+      latest: ${{ steps.publish.outputs.latest }}
     permissions:
       contents: write
       actions: read # the release run's artifact
@@ -208,7 +213,8 @@ jobs:
           subject-path: |
             ${{ runner.temp }}/dist/ehosctl_*
             ${{ runner.temp }}/dist/release.json
-      - name: Publish the release
+      - id: publish
+        name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/dist
@@ -233,6 +239,7 @@ jobs:
             --jq '.[] | select((.isDraft or .isPrerelease) | not) | .tagName')
           highest=$(printf '%s\n%s\n' "$published" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           gh release create "$TAG" ehosctl_* SHA256SUMS release.json --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "ehosctl $VERSION" --notes-file "$RUNNER_TEMP/notes/notes.md" \
             --latest="$latest"
@@ -264,3 +271,84 @@ jobs:
         run: mise use -g "github:${GITHUB_REPOSITORY}@${GITHUB_REF_NAME#v}"
       # The first line, `ehosctl <version>`, as `release` compares it.
       - run: test "$(mise exec -- ehosctl --version | sed -n 1p)" = "ehosctl ${GITHUB_REF_NAME#v}"
+
+  # The template's CI pins the newest ehosctl by its version and the SHA-256 of its Linux binary,
+  # and `Ehosctl.TemplateTest` fails every pull request that runs ehosctl's tests until a pull
+  # request moves the pin (CONTRIBUTING.md, "Releasing `ehosctl`"). The binary exists only after
+  # the tag, so the release cannot carry the pin; this job opens an issue that names both values,
+  # from the hashes `release` checked, which the SHA256SUMS just published must repeat. Only for
+  # the release marked latest at publish and still latest when this job runs, which is the one the
+  # test asks for, and only once mise installs it everywhere. It may write issues, nothing else.
+  pin:
+    needs: [release, publish, install]
+    if: needs.publish.outputs.latest == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      # The hashes `release` checked, which `publish` checked the files it published against.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl-notes
+          path: ${{ runner.temp }}/notes
+      - name: Open an issue that names the template's new pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          linux_x64() { awk '$2 == "ehosctl_linux_x64" { print $1 }' "$1"; }
+          sha=$(linux_x64 "$RUNNER_TEMP/notes/checked.sha256")
+          if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::release checked no ehosctl_linux_x64 of $TAG"
+            exit 1
+          fi
+          # The issue says the hash is the SHA256SUMS line, so the published file must say it too.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          if [ "$(linux_x64 "$RUNNER_TEMP/SHA256SUMS")" != "$sha" ]; then
+            echo "::error::The SHA256SUMS of $TAG names another ehosctl_linux_x64 than release checked"
+            exit 1
+          fi
+          # `latest` was decided at publish; when the failed jobs run again later, a newer release
+          # may be latest by now, and the template must pin that one instead.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$latest" != "$TAG" ]; then
+            echo "::notice::$latest is the latest release now, not $TAG: no issue for $TAG."
+            echo "$latest is the latest release now, not $TAG: no issue for $TAG." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          title="Move the template's ehosctl pin to $VERSION"
+          # A run of this job again opens no second issue. Listed with its own status, so that a
+          # failed list stops the job rather than reading as no issue; the newest 200, unsearched,
+          # since the search index lags behind an issue just opened.
+          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title)
+          if jq -e --arg title "$title" 'any(.[]; .title == $title)' <<< "$issues" > /dev/null; then
+            echo "An issue \"$title\" exists already." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A quoted heredoc, so that its backticks stay text; the values go in after it.
+          cat > "$RUNNER_TEMP/pin.md" <<'BODY'
+          ehosctl @VERSION@ is released and marked latest, but the CI that the `ehos_app` template writes still runs an older ehosctl. Until a pull request moves the pin, `Ehosctl.TemplateTest` fails each pull request that runs the tests of ehosctl.
+
+          Open a pull request that does these steps:
+
+          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set these two values:
+
+             ```yaml
+               PINNED_EHOSCTL_VERSION: @VERSION@
+               PINNED_EHOSCTL_SHA256: @SHA256@
+             ```
+
+          2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
+          3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, with its fixture.
+
+          The SHA-256 is the `ehosctl_linux_x64` line of the `SHA256SUMS` of [@TAG@](@URL@). CONTRIBUTING.md, "Releasing `ehosctl`", says why the pin moves after the tag.
+          BODY
+          sed -i -e "s/@VERSION@/$VERSION/g" -e "s/@SHA256@/$sha/g" -e "s/@TAG@/$TAG/g" \
+            -e "s|@URL@|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG|g" "$RUNNER_TEMP/pin.md"
+          url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pin.md")
+          echo "Move the template's pin: $url" >> "$GITHUB_STEP_SUMMARY"
