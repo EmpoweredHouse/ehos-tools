@@ -81,7 +81,7 @@ defmodule Ehosctl.Server do
       value_name: "V",
       help:
         "The release of EHOS whose OpenTofu modules make the server. By default the release " <>
-          "that `up` used last, else the newest. Only `up` takes another release."
+          "that `up` used last, else the newest. Only `up` and `adopt` take another release."
     ],
     provider: [
       long: "--provider",

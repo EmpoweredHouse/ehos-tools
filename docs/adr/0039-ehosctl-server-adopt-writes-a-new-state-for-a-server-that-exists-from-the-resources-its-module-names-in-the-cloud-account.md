@@ -82,10 +82,13 @@ ehosctl server adopt --installation <name> --provider oci --ssh-key ~/.ssh/<name
    - the resources of that type with the name that the module gives it (`ehos-<installation>`, and
      `ehos-<installation>-ssh`, `-web` and `-dns` for GCP's firewalls), in every region and zone of
      the project or the tenancy's root compartment;
-   - the resources of that type that hang on the module's network, whatever their name: the
-     firewalls and the instances on GCP's network, and the subnets, route tables, security lists
-     and internet gateways of Oracle's VCN. The route table and the security list that Oracle makes
-     with each VCN, its defaults, are not counted: the module does not manage them.
+   - the resources that hang on the module's network, whatever their name: the firewalls, the
+     subnets and the instances on GCP's network; and the subnets, route tables, security lists,
+     internet gateways, network security groups, NAT, service and local peering gateways, DRG
+     attachments, and instances attached to the subnet, of Oracle's VCN. The route table and the
+     security list that Oracle makes with each VCN, its defaults, are not counted: the module does
+     not manage them. Other kinds, such as GCP's firewall policies, are not listed: the guide says
+     to read the audit log for them.
 
    Terminated instances, which Oracle lists for a time after their removal, are not counted.
 4. **It refuses unless it finds exactly one resource for each address of the module**, with no
@@ -105,8 +108,9 @@ ehosctl server adopt --installation <name> --provider oci --ssh-key ~/.ssh/<name
 7. **It checks the new state with `tofu plan`**. A plan that makes, removes or replaces a resource
    means that the module and the server differ in a way that the next `up` would act on: adopt
    deletes the new state and the variables, and refuses, naming each such resource. A plan that
-   changes a resource in place is reported, and the state stays. The next `up` then shows the same
-   plan.
+   changes a resource in place is reported with the attributes it changes, and the state stays.
+   The next `up` then shows the same plan. A refresh (`apply -refresh-only`), which changes only
+   the state, then writes the module's outputs, which `tunnel` and `status` read.
 8. **It records `installation.json`** as `up` does: the provider, the account, the region and the
    path of `--ssh-key`. It names no installation administrator: the guide's next step, `up
    --provisioning-key … --administrator …`, does that, as for a copy that is current.
@@ -142,10 +146,10 @@ passphrase that opens it, then describe nothing that `ehosctl` acts on.
 - Good, because a resource that someone added by hand on the module's network, such as a firewall
   rule that admits SSH from anywhere, stops the adoption, and the person sees it.
 - Bad, because adopt knows each type of resource that eh-os's modules make on GCP and Oracle
-  Cloud, and how to list it and its import id. A module that adds a type adopt does not know makes
-  the plan in step 7 show a resource to make, and adopt refuses. Mitigation: an `adopt` test reads
-  the module's types of resources and fails when one is not known to adopt
-  (`EhosPlatform.Server.AdoptTest`); eh-os's Cluster job does not run adopt.
+  Cloud, and how to list it and its import id. Mitigation: adopt reads the resources of the
+  release's module before it reads the account, and refuses one it does not know
+  (`EhosPlatform.Server.Adopt.known/2`), so a later module stops it before anything is written.
+  No test of ehos-tools reads eh-os's modules, so CI does not see such a module first.
 - Bad, because adopt needs `gcloud` or `oci` on the machine, which no other server command needs.
   Mitigation: the guide already asks for them in its prerequisites, and adopt names the missing
   program before anything runs.
@@ -167,7 +171,7 @@ passphrase that opens it, then describe nothing that `ehosctl` acts on.
   - runs `tofu import` for each address with the id it found, and the passphrase only in the
     environment of OpenTofu;
   - deletes the state and refuses when the plan makes, removes or replaces a resource;
-  - knows each type of resource in eh-os's `deploy/tofu/gcp` and `deploy/tofu/oci`.
+  - refuses a module that makes a resource it does not know, before it reads the account.
 - `Ehosctl.ServerTest` asserts the command's options and its refusals.
 - A real adoption of a test server on GCP, made and removed for the purpose, followed by `up`,
   `tunnel` and `down`, is recorded on eh-os#1991. It is not on the installation of eh-os's own

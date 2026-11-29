@@ -169,8 +169,11 @@ defmodule Ehosctl.ServerTest do
     end
 
     test "names the provider it needs before it downloads anything", %{opts: opts} do
-      assert {2, "", "ehosctl: Name the cloud to make ehos-office in with --provider" <> _rest} =
-               ehosctl(~w(server adopt --installation office), opts)
+      assert ehosctl(~w(server adopt --installation office), opts) ==
+               {2, "",
+                "ehosctl: Name the cloud to make ehos-office in with --provider aws, gcp, oci, " <>
+                  "ovh; EHOS does not choose one for you. The server stays there: every later " <>
+                  "command reads it from the installation\n"}
 
       assert platform_calls() == []
     end

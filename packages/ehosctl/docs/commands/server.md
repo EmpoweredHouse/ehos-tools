@@ -192,11 +192,15 @@ Prerequisites:
 1. It takes the modules of a release, as the first `up` does: the release that `--version` names,
    else the newest.
 2. It lists the resources of the account with `gcloud` or `oci`. It looks for each resource that
-   the module makes, by its name `ehos-<installation>`. It also looks for each resource on the
-   network of the module.
+   the module makes, by its name `ehos-<installation>`. It also lists these resources on the network
+   of the module:
+   - on GCP, the firewall rules, the subnets and the instances;
+   - on Oracle Cloud, the gateways of each kind, the route tables, the security lists, the network
+     security groups, the subnets, the DRG attachments and the instances attached to the subnet.
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
-   or the network holds a resource that the module does not make. The refusal names each resource,
-   and `adopt` writes nothing.
+   or a resource of step 2 is one that the module does not make. The refusal names each resource,
+   and `adopt` writes nothing. `adopt` does not list other kinds of resources, such as a firewall
+   policy on GCP. Read the audit log of the account for them.
 4. It writes the variables of the module from the resources:
    - the region, and the zone or availability domain;
    - the size of the server;
@@ -206,10 +210,16 @@ Prerequisites:
    If you give `--region`, it must be the region of the server.
 5. It runs `tofu import` for each resource, into a new state that the passphrase encrypts.
 6. It plans with the new state. If the plan makes, removes or replaces a resource, `adopt` deletes
-   the new state and refuses. If the plan changes a resource in place, `adopt` warns. The next `up`
-   shows the same plan.
-7. It records the provider, the account, the region and the path of `--ssh-key` in
+   the new state and refuses. Then give the release that made the server with `--version`. If the
+   plan changes a resource in place, `adopt` warns, and names the attributes that change. The next
+   `up` applies them.
+7. It refreshes the state, which writes the address of the server, and changes nothing in the
+   account.
+8. It records the provider, the account, the region and the path of `--ssh-key` in
    `installation.json`.
+
+The report shows the addresses that SSH admits and the provisioning key that `adopt` found. The
+next command that it gives keeps those addresses with `--ssh-from`.
 
 `adopt` names no installation administrator. Run `up` with `--provisioning-key` and
 `--administrator` next
