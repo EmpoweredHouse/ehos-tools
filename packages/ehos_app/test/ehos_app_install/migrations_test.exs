@@ -128,8 +128,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
                  EHOS needs da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb or a later commit.
                  The engine's migrations go to version 7 of its tables, which needs
                  ehos_contract v0.16.0 or a later commit: an earlier engine refuses it.
+                 Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
+                 gives in production, and the bus in memory in development and the tests. Run the
+                 installer again once the project is on ehos_contract's release.
                  """
                ]
+
+      refute dep(upgraded, :ehos_bus)
+      refute content(upgraded, "lib/test/application.ex") =~ "Test.InMemoryBus"
+      refute content(upgraded, "config/dev.exs") =~ "bus:"
+      refute content(upgraded, "config/runtime.exs") =~ "EHOS_BUS_URL"
     end
 
     test "names the engine's version in a new project's migration, and adds no upgrade" do

@@ -11,6 +11,12 @@
     "ref": "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc",
     "version": "0.6.0"
   },
+  "ehos_bus": {
+    "repository": "EmpoweredHouse/ehos-tools",
+    "path": "packages/ehos_bus",
+    "ref": "4b0f14aeb613dc1cdf62170096e425bfb59f377e",
+    "version": "0.1.0"
+  },
   "ehos-app plugin": {
     "repository": "EmpoweredHouse/ehos-tools",
     "path": ".claude-plugin/ehos-app.json",

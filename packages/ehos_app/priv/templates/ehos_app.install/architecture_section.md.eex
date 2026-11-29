@@ -55,13 +55,16 @@ The order in `lib/<%= @app %>/application.ex` is a contract, not a preference:
 
 1. **The repo**, then **Oban**: the engine writes through the one and runs its reactions on the
    other.
-2. **`EhosContract`**, which records at boot which version of the contracts is deployed.
-3. **`EhosContract.Auth`**, the key store: it loads EHOS's keys from its table, then from EHOS.
-4. **`<%= @web %>.Health`**, ready once the application holds a key, since without one it refuses
+2. **`<%= @module %>.InMemoryBus`**, which starts `EhosContract.Bus.Local`, the bus in memory, where
+   `config/dev.exs` and `config/test.exs` name it, and nothing in production.
+3. **`EhosContract`**, which records at boot which version of the contracts is deployed, and
+   starts each inbox's consumer on the bus.
+4. **`EhosContract.Auth`**, the key store: it loads EHOS's keys from its table, then from EHOS.
+5. **`<%= @web %>.Health`**, ready once the application holds a key, since without one it refuses
    every credential.
-5. **`<%= @module %>.SignIn`**, the client people sign in with. It starts only where sign-in is
+6. **`<%= @module %>.SignIn`**, the client people sign in with. It starts only where sign-in is
    configured, which is in a release whose `ehos.yaml` declares `sign_in`.
-6. **The endpoint**, last, so nothing is served before the rest is up.
+7. **The endpoint**, last, so nothing is served before the rest is up.
 
 ## What EHOS gives it
 
@@ -77,6 +80,7 @@ In production the application is configured by what EHOS gives it at start, read
 | `EHOS_SIGN_IN_APPLICATIONS` | The other applications the pages call as the person, given only when `ehos.yaml` declares `sign_in`, so `config/runtime.exs` signs people in where it is given and nowhere else |
 | `EHOS_SIGN_IN_ABSOLUTE` | How long a sign-in lasts on the installation, given to every workload |
 | `PHX_HOST`, `PHX_SERVER`, `SECRET_KEY_BASE` | As Phoenix reads them |
+| `EHOS_BUS_URL` | The application's bus proxy, through which it publishes events to other applications and takes theirs; given only when the application publishes or subscribes |
 | `EHOS_EGRESS_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | The application's proxy to the hosts outside the installation it names, and the names it reaches directly; given only when `ehos.yaml` names such a host |
 | `EHOS_SERVICE_<NAME>_URL` | The address of a utility service the application calls, given only while a service agreement holds in its environment ("Calling a utility service", below) |
 
@@ -84,6 +88,20 @@ EHOS gives no port: the endpoints listen on <%= @web_port %> and <%= @health_por
 `ehos.yaml` declares, and a change to one is a change to both. Every table is in the schema EHOS
 gives the application. At run time its role may read and write there; only the migrations, run as
 the schema's owner before the release starts, change a table.
+
+## Events to and from other applications
+
+A contract that publishes an event sends it to other applications, and a contract that subscribes
+takes their events, through the bus of `ehos_contract`. In production, EHOS gives the address of
+the application's bus proxy as `EHOS_BUS_URL`, and `config/runtime.exs` sets the adapter of
+`ehos_bus` for it. EHOS gives the address only where the installation runs events, and only to a
+deployment whose manifest lists the events it publishes or subscribes to, which `ehos_contract`
+writes from its release 0.19.0. The proxy publishes only the names and
+fields that EHOS approved for the application in that environment, and gives the application only
+the events it is granted. In development and in the tests, `config/dev.exs` and `config/test.exs`
+set `EhosContract.Bus.Local`, which keeps the events in memory. In production without the address,
+no bus is set: the relay keeps its position and publishes nothing, and the engine writes a warning
+at start.
 
 ## Reaching a host outside the installation
 

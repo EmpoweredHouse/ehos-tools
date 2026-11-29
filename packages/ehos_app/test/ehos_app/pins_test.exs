@@ -63,6 +63,26 @@ defmodule EhosApp.PinsTest do
     assert later == 0, "#{pin.ref} is not ehos_design-v#{pin.version}'s commit or a later one"
   end
 
+  test "ehos_bus's pin is the release ehos_app requires" do
+    pin = Pins.fetch!("ehos_bus")
+
+    assert pin.repository == "EmpoweredHouse/ehos-tools"
+    assert pin.path == "packages/ehos_bus"
+    assert Version.match?(pin.version, Map.fetch!(EhosApp.requires(), "ehos_bus"))
+  end
+
+  # As ehos_design's: the tag's commit, or a later one on main.
+  test "ehos_bus's commit is its version's tag's, or a later one" do
+    pin = Pins.fetch!("ehos_bus")
+    tag = "refs/tags/ehos_bus-v#{pin.version}^{commit}"
+
+    {_commit, tagged} = System.cmd("git", ["rev-parse", "--verify", "--quiet", tag], cd: @root)
+    assert tagged == 0, "no tag ehos_bus-v#{pin.version} here (not a full git checkout?)"
+
+    {_, later} = System.cmd("git", ["merge-base", "--is-ancestor", tag, pin.ref], cd: @root)
+    assert later == 0, "#{pin.ref} is not ehos_bus-v#{pin.version}'s commit or a later one"
+  end
+
   test "each plugin takes its repository, commit and version from the file" do
     plugins =
       for plugin <- EhosApp.PluginPins.all(), do: {plugin.repo, plugin.commit, plugin.version}

@@ -21,6 +21,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              {DNSCluster, query: Application.get_env(:test, :dns_cluster_query) || :ignore},
              {Oban, Application.fetch_env!(:test, Oban)},
              {Phoenix.PubSub, name: Test.PubSub},
+             Test.InMemoryBus,
              EhosContract,
              {EhosContract.Auth, Application.get_env(:test, EhosContract.Auth, [])},
              TestWeb.Health,
@@ -31,6 +32,42 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              {EhosContract.Auth.Development, [url: "http://localhost:4000"]},
              TestWeb.Endpoint
              """
+    end
+
+    test "starts the bus in memory before the engine in a project an earlier version made" do
+      igniter =
+        installed()
+        |> edit_file(
+          "lib/test/application.ex",
+          &String.replace(&1, "Test.InMemoryBus,\n", "")
+        )
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", [])
+        |> apply_igniter!()
+
+      children = String.split(children_of(igniter), "\n")
+
+      assert Enum.find_index(children, &(&1 == "Test.InMemoryBus,")) + 1 ==
+               Enum.find_index(children, &(&1 == "EhosContract,"))
+    end
+
+    test "starts the bus before the engine where the developer put the engine first" do
+      igniter =
+        installed()
+        |> edit_file("lib/test/application.ex", fn content ->
+          content
+          |> String.replace("Test.InMemoryBus,\n", "")
+          |> String.replace("      EhosContract,\n", "")
+          |> String.replace("      Test.Repo,\n", "      Test.Repo,\n      EhosContract,\n")
+        end)
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", [])
+        |> apply_igniter!()
+
+      children = String.split(children_of(igniter), "\n")
+
+      assert Enum.find_index(children, &(&1 == "Test.InMemoryBus,")) + 1 ==
+               Enum.find_index(children, &(&1 == "EhosContract,"))
     end
 
     test "moves the endpoint last as it is written, comments and options included" do
@@ -48,6 +85,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              TestWeb.Telemetry,
              Test.Repo,
              {DNSCluster, query: Application.get_env(:test, :dns_cluster_query) || :ignore},
+             Test.InMemoryBus,
              EhosContract,
              {Phoenix.PubSub, name: Test.PubSub},
              {EhosContract.Auth, Application.get_env(:test, EhosContract.Auth, [])},
@@ -77,6 +115,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              TestWeb.Telemetry,
              Test.Repo,
              {DNSCluster, query: Application.get_env(:test, :dns_cluster_query) || :ignore},
+             Test.InMemoryBus,
              EhosContract,
              {Phoenix.PubSub, name: Test.PubSub},
              {EhosContract.Auth, Application.get_env(:test, EhosContract.Auth, [])},

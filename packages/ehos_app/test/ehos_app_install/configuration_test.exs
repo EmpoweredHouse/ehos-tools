@@ -95,6 +95,26 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Configuration do
              ]
     end
 
+    @tag :tmp_dir
+    test "keeps events in memory in development and the tests", %{tmp_dir: tmp_dir} do
+      igniter = installed()
+
+      for env <- [:dev, :test] do
+        assert read_config(igniter, env, tmp_dir)[:ehos_contract][:bus] ==
+                 {EhosContract.Bus.Local, []}
+      end
+    end
+
+    test "publishes and takes events through the bus proxy EHOS gives, in production" do
+      runtime = content(installed(), "config/runtime.exs")
+      proxy = "http://test-production.ehos-bus.svc.cluster.local:8080"
+
+      assert read_runtime(runtime, Map.put(@given, "EHOS_BUS_URL", proxy))[:ehos_contract][:bus] ==
+               {EhosBus, url: proxy}
+
+      assert read_runtime(runtime, @given)[:ehos_contract][:bus] == nil
+    end
+
     # `DATABASE_URL`, `PHX_HOST`, `PHX_SERVER` and `SECRET_KEY_BASE` are read by what
     # Phoenix itself generates, under the names EHOS gives them.
     test "reads what EHOS gives an application at start, in production" do

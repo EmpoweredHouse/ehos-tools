@@ -73,6 +73,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
                 ref: @release_ref}
     end
 
+    test "adds the bus adapter from its release" do
+      assert dep(installed(), :ehos_bus) ==
+               {:ehos_bus, "~> 0.1.0",
+                github: "EmpoweredHouse/ehos-tools",
+                sparse: "packages/ehos_bus",
+                ref: EhosApp.Pins.fetch!("ehos_bus").ref}
+    end
+
     # A release says it requires `EhosApp.requires/0` (eh-os D-91): it has to be what the
     # installer writes.
     test "writes each requirement a release says this ehos_app has" do
@@ -80,7 +88,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
 
       written =
         Map.new(
-          [:ehos_contract, :ehos_contract_auth, :ehos_design],
+          [:ehos_contract, :ehos_contract_auth, :ehos_design, :ehos_bus],
           &{Atom.to_string(&1), igniter |> dep(&1) |> elem(1)}
         )
 
