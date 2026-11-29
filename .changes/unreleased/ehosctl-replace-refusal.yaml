@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Changed
+body: |-
+    When `ehosctl server up` refuses a plan that removes or replaces a resource, it says that a
+      server made again has a new disk, without the databases, and that a copy of the state older
+      than the last `up` also gives this plan, in which case `--replace` must not be used.
+time: 2026-11-29T16:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1264

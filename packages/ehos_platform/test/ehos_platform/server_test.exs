@@ -4884,8 +4884,12 @@ defmodule EhosPlatform.ServerTest do
   defp replacing(instance \\ "oci_core_instance.server", name \\ "trial") do
     {:error,
      "Applying this would remove or replace #{instance}, and everything on ehos-#{name} with " <>
-       "it. Nothing was changed. If that is meant, run `mix ehos.server up` again with " <>
-       "--replace; a different --availability-domain than before is a different server"}
+       "it: a server made again has a new disk, without the databases. Nothing was changed. " <>
+       "A copy of the state older than the last up also gives this plan: then do not use " <>
+       "--replace, and follow https://github.com/EmpoweredHouse/eh-os/blob/main/docs/" <>
+       "INSTALLING.md#get-in-when-no-installation-administrator-is-left. If the removal is " <>
+       "meant, run `mix ehos.server up` again with --replace; a different " <>
+       "--availability-domain than before is a different server"}
   end
 
   defp no_provider do

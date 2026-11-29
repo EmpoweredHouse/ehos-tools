@@ -131,7 +131,10 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   AWS, OVHcloud and an Oracle Cloud server made before EHOS 0.34.0, a new key makes the server
   again, which needs `--replace`.
 - `--availability-domain`, `--ocpus`, `--memory-gb`, `--instance-type`.
-- `--replace`: without it, `up` refuses a plan that removes or replaces the server.
+- `--replace`: without it, `up` refuses a plan that removes or replaces a resource, and changes
+  nothing. A server made again has a new disk, without the databases. A copy of the state older
+  than the last `up` also gives such a plan: then do not use `--replace`, and follow
+  [Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left).
 - `--public-certificates`: opens port 53, over UDP and TCP, for an installation that gets its
   certificates from Let's Encrypt (`ehosctl install --public-certificates`). A later `up` keeps it.
   The modules of an EHOS release before 0.27.0 cannot open port 53. `up` refuses them, and changes

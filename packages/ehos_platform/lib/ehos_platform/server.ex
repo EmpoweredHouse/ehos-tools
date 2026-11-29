@@ -57,6 +57,10 @@ defmodule EhosPlatform.Server do
   # The private key a command logs in with when it is given none and `up` recorded none.
   @default_key "~/.ssh/ehos_oci"
   @default_port 16_443
+
+  # The section of eh-os's installation guide for a company with no installation administrator
+  # left, which checks its copy of the state before an `up`.
+  @get_in "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left"
   # How long an SSH control command (`-O check`, `-O exit`) may take (eh-os#291).
   @control_timeout 5_000
   @user "ubuntu"
@@ -2358,10 +2362,15 @@ defmodule EhosPlatform.Server do
   defp allow_removal(_server, [], _replace?), do: :ok
   defp allow_removal(_server, _removed, true), do: :ok
 
+  # A copy of the state older than the last `up` also plans removals, and --replace would then
+  # make the server again without its disk (eh-os#1967, ehos-tools#1264), so the refusal names
+  # that cause before it offers --replace.
   defp allow_removal(server, removed, false) do
     {:error,
      "Applying this would remove or replace #{Enum.join(removed, ", ")}, and everything on " <>
-       "ehos-#{server.name} with it. Nothing was changed. If that is meant, run " <>
+       "ehos-#{server.name} with it: a server made again has a new disk, without the databases. " <>
+       "Nothing was changed. A copy of the state older than the last up also gives this plan: " <>
+       "then do not use --replace, and follow #{@get_in}. If the removal is meant, run " <>
        "#{suggested(server, "up")} again with --replace; a different --availability-domain " <>
        "than before is a different server"}
   end
