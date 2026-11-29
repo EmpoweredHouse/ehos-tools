@@ -4,7 +4,7 @@ defmodule EhosBus.MixProject do
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205). 0.0.0 until the first
   # release, which takes 0.1.0 from its fragment.
-  @version "0.0.0"
+  @version "0.1.0"
 
   def project do
     [
