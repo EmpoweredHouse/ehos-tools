@@ -267,7 +267,9 @@ A copy of the administrator certificate of k3s that someone kept reaches the API
 the server or from inside the cluster. Once the shared key is gone, a person without a key of their
 own cannot open a new SSH session, or a new tunnel. An SSH session that is open, and its tunnel,
 last until it closes: end it on the server, for example with `sudo pkill -u ubuntu sshd`, which
-also ends your own.
+also ends your own. This does not end a process that the person started, such as a `tmux` session,
+a job under `sudo` or a timer: look for these with `ps -eo user,pid,lstart,cmd` and
+`systemctl list-timers`.
 
 `ehosctl` 0.51.0 to 0.54.0 could rotate the client CA of the cluster. If such a rotation stopped
 part way on your server, EHOS can be stopped and a copy of the keys of k3s can be on its disk. On
