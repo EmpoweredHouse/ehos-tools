@@ -127,9 +127,11 @@ defmodule EhosPlatform.Server do
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
       nothing on the server (eh-os D-199).
     * `:provisioning_key` — a public-key file whose key replaces the provisioning key, the
-      `ssh_public_key` the module puts on a new server: in place on GCP, and by a server made
-      again on AWS, Oracle and OVHcloud, which `:replace` must allow. Without it, `up` keeps the
-      key it recorded.
+      `ssh_public_key` the module puts on a new server: in place on GCP, and on an Oracle Cloud
+      server whose module output `provisioning_key_in_place` is true, through its metadata and a
+      timer on the server (eh-os D-208); by a server made again on AWS, OVHcloud and an older
+      Oracle Cloud server, which `:replace` must allow, and asks for there. Without it, `up` keeps
+      the key it recorded.
     * `:administrator` — the name of the first installation administrator, made once the first
       boot is done with the key this workstation logs in with
       (`EhosPlatform.Server.Administrators.first/4`), on a server that this `up` made. With a
@@ -1872,6 +1874,7 @@ defmodule EhosPlatform.Server do
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),
          :ok <- own_key_on_new_server(server, vars, planned),
+         :ok <- key_in_place(server, vars, planned),
          :ok <- record_place(server, vars) do
       {:ok, planned}
     end
@@ -2245,6 +2248,9 @@ defmodule EhosPlatform.Server do
            old != new,
            do: "#{List.last(path)} #{shown(old)} → #{shown(new)}"
          ),
+       # eh-os D-208: false on an Oracle Cloud server that a new provisioning key reaches only
+       # when it is made again; nil where the module has no such output.
+       in_place: dig(plan, ["planned_values", "outputs", "provisioning_key_in_place", "value"]),
        before:
          case dig(plan, ["prior_state", "values", "outputs", "public_ip", "value"]) do
            address when is_binary(address) -> address
@@ -2290,6 +2296,24 @@ defmodule EhosPlatform.Server do
            "#{Shell.word(server.ssh_key <> ".pub")}`, then run this command again"}
     end
   end
+
+  # eh-os D-208: on Oracle Cloud, a server made before the module put the provisioning key in its
+  # metadata has no timer to add a new key, and the module no longer makes it again for one: the
+  # apply would change nothing that logs in, and `up` would wait for SSH in vain.
+  defp key_in_place(server, vars, %{created?: false, in_place: false}) do
+    if key_words(vars["ssh_public_key"] || "") ==
+         key_words(recorded_vars(server)["ssh_public_key"] || ""),
+       do: :ok,
+       else:
+         {:error,
+          "ehosctl changed nothing. ehos-#{server.name} was made before Oracle Cloud servers " <>
+            "took a new provisioning key in place, so the new key would never reach it. Make " <>
+            "the server again with the new key with " <>
+            "#{suggested(server, "up --provisioning-key FILE --replace")}: everything on " <>
+            "the server is lost. Or keep the provisioning key that ehosctl recorded."}
+  end
+
+  defp key_in_place(_server, _vars, _planned), do: :ok
 
   # `--replace` only where the plan replaces the server: one that only makes a server gone missing
   # needs none, and would replace it if it came back.

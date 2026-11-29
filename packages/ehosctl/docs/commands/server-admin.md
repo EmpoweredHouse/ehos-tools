@@ -185,17 +185,22 @@ It does not count what it reads in its exit code.
 ## Get in when no installation administrator is left
 
 The company that owns an installation keeps the folder of the installation and the state
-passphrase. If no installation administrator is left, the company can name itself one on GCP with
-those and its role in the cloud account.
+passphrase. If no installation administrator is left, the company can name itself one with those
+and its role in the cloud account: on GCP, and on an Oracle Cloud server made with EHOS 0.34.0 or
+later.
 
 Prerequisites:
 
 - A copy of the folder of the installation, and the state passphrase.
-- A role in the GCP project that changes its roles, such as Owner. `roles/compute.admin` changes
-  the instance, but cannot remove the roles of the people who left.
+- On GCP, a role in the project that changes its roles, such as Owner. `roles/compute.admin`
+  changes the instance, but cannot remove the roles of the people who left.
+- On Oracle Cloud, membership of the group `Administrators` of the tenancy, or a policy that
+  manages instances, users and groups.
 - A new SSH key of your own, which the server does not have yet.
 
-1. Remove the roles in the project of each person who left.
+1. Remove the access of each person who left to the cloud account. On GCP, remove their roles in
+   the project. On Oracle Cloud, remove them from the groups of the tenancy, and delete their API
+   keys.
 2. Make the key of the company the provisioning key, and name yourself with it:
 
    ```sh
@@ -203,17 +208,20 @@ Prerequisites:
      --provisioning-key ~/.ssh/acme_owner.pub --administrator owner
    ```
 
-   `up` changes the key in the metadata of the instance, and the server keeps its disk. The guest
-   agent of GCP removes its line with the provisioning key from before. That key still logs in
-   from the line of an installation administrator, or from `shared`, until step 3 removes it. SSH
-   admits your address in place of the addresses from before, unless you give `--ssh-from`.
+   `up` changes the key in the metadata of the instance, and the server keeps its disk. On GCP,
+   the guest agent of GCP writes the key, and removes its line with the provisioning key from
+   before. On Oracle Cloud, a timer on the server adds the key on a line `ehos-provisioning-key`
+   within 1 minute, and `up` waits for it. The key from before still logs in from the line of an
+   installation administrator, or from `shared`, until step 3 removes it. SSH admits your address
+   in place of the addresses from before, unless you give `--ssh-from`.
 
 3. Add the new installation administrator with `admin add`, and remove each person who left with
    `admin remove`. If `admin list` shows `shared`, remove it with `admin remove shared`.
 
 `up` names you beside the installation administrators the server has only when the provisioning
 key is the public key of `--ssh-key`, and no line on the server holds it but the line of the guest
-agent of GCP. Otherwise `up` refuses, because another person can hold that key. It refuses after
+agent of GCP or the line `ehos-provisioning-key`. Otherwise `up` refuses, because another person
+can hold that key. It refuses after
 the apply: the provisioning key is then the key that you gave. If `up` stops after the apply, run
 it again with the same options to finish.
 
@@ -224,7 +232,9 @@ You stay an installation administrator with the provisioning key. `admin remove`
 remove you while your key is the provisioning key: first move the provisioning key to the key of
 another installation administrator with `up --provisioning-key FILE`.
 
-On AWS, Oracle and OVHcloud, a new provisioning key makes the server again.
+On AWS, OVHcloud and an Oracle Cloud server made before EHOS 0.34.0, a new provisioning key
+makes the server again, and everything on it is lost. On such an Oracle Cloud server, `up` refuses
+the key unless you give `--replace`.
 
 ## Move an installation made before
 
@@ -309,8 +319,9 @@ own. A person who can log in can still read that file on the server with `sudo`.
 
 ## What occurs when ehosctl writes authorized_keys
 
-The guest agent of GCP and cloud-init also write `authorized_keys`. So `ehosctl` keeps the lines of
-the guest agent of GCP as they are, and writes the file with care:
+The guest agent of GCP, cloud-init and, on Oracle Cloud, the timer that adds a new provisioning
+key also write `authorized_keys`. The timer takes the same lock as `ehosctl`. `ehosctl` keeps the
+lines of the guest agent of GCP as they are, and writes the file with care:
 
 1. It takes a lock on the server. If another `ehosctl` holds the lock for 2 minutes, it stops, and
    changes nothing.

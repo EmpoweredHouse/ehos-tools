@@ -539,7 +539,9 @@ defmodule EhosPlatform.Server.Administrators do
       new to the server. When it is the key this workstation logs in with, no one else holds it,
       and `name` is named beside the installation administrators the server has: the way in of
       the company that owns the installation when none of them is left (eh-os D-208). When it is
-      not, or a line other than GCP's guest agent's or `name`'s holds it, it counts as `:none`;
+      not, or a line holds it other than GCP's guest agent's, the line that the timer on an Oracle
+      Cloud server wrote (`EhosPlatform.Server.AuthorizedKeys.from_metadata?/1`), or `name`'s,
+      it counts as `:none`;
     * `:none` — neither. The key may be the one every administrator shares, which `first/4`
       refuses to give one person.
 
@@ -618,8 +620,9 @@ defmodule EhosPlatform.Server.Administrators do
   end
 
   # A provisioning key this `up` replaced is this workstation's own only when it logs in with it,
-  # and no line holds it but GCP's guest agent's, or `name`'s from a run that stopped: a key on a
-  # line that names nobody may be the one every administrator shares (`not_unnamed/3`).
+  # and no line holds it but GCP's guest agent's, the line that the timer on an Oracle Cloud server
+  # wrote from the instance's metadata, or `name`'s from a run that stopped: a key on another line
+  # that names nobody may be the one every administrator shares (`not_unnamed/3`).
   defp own(:replaced, name, state, %{session: key, provisioning: key}) when key != nil do
     if Enum.all?(state.keys, &theirs_alone?(&1, key, name)),
       do: :replaced,
@@ -633,7 +636,7 @@ defmodule EhosPlatform.Server.Administrators do
   defp theirs_alone?(%{kind: :unreadable} = line, key, _name), do: not holds_removed?(line, [key])
 
   defp theirs_alone?(%{key: key, kind: kind} = line, key, name),
-    do: kind == :agent or named?(line, name)
+    do: kind == :agent or AuthorizedKeys.from_metadata?(line) or named?(line, name)
 
   defp theirs_alone?(_line, _key, _name), do: true
 
