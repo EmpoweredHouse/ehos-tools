@@ -5515,6 +5515,34 @@ defmodule EhosPlatform.InstallTest do
                 ]}
     end
 
+    test "render_running/1 refuses a recorded chart from another repository, and pulls nothing",
+         %{opts: opts} do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("c", 64)
+      values = %{"installed" => %{@installed | "chart" => chart}}
+      test = self()
+
+      stub(CommandRunnerMock, :run, fn
+        "helm", ["history" | _] ->
+          history([{1, "deployed"}])
+
+        "helm", ["get", "values" | _] ->
+          {Jason.encode!(values), 0}
+
+        program, args ->
+          send(test, {program, args})
+          {"", 0}
+      end)
+
+      assert Install.render_running(opts) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer installs a release's " <>
+                  "chart only from that repository. To install another chart, install from a " <>
+                  "checkout of eh-os"}
+
+      assert drain() == []
+    end
+
     test "render_running/1 says so when nothing runs, or what runs recorded no release", %{
       opts: opts
     } do
