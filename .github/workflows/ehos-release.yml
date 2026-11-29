@@ -262,7 +262,7 @@ jobs:
           # T-36: in a component with a tag project, each project's version is the one its added
           # .changes/<project>/X.Y.Z.md names, once; the tag project's is the release's.
           added=$(git diff --cached --name-only --diff-filter=A -- .changes \
-            | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>[0-9]+\\.[0-9]+\\.[0-9]+)\\.md$")?]')
+            | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?]')
           jq -en --arg c "$COMPONENT" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
             $cfg[0].components[$c].tag_project as $tag
             | $tag == null
@@ -286,10 +286,11 @@ jobs:
             fi
             jq -en --arg c "$COMPONENT" --arg p "$path" --arg v "$want" --arg diff "$diff" --slurpfile cfg "$config" '
               def below($new):
-                (capture("^(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
-                | if $o == null then false
+                (capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
+                | ($new | capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)$")? // null) as $m
+                | if $o == null or $m == null then false
                   else ([$o.a, $o.b, $o.c] | map(tonumber)) as $old
-                    | ($new | split(".") | map(tonumber)) as $n
+                    | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                     | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                   end;
               [$cfg[0].components[$c].version_files[] | select(.path == $p) | .line] as $lines
@@ -301,7 +302,7 @@ jobs:
                 and all($removed[]; . as $old | any($lines[]; split("{version}") as [$before, $after]
                   | ($old | startswith($before)) and ($old | endswith($after))
                   and ($old[($before | length):(($old | length) - ($after | length))] | below($v))))' > /dev/null \
-              || refuse "The patch changes $path beyond its version lines"
+              || refuse "The patch changes $path beyond its version lines, or to a version not above the one it held"
           done < <(jq -er --arg c "$COMPONENT" '[.components[$c].version_files[].path] | unique[]' "$config")
 
       - name: The release branch does not exist yet
@@ -558,24 +559,26 @@ jobs:
             || refuse "GitHub lists fewer files of pull request $number than it changes"
           # Every version file of a project the release moves is in the pull request, and changes
           # its version lines alone, to its project's version: each removed line is one of the
-          # version lines, as many of each as the file has, with a version below the new one. In a component with a tag project
-          # (T-36), a project's version is the one its added .changes/<project>/X.Y.Z.md names,
-          # once, the tag project's is the release's, and a project with none is left as it was.
+          # version lines, as many of each as the file has, with a version below the new one. In a
+          # component with a tag project (T-36), a project's version is the one its added
+          # .changes/<project>/X.Y.Z.md names, once, the tag project's is the release's, and a
+          # project with none is left as it was.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
             $cfg.components[$c] as $comp
             | . as $files
             | [$files[] | select(.status == "added") | .filename
-                | capture("^\\.changes/(?<p>[^/]+)/(?<v>[0-9]+\\.[0-9]+\\.[0-9]+)\\.md$")?] as $added
+                | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?] as $added
             | def want($f):
                 if $comp.tag_project == null then $v
                 else first($comp.version_files[] | select(.path == $f) | .project) as $project
                   | first($added[] | select(.p == $project) | .v) // null
                 end;
             def below($new):
-              (capture("^(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
-              | if $o == null then false
+              (capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
+              | ($new | capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)$")? // null) as $m
+              | if $o == null or $m == null then false
                 else ([$o.a, $o.b, $o.c] | map(tonumber)) as $old
-                  | ($new | split(".") | map(tonumber)) as $n
+                  | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                   | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                 end;
             ($comp.tag_project == null

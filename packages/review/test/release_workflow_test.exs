@@ -230,6 +230,169 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
+  describe "the keyed jobs' checks of version lines, run with jq (T-36)" do
+    @tagged %{
+      "tag_project" => "shop",
+      "changelogs" => ["packages/shop/CHANGELOG.md"],
+      "version_files" =>
+        for project <- ~w(shop shop_ui shop_api) do
+          %{
+            "path" => "packages/#{project}/mix.exs",
+            "line" => ~s(  @version "{version}"),
+            "project" => project
+          }
+        end
+    }
+
+    test "the tag job passes each released project's version moved up, and refuses one moved " <>
+           "back, kept, written with a leading zero, or of a project it does not release" do
+      passes = &(tag_check(@tagged, "0.5.0", &1) == :pass)
+
+      assert passes.(tagged_files("0.2.0", "0.2.1"))
+      assert passes.(tagged_files("0.2.1-dev", "0.2.1"))
+      refute passes.(tagged_files("0.2.0", "0.1.9"))
+      refute passes.(tagged_files("0.2.0", "0.2.0"))
+      refute passes.(tagged_files("0.2.0", "0.02.1"))
+
+      refute passes.(
+               tagged_files("0.2.0", "0.2.1") ++ [version_file("shop_api", "0.9.0", "1.0.0")]
+             )
+
+      refute passes.(Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop/")))
+    end
+
+    test "the tag job holds a component without a tag project to one version, moved up" do
+      plain = %{
+        @tagged
+        | "version_files" => Enum.map(@tagged["version_files"], &Map.delete(&1, "project"))
+      }
+
+      plain = Map.delete(plain, "tag_project")
+
+      files = fn api ->
+        [
+          notes("shop", "0.5.0"),
+          version_file("shop", "0.4.0", "0.5.0"),
+          version_file("shop_ui", "0.4.0", "0.5.0"),
+          version_file("shop_api", api, "0.5.0")
+        ]
+      end
+
+      assert tag_check(plain, "0.5.0", files.("0.4.0")) == :pass
+      assert tag_check(plain, "0.5.0", files.("0.9.0")) == :refused
+    end
+
+    test "the open job passes a version line moved up, and refuses one moved back or kept" do
+      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.2.0", "0.2.1") == :pass
+      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.19.1-dev", "0.19.1") == :pass
+      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.2.0", "0.2.0") == :refused
+      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.10.0", "0.9.0") == :refused
+    end
+  end
+
+  defp tagged_files(ui_from, ui_to) do
+    [
+      notes("shop", "0.5.0"),
+      notes("shop_ui", ui_to),
+      version_file("shop", "0.4.0", "0.5.0"),
+      version_file("shop_ui", ui_from, ui_to)
+    ]
+  end
+
+  defp notes(project, version),
+    do: %{"filename" => ".changes/#{project}/#{version}.md", "status" => "added", "patch" => "+x"}
+
+  defp version_file(project, from, to) do
+    %{
+      "filename" => "packages/#{project}/mix.exs",
+      "status" => "modified",
+      "patch" => "@@ -1 +1 @@\n-  @version \"#{from}\"\n+  @version \"#{to}\""
+    }
+  end
+
+  # The tag job's jq program over the pull request's files, as the workflow holds it.
+  defp tag_check(component, version, files) do
+    program =
+      between(before_token("tag"), ~s(--argjson cfg "$config" '), ~s(' "$RUNNER_TEMP/files.json"))
+
+    config = JSON.encode!(%{"components" => %{"c" => component}})
+    file = Path.join(System.tmp_dir!(), "files-#{System.unique_integer([:positive])}.json")
+    File.write!(file, JSON.encode!(files))
+
+    try do
+      jq([
+        "-e",
+        "--arg",
+        "c",
+        "c",
+        "--arg",
+        "v",
+        version,
+        "--argjson",
+        "cfg",
+        config,
+        program,
+        file
+      ])
+    after
+      File.rm(file)
+    end
+  end
+
+  # The open job's jq program over one version file's staged diff.
+  defp open_check(component, path, from, to) do
+    program =
+      between(
+        before_token("open"),
+        ~s(--arg diff "$diff" --slurpfile cfg "$config" '),
+        "' > /dev/null"
+      )
+
+    config = Path.join(System.tmp_dir!(), "config-#{System.unique_integer([:positive])}.json")
+    File.write!(config, JSON.encode!(%{"components" => %{"c" => component}}))
+
+    diff =
+      "--- a/#{path}\n+++ b/#{path}\n@@ -1 +1 @@\n-  @version \"#{from}\"\n+  @version \"#{to}\""
+
+    try do
+      jq([
+        "-en",
+        "--arg",
+        "c",
+        "c",
+        "--arg",
+        "p",
+        path,
+        "--arg",
+        "v",
+        to,
+        "--arg",
+        "diff",
+        diff,
+        "--slurpfile",
+        "cfg",
+        config,
+        program
+      ])
+    after
+      File.rm(config)
+    end
+  end
+
+  defp between(text, from, to) do
+    [_before, rest] = String.split(text, from, parts: 2)
+    [program, _after] = String.split(rest, to, parts: 2)
+    program
+  end
+
+  defp jq(args) do
+    case System.cmd("jq", args, stderr_to_stdout: true) do
+      {_output, 0} -> :pass
+      {_output, 1} -> :refused
+      {output, status} -> flunk("jq exited with #{status}: #{output}")
+    end
+  end
+
   defp before_token(job) do
     jobs(@release)[job]["steps"]
     |> Enum.take_while(&(action(&1["uses"]) != "actions/create-github-app-token"))

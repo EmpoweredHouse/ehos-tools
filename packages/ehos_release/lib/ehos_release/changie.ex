@@ -105,7 +105,14 @@ defmodule EhosRelease.ChangieImpl do
   # changie prints the project's key and its separator, if any, before the version:
   # `shop@0.2.0`, or `shop20.2.0` for `shop2` with none.
   defp version(output, project, what) do
-    rest = output |> String.trim() |> String.replace_prefix(project, "")
+    # The last line: changie writes its warnings, which run/3 reads with its output, before it.
+    rest =
+      output
+      |> String.trim()
+      |> String.split("\n")
+      |> List.last()
+      |> String.trim()
+      |> String.replace_prefix(project, "")
 
     case Regex.run(~r/\A[^0-9]*(\d+\.\d+\.\d+)\z/, rest, capture: :all_but_first) do
       [version] -> {:ok, version}

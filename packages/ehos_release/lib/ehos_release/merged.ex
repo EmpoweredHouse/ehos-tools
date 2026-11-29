@@ -26,6 +26,10 @@ defmodule EhosRelease.Merged do
           pull_request: pos_integer()
         }
 
+  # One part of a version, without a leading zero, captured and not.
+  @part "(0|[1-9][0-9]*)"
+  @digits "(?:0|[1-9][0-9]*)"
+
   @branch ~r/\Arelease\/([a-z][a-z0-9_]*)-(\d+\.\d+\.\d+)\z/
 
   @doc """
@@ -204,7 +208,7 @@ defmodule EhosRelease.Merged do
     Regex.compile!(
       "\\A" <>
         Regex.escape(changie_config.changes_dir) <>
-        "/([^/]+)/(\\d+\\.\\d+\\.\\d+)\\.md\\z"
+        "/([^/]+)/(#{@digits}\\.#{@digits}\\.#{@digits})\\.md\\z"
     )
   end
 
@@ -286,12 +290,18 @@ defmodule EhosRelease.Merged do
     end
   end
 
-  defp above?(_version, nil), do: false
-
+  # As both shell checks of ehos-release.yml read it: X.Y.Z without leading zeros, compared part
+  # by part, an old version with a pre-release (`-dev`) below its own X.Y.Z, and any other line
+  # not above.
   defp above?(version, old) do
-    case Elixir.Version.parse(old) do
-      {:ok, old} -> Elixir.Version.compare(version, old) == :gt
-      :error -> false
+    with [_, a, b, c] <- Regex.run(~r/\A#{@part}\.#{@part}\.#{@part}\z/, version),
+         [_, x, y, z, rest] <-
+           Regex.run(~r/\A#{@part}\.#{@part}\.#{@part}([0-9A-Za-z.+-]*)\z/, old || "") do
+      new = Enum.map([a, b, c], &String.to_integer/1)
+      old = Enum.map([x, y, z], &String.to_integer/1)
+      new > old or (new == old and String.starts_with?(rest, "-"))
+    else
+      _other -> false
     end
   end
 
