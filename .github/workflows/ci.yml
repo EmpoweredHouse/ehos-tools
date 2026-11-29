@@ -418,7 +418,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.hex/packages
-          key: hex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_app/lib/**', 'packages/ehosctl/lib/ehosctl/template.ex', 'packages/ehosctl/priv/pins.json') }}
+          key: hex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_app/lib/**', 'packages/ehos_app/priv/pins.json', 'packages/ehosctl/lib/ehosctl/template.ex', 'packages/ehosctl/priv/pins.json') }}
           restore-keys: hex-${{ runner.os }}-${{ runner.arch }}-
       - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
       # `ehosctl init` makes the project's first commit.

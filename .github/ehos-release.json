@@ -47,6 +47,10 @@
         {
           "kind": "mix_lock",
           "path": "packages/ehos_app/mix.lock"
+        },
+        {
+          "kind": "json",
+          "path": "packages/ehos_app/priv/pins.json"
         }
       ]
     },

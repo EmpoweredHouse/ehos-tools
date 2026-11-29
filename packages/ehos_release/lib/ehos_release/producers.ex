@@ -23,7 +23,9 @@ defmodule EhosRelease.Producers do
       {".github/workflows/ehos-pins.yml", ["ehos_release-v"]},
       # The marketplace serves the plugins of the tag a `ref` names: ehos-dev's for eh-os,
       # ehos-tools and ehos_contract, ehos-app's for an application.
-      {".claude-plugin/marketplace.json", ["ehos-dev-v", "ehos-app-v"]}
+      {".claude-plugin/marketplace.json", ["ehos-dev-v", "ehos-app-v"]},
+      # The marketplace of an application's plugin, ehos-app alone, which ehos_app pins.
+      {".claude-plugin/ehos-app.json", ["ehos-app-v"]}
     ],
     "empoweredhouse/ehos_contract" => [
       {"packages/", ["v"]},
@@ -68,6 +70,9 @@ defmodule EhosRelease.Producers do
 
       iex> EhosRelease.Producers.prefixes("EmpoweredHouse/ehos_contract", "packages/ehos_contract_graph")
       {:ok, ["v"]}
+
+      iex> EhosRelease.Producers.prefixes("EmpoweredHouse/ehos-tools", ".claude-plugin/ehos-app.json")
+      {:ok, ["ehos-app-v"]}
 
       iex> EhosRelease.Producers.prefixes("EmpoweredHouse/ehos-tools", "packages/review")
       :error

@@ -18,13 +18,7 @@ defmodule Ehosctl.TemplateTest do
     assert Regex.run(~r/@version "([^"]+)"/, mix_exs, capture: :all_but_first) == [version]
 
     # What `--version` says of the contract engine is what that commit's installer pins (T-11).
-    {installer, 0} =
-      git(["show", "#{opts[:ref]}:packages/ehos_app/lib/mix/tasks/ehos_app.install.ex"])
-
-    assert Regex.run(~r/@(?:ehos|eh_os)_contract_release "v([^"]+)"/, installer,
-             capture: :all_but_first
-           ) ==
-             [Template.ehos_contract_version()]
+    assert pinned_ehos_contract(opts[:ref]) == Template.ehos_contract_version()
   end
 
   # ehos_release refuses a release of ehosctl whose pins no protected tag names, and it reads
@@ -307,6 +301,26 @@ defmodule Ehosctl.TemplateTest do
   end
 
   defp git(args), do: System.cmd("git", args, stderr_to_stdout: true)
+
+  # The ehos_contract release an ehos_app commit pins: in its `priv/pins.json` since that file
+  # came (T-34), and in its installer's source before.
+  defp pinned_ehos_contract(ref) do
+    case git(["show", "#{ref}:packages/ehos_app/priv/pins.json"]) do
+      {pins, 0} -> pins |> JSON.decode!() |> get_in(["ehos_contract", "version"])
+      {_missing, _status} -> installer_ehos_contract(ref)
+    end
+  end
+
+  defp installer_ehos_contract(ref) do
+    {installer, 0} = git(["show", "#{ref}:packages/ehos_app/lib/mix/tasks/ehos_app.install.ex"])
+
+    [version] =
+      Regex.run(~r/@(?:ehos|eh_os)_contract_release "v([^"]+)"/, installer,
+        capture: :all_but_first
+      )
+
+    version
+  end
 
   defp workflow,
     do:

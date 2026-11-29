@@ -1,0 +1,26 @@
+{
+  "ehos_contract": {
+    "repository": "EmpoweredHouse/ehos_contract",
+    "path": "packages/ehos_contract",
+    "ref": "aa9f396472f1208c5d6009c1818d135339a9c694",
+    "version": "0.18.0"
+  },
+  "ehos_design": {
+    "repository": "EmpoweredHouse/ehos-tools",
+    "path": "packages/ehos_design",
+    "ref": "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc",
+    "version": "0.6.0"
+  },
+  "ehos-app plugin": {
+    "repository": "EmpoweredHouse/ehos-tools",
+    "path": ".claude-plugin/ehos-app.json",
+    "ref": "d45f0cae0a2200328f2c3bc8131eda3500e9ce94",
+    "version": "0.15.0"
+  },
+  "ehos-contract plugin": {
+    "repository": "EmpoweredHouse/ehos_contract",
+    "path": ".claude-plugin/marketplace.json",
+    "ref": "3c13df6bd88116ed350a8c7eb3e65928d897947c",
+    "version": "0.16.1"
+  }
+}
