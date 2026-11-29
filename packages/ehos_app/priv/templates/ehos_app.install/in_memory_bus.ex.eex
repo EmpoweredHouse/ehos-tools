@@ -4,7 +4,8 @@ defmodule <%= inspect(@module) %> do
   `config :ehos_contract, :bus` names it, which `config/dev.exs` and `config/test.exs` do. In
   production `config/runtime.exs` names `EhosBus`, the adapter to the bus proxy EHOS gives the
   application, which needs no process of its own here; or it names no bus. Then nothing is
-  started, and nothing in production can take an event into memory and lose it.
+  started. Keep the bus in memory out of `config/config.exs` and `config/prod.exs`: a release
+  would take events into memory and lose them when it stops.
 
   It starts before `EhosContract`, whose inboxes subscribe at boot.
   """
@@ -14,6 +15,7 @@ defmodule <%= inspect(@module) %> do
   def child_spec(_opts) do
     case Application.get_env(:ehos_contract, :bus) do
       {EhosContract.Bus.Local, opts} -> EhosContract.Bus.Local.child_spec(opts)
+      EhosContract.Bus.Local -> EhosContract.Bus.Local.child_spec([])
       _other -> %{id: EhosContract.Bus.Local, start: {__MODULE__, :start_link, []}}
     end
   end

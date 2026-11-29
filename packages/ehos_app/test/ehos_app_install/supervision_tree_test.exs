@@ -21,7 +21,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              {DNSCluster, query: Application.get_env(:test, :dns_cluster_query) || :ignore},
              {Oban, Application.fetch_env!(:test, Oban)},
              {Phoenix.PubSub, name: Test.PubSub},
-             Test.Bus,
+             Test.InMemoryBus,
              EhosContract,
              {EhosContract.Auth, Application.get_env(:test, EhosContract.Auth, [])},
              TestWeb.Health,
@@ -39,7 +39,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
         installed()
         |> edit_file(
           "lib/test/application.ex",
-          &String.replace(&1, "Test.Bus,\n", "")
+          &String.replace(&1, "Test.InMemoryBus,\n", "")
         )
         |> apply_igniter!()
         |> Igniter.compose_task("ehos_app.install", [])
@@ -47,7 +47,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
 
       children = String.split(children_of(igniter), "\n")
 
-      assert Enum.find_index(children, &(&1 == "Test.Bus,")) + 1 ==
+      assert Enum.find_index(children, &(&1 == "Test.InMemoryBus,")) + 1 ==
                Enum.find_index(children, &(&1 == "EhosContract,"))
     end
 
@@ -56,7 +56,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
         installed()
         |> edit_file("lib/test/application.ex", fn content ->
           content
-          |> String.replace("Test.Bus,\n", "")
+          |> String.replace("Test.InMemoryBus,\n", "")
           |> String.replace("      EhosContract,\n", "")
           |> String.replace("      Test.Repo,\n", "      Test.Repo,\n      EhosContract,\n")
         end)
@@ -66,7 +66,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
 
       children = String.split(children_of(igniter), "\n")
 
-      assert Enum.find_index(children, &(&1 == "Test.Bus,")) + 1 ==
+      assert Enum.find_index(children, &(&1 == "Test.InMemoryBus,")) + 1 ==
                Enum.find_index(children, &(&1 == "EhosContract,"))
     end
 
@@ -85,7 +85,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              TestWeb.Telemetry,
              Test.Repo,
              {DNSCluster, query: Application.get_env(:test, :dns_cluster_query) || :ignore},
-             Test.Bus,
+             Test.InMemoryBus,
              EhosContract,
              {Phoenix.PubSub, name: Test.PubSub},
              {EhosContract.Auth, Application.get_env(:test, EhosContract.Auth, [])},
@@ -115,7 +115,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              TestWeb.Telemetry,
              Test.Repo,
              {DNSCluster, query: Application.get_env(:test, :dns_cluster_query) || :ignore},
-             Test.Bus,
+             Test.InMemoryBus,
              EhosContract,
              {Phoenix.PubSub, name: Test.PubSub},
              {EhosContract.Auth, Application.get_env(:test, EhosContract.Auth, [])},

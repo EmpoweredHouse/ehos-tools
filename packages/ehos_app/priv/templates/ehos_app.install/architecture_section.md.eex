@@ -55,7 +55,7 @@ The order in `lib/<%= @app %>/application.ex` is a contract, not a preference:
 
 1. **The repo**, then **Oban**: the engine writes through the one and runs its reactions on the
    other.
-2. **`<%= @module %>.Bus`**, which starts `EhosContract.Bus.Local`, the bus in memory, where
+2. **`<%= @module %>.InMemoryBus`**, which starts `EhosContract.Bus.Local`, the bus in memory, where
    `config/dev.exs` and `config/test.exs` name it, and nothing in production.
 3. **`EhosContract`**, which records at boot which version of the contracts is deployed, and
    starts each inbox's consumer on the bus.
