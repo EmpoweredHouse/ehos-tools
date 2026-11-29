@@ -6,9 +6,10 @@ defmodule EhosBus.Poller do
   # it had in hand when it stopped comes again from NATS.
   #
   # It does not stop on a refusal: a 4xx on its poll pauses it for the longest pause, so the other
-  # names of its consumer go on, and the refusal is logged each time. It traps exits, so a process
-  # the handler linked that dies fails that delivery alone, and a shutdown waits for the delivery
-  # in hand for as long as its child spec's `shutdown` says.
+  # names of its consumer go on, and the refusal is logged each time. It traps exits only while it
+  # delivers: a shutdown then waits for the deliveries in hand, for as long as its child spec's
+  # `shutdown` says, and stops a poll at once. A process the handler linked that dies while it
+  # delivers is logged, and does not stop the poller.
   #
   # Its warnings name the consumer, the name and a message's id, never a payload.
 
@@ -32,7 +33,6 @@ defmodule EhosBus.Poller do
 
   @impl GenServer
   def init({opts, consumer, name, handler}) do
-    Process.flag(:trap_exit, true)
     send(self(), :poll)
 
     {:ok,
@@ -59,11 +59,25 @@ defmodule EhosBus.Poller do
       {:noreply, state}
   end
 
-  # A process the handler linked, or a late reply it left: not the poller's.
+  # A process the handler linked: its end is logged, unless normal.
+  def handle_info({:EXIT, _pid, reason}, state) when reason not in [:normal, :shutdown] do
+    Logger.warning(
+      "bus consumer #{state.consumer} (#{state.name}): a process its handler linked ended " <>
+        "(#{inspect(reason, limit: 5)})"
+    )
+
+    {:noreply, state}
+  end
+
+  # A late reply the handler left, or the end of a process it linked: not the poller's.
   def handle_info(_other, state), do: {:noreply, state}
 
+  # A parent's shutdown that comes while it delivers waits in the mailbox until the deliveries
+  # end, and gen_server stops on it before the next poll.
   defp polled({:ok, deliveries}, state) do
+    Process.flag(:trap_exit, true)
     Enum.each(deliveries, &deliver(state, &1))
+    Process.flag(:trap_exit, false)
     send(self(), :poll)
     {:noreply, %{state | pause: state.opts[:retry_after]}}
   end

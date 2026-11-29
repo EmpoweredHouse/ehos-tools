@@ -35,10 +35,11 @@ defmodule EhosBus.Options do
               type: {:in, 1_000..10_000},
               default: 7_000,
               doc:
-                "How long one publish request may take in all, in milliseconds, from 1 000 to " <>
-                  "10 000. The relay publishes inside a database transaction, which the repo " <>
-                  "ends after 15 seconds by default; the proxy answers within 5 seconds of " <>
-                  "JetStream's silence."
+                "How long one publish request may take to send its batch and to get its answer, " <>
+                  "in milliseconds, from 1 000 to 10 000; the wait for a connection and the " <>
+                  "connection take at most 2 seconds more. The relay publishes inside a database " <>
+                  "transaction, which the repo ends after 15 seconds by default; the proxy " <>
+                  "answers within 5 seconds of JetStream's silence."
             ],
             proxy: [
               type: :atom,

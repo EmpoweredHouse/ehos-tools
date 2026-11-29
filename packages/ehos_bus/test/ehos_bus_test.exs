@@ -101,7 +101,32 @@ defmodule EhosBusTest do
     assert_receive {:delivered, ^sent}, 2_000
   end
 
-  test "a publish the proxy does not answer in time is an error, within its timeout",
+  test "a consumer in a long poll stops at once", %{bus: bus} do
+    bus = Keyword.put(bus, :wait_ms, 10_000)
+    pid = start_consumer(bus, "office.ledger:inbox:invoices", ~w(billing.a.v1 billing.b.v1))
+    # Each poller is in its poll by now.
+    Process.sleep(200)
+    started = System.monotonic_time(:millisecond)
+
+    :ok = Supervisor.stop(pid)
+
+    assert System.monotonic_time(:millisecond) - started < 1_000
+  end
+
+  test "a refused acknowledgement leaves the poller running, and the message comes again",
+       %{server: server, bus: bus} do
+    TestProxy.fail(server, "/v1/ack", 403, "not_granted")
+    sent = message("billing.invoice_issued.v1")
+    :ok = EhosBus.publish(bus, [sent])
+    pid = start_consumer(bus, "office.ledger:inbox:invoices", [sent.name])
+    [{_id, poller, :worker, _modules}] = Supervisor.which_children(pid)
+
+    assert_receive {:delivered, ^sent}, 2_000
+    assert_receive {:delivered, ^sent}, 2_000
+    assert Process.alive?(poller)
+  end
+
+  test "a publish whose answer does not come within its timeout is an error",
        %{server: server, bus: bus} do
     TestProxy.stall(server, "/v1/publish", 3_000)
     started = System.monotonic_time(:millisecond)

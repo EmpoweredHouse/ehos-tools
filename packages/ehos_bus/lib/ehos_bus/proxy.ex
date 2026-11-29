@@ -70,16 +70,19 @@ defmodule EhosBus.ProxyImpl do
   @connect_timeout 1_000
   # How long a request waits for a free connection of its pool.
   @pool_timeout 1_000
-  # Connections for the long polls, one for each name an application's consumers take, at most.
-  @poll_connections 200
-  @call_connections 10
+  # A pool for each kind of request, so none waits behind another: one connection for each name
+  # an application's consumers take, at most 200 names, for the long polls; and a few for the
+  # acknowledgements and for the publishes, which the proxy serves one at a time.
+  @poll_pool 200
+  @ack_pool 20
+  @publish_pool 4
 
   @impl EhosBus.Proxy
   def publish(messages, opts) do
     body = %{"messages" => Enum.map(messages, &wire/1)}
 
     with {:ok, _body} <-
-           post(opts, "/v1/publish", body, opts[:publish_timeout], @call_connections),
+           post(opts, "/v1/publish", body, opts[:publish_timeout], @publish_pool),
          do: :ok
   end
 
@@ -93,19 +96,20 @@ defmodule EhosBus.ProxyImpl do
     }
 
     with {:ok, answer} <-
-           post(opts, "/v1/fetch", body, opts[:wait_ms] + @fetch_margin, @poll_connections),
+           post(opts, "/v1/fetch", body, opts[:wait_ms] + @fetch_margin, @poll_pool),
          do: deliveries(answer)
   end
 
   @impl EhosBus.Proxy
   def ack(ack, opts) do
-    with {:ok, _body} <- post(opts, "/v1/ack", %{"ack" => ack}, @ack_timeout, @call_connections),
+    with {:ok, _body} <- post(opts, "/v1/ack", %{"ack" => ack}, @ack_timeout, @ack_pool),
          do: :ok
   end
 
   # Encoded here, so a payload JSON cannot carry raises in the caller, as an error a new try does
-  # not correct, rather than coming back from Req as one it might. `timeout` bounds the whole
-  # request, from the wait for a connection to the last byte of the answer.
+  # not correct, rather than coming back from Req as one it might. `timeout` bounds sending the
+  # body and waiting for the answer, which the proxy sends whole; the wait for a connection and
+  # the connection itself take at most 2 seconds more.
   defp post(opts, path, body, timeout, connections) do
     [
       base_url: opts[:url],
@@ -119,7 +123,13 @@ defmodule EhosBus.ProxyImpl do
       # options here rather than as `connect_options` when `finch` has any.
       finch: [
         size: connections,
-        conn_opts: [transport_opts: [timeout: @connect_timeout]],
+        conn_opts: [
+          transport_opts: [
+            timeout: @connect_timeout,
+            send_timeout: timeout,
+            send_timeout_close: true
+          ]
+        ],
         pool_timeout: @pool_timeout,
         request_timeout: timeout
       ]
@@ -128,11 +138,15 @@ defmodule EhosBus.ProxyImpl do
     |> answer(path)
   end
 
-  # Finch raises when its pool has no connection free within the pool's timeout.
+  # Finch raises when its pool has no connection free within the pool's timeout; anything else
+  # it raises is a defect, and raised again.
   defp request(options) do
     Req.post(options)
   rescue
-    RuntimeError -> {:error, :no_connection}
+    exception in RuntimeError ->
+      if String.starts_with?(exception.message, "Finch was unable to provide a connection"),
+        do: {:error, :no_connection},
+        else: reraise(exception, __STACKTRACE__)
   end
 
   defp answer({:ok, %Req.Response{status: 200, body: body}}, _path), do: {:ok, body}
