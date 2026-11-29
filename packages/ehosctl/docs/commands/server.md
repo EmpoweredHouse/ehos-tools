@@ -202,6 +202,8 @@ removes the folder. If you do not make the server again:
    installation administrators share, and from the recovery kit of the company that owns the
    installation. Keep the passphrase if another installation uses it. Keep
    the SSH key if you use it for another server. Keep OpenBao's key while you keep its snapshots.
+   If no other installation pulls with the machine account, revoke its token, and remove its
+   sign-in and token from both places too.
 3. If `ehosctl` knows the installation, `down` gives a second warning with two commands. Run
    them. `ehosctl logout` removes your sign-in to the installation from this computer.
    `ehosctl installations remove` removes the installation from the list of `ehosctl`.

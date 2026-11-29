@@ -4966,7 +4966,9 @@ defmodule EhosPlatform.ServerTest do
               "the company that owns the installation.\n" <>
               "Keep the passphrase if another installation uses it.\n" <>
               "Keep the SSH key if you use it for another server.\n" <>
-              "Keep OpenBao's key while you keep its snapshots."}
+              "Keep OpenBao's key while you keep its snapshots.\n" <>
+              "If no other installation pulls with the machine account, revoke its token, and " <>
+              "remove its sign-in and token from both places too."}
          ]
        }}
 
