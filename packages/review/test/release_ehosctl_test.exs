@@ -85,7 +85,7 @@ defmodule ReleaseEhosctlTest do
 
   # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
   # after the tag, so the release cannot move the pin: `pin` names it in an issue (ehos-tools#1252).
-  test "pin opens an issue with the SHA-256 release checked, after the latest release installs" do
+  test "pin opens an issue with the SHA-256 release checked, after the latest release installs, while it is latest" do
     pin = jobs(@release)["pin"]
 
     assert pin["needs"] == ["release", "publish", "install"]
@@ -105,7 +105,10 @@ defmodule ReleaseEhosctlTest do
     assert run =~
              ~S|latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)|
 
-    assert run =~ ~S|if [ "$latest" != "$TAG" ]; then|
+    # A release a newer one has superseded since publish gets no issue: the check stops the job
+    # before the issue is created.
+    [before_issue, _after] = String.split(run, "gh issue create")
+    assert before_issue =~ ~r/if \[ "\$latest" != "\$TAG" \]; then\n(.*\n){2}\s*exit 0\n/
     assert run =~ ~S|issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all|
     assert run =~ ~S|any(.[]; .title == $title)|
     assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)

@@ -276,7 +276,8 @@ jobs:
   # and `Ehosctl.TemplateTest` fails every pull request that runs ehosctl's tests until a pull
   # request moves the pin (CONTRIBUTING.md, "Releasing `ehosctl`"). The binary exists only after
   # the tag, so the release cannot carry the pin; this job opens an issue that names both values,
-  # from the hashes `release` checked, which the SHA256SUMS just published must repeat. Only for the release marked latest, which is the one the
+  # from the hashes `release` checked, which the SHA256SUMS just published must repeat. Only for
+  # the release marked latest at publish and still latest when this job runs, which is the one the
   # test asks for, and only once mise installs it everywhere. It may write issues, nothing else.
   pin:
     needs: [release, publish, install]
@@ -316,6 +317,7 @@ jobs:
           # may be latest by now, and the template must pin that one instead.
           latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           if [ "$latest" != "$TAG" ]; then
+            echo "::notice::$latest is the latest release now, not $TAG: no issue for $TAG."
             echo "$latest is the latest release now, not $TAG: no issue for $TAG." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
