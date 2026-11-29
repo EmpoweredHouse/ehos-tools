@@ -1254,8 +1254,9 @@ defmodule EhosPlatform.Install do
   started and migrated its database; `false` when no Deployment is there, or when every image of
   EHOS they name is the deployed revision's; and `nil` when that cannot be told: the two revisions
   name one image, the Deployments name no image of EHOS or one of another revision, such as a
-  failed one between the two, or the revision or the Deployments could not be read. An image of
-  EHOS is one from the pending revision's `image.repository`, or one by the deployed digest.
+  failed one between the two, neither revision names its `image.repository`, or the revision or
+  the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
+  pending or the deployed revision, or one by the deployed digest.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -1330,31 +1331,42 @@ defmodule EhosPlatform.Install do
            values(read.runner, read.release ++ ["--output", "json"], revision, []),
          pending when is_binary(pending) and pending != deployed <-
            recorded_digest(at(values, ["image", "digest"])),
-         repository when is_binary(repository) and repository != "" <-
-           at(values, ["image", "repository"]),
          {:ok, deployments} <- deployments(read.target) do
-      applied_in(deployments, repository, pending, deployed)
+      repositories = repositories([values, read.values])
+      applied_in(deployments, repositories, pending, deployed)
     else
       _untold -> nil
     end
   end
 
+  # The repositories of EHOS's image the pending and the deployed revisions name: a move between
+  # two registries changes it, and an image of a revision between them may be in either.
+  defp repositories(values) do
+    for %{} = values <- values,
+        repository = at(values, ["image", "repository"]),
+        is_binary(repository) and repository != "",
+        uniq: true,
+        do: repository
+  end
+
   # ehos-tools#1259: an image of EHOS by neither digest may be a failed revision's, between the
   # deployed one and the pending one, whose EHOS may have migrated the database too; so the
-  # deployed revision is named only when it is the one image of EHOS that runs.
-  defp applied_in(deployments, repository, pending, deployed) do
+  # deployed revision is named only when it is the one image of EHOS that runs, and never when
+  # no repository says which images are EHOS's.
+  defp applied_in(deployments, repositories, pending, deployed) do
     images = List.flatten(deployments)
-    of_ehos = Enum.filter(images, &(of_repository?(&1, repository) or by?(&1, deployed)))
+    of_ehos = Enum.filter(images, &(of_ehos?(&1, repositories) or by?(&1, deployed)))
 
     cond do
       Enum.any?(images, &by?(&1, pending)) -> true
       deployments == [] -> false
-      of_ehos != [] and Enum.all?(of_ehos, &by?(&1, deployed)) -> false
+      repositories != [] and of_ehos != [] and Enum.all?(of_ehos, &by?(&1, deployed)) -> false
       true -> nil
     end
   end
 
-  defp of_repository?(image, repository), do: String.starts_with?(image, repository <> "@")
+  defp of_ehos?(image, repositories),
+    do: Enum.any?(repositories, &String.starts_with?(image, &1 <> "@"))
 
   defp by?(_image, nil), do: false
   defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
