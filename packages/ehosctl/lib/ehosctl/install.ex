@@ -983,25 +983,23 @@ defmodule Ehosctl.Install do
 
   # ehos-tools#1259: an image of a revision between the two, such as a failed one, may have
   # migrated the database too, so the deployed revision is named only where its image is the
-  # one that runs.
+  # one that runs. Any other image, the pending one's included, is ended by the rollback to the
+  # pending revision, which never goes back past the change that was asked last.
   defp unknown(installed, revision, helm) do
     {command, tail, _words} = way_back(installed, helm)
 
     Output.offered(
       [
-        " If a Deployment runs that image, run ",
-        {:command, "#{helm} rollback ehos #{revision}"},
-        " to end it. If none does and each Deployment of EHOS runs the image of " <>
-          "#{deployed(installed)}, run ",
+        " If each Deployment of EHOS runs the image of #{deployed(installed)}, run ",
         {:command, command},
-        tail
+        tail <> " Otherwise, run ",
+        {:command, "#{helm} rollback ehos #{revision}"},
+        " to end it, because a Deployment may run newer EHOS."
       ],
-      " If a Deployment runs that image, roll back the Helm release ehos to revision " <>
-        "#{revision} to end it. If none does and each Deployment of EHOS runs the image of " <>
-        "#{deployed(installed)}, roll back to that revision to end it."
-    ) <>
-      " Otherwise, roll back to the last revision between #{deployed(installed)} and " <>
-      "revision #{revision} whose image a Deployment runs, to end it."
+      " If each Deployment of EHOS runs the image of #{deployed(installed)}, roll back to " <>
+        "that revision to end it. Otherwise, roll back the Helm release ehos to revision " <>
+        "#{revision} to end it, because a Deployment may run newer EHOS."
+    )
   end
 
   defp deployed(%{revision: deployed}) when is_integer(deployed), do: "revision #{deployed}"
