@@ -1,0 +1,9 @@
+project: ehos_release
+kind: Added
+body: |-
+    A release accepts `additionalChoices` on a kind of `.changie.yaml`, with the keys of a custom
+      field.
+time: 2026-11-29T17:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1257

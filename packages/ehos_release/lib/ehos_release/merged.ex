@@ -7,6 +7,11 @@ defmodule EhosRelease.Merged do
   protected tag names every pin, no other workflow names the App's key, and its tag does not exist
   yet.
 
+  In a component that names a `tag_project` (T-38), a project's version is the one its
+  `.changes/<project>/X.Y.Z.md`, added by the pull request, names: the tag project's is the
+  branch's, the version files of a project released hold its version, and a project not released
+  keeps its version files as they were.
+
   It reads the pull request from GitHub itself, and decides nothing on another job's word. Every
   check runs before any refusal is answered. `opts` names the ways out: `:git` and `:github`.
   """
@@ -20,6 +25,10 @@ defmodule EhosRelease.Merged do
           tag: String.t(),
           pull_request: pos_integer()
         }
+
+  # One part of a version, without a leading zero, captured and not.
+  @part "(0|[1-9][0-9]*)"
+  @digits "(?:0|[1-9][0-9]*)"
 
   @branch ~r/\Arelease\/([a-z][a-z0-9_]*)-(\d+\.\d+\.\d+)\z/
 
@@ -46,10 +55,15 @@ defmodule EhosRelease.Merged do
       {pins, pin_refusals} = Pins.read(source, component.pins)
       tag = component.tag_prefix <> pull.version
 
+      {files, file_refusals} = pull_files(github, repository, pull)
+      {expected, version_refusals} = expected(files, pull, component, changie_config)
+
       refusals =
         admin(github, repository, pull) ++
-          files(github, repository, pull, component, changie_config) ++
-          versions(source, component, pull.version) ++
+          file_refusals ++
+          version_refusals ++
+          Enum.flat_map(files, &file(&1, pull, component, changie_config, expected)) ++
+          versions(source, component, expected) ++
           fragment_refusals ++
           left(fragments, component) ++
           pin_refusals ++
@@ -145,16 +159,68 @@ defmodule EhosRelease.Merged do
     end
   end
 
-  defp files(github, repository, pull, component, changie_config) do
+  defp pull_files(github, repository, pull) do
     case github.pull_files(repository, pull.number) do
-      {:ok, files} -> Enum.flat_map(files, &file(&1, pull, component, changie_config))
-      {:error, reason} -> [reason]
+      {:ok, files} -> {files, []}
+      {:error, reason} -> {[], [reason]}
     end
+  end
+
+  # The version each version file must hold, by its path: the branch's in a component of one
+  # version; in one with a tag project, its project's, from the notes the pull request adds.
+  defp expected(_files, pull, %{tag_project: nil} = component, _changie_config),
+    do: {Map.new(component.version_files, &{&1.path, pull.version}), []}
+
+  defp expected(files, pull, component, changie_config) do
+    notes = notes(changie_config)
+
+    added =
+      for %{"filename" => name, "status" => "added"} <- files,
+          [_, project, version] <- [Regex.run(notes, name)],
+          project in component.changie_projects,
+          do: {project, version}
+
+    twice = for {project, [_, _ | _]} <- Enum.group_by(added, &elem(&1, 0)), do: project
+    versions = Map.new(added)
+
+    refusals =
+      Enum.map(
+        twice,
+        &"pull request #{pull.number} adds notes of #{&1} at more than one version"
+      ) ++
+        if versions[component.tag_project] == pull.version,
+          do: [],
+          else: [
+            "pull request #{pull.number} adds no notes of #{component.tag_project} " <>
+              "#{pull.version}, the version of its branch"
+          ]
+
+    expected =
+      for %{path: path, project: project} <- component.version_files,
+          Map.has_key?(versions, project),
+          into: %{},
+          do: {path, versions[project]}
+
+    {expected, refusals}
+  end
+
+  defp notes(changie_config) do
+    Regex.compile!(
+      "\\A" <>
+        Regex.escape(changie_config.changes_dir) <>
+        "/([^/]+)/(#{@digits}\\.#{@digits}\\.#{@digits})\\.md\\z"
+    )
   end
 
   # A changelog is written, a fragment added or deleted under `.changes/`, and a version file
   # changed on its version lines alone.
-  defp file(%{"filename" => name, "status" => status} = file, pull, component, changie_config) do
+  defp file(
+         %{"filename" => name, "status" => status} = file,
+         pull,
+         component,
+         changie_config,
+         expected
+       ) do
     lines = for %{path: ^name, line: line} <- component.version_files, do: line
 
     cond do
@@ -162,7 +228,7 @@ defmodule EhosRelease.Merged do
         ["pull request #{pull.number} has #{name} #{status}, which a release never does"]
 
       lines != [] ->
-        version_change(file, name, lines, pull)
+        version_file(file, name, lines, Map.fetch(expected, name), pull)
 
       name in component.changelogs and status != "removed" ->
         []
@@ -175,25 +241,76 @@ defmodule EhosRelease.Merged do
     end
   end
 
-  defp file(_file, pull, _component, _changie_config),
+  defp file(_file, pull, _component, _changie_config, _expected),
     do: ["pull request #{pull.number} lists a file without a name or a status"]
+
+  defp version_file(file, path, lines, {:ok, version}, pull),
+    do: version_change(file, path, lines, version, pull)
+
+  defp version_file(_file, path, _lines, :error, pull),
+    do: [
+      "pull request #{pull.number} changes #{path}, the version file of a project it does not " <>
+        "release"
+    ]
 
   # The lines that hold the version, each once, and no other: a release cannot add a dependency
   # to a `mix.exs` (T-34). eh-os's `Chart.yaml` has two, `version` and `appVersion`.
-  defp version_change(file, path, lines, pull) do
+  defp version_change(file, path, lines, version, pull) do
     patch = file |> Map.get("patch", "") |> to_string() |> String.split("\n")
     removed = for "-" <> text <- patch, do: text
     added = for "+" <> text <- patch, do: text
-    wanted = Enum.map(lines, &String.replace(&1, "{version}", pull.version))
+    wanted = Enum.map(lines, &String.replace(&1, "{version}", version))
 
     if file["status"] == "modified" and length(removed) == length(lines) and
          Enum.sort(added) == Enum.sort(wanted),
-       do: [],
+       do: rises(path, removed, lines, version, pull),
        else: ["pull request #{pull.number} changes #{path} beyond its version lines"]
   end
 
-  defp versions(source, component, version) do
-    Enum.flat_map(component.version_files, fn %{path: path, line: line} ->
+  # Each removed line held a version below the new one: a release never moves a version back
+  # or leaves it where it was, whatever the patch says a project's version is (T-38).
+  defp rises(path, removed, lines, version, pull) do
+    removed
+    |> Enum.map(fn text -> Enum.find_value(lines, &old_version(text, &1)) end)
+    |> Enum.uniq()
+    |> Enum.flat_map(fn old ->
+      if above?(version, old),
+        do: [],
+        else: [
+          "pull request #{pull.number} moves #{path} from #{old || "a line it cannot read"} " <>
+            "to #{version}, which is not above it"
+        ]
+    end)
+  end
+
+  defp old_version(text, line) do
+    case VersionFile.version(text, line) do
+      {:ok, old} -> old
+      {:error, _reason} -> nil
+    end
+  end
+
+  # As both shell checks of ehos-release.yml read it: X.Y.Z without leading zeros, compared part
+  # by part, an old version with a pre-release (`-dev`) below its own X.Y.Z, and any other line
+  # not above.
+  defp above?(version, old) do
+    with [_, a, b, c] <- Regex.run(~r/\A#{@part}\.#{@part}\.#{@part}\z/, version),
+         [_, x, y, z, rest] <-
+           Regex.run(~r/\A#{@part}\.#{@part}\.#{@part}([0-9A-Za-z.+-]*)\z/, old || "") do
+      new = Enum.map([a, b, c], &String.to_integer/1)
+      old = Enum.map([x, y, z], &String.to_integer/1)
+      new > old or (new == old and String.starts_with?(rest, "-"))
+    else
+      _other -> false
+    end
+  end
+
+  defp versions(source, component, expected) do
+    component.version_files
+    |> Enum.filter(&Map.has_key?(expected, &1.path))
+    |> Enum.flat_map(fn %{path: path, line: line} ->
+      version = expected[path]
+
       with {:ok, contents} <- Source.read(source, path),
            {:ok, ^version} <- VersionFile.version(contents, line) do
         []

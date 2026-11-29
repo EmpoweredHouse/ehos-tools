@@ -8,6 +8,11 @@ defmodule EhosRelease.Open do
   Every check runs before any refusal is answered, so one run names all that is wrong. Nothing is
   changed in the checkout until every check has passed.
 
+  A component that names a `tag_project` (T-38) releases each project with fragments at its own
+  version, and the tag project always: at the version the input names, otherwise at its floor,
+  or, when it has no fragment, a patch above its latest release, with the component's
+  `tag_project_alone` sentence as its section.
+
   `opts` names the ways out: `:git`, `:github` and `:changie`.
   """
 
@@ -69,7 +74,9 @@ defmodule EhosRelease.Open do
              version: plan.version,
              tag: tag,
              floor: plan.floor,
+             floor_source: plan.why,
              highest: plan.highest,
+             projects: listed(component, plan.versions),
              notes: notes,
              issues: issues
            })
@@ -86,6 +93,7 @@ defmodule EhosRelease.Open do
 
     {pins, pin_refusals} = Pins.read(source, component.pins)
     {floors, floor_refusals} = floors(source.dir, component, changie)
+    {alone, alone_refusals} = alone(source.dir, component, changie_config, floors, changie)
     {highest, tag_refusals} = highest(git, repository, component.tag_prefix)
 
     refusals =
@@ -94,20 +102,79 @@ defmodule EhosRelease.Open do
         none_left(fragments, floors, component) ++
         pin_refusals ++
         PinCheck.tagged(pins, opts) ++
-        Workflows.key_refusals(source, repository) ++ floor_refusals ++ tag_refusals
+        Workflows.key_refusals(source, repository) ++
+        floor_refusals ++ alone_refusals ++ tag_refusals
 
     with :ok <- refused(refusals),
-         {:ok, version} <- one(Version.choose(Map.values(floors), input, highest)) do
+         tag_floors = tag_floors(component, floors, alone),
+         why = why(component, alone),
+         {:ok, version} <- one(Version.choose(tag_floors, input, highest, why)) do
       {:ok,
        %{
          version: version,
-         floor: Enum.max(Map.values(floors), Version),
+         # Elixir's Version, which compares; the alias is EhosRelease.Version.
+         floor: Enum.max(tag_floors, Elixir.Version),
+         why: why,
          highest: highest,
-         projects: Map.keys(floors),
+         versions: versions(component, floors, version),
+         alone: alone && Map.put(alone, :text, sentence(component, floors)),
          fragments: fragments
        }}
     end
   end
+
+  defp why(_component, nil), do: "the floor its fragments give"
+  defp why(component, _alone), do: "a patch above the latest release of #{component.tag_project}"
+
+  # A component of one version lists none: its pull request names the one.
+  defp listed(%{tag_project: nil}, _versions), do: []
+  defp listed(_component, versions), do: Enum.sort(versions)
+
+  # The floors the tag's version is chosen from: every project's in a component of one version,
+  # the tag project's alone in one that names it (T-38).
+  defp tag_floors(%{tag_project: nil}, floors, _alone), do: Map.values(floors)
+  defp tag_floors(%{tag_project: tag}, %{} = floors, nil), do: [Map.fetch!(floors, tag)]
+  defp tag_floors(_component, _floors, alone), do: [alone.floor]
+
+  defp versions(%{tag_project: nil}, floors, version),
+    do: Map.new(floors, fn {project, _floor} -> {project, version} end)
+
+  defp versions(%{tag_project: tag}, floors, version), do: Map.put(floors, tag, version)
+
+  # The tag project of a component that names one, when it has no fragment: a patch above its
+  # latest release, and the header file its sentence goes through, which must not exist yet.
+  defp alone(_dir, %{tag_project: nil}, _changie_config, _floors, _changie), do: {nil, []}
+
+  defp alone(dir, %{tag_project: tag}, changie_config, floors, changie)
+       when not is_map_key(floors, tag) do
+    header = Path.join(ChangieConfig.unreleased(changie_config), "ehos-release-#{tag}.md")
+
+    case {changie.latest(dir, tag), File.lstat(Path.join(dir, header))} do
+      {{:ok, latest}, {:error, :enoent}} ->
+        {%{floor: Version.patch(latest), header: header}, []}
+
+      {{:ok, _latest}, _exists} ->
+        {nil, ["#{header} exists, where the release writes the section of #{tag}"]}
+
+      {{:error, reason}, _header} ->
+        {nil, [reason]}
+    end
+  end
+
+  defp alone(_dir, _component, _changie_config, _floors, _changie), do: {nil, []}
+
+  defp sentence(component, floors) do
+    released =
+      floors
+      |> Enum.sort()
+      |> Enum.map(fn {project, version} -> "#{project} #{version}" end)
+      |> and_list()
+
+    String.replace(component.tag_project_alone, "{released}", released) <> "\n"
+  end
+
+  defp and_list([one]), do: one
+  defp and_list(many), do: Enum.join(Enum.drop(many, -1), ", ") <> " and " <> List.last(many)
 
   # changie and the version files are written in the checkout, and a symbolic link the caller
   # committed on the way would send the write outside it, where no patch shows it.
@@ -163,11 +230,31 @@ defmodule EhosRelease.Open do
   end
 
   defp apply_plan(dir, component, plan, changie) do
-    with :ok <- each(plan.projects, &changie.batch(dir, &1, plan.version)),
+    with :ok <- each(Enum.sort(plan.versions), &batch(dir, component, plan, &1, changie)),
          :ok <- changie.merge(dir) do
-      each(component.version_files, &write_version(dir, &1, plan.version))
+      component.version_files
+      |> Enum.flat_map(&with_version(&1, component, plan.versions))
+      |> each(fn {file, version} -> write_version(dir, file, version) end)
     end
     |> refused_one()
+  end
+
+  defp batch(dir, %{tag_project: tag}, %{alone: %{} = alone}, {tag, version}, changie),
+    do: changie.batch_alone(dir, tag, version, alone.header, alone.text)
+
+  defp batch(dir, _component, _plan, {project, version}, changie),
+    do: changie.batch(dir, project, version)
+
+  # A component of one version writes every file with it; one with a tag project writes the
+  # files of the projects it releases, each with its project's version.
+  defp with_version(file, %{tag_project: nil}, versions),
+    do: [{file, versions |> Map.values() |> hd()}]
+
+  defp with_version(%{project: project} = file, _component, versions) do
+    case Map.fetch(versions, project) do
+      {:ok, version} -> [{file, version}]
+      :error -> []
+    end
   end
 
   defp write_version(dir, %{path: path, line: line}, version) do
@@ -199,10 +286,10 @@ defmodule EhosRelease.Open do
   end
 
   defp notes(source, changie_config, plan) do
-    plan.projects
+    plan.versions
     |> Enum.sort()
-    |> Enum.reduce_while({:ok, []}, fn project, {:ok, acc} ->
-      path = Path.join([changie_config.changes_dir, project, "#{plan.version}.md"])
+    |> Enum.reduce_while({:ok, []}, fn {project, version}, {:ok, acc} ->
+      path = Path.join([changie_config.changes_dir, project, "#{version}.md"])
 
       case Source.read(source, path) do
         {:ok, text} -> {:cont, {:ok, [{changie_config.projects[project], text} | acc]}}

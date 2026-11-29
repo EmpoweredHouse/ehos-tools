@@ -169,6 +169,201 @@ defmodule EhosRelease.OpenTest do
               ["shop's changelogs are not those of its changie projects: elsewhere/CHANGELOG.md"]}
   end
 
+  test "gives every project of a component without a tag project the highest of their floors, " <>
+         "and lists no versions of its own",
+       %{tmp_dir: dir} do
+    write!(dir, "0.4.0")
+
+    config =
+      dir
+      |> Path.join(".github/ehos-release.json")
+      |> File.read!()
+      |> JSON.decode!()
+      |> update_in(["components", "shop"], fn shop ->
+        %{
+          shop
+          | "changie_projects" => ["shop", "shop_ui"],
+            "changelogs" => ["packages/shop/CHANGELOG.md", "packages/shop_ui/CHANGELOG.md"]
+        }
+      end)
+
+    write(dir, ".github/ehos-release.json", JSON.encode!(config))
+    fragment!(dir, "a.yaml")
+    fragment!(dir, "b.yaml", "Added", "shop_ui")
+
+    expect(ChangieMock, :next, 2, fn
+      ^dir, "shop" -> {:ok, "0.4.1"}
+      ^dir, "shop_ui" -> {:ok, "0.5.0"}
+    end)
+
+    mock_pins_and_tags()
+    mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.5.0"}])
+    expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+    assert {:ok, %{version: "0.5.0", tag: "v0.5.0", description: description}} =
+             Open.open(dir, @repository, "shop", nil, mocks())
+
+    refute description =~ "at its own version"
+    assert File.read!(Path.join(dir, "packages/shop/mix.exs")) =~ ~s(  @version "0.5.0"\n)
+  end
+
+  describe "a component whose packages keep their own versions, under the tag project's tag" do
+    @versions %{"shop" => "0.4.0", "shop_ui" => "0.2.0", "shop_api" => "0.9.0"}
+
+    test "releases each project with fragments at its own version, and leaves the others",
+         %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.2.1"}])
+      expect(GitHubMock, :issue_state, fn "EmpoweredHouse/eh-os", 7 -> {:ok, "closed"} end)
+
+      assert {:ok, release} = Open.open(dir, @repository, "shop", nil, mocks())
+
+      assert {release.version, release.tag, release.branch} ==
+               {"0.5.0", "v0.5.0", "release/shop-0.5.0"}
+
+      assert release.description =~
+               "It releases each project at its own version:\n\n- `shop` 0.5.0\n- `shop_ui` 0.2.1\n"
+
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+    end
+
+    test "moves the tag project by a patch, with the configured sentence, when only another " <>
+           "project changed",
+         %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
+      mock_pins_and_tags()
+
+      expect(ChangieMock, :batch_alone, fn ^dir,
+                                           "shop",
+                                           "0.4.1",
+                                           ".changes/unreleased/ehos-release-shop.md",
+                                           "Released with shop_ui 0.2.1; nothing in shop changed.\n" ->
+        write(dir, ".changes/shop/0.4.1.md", "## [0.4.1] - 2026-11-29\n")
+        :ok
+      end)
+
+      mock_batches(dir, [{"shop_ui", "0.2.1"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.4.1", tag: "v0.4.1"}} =
+               Open.open(dir, @repository, "shop", nil, mocks())
+
+      assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+    end
+
+    test "takes the maintainer's version for the tag project alone", %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
+      mock_pins_and_tags()
+
+      expect(ChangieMock, :batch_alone, fn ^dir, "shop", "0.5.0", _header, _text ->
+        write(dir, ".changes/shop/0.5.0.md", "## [0.5.0] - 2026-11-29\n")
+        :ok
+      end)
+
+      mock_batches(dir, [{"shop_ui", "0.2.1"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", "0.5.0", mocks())
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+    end
+
+    test "names the tag after the tag project's version, when another project's is higher",
+         %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "a.yaml", "Fixed")
+      fragment!(dir, "b.yaml", "Added", "shop_api")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.4.1"}, "shop_api" => {:ok, "0.10.0"}})
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.4.1"}, {"shop_api", "0.10.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.4.1", tag: "v0.4.1"}} =
+               Open.open(dir, @repository, "shop", nil, mocks())
+
+      assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.0", "shop_api" => "0.10.0"}
+    end
+
+    test "says the tag project's floor is a patch above its latest release when it has no " <>
+           "fragment",
+         %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", "0.4.0", mocks()) ==
+               {:error,
+                ["the version 0.4.0 is below 0.4.1, a patch above the latest release of shop"]}
+    end
+
+    test "refuses a header file of its own name the checkout holds already", %{tmp_dir: dir} do
+      write_tagged!(dir, @versions)
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      write(dir, ".changes/unreleased/ehos-release-shop.md", "x")
+
+      mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                [
+                  ".changes/unreleased/ehos-release-shop.md exists, where the release writes " <>
+                    "the section of shop"
+                ]}
+    end
+  end
+
+  defp mock_floors(dir, floors) do
+    expect(ChangieMock, :next, 3, fn ^dir, project -> Map.get(floors, project, :none) end)
+  end
+
+  defp mock_pins_and_tags do
+    mock_tags(%{"ehos_platform-v0.21.0" => tagged()})
+    expect(GitHubMock, :rulesets, fn @tools -> {:ok, [protecting(["ehos_platform-v"])]} end)
+  end
+
+  defp mock_batches(dir, batches) do
+    for {project, version} <- batches do
+      expect(ChangieMock, :batch, fn ^dir, ^project, ^version ->
+        write(dir, ".changes/#{project}/#{version}.md", "## [#{version}] - 2026-11-29\n")
+        :ok
+      end)
+    end
+
+    expect(ChangieMock, :merge, fn ^dir -> :ok end)
+    expect(GitMock, :patch, fn ^dir -> {:ok, "the patch"} end)
+  end
+
+  defp versions(dir) do
+    Map.new(~w(shop shop_ui shop_api), fn project ->
+      [version] =
+        Regex.run(
+          ~r/@version "([^"]+)"/,
+          File.read!(Path.join(dir, "packages/#{project}/mix.exs")),
+          capture: :all_but_first
+        )
+
+      {project, version}
+    end)
+  end
+
   defp mock_checks(dir, floor) do
     expect(ChangieMock, :next, fn ^dir, "shop" -> {:ok, floor} end)
     mock_tags(%{"ehos_platform-v0.21.0" => tagged()})

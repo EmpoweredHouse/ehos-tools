@@ -15,7 +15,9 @@ defmodule EhosRelease.Description do
           version: String.t(),
           tag: String.t(),
           floor: String.t(),
+          floor_source: String.t(),
           highest: String.t() | nil,
+          projects: [{project :: String.t(), version :: String.t()}],
           notes: [{changelog :: String.t(), notes :: String.t()}],
           issues: [{issue :: String.t(), state :: String.t() | :unknown}]
         }
@@ -24,7 +26,7 @@ defmodule EhosRelease.Description do
   The description, in Markdown.
 
       iex> EhosRelease.Description.write(%{component: "shop", version: "0.2.0", tag: "v0.2.0",
-      ...>   floor: "0.2.0", highest: "0.1.0", notes: [{"CHANGELOG.md", "## [0.2.0] - 2026-11-28\\n"}],
+      ...>   floor: "0.2.0", floor_source: "the floor its fragments give", highest: "0.1.0", projects: [], notes: [{"CHANGELOG.md", "## [0.2.0] - 2026-11-28\\n"}],
       ...>   issues: [{"EmpoweredHouse/eh-os#2", "closed"}, {"EmpoweredHouse/eh-os#3", "open"}]})
       ...> |> String.split("\\n") |> Enum.filter(&String.starts_with?(&1, "- EmpoweredHouse"))
       ["- EmpoweredHouse/eh-os#3: open, so its work is unfinished",
@@ -35,7 +37,7 @@ defmodule EhosRelease.Description do
     """
     Releases `#{release.component}` #{release.version}. When an administrator merges this pull \
     request, the release workflow checks the merge commit again and tags it `#{release.tag}`.
-
+    #{projects(release.projects)}
     ## Notes
 
     #{notes(release.notes)}
@@ -51,13 +53,22 @@ defmodule EhosRelease.Description do
     The release workflow wrote this pull request from the changelog fragments. It checked:
 
     - that a protected release tag of its own prefix names every pin of `#{release.component}`;
-    - that #{release.version} is not below #{release.floor}, the floor its fragments give, \
+    - that #{release.version} is not below #{release.floor}, #{release.floor_source}, \
     and is above #{highest(release.highest)};
     - that no workflow but the release workflow names the release App's key or its environment.
 
     Only the release App can push to this branch. To change the version, close this pull request, \
     delete its branch and start the release again with the version.
     """
+  end
+
+  # A component with a tag project names each project with the version it takes (T-38).
+  defp projects([]), do: ""
+
+  defp projects(projects) do
+    "\nIt releases each project at its own version:\n\n" <>
+      Enum.map_join(projects, "\n", fn {project, version} -> "- `#{project}` #{version}" end) <>
+      "\n"
   end
 
   defp notes(notes) do

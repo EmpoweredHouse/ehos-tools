@@ -10,6 +10,7 @@ defmodule EhosRelease.ChangieConfig do
   # The keys a release reads changie's configuration with, and what each may hold: changie also
   # takes `replacements`, which rewrite any file, and paths it joins without a check (a
   # `headerPath` of `../../x` copies that file into a changelog), so a key not here is refused.
+  @custom ~w(key label type enumOptions minLength maxLength optional)
   @top %{
     "changesDir" => :name,
     "unreleasedDir" => :name,
@@ -23,8 +24,9 @@ defmodule EhosRelease.ChangieConfig do
     "footerFormat" => :string,
     "projectsVersionSeparator" => :string,
     "newlines" => :integers,
-    "custom" => {:entries, ~w(key label type enumOptions minLength maxLength optional)},
-    "kinds" => {:entries, ~w(label key auto format changeFormat)},
+    "custom" => {:entries, @custom},
+    # A kind's own fields, `additionalChoices` (T-38), hold what a custom field holds.
+    "kinds" => {:entries, ~w(label key auto format changeFormat additionalChoices)},
     "projects" => {:entries, ~w(label key changelog)}
   }
   @name ~r/\A\.?[A-Za-z0-9_-][A-Za-z0-9_.-]*\z/
@@ -117,6 +119,12 @@ defmodule EhosRelease.ChangieConfig do
 
   defp rule(_rule, key, _value),
     do: {:error, ".changie.yaml's #{key} is not what a release accepts"}
+
+  defp entry(%{"additionalChoices" => choices} = entry, keys, "kinds") do
+    with :ok <- known(entry, keys, ".changie.yaml's kinds") do
+      rule({:entries, @custom}, "kinds' additionalChoices", choices)
+    end
+  end
 
   defp entry(%{} = entry, keys, key) do
     with :ok <- known(entry, keys, ".changie.yaml's #{key}") do

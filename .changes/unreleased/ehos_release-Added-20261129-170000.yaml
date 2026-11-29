@@ -1,0 +1,12 @@
+project: ehos_release
+kind: Added
+body: |-
+    A component of several packages can name `tag_project` in `.github/ehos-release.json`. Each
+      package then releases at its own version, and the tag follows the tag project's version. A
+      release always moves the tag project, by a patch with the sentence in `tag_project_alone`
+      when only other packages changed. Each entry of `version_files` names its `project`. A
+      component without `tag_project` releases as before.
+time: 2026-11-29T17:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1257

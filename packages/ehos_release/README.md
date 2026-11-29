@@ -77,6 +77,9 @@ gives the fields, with an example. `.changie.yaml` must have the changie project
 component names in `changie_projects`, and the changelogs of the two files must agree. `EhosRelease.ChangieConfig` gives the
 keys of `.changie.yaml` that a release accepts.
 
+A component gives all its changie projects one version, unless it names a `tag_project`: then each
+project keeps its own version, and the tag follows that project's ([set it up](docs/set-up-a-repository.md#a-component-of-several-packages-each-at-its-own-version)).
+
 ## Next steps
 
 - [Set up a repository to release with ehos_release](docs/set-up-a-repository.md): the GitHub App,

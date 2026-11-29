@@ -190,6 +190,164 @@ defmodule EhosRelease.MergedTest do
              {:error, [~s("main" is not a full commit)]}
   end
 
+  describe "a component whose packages keep their own versions (T-38)" do
+    setup %{tmp_dir: dir} do
+      write_tagged!(dir, %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"})
+      :ok
+    end
+
+    test "passes each released project at the version its added notes name, and the others " <>
+           "untouched",
+         %{tmp_dir: dir} do
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(tagged_files())
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:ok, %{component: "shop", version: "0.5.0", tag: "v0.5.0", pull_request: 12}}
+    end
+
+    test "refuses a changed version file of a project it does not release, and one that holds " <>
+           "another version",
+         %{tmp_dir: dir} do
+      write(dir, "packages/shop_ui/mix.exs", "  @version \"0.2.0\"\n")
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(tagged_files() ++ [version_file("shop_api", "0.9.0", "1.0.0")])
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 changes packages/shop_api/mix.exs, the version file of a " <>
+                    "project it does not release",
+                  "packages/shop_ui/mix.exs holds 0.2.0, not 0.2.1"
+                ]}
+    end
+
+    test "refuses a version file moved to a version that is not above the one it held",
+         %{tmp_dir: dir} do
+      write(dir, "packages/shop_ui/mix.exs", "  @version \"0.1.0\"\n")
+
+      files =
+        Enum.map(tagged_files(), fn
+          %{"filename" => ".changes/shop_ui/0.2.1.md"} = file ->
+            %{file | "filename" => ".changes/shop_ui/0.1.0.md"}
+
+          %{"filename" => "packages/shop_ui/mix.exs"} ->
+            version_file("shop_ui", "0.2.0", "0.1.0")
+
+          file ->
+            file
+        end)
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(files)
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 moves packages/shop_ui/mix.exs from 0.2.0 to 0.1.0, " <>
+                    "which is not above it"
+                ]}
+    end
+
+    test "refuses a version with a leading zero, which reads above the old one as numbers",
+         %{tmp_dir: dir} do
+      write(dir, "packages/shop_ui/mix.exs", "  @version \"0.02.1\"\n")
+
+      files =
+        Enum.map(tagged_files(), fn
+          %{"filename" => "packages/shop_ui/mix.exs"} ->
+            version_file("shop_ui", "0.2.0", "0.02.1")
+
+          %{"filename" => ".changes/shop_ui/0.2.1.md"} = file ->
+            %{file | "filename" => ".changes/shop_ui/0.02.1.md"}
+
+          file ->
+            file
+        end)
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(files)
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 changes packages/shop_ui/mix.exs, the version file of a " <>
+                    "project it does not release"
+                ]}
+    end
+
+    test "passes an old version with a pre-release below its own release", %{tmp_dir: dir} do
+      files =
+        Enum.map(tagged_files(), fn
+          %{"filename" => "packages/shop_ui/mix.exs"} ->
+            version_file("shop_ui", "0.2.1-dev", "0.2.1")
+
+          file ->
+            file
+        end)
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(files)
+      mock_pins_and_tags()
+
+      assert {:ok, %{version: "0.5.0"}} = Merged.merged(dir, @repository, @commit, mocks())
+    end
+
+    test "refuses a release without notes of the tag project at its branch's version, or " <>
+           "with notes of a project at two versions",
+         %{tmp_dir: dir} do
+      files =
+        Enum.reject(
+          tagged_files(),
+          &(&1["filename"] in [".changes/shop/0.5.0.md", "packages/shop/mix.exs"])
+        ) ++
+          [%{"filename" => ".changes/shop_ui/0.3.0.md", "status" => "added", "patch" => "+x"}]
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(files)
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 adds notes of shop_ui at more than one version",
+                  "pull request 12 adds no notes of shop 0.5.0, the version of its branch",
+                  "pull request 12 changes packages/shop_ui/mix.exs beyond its version lines",
+                  "packages/shop_ui/mix.exs holds 0.2.1, not 0.3.0"
+                ]}
+    end
+  end
+
+  defp tagged_files do
+    [
+      %{"filename" => "packages/shop/CHANGELOG.md", "status" => "modified", "patch" => "+x"},
+      %{"filename" => "packages/shop_ui/CHANGELOG.md", "status" => "modified", "patch" => "+x"},
+      %{"filename" => ".changes/shop/0.5.0.md", "status" => "added", "patch" => "+x"},
+      %{"filename" => ".changes/shop_ui/0.2.1.md", "status" => "added", "patch" => "+x"},
+      %{"filename" => ".changes/unreleased/a.yaml", "status" => "removed", "patch" => "-x"},
+      version_file("shop", "0.4.0", "0.5.0"),
+      version_file("shop_ui", "0.2.0", "0.2.1")
+    ]
+  end
+
+  defp version_file(project, from, to) do
+    %{
+      "filename" => "packages/#{project}/mix.exs",
+      "status" => "modified",
+      "patch" => "@@ -1 +1 @@\n-  @version \"#{from}\"\n+  @version \"#{to}\""
+    }
+  end
+
   # As `commits/{sha}/pulls` answers: without `merged_by`, which `pulls/{n}` adds.
   defp pull do
     %{

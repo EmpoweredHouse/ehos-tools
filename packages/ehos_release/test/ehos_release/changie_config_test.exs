@@ -26,6 +26,26 @@ defmodule EhosRelease.ChangieConfigTest do
               ".changie.yaml's projects has replacements, which a release does not accept"}
   end
 
+  test "accepts a kind's additionalChoices, held to what a custom field holds" do
+    kinds = """
+    kinds:
+      - label: Fixed
+        auto: '{{if eq .Custom.MovesVerdict "Yes"}}minor{{else}}patch{{end}}'
+        additionalChoices:
+          - key: MovesVerdict
+            label: Moves a verdict
+            type: enum
+            enumOptions: ["No", "Yes"]
+    """
+
+    assert {:ok, %ChangieConfig{}} = ChangieConfig.parse(@base <> kinds)
+
+    assert ChangieConfig.parse(@base <> kinds <> "        replacements: []\n") ==
+             {:error,
+              ".changie.yaml's kinds' additionalChoices has replacements, which a release " <>
+                "does not accept"}
+  end
+
   test "refuses a key a release does not read, such as a version header" do
     assert ChangieConfig.parse(@base <> "versionHeaderPath: ../../secret\n") ==
              {:error, ".changie.yaml has versionHeaderPath, which a release does not accept"}

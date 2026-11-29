@@ -31,6 +31,25 @@ defmodule EhosRelease.Config do
   - `pins` are where the component pins the three repositories, each a `kind` that says how to
     read it (`EhosRelease.Pins`) and a path, which for `workflows` is a directory.
 
+  A component of several packages that keep their own versions names `tag_project` (T-38): the
+  changie project whose version names the tag, and which every release moves. Each of its
+  `version_files` then names its `project`, each project has at least one, and
+  `tag_project_alone` is the sentence the tag project's section says when only other projects
+  changed, with `{released}` where the release lists them:
+
+  ```json
+  "tag_project": "ehos_contract",
+  "tag_project_alone": "Released with {released}; nothing in the engine changed.",
+  "version_files": [
+    {"path": "packages/ehos_contract/mix.exs", "line": "  @version \\"{version}\\"",
+     "project": "ehos_contract"}
+  ]
+  ```
+
+  changie reads the sentence as a template, as it reads its own formats: `{{` in it starts one.
+
+  A component that names no `tag_project` gives all its projects and files one version.
+
   The file is data: it is read as JSON and checked here, and never evaluated.
   """
 
@@ -48,10 +67,15 @@ defmodule EhosRelease.Config do
     @moduledoc "One component of `EhosRelease.Config`, as its fields say there."
 
     @enforce_keys [:name, :tag_prefix, :changie_projects, :changelogs, :version_files, :pins]
-    defstruct @enforce_keys
+    defstruct @enforce_keys ++ [tag_project: nil, tag_project_alone: nil]
 
-    @typedoc "A file that carries the version, and the line that holds it, with `{version}`."
-    @type version_file :: %{path: String.t(), line: String.t()}
+    @typedoc """
+    A file that carries the version, and the line that holds it, with `{version}`; in a component
+    with a `tag_project`, also the project whose version it carries.
+    """
+    @type version_file ::
+            %{path: String.t(), line: String.t()}
+            | %{path: String.t(), line: String.t(), project: String.t()}
 
     @typedoc "Where a component pins the three repositories, and how that file is read."
     @type pin_source :: %{kind: String.t(), path: String.t()}
@@ -63,7 +87,9 @@ defmodule EhosRelease.Config do
             changie_projects: [String.t()],
             changelogs: [String.t()],
             version_files: [version_file()],
-            pins: [pin_source()]
+            pins: [pin_source()],
+            tag_project: String.t() | nil,
+            tag_project_alone: String.t() | nil
           }
   end
 
@@ -146,7 +172,9 @@ defmodule EhosRelease.Config do
          {:ok, prefix} <- prefix(name, fields["tag_prefix"]),
          {:ok, projects} <- strings(name, "changie_projects", fields["changie_projects"]),
          {:ok, changelogs} <- paths(name, "changelogs", fields["changelogs"]),
-         {:ok, version_files} <- version_files(name, fields["version_files"]),
+         {:ok, tag_project, alone} <- tag_project(name, fields, projects),
+         {:ok, version_files} <- version_files(name, fields["version_files"], tag_project),
+         :ok <- projects_versioned(name, version_files, projects, tag_project),
          {:ok, pins} <- pins(name, fields["pins"]) do
       {:ok,
        %Component{
@@ -155,7 +183,9 @@ defmodule EhosRelease.Config do
          changie_projects: projects,
          changelogs: changelogs,
          version_files: version_files,
-         pins: pins
+         pins: pins,
+         tag_project: tag_project,
+         tag_project_alone: alone
        }}
     end
   end
@@ -184,16 +214,36 @@ defmodule EhosRelease.Config do
     end
   end
 
-  defp version_files(name, [_ | _] = files) do
+  defp tag_project(name, %{"tag_project" => project} = fields, projects) do
+    alone = fields["tag_project_alone"]
+
+    cond do
+      project not in projects ->
+        {:error, "#{@path}: #{name}'s tag_project is not one of its changie_projects"}
+
+      not (is_binary(alone) and String.trim(alone) != "") ->
+        {:error, "#{@path}: #{name} names a tag_project, and no sentence in tag_project_alone"}
+
+      true ->
+        {:ok, project, alone}
+    end
+  end
+
+  defp tag_project(name, %{"tag_project_alone" => _alone}, _projects),
+    do: {:error, "#{@path}: #{name} has tag_project_alone without a tag_project"}
+
+  defp tag_project(_name, _fields, _projects), do: {:ok, nil, nil}
+
+  defp version_files(name, [_ | _] = files, tag_project) do
     all(files, fn
-      %{"path" => path, "line" => line} when is_binary(path) and is_binary(line) ->
+      %{"path" => path, "line" => line} = file when is_binary(path) and is_binary(line) ->
         with :ok <- check(relative?(path), "#{@path}: #{name}'s #{path} leaves the repository"),
              :ok <-
                check(
                  one_version?(line),
                  "#{@path}: #{name}'s line for #{path} " <> "does not hold {version} exactly once"
                ) do
-          {:ok, %{path: path, line: line}}
+          version_file(name, %{path: path, line: line}, file["project"], tag_project)
         end
 
       _other ->
@@ -201,7 +251,45 @@ defmodule EhosRelease.Config do
     end)
   end
 
-  defp version_files(name, _files), do: {:error, "#{@path}: #{name} has no version_files"}
+  defp version_files(name, _files, _tag_project),
+    do: {:error, "#{@path}: #{name} has no version_files"}
+
+  defp version_file(_name, file, nil, nil), do: {:ok, file}
+
+  defp version_file(_name, file, project, tag_project)
+       when is_binary(project) and is_binary(tag_project),
+       do: {:ok, Map.put(file, :project, project)}
+
+  defp version_file(name, file, _project, nil),
+    do: {:error, "#{@path}: #{name}'s #{file.path} names a project, and #{name} no tag_project"}
+
+  defp version_file(name, file, _project, _tag_project),
+    do: {:error, "#{@path}: #{name}'s #{file.path} names no project"}
+
+  # T-38: a file carries one project's version, and each project has a file that carries it.
+  defp projects_versioned(_name, _files, _projects, nil), do: :ok
+
+  defp projects_versioned(name, files, projects, _tag_project) do
+    by_path = files |> Enum.group_by(& &1.path, & &1.project) |> Map.values()
+    named = files |> Enum.map(& &1.project) |> Enum.uniq()
+
+    cond do
+      Enum.any?(by_path, &(length(Enum.uniq(&1)) > 1)) ->
+        {:error, "#{@path}: #{name} has a version file that names two projects"}
+
+      named -- projects != [] ->
+        {:error,
+         "#{@path}: #{name}'s version_files name projects outside its changie_projects: " <>
+           Enum.join(Enum.sort(named -- projects), ", ")}
+
+      projects -- named != [] ->
+        {:error,
+         "#{@path}: #{name} has no version file for " <> Enum.join(projects -- named, ", ")}
+
+      true ->
+        :ok
+    end
+  end
 
   defp pins(name, pins) when is_list(pins) do
     all(pins, fn

@@ -18,6 +18,24 @@ defmodule EhosRelease.Changie do
 
   @doc "Writes every project's changelog from its version files."
   @callback merge(dir :: Path.t()) :: :ok | {:error, String.t()}
+
+  @doc "The latest version `project` released, from its version files."
+  @callback latest(dir :: Path.t(), project :: String.t()) ::
+              {:ok, String.t()} | {:error, String.t()}
+
+  @doc """
+  Writes the version file of `project` for `version` with `text` alone, from no fragment: the
+  tag project's section when only other projects changed (T-38). `text` goes through the header
+  file `header`, a path in the checkout inside the directory of unreleased fragments, which
+  changie reads by its name there and deletes.
+  """
+  @callback batch_alone(
+              dir :: Path.t(),
+              project :: String.t(),
+              version :: String.t(),
+              header :: String.t(),
+              text :: String.t()
+            ) :: :ok | {:error, String.t()}
 end
 
 defmodule EhosRelease.ChangieImpl do
@@ -33,16 +51,46 @@ defmodule EhosRelease.ChangieImpl do
   @impl true
   def next(dir, project) do
     case changie(dir, ["next", "auto", "--project", project]) do
-      {:ok, output} -> version(output)
+      {:ok, output} -> version(output, project, "changie next")
       {:error, output, _status} -> none_or_error(output, "changie next of #{project}")
     end
   end
 
   @impl true
-  def batch(dir, project, version) do
-    case changie(dir, ["batch", version, "--project", project]) do
+  def batch(dir, project, version), do: batch(dir, project, version, [])
+
+  @impl true
+  def latest(dir, project) do
+    case changie(dir, ["latest", "--project", project]) do
+      {:ok, output} -> output |> version(project, "changie latest") |> released(project)
+      {:error, _output, _status} -> {:error, "changie latest of #{project} failed"}
+    end
+  end
+
+  @impl true
+  def batch_alone(dir, project, version, header, text) do
+    with :ok <- write_header(dir, header, text) do
+      batch(dir, project, version, ["--allow-no-changes", "--header-path", Path.basename(header)])
+    end
+  end
+
+  defp batch(dir, project, version, flags) do
+    case changie(dir, ["batch", version, "--project", project | flags]) do
       {:ok, _output} -> :ok
       {:error, _output, status} -> {:error, "changie batch of #{project} exited with #{status}"}
+    end
+  end
+
+  # changie answers 0.0.0 for a project with no version file, exiting 0.
+  defp released({:ok, "0.0.0"}, project),
+    do: {:error, "#{project} has no release, which changie latest reads as 0.0.0"}
+
+  defp released(result, _project), do: result
+
+  defp write_header(dir, header, text) do
+    case File.write(Path.join(dir, header), text) do
+      :ok -> :ok
+      {:error, _reason} -> {:error, "the sentence of the release could not be written"}
     end
   end
 
@@ -54,11 +102,21 @@ defmodule EhosRelease.ChangieImpl do
     end
   end
 
-  # changie prints the project's key and its separator before the version, `shop@0.2.0`.
-  defp version(output) do
-    case Regex.run(~r/(\d+\.\d+\.\d+)\s*\z/, output, capture: :all_but_first) do
+  # changie prints the project's key and its separator, if any, before the version:
+  # `shop@0.2.0`, or `shop20.2.0` for `shop2` with none.
+  defp version(output, project, what) do
+    # The last line: changie writes its warnings, which run/3 reads with its output, before it.
+    rest =
+      output
+      |> String.trim()
+      |> String.split("\n")
+      |> List.last()
+      |> String.trim()
+      |> String.replace_prefix(project, "")
+
+    case Regex.run(~r/\A[^0-9]*(\d+\.\d+\.\d+)\z/, rest, capture: :all_but_first) do
       [version] -> {:ok, version}
-      nil -> {:error, "changie next printed no version"}
+      nil -> {:error, "#{what} printed no version of #{project}"}
     end
   end
 

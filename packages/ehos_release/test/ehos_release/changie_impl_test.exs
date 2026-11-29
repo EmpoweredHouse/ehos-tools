@@ -79,6 +79,48 @@ defmodule EhosRelease.ChangieImplTest do
     assert File.ls!(Path.join(dir, ".changes/unreleased")) == []
   end
 
+  test "reads a project's latest release, and refuses one never released, which changie reads " <>
+         "as 0.0.0",
+       %{tmp_dir: dir} do
+    assert ChangieImpl.latest(dir, "shop") == {:ok, "0.4.0"}
+
+    assert ChangieImpl.latest(dir, "shop_ui") ==
+             {:error, "shop_ui has no release, which changie latest reads as 0.0.0"}
+  end
+
+  test "reads the version after a project's key that ends in a digit, with no separator",
+       %{tmp_dir: dir} do
+    changie = Path.join(dir, ".changie.yaml")
+
+    File.write!(
+      changie,
+      changie
+      |> File.read!()
+      |> String.replace(~s(projectsVersionSeparator: "@"\n), "")
+      |> String.replace("key: shop_ui", "key: shop2")
+    )
+
+    File.mkdir_p!(Path.join(dir, ".changes/shop2"))
+    File.write!(Path.join(dir, ".changes/shop2/0.4.0.md"), "## [0.4.0] - 2026-11-01\n")
+
+    assert ChangieImpl.latest(dir, "shop2") == {:ok, "0.4.0"}
+  end
+
+  test "writes the section of a release with no fragment from the sentence, and deletes its " <>
+         "header file",
+       %{tmp_dir: dir} do
+    header = ".changes/unreleased/ehos-release-shop.md"
+    File.mkdir_p!(Path.join(dir, ".changes/unreleased"))
+
+    assert ChangieImpl.batch_alone(dir, "shop", "0.4.1", header, "Released with shop_ui 0.2.1.\n") ==
+             :ok
+
+    assert File.read!(Path.join(dir, ".changes/shop/0.4.1.md")) =~
+             ~r/\A## \[0\.4\.1\] - [0-9-]+\n+Released with shop_ui 0\.2\.1\.\n/
+
+    assert File.ls!(Path.join(dir, ".changes/unreleased")) == []
+  end
+
   defp fragment(dir, project, kind, breaking, name) do
     File.mkdir_p!(Path.join(dir, ".changes/unreleased"))
 

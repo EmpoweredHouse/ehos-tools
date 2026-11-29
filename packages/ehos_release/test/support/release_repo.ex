@@ -47,6 +47,55 @@ defmodule EhosRelease.ReleaseRepo do
     dir
   end
 
+  # T-38: `shop` of three packages, each at its own version, its tag following `shop`'s.
+  @projects ~w(shop shop_ui shop_api)
+
+  def write_tagged!(dir, versions) do
+    write!(dir, versions["shop"])
+
+    changie =
+      dir
+      |> Path.join(".changie.yaml")
+      |> File.read!()
+      |> Kernel.<>("""
+        - label: shop_api
+          key: shop_api
+          changelog: packages/shop_api/CHANGELOG.md
+      """)
+
+    write(dir, ".changie.yaml", changie)
+
+    component =
+      @config["components"]["shop"]
+      |> Map.merge(%{
+        "changie_projects" => @projects,
+        "changelogs" => Enum.map(@projects, &"packages/#{&1}/CHANGELOG.md"),
+        "tag_project" => "shop",
+        "tag_project_alone" => "Released with {released}; nothing in shop changed.",
+        "version_files" =>
+          Enum.map(@projects, fn project ->
+            %{
+              "path" => "packages/#{project}/mix.exs",
+              "line" => ~s(  @version "{version}"),
+              "project" => project
+            }
+          end)
+      })
+
+    write(
+      dir,
+      ".github/ehos-release.json",
+      JSON.encode!(%{"components" => %{"shop" => component}})
+    )
+
+    for project <- ~w(shop_ui shop_api) do
+      write(dir, "packages/#{project}/mix.exs", "  @version \"#{versions[project]}\"\n")
+      write(dir, "packages/#{project}/CHANGELOG.md", "# Changelog\n")
+    end
+
+    dir
+  end
+
   def fragment!(dir, name, kind \\ "Added", project \\ "shop") do
     write(dir, ".changes/unreleased/#{name}", """
     project: #{project}

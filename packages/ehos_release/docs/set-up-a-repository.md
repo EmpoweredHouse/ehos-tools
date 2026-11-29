@@ -137,6 +137,22 @@ administrator.
 A change to a component then adds a fragment with `changie new --projects <project>`, in the pull
 request that makes the change.
 
+### A component of several packages, each at its own version
+
+By default, a release gives every changie project of a component one version, and the tag names
+it. If the packages of a component keep their own versions under one tag, as ehos_contract's do,
+name the package whose version names the tag:
+
+1. Set `tag_project` to that changie project, and `tag_project_alone` to the sentence its section
+   says when only other packages changed, with `{released}` where the release lists them.
+   changie reads the sentence as a template, so `{{` in it starts one.
+2. Give each entry of `version_files` the `project` whose version it carries. Each project needs at
+   least one.
+
+A release then moves each package with fragments to its own next version, and leaves the others as
+they are. It always moves the tag's package: when that package has no fragment, by a patch, with
+the sentence as its section. The `version` input applies to the tag's package alone.
+
 ## Call the workflows
 
 In eh-os and ehos_contract, pin both workflows by the commit that an `ehos_release-vX.Y.Z` tag of
