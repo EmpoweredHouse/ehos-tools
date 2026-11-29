@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-29
-decision-makers: []
+decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/eh-os#1991]
 ---
 
@@ -204,7 +204,8 @@ passphrase that opens it, then describe nothing that `ehosctl` acts on.
 ## More information
 
 - Decided under [eh-os#1991](https://github.com/EmpoweredHouse/eh-os/issues/1991), found by the
-  review of eh-os#1989 in the plan "An owner recovers an installation".
+  review of eh-os#1989 in the plan "An owner recovers an installation". Accepted by Emil on 29
+  November 2026.
 - Related: eh-os's
   [D-208](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md),
   [D-77](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
