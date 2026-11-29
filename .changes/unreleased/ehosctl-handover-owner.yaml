@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server handover` says that the company that owns the installation owns the cloud
+      account and gives each installation administrator their sign-in, and that it keeps a recovery
+      kit of its own: the state passphrase, a copy of the installation, the backup of OpenBao's key,
+      and the machine account that the cluster pulls images with.
+time: 2026-11-29T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1966

@@ -6,7 +6,8 @@ defmodule Ehosctl.ServerHandover do
   guide ("Share an installation with another installation administrator") filled in with what
   ehosctl knows of the installation. Nobody hands over an SSH key or a kubeconfig: the person makes
   a key of their own, which the giver adds with `ehosctl server admin add`, and their `tunnel`
-  gets a certificate of their own (eh-os D-199).
+  gets a certificate of their own (eh-os D-199). The company that owns the installation keeps its
+  recovery kit apart from the installation administrators (eh-os D-208).
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it reads the
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
@@ -229,6 +230,7 @@ defmodule Ehosctl.ServerHandover do
     [
       administrator(facts),
       shared(facts),
+      owner(facts),
       add(facts),
       openbao(facts),
       their_own(facts),
@@ -297,6 +299,38 @@ defmodule Ehosctl.ServerHandover do
       parts: [
         say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}")
         | copy(facts)
+      ]
+    }
+  end
+
+  # eh-os D-208: the account, and what recovers the installation, are the company's, not the
+  # installation administrators'.
+  defp owner(facts) do
+    %{
+      id: :owner,
+      title: "The company that owns the installation keeps a recovery kit of its own",
+      parts: [
+        say(
+          "The company that owns the installation owns the cloud account. Only its people may " <>
+            "change the roles in the account. It gives each installation administrator a " <>
+            "sign-in of their own, and removes it when the person leaves."
+        ),
+        say(
+          "If the server runs in an account that is not the company's, moving the " <>
+            "installation to the company's account makes a new server."
+        ),
+        say(
+          "The company keeps a recovery kit in a password manager of its own, apart from the " <>
+            "one that the installation administrators share: the state passphrase, a copy of " <>
+            "#{facts.home}/#{facts.name} made after each ehosctl server up, the backup of " <>
+            "OpenBao's key, and the sign-in and token of the machine account that the cluster " <>
+            "pulls images with."
+        ),
+        say(
+          "With no installation administrator left, the company gets in through the cloud " <>
+            "account with the recovery kit, as the installation guide of EHOS says in \"Get in " <>
+            "when no installation administrator is left\"."
+        )
       ]
     }
   end
@@ -516,7 +550,8 @@ defmodule Ehosctl.ServerHandover do
     [
       run(
         "A sign-in to Google Cloud with the role roles/compute.admin on the project " <>
-          "#{project}. Do not give Owner or Editor. To give the role, run:",
+          "#{project}. Do not give Owner or Editor. A person of the company that owns the " <>
+          "installation gives the role:",
         [
           "gcloud projects add-iam-policy-binding #{word(project)} " <>
             "--member=#{word("user:" <> (facts.email || "EMAIL"))} --role=roles/compute.admin"
@@ -541,9 +576,9 @@ defmodule Ehosctl.ServerHandover do
   defp cloud(%{provider: :oci} = facts),
     do: [
       say(
-        "An Oracle user of their own in the tenancy, with an API key. Put the user in a group " <>
-          "whose policy lets it manage the networks, the reserved public addresses and the " <>
-          "instances."
+        "An Oracle user of their own in the tenancy, with an API key. A person of the company " <>
+          "that owns the installation puts the user in a group whose policy lets it manage the " <>
+          "networks, the reserved public addresses and the instances."
       ),
       say(
         "In ~/.oci/config, the profile #{facts.oci_profile} with their user, their API key, " <>
@@ -651,9 +686,9 @@ defmodule Ehosctl.ServerHandover do
       end
 
     run(
-      "SSH admits only the addresses that the last up was given: #{admitted} The owner gives " <>
-        "the address of each administrator to each up. ADDRESS is the public IPv4 address of " <>
-        "the person:",
+      "SSH admits only the addresses that the last up was given: #{admitted} The installation " <>
+        "administrator who owns the state gives the address of each administrator to each up. " <>
+        "ADDRESS is the public IPv4 address of the person:",
       ["ehosctl server up --installation #{word(facts.name)}#{kept(facts)} --ssh-from ADDRESS"]
     )
   end

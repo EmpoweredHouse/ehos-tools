@@ -38,7 +38,14 @@ The sections come in this order:
 2. **What goes in the shared password manager:** the state passphrase and a copy of the
    installation. The copy leaves out the files that `ehosctl` writes again. You do not hand over
    an SSH key.
-3. **How to add the person to the server.** The person makes an SSH key of their own, in
+3. **The company that owns the installation keeps a recovery kit of its own.** The company owns
+   the cloud account, and only its people change the roles there. A server in an account that is
+   not the company's moves to the company's account only as a new server. The recovery kit is the
+   state passphrase, a copy of the installation, the backup of OpenBao's key, and the sign-in and
+   token of the machine account that the cluster pulls images with. The company keeps it apart
+   from the password manager of the installation administrators, and uses it when no installation
+   administrator is left.
+4. **How to add the person to the server.** The person makes an SSH key of their own, in
    `~/.ssh/ehos_<installation>_admin`, and sends you its `.pub` file. You run
    `ehosctl server admin add` with it, and compare the fingerprint with theirs. If this workstation
    has no installation administrator of its own yet, the section first gives the commands that add
@@ -46,28 +53,28 @@ The sections come in this order:
    `admin remove shared` that ends the shared key once each administrator has a key of their own
    ([The installation administrators of a server](server-admin.md)). On Google Cloud, the `up`
    before it keeps the address of the person, so that SSH still admits them.
-4. **OpenBao's key, which you do not hand over.** The person reads it from the cluster with their
+5. **OpenBao's key, which you do not hand over.** The person reads it from the cluster with their
    kubeconfig. The copy outside the server is a backup for a lost server. If `ehosctl install` did
    not warn you of the key on this machine, the section gives the command that makes the backup.
-5. **What the person makes for themselves:** a sign-in to the cloud account, and their own
-   `GITHUB_TOKEN` and `GHCR_TOKEN`. The sign-in has the role that the provider needs, such as
-   `roles/compute.admin` on Google Cloud. On Oracle Cloud, the section names the profile of
+6. **What the person makes for themselves:** a sign-in to the cloud account, and their own
+   `GITHUB_TOKEN` and `GHCR_TOKEN`. A person of the company that owns the installation gives the
+   sign-in the role that the provider needs, such as `roles/compute.admin` on Google Cloud. On Oracle Cloud, the section names the profile of
    `~/.oci/config` that their `server up` reads, with the tenancy and the region of the server.
-6. **How to let the person into EHOS:** an invitation, and the role `ehos.administrator` on the
+7. **How to let the person into EHOS:** an invitation, and the role `ehos.administrator` on the
    whole platform.
-7. **The certificates.** With certificates from Let's Encrypt, the person signs in with no CA file.
+8. **The certificates.** With certificates from Let's Encrypt, the person signs in with no CA file.
    With the own CA of the installation, the section gives the CA file and its SHA-256 fingerprint,
    which you send over another channel.
-8. **Who owns the state.** Only one person runs `ehosctl server up` and `down`, until the state is
-   shared and locked. The section gives the addresses that SSH admits now, and the `up` that adds
+9. **Who owns the state.** Only one installation administrator runs `ehosctl server up` and
+   `down`, until the state is shared and locked. The section gives the addresses that SSH admits now, and the `up` that adds
    the address of the person.
-9. **What the person runs on their machine:** restore the copy, give the shell the state
+10. **What the person runs on their machine:** restore the copy, give the shell the state
    passphrase, `server up` and `server tunnel` with their own key,
    `install --version` with the version that runs, and `login`. Their `server tunnel` writes a
    kubeconfig with a certificate of their own. Their `server up` keeps each address that SSH
    admitted when `server handover` ran, so run `server handover` again before a later `up`.
    On AWS and OVHcloud it names their own profile or entry in `clouds.yaml`.
-10. **The steps in the password manager.** If the 1Password CLI, `op`, is on the path, the section
+11. **The steps in the password manager.** If the 1Password CLI, `op`, is on the path, the section
    gives its commands. The state passphrase goes to `op` through a pipe, from
    `EHOS_STATE_PASSPHRASE`, so it shows on no command line. If the variable is not set or is
    empty, `op` makes no item. `tar` writes the copy to a temporary
