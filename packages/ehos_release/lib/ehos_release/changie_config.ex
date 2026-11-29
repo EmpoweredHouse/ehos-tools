@@ -25,7 +25,7 @@ defmodule EhosRelease.ChangieConfig do
     "projectsVersionSeparator" => :string,
     "newlines" => :integers,
     "custom" => {:entries, @custom},
-    # A kind's own fields, `additionalChoices` (T-37), hold what a custom field holds.
+    # A kind's own fields, `additionalChoices` (T-38), hold what a custom field holds.
     "kinds" => {:entries, ~w(label key auto format changeFormat additionalChoices)},
     "projects" => {:entries, ~w(label key changelog)}
   }

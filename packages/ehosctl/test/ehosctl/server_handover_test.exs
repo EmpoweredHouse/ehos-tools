@@ -52,6 +52,7 @@ defmodule Ehosctl.ServerHandoverTest do
              If tar prints an error, the copy is not whole. Make it again.
              Put the file in the password manager, and give the company that owns the installation a copy for its recovery kit. Then remove it from the disk. Make a new copy after each ehosctl server up.
                rm ehos-acme.tgz
+             The token of the machine account that the cluster pulls images with, a classic GitHub token with read:packages only. The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token. Give the company that owns the installation a copy for its recovery kit, with the sign-in of the machine account. If the cluster pulls with a token of your own, make a machine account first. The installation guide of EHOS says how, in "A token for the cluster". Then run ehosctl install with its token.
 
              The company that owns the installation keeps a recovery kit of its own
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
@@ -74,6 +75,7 @@ defmodule Ehosctl.ServerHandoverTest do
                ehosctl server admin remove YOUR_NAME --installation acme
              If the server still has the key that every administrator shared, removing you does not take it away. Once each administrator has a key of their own, the person removes it:
                ehosctl server admin remove shared --installation acme
+             After you leave, the person replaces the token of the machine account, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and its second factor. They make a new token, and run ehosctl install with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
 
              Do not hand over OpenBao's key
              The person reads OpenBao's key from the cluster, with their kubeconfig.
@@ -90,7 +92,6 @@ defmodule Ehosctl.ServerHandoverTest do
                gcloud auth application-default login
              Do not share your own access to the cloud account.
              A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.
-             A classic GitHub token with read:packages only, as GHCR_TOKEN. The cluster pulls the images of EHOS with your GitHub token until another person runs ehosctl install.
 
              Let the person into EHOS
              Invite the person, and give them the role ehos.administrator on the whole platform:
@@ -120,15 +121,15 @@ defmodule Ehosctl.ServerHandoverTest do
              Admit their address on SSH, and write a kubeconfig with a certificate of their own. ADDRESS is their public IPv4 address.
                ehosctl server up --installation acme --ssh-key ~/.ssh/ehos_acme_admin --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
                ehosctl server tunnel --installation acme --ssh-key ~/.ssh/ehos_acme_admin
-             Add the installation to ehosctl, with their own GHCR_TOKEN. VERSION is the version of EHOS that runs: ehosctl versions --installation acme shows it to you.
+             Add the installation to ehosctl, with the token of the machine account from the password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ehosctl versions --installation acme shows it to you.
                ehosctl install --installation acme --version VERSION
                ehosctl login --installation acme
              On the server, ehosctl install changes only the token that the cluster pulls images with.
 
              Put the items in the password manager
-             In 1Password, make a vault for the installation and share it with the person. Add the state passphrase as a Password item, and the copy as a Document.
+             In 1Password, make a vault for the installation and share it with the person. Add the state passphrase and the token of the machine account as Password items, and the copy as a Document.
              If you install the 1Password CLI, op, this command prints the commands.
-             In Apple Passwords, make a shared group with the person in it. Add the state passphrase to the group as a password.
+             In Apple Passwords, make a shared group with the person in it. Add the state passphrase and the token of the machine account to the group as passwords.
              Apple Passwords holds no files. Keep the copy of ~/.ehos/acme in another place that only the installation administrators can read.
              """
   end
@@ -187,6 +188,13 @@ defmodule Ehosctl.ServerHandoverTest do
                "allow_viewing,allow_editing"
            ]
 
+    assert %{
+             "text" =>
+               "Put the token of the machine account in the vault as a Password item, from the " <>
+                 "1Password app.",
+             "commands" => []
+           } in section(json, "password_manager")
+
     assert commands(json, "receiver") |> Enum.take(2) == [
              "(umask 077; mkdir -p ~/.ehos && op document get 'ehos-acme copy of the " <>
                "installation' --vault ehos-acme | tar xzf - -C ~/.ehos)",
@@ -236,7 +244,14 @@ defmodule Ehosctl.ServerHandoverTest do
                 "it over:", ["ehosctl server admin remove ada --installation shop"]},
              {"If the server still has the key that every administrator shared, removing you " <>
                 "does not take it away. Once each administrator has a key of their own, the " <>
-                "person removes it:", ["ehosctl server admin remove shared --installation shop"]}
+                "person removes it:", ["ehosctl server admin remove shared --installation shop"]},
+             {"After you leave, the person replaces the token of the machine account, as the " <>
+                "installation guide of EHOS says in \"If an installation administrator leaves\". " <>
+                "If you could sign in as the machine account, they first change its password and " <>
+                "its second factor. They make a new token, and run ehosctl install with it as " <>
+                "GHCR_TOKEN. Then they revoke each other token of the account. They put the new " <>
+                "token, and the sign-in if it changed, in the shared password manager and in the " <>
+                "recovery kit of the company that owns the installation.", []}
            ]
 
     assert hd(sections.their_own) ==

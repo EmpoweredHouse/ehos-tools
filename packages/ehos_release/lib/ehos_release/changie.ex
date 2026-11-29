@@ -25,7 +25,7 @@ defmodule EhosRelease.Changie do
 
   @doc """
   Writes the version file of `project` for `version` with `text` alone, from no fragment: the
-  tag project's section when only other projects changed (T-37). `text` goes through the header
+  tag project's section when only other projects changed (T-38). `text` goes through the header
   file `header`, a path in the checkout inside the directory of unreleased fragments, which
   changie reads by its name there and deletes.
   """

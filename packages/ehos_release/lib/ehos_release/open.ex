@@ -8,7 +8,7 @@ defmodule EhosRelease.Open do
   Every check runs before any refusal is answered, so one run names all that is wrong. Nothing is
   changed in the checkout until every check has passed.
 
-  A component that names a `tag_project` (T-37) releases each project with fragments at its own
+  A component that names a `tag_project` (T-38) releases each project with fragments at its own
   version, and the tag project always: at the version the input names, otherwise at its floor,
   or, when it has no fragment, a patch above its latest release, with the component's
   `tag_project_alone` sentence as its section.
@@ -131,7 +131,7 @@ defmodule EhosRelease.Open do
   defp listed(_component, versions), do: Enum.sort(versions)
 
   # The floors the tag's version is chosen from: every project's in a component of one version,
-  # the tag project's alone in one that names it (T-37).
+  # the tag project's alone in one that names it (T-38).
   defp tag_floors(%{tag_project: nil}, floors, _alone), do: Map.values(floors)
   defp tag_floors(%{tag_project: tag}, %{} = floors, nil), do: [Map.fetch!(floors, tag)]
   defp tag_floors(_component, _floors, alone), do: [alone.floor]

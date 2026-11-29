@@ -7,7 +7,7 @@ defmodule EhosRelease.Merged do
   protected tag names every pin, no other workflow names the App's key, and its tag does not exist
   yet.
 
-  In a component that names a `tag_project` (T-37), a project's version is the one its
+  In a component that names a `tag_project` (T-38), a project's version is the one its
   `.changes/<project>/X.Y.Z.md`, added by the pull request, names: the tag project's is the
   branch's, the version files of a project released hold its version, and a project not released
   keeps its version files as they were.
@@ -268,7 +268,7 @@ defmodule EhosRelease.Merged do
   end
 
   # Each removed line held a version below the new one: a release never moves a version back
-  # or leaves it where it was, whatever the patch says a project's version is (T-37).
+  # or leaves it where it was, whatever the patch says a project's version is (T-38).
   defp rises(path, removed, lines, version, pull) do
     removed
     |> Enum.map(fn text -> Enum.find_value(lines, &old_version(text, &1)) end)

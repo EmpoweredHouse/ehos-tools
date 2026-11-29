@@ -65,6 +65,7 @@ defmodule EhosPlatform.Secret do
   @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md"
   @share "#{@guide}#share-an-installation-with-another-installation-administrator"
   @openbao "#{@guide}#backing-up-and-restoring-openbao"
+  @pull "#{@guide}#a-token-for-the-cluster"
 
   # Each kind: its label, its weight, its keeper, and, where it has them, a sentence of its own
   # after the keeper's (`note`) and the section of the installation guide with the procedure
@@ -140,12 +141,15 @@ defmodule EhosPlatform.Secret do
         "With the acme-dns account, a person can answer the DNS challenge of the installation's domain.",
       keeper: :cluster
     },
+    # T-37: the token is a machine account's, which the guide shares and the recovery kit holds.
     pull_credential: %{
       label: "Pull credential",
       weight:
-        "The cluster pulls the images of EHOS with your GitHub token until another person runs ehosctl install.",
-      keeper: :own,
-      note: "Each person with the kubeconfig can read the token."
+        "The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token.",
+      keeper: :shared_and_owner,
+      note:
+        "Use the token of a machine account, not a token of your own. Give the account access only to the packages of the installation. Anyone who may read Secrets in an environment can read the token.",
+      guide: @pull
     },
     smtp_password: %{
       label: "SMTP password",

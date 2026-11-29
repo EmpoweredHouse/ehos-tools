@@ -31,7 +31,7 @@ defmodule EhosRelease.Config do
   - `pins` are where the component pins the three repositories, each a `kind` that says how to
     read it (`EhosRelease.Pins`) and a path, which for `workflows` is a directory.
 
-  A component of several packages that keep their own versions names `tag_project` (T-37): the
+  A component of several packages that keep their own versions names `tag_project` (T-38): the
   changie project whose version names the tag, and which every release moves. Each of its
   `version_files` then names its `project`, each project has at least one, and
   `tag_project_alone` is the sentence the tag project's section says when only other projects
@@ -266,7 +266,7 @@ defmodule EhosRelease.Config do
   defp version_file(name, file, _project, _tag_project),
     do: {:error, "#{@path}: #{name}'s #{file.path} names no project"}
 
-  # T-37: a file carries one project's version, and each project has a file that carries it.
+  # T-38: a file carries one project's version, and each project has a file that carries it.
   defp projects_versioned(_name, _files, _projects, nil), do: :ok
 
   defp projects_versioned(name, files, projects, _tag_project) do

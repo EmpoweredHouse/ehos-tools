@@ -259,7 +259,7 @@ jobs:
             fi
           done < <(git apply --numstat "$patch")
           git apply --index "$patch"
-          # T-37: in a component with a tag project, each project's version is the one its added
+          # T-38: in a component with a tag project, each project's version is the one its added
           # .changes/<project>/X.Y.Z.md names, once; the tag project's is the release's.
           added=$(git diff --cached --name-only --diff-filter=A -- .changes \
             | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?]')
@@ -560,7 +560,7 @@ jobs:
           # Every version file of a project the release moves is in the pull request, and changes
           # its version lines alone, to its project's version: each removed line is one of the
           # version lines, as many of each as the file has, with a version below the new one. In a
-          # component with a tag project (T-37), a project's version is the one its added
+          # component with a tag project (T-38), a project's version is the one its added
           # .changes/<project>/X.Y.Z.md names, once, the tag project's is the release's, and a
           # project with none is left as it was.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '

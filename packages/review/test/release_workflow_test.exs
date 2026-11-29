@@ -217,7 +217,7 @@ defmodule ReleaseWorkflowTest do
              "all($comp.version_files[]; .path as $p | want($p) == null or any($files[]"
   end
 
-  test "both checks read each version file's project in a component with a tag project (T-37)" do
+  test "both checks read each version file's project in a component with a tag project (T-38)" do
     for job <- ["open", "tag"] do
       assert before_token(job) =~ "tag_project",
              "the #{job} job does not read the component's tag project before the token"
@@ -230,7 +230,7 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
-  describe "the keyed jobs' checks of version lines, run with jq (T-37)" do
+  describe "the keyed jobs' checks of version lines, run with jq (T-38)" do
     @tagged %{
       "tag_project" => "shop",
       "changelogs" => ["packages/shop/CHANGELOG.md"],

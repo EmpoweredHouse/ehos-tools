@@ -296,12 +296,38 @@ defmodule Ehosctl.ServerHandover do
     %{
       id: :shared,
       title: "Put these in the password manager that the installation administrators share",
-      parts: [
-        say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}")
-        | copy(facts)
-      ]
+      parts:
+        [say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}")] ++
+          copy(facts) ++ [pull_token()]
     }
   end
+
+  # T-37: the cluster pulls with a machine account's token, which the installation
+  # administrators share and the recovery kit holds, as eh-os's guide says.
+  defp pull_token,
+    do:
+      say(
+        "The token of the machine account that the cluster pulls images with, a classic GitHub " <>
+          "token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
+          "that owns the installation a copy for its recovery kit, with the sign-in of the " <>
+          "machine account. If the cluster pulls with a token of your own, make a machine " <>
+          "account first. The installation guide of EHOS says how, in \"A token for the " <>
+          "cluster\". Then run ehosctl install with its token."
+      )
+
+  # The person who leaves could read the machine account's token, which stays valid after an
+  # `admin remove`: the guide's "If an installation administrator leaves" replaces it (T-37).
+  defp replaced_token,
+    do:
+      say(
+        "After you leave, the person replaces the token of the machine account, as the " <>
+          "installation guide of EHOS says in \"If an installation administrator leaves\". If " <>
+          "you could sign in as the machine account, they first change its password and its " <>
+          "second factor. They make a new token, and run ehosctl install with it as GHCR_TOKEN. " <>
+          "Then they revoke each other token of the account. They put the new token, and the " <>
+          "sign-in if it changed, in the shared password manager and in the recovery kit of the " <>
+          "company that owns the installation."
+      )
 
   # eh-os D-208: the account, and what recovers the installation, are the company's, not the
   # installation administrators'.
@@ -456,7 +482,8 @@ defmodule Ehosctl.ServerHandover do
           "ehosctl server admin remove #{word(you)} --installation #{n}"
         ]
       ),
-      shared_key(facts)
+      shared_key(facts),
+      replaced_token()
     ]
   end
 
@@ -466,7 +493,8 @@ defmodule Ehosctl.ServerHandover do
         "If you leave the installation, the person removes your access after they take it over:",
         ["ehosctl server admin remove #{word(you)} --installation #{facts.name |> word()}"]
       ),
-      shared_key(facts)
+      shared_key(facts),
+      replaced_token()
     ]
 
   # Removing a person takes away their own line, not the key that every administrator shared
@@ -555,11 +583,7 @@ defmodule Ehosctl.ServerHandover do
         cloud(facts) ++
           [
             say("Do not share your own access to the cloud account."),
-            say("A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN."),
-            say(
-              "A classic GitHub token with read:packages only, as GHCR_TOKEN. " <>
-                Secret.weight(:pull_credential)
-            )
+            say("A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.")
           ]
     }
   end
@@ -750,8 +774,9 @@ defmodule Ehosctl.ServerHandover do
               ]
             ),
             run(
-              "Add the installation to ehosctl, with their own GHCR_TOKEN. VERSION is the version " <>
-                "of EHOS that runs: ehosctl versions --installation #{n} shows it to you.",
+              "Add the installation to ehosctl, with the token of the machine account from the " <>
+                "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: " <>
+                "ehosctl versions --installation #{n} shows it to you.",
               [
                 "ehosctl install --installation #{n} --version VERSION",
                 "ehosctl login --installation #{n}"
@@ -839,6 +864,10 @@ defmodule Ehosctl.ServerHandover do
             "op document edit #{word(copy_title(facts))} #{tar_file()} --vault #{vault}"
           )
         ]),
+        say(
+          "Put the token of the machine account in the vault as a Password item, from the " <>
+            "1Password app."
+        ),
         run("Give the person the vault:", [
           "op vault user grant --vault #{vault} --user #{who(facts)} " <>
             "--permissions allow_viewing,allow_editing"
@@ -854,12 +883,13 @@ defmodule Ehosctl.ServerHandover do
       parts: [
         say(
           "In 1Password, make a vault for the installation and share it with the person. Add " <>
-            "the state passphrase as a Password item, and the copy as a Document."
+            "the state passphrase and the token of the machine account as Password items, and " <>
+            "the copy as a Document."
         ),
         say("If you install the 1Password CLI, op, this command prints the commands."),
         say(
           "In Apple Passwords, make a shared group with the person in it. Add the state " <>
-            "passphrase to the group as a password."
+            "passphrase and the token of the machine account to the group as passwords."
         ),
         say(
           "Apple Passwords holds no files. Keep the copy of #{facts.home}/#{facts.name} in " <>

@@ -82,7 +82,7 @@ defmodule EhosRelease.ConfigTest do
              {:error, ~s("Bad Name" is not a component name)}
   end
 
-  describe "a component whose tag follows one of its projects (T-37)" do
+  describe "a component whose tag follows one of its projects (T-38)" do
     @tagged Map.merge(@component, %{
               "changie_projects" => ["engine", "web"],
               "changelogs" => ["engine/CHANGELOG.md", "web/CHANGELOG.md"],
