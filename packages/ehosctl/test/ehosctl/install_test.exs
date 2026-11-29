@@ -201,7 +201,7 @@ defmodule Ehosctl.InstallTest do
         OpenBao's key   ehos-system/ehos-openbao-seal
 
       ! Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.
-        Keep it in the password manager that the installation administrators share. Keep it in another place than the snapshots.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the snapshots.
         The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao
 
       Next:
@@ -220,7 +220,7 @@ defmodule Ehosctl.InstallTest do
       assert ehosctl(~w(install --installation acme), opts) == {0, quiet, ""}
 
       {:ok, config} = Config.read(opts[:config_dir])
-      assert config.installations["acme"]["warned"] == ["openbao_key"]
+      assert config.installations["acme"]["warned"] == ["openbao_key_owner"]
 
       Process.put(
         {Platform, :report},
@@ -248,6 +248,35 @@ defmodule Ehosctl.InstallTest do
       {:ok, before} = Config.read(opts[:config_dir])
       {0, _said, _stderr} = ehosctl(~w(install --installation acme), opts)
       assert Config.read(opts[:config_dir]) == {:ok, before}
+    end
+
+    test "tells a machine that T-30's warning marked where OpenBao's key goes now, once",
+         %{opts: opts} do
+      :ok =
+        Config.write(
+          Config.put_warned(
+            Config.put(%Config{}, "acme", "https://ehos.192-0-2-7.sslip.io"),
+            "acme",
+            :openbao_key
+          ),
+          opts[:config_dir]
+        )
+
+      Process.put({Platform, :report}, %EhosPlatform.Report{
+        outcome: "EHOS is running at https://ehos.acme.example.",
+        secrets: [
+          %EhosPlatform.Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"}
+        ]
+      })
+
+      {0, first, ""} = ehosctl(~w(install --installation acme), opts)
+      {0, second, ""} = ehosctl(~w(install --installation acme), opts)
+
+      assert first =~ "Give it to the recovery kit of the company that owns the installation."
+      refute second =~ "! Without OpenBao's key"
+
+      {:ok, config} = Config.read(opts[:config_dir])
+      assert config.installations["acme"]["warned"] == ["openbao_key", "openbao_key_owner"]
     end
 
     test "keeps an installation another command added while it waited for config.json",
