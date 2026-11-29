@@ -44,6 +44,7 @@ defmodule EhosPlatform.Server do
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
   alias EhosPlatform.Server.Administrators
+  alias EhosPlatform.Server.Adopt
   alias EhosPlatform.Server.ClientCertificate
   alias EhosPlatform.Server.Provider
   alias EhosPlatform.Shell
@@ -57,6 +58,7 @@ defmodule EhosPlatform.Server do
   # The private key a command logs in with when it is given none and `up` recorded none.
   @default_key "~/.ssh/ehos_oci"
   @default_port 16_443
+  @no_source "OpenTofu runs on a source's modules: pass :source"
 
   # The section of eh-os's installation guide for a company with no installation administrator
   # left, which checks its copy of the state before an `up`.
@@ -457,6 +459,216 @@ defmodule EhosPlatform.Server do
        "Keep the passphrase if another installation uses it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
        "Keep OpenBao's key while you keep its snapshots."}
+  end
+
+  @doc """
+  Writes a new state for a server that exists, from the resources that its provider's module
+  makes, as they are in the cloud account (ehos-tools T-39), so that every other command reaches
+  the server again. For the company that owns an installation, when no installation
+  administrator is left and its copy of the state is old or lost (eh-os D-208).
+
+  It changes nothing in the cloud account. It finds the resources with
+  `EhosPlatform.Server.Adopt`, writes the module's variables from them and imports each into a
+  new state, encrypted under the passphrase. Then it plans: a plan that makes, removes or replaces
+  a resource is refused, and so is anything before it, and a refusal leaves no file of the
+  installation behind. A plan that changes a resource in place is said in a warning: the next
+  `up/1` applies it. It records `installation.json` as `up/1` does, with the key of `:ssh_key`,
+  and names no installation administrator: `up/1` with `:provisioning_key` and `:administrator`
+  does that next. The report names the passphrase and the state as new secrets.
+
+  It refuses a folder that holds a state, variables or `installation.json`, and a module that
+  makes a resource it cannot find (`EhosPlatform.Server.Adopt.known/2`), before it reads the
+  account.
+
+  Same options as `up/1`, of which it reads `:name`, `:home`, `:passphrase`, `:source`,
+  `:ssh_key`, `:provider` (required: `"gcp"` or `"oci"`), the provider's place, `:ssh_from` (by
+  default the addresses that the SSH firewall of the server admits), `:command`, `:name_option`,
+  `:name_in_commands`, `:progress` and `:runner`.
+  """
+  @spec adopt(keyword()) :: result()
+  def adopt(opts \\ []) do
+    with {:ok, server} <- setup(opts),
+         :ok <- require_provider(server),
+         :ok <- nothing_kept(server),
+         :ok <- Adopt.supported(server.provider),
+         :ok <- adoptable_module(server),
+         {:ok, provider_vars} <- Provider.variables(server.provider, opts, nil),
+         :ok <- finding(server),
+         {:ok, found} <-
+           Adopt.find(server.provider, server.name, provider_vars,
+             runner: server.runner,
+             region: opts[:region],
+             oci_config: opts |> Keyword.get(:oci_config, "~/.oci/config") |> Env.expand(opts)
+           ),
+         {:ok, ssh_from} <- adopted_ssh_from(opts, found.vars["ssh_from"]) do
+      vars =
+        provider_vars
+        |> Map.new(fn {key, value} -> {to_string(key), value} end)
+        |> Map.merge(found.vars)
+        |> Map.merge(%{"name" => server.name, "ssh_from" => ssh_from})
+
+      server
+      |> adopted(vars, found.imports)
+      |> forget_unadopted(server)
+    end
+  end
+
+  # The files of an installation that a refused adoption would otherwise leave, or write over.
+  @adopted [
+    "terraform.tfstate",
+    "terraform.tfstate.backup",
+    "server.tfvars.json",
+    "installation.json"
+  ]
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp nothing_kept(server) do
+    case Enum.filter(@adopted, &File.exists?(Path.join(server.dir, &1))) do
+      [] ->
+        :ok
+
+      kept ->
+        {:error,
+         "ehosctl wrote nothing. #{server.dir} holds #{Enum.join(kept, ", ")} already, and " <>
+           "`adopt` writes a new state only in a folder without them. Move the folder aside, " <>
+           "such as `mv #{Shell.word(server.dir)} #{Shell.word(server.dir <> ".old")}`, then " <>
+           "run `adopt` again"}
+    end
+  end
+
+  defp adoptable_module(%__MODULE__{source: nil}), do: raise(ArgumentError, @no_source)
+
+  defp adoptable_module(server) do
+    provider = Provider.name(server.provider)
+    Adopt.known(server.provider, Source.resources(server.source, provider))
+  end
+
+  defp finding(server),
+    do:
+      step(
+        server,
+        "Finding the resources of ehos-#{server.name} in the account on " <>
+          Provider.title(server.provider)
+      )
+
+  defp step(server, said) do
+    server.progress.({:step, said})
+    :ok
+  end
+
+  # The addresses given, else those the server's SSH firewall admits, held to what `up` admits.
+  defp adopted_ssh_from(opts, found) do
+    case Keyword.get(opts, :ssh_from, []) do
+      [] -> found |> ssh_cidrs([]) |> admitted_now(found)
+      given -> ssh_cidrs(given, [])
+    end
+  end
+
+  defp admitted_now({:ok, []}, _found),
+    do:
+      {:error,
+       "ehosctl wrote nothing. The firewall of the server admits SSH from no address. Give the " <>
+         "addresses that it should admit with --ssh-from"}
+
+  defp admitted_now({:ok, cidrs}, _found), do: {:ok, cidrs}
+
+  defp admitted_now({:error, message}, found),
+    do:
+      {:error,
+       "ehosctl wrote nothing. The firewall of the server admits SSH from " <>
+         "#{Enum.join(found, ", ")}, which the module refuses: #{message}. Give the addresses " <>
+         "that it should admit with --ssh-from"}
+
+  defp adopted(server, vars, imports) do
+    plan = Path.join(server.dir, "adopt.tfplan")
+
+    with :ok <- write_vars(server, vars, vars_path(server)),
+         :ok <- init(server),
+         :ok <- import_each(server, imports),
+         :ok <- step(server, "Planning ehos-#{server.name} with the new state"),
+         :ok <- tofu(server, ["plan", "-input=false", "-out=#{plan}" | var_file(server)]),
+         {:ok, resources} <- resource_changes(server, plan),
+         {:ok, updated} <- kept_as_made(resources),
+         place = Provider.place(server.provider, vars),
+         :ok <-
+           write_place(
+             server,
+             Map.put(place, "ssh_key", portable_path(server.ssh_key, server.user_home))
+           ) do
+      File.rm(plan)
+
+      {:ok,
+       %Report{
+         outcome:
+           "A new state describes the server ehos-#{server.name}, from the " <>
+             "#{length(imports)} resources of its module in the account.",
+         values: [{"Imported", Enum.map_join(imports, ", ", &elem(&1, 0))}],
+         next: [command(server, "up --provisioning-key PUBLIC_KEY --administrator NAME")],
+         secrets: [
+           %Secret{kind: :state_passphrase, place: "EHOS_STATE_PASSPHRASE", new?: true},
+           %Secret{
+             kind: :encrypted_state,
+             place: Path.join(server.dir, "terraform.tfstate"),
+             new?: true
+           }
+         ],
+         warnings: in_place(updated)
+       }}
+    end
+  end
+
+  defp import_each(server, imports) do
+    Enum.reduce_while(imports, :ok, fn {address, id}, :ok ->
+      step(server, "Importing #{address}")
+
+      case tofu(server, ["import", "-input=false" | var_file(server)] ++ [address, id]) do
+        :ok -> {:cont, :ok}
+        refused -> {:halt, refused}
+      end
+    end)
+  end
+
+  # The plan with the new state keeps every resource: one it makes, removes or replaces means the
+  # module and the server differ, and the next `up` would act on that.
+  defp kept_as_made(resources) do
+    changes =
+      for %{"address" => address, "change" => %{"actions" => actions}} <- resources,
+          do: {address, actions}
+
+    case for(
+           {address, actions} <- changes,
+           "create" in actions or "delete" in actions,
+           do: "#{address} (#{Enum.join(actions, " and ")})"
+         ) do
+      [] ->
+        {:ok, for({address, ["update"]} <- changes, do: address)}
+
+      refused ->
+        {:error,
+         "ehosctl wrote nothing. With the new state, the module would change the server in a " <>
+           "way that `up` does not do in place:\n" <>
+           Enum.map_join(refused, "\n", &"  - #{&1}") <>
+           "\nThe server is not as the module of this release makes it. Give the release that " <>
+           "made the server with --version, or compare the resources with the module"}
+    end
+  end
+
+  defp in_place([]), do: []
+
+  defp in_place(updated),
+    do: [
+      {"The next `up` changes resources in place: #{Enum.join(updated, ", ")}.",
+       "They differ from what the module sets, such as the addresses that SSH admits. Read the " <>
+         "plan that `up` shows."}
+    ]
+
+  # A refused adoption leaves no file of the installation: `nothing_kept/1` found none before.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp forget_unadopted({:ok, _report} = adopted, _server), do: adopted
+
+  defp forget_unadopted(refused, server) do
+    Enum.each(@adopted ++ ["adopt.tfplan"], &File.rm(Path.join(server.dir, &1)))
+    refused
   end
 
   @doc """
@@ -1498,8 +1710,6 @@ defmodule EhosPlatform.Server do
     })
     |> Map.merge(public_certificates(server, opts))
   end
-
-  @no_source "OpenTofu runs on a source's modules: pass :source"
 
   # ehos-tools#891: OpenTofu only warns of a variable its module does not declare, so a module from
   # before EHOS 0.27.0 would be given `public_certificates`, keep port 53 closed, and `up` would succeed.

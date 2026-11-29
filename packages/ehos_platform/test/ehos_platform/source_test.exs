@@ -85,6 +85,35 @@ defmodule EhosPlatform.SourceTest do
     end
   end
 
+  describe "resources/2" do
+    test "lists the resources of the provider's module, file by file, and not a data source", %{
+      tmp_dir: dir
+    } do
+      module = Path.join(dir, "deploy/tofu/gcp")
+      File.mkdir_p!(module)
+
+      File.write!(Path.join(module, "main.tf"), """
+      data "google_compute_zones" "all" {}
+
+      resource "google_compute_network" "this" {
+        name = "x"
+      }
+        resource "google_compute_instance" "server" {}
+      """)
+
+      File.write!(Path.join(module, "dns.tf"), ~s(resource "google_compute_firewall" "dns" {}\n))
+      File.write!(Path.join(module, ".hidden.tf"), ~s(resource "google_compute_disk" "x" {}\n))
+
+      assert Source.resources(Source.checkout(dir), "gcp") == [
+               "google_compute_firewall.dns",
+               "google_compute_network.this",
+               "google_compute_instance.server"
+             ]
+
+      assert Source.resources(Source.checkout(dir), "oci") == []
+    end
+  end
+
   describe "release/1" do
     test "unpacks a release's modules once their SHA-256 matches, in the checkout's layout",
          %{archive: archive, sha256: sha256, into: into} do
