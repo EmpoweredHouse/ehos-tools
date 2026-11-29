@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    A build of `ehosctl` that is not a release's runs its own code: its release version carries the
+      commit, and the time when it has uncommitted changes, so Burrito unpacks it into a folder of
+      its own and does not run the payload of an earlier build with the same version.
+time: 2026-11-29T18:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1256

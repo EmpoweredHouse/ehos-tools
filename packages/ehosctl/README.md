@@ -282,9 +282,11 @@ Two things to know:
 - **The build's OTP version.** Burrito bundles the ERTS of exactly the build host's OTP version,
   from its CDN. The CDN lags the newest patch release, so `.tool-versions` here pins a version that
   exists there. It is independent of the Erlang the template pins for generated projects.
-- **Stale code after a rebuild.** A `prod` binary unpacks its payload once per version. After
-  rebuilding without a version bump, run `burrito_out/ehosctl_<target> maintenance uninstall`, or
-  the binary keeps running the previous build.
+- **Each build unpacks its own payload.** A `prod` binary unpacks its payload once per release
+  version, into `ehosctl_erts-<erts>_<version>` in the application data folder of your system. A
+  build that is not a release's has the commit in its release version, such as `0.56.0+0335d521d480`,
+  and a build with uncommitted changes has the time too. So it does not run the payload of an
+  earlier build. Remove old folders with `burrito_out/ehosctl_<target> maintenance uninstall`.
 
 ## Development
 
