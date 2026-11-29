@@ -286,8 +286,10 @@ Two things to know:
   version, into `ehosctl_erts-<erts>_<version>` in the application data folder of your system. A
   build that is not a release's has a release version of its own, with the time of the build and
   the commit, such as `0.56.0-dev.1795973793.g0335d521d480`. It runs its own code, and removes
-  the folders of older builds when it starts. A release removes them too. The second line of
-  `ehosctl --version` names the commit of the code that runs.
+  the folders of older builds and older releases when it starts. A release of the same or a later
+  version removes them too. So do not start another build or the installed `ehosctl` while a
+  build runs a long command, such as `server up`: the build can lose files it reads. The second
+  line of `ehosctl --version` names the commit of the code that runs.
 
 ## Development
 

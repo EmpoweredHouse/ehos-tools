@@ -279,7 +279,8 @@ defmodule Ehosctl.MixProject do
 
     # Only 40 hexadecimal digits are a commit, as `Ehosctl.Build.sha/1` says: anything else
     # would make a version that Burrito cannot parse. The `g` keeps the identifier alphanumeric.
-    commit = env["EHOSCTL_COMMIT"] || env["GITHUB_SHA"] || head()
+    commit =
+      Enum.find([env["EHOSCTL_COMMIT"], env["GITHUB_SHA"]], &(&1 not in [nil, ""])) || head()
 
     if is_binary(commit) and commit =~ ~r/\A[0-9a-f]{40}\z/,
       do: "#{dev}.g#{String.slice(commit, 0, 12)}",

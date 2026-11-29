@@ -199,8 +199,10 @@ What a mistake here costs someone outside this repository.
 - **Burrito binaries reuse the payload of their release version.** A `prod` binary reuses the
   payload it unpacked for its release version. A build that is not a release's gets a release
   version of its own, `<version>-dev.<unix time>.g<commit>` (`build_version/1` in
-  `packages/ehosctl/mix.exs`, #1256), so it runs its own code, and the installed release and a
-  newer build remove its folder. Check the commit on the second line of `ehosctl --version`.
+  `packages/ehosctl/mix.exs`, #1256), so it runs its own code. A newer build, and a release of the
+  same or a later version, remove its folder when they start, also while it runs: do not start
+  one while a build runs a long command. Check the commit on the second line of
+  `ehosctl --version`.
 - **Burrito argv reaches Elixir's own CLI** unless the command halts in `Application.start/2` (see
   `Ehosctl.Application`). Keep it synchronous.
 - **Burrito's ERTS CDN lags the newest OTP patch.** `packages/ehosctl/.tool-versions` pins a version
