@@ -759,7 +759,7 @@ defmodule Ehosctl.UpgradeTest do
           revision: 34,
           status: "pending-upgrade",
           description: "Preparing upgrade",
-          in_place: true
+          applied: true
         }
       })
 
@@ -770,10 +770,10 @@ defmodule Ehosctl.UpgradeTest do
                 "ehosctl: The last change to EHOS on trial, revision 34 of Helm, is " <>
                   "pending-upgrade (Preparing upgrade). An install or upgrade is running, or one " <>
                   "stopped before it ended. Wait for it to end. If it stopped, `#{helm} -n " <>
-                  "ehos-system history ehos` shows the revisions. Revision 34 is in place: each " <>
-                  "Deployment of EHOS runs its image. Run `#{helm} -n ehos-system rollback ehos " <>
-                  "34` to end it. This rollback applies the same objects again, marks them " <>
-                  "deployed and changes no pod. Then run this command again. ehosctl changed " <>
+                  "ehos-system history ehos` shows the revisions. EHOS already runs the image of " <>
+                  "revision 34. Run `#{helm} -n ehos-system rollback ehos 34` to end it. That " <>
+                  "rollback writes a new revision from revision 34 and marks it deployed. It does " <>
+                  "not start an older EHOS. Then run this command again. ehosctl changed " <>
                   "nothing.\n"}
 
       assert said() == []

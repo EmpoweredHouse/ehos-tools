@@ -1213,7 +1213,7 @@ defmodule EhosPlatform.Install do
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
       `:status` (`failed`, `pending-upgrade`, …) and Helm's `:description` of it; else `nil`.
       A revision Helm left `pending-install`, `pending-upgrade` or `pending-rollback` also has
-      `:in_place`, as `installed/1` says.
+      `:applied`, as `installed/1` says.
   """
   @type installed :: %{
           running: :none | :unknown | %{String.t() => String.t()},
@@ -1233,7 +1233,7 @@ defmodule EhosPlatform.Install do
               required(:revision) => pos_integer(),
               required(:status) => String.t(),
               required(:description) => String.t(),
-              optional(:in_place) => boolean() | nil
+              optional(:applied) => boolean() | nil
             }
             | nil
         }
@@ -1248,13 +1248,12 @@ defmodule EhosPlatform.Install do
   That revision is then `:last`.
 
   A pending last revision is one an install, upgrade or rollback is still on, or one that stopped
-  before Helm recorded its end, which may be after Helm applied its objects. Its `:in_place` says
-  which, from the image of EHOS each Deployment in `ehos-system` runs, by digest: `true` when
-  every Deployment that runs EHOS runs the pending revision's image and finished its rollout,
-  `false` when none runs it and the deployed revision's image still runs, or no Deployment does,
-  and `nil` when that cannot be told: the two revisions name one image, the Deployments run both,
-  a rollout to the pending image has not finished, or the revision or the Deployments could not
-  be read.
+  before Helm recorded its end, which may be after Helm applied some or all of its objects. Its
+  `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
+  digest: `true` when one or more name the pending revision's image, so that newer EHOS may have
+  started and migrated its database; `false` when none does and the deployed revision's image
+  runs, or no Deployment is there; and `nil` when that cannot be told: the two revisions name one
+  image, the Deployments name neither, or the revision or the Deployments could not be read.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -1314,45 +1313,40 @@ defmodule EhosPlatform.Install do
 
   @pending ["pending-install", "pending-upgrade", "pending-rollback"]
 
-  # ehos-tools#1253: a pending revision whose objects Helm already applied is ended by a rollback
-  # to itself, never to the deployed one, whose older EHOS would run on a database the newer one
-  # migrated. The chart runs EHOS's image by digest only, so the digest tells the two apart.
+  # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
+  # rollback to itself, never to the deployed one, whose older EHOS would run on a database the
+  # newer one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
+  # the two apart.
   defp placed(%{status: status, revision: revision} = last, read, deployed)
        when status in @pending,
-       do: Map.put(last, :in_place, in_place(read, revision, deployed))
+       do: Map.put(last, :applied, applied(read, revision, deployed))
 
   defp placed(last, _read, _deployed), do: last
 
-  defp in_place(read, revision, deployed) do
+  defp applied(read, revision, deployed) do
     with {:ok, values} <-
            values(read.runner, read.release ++ ["--output", "json"], revision, []),
          pending when is_binary(pending) and pending != deployed <-
            recorded_digest(at(values, ["image", "digest"])),
          {:ok, deployments} <- deployments(read.target) do
-      on_pending(deployments, pending, deployed)
+      applied_in(deployments, pending, deployed)
     else
       _untold -> nil
     end
   end
 
-  defp on_pending(deployments, pending, deployed) do
-    on_pending = Enum.filter(deployments, &runs?(&1, pending))
-    on_deployed = Enum.filter(deployments, &runs?(&1, deployed))
-
+  defp applied_in(deployments, pending, deployed) do
     cond do
-      on_pending == [] and (on_deployed != [] or deployments == []) -> false
-      on_deployed == [] and on_pending != [] -> Enum.all?(on_pending, & &1.rolled_out?) || nil
+      Enum.any?(deployments, &names?(&1, pending)) -> true
+      deployments == [] or Enum.any?(deployments, &names?(&1, deployed)) -> false
       true -> nil
     end
   end
 
-  defp runs?(_deployment, nil), do: false
+  defp names?(_images, nil), do: false
+  defp names?(images, digest), do: Enum.any?(images, &String.ends_with?(&1, "@" <> digest))
 
-  defp runs?(deployment, digest),
-    do: Enum.any?(deployment.images, &String.ends_with?(&1, "@" <> digest))
-
-  # Each Deployment in `ehos-system`: the images its pods' containers name, and whether its rollout
-  # finished, every replica updated to what its spec names.
+  # The images each Deployment in `ehos-system` names for its pods' containers.
   defp deployments(target) do
     args =
       kubectl_args(target, [
@@ -1367,22 +1361,14 @@ defmodule EhosPlatform.Install do
 
     with {output, 0} <- target.runner.run("kubectl", args),
          {:ok, %{"items" => items}} when is_list(items) <- object_in(output) do
-      {:ok, for(%{} = item <- items, do: deployment(item))}
+      {:ok, for(%{} = item <- items, do: images(item))}
     end
   end
 
-  defp deployment(item) do
-    pod = at(item, ["spec", "template", "spec"]) || %{}
+  defp images(deployment) do
+    pod = at(deployment, ["spec", "template", "spec"]) || %{}
     containers = List.wrap(pod["initContainers"]) ++ List.wrap(pod["containers"])
-    replicas = at(item, ["spec", "replicas"]) || 1
-    status = item["status"] || %{}
-
-    %{
-      images: for(%{"image" => image} when is_binary(image) <- containers, do: image),
-      rolled_out?:
-        (status["observedGeneration"] || 0) >= (at(item, ["metadata", "generation"]) || 1) and
-          (status["updatedReplicas"] || 0) == replicas
-    }
+    for %{"image" => image} when is_binary(image) <- containers, do: image
   end
 
   defp deployed_of(revisions),

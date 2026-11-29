@@ -722,9 +722,10 @@ defmodule Ehosctl.InstallTest do
                   "run this command again. ehosctl changed nothing."}
     end
 
-    # ehos-tools#1253: a stopped upgrade whose objects Helm applied ends by a rollback to itself;
-    # a rollback to the deployed revision would run older EHOS on a database the newer migrated.
-    test "names the rollback to the pending revision when it is in place, and to the deployed one when it is not" do
+    # ehos-tools#1253: a stopped upgrade whose objects Helm applied, even in part, ends by a
+    # rollback to itself; a rollback to the deployed revision would run older EHOS on a database
+    # the newer one may have migrated.
+    test "names the rollback to the pending revision when Helm applied it, and to the deployed one when it did not" do
       stub_home("/home/someone")
 
       helm =
@@ -733,15 +734,14 @@ defmodule Ehosctl.InstallTest do
       head = pending("acme", "revision 34 of Helm, is pending-upgrade (Preparing upgrade)", helm)
       tail = " Then run this command again. ehosctl changed nothing."
 
-      for {running, in_place, way_out} <- [
-            {%{revision: 33, running: @running}, true,
-             "Revision 34 is in place: each Deployment of EHOS runs its image. Run " <>
-               "`#{helm} rollback ehos 34` to end it. This rollback applies the same objects " <>
-               "again, marks them deployed and changes no pod."},
-            {%{revision: nil, running: :none}, true,
-             "Revision 34 is in place: each Deployment of EHOS runs its image. Run " <>
-               "`#{helm} rollback ehos 34` to end it. This rollback applies the same objects " <>
-               "again, marks them deployed and changes no pod."},
+      forward =
+        "EHOS already runs the image of revision 34. Run `#{helm} rollback ehos 34` to end it. " <>
+          "That rollback writes a new revision from revision 34 and marks it deployed. It does " <>
+          "not start an older EHOS."
+
+      for {installed, applied, way_out} <- [
+            {%{revision: 33, running: @running}, true, forward},
+            {%{revision: nil, running: :none}, true, forward},
             {%{revision: 33, running: @running}, false,
              "Run `#{helm} rollback ehos 33`, the last deployed revision, to end it."},
             {%{revision: nil, running: :none}, false,
@@ -751,15 +751,15 @@ defmodule Ehosctl.InstallTest do
           revision: 34,
           status: "pending-upgrade",
           description: "Preparing upgrade",
-          in_place: in_place
+          applied: applied
         }
 
-        assert Ehosctl.Install.settled(Map.put(running, :last, last), "acme", []) ==
+        assert Ehosctl.Install.settled(Map.put(installed, :last, last), "acme", []) ==
                  {:error, :failed, head <> way_out <> tail}
       end
     end
 
-    test "names both ways out, and how to choose, when it cannot tell whether the pending revision is in place" do
+    test "names both ways out, the older only where no Deployment runs the newer image, when it cannot tell" do
       stub_home("/home/someone")
 
       helm =
@@ -770,27 +770,29 @@ defmodule Ehosctl.InstallTest do
 
       head = pending("acme", "revision 34 of Helm, is pending-upgrade (Preparing upgrade)", helm)
 
-      for {running, way_back} <- [
+      for {installed, choice} <- [
             {%{revision: 33, running: @running},
-             "`#{helm} rollback ehos 33`, the last deployed revision, to end it"},
+             "If a Deployment runs that image, run `#{helm} rollback ehos 34` to end it. If none " <>
+               "does, run `#{helm} rollback ehos 33`, the last deployed revision, to end it."},
+            # Nothing deployed, yet a revision that failed may have started EHOS and its database.
             {%{revision: nil, running: :none},
-             "`#{helm} uninstall ehos` to remove it, because nothing ran before it"}
+             "If a Deployment runs an image of EHOS, run `#{helm} rollback ehos 34` to end it. " <>
+               "If none does, run `#{helm} uninstall ehos` to remove it."}
           ] do
         last = %{
           revision: 34,
           status: "pending-upgrade",
           description: "Preparing upgrade",
-          in_place: nil
+          applied: nil
         }
 
-        assert Ehosctl.Install.settled(Map.put(running, :last, last), "acme", []) ==
+        assert Ehosctl.Install.settled(Map.put(installed, :last, last), "acme", []) ==
                  {:error, :failed,
                   head <>
-                    "ehosctl cannot tell if revision 34 is in place. " <>
+                    "ehosctl cannot tell if EHOS runs the image of revision 34. " <>
                     "`#{kubectl} get deployments -o wide` shows the images that run, and " <>
-                    "`#{helm} get manifest ehos --revision 34` shows the images of revision 34. " <>
-                    "If they are the same, run `#{helm} rollback ehos 34` to end it. If they " <>
-                    "are not, run #{way_back}. Then run this command again. ehosctl changed nothing."}
+                    "`#{helm} get values ehos --revision 34` shows the digest of that image. " <>
+                    choice <> " Then run this command again. ehosctl changed nothing."}
       end
     end
 
