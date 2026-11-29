@@ -751,7 +751,7 @@ defmodule Ehosctl.UpgradeTest do
                   "  To install EHOS, run:\n" <>
                   "  ehosctl install --installation trial\n"}
 
-      # ehos-tools#1253: the upgrade stopped after Helm applied its objects, so EHOS already runs
+      # ehos-tools#1253: the upgrade stopped after Helm applied its objects, so a Deployment names
       # revision 34's image, and a rollback to 33 would run older EHOS.
       runs(recorded("0.5.0"), %{
         revision: 33,
@@ -770,11 +770,10 @@ defmodule Ehosctl.UpgradeTest do
                 "ehosctl: The last change to EHOS on trial, revision 34 of Helm, is " <>
                   "pending-upgrade (Preparing upgrade). An install or upgrade is running, or one " <>
                   "stopped before it ended. Wait for it to end. If it stopped, `#{helm} -n " <>
-                  "ehos-system history ehos` shows the revisions. EHOS already runs the image of " <>
-                  "revision 34. Run `#{helm} -n ehos-system rollback ehos 34` to end it. That " <>
-                  "rollback writes a new revision from revision 34 and marks it deployed. It does " <>
-                  "not start an older EHOS. Then run this command again. ehosctl changed " <>
-                  "nothing.\n"}
+                  "ehos-system history ehos` shows the revisions. A Deployment of EHOS names the " <>
+                  "image of revision 34. Run `#{helm} -n ehos-system rollback ehos 34` to end " <>
+                  "it. That rollback writes a new revision from revision 34 and marks it " <>
+                  "deployed. Then run this command again. ehosctl changed nothing.\n"}
 
       assert said() == []
     end

@@ -2,10 +2,11 @@ project: ehosctl
 kind: Fixed
 body: |-
     If the last Helm revision of EHOS is pending, `ehosctl install` and `ehosctl upgrade` check if
-      Helm applied that revision before they tell how to end it. If a Deployment of EHOS runs the
-      image of that revision, they tell you to roll back to that revision, which does not start an
-      older EHOS. If no Deployment runs it, they name the last deployed revision. If they cannot
-      tell, they say so and tell how to choose.
+      Helm applied that revision before they tell how to end it. If a Deployment of EHOS names the
+      image of that revision, they tell you to roll back to that revision, which ends the change
+      instead of undoing it. If Helm did not apply it, they name the last deployed revision, or an
+      uninstall when no revision was deployed. If they cannot tell, they say so and tell how to
+      choose.
 time: 2026-11-29T14:07:42.848837+01:00
 custom:
     Breaking: "No"

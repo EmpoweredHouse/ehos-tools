@@ -1250,7 +1250,7 @@ defmodule EhosPlatform.Install do
   A pending last revision is one an install, upgrade or rollback is still on, or one that stopped
   before Helm recorded its end, which may be after Helm applied some or all of its objects. Its
   `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
-  digest: `true` when one or more name the pending revision's image, so that newer EHOS may have
+  digest: `true` when one or more name the pending revision's image, so that its EHOS may have
   started and migrated its database; `false` when none does and the deployed revision's image
   runs, or no Deployment is there; and `nil` when that cannot be told: the two revisions name one
   image, the Deployments name neither, or the revision or the Deployments could not be read.
@@ -1314,8 +1314,8 @@ defmodule EhosPlatform.Install do
   @pending ["pending-install", "pending-upgrade", "pending-rollback"]
 
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
-  # rollback to itself, never to the deployed one, whose older EHOS would run on a database the
-  # newer one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
+  # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
+  # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
   # the two apart.
   defp placed(%{status: status, revision: revision} = last, read, deployed)
        when status in @pending,

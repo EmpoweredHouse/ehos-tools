@@ -735,9 +735,8 @@ defmodule Ehosctl.InstallTest do
       tail = " Then run this command again. ehosctl changed nothing."
 
       forward =
-        "EHOS already runs the image of revision 34. Run `#{helm} rollback ehos 34` to end it. " <>
-          "That rollback writes a new revision from revision 34 and marks it deployed. It does " <>
-          "not start an older EHOS."
+        "A Deployment of EHOS names the image of revision 34. Run `#{helm} rollback ehos 34` " <>
+          "to end it. That rollback writes a new revision from revision 34 and marks it deployed."
 
       for {installed, applied, way_out} <- [
             {%{revision: 33, running: @running}, true, forward},

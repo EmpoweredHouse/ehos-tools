@@ -4769,6 +4769,7 @@ defmodule EhosPlatform.InstallTest do
             {[deployment([@pending_digest]), deployment([@digest])], true},
             {[deployment([@digest]), deployment(["other@" <> @pending_digest <> "x"])], false},
             {[deployment([@digest]), deployment(["openbao:2"])], false},
+            {[], false},
             {[deployment(["openbao:2"])], nil}
           ] do
         mock_runs([
@@ -6154,8 +6155,6 @@ defmodule EhosPlatform.InstallTest do
   defp values(digest),
     do: {Jason.encode!(%{"installed" => @installed, "image" => %{"digest" => digest}}), 0}
 
-  # A Deployment of `ehos-system` as kubectl gives it, its pods running `images`, an image of
-  # EHOS named by digest as the chart names it.
   # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade.
   defp pending_upgrade(applied),
     do: %{

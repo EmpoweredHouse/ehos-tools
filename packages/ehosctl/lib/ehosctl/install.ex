@@ -891,8 +891,9 @@ defmodule Ehosctl.Install do
   goes on from what runs. `opts` as `call/3`'s.
 
   The way out it names follows the revision's `:applied` (`EhosPlatform.Install.installed/1`):
-  a pending revision whose image of EHOS runs is rolled back to itself, which goes on to it and
-  never starts older EHOS on a database the newer one may have migrated; one Helm did not apply,
+  a pending revision whose image of EHOS a Deployment names is rolled back to itself, which ends
+  the change that was started rather than undoing it on a database it may have migrated; one Helm
+  did not apply,
   to the last deployed revision, or uninstalled when none was; and when that cannot be told, both
   are named with how to choose, the older one only where no Deployment names the newer image.
   """
@@ -918,9 +919,9 @@ defmodule Ehosctl.Install do
 
   defp way_out(%{applied: true, revision: revision}, _installed, helm, _kubectl),
     do:
-      "EHOS already runs the image of revision #{revision}. Run " <>
+      "A Deployment of EHOS names the image of revision #{revision}. Run " <>
         "`#{helm} rollback ehos #{revision}` to end it. That rollback writes a new revision " <>
-        "from revision #{revision} and marks it deployed. It does not start an older EHOS"
+        "from revision #{revision} and marks it deployed"
 
   defp way_out(%{applied: nil, revision: revision}, installed, helm, kubectl),
     do:
