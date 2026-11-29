@@ -296,12 +296,22 @@ defmodule Ehosctl.ServerHandover do
     %{
       id: :shared,
       title: "Put these in the password manager that the installation administrators share",
-      parts: [
-        say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}")
-        | copy(facts)
-      ]
+      parts:
+        [say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}")] ++
+          copy(facts) ++ [pull_token()]
     }
   end
+
+  # T-37: the cluster pulls with a machine account's token, which the installation
+  # administrators share and the recovery kit holds, as eh-os's guide says.
+  defp pull_token,
+    do:
+      say(
+        "The token of the machine account that the cluster pulls images with, a classic GitHub " <>
+          "token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
+          "that owns the installation a copy for its recovery kit, with the sign-in of the " <>
+          "machine account."
+      )
 
   # eh-os D-208: the account, and what recovers the installation, are the company's, not the
   # installation administrators'.
@@ -555,11 +565,7 @@ defmodule Ehosctl.ServerHandover do
         cloud(facts) ++
           [
             say("Do not share your own access to the cloud account."),
-            say("A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN."),
-            say(
-              "A classic GitHub token with read:packages only, as GHCR_TOKEN. " <>
-                Secret.weight(:pull_credential)
-            )
+            say("A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.")
           ]
     }
   end
@@ -750,8 +756,9 @@ defmodule Ehosctl.ServerHandover do
               ]
             ),
             run(
-              "Add the installation to ehosctl, with their own GHCR_TOKEN. VERSION is the version " <>
-                "of EHOS that runs: ehosctl versions --installation #{n} shows it to you.",
+              "Add the installation to ehosctl, with the token of the machine account from the " <>
+                "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: " <>
+                "ehosctl versions --installation #{n} shows it to you.",
               [
                 "ehosctl install --installation #{n} --version VERSION",
                 "ehosctl login --installation #{n}"

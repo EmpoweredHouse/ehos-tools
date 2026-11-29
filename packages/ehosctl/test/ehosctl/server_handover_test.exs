@@ -52,6 +52,7 @@ defmodule Ehosctl.ServerHandoverTest do
              If tar prints an error, the copy is not whole. Make it again.
              Put the file in the password manager, and give the company that owns the installation a copy for its recovery kit. Then remove it from the disk. Make a new copy after each ehosctl server up.
                rm ehos-acme.tgz
+             The token of the machine account that the cluster pulls images with, a classic GitHub token with read:packages only. The cluster pulls the images of EHOS with this GitHub token until another person runs ehosctl install. Give the company that owns the installation a copy for its recovery kit, with the sign-in of the machine account.
 
              The company that owns the installation keeps a recovery kit of its own
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
@@ -90,7 +91,6 @@ defmodule Ehosctl.ServerHandoverTest do
                gcloud auth application-default login
              Do not share your own access to the cloud account.
              A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.
-             A classic GitHub token with read:packages only, as GHCR_TOKEN. The cluster pulls the images of EHOS with your GitHub token until another person runs ehosctl install.
 
              Let the person into EHOS
              Invite the person, and give them the role ehos.administrator on the whole platform:
@@ -120,7 +120,7 @@ defmodule Ehosctl.ServerHandoverTest do
              Admit their address on SSH, and write a kubeconfig with a certificate of their own. ADDRESS is their public IPv4 address.
                ehosctl server up --installation acme --ssh-key ~/.ssh/ehos_acme_admin --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
                ehosctl server tunnel --installation acme --ssh-key ~/.ssh/ehos_acme_admin
-             Add the installation to ehosctl, with their own GHCR_TOKEN. VERSION is the version of EHOS that runs: ehosctl versions --installation acme shows it to you.
+             Add the installation to ehosctl, with the token of the machine account from the password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ehosctl versions --installation acme shows it to you.
                ehosctl install --installation acme --version VERSION
                ehosctl login --installation acme
              On the server, ehosctl install changes only the token that the cluster pulls images with.

@@ -35,9 +35,10 @@ The sections come in this order:
    wherever the API server of the cluster answers, on the server and from inside the cluster. A
    developer who deploys applications does not need it. Invite a developer as a person, and
    give them the CA file only.
-2. **What goes in the shared password manager:** the state passphrase and a copy of the
-   installation. The copy leaves out the files that `ehosctl` writes again. The company that owns
-   the installation gets a copy for its recovery kit. You do not hand over an SSH key.
+2. **What goes in the shared password manager:** the state passphrase, a copy of the
+   installation, and the token of the machine account that the cluster pulls images with. The copy
+   leaves out the files that `ehosctl` writes again. The company that owns the installation gets a
+   copy of each for its recovery kit. You do not hand over an SSH key.
 3. **The company that owns the installation keeps a recovery kit of its own.** The company owns
    the cloud account, and only its people change the roles there. A server in an account that is
    not the company's moves to the company's account only as a new server. The recovery kit is the
@@ -59,7 +60,8 @@ The sections come in this order:
    the company that owns the installation. If `ehosctl install` did not warn you of the key on this
    machine, the section gives the command that makes the backup.
 6. **What the person makes for themselves:** a sign-in to the cloud account, and their own
-   `GITHUB_TOKEN` and `GHCR_TOKEN`. A person of the company that owns the installation gives the
+   `GITHUB_TOKEN`. The person runs `ehosctl install` with the token of the machine account as
+   `GHCR_TOKEN`. A person of the company that owns the installation gives the
    sign-in the role that the provider needs, such as `roles/compute.admin` on Google Cloud. On Oracle Cloud, the section names the profile of
    `~/.oci/config` that their `server up` reads, with the tenancy and the region of the server.
 7. **How to let the person into EHOS:** an invitation, and the role `ehos.administrator` on the
