@@ -101,6 +101,11 @@ defmodule ReleaseEhosctlTest do
     assert run =~ ~S|sha=$(linux_x64 "$RUNNER_TEMP/notes/checked.sha256")|
     assert run =~ ~S|[[ "$sha" =~ ^[0-9a-f]{64}$ ]]|
     assert run =~ ~S|[ "$(linux_x64 "$RUNNER_TEMP/SHA256SUMS")" != "$sha" ]|
+
+    assert run =~
+             ~S|latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)|
+
+    assert run =~ ~S|if [ "$latest" != "$TAG" ]; then|
     assert run =~ ~S|issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all|
     assert run =~ ~S|any(.[]; .title == $title)|
     assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)

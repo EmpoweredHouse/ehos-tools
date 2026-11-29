@@ -312,6 +312,13 @@ jobs:
             echo "::error::The SHA256SUMS of $TAG names another ehosctl_linux_x64 than release checked"
             exit 1
           fi
+          # `latest` was decided at publish; when the failed jobs run again later, a newer release
+          # may be latest by now, and the template must pin that one instead.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$latest" != "$TAG" ]; then
+            echo "$latest is the latest release now, not $TAG: no issue for $TAG." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           title="Move the template's ehosctl pin to $VERSION"
           # A run of this job again opens no second issue. Listed with its own status, so that a
           # failed list stops the job rather than reading as no issue; the newest 200, unsearched,
