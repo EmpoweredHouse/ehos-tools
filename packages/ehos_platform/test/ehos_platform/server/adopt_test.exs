@@ -23,6 +23,13 @@ defmodule EhosPlatform.Server.AdoptTest do
   @key "ssh-ed25519 AAAAold builder"
   @compute "https://www.googleapis.com/compute/v1/projects/#{@project}"
 
+  # What every adoption warns of.
+  @found_warning {"Check the addresses that SSH admits and the provisioning key that the server " <>
+                    "has now.",
+                  "A person who left can have added an address or a key. Compare them with the " <>
+                    "audit log of the account. The next `up` admits only the address of this " <>
+                    "computer, unless you give --ssh-from, and the provisioning key that you give."}
+
   @gcp_module """
   resource "google_compute_network" "this" {}
   resource "google_compute_subnetwork" "this" {}
@@ -109,8 +116,7 @@ defmodule EhosPlatform.Server.AdoptTest do
                     {"Provisioning key", "ssh-ed25519 builder"}
                   ],
                   next: [
-                    "mix ehos.server up --provisioning-key PUBLIC_KEY --administrator NAME " <>
-                      "--ssh-from 192.0.2.10/32"
+                    "mix ehos.server up --provisioning-key PUBLIC_KEY --administrator NAME"
                   ],
                   secrets: [
                     %Secret{kind: :state_passphrase, place: "EHOS_STATE_PASSPHRASE", new?: true},
@@ -121,6 +127,7 @@ defmodule EhosPlatform.Server.AdoptTest do
                     }
                   ],
                   warnings: [
+                    @found_warning,
                     {"The next `up` changes these resources in place: " <>
                        "google_compute_instance.server (metadata).",
                      "The module sets them otherwise. Compare each one with the audit log of " <>
@@ -198,6 +205,27 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       assert ("import google_compute_firewall.dns[0] " <>
                 "projects/#{@project}/global/firewalls/ehos-office-dns") in tofu_calls()
+    end
+
+    test "refuses two keys of the user ubuntu in the metadata", %{opts: opts, dir: dir} do
+      account = gcp_account()
+      [instance] = account.instances
+
+      two =
+        put_in(instance, ["metadata", "items"], [
+          %{"key" => "ssh-keys", "value" => "ubuntu:ssh-ed25519 AAAAx mallory\nubuntu:#{@key}"}
+        ])
+
+      mock_gcloud(%{account | instances: [two]})
+      expect(CommandRunnerMock, :run_env, 6, &gcloud_only/3)
+
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. The instance has no one key of the user ubuntu in its " <>
+                  "metadata (ssh-keys), where the module puts the provisioning key. Put one key " <>
+                  "there with the console of the provider, then run `adopt` again"}
+
+      refute File.exists?(dir)
     end
 
     test "takes the addresses SSH admits from --ssh-from when given", %{opts: opts, dir: dir} do
@@ -327,6 +355,17 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert File.ls!(dir) == []
     end
 
+    test "refuses a gcloud that prints no list", %{opts: opts} do
+      expect(CommandRunnerMock, :run_env, fn "gcloud", _args, _env ->
+        {"WARNING: a newer version is available\n", 0}
+      end)
+
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               {:error,
+                "`gcloud compute networks list` did not print a list that `adopt` can read. Run " <>
+                  "it yourself to see why"}
+    end
+
     test "names gcloud when it is not installed", %{opts: opts} do
       expect(CommandRunnerMock, :run_env, fn "gcloud", _args, _env -> {:error, :not_found} end)
 
@@ -383,7 +422,7 @@ defmodule EhosPlatform.Server.AdoptTest do
       mock_oci(oci_account())
       mock_tofu([])
 
-      assert {:ok, %Report{values: [{"Imported", imported} | _], warnings: []}} =
+      assert {:ok, %Report{values: [{"Imported", imported} | _], warnings: [@found_warning]}} =
                Server.adopt([provider: "oci"] ++ opts)
 
       assert imported ==
@@ -461,6 +500,36 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       assert Server.adopt([provider: "oci"] ++ opts) ==
                refused(["ssh (ocid.nsg)", "an instance on the subnet (ocid.other)"])
+    end
+
+    test "refuses a VNIC of the server on a subnet that the module does not make", %{opts: opts} do
+      account = oci_account()
+
+      second = %{
+        "instance-id" => "ocid.instance",
+        "subnet-id" => "ocid.theirs",
+        "lifecycle-state" => "ATTACHED"
+      }
+
+      mock_oci(%{account | attachments: account.attachments ++ [second]})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               refused(["a VNIC of the server on another subnet (ocid.theirs)"])
+    end
+
+    test "counts no detached attachment of an instance made before", %{opts: opts} do
+      account = oci_account()
+
+      detached = %{
+        "instance-id" => "ocid.old",
+        "subnet-id" => "ocid.subnet",
+        "lifecycle-state" => "DETACHED"
+      }
+
+      mock_oci(%{account | attachments: account.attachments ++ [detached]})
+      mock_tofu([])
+
+      assert {:ok, %Report{}} = Server.adopt([provider: "oci"] ++ opts)
     end
 
     test "refuses a key in the metadata that is not one SSH public key", %{opts: opts, dir: dir} do
@@ -679,6 +748,21 @@ defmodule EhosPlatform.Server.AdoptTest do
     end)
   end
 
+  # Each list of Oracle's CLI, by its service and kind, and the key of the account that answers it;
+  # a kind with no key answers an empty list.
+  @oci_lists %{
+    {"network", "nsg"} => :nsgs,
+    {"compute", "vnic-attachment"} => :attachments,
+    {"network", "vcn"} => :vcns,
+    {"network", "internet-gateway"} => :gateways,
+    {"network", "route-table"} => :tables,
+    {"network", "security-list"} => :lists,
+    {"network", "subnet"} => :subnets,
+    {"compute", "instance"} => :instances,
+    {"network", "public-ip"} => :public_ips,
+    {"iam", "availability-domain"} => :domains
+  }
+
   defp mock_oci(account) do
     stub(CommandRunnerMock, :run, fn "oci",
                                      [
@@ -689,42 +773,8 @@ defmodule EhosPlatform.Server.AdoptTest do
                                        "--output",
                                        "json" | args
                                      ] ->
-      items =
-        case args do
-          ["network", "nsg", "list" | _] ->
-            account.nsgs
-
-          ["network", gateway, "list" | _]
-          when gateway in ~w(nat-gateway service-gateway local-peering-gateway drg-attachment) ->
-            []
-
-          ["compute", "vnic-attachment", "list" | _] ->
-            account.attachments
-
-          ["network", "vcn", "list" | _] ->
-            account.vcns
-
-          ["network", "internet-gateway", "list" | _] ->
-            account.gateways
-
-          ["network", "route-table", "list" | _] ->
-            account.tables
-
-          ["network", "security-list", "list" | _] ->
-            account.lists
-
-          ["network", "subnet", "list" | _] ->
-            account.subnets
-
-          ["compute", "instance", "list" | _] ->
-            account.instances
-
-          ["network", "public-ip", "list" | _] ->
-            account.public_ips
-
-          ["iam", "availability-domain", "list" | _] ->
-            account.domains
-        end
+      [service, kind, "list" | _] = args
+      items = Map.get(account, Map.get(@oci_lists, {service, kind}), [])
 
       case items do
         :warning -> {"WARNING: Permissions on the config file are too open\n", 0}

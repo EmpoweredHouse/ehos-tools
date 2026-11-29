@@ -87,8 +87,9 @@ ehosctl server adopt --installation <name> --provider oci --ssh-key ~/.ssh/<name
      internet gateways, network security groups, NAT, service and local peering gateways, DRG
      attachments, and instances attached to the subnet, of Oracle's VCN. The route table and the
      security list that Oracle makes with each VCN, its defaults, are not counted: the module does
-     not manage them. Other kinds, such as GCP's firewall policies, are not listed: the guide says
-     to read the audit log for them.
+     not manage them. On Oracle Cloud, the lists are of the tenancy's root compartment, where the
+     module makes everything. Other kinds, such as GCP's firewall policies, and resources in
+     another compartment are not listed: the guide says to read the audit log for them.
 
    Terminated instances, which Oracle lists for a time after their removal, are not counted.
 4. **It refuses unless it finds exactly one resource for each address of the module**, with no

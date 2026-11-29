@@ -9,7 +9,8 @@ defmodule EhosPlatform.Server.Adopt do
   each address of the module, and none of the other resources it lists on the module's network: on
   GCP the firewalls, subnets and instances there, and on Oracle Cloud the gateways, route tables,
   security lists, network security groups, subnets and attached instances of the VCN. It does not
-  list every kind of resource a network can hold. Each program runs through
+  list every kind of resource a network can hold, and on Oracle Cloud it lists the tenancy's root
+  compartment only, where the module makes everything. Each program runs through
   `EhosPlatform.CommandRunner` (T-20).
   """
 
@@ -53,8 +54,9 @@ defmodule EhosPlatform.Server.Adopt do
     {"CLOUDSDK_CORE_HTTP_TIMEOUT", "20"}
   ]
 
-  # States in which Oracle still lists a resource that is gone, or going.
-  @gone ["TERMINATED", "TERMINATING"]
+  # States in which Oracle still lists a resource, or an attachment, that is gone or going: a
+  # detached attachment of an instance made again stays listed for a time.
+  @gone ["TERMINATED", "TERMINATING", "DETACHED", "DETACHING"]
 
   @doc """
   The providers whose servers adopt can find: those on which eh-os D-208's way in keeps the disk.
@@ -343,8 +345,8 @@ defmodule EhosPlatform.Server.Adopt do
           do: String.trim(key)
 
     case keys do
-      [key | _] -> {:ok, key}
-      [] -> {:error, no_key("ssh-keys")}
+      [key] -> {:ok, key}
+      _none_or_many -> {:error, no_key("ssh-keys")}
     end
   end
 
@@ -431,12 +433,12 @@ defmodule EhosPlatform.Server.Adopt do
     subnet_ids = found.subnets |> live() |> Enum.map(& &1["id"])
     named = displayed(found.instances, server) |> Enum.map(& &1["id"])
 
-    # An instance attached to the module's subnet under another name.
+    # An instance attached to the module's subnet under another name, and the server attached to
+    # another subnet, a way in that the module does not make.
     attached =
       for attachment <- live(found.attachments),
-          attachment["subnet-id"] in subnet_ids,
-          attachment["instance-id"] not in named,
-          do: "an instance on the subnet (#{attachment["instance-id"]})"
+          attachment["subnet-id"] in subnet_ids != attachment["instance-id"] in named,
+          do: attached_said(attachment, subnet_ids)
 
     matched(
       [
@@ -451,6 +453,12 @@ defmodule EhosPlatform.Server.Adopt do
       &oci_said/1
     )
     |> with_vcn(vcn)
+  end
+
+  defp attached_said(attachment, subnet_ids) do
+    if attachment["subnet-id"] in subnet_ids,
+      do: "an instance on the subnet (#{attachment["instance-id"]})",
+      else: "a VNIC of the server on another subnet (#{attachment["subnet-id"]})"
   end
 
   defp with_vcn({:ok, matched}, vcn), do: {:ok, Map.put(matched, "oci_core_vcn.this", vcn)}
@@ -533,7 +541,7 @@ defmodule EhosPlatform.Server.Adopt do
          "install it, and sign in with it to the cloud account"}
 
   defp listed(program, {output, 0}, args) do
-    case items(output) do
+    case items(program, output) do
       {:ok, items} ->
         {:ok, items}
 
@@ -549,19 +557,21 @@ defmodule EhosPlatform.Server.Adopt do
   defp listed(program, {output, status}, _args),
     do: {:error, Failure.exited(program, status, output)}
 
-  # gcloud prints a JSON list, and Oracle's CLI an object whose `data` is the list, or nothing when
-  # the list is empty. A warning on stderr can come before it, or alone: the text from the first
-  # line that starts with `[` or `{` is the list, else there is none. The whole text is decoded
-  # first; only a warning after the list makes it look for the line that ends it.
-  defp items(output) do
+  # gcloud prints a JSON list, `[]` when it is empty, and Oracle's CLI an object whose `data` is the
+  # list, or nothing when the list is empty. A warning on stderr can come before it, or alone: the
+  # text from the first line that starts with `[` or `{` is the list; with none, the list is
+  # Oracle's empty one, and gcloud printed no list. The whole text is decoded first; only a warning
+  # after the list makes it look for the line that ends it.
+  defp items(program, output) do
     lines =
       output
       |> String.split("\n")
       |> Enum.drop_while(&(not String.starts_with?(&1, ["[", "{"])))
 
-    case lines do
-      [] -> {:ok, []}
-      lines -> lines |> decoded() |> as_list()
+    case {program, lines} do
+      {"oci", []} -> {:ok, []}
+      {_gcloud, []} -> :error
+      {_program, lines} -> lines |> decoded() |> as_list()
     end
   end
 

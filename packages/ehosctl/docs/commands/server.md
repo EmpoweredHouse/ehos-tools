@@ -184,6 +184,7 @@ Prerequisites:
 - On GCP, `gcloud`, signed in to the project with `gcloud auth login`, and the credentials that
   OpenTofu uses (`gcloud auth application-default login`).
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`.
+- A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
 
@@ -195,12 +196,14 @@ Prerequisites:
    the module makes, by its name `ehos-<installation>`. It also lists these resources on the network
    of the module:
    - on GCP, the firewall rules, the subnets and the instances;
-   - on Oracle Cloud, the gateways of each kind, the route tables, the security lists, the network
-     security groups, the subnets, the DRG attachments and the instances attached to the subnet.
+   - on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
+     tables, the security lists, the network security groups, the subnets, the DRG attachments and
+     the instances attached to the subnet.
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
    or a resource of step 2 is one that the module does not make. The refusal names each resource,
    and `adopt` writes nothing. `adopt` does not list other kinds of resources, such as a firewall
-   policy on GCP. Read the audit log of the account for them.
+   policy on GCP, or a resource in another compartment on Oracle Cloud. Read the audit log of the
+   account for them.
 4. It writes the variables of the module from the resources:
    - the region, and the zone or availability domain;
    - the size of the server;
@@ -219,7 +222,9 @@ Prerequisites:
    `installation.json`.
 
 The report shows the addresses that SSH admits and the provisioning key that `adopt` found. The
-next command that it gives keeps those addresses with `--ssh-from`.
+next command that it gives has no `--ssh-from`, so that `up` admits only your address. A person
+who left can have added an address to the firewall: give `up` another address only after the
+audit log of the account shows who added it.
 
 `adopt` names no installation administrator. Run `up` with `--provisioning-key` and
 `--administrator` next

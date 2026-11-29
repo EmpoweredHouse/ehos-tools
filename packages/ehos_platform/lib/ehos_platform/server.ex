@@ -473,9 +473,9 @@ defmodule EhosPlatform.Server do
   a resource is refused, and so is anything before it, and a refusal leaves none of the files it
   wrote. A plan that changes a resource in place is said in a warning, with the attributes it
   changes: the next `up/1` applies it. A refresh, which changes only the state, then writes the
-  module's outputs, the address among them. It records `installation.json` as `up/1` does, with the key of `:ssh_key`,
-  and names no installation administrator: `up/1` with `:provisioning_key` and `:administrator`
-  does that next. The report names the passphrase and the state as new secrets.
+  module's outputs, the address among them. It records `installation.json` as `up/1` does, with
+  the key of `:ssh_key`, and names no installation administrator: `up/1` with `:provisioning_key`
+  and `:administrator` does that next. The report names the passphrase and the state as new secrets.
 
   It refuses a folder that holds a state, variables or `installation.json`, and a module that
   makes a resource it cannot find (`EhosPlatform.Server.Adopt.known/2`), before it reads the
@@ -608,7 +608,6 @@ defmodule EhosPlatform.Server do
              Map.put(place, "ssh_key", portable_path(server.ssh_key, server.user_home))
            ) do
       File.rm(plan)
-      ssh_from = Enum.map_join(vars["ssh_from"], " ", &"--ssh-from #{Shell.word(&1)}")
 
       {:ok,
        %Report{
@@ -620,11 +619,10 @@ defmodule EhosPlatform.Server do
            {"SSH admitted from", Enum.join(vars["ssh_from"], ", ")},
            {"Provisioning key", key_said(key)}
          ],
-         # The addresses SSH admits now, which an `up` without them would replace with this
-         # machine's.
-         next: [
-           command(server, "up --provisioning-key PUBLIC_KEY --administrator NAME #{ssh_from}")
-         ],
+         # Without --ssh-from: the company that gets in admits its own address alone, since a
+         # person who left can have added theirs to the addresses SSH admits now, which the
+         # values show (eh-os D-208).
+         next: [command(server, "up --provisioning-key PUBLIC_KEY --administrator NAME")],
          secrets: [
            %Secret{kind: :state_passphrase, place: "EHOS_STATE_PASSPHRASE", new?: true},
            %Secret{
@@ -633,7 +631,7 @@ defmodule EhosPlatform.Server do
              new?: true
            }
          ],
-         warnings: in_place(updated)
+         warnings: [found_said() | in_place(updated)]
        }}
     end
   end
@@ -689,7 +687,8 @@ defmodule EhosPlatform.Server do
 
     case for(
            key <- Enum.sort(Map.keys(Map.merge(before, after_))),
-           before[key] != after_[key] or unknown?(unknown[key]),
+           before[key] != after_[key] or
+             (Map.has_key?(before, key) and before[key] != nil and unknown?(unknown[key])),
            do: key
          ) do
       [] -> address
@@ -698,6 +697,14 @@ defmodule EhosPlatform.Server do
   end
 
   defp changed_attributes(address, _change), do: address
+
+  # What the account holds now, a person who left among those who could set it.
+  defp found_said,
+    do:
+      {"Check the addresses that SSH admits and the provisioning key that the server has now.",
+       "A person who left can have added an address or a key. Compare them with the audit log " <>
+         "of the account. The next `up` admits only the address of this computer, unless you " <>
+         "give --ssh-from, and the provisioning key that you give."}
 
   defp in_place([]), do: []
 
