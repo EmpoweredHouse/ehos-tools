@@ -12,7 +12,7 @@ defmodule ReleaseEhosctlTest do
   test "a v* tag runs no build and no e2e: ci.yml runs on no tag, and the tag's workflow builds nothing" do
     refute Map.has_key?(workflow(@ci)["on"]["push"], "tags")
     assert workflow(@release)["on"] == %{"push" => %{"tags" => ["v*"]}}
-    assert Enum.sort(Map.keys(jobs(@release))) == ["install", "publish", "release"]
+    assert Enum.sort(Map.keys(jobs(@release))) == ["install", "pin", "publish", "release"]
 
     for {name, job} <- jobs(@release), step <- job["steps"], step["run"] do
       refute step["run"] =~ ~r/(^|[\s;&|(])mix\s/m, "#{name} runs mix"
@@ -81,6 +81,24 @@ defmodule ReleaseEhosctlTest do
           do: step["with"]["run-id"]
 
     assert downloads == ["${{ needs.release.outputs.run }}"]
+  end
+
+  # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
+  # after the tag, so the release cannot move the pin: `pin` names it in an issue (ehos-tools#1252).
+  test "pin opens an issue with the published SHA-256, after the latest release installs" do
+    pin = jobs(@release)["pin"]
+
+    assert pin["needs"] == ["release", "publish", "install"]
+    assert pin["if"] == "needs.publish.outputs.latest == 'true'"
+    assert pin["permissions"] == %{"contents" => "read", "issues" => "write"}
+    assert jobs(@release)["publish"]["outputs"]["latest"] == "${{ steps.publish.outputs.latest }}"
+
+    [%{"run" => run}] = pin["steps"]
+    assert run =~ ~s(gh release download "$TAG")
+    assert run =~ ~s($2 == "ehosctl_linux_x64")
+    assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)
+    assert run =~ ~s(PINNED_EHOSCTL_SHA256: @SHA256@)
+    assert run =~ "gh issue create"
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do

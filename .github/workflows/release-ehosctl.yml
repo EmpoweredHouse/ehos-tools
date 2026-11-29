@@ -173,6 +173,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
+    outputs:
+      latest: ${{ steps.publish.outputs.latest }}
     permissions:
       contents: write
       actions: read # the release run's artifact
@@ -208,7 +210,8 @@ jobs:
           subject-path: |
             ${{ runner.temp }}/dist/ehosctl_*
             ${{ runner.temp }}/dist/release.json
-      - name: Publish the release
+      - id: publish
+        name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/dist
@@ -233,6 +236,7 @@ jobs:
             --jq '.[] | select((.isDraft or .isPrerelease) | not) | .tagName')
           highest=$(printf '%s\n%s\n' "$published" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           gh release create "$TAG" ehosctl_* SHA256SUMS release.json --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "ehosctl $VERSION" --notes-file "$RUNNER_TEMP/notes/notes.md" \
             --latest="$latest"
@@ -264,3 +268,62 @@ jobs:
         run: mise use -g "github:${GITHUB_REPOSITORY}@${GITHUB_REF_NAME#v}"
       # The first line, `ehosctl <version>`, as `release` compares it.
       - run: test "$(mise exec -- ehosctl --version | sed -n 1p)" = "ehosctl ${GITHUB_REF_NAME#v}"
+
+  # The template's CI pins the newest ehosctl by its version and the SHA-256 of its Linux binary,
+  # and `Ehosctl.TemplateTest` fails every pull request that runs ehosctl's tests until a pull
+  # request moves the pin (CONTRIBUTING.md, "Releasing `ehosctl`"). The binary exists only after
+  # the tag, so the release cannot carry the pin; this job opens an issue that names both values,
+  # from the SHA256SUMS just published. Only for the release marked latest, which is the one the
+  # test asks for, and only once mise installs it everywhere. It may write issues, nothing else.
+  pin:
+    needs: [release, publish, install]
+    if: needs.publish.outputs.latest == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Open an issue that names the template's new pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          sha=$(awk '$2 == "ehosctl_linux_x64" { print $1 }' "$RUNNER_TEMP/SHA256SUMS")
+          if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The SHA256SUMS of $TAG has no ehosctl_linux_x64 line"
+            exit 1
+          fi
+          title="Move the template's ehosctl pin to $VERSION"
+          # A run of this job again opens no second issue.
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title \"$title\"" \
+            --json title | jq -e --arg title "$title" 'any(.[]; .title == $title)' > /dev/null; then
+            echo "An issue \"$title\" exists already." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A quoted heredoc, so that its backticks stay text; the values go in after it.
+          cat > "$RUNNER_TEMP/pin.md" <<'BODY'
+          ehosctl @VERSION@ is released and marked latest, but the CI that the `ehos_app` template writes still runs an older ehosctl. Until a pull request moves the pin, `Ehosctl.TemplateTest` fails each pull request that runs the tests of ehosctl.
+
+          Open a pull request that does these steps:
+
+          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set these two values:
+
+             ```yaml
+               PINNED_EHOSCTL_VERSION: @VERSION@
+               PINNED_EHOSCTL_SHA256: @SHA256@
+             ```
+
+          2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
+          3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, with its fixture.
+
+          The SHA-256 is the `ehosctl_linux_x64` line of the `SHA256SUMS` of [@TAG@](@URL@). CONTRIBUTING.md, "Releasing `ehosctl`", says why the pin moves after the tag.
+          BODY
+          sed -i -e "s/@VERSION@/$VERSION/g" -e "s/@SHA256@/$sha/g" -e "s/@TAG@/$TAG/g" \
+            -e "s|@URL@|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG|g" "$RUNNER_TEMP/pin.md"
+          url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pin.md")
+          echo "Move the template's pin: $url" >> "$GITHUB_STEP_SUMMARY"

@@ -473,12 +473,15 @@ describes. The `ehos-dev:release` skill says how to apply it.
   says.
 - **Releasing `ehosctl`.** The same: its release run runs `e2e` on the merge commit on all four
   platforms, and the tag publishes the binaries that run built (`release-ehosctl.yml`), then
-  installs them back through mise. A pull request after the tag moves the `ehosctl` that the
-  template's CI pins to the release, by the two values every job reads: `ci.yml.eex`'s
-  `PINNED_EHOSCTL_VERSION`, and `PINNED_EHOSCTL_SHA256`, the SHA-256 alone from the
-  `ehosctl_linux_x64` line in `SHA256SUMS`, with a fragment of `ehos_app`. A gate `verify` gains
-  then reaches applications' CI with the next `ehos_app`; `Ehosctl.TemplateTest` fails until it
-  does. When an `ehos_app` release wrote the workflow it replaces, that workflow's hash goes in
+  installs them back through mise. The binary exists only after the tag, so the release cannot
+  move the `ehosctl` that the template's CI pins. When the release is marked latest and installs
+  everywhere, `release-ehosctl.yml` opens the issue "Move the template's ehosctl pin to X.Y.Z".
+  The issue gives the two values every job reads: `ci.yml.eex`'s `PINNED_EHOSCTL_VERSION`, and
+  `PINNED_EHOSCTL_SHA256`, the SHA-256 alone from the `ehosctl_linux_x64` line in `SHA256SUMS`.
+  The person who released opens the pull request that sets them, with a fragment of `ehos_app`,
+  and closes the issue with it. A gate `verify` gains then reaches applications' CI with the next
+  `ehos_app`. Until that pull request merges, `Ehosctl.TemplateTest` fails each pull request that
+  runs `ehosctl`'s tests. When an `ehos_app` release wrote the workflow it replaces, that workflow's hash goes in
   `@earlier_ci_workflows`, with its fixture. The tag of a release also releases
   `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
   installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there, which is that
