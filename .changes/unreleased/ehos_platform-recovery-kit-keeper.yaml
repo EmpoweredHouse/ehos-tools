@@ -1,0 +1,10 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.Secret` has two more keepers, `:shared_and_owner` for the state passphrase and the
+      copy of the state, and `:owner` for OpenBao's key, with the recovery kit of the company that
+      owns the installation in their sentences (T-36).
+time: 2026-11-29T12:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1249

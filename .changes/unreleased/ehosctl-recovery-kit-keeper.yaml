@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl install` tells the person to give OpenBao's key to the recovery kit of the company
+      that owns the installation, and not to keep it in the password manager that the
+      installation administrators share. `ehosctl server up` tells them to give a copy of the state
+      and the state passphrase to the recovery kit too, and `server down` to remove them from it.
+time: 2026-11-29T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1249

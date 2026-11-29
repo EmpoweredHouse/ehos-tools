@@ -12,6 +12,9 @@ defmodule EhosPlatform.Secret do
   Each kind has a label, the weight (what a leak or a loss does, in one sentence) and a keeper:
 
     * `:shared`: the password manager that the installation administrators share;
+    * `:shared_and_owner`: that password manager, and a copy in the recovery kit of the company
+      that owns the installation (ehos-tools T-36);
+    * `:owner`: the recovery kit of the company that owns the installation alone (T-36);
     * `:own`: the person alone;
     * `:one_person`: the one person it is for;
     * `:cluster`: nobody, the cluster keeps it;
@@ -49,7 +52,8 @@ defmodule EhosPlatform.Secret do
           | :application_secret
           | :trusted_ca
 
-  @type keeper :: :shared | :own | :one_person | :cluster | :none | :public
+  @type keeper ::
+          :shared | :shared_and_owner | :owner | :own | :one_person | :cluster | :none | :public
 
   @type t :: %__MODULE__{
           kind: kind(),
@@ -69,13 +73,13 @@ defmodule EhosPlatform.Secret do
     state_passphrase: %{
       label: "State passphrase",
       weight: "Without the state passphrase, ehosctl cannot change or remove the server.",
-      keeper: :shared,
+      keeper: :shared_and_owner,
       guide: @share
     },
     encrypted_state: %{
       label: "Encrypted state",
       weight: "Without a current copy of the state, ehosctl cannot change or remove the server.",
-      keeper: :shared,
+      keeper: :shared_and_owner,
       note: "Copy it again after each ehosctl server up.",
       guide: @share
     },
@@ -152,7 +156,7 @@ defmodule EhosPlatform.Secret do
       label: "OpenBao's key",
       weight:
         "Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.",
-      keeper: :shared,
+      keeper: :owner,
       note: "Keep it in another place than the snapshots.",
       guide: @openbao
     },
@@ -208,6 +212,10 @@ defmodule EhosPlatform.Secret do
 
   @keepers %{
     shared: "Keep it in the password manager that the installation administrators share.",
+    shared_and_owner:
+      "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation.",
+    owner:
+      "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share.",
     own: "Keep it to yourself. Do not share it.",
     one_person: "Give it only to that person."
   }
@@ -243,7 +251,7 @@ defmodule EhosPlatform.Secret do
   Who keeps `kind`.
 
       iex> EhosPlatform.Secret.keeper(:state_passphrase)
-      :shared
+      :shared_and_owner
   """
   @spec keeper(kind()) :: keeper()
   def keeper(kind), do: entry(kind).keeper
