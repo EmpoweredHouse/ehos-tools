@@ -145,6 +145,7 @@ name the package whose version names the tag:
 
 1. Set `tag_project` to that changie project, and `tag_project_alone` to the sentence its section
    says when only other packages changed, with `{released}` where the release lists them.
+   changie reads the sentence as a template, so `{{` in it starts one.
 2. Give each entry of `version_files` the `project` whose version it carries. Each project needs at
    least one.
 

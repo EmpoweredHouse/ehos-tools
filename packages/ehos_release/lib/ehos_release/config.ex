@@ -46,6 +46,8 @@ defmodule EhosRelease.Config do
   ]
   ```
 
+  changie reads the sentence as a template, as it reads its own formats: `{{` in it starts one.
+
   A component that names no `tag_project` gives all its projects and files one version.
 
   The file is data: it is read as JSON and checked here, and never evaluated.

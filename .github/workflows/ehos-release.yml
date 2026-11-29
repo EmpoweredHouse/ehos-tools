@@ -265,8 +265,8 @@ jobs:
             | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>[0-9]+\\.[0-9]+\\.[0-9]+)\\.md$")?]')
           jq -en --arg c "$COMPONENT" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
             $cfg[0].components[$c].tag_project as $tag
-            | ($added | group_by(.p) | all(length == 1))
-              and ($tag == null or any($added[]; .p == $tag and .v == $v))' > /dev/null \
+            | $tag == null
+              or (($added | group_by(.p) | all(length == 1)) and any($added[]; .p == $tag and .v == $v))' > /dev/null \
             || refuse "The patch adds no notes of the tag project at $VERSION, or a project's at two versions"
           # Each removed line is a version line with some version in it, and each added line one
           # with its project's new version, above the old one: a release cannot drop or add another
@@ -578,8 +578,9 @@ jobs:
                   | ($new | split(".") | map(tonumber)) as $n
                   | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                 end;
-            ($added | group_by(.p) | all(length == 1))
-            and ($comp.tag_project == null or any($added[]; .p == $comp.tag_project and .v == $v))
+            ($comp.tag_project == null
+              or (($added | group_by(.p) | all(length == 1))
+                and any($added[]; .p == $comp.tag_project and .v == $v)))
             and all($comp.version_files[]; .path as $p | want($p) == null or any($files[]; .filename == $p))
             and all(.[];
                 .filename as $f | .status as $s

@@ -168,9 +168,11 @@ defmodule EhosRelease.Merged do
     do: {Map.new(component.version_files, &{&1.path, pull.version}), []}
 
   defp expected(files, pull, component, changie_config) do
+    notes = notes(changie_config)
+
     added =
       for %{"filename" => name, "status" => "added"} <- files,
-          [_, project, version] <- [Regex.run(notes(changie_config), name)],
+          [_, project, version] <- [Regex.run(notes, name)],
           project in component.changie_projects,
           do: {project, version}
 
