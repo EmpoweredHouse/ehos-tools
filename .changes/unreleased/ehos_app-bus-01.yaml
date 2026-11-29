@@ -1,0 +1,12 @@
+project: ehos_app
+kind: Added
+body: |-
+    A generated application publishes and takes integration events through its bus proxy: it
+      depends on `ehos_bus`, and `config/runtime.exs` sets `{EhosBus, url: ...}` in production
+      when EHOS gives `EHOS_BUS_URL`. In development and the tests, `EhosContract.Bus.Local`
+      keeps the events in memory, and the application starts it before the engine. Without the
+      address, production has no bus, and a relay keeps its position. An upgrade adds the same.
+time: 2026-11-29T20:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1995

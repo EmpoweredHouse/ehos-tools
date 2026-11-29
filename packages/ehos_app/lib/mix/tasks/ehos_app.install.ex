@@ -248,6 +248,14 @@ if Code.ensure_loaded?(Igniter) do
     # source for Tailwind nor their hooks, which 0.2.0 and later need.
     @ehos_design_without_assets "a65b9c86d920b5566f1c085b2286a44da77505c9"
 
+    # The application's adapter to its bus proxy (eh-os D-206, D-210), from ehos-tools' subdirectory
+    # like the design system, and pinned the same way, to the commit an `ehos_bus-vX.Y.Z` tag
+    # names, in `priv/pins.json`.
+    @ehos_bus {:ehos_bus, Map.fetch!(EhosApp.requires(), "ehos_bus"),
+               github: "EmpoweredHouse/ehos-tools",
+               sparse: "packages/ehos_bus",
+               ref: EhosApp.Pins.fetch!("ehos_bus").ref}
+
     # Where the design system is inside the generated project. A `sparse:` git dependency
     # keeps its subdirectory under `deps/<name>/`, so the path follows it.
     @design_system Path.join([
@@ -480,6 +488,7 @@ if Code.ensure_loaded?(Igniter) do
       )
       |> Igniter.Project.Config.configure_new("test.exs", app, [health, :server], false)
       |> runtime_config(app, repo)
+      |> bus()
       |> telemetry(app, repo)
       |> log_redaction()
       |> migrations(repo, upgrade?, engine_behind?)
@@ -495,6 +504,10 @@ if Code.ensure_loaded?(Igniter) do
          {:code, quote(do: Application.get_env(unquote(app), EhosContract.Auth, []))}},
         after: [EhosContract]
       )
+      # The bus in memory of development and the tests, before the engine, whose inboxes
+      # subscribe at boot. Added after the engine's children, so that it lands before the engine
+      # in a new project and in one an earlier version made alike.
+      |> Igniter.Project.Application.add_new_child(EhosContract.Bus.Local, after: [repo, Oban])
       |> sign_in(app, web, endpoint, development?)
       |> without_phoenix_title(app)
       |> endpoint_last(endpoint)
@@ -1074,6 +1087,7 @@ if Code.ensure_loaded?(Igniter) do
         igniter
         |> drop_port(path)
         |> ehos_runtime(path, "EHOS_ISSUER", render("runtime_prod.exs", app: app, repo: repo))
+        |> ehos_runtime(path, "EHOS_BUS_URL", render("runtime_bus.exs", []))
         |> ehos_runtime(
           path,
           ["EHOS_SIGN_IN_APPLICATIONS", "EHOS_CLIENT_ID"],
@@ -1089,6 +1103,35 @@ if Code.ensure_loaded?(Igniter) do
         to its `config_env() == :prod` section.
         """)
       end
+    end
+
+    # eh-os D-206: the application publishes and takes integration events through the bus proxy
+    # EHOS gives it as `EHOS_BUS_URL`, with ehos_bus's adapter, which `config/runtime.exs` names
+    # where the address is given. In development and the tests, ehos_contract's bus in memory,
+    # which the application starts before the engine; in production without the address there is
+    # no bus, and a relay waits at its position rather than lose what it would publish.
+    defp bus(igniter) do
+      igniter
+      |> bus_dep()
+      |> Igniter.Project.Config.configure_new(
+        "dev.exs",
+        :ehos_contract,
+        [:bus],
+        {EhosContract.Bus.Local, []}
+      )
+      |> Igniter.Project.Config.configure_new(
+        "test.exs",
+        :ehos_contract,
+        [:bus],
+        {EhosContract.Bus.Local, []}
+      )
+    end
+
+    # A version the developer chose is theirs: the dependency is added only when missing.
+    defp bus_dep(igniter) do
+      if Igniter.Project.Deps.has_dep?(igniter, :ehos_bus),
+        do: igniter,
+        else: Igniter.Project.Deps.add_dep(igniter, @ehos_bus)
     end
 
     # eh-os D-93 (Stage 15, eh-os#485): each line one JSON object, as EHOS writes its own, with the
