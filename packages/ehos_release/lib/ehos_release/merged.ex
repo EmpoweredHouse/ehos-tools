@@ -257,8 +257,40 @@ defmodule EhosRelease.Merged do
 
     if file["status"] == "modified" and length(removed) == length(lines) and
          Enum.sort(added) == Enum.sort(wanted),
-       do: [],
+       do: rises(path, removed, lines, version, pull),
        else: ["pull request #{pull.number} changes #{path} beyond its version lines"]
+  end
+
+  # Each removed line held a version below the new one: a release never moves a version back
+  # or leaves it where it was, whatever the patch says a project's version is (T-36).
+  defp rises(path, removed, lines, version, pull) do
+    removed
+    |> Enum.map(fn text -> Enum.find_value(lines, &old_version(text, &1)) end)
+    |> Enum.uniq()
+    |> Enum.flat_map(fn old ->
+      if above?(version, old),
+        do: [],
+        else: [
+          "pull request #{pull.number} moves #{path} from #{old || "a line it cannot read"} " <>
+            "to #{version}, which is not above it"
+        ]
+    end)
+  end
+
+  defp old_version(text, line) do
+    case VersionFile.version(text, line) do
+      {:ok, old} -> old
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp above?(_version, nil), do: false
+
+  defp above?(version, old) do
+    case Elixir.Version.parse(old) do
+      {:ok, old} -> Elixir.Version.compare(version, old) == :gt
+      :error -> false
+    end
   end
 
   defp versions(source, component, expected) do

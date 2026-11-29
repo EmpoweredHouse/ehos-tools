@@ -224,6 +224,9 @@ defmodule ReleaseWorkflowTest do
 
       assert before_token(job) =~ ~r/select\(\.path == \$[pf]\) \| \.project\)/,
              "the #{job} job does not read each version file's project before the token"
+
+      assert before_token(job) =~ "def below($new):",
+             "the #{job} job does not hold each version above the one it replaces"
     end
   end
 

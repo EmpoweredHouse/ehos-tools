@@ -269,8 +269,9 @@ jobs:
               and ($tag == null or any($added[]; .p == $tag and .v == $v))' > /dev/null \
             || refuse "The patch adds no notes of the tag project at $VERSION, or a project's at two versions"
           # Each removed line is a version line with some version in it, and each added line one
-          # with its project's new version: a release cannot drop or add another line of a version
-          # file. A version file of a project the release leaves out is not changed.
+          # with its project's new version, above the old one: a release cannot drop or add another
+          # line of a version file, nor move a version back. A version file of a project the
+          # release leaves out is not changed.
           while IFS= read -r path; do
             diff=$(git diff --cached --no-ext-diff --no-textconv -U0 -- "$path")
             want=$(jq -nr --arg c "$COMPONENT" --arg p "$path" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
@@ -284,6 +285,13 @@ jobs:
               continue
             fi
             jq -en --arg c "$COMPONENT" --arg p "$path" --arg v "$want" --arg diff "$diff" --slurpfile cfg "$config" '
+              def below($new):
+                (capture("^(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
+                | if $o == null then false
+                  else ([$o.a, $o.b, $o.c] | map(tonumber)) as $old
+                    | ($new | split(".") | map(tonumber)) as $n
+                    | $old < $n or ($old == $n and ($o.rest | startswith("-")))
+                  end;
               [$cfg[0].components[$c].version_files[] | select(.path == $p) | .line] as $lines
               | ($diff | split("\n")) as $d
               | [$d[] | select(startswith("+") and (startswith("+++ ") | not)) | .[1:]] as $added
@@ -292,7 +300,7 @@ jobs:
                 and ($removed | length) == ($lines | length)
                 and all($removed[]; . as $old | any($lines[]; split("{version}") as [$before, $after]
                   | ($old | startswith($before)) and ($old | endswith($after))
-                  and ($old[($before | length):(($old | length) - ($after | length))] | test("^[0-9]+\\.[0-9]+\\.[0-9]+[0-9A-Za-z.+-]*$"))))' > /dev/null \
+                  and ($old[($before | length):(($old | length) - ($after | length))] | below($v))))' > /dev/null \
               || refuse "The patch changes $path beyond its version lines"
           done < <(jq -er --arg c "$COMPONENT" '[.components[$c].version_files[].path] | unique[]' "$config")
 
@@ -550,7 +558,7 @@ jobs:
             || refuse "GitHub lists fewer files of pull request $number than it changes"
           # Every version file of a project the release moves is in the pull request, and changes
           # its version lines alone, to its project's version: each removed line is one of the
-          # version lines, as many of each as the file has. In a component with a tag project
+          # version lines, as many of each as the file has, with a version below the new one. In a component with a tag project
           # (T-36), a project's version is the one its added .changes/<project>/X.Y.Z.md names,
           # once, the tag project's is the release's, and a project with none is left as it was.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
@@ -562,6 +570,13 @@ jobs:
                 if $comp.tag_project == null then $v
                 else first($comp.version_files[] | select(.path == $f) | .project) as $project
                   | first($added[] | select(.p == $project) | .v) // null
+                end;
+            def below($new):
+              (capture("^(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
+              | if $o == null then false
+                else ([$o.a, $o.b, $o.c] | map(tonumber)) as $old
+                  | ($new | split(".") | map(tonumber)) as $n
+                  | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                 end;
             ($added | group_by(.p) | all(length == 1))
             and ($comp.tag_project == null or any($added[]; .p == $comp.tag_project and .v == $v))
@@ -582,7 +597,7 @@ jobs:
                       | ([$lines[] | select($line == .)] | length)
                         == ([$removed[] | select(. as $old | $line | split("{version}") as [$before, $after]
                              | ($old | startswith($before)) and ($old | endswith($after))
-                             and ($old[($before | length):(($old | length) - ($after | length))] | test("^[0-9]+\\.[0-9]+\\.[0-9]+[0-9A-Za-z.+-]*$")))] | length))
+                             and ($old[($before | length):(($old | length) - ($after | length))] | below($w)))] | length))
                   elif ($comp.changelogs | index($f)) != null then
                     $s == "modified" or $s == "added"
                   elif ($f | startswith(".changes/")) and ($f | contains("..") | not) then

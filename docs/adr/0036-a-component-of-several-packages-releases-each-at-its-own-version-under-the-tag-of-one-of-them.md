@@ -102,8 +102,10 @@ Released as `ehos_release` 0.2.0; ehos_contract pins the commit its tag names.
   the package's tests hold both shapes, and `ReleaseWorkflowTest` holds that both shell checks read
   each version file's project.
 - Bad, because a project's version on the merge commit is read from the name of a file the pull
-  request adds. Mitigation: only the App can push `release/*`, and the patch was checked before it
-  was pushed.
+  request adds, and the job that computes it runs the caller's dependencies. Mitigation: only the
+  App can push `release/*`; the job that holds its key, `EhosRelease.Merged` and the job that tags
+  each hold every version file's new version above the one it replaces, and the pull request's
+  description lists each project's version for the administrator who merges it.
 - Neutral: the maintainer can raise only the tag project's version by input; another package goes
   higher through its fragments' kinds, which `MovesVerdict` already uses.
 

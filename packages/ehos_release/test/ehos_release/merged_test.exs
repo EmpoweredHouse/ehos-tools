@@ -226,6 +226,35 @@ defmodule EhosRelease.MergedTest do
                 ]}
     end
 
+    test "refuses a version file moved to a version that is not above the one it held",
+         %{tmp_dir: dir} do
+      write(dir, "packages/shop_ui/mix.exs", "  @version \"0.1.0\"\n")
+
+      files =
+        Enum.map(tagged_files(), fn
+          %{"filename" => ".changes/shop_ui/0.2.1.md"} = file ->
+            %{file | "filename" => ".changes/shop_ui/0.1.0.md"}
+
+          %{"filename" => "packages/shop_ui/mix.exs"} ->
+            version_file("shop_ui", "0.2.0", "0.1.0")
+
+          file ->
+            file
+        end)
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(files)
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 moves packages/shop_ui/mix.exs from 0.2.0 to 0.1.0, " <>
+                    "which is not above it"
+                ]}
+    end
+
     test "refuses a release without notes of the tag project at its branch's version, or " <>
            "with notes of a project at two versions",
          %{tmp_dir: dir} do
