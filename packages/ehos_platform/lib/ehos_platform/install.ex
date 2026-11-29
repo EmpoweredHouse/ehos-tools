@@ -1212,6 +1212,8 @@ defmodule EhosPlatform.Install do
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
       `:status` (`failed`, `pending-upgrade`, …) and Helm's `:description` of it; else `nil`.
+      A revision Helm left `pending-install`, `pending-upgrade` or `pending-rollback` also has
+      `:applied`, as `installed/1` says.
   """
   @type installed :: %{
           running: :none | :unknown | %{String.t() => String.t()},
@@ -1226,7 +1228,14 @@ defmodule EhosPlatform.Install do
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           revision: pos_integer() | nil,
-          last: %{revision: pos_integer(), status: String.t(), description: String.t()} | nil
+          last:
+            %{
+              required(:revision) => pos_integer(),
+              required(:status) => String.t(),
+              required(:description) => String.t(),
+              optional(:applied) => boolean() | nil
+            }
+            | nil
         }
 
   @doc """
@@ -1238,22 +1247,31 @@ defmodule EhosPlatform.Install do
   may be one that failed, or one still pending, and its values say what was asked, not what runs.
   That revision is then `:last`.
 
+  A pending last revision is one an install, upgrade or rollback is still on, or one that stopped
+  before Helm recorded its end, which may be after Helm applied some or all of its objects. Its
+  `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
+  digest: `true` when one or more name the pending revision's image, so that its EHOS may have
+  started and migrated its database; `false` when none does and the deployed revision's image
+  runs, or no Deployment is there; and `nil` when that cannot be told: the two revisions name one
+  image, the Deployments name neither, or the revision or the Deployments could not be read.
+
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
   """
   @spec installed(keyword()) :: {:ok, installed()} | {:error, Failure.message()}
   def installed(opts) do
     case deployed(opts) do
-      {:ok, %{values: nil, last: last}} ->
-        {:ok, nothing_running(last)}
+      {:ok, %{values: nil, last: last} = read} ->
+        {:ok, nothing_running(placed(last, read, nil))}
 
       {:ok, %{values: values, revision: revision, release: release, last: last} = read} ->
+        recorded = recorded(values)
+
         {:ok,
-         values
-         |> recorded()
+         recorded
          |> Map.put(:four_eyes_runs, four_eyes_runs(read.runner, release, revision))
          |> Map.put(:revision, revision)
-         |> Map.put(:last, last)}
+         |> Map.put(:last, placed(last, read, recorded.digest))}
 
       error ->
         error
@@ -1287,9 +1305,70 @@ defmodule EhosPlatform.Install do
          last: last_of(revisions),
          release: release,
          kubeconfig: kubeconfig,
-         runner: runner
+         runner: runner,
+         target: target
        }}
     end
+  end
+
+  @pending ["pending-install", "pending-upgrade", "pending-rollback"]
+
+  # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
+  # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
+  # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
+  # the two apart.
+  defp placed(%{status: status, revision: revision} = last, read, deployed)
+       when status in @pending,
+       do: Map.put(last, :applied, applied(read, revision, deployed))
+
+  defp placed(last, _read, _deployed), do: last
+
+  defp applied(read, revision, deployed) do
+    with {:ok, values} <-
+           values(read.runner, read.release ++ ["--output", "json"], revision, []),
+         pending when is_binary(pending) and pending != deployed <-
+           recorded_digest(at(values, ["image", "digest"])),
+         {:ok, deployments} <- deployments(read.target) do
+      applied_in(deployments, pending, deployed)
+    else
+      _untold -> nil
+    end
+  end
+
+  defp applied_in(deployments, pending, deployed) do
+    cond do
+      Enum.any?(deployments, &names?(&1, pending)) -> true
+      deployments == [] or Enum.any?(deployments, &names?(&1, deployed)) -> false
+      true -> nil
+    end
+  end
+
+  defp names?(_images, nil), do: false
+  defp names?(images, digest), do: Enum.any?(images, &String.ends_with?(&1, "@" <> digest))
+
+  # The images each Deployment in `ehos-system` names for its pods' containers.
+  defp deployments(target) do
+    args =
+      kubectl_args(target, [
+        "get",
+        "deployments",
+        "-n",
+        @namespace,
+        @request_timeout,
+        "-o",
+        "json"
+      ])
+
+    with {output, 0} <- target.runner.run("kubectl", args),
+         {:ok, %{"items" => items}} when is_list(items) <- object_in(output) do
+      {:ok, for(%{} = item <- items, do: images(item))}
+    end
+  end
+
+  defp images(deployment) do
+    pod = at(deployment, ["spec", "template", "spec"]) || %{}
+    containers = List.wrap(pod["initContainers"]) ++ List.wrap(pod["containers"])
+    for %{"image" => image} when is_binary(image) <- containers, do: image
   end
 
   defp deployed_of(revisions),

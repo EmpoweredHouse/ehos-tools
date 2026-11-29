@@ -1,0 +1,11 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.installed/1` gives a pending last revision `:applied`. It is `true` if a
+      Deployment in `ehos-system` names the image of EHOS of that revision. It is `false` if no
+      Deployment names it and the image of the deployed revision runs, or if no Deployment is
+      there. It is `nil` if it cannot tell.
+time: 2026-11-29T14:07:42.936496+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1253
