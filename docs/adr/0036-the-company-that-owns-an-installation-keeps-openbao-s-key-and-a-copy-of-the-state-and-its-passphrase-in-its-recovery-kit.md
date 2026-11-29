@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-29
-decision-makers: []
+decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1249; EmpoweredHouse/eh-os#1974]
 ---
 
@@ -138,7 +138,7 @@ installation administrator.
 
 - Decided under [#1249](https://github.com/EmpoweredHouse/ehos-tools/issues/1249), with the gap
   that the real run of [eh-os#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974) found for
-  the state.
+  the state. Accepted by Emil on 29 November 2026.
 - Related: eh-os's
   [D-208](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   (the owner and the recovery kit), and
