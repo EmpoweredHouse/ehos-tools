@@ -146,6 +146,10 @@ Look for these on purpose; each one has already happened here.
 - A value that can be large, such as a CA's PEM, never goes into one argument: Linux takes at most
   128 KiB in one, and an RDS bundle is about 160 KB. Give it to Helm in a values file only this user
   reads, as `with_private_json/3` writes one (ehos-tools#992).
+- An answer that may be "cannot tell" (`nil`) is decided by the fewest reads it needs: a read
+  added for one answer (`false`) goes after the answers that do not need it, or a failure of that
+  read turns them into `nil` too, and its calls run where they cannot change the answer. Bound
+  any read per Helm revision: the history can list 256 (ehos-tools#1262).
 
 **The server's administrators (`EhosPlatform.Server.Administrators`, eh-os D-199)**
 
