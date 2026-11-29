@@ -169,6 +169,44 @@ defmodule EhosRelease.OpenTest do
               ["shop's changelogs are not those of its changie projects: elsewhere/CHANGELOG.md"]}
   end
 
+  test "gives every project of a component without a tag project the highest of their floors, " <>
+         "and lists no versions of its own",
+       %{tmp_dir: dir} do
+    write!(dir, "0.4.0")
+
+    config =
+      dir
+      |> Path.join(".github/ehos-release.json")
+      |> File.read!()
+      |> JSON.decode!()
+      |> update_in(["components", "shop"], fn shop ->
+        %{
+          shop
+          | "changie_projects" => ["shop", "shop_ui"],
+            "changelogs" => ["packages/shop/CHANGELOG.md", "packages/shop_ui/CHANGELOG.md"]
+        }
+      end)
+
+    write(dir, ".github/ehos-release.json", JSON.encode!(config))
+    fragment!(dir, "a.yaml")
+    fragment!(dir, "b.yaml", "Added", "shop_ui")
+
+    expect(ChangieMock, :next, 2, fn
+      ^dir, "shop" -> {:ok, "0.4.1"}
+      ^dir, "shop_ui" -> {:ok, "0.5.0"}
+    end)
+
+    mock_pins_and_tags()
+    mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.5.0"}])
+    expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+    assert {:ok, %{version: "0.5.0", tag: "v0.5.0", description: description}} =
+             Open.open(dir, @repository, "shop", nil, mocks())
+
+    refute description =~ "at its own version"
+    assert File.read!(Path.join(dir, "packages/shop/mix.exs")) =~ ~s(  @version "0.5.0"\n)
+  end
+
   describe "a component whose packages keep their own versions, under the tag project's tag" do
     @versions %{"shop" => "0.4.0", "shop_ui" => "0.2.0", "shop_api" => "0.9.0"}
 

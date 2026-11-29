@@ -75,7 +75,7 @@ defmodule EhosRelease.Open do
              tag: tag,
              floor: plan.floor,
              highest: plan.highest,
-             projects: Enum.sort(plan.versions),
+             projects: listed(component, plan.versions),
              notes: notes,
              issues: issues
            })
@@ -110,7 +110,8 @@ defmodule EhosRelease.Open do
       {:ok,
        %{
          version: version,
-         floor: Enum.max(tag_floors, Version),
+         # Elixir's Version, which compares; the alias is EhosRelease.Version.
+         floor: Enum.max(tag_floors, Elixir.Version),
          highest: highest,
          versions: versions(component, floors, version),
          alone: alone && Map.put(alone, :text, sentence(component, floors)),
@@ -118,6 +119,10 @@ defmodule EhosRelease.Open do
        }}
     end
   end
+
+  # A component of one version lists none: its pull request names the one.
+  defp listed(%{tag_project: nil}, _versions), do: []
+  defp listed(_component, versions), do: Enum.sort(versions)
 
   # The floors the tag's version is chosen from: every project's in a component of one version,
   # the tag project's alone in one that names it (T-36).
