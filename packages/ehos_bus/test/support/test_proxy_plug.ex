@@ -23,16 +23,24 @@ defmodule EhosBus.TestProxy.Plug do
       {[], _failure} ->
         refuse(conn, 411, "length_required")
 
+      {_length, {:stall, ms}} ->
+        Process.sleep(ms)
+        serve(conn, path, server)
+
       {_length, {status, reason}} ->
         refuse(conn, status, reason)
 
       {_length, nil} ->
-        {:ok, body, conn} = read_body(conn)
-        route(conn, path, Jason.decode!(body), server)
+        serve(conn, path, server)
     end
   end
 
   def call(conn, _server), do: refuse(conn, 404, "not_found")
+
+  defp serve(conn, path, server) do
+    {:ok, body, conn} = read_body(conn)
+    route(conn, path, Jason.decode!(body), server)
+  end
 
   defp route(conn, "/v1/publish", %{"messages" => messages}, _server)
        when length(messages) > 100,

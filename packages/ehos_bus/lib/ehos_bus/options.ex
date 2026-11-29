@@ -10,28 +10,35 @@ defmodule EhosBus.Options do
               doc: "The address of the application's bus proxy, `EHOS_BUS_URL`."
             ],
             wait_ms: [
-              type: {:in, 0..30_000},
+              type: {:in, 1_000..30_000},
               default: 30_000,
-              doc: "How long one poll waits for a message, in milliseconds, at most 30 000."
+              doc:
+                "How long one poll waits for a message, in milliseconds, from 1 000 to 30 000. " <>
+                  "A consumer polls again as soon as a poll answers."
             ],
             max_messages: [
               type: {:in, 1..100},
               default: 10,
-              doc: "The most messages one poll takes."
+              doc:
+                "The most messages one poll takes. The handler takes them one after the other, " <>
+                  "and NATS delivers again any that is not acknowledged within 30 seconds of " <>
+                  "the poll, so keep it to what the handler commits in that time."
             ],
             retry_after: [
-              type: :pos_integer,
+              type: {:in, 1..30_000},
               default: 1_000,
               doc:
                 "How long a consumer waits before it asks again after an error a new try can " <>
                   "correct, in milliseconds; doubled after each such error, up to 30 seconds."
             ],
             publish_timeout: [
-              type: :pos_integer,
-              default: 10_000,
+              type: {:in, 1_000..10_000},
+              default: 7_000,
               doc:
-                "How long one publish request waits for its answer, in milliseconds. The relay " <>
-                  "publishes inside a database transaction, so keep it under the repo's timeout."
+                "How long one publish request may take in all, in milliseconds, from 1 000 to " <>
+                  "10 000. The relay publishes inside a database transaction, which the repo " <>
+                  "ends after 15 seconds by default; the proxy answers within 5 seconds of " <>
+                  "JetStream's silence."
             ],
             proxy: [
               type: :atom,

@@ -32,7 +32,7 @@ defmodule EhosBus.MixProject do
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract",
        ref: "3b6bf859106c456a737840b2a5e1cb02b868e2ae"},
-      {:req, "~> 0.5"},
+      {:req, "~> 0.7"},
       {:jason, "~> 1.4"},
       {:nimble_options, "~> 1.1"},
       # The test proxy the adapter's tests publish and fetch through, over HTTP.

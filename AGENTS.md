@@ -91,7 +91,7 @@ ehosctl init shop
   `EhosBus`, an `EhosContract.Bus` that publishes and takes integration events over HTTP at
   `EHOS_BUS_URL`, and `EhosBus.Proxy`, the proxy's three calls. Its tests run
   `EhosContract.Bus.Suite` through it against a proxy of their own. It is released by its own
-  tags, `ehos_bus-v*`; a generated project and eh-os's tests pin one.
+  tags, `ehos_bus-v*`; eh-os's tests pin one, and a generated project does from the `ehos_app` release that pins it.
 - `packages/ehos_release` releases a component of eh-os, ehos-tools or ehos_contract through one
   pull request (eh-os D-205, T-34): it collects the changie fragments, computes the version,
   checks the pins into the three repositories, and checks a release's merge commit again.
@@ -169,7 +169,7 @@ ehosctl init shop
 What a mistake here costs someone outside this repository.
 
 - **A tag and a release are public, and read.** mise installs `ehosctl` from the release marked
-  latest, by its assets' names; a generated project pins `ehos_app`, `ehos_design`, `ehos_bus` and
+  latest, by its assets' names; a generated project pins `ehos_app`, `ehos_design` and
   `ehos_contract` by the commit a tag names; eh-os pins `ehos_platform`, `ehos_tunnel` and `ehos_bus`, a repository that calls `ehos_release`'s
   workflows pins them, and a repository that
   draws diagrams pins `ehos_diagrams`. Never move or delete a

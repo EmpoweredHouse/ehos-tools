@@ -13,7 +13,8 @@ from it the events that the contract subscribes to. The proxy holds the credenti
 server and checks each message against what EHOS approved for the application. So the application
 holds no credential and names no subject of the events server.
 
-An application that `ehos_app` generates is configured to use this package.
+The template of `ehos_app` configures an application to use this package from the first release of
+`ehos_app` that pins it.
 
 ## What it does
 
@@ -26,7 +27,8 @@ An application that `ehos_app` generates is configured to use this package.
 
 If the proxy answers `503`, another `5xx`, or does not answer, the adapter tries again later. A
 message that the handler does not acknowledge comes again after the acknowledgement wait of the
-events server, 30 seconds on EHOS.
+events server, 30 seconds on EHOS. If the proxy refuses a poll with `4xx`, the adapter writes an
+error to the log and asks again after 30 seconds. The other names of the consumer go on.
 
 ## Depending on it
 

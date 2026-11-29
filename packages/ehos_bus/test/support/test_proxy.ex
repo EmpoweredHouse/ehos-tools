@@ -37,6 +37,20 @@ defmodule EhosBus.TestProxy do
   @spec url(GenServer.server()) :: String.t()
   def url(server), do: GenServer.call(server, :url)
 
+  @doc """
+  Makes the next request to `path` wait `ms` milliseconds before the proxy serves it, as a proxy
+  that stalls does.
+  """
+  @spec stall(GenServer.server(), String.t(), pos_integer()) :: :ok
+  def stall(server, path, ms), do: GenServer.call(server, {:fail, path, :stall, ms, 1})
+
+  @doc """
+  Puts `messages` in their names' streams as they are, even ones the proxy would not hand out, as
+  NATS would hold a message that reached it some other way.
+  """
+  @spec put(GenServer.server(), [map()]) :: :ok
+  def put(server, messages), do: publish(server, messages)
+
   @doc "Makes the next `times` requests to `path` answer `status` with `reason`."
   @spec fail(GenServer.server(), String.t(), pos_integer(), String.t(), pos_integer()) :: :ok
   def fail(server, path, status, reason, times \\ 1),
@@ -55,7 +69,8 @@ defmodule EhosBus.TestProxy do
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
   @doc false
-  @spec failure(GenServer.server(), String.t()) :: {pos_integer(), String.t()} | nil
+  @spec failure(GenServer.server(), String.t()) ::
+          {pos_integer(), String.t()} | {:stall, pos_integer()} | nil
   def failure(server, path), do: GenServer.call(server, {:failure, path})
 
   @doc false

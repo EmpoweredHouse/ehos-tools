@@ -427,6 +427,10 @@ Look for these on purpose; each one has already happened here.
   is read as the check reads it (active, the exact pattern, excludes, bypass); and a caller gives
   the permissions of every job of the called workflow, since GitHub checks them all when the call
   starts, the skipped ones too.
+- A client that holds long polls shares Req's default pool with its other requests unless it says
+  otherwise: a full pool raises from Finch, which a caller reads as a permanent error, and a short
+  request waits behind the polls. Give the polls a pool of their own, bound the whole request with
+  `request_timeout`, and turn the pool's raise into an error a new try corrects.
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

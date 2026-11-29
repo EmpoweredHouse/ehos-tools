@@ -32,12 +32,16 @@ defmodule EhosBus do
   next messages of its name with a long poll, gives each message to the handler, and acknowledges
   it after the handler answers `:ack`. A message whose handler answers `:nack`, raises, exits or
   throws is left with the proxy, and NATS delivers it again once its acknowledgement wait ends.
-  An answer of `503` or a lost connection makes the process wait and ask again, first after
-  `:retry_after`, then twice as long each time, up to 30 seconds. An answer of `4xx` raises, and
-  the engine starts the consumer again after five seconds.
+  So is a message the adapter cannot read, which it logs by its id.
 
-  Two pods of one application take turns on a name: the proxy serves one poll for each consumer
-  and name, and answers `503` to the other until it ends.
+  An answer of `503` or a lost connection makes the process wait and ask again, first after
+  `:retry_after`, then twice as long each time, up to 30 seconds. An answer of `4xx` to a poll is
+  logged as an error, and the process asks again after 30 seconds; the other names of the consumer
+  go on.
+
+  Two pods of one application share a name's polls: the proxy serves one poll for each consumer
+  and name, and answers `503 busy` to the other pod, which waits and asks again. One pod can keep
+  the poll for a long time while the other waits.
   """
 
   @behaviour EhosContract.Bus
@@ -62,10 +66,7 @@ defmodule EhosBus do
   def consumer(opts, %{name: name, names: names, handler: handler}) do
     opts = Options.validate!(opts)
 
-    children =
-      for taken <- names do
-        Supervisor.child_spec({Poller, {opts, name, taken, handler}}, id: {Poller, taken})
-      end
+    children = for taken <- names, do: {Poller, {opts, name, taken, handler}}
 
     %{
       id: {__MODULE__, name},

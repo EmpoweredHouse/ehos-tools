@@ -9,7 +9,7 @@ defmodule EhosBus.ProxyImplTest do
 
   setup do
     {server, url} = TestProxy.start(ack_wait: 100)
-    %{url: url, server: server, opts: Options.validate!(url: url, wait_ms: 0)}
+    %{url: url, server: server, opts: Options.validate!(url: url, wait_ms: 1_000)}
   end
 
   test "a published batch is in the proxy's stream, and is fetched and acknowledged",
@@ -68,8 +68,15 @@ defmodule EhosBus.ProxyImplTest do
     assert ProxyImpl.ack("ack-1", opts) == {:error, {:proxy, 502, "bad_gateway"}}
   end
 
+  test "a redirect is an error with its status, not followed", %{opts: opts, server: server} do
+    TestProxy.fail(server, "/v1/publish", 307, "moved")
+
+    assert ProxyImpl.publish([message("billing.invoice_issued.v1")], opts) ==
+             {:error, {:proxy, 307, "moved"}}
+  end
+
   test "a proxy that does not answer is an error of the transport" do
-    opts = Options.validate!(url: "http://localhost:1", wait_ms: 0)
+    opts = Options.validate!(url: "http://localhost:1", wait_ms: 1_000)
 
     assert ProxyImpl.publish([message("billing.invoice_issued.v1")], opts) ==
              {:error, {:transport, :econnrefused}}
