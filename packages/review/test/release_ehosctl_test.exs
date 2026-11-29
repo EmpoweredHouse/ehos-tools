@@ -85,7 +85,7 @@ defmodule ReleaseEhosctlTest do
 
   # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
   # after the tag, so the release cannot move the pin: `pin` names it in an issue (ehos-tools#1252).
-  test "pin opens an issue with the published SHA-256, after the latest release installs" do
+  test "pin opens an issue with the SHA-256 release checked, after the latest release installs" do
     pin = jobs(@release)["pin"]
 
     assert pin["needs"] == ["release", "publish", "install"]
@@ -93,9 +93,16 @@ defmodule ReleaseEhosctlTest do
     assert pin["permissions"] == %{"contents" => "read", "issues" => "write"}
     assert jobs(@release)["publish"]["outputs"]["latest"] == "${{ steps.publish.outputs.latest }}"
 
-    [%{"run" => run}] = pin["steps"]
-    assert run =~ ~s(gh release download "$TAG")
-    assert run =~ ~s($2 == "ehosctl_linux_x64")
+    [download, %{"run" => run}] = pin["steps"]
+    assert action(download["uses"]) == "actions/download-artifact"
+    assert download["with"] == %{"name" => "ehosctl-notes", "path" => "${{ runner.temp }}/notes"}
+
+    assert run =~ ~S|$2 == "ehosctl_linux_x64"|
+    assert run =~ ~S|sha=$(linux_x64 "$RUNNER_TEMP/notes/checked.sha256")|
+    assert run =~ ~S|[[ "$sha" =~ ^[0-9a-f]{64}$ ]]|
+    assert run =~ ~S|[ "$(linux_x64 "$RUNNER_TEMP/SHA256SUMS")" != "$sha" ]|
+    assert run =~ ~S|issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all|
+    assert run =~ ~S|any(.[]; .title == $title)|
     assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)
     assert run =~ ~s(PINNED_EHOSCTL_SHA256: @SHA256@)
     assert run =~ "gh issue create"
