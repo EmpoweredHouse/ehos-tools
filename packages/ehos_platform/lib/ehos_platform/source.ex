@@ -100,8 +100,8 @@ defmodule EhosPlatform.Source do
       not String.starts_with?(chart, @repository <> "@") ->
         {:error,
          "The chart #{chart} is not in EHOS's repository, #{@repository}. The installer " <>
-           "installs a release's chart only from that repository. To install another chart, " <>
-           "install from a checkout of eh-os"}
+           "takes a release's chart only from that repository. Give a release of EHOS whose " <>
+           "chart is in it"}
 
       true ->
         :ok

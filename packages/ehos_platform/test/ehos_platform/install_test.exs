@@ -2052,9 +2052,8 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "The chart #{chart} is not in EHOS's repository, " <>
-                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer installs a release's " <>
-                  "chart only from that repository. To install another chart, install from a " <>
-                  "checkout of eh-os"}
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Give a release of EHOS whose chart is in it"}
 
       assert calls.() == []
     end
@@ -4030,9 +4029,8 @@ defmodule EhosPlatform.InstallTest do
              ) ==
                {:error,
                 "The chart #{chart} is not in EHOS's repository, " <>
-                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer installs a release's " <>
-                  "chart only from that repository. To install another chart, install from a " <>
-                  "checkout of eh-os"}
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Give a release of EHOS whose chart is in it"}
 
       assert calls.() == []
     end
@@ -5536,9 +5534,8 @@ defmodule EhosPlatform.InstallTest do
       assert Install.render_running(opts) ==
                {:error,
                 "The chart #{chart} is not in EHOS's repository, " <>
-                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer installs a release's " <>
-                  "chart only from that repository. To install another chart, install from a " <>
-                  "checkout of eh-os"}
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Give a release of EHOS whose chart is in it"}
 
       assert drain() == []
     end
