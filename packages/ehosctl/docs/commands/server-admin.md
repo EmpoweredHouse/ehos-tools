@@ -228,9 +228,12 @@ it again with the same options to finish.
 The list shows the keys in the file of the user `ubuntu` only. A person who left had root on the
 server, and can have left access in another place. If you do not trust them, make a new server.
 
-You stay an installation administrator with the provisioning key. `admin remove` refuses to
-remove you while your key is the provisioning key: first move the provisioning key to the key of
-another installation administrator with `up --provisioning-key FILE`.
+You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
+to remove you while your key is the provisioning key: first move the provisioning key to the key of
+another installation administrator with `up --provisioning-key FILE`. On Oracle Cloud, the server
+adds a key from the metadata only when the key there changes: a provisioning key that `admin
+remove` took off comes back only after another key was the provisioning key. Whoever may update
+the instance in Oracle Cloud (`use instances`) can put a key on the server this way.
 
 On AWS, OVHcloud and an Oracle Cloud server made before EHOS 0.34.0, a new provisioning key
 makes the server again, and everything on it is lost. On such an Oracle Cloud server, `up` refuses
