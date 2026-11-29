@@ -1,12 +1,12 @@
 defmodule EhosApp.MixProject do
   use Mix.Project
 
-  # The next minor version with `-dev` between releases; only a release's pull request sets a
-  # plain one (eh-os D-91, https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md).
+  # The last released version: only a release's pull request, which ehos_release opens, changes
+  # it, and between releases the commit tells a build apart (eh-os D-205).
   # A project takes a change to what the installer writes by moving its dependency to the
   # commit a release's tag names and running the installer again (ehos-tools T-02).
   # `mix igniter.upgrade` would compare it too, but ehos_app has no upgrade steps.
-  @version "0.41.0-dev"
+  @version "0.40.0"
 
   def project do
     [

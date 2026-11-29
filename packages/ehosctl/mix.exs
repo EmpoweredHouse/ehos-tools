@@ -1,9 +1,9 @@
 defmodule Ehosctl.MixProject do
   use Mix.Project
 
-  # The next minor version with `-dev` between releases; only a release's pull request sets a
-  # plain one (eh-os D-91, https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md).
-  @version "0.55.0-dev"
+  # The last released version: only a release's pull request, which ehos_release opens, changes
+  # it, and between releases the commit tells a build apart (eh-os D-205).
+  @version "0.54.0"
 
   # The pages of `docs/commands/`, in the order the reference lists them: how a command answers
   # first, then the local commands, signing in, the governed commands, and the platform's last.

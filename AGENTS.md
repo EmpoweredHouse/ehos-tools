@@ -95,6 +95,11 @@ ehosctl init shop
   `packages/review`, holds which jobs those are and what they run. `ehos-pins.yml` runs its check
   of pins on a pull request. It is released by its own tags, `ehos_release-v*`, which release the
   two workflows too; how a repository sets it up: `packages/ehos_release/docs/set-up-a-repository.md`.
+  This repository releases through it: `release-pull-request.yml` calls its own copy of
+  `ehos-release.yml` in the three stages, with `ci.yml` as the costly checks between `merged` and
+  `tag`, and `.github/ehos-release.json` and the root `.changie.yaml` describe the components.
+  A `v*` tag publishes the `ehosctl` binaries of the run its message names
+  (`release-ehosctl.yml`); another package's tag runs `release-package.yml`.
 - `packages/review` is the review gate, never released: `mix review record` marks a reviewed
   commit, and the hook in `.claude/settings.json` runs `mix review gate` before `gh pr create`.
   The gate is `EhosApp.Review`, every application's (T-17), with ehos-tools' marks and messages.
@@ -124,16 +129,16 @@ ehosctl init shop
 - **Check a command's own exit code**, not the pipe's:
   `out=$(mix check 2>&1); rc=$?; echo "$out" | tail; echo $rc`.
 - **Run the gate before committing:** `mix check` in each package you touched, then commit.
-- **A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see gets a changelog line**
-  under `## [Unreleased]` in that package's `CHANGELOG.md`, in the same pull request, or the
-  description says `No changelog: <why>`; CI's `changelog` check fails it otherwise. Keep a
-  Changelog as written: only `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`, and
-  a breaking line starts with `**Breaking:**`.
-- **Never change a version outside a release.** Between releases a package is the next minor's
-  `-dev`; only a release's pull request sets `X.Y.Z`, and the one after its tag the next `-dev`.
-  Only `ehosctl`'s release is marked latest, since mise installs that one. How:
-  [releases](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md) and the
-  `ehos-dev:release` skill; `CONTRIBUTING.md`, "Versions and releases".
+- **A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see gets a changie fragment**
+  of that package, in the same pull request (`changie new --projects <package>`, with the kind,
+  `Breaking` and the `Issue`), or the description says `No changelog: <why>`; CI's `changelog`
+  check fails it otherwise. Never edit a `CHANGELOG.md` or a released file in `.changes/`: only a
+  release writes them. The kinds are Keep a Changelog's six.
+- **Never change a version outside a release.** `main` keeps each package's last released
+  version, and the commit tells a build apart (eh-os D-205); only the release's pull request, which
+  the release workflow opens, sets a new one. Only `ehosctl`'s release is marked latest, since mise
+  installs that one. How: the `ehos-dev:release` skill; `CONTRIBUTING.md`, "Versions and
+  releases".
 - **A skill named here is invoked, not recalled**: an `ehos-dev` skill, or this repository's own
   in `.claude/skills/`. Use the Skill tool for it. One the session does not know means the plugin
   did not load (`.claude/settings.json` enables it) or the skill's file is missing: tell the user,
@@ -188,11 +193,14 @@ What a mistake here costs someone outside this repository.
 ## Traps already found
 
 - **Burrito binaries run stale code.** A `prod` binary reuses the payload it unpacked for its
-  version, and every build of one version shares one payload. After rebuilding, run
+  version, and every build of one version shares one payload. `main` keeps the last released
+  version, so a build from `main` also shares it with the release that mise installed: the one
+  that ran first decides the code both run. After rebuilding, run
   `burrito_out/ehosctl_<target> maintenance uninstall`, or you are testing the old code. It asks
   to confirm, and input that is not a terminal answers no, so a script pipes `y` to it
-  (`echo y | … maintenance uninstall`). The second line of `ehosctl --version` names the commit
-  that the payload was built from.
+  (`echo y | … maintenance uninstall`). Then run the new build before the installed `ehosctl`, so
+  that its payload is the one unpacked, and check the commit on the second line of its
+  `ehosctl --version`.
 - **Burrito argv reaches Elixir's own CLI** unless the command halts in `Application.start/2` (see
   `Ehosctl.Application`). Keep it synchronous.
 - **Burrito's ERTS CDN lags the newest OTP patch.** `packages/ehosctl/.tool-versions` pins a version
@@ -237,8 +245,9 @@ cd shop && mix setup && mix precommit
 ```
 
 CI runs the same path on macOS arm64 and x64 and on Linux x64 and arm64 (the `e2e` job in
-`.github/workflows/ci.yml`), but only on a `v*` tag or when started by hand
-(`gh workflow run CI --ref <branch>`), never on its own for a pull request (T-04). A Linux binary can also be tried locally in Docker, since one Mac
+`.github/workflows/ci.yml`), but only in the release run of `ehosctl`, on its merge commit, or when
+started by hand (`gh workflow run CI --ref <branch>`), never on its own for a pull request (T-04,
+T-34). A Linux binary can also be tried locally in Docker, since one Mac
 builds all four targets.
 
 A change to the installer alone needs no binary: run

@@ -115,20 +115,22 @@ in under 0.2 s, so only a wait on Mix's build lock, while another `mix` holds it
 
 ## The changelog check
 
-A section below `## [Unreleased]` in a package's `CHANGELOG.md` is a release's notes, published
-with its tag. When a package is released while a pull request that edits one of its
-`[Unreleased]` lines is open, merging carries the edit into the new version's section, and the
-notes then describe what the version does not do
+Each section of a package's `CHANGELOG.md` is a release's notes, published with its tag, and
+`.changes/<package>/X.Y.Z.md` is the same section, from which changie writes the file. A pull
+request's line is a changie fragment, and only a release writes the changelog (eh-os D-205). When
+a change edits released notes, by hand or by a merge that carries an old edit in, the notes then
+describe what the version does not do
 ([#583](https://github.com/EmpoweredHouse/ehos-tools/pull/583)). So CI's `changelog` check
 ([`.github/workflows/changelog.yml`](../../.github/workflows/changelog.yml)) runs
 `mix review.changelog`, on a pull request's merge commit against its base, and on each push to
 `main` commit by commit, for a release merged after a pull request's last run
 ([#585](https://github.com/EmpoweredHouse/ehos-tools/issues/585)).
 
-Only a package's own release changes those sections: it renames `## [Unreleased]` to
-`## [X.Y.Z] - YYYY-MM-DD` and sets `X.Y.Z`, with no `-dev`, in the package's `mix.exs`. When
-`X.Y.Z` is above every version released before it, its section may appear above the others, and
-nothing below it may change.
+Only a package's own release changes those sections: it adds `## [X.Y.Z] - YYYY-MM-DD` and sets
+`X.Y.Z` in the package's `mix.exs`. When `X.Y.Z` is above every version released before it, its
+section may appear above the others, and nothing below it may change. No section may stand above
+the released ones, such as `## [Unreleased]`, and no released `.changes/<package>/X.Y.Z.md` may
+change.
 `Review.Changelog` holds the rule, and reads the repository through `Review.Git`. A change that
 means to edit released notes, a repair among them, fails too: it is merged over the failure, with
 the reason in its description.

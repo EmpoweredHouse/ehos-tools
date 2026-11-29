@@ -352,16 +352,16 @@ access to the project does them by hand, from each file as Claude Design exports
    date, the SHA-256 and size as published, and, for the tokens, the SHA-256 as committed. A new
    component's stylesheet is imported by `ehos_design.css` and rendered by a component here.
    Keep `SOURCE.md`'s "Icon" section as it is: the icon is not part of a refresh.
-6. Run `mix check`, and add the change to `CHANGELOG.md` under `## [Unreleased]`: what it asks
-   of the next release is a patch for changed values, a minor version for added tokens,
-   components, classes or states, and a major one for removed or renamed ones, whose line starts
-   with `**Breaking:**`. The version in `mix.exs` stays as it is: it changes only in a release's
-   pull request ([releases](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md)).
+6. Run `mix check`, and add a changelog fragment of `ehos_design`
+   (`changie new --projects ehos_design`): `Changed` for changed values, `Added` for added tokens,
+   components, classes or states, and `Removed` with `Breaking` for removed or renamed ones. The
+   version in `mix.exs` stays as it is: it changes only in a release's pull request.
 7. A font is replaced under a new file name, never in place: its path carries no version, and a
    browser keeps the old file for a day.
-8. Once merged, it reaches the applications with the next release: a pull request of its own sets
-   the version and moves the `Unreleased` lines under it, and the tag `ehos_design-vX.Y.Z` on its
-   merge commit publishes it. The applications take it by raising their dependency.
+8. Once merged, it reaches the applications with the next release: the release workflow opens a
+   pull request that sets the version and writes the fragments into `CHANGELOG.md`, and the tag
+   `ehos_design-vX.Y.Z` on its merge commit publishes it. The applications take it by raising their
+   dependency.
 
 ## Working on it
 

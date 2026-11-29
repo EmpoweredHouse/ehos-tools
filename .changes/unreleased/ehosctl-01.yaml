@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl --version` prints the commit that the binary was built from on a second line, for a
+      release too. `ehosctl versions` shows that commit beside the version of `ehosctl`.
+time: 2026-11-28T21:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1228

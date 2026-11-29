@@ -118,7 +118,7 @@ writes two files:
   `ehos-service.yml`, at the commit that the tag of this release of `ehosctl` names, with the tag
   beside it. That workflow installs the `ehosctl` of the same release
   ([The pipeline of a utility service](#the-pipeline-of-a-utility-service)). An `ehosctl` that you
-  built yourself names the tag of its version instead, without `-dev`.
+  built yourself names the tag of its version instead, which is the tag of the last release.
 
 | Option | Value | Default |
 | --- | --- | --- |

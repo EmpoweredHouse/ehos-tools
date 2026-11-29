@@ -53,14 +53,12 @@ All paths below are relative to `packages/ehos_design/`.
 7. **Replace the copies and rewrite `SOURCE.md`**: for each file, the new etag and today's date;
    for the tokens, the SHA-256 and size as published and the SHA-256 as committed; for a
    component, its preview cards, SHA-256 and size.
-8. **Write the changelog line.** Add the change to `CHANGELOG.md` under `## [Unreleased]`, in
-   `Added`, `Changed`, `Removed` or `Fixed`, and say in it what the next release must be: a patch
-   for changed values, a minor version for added tokens, components, classes or states, a major
-   one for removed or renamed ones, whose line starts with `**Breaking:**`, since an application
-   may use any of them by name. Leave `@version` in `mix.exs` alone: it changes only in a
-   release's pull request
-   ([releases](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md), and the
-   `ehos-dev:release` skill).
+8. **Write the changelog fragment.** Add one with `changie new --projects ehos_design`, of the kind
+   `Added`, `Changed`, `Removed` or `Fixed`, with the issue: a changed value is `Changed`, an
+   added token, component, class or state `Added`, and a removed or renamed one `Removed` with
+   `Breaking` set to `Yes`, since an application may use any of them by name. The release takes
+   the version from these. Leave `@version` in `mix.exs` alone: it changes only in a release's
+   pull request (the `ehos-dev:release` skill).
 9. **Prove it.** `mix check` in the package, checking its own exit code (`mix browser.setup` once
    first, for the browser test). If an application that uses the package is at hand (one
    `ehosctl init` generated once `ehos_app` installs it), point its `ehos_design` dependency at the

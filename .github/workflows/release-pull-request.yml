@@ -1,0 +1,106 @@
+# eh-os D-205, as T-34 builds it: a release of a component of ehos-tools is one pull request.
+#
+#   open    started by hand on main, with the component (and a version above the one the fragments
+#           give): ehos-release.yml opens release/<component>-X.Y.Z with the release App's token.
+#   merged  the push of its merge to main, or started by hand with the action `tag` and the merge
+#           commit: ehos-release.yml finds the release and checks the merge commit again.
+#   checks  ci.yml on the merge commit, once: every package's gate, the binaries, and for ehosctl
+#           `e2e` on four platforms; release-ehosctl.yml publishes those binaries on the tag.
+#   tag     ehos-release.yml tags the merge commit with the App's token, naming this run, or opens
+#           an issue that says why it did not.
+#
+# This repository calls its own copy of ehos-release.yml, at the commit being released; eh-os and
+# ehos_contract pin the commit an `ehos_release-v*` tag names. This is the one workflow that passes
+# the App's secrets, which the environment `release-app` holds and only `main` may read
+# (`ReleaseWorkflowTest`; packages/ehos_release/docs/set-up-a-repository.md).
+name: Release pull request
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "open a release, or tag a release's merge again"
+        required: true
+        type: choice
+        options: [open, tag]
+      component:
+        description: "open: the component, as .github/ehos-release.json names it"
+        required: false
+        type: string
+      version:
+        description: "open: a higher version than the fragments give"
+        required: false
+        type: string
+      commit:
+        description: "tag: the merge commit of the release"
+        required: false
+        type: string
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time for a commit, so that a run by hand does not race the run of the push.
+concurrency:
+  group: release-${{ inputs.commit || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  open:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'open'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    uses: ./.github/workflows/ehos-release.yml
+    with:
+      stage: open
+      component: ${{ inputs.component }}
+      version: ${{ inputs.version }}
+    secrets:
+      RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  merged:
+    if: github.event_name == 'push' || inputs.action == 'tag'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    uses: ./.github/workflows/ehos-release.yml
+    with:
+      stage: merged
+      commit: ${{ inputs.commit || github.sha }}
+
+  # Every costly check of this repository, in one called workflow, on the merge commit: `tag` reads
+  # this job's result alone.
+  checks:
+    needs: merged
+    if: needs.merged.outputs.release == 'true' && needs.merged.outputs.refused == ''
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ inputs.commit || github.sha }}
+      release: true
+      component: ${{ needs.merged.outputs.component }}
+
+  tag:
+    needs: [merged, checks]
+    if: ${{ !cancelled() && needs.merged.outputs.release == 'true' }}
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    uses: ./.github/workflows/ehos-release.yml
+    with:
+      stage: tag
+      commit: ${{ inputs.commit || github.sha }}
+      component: ${{ needs.merged.outputs.component }}
+      version: ${{ needs.merged.outputs.version }}
+      refused: ${{ needs.merged.outputs.refused }}
+      checks: ${{ needs.checks.result }}
+    secrets:
+      RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

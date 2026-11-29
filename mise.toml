@@ -1,0 +1,5 @@
+# changie, for `changie new` in a pull request. ehos_release pins its own in
+# packages/ehos_release/.tool-versions, and the root .tool-versions stays the template's toolchain
+# (T-34).
+[tools]
+changie = "1.26.0"

@@ -19,16 +19,19 @@ defmodule Ehosctl.BuildTest do
     assert Ehosctl.Build.commit(%{"GITHUB_SHA" => "not a commit"}) == nil
   end
 
-  # A release's binaries pin a utility service's shared workflow by their commit (T-27), which
-  # they do only when CI builds them with EHOSCTL_RELEASE, and no step reads that back.
-  test "CI builds the binaries of a v* tag as a release's, and any others not" do
+  # A release's binaries pin a utility service's shared workflow by their commit (T-35), which
+  # they do only when CI builds them with EHOSCTL_RELEASE, and with the release's commit, which
+  # GITHUB_SHA is not in a release started by hand (T-34). No step reads either back.
+  test "CI builds the binaries of an ehosctl release as a release's, of its commit, and no others" do
     jobs =
       Path.expand("../../../../.github/workflows/ci.yml", __DIR__)
       |> YamlElixir.read_from_file!()
       |> Map.fetch!("jobs")
 
     assert jobs["build"]["env"]["EHOSCTL_RELEASE"] ==
-             "${{ startsWith(github.ref, 'refs/tags/v') }}"
+             "${{ inputs.release && inputs.component == 'ehosctl' }}"
+
+    assert jobs["build"]["env"]["EHOSCTL_COMMIT"] == "${{ inputs.commit || github.sha }}"
 
     assert for({job, %{"env" => %{"EHOSCTL_RELEASE" => _}}} <- jobs, do: job) == ["build"]
   end

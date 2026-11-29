@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Changed
+body: |-
+    The shared workflow of a utility service installs the `ehosctl` release whose version
+      `packages/ehosctl/mix.exs` holds at the commit that the service pins. It keeps no version of its
+      own.
+time: 2026-11-28T21:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1228

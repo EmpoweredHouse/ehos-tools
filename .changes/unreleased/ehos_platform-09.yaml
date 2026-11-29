@@ -1,0 +1,13 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    `EhosPlatform.Server.Administrators.add/3` and `remove/2` read `authorized_keys` again when it
+      changed right after they wrote it. If each line of an installation administrator is as they
+      wrote it, they go on. If not, they write again, within the same 3 attempts, before they change a
+      ClusterRoleBinding or a RoleBinding. Before, `remove/2` could delete the ClusterRoleBindings and
+      RoleBindings of a person whose line GCP's guest agent had written back. `up/1` names the first
+      installation administrator in the same way.
+time: 2026-11-28T21:00:09.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1156

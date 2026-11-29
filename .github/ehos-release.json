@@ -1,0 +1,159 @@
+{
+  "components": {
+    "ehosctl": {
+      "tag_prefix": "v",
+      "changie_projects": [
+        "ehosctl"
+      ],
+      "changelogs": [
+        "packages/ehosctl/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehosctl/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehosctl/mix.lock"
+        },
+        {
+          "kind": "workflows",
+          "path": ".github/workflows"
+        }
+      ]
+    },
+    "ehos_app": {
+      "tag_prefix": "ehos_app-v",
+      "changie_projects": [
+        "ehos_app"
+      ],
+      "changelogs": [
+        "packages/ehos_app/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_app/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_app/mix.lock"
+        }
+      ]
+    },
+    "ehos_design": {
+      "tag_prefix": "ehos_design-v",
+      "changie_projects": [
+        "ehos_design"
+      ],
+      "changelogs": [
+        "packages/ehos_design/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_design/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_design/mix.lock"
+        }
+      ]
+    },
+    "ehos_diagrams": {
+      "tag_prefix": "ehos_diagrams-v",
+      "changie_projects": [
+        "ehos_diagrams"
+      ],
+      "changelogs": [
+        "packages/ehos_diagrams/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_diagrams/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_diagrams/mix.lock"
+        }
+      ]
+    },
+    "ehos_platform": {
+      "tag_prefix": "ehos_platform-v",
+      "changie_projects": [
+        "ehos_platform"
+      ],
+      "changelogs": [
+        "packages/ehos_platform/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_platform/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_platform/mix.lock"
+        }
+      ]
+    },
+    "ehos_tunnel": {
+      "tag_prefix": "ehos_tunnel-v",
+      "changie_projects": [
+        "ehos_tunnel"
+      ],
+      "changelogs": [
+        "packages/ehos_tunnel/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_tunnel/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_tunnel/mix.lock"
+        }
+      ]
+    },
+    "ehos_release": {
+      "tag_prefix": "ehos_release-v",
+      "changie_projects": [
+        "ehos_release"
+      ],
+      "changelogs": [
+        "packages/ehos_release/CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "packages/ehos_release/mix.exs",
+          "line": "  @version \"{version}\""
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "packages/ehos_release/mix.lock"
+        },
+        {
+          "kind": "workflows",
+          "path": ".github/workflows"
+        }
+      ]
+    }
+  }
+}

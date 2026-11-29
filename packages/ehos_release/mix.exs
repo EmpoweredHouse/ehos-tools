@@ -1,8 +1,8 @@
 defmodule EhosRelease.MixProject do
   use Mix.Project
 
-  # The next minor version with `-dev` between releases; only a release's pull request sets a
-  # plain one (eh-os D-91, https://github.com/EmpoweredHouse/eh-os/blob/main/docs/releases.md).
+  # The last released version: only a release's pull request, which ehos_release opens, changes
+  # it, and between releases the commit tells a build apart (eh-os D-205).
   @version "0.1.0"
 
   def project do

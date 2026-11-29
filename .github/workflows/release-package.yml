@@ -7,9 +7,9 @@
 # them says what it is and produces, written by the package's own `mix <package>.release_file`.
 # The release is never marked latest: mise installs `ehosctl` from the release GitHub marks
 # latest, and that is ehosctl's alone (ci.yml). Started by hand with a package and a commit or
-# branch of main, the workflow writes what a release of it would publish into its summary, with
-# `## [Unreleased]` as the notes (or, on a release's merged pull request, its version's section),
-# and publishes nothing.
+# branch of main, the workflow writes what a tag of it would publish into its summary: the section
+# of the version in its mix.exs, the last release or, on a release's merge, the new one. It
+# publishes nothing.
 #
 # Two jobs, so that no token that can write to the repository is present while code is compiled:
 # Prepare compiles the package with read access only, and Publish, which may write, runs nothing
@@ -80,7 +80,7 @@ jobs:
 
       # On a push, the commit the run was started for, which is checked against what the tag names
       # now; by hand, the commit asked for. All of history, to check that it is on main.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
           fetch-depth: 0
@@ -105,7 +105,7 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       # The root `.tool-versions`, which the template and the design system are developed under.
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           working_directory: packages/${{ env.PACKAGE }}
           # A release is prepared with a toolchain installed now, never one restored from a cache
@@ -129,15 +129,9 @@ jobs:
             echo "::error::packages/$PACKAGE/mix.exs says $version, the tag $TAG"
             exit 1
           fi
-          # A preview reads the lines that are not released yet, unless the commit is a release's
-          # pull request, merged and not tagged yet: then exactly what its tag will publish.
-          if [ "$PUBLISH" = "true" ] || [[ "$version" != *-* ]]; then
-            section=$version
-          else
-            section=Unreleased
-          fi
+          # The version mix.exs holds is the section a tag of this commit publishes (eh-os D-205).
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "SECTION=$section" >> "$GITHUB_ENV"
+          echo "SECTION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
@@ -167,7 +161,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release/
@@ -186,7 +180,7 @@ jobs:
     permissions:
       contents: write # creates the release
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release
