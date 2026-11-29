@@ -50,14 +50,15 @@ defmodule Ehosctl.ServerHandoverTest do
              Encrypted state, in a copy of ~/.ehos/acme. Without a current copy of the state, ehosctl cannot change or remove the server. Make the copy, without the files that ehosctl writes again:
                (umask 077; rm -f ehos-acme.tgz && tar czf ehos-acme.tgz -C ~/.ehos --exclude acme/tofu/providers --exclude 'acme/tunnel.*' --exclude acme/kubeconfig acme)
              If tar prints an error, the copy is not whole. Make it again.
-             Put the file in the password manager, then remove it from the disk. Make a new copy after each ehosctl server up.
+             Put the file in the password manager, and give the company that owns the installation a copy for its recovery kit. Then remove it from the disk. Make a new copy after each ehosctl server up.
                rm ehos-acme.tgz
 
              The company that owns the installation keeps a recovery kit of its own
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
-             If the server runs in an account that is not the company's, moving the installation to the company's account makes a new server.
-             The company keeps a recovery kit in a password manager of its own, apart from the one that the installation administrators share: the state passphrase, a copy of ~/.ehos/acme made after each ehosctl server up, the backup of OpenBao's key, and the sign-in and token of the machine account that the cluster pulls images with.
-             With no installation administrator left, the company gets in through the cloud account with the recovery kit, as the installation guide of EHOS says in "Get in when no installation administrator is left".
+             If the server runs in an account that is not the company's, the installation moves to the company's account only as a new server.
+             The company keeps a recovery kit in a password manager of its own, apart from the one that the installation administrators share.
+             The recovery kit holds the state passphrase, a copy of ~/.ehos/acme made after each ehosctl server up, the backup of OpenBao's key, and the machine account that the cluster pulls images with.
+             With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left". On Oracle Cloud, this needs a server made with EHOS 0.34.0 or later.
 
              Add the person to the server
              You have no access of your own to the server yet. Add yourself first, with a new key. YOUR_NAME is your name as an installation administrator:
@@ -80,7 +81,7 @@ defmodule Ehosctl.ServerHandoverTest do
              ehosctl has no record that it told you about this backup on this machine. If the backup does not exist, make it while the tunnel is open:
                ehosctl server tunnel --installation acme
                (umask 077; set -C; seal=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && printf '%s' "$seal" > openbao-seal-acme.json)
-             Put the file in the password manager, apart from the snapshots of OpenBao. Then remove it from the disk.
+             Give the file to the company that owns the installation for its recovery kit, apart from the snapshots of OpenBao. Then remove it from the disk.
 
              The person makes these for themselves
              A sign-in to Google Cloud with the role roles/compute.admin on the project acme-ehos. Do not give Owner or Editor. A person of the company that owns the installation gives the role:
@@ -248,6 +249,11 @@ defmodule Ehosctl.ServerHandoverTest do
                 "this command again after ehosctl install.", []}
            ]
 
+    assert List.last(sections.owner) ==
+             {"With no installation administrator left, the company puts a key of its own on " <>
+                "the server through the cloud account. On this provider, that makes the server " <>
+                "again, and its databases are lost.", []}
+
     assert Enum.at(sections.state, 2) ==
              {"SSH admits only the addresses that the last up was given: ehosctl has no record " <>
                 "of them. The installation administrator who owns the state gives the address " <>
@@ -369,7 +375,8 @@ defmodule Ehosctl.ServerHandoverTest do
 
     assert Enum.find(ServerHandover.sections(facts), &(&1.id == :openbao)).parts |> List.last() ==
              {"ehosctl install told you on this machine to keep this backup. Make sure that the " <>
-                "password manager holds it, apart from the snapshots of OpenBao.", []}
+                "recovery kit of the company that owns the installation holds it, apart from " <>
+                "the snapshots of OpenBao.", []}
   end
 
   test "every command it prints can be pasted, for each provider and each kind of certificate",

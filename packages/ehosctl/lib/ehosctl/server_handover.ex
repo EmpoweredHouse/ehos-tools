@@ -316,24 +316,37 @@ defmodule Ehosctl.ServerHandover do
             "sign-in of their own, and removes it when the person leaves."
         ),
         say(
-          "If the server runs in an account that is not the company's, moving the " <>
-            "installation to the company's account makes a new server."
+          "If the server runs in an account that is not the company's, the installation moves " <>
+            "to the company's account only as a new server."
         ),
         say(
           "The company keeps a recovery kit in a password manager of its own, apart from the " <>
-            "one that the installation administrators share: the state passphrase, a copy of " <>
-            "#{facts.home}/#{facts.name} made after each ehosctl server up, the backup of " <>
-            "OpenBao's key, and the sign-in and token of the machine account that the cluster " <>
-            "pulls images with."
+            "one that the installation administrators share."
         ),
         say(
-          "With no installation administrator left, the company gets in through the cloud " <>
-            "account with the recovery kit, as the installation guide of EHOS says in \"Get in " <>
-            "when no installation administrator is left\"."
-        )
+          "The recovery kit holds the state passphrase, a copy of #{facts.home}/#{facts.name} " <>
+            "made after each ehosctl server up, the backup of OpenBao's key, and the machine " <>
+            "account that the cluster pulls images with."
+        ),
+        say(way_in(facts))
       ]
     }
   end
+
+  # On AWS, OVHcloud and an Oracle Cloud server made before its timer, a new key makes the server
+  # again (eh-os D-208).
+  defp way_in(%{provider: provider}) when provider in [:gcp, :oci],
+    do:
+      "With no installation administrator left, the company gets in through the cloud account " <>
+        "with the recovery kit, and the server keeps its disk. The installation guide of EHOS " <>
+        "says how, in \"Get in when no installation administrator is left\". On Oracle Cloud, " <>
+        "this needs a server made with EHOS 0.34.0 or later."
+
+  defp way_in(_facts),
+    do:
+      "With no installation administrator left, the company puts a key of its own on the " <>
+        "server through the cloud account. On this provider, that makes the server again, and " <>
+        "its databases are lost."
 
   defp copy(%{op?: true} = facts),
     do: [
@@ -352,8 +365,9 @@ defmodule Ehosctl.ServerHandover do
       ),
       say(not_whole()),
       run(
-        "Put the file in the password manager, then remove it from the disk. Make a new copy " <>
-          "after each ehosctl server up.",
+        "Put the file in the password manager, and give the company that owns the " <>
+          "installation a copy for its recovery kit. Then remove it from the disk. Make a new " <>
+          "copy after each ehosctl server up.",
         ["rm #{archive(facts)}"]
       )
     ]
@@ -502,7 +516,8 @@ defmodule Ehosctl.ServerHandover do
     do: [
       say(
         "ehosctl install told you on this machine to keep this backup. Make sure that the " <>
-          "password manager holds it, apart from the snapshots of OpenBao."
+          "recovery kit of the company that owns the installation holds it, apart from the " <>
+          "snapshots of OpenBao."
       )
     ]
 
@@ -521,8 +536,8 @@ defmodule Ehosctl.ServerHandover do
         ]
       ),
       say(
-        "Put the file in the password manager, apart from the snapshots of OpenBao. Then " <>
-          "remove it from the disk."
+        "Give the file to the company that owns the installation for its recovery kit, apart " <>
+          "from the snapshots of OpenBao. Then remove it from the disk."
       )
     ]
   end
