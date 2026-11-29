@@ -985,23 +985,23 @@ defmodule Ehosctl.Install do
   # migrated the database too, so the deployed revision is named only where its image is the
   # one that runs.
   defp unknown(installed, revision, helm) do
-    {command, tail, words} = way_back(installed, helm)
+    {command, tail, _words} = way_back(installed, helm)
 
     Output.offered(
       [
         " If a Deployment runs that image, run ",
         {:command, "#{helm} rollback ehos #{revision}"},
-        " to end it. If none does, and each Deployment of EHOS runs the image of " <>
+        " to end it. If none does and each Deployment of EHOS runs the image of " <>
           "#{deployed(installed)}, run ",
         {:command, command},
         tail
       ],
       " If a Deployment runs that image, roll back the Helm release ehos to revision " <>
-        "#{revision} to end it. If none does, and each Deployment of EHOS runs the image of " <>
-        "#{deployed(installed)}, #{words}"
+        "#{revision} to end it. If none does and each Deployment of EHOS runs the image of " <>
+        "#{deployed(installed)}, roll back to that revision to end it."
     ) <>
-      " If none runs that image, and a Deployment runs the image of another revision, roll " <>
-      "back to that revision to end it."
+      " Otherwise, roll back to the last revision between #{deployed(installed)} and " <>
+      "revision #{revision} whose image a Deployment runs, to end it."
   end
 
   defp deployed(%{revision: deployed}) when is_integer(deployed), do: "revision #{deployed}"

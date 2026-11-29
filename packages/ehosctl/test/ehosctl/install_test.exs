@@ -772,10 +772,17 @@ defmodule Ehosctl.InstallTest do
       for {installed, choice} <- [
             {%{revision: 33, running: @running},
              "If a Deployment runs that image, run `#{helm} rollback ehos 34` to end it. If none " <>
-               "does, and each Deployment of EHOS runs the image of revision 33, run " <>
-               "`#{helm} rollback ehos 33`, the last deployed revision, to end it. If none runs " <>
-               "that image, and a Deployment runs the image of another revision, roll back to " <>
-               "that revision to end it."},
+               "does and each Deployment of EHOS runs the image of revision 33, run " <>
+               "`#{helm} rollback ehos 33`, the last deployed revision, to end it. Otherwise, " <>
+               "roll back to the last revision between revision 33 and revision 34 whose image " <>
+               "a Deployment runs, to end it."},
+            # What runs is known, but not which revision was deployed.
+            {%{revision: nil, running: @running},
+             "If a Deployment runs that image, run `#{helm} rollback ehos 34` to end it. If none " <>
+               "does and each Deployment of EHOS runs the image of the last deployed revision, " <>
+               "run `#{helm} rollback ehos REVISION`, with the last deployed revision, to end " <>
+               "it. Otherwise, roll back to the last revision between the last deployed " <>
+               "revision and revision 34 whose image a Deployment runs, to end it."},
             # Nothing deployed, yet a revision that failed may have started EHOS and its database.
             {%{revision: nil, running: :none},
              "If a Deployment runs an image of EHOS, run `#{helm} rollback ehos 34` to end it. " <>
@@ -869,10 +876,18 @@ defmodule Ehosctl.InstallTest do
              "ehosctl cannot tell if EHOS runs the image of revision 34. The Deployments in " <>
                "ehos-system show the images that run, and the values of revision 34 show the " <>
                "digest of that image. If a Deployment runs that image, roll back the Helm " <>
-               "release ehos to revision 34 to end it. If none does, and each Deployment of " <>
-               "EHOS runs the image of revision 33, roll back the Helm release ehos to revision " <>
-               "33, the last deployed one, to end it. If none runs that image, and a Deployment " <>
-               "runs the image of another revision, roll back to that revision to end it."},
+               "release ehos to revision 34 to end it. If none does and each Deployment of " <>
+               "EHOS runs the image of revision 33, roll back to that revision to end it. " <>
+               "Otherwise, roll back to the last revision between revision 33 and revision 34 " <>
+               "whose image a Deployment runs, to end it."},
+            {%{revision: nil, running: @running}, nil,
+             "ehosctl cannot tell if EHOS runs the image of revision 34. The Deployments in " <>
+               "ehos-system show the images that run, and the values of revision 34 show the " <>
+               "digest of that image. If a Deployment runs that image, roll back the Helm " <>
+               "release ehos to revision 34 to end it. If none does and each Deployment of " <>
+               "EHOS runs the image of the last deployed revision, roll back to that revision " <>
+               "to end it. Otherwise, roll back to the last revision between the last deployed " <>
+               "revision and revision 34 whose image a Deployment runs, to end it."},
             {%{revision: nil, running: :none}, nil,
              "ehosctl cannot tell if EHOS runs the image of revision 34. The Deployments in " <>
                "ehos-system show the images that run, and the values of revision 34 show the " <>

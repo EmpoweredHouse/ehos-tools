@@ -303,9 +303,10 @@ Look for these on purpose; each one has already happened here.
   of that package, of one of the six kinds, describing the change for a reader of the package,
   with `Breaking` and the issue; or the description has `No changelog: <why>`. A link in it is a
   GitHub URL, since the section becomes the release's notes.
-- A fragment's `body` is a block scalar (`body: |-`, the text indented under it), as changie
-  writes it. A body written on the `body:` line breaks the YAML at the first `: ` in it, such as
-  `` `applied: nil` ``, and the release cannot read the fragment (#1261).
+- A fragment's `body` is a block scalar (`body: |-`, the text indented under it). A body
+  written on the `body:` line breaks the YAML at the first `: ` in it, such as
+  `` `applied: nil` ``, and the release cannot read the fragment; it is also cut, with no error,
+  at the first ` #`, such as "(see #12)" (#1261).
 - A change edits a fragment only while it is in `.changes/unreleased/`. A release cut while the
   pull request is open removes it, and a merge that keeps the edited file brings it back as a new
   fragment of a release that has it already (#576). No check sees that yet: read a conflict on a
