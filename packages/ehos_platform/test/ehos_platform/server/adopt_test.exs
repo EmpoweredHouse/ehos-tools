@@ -85,7 +85,14 @@ defmodule EhosPlatform.Server.AdoptTest do
       dir: dir
     } do
       mock_gcloud(gcp_account())
-      mock_tofu(plan: [{"google_compute_firewall.ssh", ["update"]}])
+
+      mock_tofu(
+        plan: [
+          {"google_compute_instance.server", ["update"],
+           %{"metadata" => %{"ssh-keys" => "ubuntu:a\nmallory:b"}, "name" => "ehos-office"},
+           %{"metadata" => %{"ssh-keys" => "ubuntu:a"}, "name" => "ehos-office"}}
+        ]
+      )
 
       assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
                {:ok,
@@ -97,10 +104,13 @@ defmodule EhosPlatform.Server.AdoptTest do
                     {"Imported",
                      "google_compute_network.this, google_compute_subnetwork.this, " <>
                        "google_compute_firewall.ssh, google_compute_firewall.web, " <>
-                       "google_compute_address.server, google_compute_instance.server"}
+                       "google_compute_address.server, google_compute_instance.server"},
+                    {"SSH admitted from", "192.0.2.10/32"},
+                    {"Provisioning key", "ssh-ed25519 builder"}
                   ],
                   next: [
-                    "mix ehos.server up --provisioning-key PUBLIC_KEY --administrator NAME"
+                    "mix ehos.server up --provisioning-key PUBLIC_KEY --administrator NAME " <>
+                      "--ssh-from 192.0.2.10/32"
                   ],
                   secrets: [
                     %Secret{kind: :state_passphrase, place: "EHOS_STATE_PASSPHRASE", new?: true},
@@ -111,9 +121,11 @@ defmodule EhosPlatform.Server.AdoptTest do
                     }
                   ],
                   warnings: [
-                    {"The next `up` changes resources in place: google_compute_firewall.ssh.",
-                     "They differ from what the module sets, such as the addresses that SSH " <>
-                       "admits. Read the plan that `up` shows."}
+                    {"The next `up` changes these resources in place: " <>
+                       "google_compute_instance.server (metadata).",
+                     "The module sets them otherwise. Compare each one with the audit log of " <>
+                       "the account before you run `up`: a person who left can have changed it, " <>
+                       "such as the keys in the metadata of the instance."}
                   ]
                 }}
 
@@ -148,7 +160,8 @@ defmodule EhosPlatform.Server.AdoptTest do
                "import google_compute_instance.server " <>
                  "projects/#{@project}/zones/europe-west3-b/instances/ehos-office",
                "plan",
-               "show"
+               "show",
+               "apply"
              ]
 
       refute File.exists?(Path.join(dir, "adopt.tfplan"))
@@ -282,18 +295,36 @@ defmodule EhosPlatform.Server.AdoptTest do
                   "The server is not as the module of this release makes it. Give the release " <>
                   "that made the server with --version, or compare the resources with the module"}
 
-      assert File.ls!(dir) -- ["tofu"] == []
+      assert File.ls!(dir) == []
+    end
+
+    test "refreshes with -refresh-only, which changes only the state, once the plan keeps all", %{
+      opts: opts
+    } do
+      mock_gcloud(gcp_account())
+      mock_tofu([])
+
+      assert {:ok, _report} = Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
+
+      assert [{apply, _env}] =
+               Enum.filter(tofu_runs(), fn {args, _env} -> "apply" in args end)
+
+      assert Enum.take(apply, 4) == ["apply", "-input=false", "-auto-approve", "-refresh-only"]
     end
 
     test "deletes what it wrote when an import fails", %{opts: opts, dir: dir} do
       mock_gcloud(gcp_account())
       mock_tofu(failing: "google_compute_address.server")
 
-      assert {:error, %EhosPlatform.Failure{said: said}} =
-               Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               {:error,
+                EhosPlatform.Failure.exited(
+                  "tofu import",
+                  1,
+                  "Error: Cannot import non-existent remote object"
+                )}
 
-      assert said =~ "tofu import"
-      assert File.ls!(dir) -- ["tofu"] == []
+      assert File.ls!(dir) == []
     end
 
     test "names gcloud when it is not installed", %{opts: opts} do
@@ -324,21 +355,23 @@ defmodule EhosPlatform.Server.AdoptTest do
     test "a provider on which a new key makes the server again", %{opts: opts} do
       expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
 
-      assert {:error, message} = Server.adopt([provider: "aws"] ++ opts)
-      assert message =~ "only, not on AWS"
+      assert Server.adopt([provider: "aws"] ++ opts) == Adopt.supported(:aws)
     end
 
     test "a module with a resource that adopt cannot find", %{opts: opts, src: src} do
       write_module(src, "gcp", @gcp_module <> ~s(resource "google_dns_managed_zone" "this" {}\n))
       expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
 
-      assert {:error, message} = Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
-      assert message =~ "It makes google_dns_managed_zone.this, which `adopt` cannot find."
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               Adopt.known(:gcp, Adopt.addresses(:gcp) ++ ["google_dns_managed_zone.this"])
     end
 
     test "no provider", %{opts: opts} do
-      assert {:error, message} = Server.adopt(opts)
-      assert message =~ "Name the cloud to make ehos-office in with --provider"
+      assert Server.adopt(opts) ==
+               {:error,
+                "Name the cloud to make ehos-office in with --provider aws, gcp, oci, ovh; EHOS " <>
+                  "does not choose one for you. The server stays there: every later command " <>
+                  "reads it from the installation"}
     end
   end
 
@@ -350,7 +383,7 @@ defmodule EhosPlatform.Server.AdoptTest do
       mock_oci(oci_account())
       mock_tofu([])
 
-      assert {:ok, %Report{values: [{"Imported", imported}], warnings: []}} =
+      assert {:ok, %Report{values: [{"Imported", imported} | _], warnings: []}} =
                Server.adopt([provider: "oci"] ++ opts)
 
       assert imported ==
@@ -381,7 +414,8 @@ defmodule EhosPlatform.Server.AdoptTest do
                "import oci_core_instance.server ocid.instance",
                "import oci_core_public_ip.server ocid.ip",
                "plan",
-               "show"
+               "show",
+               "apply"
              ]
     end
 
@@ -390,8 +424,8 @@ defmodule EhosPlatform.Server.AdoptTest do
       vcn = hd(account.vcns)
       mock_oci(%{account | vcns: [vcn, %{vcn | "id" => "ocid.vcn2"}]})
 
-      assert {:error, message} = Server.adopt([provider: "oci"] ++ opts)
-      assert message =~ "  - ehos-office (ocid.vcn)\n  - ehos-office (ocid.vcn2)\n"
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               refused(["ehos-office (ocid.vcn)", "ehos-office (ocid.vcn2)"])
     end
 
     test "counts no terminated instance, and refuses a route table the module does not make", %{
@@ -407,14 +441,59 @@ defmodule EhosPlatform.Server.AdoptTest do
           tables: account.tables ++ [extra]
       })
 
-      assert {:error, message} = Server.adopt([provider: "oci"] ++ opts)
-      assert message =~ "  - ehos-office (ocid.rt)\n  - by hand (ocid.rt2)\n"
-      refute message =~ "ocid.gone"
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               refused(["ehos-office (ocid.rt)", "by hand (ocid.rt2)"])
+    end
+
+    test "refuses a network security group in the VCN, and an instance on its subnet", %{
+      opts: opts
+    } do
+      account = oci_account()
+      nsg = %{"id" => "ocid.nsg", "display-name" => "ssh", "lifecycle-state" => "AVAILABLE"}
+
+      other = %{
+        "instance-id" => "ocid.other",
+        "subnet-id" => "ocid.subnet",
+        "lifecycle-state" => "ATTACHED"
+      }
+
+      mock_oci(%{account | nsgs: [nsg], attachments: account.attachments ++ [other]})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               refused(["ssh (ocid.nsg)", "an instance on the subnet (ocid.other)"])
+    end
+
+    test "refuses a key in the metadata that is not one SSH public key", %{opts: opts, dir: dir} do
+      account = oci_account()
+      [instance] = account.instances
+      broken = put_in(instance, ["extended-metadata", "ehos-provisioning-key"], "ssh-ed25519")
+      mock_oci(%{account | instances: [broken]})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                "The key in the metadata of the instance does not hold an SSH public key: a " <>
+                  "type and a key in base64, such as `ssh-ed25519 AAAAC3Nza…`"}
+
+      refute File.exists?(Path.join(dir, "server.tfvars.json"))
+    end
+
+    test "reads an empty list where the CLI prints only a warning", %{opts: opts} do
+      account = oci_account()
+      mock_oci(%{account | public_ips: :warning})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. The cloud account does not hold the server as its " <>
+                  "module makes it.\n" <>
+                  "The module makes these, and the account does not have them:\n" <>
+                  "  - oci_core_public_ip.server (ehos-office)\n" <>
+                  "Compare them with the audit log of the account. Remove or rename what " <>
+                  "nobody made for the installation, then run `adopt` again"}
     end
   end
 
   describe "known/2" do
-    test "accepts the resources of eh-os's modules on each provider", %{src: src} do
+    test "accepts a module that makes the resources adopt finds", %{src: src} do
       for provider <- ["gcp", "oci"] do
         {:ok, parsed} = EhosPlatform.Server.Provider.parse(provider)
         assert Adopt.known(parsed, Source.resources(Source.checkout(src), provider)) == :ok
@@ -530,6 +609,14 @@ defmodule EhosPlatform.Server.AdoptTest do
         })
       ],
       subnets: [Map.merge(live, %{"id" => "ocid.subnet", "display-name" => "ehos-office"})],
+      nsgs: [],
+      attachments: [
+        %{
+          "instance-id" => "ocid.instance",
+          "subnet-id" => "ocid.subnet",
+          "lifecycle-state" => "ATTACHED"
+        }
+      ],
       instances: [
         %{
           "id" => "ocid.instance",
@@ -604,19 +691,56 @@ defmodule EhosPlatform.Server.AdoptTest do
                                      ] ->
       items =
         case args do
-          ["network", "vcn", "list" | _] -> account.vcns
-          ["network", "internet-gateway", "list" | _] -> account.gateways
-          ["network", "route-table", "list" | _] -> account.tables
-          ["network", "security-list", "list" | _] -> account.lists
-          ["network", "subnet", "list" | _] -> account.subnets
-          ["compute", "instance", "list" | _] -> account.instances
-          ["network", "public-ip", "list" | _] -> account.public_ips
-          ["iam", "availability-domain", "list" | _] -> account.domains
+          ["network", "nsg", "list" | _] ->
+            account.nsgs
+
+          ["network", gateway, "list" | _]
+          when gateway in ~w(nat-gateway service-gateway local-peering-gateway drg-attachment) ->
+            []
+
+          ["compute", "vnic-attachment", "list" | _] ->
+            account.attachments
+
+          ["network", "vcn", "list" | _] ->
+            account.vcns
+
+          ["network", "internet-gateway", "list" | _] ->
+            account.gateways
+
+          ["network", "route-table", "list" | _] ->
+            account.tables
+
+          ["network", "security-list", "list" | _] ->
+            account.lists
+
+          ["network", "subnet", "list" | _] ->
+            account.subnets
+
+          ["compute", "instance", "list" | _] ->
+            account.instances
+
+          ["network", "public-ip", "list" | _] ->
+            account.public_ips
+
+          ["iam", "availability-domain", "list" | _] ->
+            account.domains
         end
 
-      {Jason.encode!(%{"data" => items}), 0}
+      case items do
+        :warning -> {"WARNING: Permissions on the config file are too open\n", 0}
+        items -> {Jason.encode!(%{"data" => items}), 0}
+      end
     end)
   end
+
+  defp refused(more),
+    do:
+      {:error,
+       "ehosctl wrote nothing. The cloud account does not hold the server as its module makes " <>
+         "it.\nThe account has these too, and the module does not make them:\n" <>
+         Enum.map_join(more, "", &"  - #{&1}\n") <>
+         "Compare them with the audit log of the account. Remove or rename what nobody made " <>
+         "for the installation, then run `adopt` again"}
 
   # OpenTofu: each run is sent to the test; `show` prints a plan of `plan`'s changes, and an import
   # of `failing` fails.
@@ -646,4 +770,10 @@ defmodule EhosPlatform.Server.AdoptTest do
 
   defp resource_change({address, actions}),
     do: %{"address" => address, "change" => %{"actions" => actions}}
+
+  defp resource_change({address, actions, before, after_}),
+    do: %{
+      "address" => address,
+      "change" => %{"actions" => actions, "before" => before, "after" => after_}
+    }
 end

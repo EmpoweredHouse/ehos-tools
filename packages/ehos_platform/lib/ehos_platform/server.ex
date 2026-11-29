@@ -470,9 +470,10 @@ defmodule EhosPlatform.Server do
   It changes nothing in the cloud account. It finds the resources with
   `EhosPlatform.Server.Adopt`, writes the module's variables from them and imports each into a
   new state, encrypted under the passphrase. Then it plans: a plan that makes, removes or replaces
-  a resource is refused, and so is anything before it, and a refusal leaves no file of the
-  installation behind. A plan that changes a resource in place is said in a warning: the next
-  `up/1` applies it. It records `installation.json` as `up/1` does, with the key of `:ssh_key`,
+  a resource is refused, and so is anything before it, and a refusal leaves none of the files it
+  wrote. A plan that changes a resource in place is said in a warning, with the attributes it
+  changes: the next `up/1` applies it. A refresh, which changes only the state, then writes the
+  module's outputs, the address among them. It records `installation.json` as `up/1` does, with the key of `:ssh_key`,
   and names no installation administrator: `up/1` with `:provisioning_key` and `:administrator`
   does that next. The report names the passphrase and the state as new secrets.
 
@@ -582,13 +583,24 @@ defmodule EhosPlatform.Server do
   defp adopted(server, vars, imports) do
     plan = Path.join(server.dir, "adopt.tfplan")
 
-    with :ok <- write_vars(server, vars, vars_path(server)),
+    with {:ok, key} <-
+           public_key("The key in the metadata of the instance", vars["ssh_public_key"]),
+         :ok <- write_vars(server, vars, vars_path(server)),
          :ok <- init(server),
          :ok <- import_each(server, imports),
          :ok <- step(server, "Planning ehos-#{server.name} with the new state"),
          :ok <- tofu(server, ["plan", "-input=false", "-out=#{plan}" | var_file(server)]),
          {:ok, resources} <- resource_changes(server, plan),
          {:ok, updated} <- kept_as_made(resources),
+         # An import writes no output; a refresh writes the address that `tunnel` and `status`
+         # read, and changes nothing in the account.
+         :ok <-
+           tofu(server, [
+             "apply",
+             "-input=false",
+             "-auto-approve",
+             "-refresh-only" | var_file(server)
+           ]),
          place = Provider.place(server.provider, vars),
          :ok <-
            write_place(
@@ -596,14 +608,23 @@ defmodule EhosPlatform.Server do
              Map.put(place, "ssh_key", portable_path(server.ssh_key, server.user_home))
            ) do
       File.rm(plan)
+      ssh_from = Enum.map_join(vars["ssh_from"], " ", &"--ssh-from #{Shell.word(&1)}")
 
       {:ok,
        %Report{
          outcome:
            "A new state describes the server ehos-#{server.name}, from the " <>
              "#{length(imports)} resources of its module in the account.",
-         values: [{"Imported", Enum.map_join(imports, ", ", &elem(&1, 0))}],
-         next: [command(server, "up --provisioning-key PUBLIC_KEY --administrator NAME")],
+         values: [
+           {"Imported", Enum.map_join(imports, ", ", &elem(&1, 0))},
+           {"SSH admitted from", Enum.join(vars["ssh_from"], ", ")},
+           {"Provisioning key", key_said(key)}
+         ],
+         # The addresses SSH admits now, which an `up` without them would replace with this
+         # machine's.
+         next: [
+           command(server, "up --provisioning-key PUBLIC_KEY --administrator NAME #{ssh_from}")
+         ],
          secrets: [
            %Secret{kind: :state_passphrase, place: "EHOS_STATE_PASSPHRASE", new?: true},
            %Secret{
@@ -614,6 +635,14 @@ defmodule EhosPlatform.Server do
          ],
          warnings: in_place(updated)
        }}
+    end
+  end
+
+  # The key's type and comment, which say whose it is, without its base64.
+  defp key_said(key) do
+    case String.split(key) do
+      [type, _base64, comment | _rest] -> "#{type} #{comment}"
+      [type | _rest] -> type
     end
   end
 
@@ -629,19 +658,21 @@ defmodule EhosPlatform.Server do
   end
 
   # The plan with the new state keeps every resource: one it makes, removes or replaces means the
-  # module and the server differ, and the next `up` would act on that.
+  # module and the server differ, and the next `up` would act on that. One it changes in place is
+  # named with the attributes it changes.
   defp kept_as_made(resources) do
     changes =
-      for %{"address" => address, "change" => %{"actions" => actions}} <- resources,
-          do: {address, actions}
+      for %{"address" => address, "change" => %{"actions" => actions} = change} <- resources,
+          do: {address, actions, change}
 
     case for(
-           {address, actions} <- changes,
+           {address, actions, _change} <- changes,
            "create" in actions or "delete" in actions,
            do: "#{address} (#{Enum.join(actions, " and ")})"
          ) do
       [] ->
-        {:ok, for({address, ["update"]} <- changes, do: address)}
+        {:ok,
+         for({address, ["update"], change} <- changes, do: changed_attributes(address, change))}
 
       refused ->
         {:error,
@@ -653,13 +684,29 @@ defmodule EhosPlatform.Server do
     end
   end
 
+  defp changed_attributes(address, %{"before" => %{} = before, "after" => %{} = after_} = change) do
+    unknown = Map.get(change, "after_unknown", %{})
+
+    case for(
+           key <- Enum.sort(Map.keys(Map.merge(before, after_))),
+           before[key] != after_[key] or unknown?(unknown[key]),
+           do: key
+         ) do
+      [] -> address
+      keys -> "#{address} (#{Enum.join(keys, ", ")})"
+    end
+  end
+
+  defp changed_attributes(address, _change), do: address
+
   defp in_place([]), do: []
 
   defp in_place(updated),
     do: [
-      {"The next `up` changes resources in place: #{Enum.join(updated, ", ")}.",
-       "They differ from what the module sets, such as the addresses that SSH admits. Read the " <>
-         "plan that `up` shows."}
+      {"The next `up` changes these resources in place: #{Enum.join(updated, "; ")}.",
+       "The module sets them otherwise. Compare each one with the audit log of the account " <>
+         "before you run `up`: a person who left can have changed it, such as the keys in the " <>
+         "metadata of the instance."}
     ]
 
   # A refused adoption leaves no file of the installation: `nothing_kept/1` found none before.
@@ -668,6 +715,7 @@ defmodule EhosPlatform.Server do
 
   defp forget_unadopted(refused, server) do
     Enum.each(@adopted ++ ["adopt.tfplan"], &File.rm(Path.join(server.dir, &1)))
+    File.rm_rf(Path.join(server.dir, "tofu"))
     refused
   end
 
@@ -3506,7 +3554,7 @@ defmodule EhosPlatform.Server do
   # Arguments an operator's shell would add to every OpenTofu command, a `-var` among them, which
   # would beat the installation's variables file.
   defp cli_args do
-    for command <- ["", "_init", "_plan", "_apply", "_destroy", "_output", "_show"],
+    for command <- ["", "_init", "_plan", "_apply", "_destroy", "_output", "_show", "_import"],
         do: {"TF_CLI_ARGS" <> command, nil}
   end
 

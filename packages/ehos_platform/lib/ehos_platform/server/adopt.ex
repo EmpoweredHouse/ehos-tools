@@ -6,7 +6,10 @@ defmodule EhosPlatform.Server.Adopt do
 
   It lists the resources with the provider's own CLI, read-only, as the person signed in to it:
   `gcloud` on GCP and `oci` on Oracle Cloud. It refuses unless it finds exactly one resource for
-  each address of the module, and nothing else on the module's network. Each program runs through
+  each address of the module, and none of the other resources it lists on the module's network: on
+  GCP the firewalls, subnets and instances there, and on Oracle Cloud the gateways, route tables,
+  security lists, network security groups, subnets and attached instances of the VCN. It does not
+  list every kind of resource a network can hold. Each program runs through
   `EhosPlatform.CommandRunner` (T-20).
   """
 
@@ -169,7 +172,9 @@ defmodule EhosPlatform.Server.Adopt do
          {:ok, tables} <- list.(["network", "route-table", "list" | in_vcn]),
          {:ok, lists} <- list.(["network", "security-list", "list" | in_vcn]),
          {:ok, subnets} <- list.(["network", "subnet", "list" | in_vcn]),
+         {:ok, others} <- oci_others(list, in_vcn),
          {:ok, instances} <- list.(["compute", "instance", "list" | compartment]),
+         {:ok, attachments} <- list.(["compute", "vnic-attachment", "list" | compartment]),
          {:ok, public_ips} <-
            list.(
              ["network", "public-ip", "list", "--scope", "REGION", "--lifetime", "RESERVED"] ++
@@ -183,13 +188,34 @@ defmodule EhosPlatform.Server.Adopt do
              tables: tables,
              lists: lists,
              subnets: subnets,
+             others: others,
              instances: instances,
+             attachments: attachments,
              public_ips: public_ips
            }),
          {:ok, key} <- oci_key(matched["oci_core_instance.server"]),
          {:ok, domain} <- oci_domain(matched["oci_core_instance.server"], domains) do
       {:ok, oci_found(matched, key, domain)}
     end
+  end
+
+  # What the module never makes in its VCN, and a person could add to reach the server: a network
+  # security group on its VNIC, another way in or out.
+  @oci_others [
+    ["network", "nsg", "list"],
+    ["network", "nat-gateway", "list"],
+    ["network", "service-gateway", "list"],
+    ["network", "local-peering-gateway", "list"],
+    ["network", "drg-attachment", "list"]
+  ]
+
+  defp oci_others(list, in_vcn) do
+    Enum.reduce_while(@oci_others, {:ok, []}, fn command, {:ok, found} ->
+      case list.(command ++ in_vcn) do
+        {:ok, items} -> {:cont, {:ok, found ++ items}}
+        refused -> {:halt, refused}
+      end
+    end)
   end
 
   defp gcp_matched(name, found) do
@@ -324,8 +350,8 @@ defmodule EhosPlatform.Server.Adopt do
 
   defp no_key(place),
     do:
-      "ehosctl wrote nothing. The instance has no key of the user ubuntu in its metadata " <>
-        "(#{place}), where the module puts the provisioning key. Put one there with the " <>
+      "ehosctl wrote nothing. The instance has no one key of the user ubuntu in its metadata " <>
+        "(#{place}), where the module puts the provisioning key. Put one key there with the " <>
         "console of the provider, then run `adopt` again"
 
   defp gcp_found(name, project, region, zones, matched, key) do
@@ -402,6 +428,15 @@ defmodule EhosPlatform.Server.Adopt do
     # manage them (T-39).
     defaults = [vcn["default-route-table-id"], vcn["default-security-list-id"]]
     in_vcn = fn items -> items |> live() |> Enum.reject(&(&1["id"] in defaults)) end
+    subnet_ids = found.subnets |> live() |> Enum.map(& &1["id"])
+    named = displayed(found.instances, server) |> Enum.map(& &1["id"])
+
+    # An instance attached to the module's subnet under another name.
+    attached =
+      for attachment <- live(found.attachments),
+          attachment["subnet-id"] in subnet_ids,
+          attachment["instance-id"] not in named,
+          do: "an instance on the subnet (#{attachment["instance-id"]})"
 
     matched(
       [
@@ -412,7 +447,7 @@ defmodule EhosPlatform.Server.Adopt do
         {"oci_core_instance.server", server, displayed(found.instances, server), :required},
         {"oci_core_public_ip.server", server, displayed(found.public_ips, server), :required}
       ],
-      [],
+      Enum.map(live(found.others), &oci_said/1) ++ attached,
       &oci_said/1
     )
     |> with_vcn(vcn)
@@ -430,9 +465,10 @@ defmodule EhosPlatform.Server.Adopt do
       get_in(instance, ["extended-metadata", "ehos-provisioning-key"]) ||
         get_in(instance, ["metadata", "ssh_authorized_keys"])
 
-    if is_binary(key) and String.trim(key) != "",
-      do: {:ok, String.trim(key)},
-      else: {:error, no_key("ssh_authorized_keys")}
+    case key |> to_string() |> String.split("\n", trim: true) |> Enum.map(&String.trim/1) do
+      [one] when one != "" -> {:ok, one}
+      _none_or_many -> {:error, no_key("ssh_authorized_keys")}
+    end
   end
 
   # The module reads the availability domain by its index in Oracle's list.
@@ -501,13 +537,12 @@ defmodule EhosPlatform.Server.Adopt do
       {:ok, items} ->
         {:ok, items}
 
+      # What it printed can hold the metadata of other instances of the project, startup scripts
+      # among them: it is not repeated.
       :error ->
         {:error,
-         Failure.new(
-           "`#{program} #{Enum.take(args, 3) |> Enum.join(" ")}` did not print a list",
-           program,
-           output
-         )}
+         "`#{program} #{Enum.join(Enum.take(args, 3), " ")}` did not print a list that " <>
+           "`adopt` can read. Run it yourself to see why"}
     end
   end
 
@@ -515,24 +550,41 @@ defmodule EhosPlatform.Server.Adopt do
     do: {:error, Failure.exited(program, status, output)}
 
   # gcloud prints a JSON list, and Oracle's CLI an object whose `data` is the list, or nothing when
-  # the list is empty. A warning on stderr can come before it: the first stretch of lines that
-  # starts with `[` or `{` and decodes is the list.
+  # the list is empty. A warning on stderr can come before it, or alone: the text from the first
+  # line that starts with `[` or `{` is the list, else there is none. The whole text is decoded
+  # first; only a warning after the list makes it look for the line that ends it.
   defp items(output) do
     lines =
       output
       |> String.split("\n")
       |> Enum.drop_while(&(not String.starts_with?(&1, ["[", "{"])))
 
-    decoded =
-      1..max(length(lines), 1)//1
-      |> Stream.map(&(lines |> Enum.take(&1) |> Enum.join("\n") |> Jason.decode()))
-      |> Enum.find(&match?({:ok, list} when is_list(list) or is_map(list), &1))
-
-    case {String.trim(output), decoded} do
-      {"", _none} -> {:ok, []}
-      {_output, {:ok, list}} when is_list(list) -> {:ok, list}
-      {_output, {:ok, %{"data" => list}}} when is_list(list) -> {:ok, list}
-      _other -> :error
+    case lines do
+      [] -> {:ok, []}
+      lines -> lines |> decoded() |> as_list()
     end
   end
+
+  defp decoded(lines) do
+    case Jason.decode(Enum.join(lines, "\n")) do
+      {:ok, value} -> {:ok, value}
+      {:error, _error} -> up_to_the_end(lines)
+    end
+  end
+
+  # The list ends at a line that is `]` or `}` alone, as gcloud and Oracle's CLI print it.
+  defp up_to_the_end(lines) do
+    ends = for {line, index} <- Enum.with_index(lines), line in ["]", "}"], do: index + 1
+
+    Enum.find_value(ends, :error, fn count ->
+      case Jason.decode(lines |> Enum.take(count) |> Enum.join("\n")) do
+        {:ok, value} -> {:ok, value}
+        {:error, _error} -> nil
+      end
+    end)
+  end
+
+  defp as_list({:ok, list}) when is_list(list), do: {:ok, list}
+  defp as_list({:ok, %{"data" => list}}) when is_list(list), do: {:ok, list}
+  defp as_list(_other), do: :error
 end
