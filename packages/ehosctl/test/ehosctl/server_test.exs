@@ -1306,11 +1306,11 @@ defmodule Ehosctl.ServerTest do
                  """
 
                  ! Without the state passphrase, ehosctl cannot change or remove the server.
-                   Keep it in the password manager that the installation administrators share.
+                   Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation.
                    The installation guide says how: #{share}
 
                  ! Without a current copy of the state, ehosctl cannot change or remove the server.
-                   Keep it in the password manager that the installation administrators share. Copy it again after each ehosctl server up.
+                   Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. Copy it again after each ehosctl server up.
                    The installation guide says how: #{share}
 
                  ! The shared SSH key gives a shell on the server, as root, to each person who holds it.

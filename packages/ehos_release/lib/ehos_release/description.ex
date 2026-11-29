@@ -62,7 +62,7 @@ defmodule EhosRelease.Description do
     """
   end
 
-  # A component with a tag project names each project with the version it takes (T-36).
+  # A component with a tag project names each project with the version it takes (T-37).
   defp projects([]), do: ""
 
   defp projects(projects) do

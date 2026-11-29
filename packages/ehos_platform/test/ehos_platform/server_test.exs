@@ -4935,7 +4935,8 @@ defmodule EhosPlatform.ServerTest do
               "If you do not make the server again, remove the folder:\n" <>
               "  rm -r #{Shell.word(dir)}\n" <>
               "Then remove the copy of the folder and the state passphrase from the password " <>
-              "manager that the installation administrators share.\n" <>
+              "manager that the installation administrators share, and from the recovery kit of " <>
+              "the company that owns the installation.\n" <>
               "Keep the passphrase if another installation uses it.\n" <>
               "Keep the SSH key if you use it for another server.\n" <>
               "Keep OpenBao's key while you keep its snapshots."}

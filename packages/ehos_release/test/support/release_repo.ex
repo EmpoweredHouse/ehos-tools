@@ -47,7 +47,7 @@ defmodule EhosRelease.ReleaseRepo do
     dir
   end
 
-  # T-36: `shop` of three packages, each at its own version, its tag following `shop`'s.
+  # T-37: `shop` of three packages, each at its own version, its tag following `shop`'s.
   @projects ~w(shop shop_ui shop_api)
 
   def write_tagged!(dir, versions) do

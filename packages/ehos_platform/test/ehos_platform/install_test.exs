@@ -27,6 +27,7 @@ defmodule EhosPlatform.InstallTest do
 
   @digest "sha256:" <> String.duplicate("ab", 32)
   @pending_digest "sha256:" <> String.duplicate("cd", 32)
+  @failed_digest "sha256:" <> String.duplicate("ef", 32)
   # An eh-os checkout the commands are told about; every command is the mock's.
   @source Source.checkout("/src/eh-os")
   # The operator's home as the system has it, which no test creates.
@@ -4770,13 +4771,84 @@ defmodule EhosPlatform.InstallTest do
             {[deployment([@digest]), deployment(["other@" <> @pending_digest <> "x"])], false},
             {[deployment([@digest]), deployment(["openbao:2"])], false},
             {[], false},
-            {[deployment(["openbao:2"])], nil}
+            {[deployment(["openbao:2"])], nil},
+            # Neither digest: perhaps a revision between the two, whose EHOS may have migrated.
+            {[deployment([@digest]), deployment([@failed_digest])], nil}
           ] do
         mock_runs([
           {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) == {:ok, pending_upgrade(applied)}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    # ehos-tools#1259: revision 5 failed after Helm applied part of it, so its EHOS may have
+    # migrated the database, and 6 stopped before Helm applied any of it.
+    test "cannot tell whether a pending revision is applied when a Deployment names a failed revision's image",
+         %{opts: opts, home: home} do
+      for deployments <- [
+            [deployment([@digest]), deployment([@failed_digest])],
+            [deployment([@failed_digest])]
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    pending_upgrade(nil)
+                    | last: %{
+                        revision: 6,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at 6",
+                        applied: nil
+                      }
+                  }}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    test "tells the images of EHOS by the repository of either revision, and an applied one by its digest alone",
+         %{opts: opts, home: home} do
+      mirror = "registry.example.com/ehos"
+
+      for {deployed, pending, deployments, applied} <- [
+            # Moved to another registry: the failed revision's image is in the deployed one's.
+            {values(@digest, mirror), values(@pending_digest),
+             [
+               deployment([mirror <> "@" <> @digest]),
+               deployment([mirror <> "@" <> @failed_digest])
+             ], nil},
+            {values(@digest, mirror), values(@pending_digest),
+             [deployment([mirror <> "@" <> @digest])], false},
+            {values(@digest, nil), values(@pending_digest, nil), [deployment([@pending_digest])],
+             true},
+            # No repository says which images are EHOS's, so one of a failed revision may run.
+            {values(@digest, nil), values(@pending_digest, nil),
+             [deployment([@digest]), deployment([@failed_digest])], nil}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
+          {"helm", deployed},
+          {"helm", manifest(nil)},
+          {"helm", pending},
           {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
         ])
 
@@ -6152,8 +6224,14 @@ defmodule EhosPlatform.InstallTest do
   end
 
   # A revision's values as server/1 writes them, with the image of EHOS it runs by `digest`.
-  defp values(digest),
-    do: {Jason.encode!(%{"installed" => @installed, "image" => %{"digest" => digest}}), 0}
+  defp values(digest, repository \\ "ghcr.io/empoweredhouse/ehos") do
+    image =
+      if repository,
+        do: %{"repository" => repository, "digest" => digest},
+        else: %{"digest" => digest}
+
+    {Jason.encode!(%{"installed" => @installed, "image" => image}), 0}
+  end
 
   # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade.
   defp pending_upgrade(applied),

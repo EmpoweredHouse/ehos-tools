@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1257; EmpoweredHouse/eh-os#1982]
 ---
 
-# T-36 · A component of several packages releases each package at its own version, under the tag of the one package it names, which every release moves; amends T-34
+# T-37 · A component of several packages releases each package at its own version, under the tag of the one package it names, which every release moves; amends T-34
 
 ## Context and problem statement
 

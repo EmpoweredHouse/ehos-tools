@@ -1076,8 +1076,13 @@ defmodule Ehosctl.ServerHandover do
     config_dir = Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(env) end)
 
     case Config.read(config_dir) do
-      {:ok, config} -> Config.warned?(config, name, :openbao_key)
-      {:error, _kind, _message} -> false
+      # T-30's mark, or T-36's: either way `install` told this machine to keep a backup.
+      {:ok, config} ->
+        Config.warned?(config, name, :openbao_key) or
+          Config.warned?(config, name, :openbao_key_owner)
+
+      {:error, _kind, _message} ->
+        false
     end
   end
 

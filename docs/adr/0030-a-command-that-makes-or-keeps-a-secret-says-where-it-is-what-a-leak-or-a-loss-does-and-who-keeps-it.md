@@ -7,6 +7,8 @@ consulted: []
 
 # T-30 · A command that makes or keeps a secret says where it is, what a leak or a loss does, and who keeps it, in the shapes of T-28 and from one list of kinds
 
+Amended by [T-36](0036-the-company-that-owns-an-installation-keeps-openbao-s-key-and-a-copy-of-the-state-and-its-passphrase-in-its-recovery-kit.md): the state passphrase and the copy of the state are kept in the shared password manager and in the recovery kit of the company that owns the installation, and OpenBao's key in that recovery kit only.
+
 ## Context and problem statement
 
 `ehosctl` and `ehos_platform` make and keep about twenty secrets: the state passphrase and the

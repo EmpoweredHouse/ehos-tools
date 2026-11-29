@@ -441,14 +441,15 @@ defmodule EhosPlatform.Server do
 
   # What `down` leaves: the folder, with the state and the variables, from which `up` makes the
   # server again; once nobody will, the operator removes it, and the copies the guide had them
-  # keep (ehos-tools#1016).
+  # keep (ehos-tools#1016), the recovery kit's among them (T-36).
   defp kept_folder(server) do
     {"The folder of the installation #{server.name} stays on this computer, with its encrypted state.",
      "#{command(server, "up")} makes the server again from it.\n" <>
        "If you do not make the server again, remove the folder:\n" <>
        "  rm -r #{Shell.word(server.dir)}\n" <>
        "Then remove the copy of the folder and the state passphrase from the password manager " <>
-       "that the installation administrators share.\n" <>
+       "that the installation administrators share, and from the recovery kit of the company " <>
+       "that owns the installation.\n" <>
        "Keep the passphrase if another installation uses it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
        "Keep OpenBao's key while you keep its snapshots."}

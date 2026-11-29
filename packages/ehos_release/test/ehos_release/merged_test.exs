@@ -190,7 +190,7 @@ defmodule EhosRelease.MergedTest do
              {:error, [~s("main" is not a full commit)]}
   end
 
-  describe "a component whose packages keep their own versions (T-36)" do
+  describe "a component whose packages keep their own versions (T-37)" do
     setup %{tmp_dir: dir} do
       write_tagged!(dir, %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"})
       :ok
