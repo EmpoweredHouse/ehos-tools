@@ -122,7 +122,7 @@ ehosctl init shop
   gives an application are in `packages/ehos_app/priv/pins.json`: the release reads both as data,
   and refuses a commit that no protected tag names (T-34). The template reads the toolchain from
   the runtime it runs under, so it never pins a second copy. The one copy, the root
-  `.tool-versions` the template is developed under, is kept equal to them by
+  `.tool-versions` the template is developed under, is kept equal to `template.ex`'s toolchain by
   `Ehosctl.TemplateTest`.
 - **The installer is idempotent.** A second `mix ehos_app.install` changes nothing, and a test pins
   that. Every new change it makes must keep the test green.
