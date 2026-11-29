@@ -311,8 +311,8 @@ defmodule Ehosctl.ServerHandover do
           "token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
           "that owns the installation a copy for its recovery kit, with the sign-in of the " <>
           "machine account. If the cluster pulls with a token of your own, make a machine " <>
-          "account first, as the installation guide of EHOS says in \"A token for the " <>
-          "cluster\", and run ehosctl install with its token."
+          "account first. The installation guide of EHOS says how, in \"A token for the " <>
+          "cluster\". Then run ehosctl install with its token."
       )
 
   # The person who leaves could read the machine account's token, which stays valid after an
@@ -320,10 +320,13 @@ defmodule Ehosctl.ServerHandover do
   defp replaced_token,
     do:
       say(
-        "After you leave, the person makes a new token for the machine account, runs ehosctl " <>
-          "install with it as GHCR_TOKEN, and then revokes the old token. If you could sign in " <>
-          "as the machine account, they change its password and its second factor first. The " <>
-          "installation guide of EHOS says how, in \"If an installation administrator leaves\"."
+        "After you leave, the person replaces the token of the machine account, as the " <>
+          "installation guide of EHOS says in \"If an installation administrator leaves\". If " <>
+          "you could sign in as the machine account, they first change its password and its " <>
+          "second factor. They make a new token, and run ehosctl install with it as GHCR_TOKEN. " <>
+          "Then they revoke each other token of the account. They put the new token, and the " <>
+          "sign-in if it changed, in the shared password manager and in the recovery kit of the " <>
+          "company that owns the installation."
       )
 
   # eh-os D-208: the account, and what recovers the installation, are the company's, not the

@@ -835,7 +835,7 @@ defmodule EhosPlatform.ServerTest do
       refute File.exists?(Path.join(dir, "up.tfplan"))
     end
 
-    test "refuses a plan that replaces another resource, and does not say the server loses its disk",
+    test "refuses a plan that replaces another resource, and says that --replace makes the server again",
          %{opts: opts} do
       plan =
         Jason.encode!(%{
@@ -850,7 +850,7 @@ defmodule EhosPlatform.ServerTest do
 
       mock_tofu(%{"show" => {plan, 0}})
 
-      assert Server.up(opts) == refused("oci_core_security_list.this", "")
+      assert Server.up(opts) == refused("oci_core_security_list.this")
     end
 
     test "keeps the old server's host key and kubeconfig when the replacement fails", %{
@@ -4899,24 +4899,19 @@ defmodule EhosPlatform.ServerTest do
   end
 
   # What `up` answers to a plan that replaces the server, without --replace.
-  defp replacing(instance \\ "oci_core_instance.server") do
-    refused(
-      instance,
-      " A server made again has a new disk, without the databases on the old one."
-    )
-  end
+  defp replacing(instance \\ "oci_core_instance.server"), do: refused(instance)
 
-  # What `up` answers to a plan that removes or replaces `removed`, with what the server loses.
-  defp refused(removed, lost) do
+  # What `up` answers to a plan that removes or replaces `removed`, without --replace.
+  defp refused(removed) do
     {:error,
-     "Applying this would remove or replace #{removed}. Nothing was changed." <>
-       lost <>
-       " Read which resources the plan names before you choose. A copy of the state older " <>
-       "than the last up is one cause: then do not use --replace. Get a copy made after the " <>
-       "last up from the installation administrator who owns the state. If no installation " <>
+     "Applying this would remove or replace #{removed}. Nothing was changed. Check the " <>
+       "resources that this message names before you choose. A copy of the state older than " <>
+       "the last up is one cause: then do not use --replace. Get a copy made after the last up " <>
+       "from the installation administrator who owns the state. If no installation " <>
        "administrator is left, follow https://github.com/EmpoweredHouse/eh-os/blob/main/docs/" <>
        "INSTALLING.md#get-in-when-no-installation-administrator-is-left. If the removal is " <>
-       "meant, run `mix ehos.server up` again with --replace; a different " <>
+       "meant, run `mix ehos.server up` again with --replace. --replace also makes the server " <>
+       "again, with a new disk, without the databases on the old one; a different " <>
        "--availability-domain than before is a different server"}
   end
 

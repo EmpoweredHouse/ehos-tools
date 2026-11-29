@@ -54,7 +54,7 @@ The pull credential's entry in `EhosPlatform.Secret` becomes:
 | --- | --- |
 | Weight | The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token. |
 | Keeper | Shared and the owner: "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation." |
-| Note | Use the token of a machine account that sees only the packages of the installation, not a token of your own. Anyone who may read Secrets in an environment can read the token. |
+| Note | Use the token of a machine account, not a token of your own. Give the account access only to the packages of the installation. Anyone who may read Secrets in an environment can read the token. |
 | Guide | [A token for the cluster](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster) |
 
 `ehosctl server handover` puts the machine account's token in the section of what the
@@ -75,8 +75,9 @@ cluster (T-30).
   present or past, can read it, and whoever holds the sign-in of the machine account can make
   another. Mitigation: a machine account set up as the guide says reads only the packages of the
   installation. The guide's "If an installation administrator leaves", and `handover`'s step for a
-  giver who leaves, replace the token, and change the password and the second factor of the
-  account when the person could sign in as it.
+  giver who leaves, replace the token and revoke each other token of the account, and change its
+  password and its second factor when the person could sign in as it. `handover` then puts the new
+  token in the shared password manager and in the recovery kit.
 - Bad, because an installation that pulls with a person's token today sees the new sentence only on
   its next `install` with another token. Mitigation: the guide's "If an installation administrator
   leaves" says to move to the machine account's token.

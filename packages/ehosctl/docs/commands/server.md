@@ -132,8 +132,8 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   again, which needs `--replace`.
 - `--availability-domain`, `--ocpus`, `--memory-gb`, `--instance-type`.
 - `--replace`: without it, `up` refuses a plan that removes or replaces a resource, and changes
-  nothing. A server made again has a new disk, without the databases on the old one. Read which
-  resources the refusal names before you choose. A copy of the state older than the last `up` is
+  nothing. `--replace` always makes the server again, with a new disk, without the databases on
+  the old one. Check the resources that the refusal names before you choose. A copy of the state older than the last `up` is
   one cause: then do not use `--replace`. Get a copy made after the last `up` from the
   installation administrator who owns the state. If no installation administrator is left, follow
   [Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left).

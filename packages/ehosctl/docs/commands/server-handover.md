@@ -52,7 +52,8 @@ The sections come in this order:
    `ehosctl server admin add` with it, and compare the fingerprint with theirs. If this workstation
    has no installation administrator of its own yet, the section first gives the commands that add
    you. It also gives the `admin remove` that the person runs if you leave, and the
-   `admin remove shared` that ends the shared key once each administrator has a key of their own
+   `admin remove shared` that ends the shared key once each administrator has a key of their own,
+   and the steps that replace the token of the machine account after you leave
    ([The installation administrators of a server](server-admin.md)). On Google Cloud, the `up`
    before it keeps the address of the person, so that SSH still admits them.
 5. **OpenBao's key, which you do not hand over.** The person reads it from the cluster with their

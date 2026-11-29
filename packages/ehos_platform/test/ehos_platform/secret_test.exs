@@ -134,7 +134,7 @@ defmodule EhosPlatform.SecretTest do
     assert warning(:pull_credential) ==
              {"The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token.",
               "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. " <>
-                "Use the token of a machine account that sees only the packages of the installation, not a token of your own. Anyone who may read Secrets in an environment can read the token.\n" <>
+                "Use the token of a machine account, not a token of your own. Give the account access only to the packages of the installation. Anyone who may read Secrets in an environment can read the token.\n" <>
                 "The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster"}
 
     assert warning(:invitation_link) ==
