@@ -4804,8 +4804,8 @@ defmodule EhosPlatform.InstallTest do
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest)},
-          {"helm", values(@failed_digest)},
-          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}},
+          {"helm", values(@failed_digest)}
         ])
 
         assert Install.installed(opts) ==
@@ -4821,10 +4821,8 @@ defmodule EhosPlatform.InstallTest do
                   }}
 
         assert drain() ==
-                 Enum.map(
-                   helm_reads(home, 4) ++ [pending_values(home, 6), pending_values(home, 5)],
-                   &{:helm, &1}
-                 ) ++ [{:kubectl, deployments_read(home)}]
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}, {:helm, pending_values(home, 5)}]
       end
     end
 
@@ -4846,26 +4844,47 @@ defmodule EhosPlatform.InstallTest do
             {values(@failed_digest, nil),
              [deployment([first <> "@" <> @digest]), deployment(["other@" <> @failed_digest])],
              nil},
-            {values(@failed_digest, second), [deployment([first <> "@" <> @digest])], false},
-            {values(@failed_digest, second), [deployment([third <> "@" <> @pending_digest])],
-             true}
+            {values(@failed_digest, second), [deployment([first <> "@" <> @digest])], false}
           ] do
         mock_runs([
           {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
           {"helm", values(@digest, first)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest, third)},
-          {"helm", failed},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}},
+          {"helm", failed}
+        ])
+
+        assert Install.installed(opts) == {:ok, pending_at_6(applied)}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}, {:helm, pending_values(home, 5)}]
+      end
+    end
+
+    # The pending image running, or no Deployment, says it without the revisions between, which
+    # are not read: one may be unreadable.
+    test "says whether a pending revision is applied without the revisions between, when its image runs or no Deployment is there",
+         %{opts: opts, home: home} do
+      for {deployments, applied} <- [
+            {[deployment(["registry-c.example.com/ehos@" <> @pending_digest])], true},
+            {[deployment([@digest]), deployment([@pending_digest])], true},
+            {[], false}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
           {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
         ])
 
         assert Install.installed(opts) == {:ok, pending_at_6(applied)}
 
         assert drain() ==
-                 Enum.map(
-                   helm_reads(home, 4) ++ [pending_values(home, 6), pending_values(home, 5)],
-                   &{:helm, &1}
-                 ) ++ [{:kubectl, deployments_read(home)}]
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
       end
     end
 
@@ -4883,6 +4902,7 @@ defmodule EhosPlatform.InstallTest do
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}},
           {"helm", values(@failed_digest)},
           last
         ])
@@ -4900,11 +4920,9 @@ defmodule EhosPlatform.InstallTest do
                   }}
 
         assert drain() ==
-                 Enum.map(
-                   helm_reads(home, 4) ++
-                     [pending_values(home, 7), pending_values(home, 5), pending_values(home, 6)],
-                   &{:helm, &1}
-                 )
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 7)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}] ++
+                   Enum.map([pending_values(home, 5), pending_values(home, 6)], &{:helm, &1})
       end
     end
 

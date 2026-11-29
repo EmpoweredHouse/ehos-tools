@@ -1335,18 +1335,40 @@ defmodule EhosPlatform.Install do
     with {:ok, values} <- values(read.runner, on_release, revision, []),
          pending when is_binary(pending) and pending != deployed <-
            recorded_digest(at(values, ["image", "digest"])),
-         {:ok, between} <- between(read, on_release, revision),
-         {:ok, digests} <- digests(between),
          {:ok, deployments} <- deployments(read.target) do
-      repositories = repositories([values, read.values | between])
-      applied_in(deployments, repositories, pending, [deployed | digests])
+      images = List.flatten(deployments)
+
+      cond do
+        Enum.any?(images, &by?(&1, pending)) -> true
+        deployments == [] -> false
+        true -> deployed_alone(images, read, on_release, {revision, values}, deployed)
+      end
     else
       _untold -> nil
     end
   end
 
-  # ehos-tools#1262: the values of each revision after the deployed one and before the pending
-  # one, such as a failed upgrade, whose image may be in a repository neither of the two names.
+  # ehos-tools#1259: an image of EHOS by neither digest may be a failed revision's, between the
+  # deployed one and the pending one, whose EHOS may have migrated the database too; so the
+  # deployed revision is named only when it is the one image of EHOS that runs, and never when
+  # no repository says which images are EHOS's. ehos-tools#1262: an image is EHOS's by the
+  # repository or the digest of a revision between too, read only here, where `false` is decided.
+  defp deployed_alone(images, read, on_release, {revision, values}, deployed) do
+    with {:ok, between} <- between(read, on_release, revision),
+         {:ok, digests} <- digests(between) do
+      repositories = repositories([values, read.values | between])
+      of_ehos = Enum.filter(images, &of_ehos?(&1, repositories, [deployed | digests]))
+
+      if repositories != [] and of_ehos != [] and Enum.all?(of_ehos, &by?(&1, deployed)),
+        do: false,
+        else: nil
+    else
+      _untold -> nil
+    end
+  end
+
+  # The values of each revision after the deployed one and before the pending one, such as a
+  # failed upgrade, whose image may be in a repository neither of the two names.
   defp between(read, on_release, pending) do
     after_deployed = read.revision || 0
 
@@ -1377,29 +1399,10 @@ defmodule EhosPlatform.Install do
         do: repository
   end
 
-  # ehos-tools#1259: an image of EHOS by neither digest may be a failed revision's, between the
-  # deployed one and the pending one, whose EHOS may have migrated the database too; so the
-  # deployed revision is named only when it is the one image of EHOS that runs, and never when
-  # no repository says which images are EHOS's. `[deployed | between]` are the digests of the
-  # deployed revision and of each revision between.
-  defp applied_in(deployments, repositories, pending, [deployed | _between] = digests) do
-    images = List.flatten(deployments)
-
-    of_ehos =
-      Enum.filter(images, fn image ->
-        of_ehos?(image, repositories) or Enum.any?(digests, &by?(image, &1))
-      end)
-
-    cond do
-      Enum.any?(images, &by?(&1, pending)) -> true
-      deployments == [] -> false
-      repositories != [] and of_ehos != [] and Enum.all?(of_ehos, &by?(&1, deployed)) -> false
-      true -> nil
-    end
-  end
-
-  defp of_ehos?(image, repositories),
-    do: Enum.any?(repositories, &String.starts_with?(image, &1 <> "@"))
+  defp of_ehos?(image, repositories, digests),
+    do:
+      Enum.any?(repositories, &String.starts_with?(image, &1 <> "@")) or
+        Enum.any?(digests, &by?(image, &1))
 
   defp by?(_image, nil), do: false
   defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
