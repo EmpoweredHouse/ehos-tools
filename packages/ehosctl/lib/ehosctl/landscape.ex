@@ -17,7 +17,11 @@ defmodule Ehosctl.Landscape do
     * the deployment each application is drawn from, whose graph documents `ehosctl graph` lists
       (eh-os D-134), from an EHOS that names it;
     * how many applications running there the reader may not see, none of them named (eh-os
-      D-137), from an EHOS that counts them.
+      D-137), from an EHOS that counts them;
+    * for each publisher the reader may see, its events: in force there, with their fields, or
+      only declared by its documents; the applications the reader may see that read each, granted
+      or only declared; and how many it may not see are granted it (ehos-tools#1220), from an EHOS
+      that lists them (eh-os#1929).
 
   Without `--env`, it lists the environments whose landscape the reader may read, as the console's
   landscape page offers them, from `GET /api/v1/landscape/environments` (ehos-tools#546), and draws
@@ -29,7 +33,7 @@ defmodule Ehosctl.Landscape do
   `ehos.application.deploy` or `ehos.application.register` for none of them is refused, and the
   refusal is recorded by EHOS. `--json` with `--env` prints EHOS's answer: the environment, the
   landscape document the console draws, the deployments it is drawn from, and what is said beside
-  it.
+  it, and the events, from an EHOS that lists them.
   """
 
   @behaviour Ehosctl.Command
@@ -43,6 +47,9 @@ defmodule Ehosctl.Landscape do
   @beside ~w(no_active_deployment no_documents unread_versions)
 
   @environments "/api/v1/landscape/environments"
+
+  @publication_states ~w(in_force declared)
+  @reader_states ~w(granted declared)
 
   @impl Ehosctl.Command
   def name, do: :landscape
@@ -90,7 +97,7 @@ defmodule Ehosctl.Landscape do
 
     with {:ok, body} <- Api.read(installation, path, opts),
          true <- answer?(body) || Api.unexpected(installation) do
-      answer = Map.take(body, ~w(environment landscape deployments beside))
+      answer = Map.take(body, ~w(environment landscape deployments events beside))
       {:ok, %{text: shown(answer), json: answer}}
     end
   end
@@ -151,7 +158,9 @@ defmodule Ehosctl.Landscape do
   # key EHOS adds later is left out.
   defp answer?(%{"environment" => env, "landscape" => landscape, "beside" => beside} = body)
        when is_binary(env),
-       do: landscape?(landscape) and deployments?(body["deployments"]) and beside?(beside)
+       do:
+         landscape?(landscape) and deployments?(body["deployments"]) and
+           events?(body["events"]) and beside?(beside)
 
   defp answer?(_body), do: false
 
@@ -192,6 +201,39 @@ defmodule Ehosctl.Landscape do
     do: Enum.all?(deployments, fn {app, id} -> is_binary(app) and is_binary(id) end)
 
   defp deployments?(_deployments), do: false
+
+  # eh-os#1929: each publisher the reader may see, with its events; none from an older EHOS.
+  defp events?(nil), do: true
+
+  defp events?(publishers) when is_list(publishers),
+    do:
+      Enum.all?(publishers, fn
+        %{"application" => app, "publications" => publications}
+        when is_binary(app) and is_list(publications) ->
+          Enum.all?(publications, &publication?/1)
+
+        _publisher ->
+          false
+      end)
+
+  defp events?(_publishers), do: false
+
+  defp publication?(%{"name" => name, "state" => state, "readers" => readers} = publication)
+       when is_binary(name) and state in @publication_states and is_list(readers) do
+    texts_or_nil?(publication["fields"]) and texts_or_nil?(publication["idempotent_on"]) and
+      hidden?(publication["hidden_readers"]) and Enum.all?(readers, &reader?/1)
+  end
+
+  defp publication?(_publication), do: false
+
+  defp reader?(%{"application" => app, "state" => state}),
+    do: is_binary(app) and state in @reader_states
+
+  defp reader?(_reader), do: false
+
+  defp texts_or_nil?(nil), do: true
+  defp texts_or_nil?(texts) when is_list(texts), do: Enum.all?(texts, &is_binary/1)
+  defp texts_or_nil?(_texts), do: false
 
   defp text_or_nil?(value), do: is_nil(value) or is_binary(value)
 
@@ -240,8 +282,71 @@ defmodule Ehosctl.Landscape do
             wire(landscape, applications)
       end
 
-    Enum.join([picture | said(beside, answer["deployments"], undescribed)], "\n\n")
+    [picture, events(answer["events"]) | said(beside, answer["deployments"], undescribed)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n\n")
   end
+
+  # Each publisher's events, in the words of EHOS's console; nothing from an EHOS that lists none.
+  defp events(publishers) when publishers in [nil, []], do: nil
+
+  defp events(publishers) do
+    lines =
+      for %{"application" => app, "publications" => publications} <- publishers do
+        Enum.join(["  #{Refusal.shown(app)}" | Enum.map(publications, &publication/1)], "\n")
+      end
+
+    Enum.join(["Events:" | lines], "\n")
+  end
+
+  defp publication(publication) do
+    said =
+      [
+        state(publication["state"]),
+        fields(publication["fields"]),
+        repeat(publication["idempotent_on"])
+      ]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join(" ")
+
+    [
+      "    #{Refusal.shown(publication["name"])}: #{said}",
+      readers(publication["readers"]),
+      hidden_readers(publication["hidden_readers"])
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n")
+  end
+
+  defp state("in_force"), do: "in force here."
+  defp state("declared"), do: "declared only. Nobody approved it here."
+
+  defp fields(nil), do: nil
+  defp fields([]), do: "Fields: none."
+  defp fields(fields), do: "Fields: #{names(fields)}."
+
+  defp repeat(on) when on in [nil, []], do: nil
+  defp repeat(on), do: "A repeat is recognised by #{names(on)}."
+
+  defp readers([]), do: nil
+
+  defp readers(readers) do
+    read =
+      Enum.map_join(readers, ", ", fn %{"application" => app, "state" => state} ->
+        "#{Refusal.shown(app)} (#{reader_state(state)})"
+      end)
+
+    "      Read by #{read}."
+  end
+
+  defp reader_state("granted"), do: "granted"
+  defp reader_state("declared"), do: "declared only"
+
+  defp hidden_readers(count) when count in [nil, 0], do: nil
+  defp hidden_readers(1), do: "      1 application that you cannot see is granted this event."
+
+  defp hidden_readers(count),
+    do: "      #{count} applications that you cannot see are granted this event."
 
   # Each contract's application, by the box it is drawn in.
   defp applications(%{"nodes" => %{"domain" => domains, "contract" => contracts}}) do

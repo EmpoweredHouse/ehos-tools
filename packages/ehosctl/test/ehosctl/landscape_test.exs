@@ -101,6 +101,62 @@ defmodule Ehosctl.LandscapeTest do
     "relations" => %{"publishes" => [], "subscribed_by" => []}
   }
 
+  # ehos-tools#1220 (eh-os#1929): each publisher's events. tax's opening of a month is in force,
+  # read by ledger, granted, and by payroll, declared only, and granted to one application the
+  # reader cannot see; its filed return is in force with no fields, granted to two such. ledger's
+  # booked month is declared by its documents alone.
+  @events [
+    %{
+      "application" => "ledger",
+      "publications" => [
+        %{
+          "name" => "ledger.month.booked.v1",
+          "state" => "declared",
+          "fields" => nil,
+          "idempotent_on" => nil,
+          "readers" => [],
+          "hidden_readers" => 0
+        }
+      ]
+    },
+    %{
+      "application" => "tax",
+      "publications" => [
+        %{
+          "name" => "tax.accounting_month.opened.v1",
+          "state" => "in_force",
+          "fields" => ["id: id", "month: date"],
+          "idempotent_on" => ["id"],
+          "readers" => [
+            %{"application" => "ledger", "state" => "granted"},
+            %{"application" => "payroll", "state" => "declared"}
+          ],
+          "hidden_readers" => 1
+        },
+        %{
+          "name" => "tax.return.filed.v1",
+          "state" => "in_force",
+          "fields" => [],
+          "idempotent_on" => [],
+          "readers" => [],
+          "hidden_readers" => 2
+        }
+      ]
+    }
+  ]
+
+  @events_said """
+  Events:
+    ledger
+      ledger.month.booked.v1: declared only. Nobody approved it here.
+    tax
+      tax.accounting_month.opened.v1: in force here. Fields: id: id, month: date. A repeat is recognised by id.
+        Read by ledger (granted), payroll (declared only).
+        1 application that you cannot see is granted this event.
+      tax.return.filed.v1: in force here. Fields: none.
+        2 applications that you cannot see are granted this event.
+  """
+
   @drawn_from """
   Drawn from these deployments. Run `ehosctl graph APPLICATION DEPLOYMENT` to list what one carried:
     ledger: deployment-of-ledger
@@ -234,6 +290,67 @@ defmodule Ehosctl.LandscapeTest do
 
       serve(provider, answer(@landscape, Map.put(@beside, "hidden_applications", 0)))
       assert ehosctl(["landscape", "--env", "staging"], opts) == {0, @drawn, ""}
+    end
+
+    test "prints each publisher's events after the picture, and who reads them",
+         %{provider: provider, opts: opts} do
+      {200, body} = answer()
+      serve(provider, {200, Map.put(body, "events", @events)})
+
+      {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
+
+      [picture, rest] = String.split(@drawn, "\n\n" <> @drawn_from, parts: 2)
+      assert stdout == picture <> "\n\n" <> @events_said <> "\n" <> @drawn_from <> rest
+    end
+
+    test "prints the landscape as before when EHOS lists no events, or lists none",
+         %{provider: provider, opts: opts} do
+      {200, body} = answer()
+
+      for answer <- [body, Map.put(body, "events", [])] do
+        serve(provider, {200, answer})
+        assert ehosctl(["landscape", "--env", "staging"], opts) == {0, @drawn, ""}
+      end
+    end
+
+    test "shows an event's text another application wrote as text, not as it is",
+         %{provider: provider, opts: opts} do
+      events = [
+        %{
+          "application" => "tax",
+          "publications" => [
+            %{
+              "name" => "evil\e[2J.v1",
+              "state" => "in_force",
+              "fields" => ["id\e[2J: id"],
+              "idempotent_on" => ["id\e[2J"],
+              "readers" => [%{"application" => "led\e[2Jger", "state" => "granted"}],
+              "hidden_readers" => 0
+            }
+          ]
+        }
+      ]
+
+      {200, body} = answer()
+      serve(provider, {200, Map.put(body, "events", events)})
+
+      {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
+
+      assert stdout =~ """
+             Events:
+               tax
+                 "evil\\e[2J.v1": in force here. Fields: "id\\e[2J: id". A repeat is recognised by "id\\e[2J".
+                   Read by "led\\e[2Jger" (granted).
+             """
+    end
+
+    test "--json prints the events EHOS lists", %{provider: provider, opts: opts} do
+      {200, body} = answer()
+      body = Map.put(body, "events", @events)
+      serve(provider, {200, body})
+
+      {0, stdout, ""} = ehosctl(["landscape", "--env", "staging", "--json"], opts)
+      assert JSON.decode!(stdout) == body
     end
 
     test "--json prints EHOS's answer", %{provider: provider, opts: opts} do
@@ -485,17 +602,18 @@ defmodule Ehosctl.LandscapeTest do
 
       {200, body} = answer()
 
-      for answer <- [
-            answer(%{"nodes" => []}),
-            answer(nameless),
-            {200, undescribed},
-            {200, not_a_list},
-            {200, %{body | "deployments" => %{"ledger" => 1}}},
-            answer(@landscape, Map.put(@beside, "hidden_applications", -1)),
-            answer(@landscape, Map.put(@beside, "hidden_applications", "2")),
-            answer(@landscape, Map.put(@beside, "hidden_applications", 2.0)),
-            answer(@landscape, Map.put(@beside, "hidden_applications", true))
-          ] do
+      for answer <-
+            [
+              answer(%{"nodes" => []}),
+              answer(nameless),
+              {200, undescribed},
+              {200, not_a_list},
+              {200, %{body | "deployments" => %{"ledger" => 1}}},
+              answer(@landscape, Map.put(@beside, "hidden_applications", -1)),
+              answer(@landscape, Map.put(@beside, "hidden_applications", "2")),
+              answer(@landscape, Map.put(@beside, "hidden_applications", 2.0)),
+              answer(@landscape, Map.put(@beside, "hidden_applications", true))
+            ] ++ unreadable_events(body) do
         serve(provider, answer)
 
         assert ehosctl(["landscape", "--env", "staging"], opts) ==
@@ -619,6 +737,28 @@ defmodule Ehosctl.LandscapeTest do
                   "operator upgrades EHOS to have it. Until then, give the environment with " <>
                   "--env.\n"}
     end
+  end
+
+  # ehos-tools#1220: events in a shape that eh-os#1929 does not answer.
+  defp unreadable_events(body) do
+    [publisher] = Enum.filter(@events, &(&1["application"] == "tax"))
+    [publication | _] = publisher["publications"]
+
+    broken = fn change -> [%{publisher | "publications" => [change.(publication)]}] end
+
+    for events <- [
+          %{},
+          [%{"application" => nil, "publications" => []}],
+          [%{"application" => "tax", "publications" => %{}}],
+          broken.(&%{&1 | "name" => 1}),
+          broken.(&%{&1 | "state" => "approved"}),
+          broken.(&%{&1 | "fields" => "id: id"}),
+          broken.(&%{&1 | "idempotent_on" => [1]}),
+          broken.(&%{&1 | "readers" => [%{"application" => "ledger", "state" => "read"}]}),
+          broken.(&%{&1 | "readers" => ["ledger"]}),
+          broken.(&%{&1 | "hidden_readers" => -1})
+        ],
+        do: {200, Map.put(body, "events", events)}
   end
 
   defp serve(provider, answer),
