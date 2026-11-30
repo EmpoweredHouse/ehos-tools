@@ -3,9 +3,9 @@ defmodule EhosRelease.Merged do
   The stage `merged` of the release workflow, in a job that holds no key (eh-os D-205, "A
   release", step 4; T-34): on the commit a push to `main` brings, it finds the release pull request
   merged there, and refuses unless an administrator merged it, it changed nothing but the
-  release's files, each version line of a project it moves holds that project's version, no fragment of its component is left, a
-  protected tag names every pin, no other workflow names the App's key, and its tag does not exist
-  yet.
+  release's files, each version line of a project it moves holds that project's version, no
+  fragment of its component is left, a protected tag names every pin, no other workflow names the
+  App's key, and its tag does not exist yet.
 
   In a component that names a `tag_project` (T-38), a project's version is the one its
   `.changes/<project>/X.Y.Z.md`, added by the pull request, names: the tag project's is the
