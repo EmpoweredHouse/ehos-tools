@@ -371,7 +371,8 @@ legitimately grows past it.
 
 Renovate runs from `.github/workflows/renovate.yml` every Monday, and by hand
 (`gh workflow run Renovate`), under a second GitHub App, *ehos-tools Renovate*, installed on this
-repository alone with write access to its contents, pull requests, issues and workflows
+repository alone with write access to its contents, pull requests, issues, workflows and commit
+statuses, and read access to its Dependabot alerts
 ([T-24](docs/adr/0024-acme-dns-s-image-is-kept-current-by-renovate-run-in-a-workflow-of-ehos-tools-under-a-github-app-of-its-own.md)).
 Its Client ID and private key are the secrets `RENOVATE_APP_CLIENT_ID` and
 `RENOVATE_APP_PRIVATE_KEY` of the `renovate` environment, whose deployment branches are `main`
