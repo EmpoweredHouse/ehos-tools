@@ -68,7 +68,8 @@ T-39's step 3 changes as follows:
   - a policy of the project, global or regional, is refused: the module makes none;
   - a policy of a type that `adopt` does not know, or of no type, is refused;
   - a hierarchical policy, which a folder or the organisation sets, is not refused. Each of its
-    rules that lets traffic in, or mirrors it, is named in a warning;
+    rules that is not turned off and lets traffic in (`allow`, or `apply_security_profile_group`,
+    which inspects it first) or mirrors it is named in a warning, with its ports and sources;
   - a system policy, which Google sets, is not counted.
 - **Routes and VPC peerings are not read.** The guide's own peering would be refused, and a route
   changes where the server's traffic goes, not who reaches it.
@@ -83,8 +84,8 @@ missing. The plan then shows its compartment changed in place, which `adopt` say
 - Bad, because a hierarchical rule that admits SSH from anywhere passes with a warning. Mitigation:
   the warning names the rule, its ports and its sources. A person who left with rights in the
   organisation is outside what the project's owners can remove.
-- Bad, because a tenancy with many compartments makes `adopt` take minutes: about 14 lists for
-  each compartment. Mitigation: 8 compartments at a time, and the reference page says so.
+- Bad, because a tenancy with many compartments makes `adopt` take minutes: 13 lists for each
+  compartment. Mitigation: 8 compartments at a time, and the reference page says so.
 - Bad, because the person needs rights to read every compartment, and on GCP to read the effective
   firewalls. Mitigation: the refusal names the compartment, and the reference page names the
   rights.

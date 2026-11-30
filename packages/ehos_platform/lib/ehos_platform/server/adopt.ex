@@ -8,11 +8,12 @@ defmodule EhosPlatform.Server.Adopt do
   `gcloud` on GCP and `oci` on Oracle Cloud. It refuses unless it finds exactly one resource for
   each address of the module, and none of the other resources it lists on the module's network: on
   GCP the firewalls, subnets and instances there, a network interface of the server on another
-  network, and a network firewall policy that applies to the network; on Oracle Cloud the gateways,
-  route tables, security lists, network security groups, subnets and attached instances of the
-  VCN, in the tenancy's root compartment and each compartment under it. A hierarchical firewall
-  policy, which a folder or the organisation of a GCP project sets, is said in a warning. It does
-  not list every kind of resource a network can hold. Each program runs through
+  network, and each firewall policy in effect on the network but a system or hierarchical one; on
+  Oracle Cloud the gateways, route tables, security lists, network security groups, subnets and
+  attached instances of the VCN, in the tenancy's root compartment and each compartment under it
+  that is not deleted. Each rule of a hierarchical firewall policy, which a folder or the
+  organisation of a GCP project sets, that lets traffic in or mirrors it is said in a warning. It
+  does not list every kind of resource a network can hold. Each program runs through
   `EhosPlatform.CommandRunner` (T-20).
   """
 
@@ -295,8 +296,12 @@ defmodule EhosPlatform.Server.Adopt do
   # `adopt` reads every compartment of the tenancy, so the person may lack the rights for one.
   defp in_compartment(compartment, message),
     do:
-      "#{message}\nIt failed in the compartment #{compartment}. `adopt` reads the network and " <>
-        "compute resources of every compartment of the tenancy: sign in with a user who may read them"
+      Failure.added(
+        message,
+        " It failed in the compartment #{compartment}. `adopt` reads the network and compute " <>
+          "resources of every compartment of the tenancy. If Oracle says that you may not read " <>
+          "them, sign in with a user who may"
+      )
 
   defp gcp_matched(name, project, found) do
     server = "ehos-#{name}"
@@ -348,8 +353,9 @@ defmodule EhosPlatform.Server.Adopt do
   end
 
   # It runs once the resources match, since it needs their region: a refusal before it does not
-  # name a policy yet. A system policy is Google's. A hierarchical one, which a folder or the organisation sets and
-  # not the project, is said with each rule that lets traffic in or mirrors it. Any other policy
+  # name a policy yet. A system policy is Google's. A hierarchical one, which a folder or the
+  # organisation sets and not the project, is said with each rule that lets traffic in or mirrors
+  # it. Any other policy
   # that applies to the network is refused, a type Google adds later among them: the module makes
   # none.
   @passing ["SYSTEM_GLOBAL", "SYSTEM_REGIONAL", "HIERARCHY"]
@@ -391,14 +397,18 @@ defmodule EhosPlatform.Server.Adopt do
   defp let_in(policy) do
     name = policy_name(policy)
 
+    # `allow`, and `apply_security_profile_group`, which lets traffic in once it is inspected.
     allows =
-      for %{"direction" => "INGRESS", "action" => "allow"} = rule <- policy["rules"] || [],
+      for %{"direction" => "INGRESS", "action" => action} = rule <- policy["rules"] || [],
+          action not in ["deny", "goto_next"],
+          rule["disabled"] != true,
           do:
-            "the policy with the id #{name}, rule #{rule["priority"]}, allows #{ports(rule)} " <>
+            "the policy with the id #{name}, rule #{rule["priority"]}, lets #{ports(rule)} in " <>
               "from #{sources(rule)}"
 
     mirrors =
-      for rule <- policy["packetMirroringRules"] || [],
+      for %{"action" => "mirror"} = rule <- policy["packetMirroringRules"] || [],
+          rule["disabled"] != true,
           do: "the policy with the id #{name}, rule #{rule["priority"]}, mirrors traffic"
 
     allows ++ mirrors
@@ -410,16 +420,36 @@ defmodule EhosPlatform.Server.Adopt do
         "all traffic"
 
       configs ->
-        Enum.map_join(configs, ", ", fn config ->
-          Enum.join([config["ipProtocol"] | config["ports"] || []], ":")
+        Enum.map_join(configs, " and ", fn
+          %{"ipProtocol" => protocol, "ports" => [_ | _] = ports} ->
+            "#{protocol}:#{Enum.join(ports, ",")}"
+
+          config ->
+            to_string(config["ipProtocol"])
         end)
     end
   end
 
+  # The address ranges, and the kind of each other source the rule names.
+  @sources [
+    {"srcAddressGroups", "address groups"},
+    {"srcFqdns", "domain names"},
+    {"srcRegionCodes", "regions"},
+    {"srcThreatIntelligences", "threat lists"},
+    {"srcSecureTags", "secure tags"},
+    {"srcNetworks", "networks"}
+  ]
+
   defp sources(rule) do
-    case get_in(rule, ["match", "srcIpRanges"]) || [] do
-      [] -> "the sources it names by tag or account"
-      ranges -> Enum.join(ranges, ", ")
+    match = rule["match"] || %{}
+
+    kinds =
+      for {field, kind} <- @sources, match[field] not in [nil, []], do: "the #{kind} it names"
+
+    case Enum.join(match["srcIpRanges"] || [], ", ") do
+      "" when kinds == [] -> "the sources it names"
+      "" -> Enum.join(kinds, " and ")
+      ranges -> Enum.join([ranges | kinds], " and ")
     end
   end
 

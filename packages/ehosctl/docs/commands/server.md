@@ -182,7 +182,9 @@ ehosctl server adopt --installation <name> --provider oci [--oci-profile <profil
 Prerequisites:
 
 - On GCP, `gcloud`, signed in to the project with `gcloud auth login`, and the credentials that
-  OpenTofu uses (`gcloud auth application-default login`).
+  OpenTofu uses (`gcloud auth application-default login`). The account must be able to read the
+  firewall policies in effect on a network (`compute.networks.getEffectiveFirewalls`), as the
+  owner of the project can.
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
   profile that `--oci-profile` names. The user of the profile must be able to read the network
   and compute resources of each compartment of the tenancy.
@@ -206,9 +208,9 @@ Prerequisites:
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
    or a resource of step 2 is one that the module does not make. The refusal names each resource,
    and `adopt` writes nothing. On GCP, a rule that lets traffic in from a hierarchical firewall
-   policy gets a warning, because a folder or the organisation sets the policy, not the project. `adopt` does not
-   list other kinds of resources, such as a route or a peering on GCP. Read the audit log of the
-   account for them.
+   policy gets a warning, because a folder or the organisation sets the policy, not the project.
+   `adopt` does not list other kinds of resources, such as a route or a peering on GCP. Read the
+   audit log of the account for them.
 4. It writes the variables of the module from the resources:
    - the region, and the zone or availability domain;
    - the size of the server;

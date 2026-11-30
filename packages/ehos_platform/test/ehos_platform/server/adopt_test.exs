@@ -408,8 +408,19 @@ defmodule EhosPlatform.Server.AdoptTest do
           %{
             "name" => "789",
             "type" => "HIERARCHY",
-            "rules" => [%{"direction" => "INGRESS", "action" => "allow", "priority" => 5}],
-            "packetMirroringRules" => [%{"priority" => 7}]
+            "rules" => [
+              %{
+                "direction" => "INGRESS",
+                "action" => "apply_security_profile_group",
+                "priority" => 5,
+                "match" => %{"srcFqdns" => ["example.com"], "srcRegionCodes" => ["US"]}
+              },
+              %{allow_ssh | "priority" => 6} |> Map.put("disabled", true)
+            ],
+            "packetMirroringRules" => [
+              %{"priority" => 7, "action" => "mirror"},
+              %{"priority" => 8, "action" => "do_not_mirror"}
+            ]
           },
           %{"name" => "quiet", "type" => "HIERARCHY", "rules" => []},
           %{"name" => "gke", "type" => "SYSTEM_GLOBAL", "rules" => [allow_ssh]}
@@ -425,10 +436,10 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert warnings == [
                @found_warning,
                {"Check the rules of the hierarchical firewall policies that let traffic in to " <>
-                  "the server: the policy with the id 123456, rule 1000, allows tcp:22:6443 " <>
-                  "from 0.0.0.0/0; the policy with the id 789, rule 5, allows all traffic from " <>
-                  "the sources it names by tag or account; the policy with the id 789, rule 7, " <>
-                  "mirrors traffic.",
+                  "the server: the policy with the id 123456, rule 1000, lets tcp:22,6443 in " <>
+                  "from 0.0.0.0/0; the policy with the id 789, rule 5, lets all traffic in from " <>
+                  "the domain names it names and the regions it names; the policy with the id " <>
+                  "789, rule 7, mirrors traffic.",
                 "The folder or the organisation of the project sets these policies, not the " <>
                   "project, so `adopt` does not refuse them. Their rules apply before the " <>
                   "firewalls of the server, and a person who left can have added one."}
@@ -614,7 +625,7 @@ defmodule EhosPlatform.Server.AdoptTest do
              ]
     end
 
-    test "lists each active compartment under the root, where a person can add to the VCN", %{
+    test "lists each compartment under the root that is not deleted, where a person can add", %{
       opts: opts
     } do
       account = oci_account()
@@ -666,12 +677,16 @@ defmodule EhosPlatform.Server.AdoptTest do
           failing: "ocid.closed"
       })
 
-      assert {:error, message} = Server.adopt([provider: "oci"] ++ opts)
-
-      assert message =~
-               "\nIt failed in the compartment ocid.closed. `adopt` reads the network and " <>
-                 "compute resources of every compartment of the tenancy: sign in with a user " <>
-                 "who may read them"
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`oci` failed with exit status 1. It failed in the compartment ocid.closed. " <>
+                      "`adopt` reads the network and compute resources of every compartment of " <>
+                      "the tenancy. If Oracle says that you may not read them, sign in with a " <>
+                      "user who may",
+                  tool_output: [{"oci", "ServiceError: NotAuthorizedOrNotFound"}]
+                }}
     end
 
     test "refuses two VCNs of the same name", %{opts: opts} do
