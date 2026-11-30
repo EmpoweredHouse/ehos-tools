@@ -579,7 +579,8 @@ defmodule EhosPlatform.Server do
     do:
       {:error,
        "ehosctl wrote nothing. The firewall of the server admits SSH from " <>
-         "#{Enum.join(found, ", ")}, which the module refuses: #{message}. Give the addresses " <>
+         "#{Enum.join(found, ", ")}, which the module refuses: " <>
+         "#{String.replace_prefix(message, "--ssh-from ", "the source ")}. Give the addresses " <>
          "that it should admit with --ssh-from"}
 
   defp adopted(server, vars, imports, {admitted, given}) do

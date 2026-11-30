@@ -609,7 +609,10 @@ defmodule EhosPlatform.Server.AdoptTest do
                 "source" => "198.51.100.0/24",
                 "protocol" => "6",
                 "tcp-options" => %{"destination-port-range" => %{"min" => 20, "max" => 30}}
-              }
+              },
+              %{"source" => "198.51.100.77/32", "protocol" => "6"},
+              %{"source" => "192.0.2.10/32", "protocol" => "all"},
+              %{"source" => "0.0.0.0/0", "protocol" => "1"}
             ]
         end)
 
@@ -622,7 +625,35 @@ defmodule EhosPlatform.Server.AdoptTest do
              |> Path.join("server.tfvars.json")
              |> File.read!()
              |> Jason.decode!()
-             |> Map.get("ssh_from") == ["192.0.2.10/32", "203.0.113.9/32", "198.51.100.0/24"]
+             |> Map.get("ssh_from") == [
+               "192.0.2.10/32",
+               "203.0.113.9/32",
+               "198.51.100.0/24",
+               "198.51.100.77/32"
+             ]
+    end
+
+    test "refuses a rule that lets SSH in from the whole internet, naming its source", %{
+      opts: opts
+    } do
+      account = oci_account()
+      [list] = Enum.filter(account.lists, &(&1["id"] == "ocid.sl"))
+
+      open =
+        Map.update!(
+          list,
+          "ingress-security-rules",
+          &(&1 ++ [%{"source" => "0.0.0.0/0", "protocol" => "all"}])
+        )
+
+      mock_oci(%{account | lists: [hd(account.lists), open]})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. The firewall of the server admits SSH from " <>
+                  "192.0.2.10/32, 0.0.0.0/0, which the module refuses: the source 0.0.0.0/0 " <>
+                  "admits the whole internet; give the addresses SSH comes from. Give the " <>
+                  "addresses that it should admit with --ssh-from"}
     end
 
     test "shows no comment of the key that a terminal would act on", %{opts: opts} do
