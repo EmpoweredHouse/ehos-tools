@@ -513,7 +513,7 @@ defmodule EhosPlatform.Server.Adopt do
           "ocpus" => whole(get_in(instance, ["shape-config", "ocpus"])),
           "memory_gbs" => whole(get_in(instance, ["shape-config", "memory-in-gbs"])),
           "ssh_public_key" => key,
-          "ssh_from" => for(rule <- rules, port?(rule, "6", 22), do: rule["source"])
+          "ssh_from" => for(rule <- rules, admits_ssh?(rule), do: rule["source"]) |> Enum.uniq()
         }
         |> Map.reject(fn {_key, value} -> is_nil(value) end)
         |> public_certificates(Enum.any?(rules, &(port?(&1, "6", 53) or port?(&1, "17", 53)))),
@@ -527,6 +527,19 @@ defmodule EhosPlatform.Server.Adopt do
 
   defp whole(value) when is_number(value) and trunc(value) == value, do: trunc(value)
   defp whole(_other), do: nil
+
+  # Every rule that lets port 22 in: all protocols, or TCP with no port range or one that holds 22,
+  # as a person who left could have added beside the module's own.
+  defp admits_ssh?(%{"protocol" => "all"}), do: true
+
+  defp admits_ssh?(%{"protocol" => "6"} = rule) do
+    case get_in(rule, ["tcp-options", "destination-port-range"]) do
+      %{"min" => min, "max" => max} -> min <= 22 and 22 <= max
+      _any_port -> true
+    end
+  end
+
+  defp admits_ssh?(_rule), do: false
 
   defp port?(rule, protocol, port) do
     options = if protocol == "6", do: "tcp-options", else: "udp-options"

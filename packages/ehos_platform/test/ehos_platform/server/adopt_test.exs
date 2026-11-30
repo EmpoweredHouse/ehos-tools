@@ -593,6 +593,38 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert {:ok, %Report{}} = Server.adopt([provider: "oci"] ++ opts)
     end
 
+    test "counts every rule that lets SSH in among the addresses SSH admits", %{
+      opts: opts,
+      dir: dir
+    } do
+      account = oci_account()
+      [list] = Enum.filter(account.lists, &(&1["id"] == "ocid.sl"))
+
+      wide =
+        Map.update!(list, "ingress-security-rules", fn rules ->
+          rules ++
+            [
+              %{"source" => "203.0.113.9/32", "protocol" => "all"},
+              %{
+                "source" => "198.51.100.0/24",
+                "protocol" => "6",
+                "tcp-options" => %{"destination-port-range" => %{"min" => 20, "max" => 30}}
+              }
+            ]
+        end)
+
+      mock_oci(%{account | lists: [hd(account.lists), wide]})
+      mock_tofu([])
+
+      assert {:ok, _report} = Server.adopt([provider: "oci"] ++ opts)
+
+      assert dir
+             |> Path.join("server.tfvars.json")
+             |> File.read!()
+             |> Jason.decode!()
+             |> Map.get("ssh_from") == ["192.0.2.10/32", "203.0.113.9/32", "198.51.100.0/24"]
+    end
+
     test "shows no comment of the key that a terminal would act on", %{opts: opts} do
       account = oci_account()
       [instance] = account.instances
