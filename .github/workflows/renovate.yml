@@ -58,6 +58,9 @@ jobs:
           RENOVATE_REQUIRE_CONFIG: required
           # Commits through GitHub's API, so GitHub signs them as the App's.
           RENOVATE_PLATFORM_COMMIT: enabled
+          # A person merges every update (eh-os D-165): this overrides the configuration and any
+          # preset it extends.
+          RENOVATE_FORCE: '{"automerge": false}'
           RENOVATE_HOST_RULES: >-
             [{"matchHost": "ghcr.io", "hostType": "docker",
               "username": "${{ github.actor }}", "password": "${{ github.token }}"}]
