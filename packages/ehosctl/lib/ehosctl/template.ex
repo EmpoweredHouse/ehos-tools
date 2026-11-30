@@ -51,7 +51,7 @@ defmodule Ehosctl.Template do
   @template_version version
   # The ehos_contract release that `ehos_app` @template_version pins (T-11), said by `--version`;
   # `Ehosctl.TemplateTest` holds it to that commit's installer.
-  @ehos_contract_version "0.18.0"
+  @ehos_contract_version "0.19.0"
 
   @phx_new_args "--database postgres"
 
