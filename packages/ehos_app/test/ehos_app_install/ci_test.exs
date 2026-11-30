@@ -11,14 +11,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
   # The check job's steps, each by its name, else its id, its action or its command.
   @check_steps [
-    "Check the App's secrets are set",
     "actions/checkout@v7",
     "jdx/mise-action@v4",
-    "ehosctl-release",
     "Install ehosctl",
     "actions/cache@v6",
     "ikalnytskyi/action-setup-postgres@v8",
-    "private-deps",
     "mix local.hex --force",
     "mix deps.get",
     "Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary",
@@ -27,29 +24,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
     "actions/upload-artifact@v7"
   ]
 
-  # The check job's fetch of the test environment's dependencies, the token in its environment
-  # alone.
+  # The check job's fetch of the test environment's dependencies, from public repositories, with
+  # no token.
   @deps_get ~S'''
   name: mix deps.get
-  env:
-    GIT_CONFIG_COUNT: "2"
-    GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-    GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos_contract
-    GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-    GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
   run: mix deps.get --only test --check-locked
-  '''
-
-  # The token for EHOS's two private repositories, in `check` and in `image`.
-  @private_deps ~S'''
-  id: private-deps
-  uses: actions/create-github-app-token@v3
-  with:
-    app-id: ${{ secrets.EHOS_CI_APP_ID }}
-    private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-    owner: ${{ github.repository_owner }}
-    repositories: ehos_contract,ehos-tools
-    permission-contents: read
   '''
 
   describe "CI" do
@@ -59,7 +38,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       # The gates are `ehosctl verify`'s alone, not listed again here, where they could drift
       # from what a developer runs; the `ehosctl` it pins runs the schema check too. The
-      # dependencies are fetched first, with the token, so `verify`'s own fetch needs none.
+      # dependencies are fetched first, so `verify`'s own fetch finds them.
       assert outline(check) == @check_steps
 
       assert step(check, "run", "mise exec -- ehosctl verify") == %{
@@ -105,7 +84,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  platforms: ${{ matrix.platform }}
                  labels: ${{ steps.meta.outputs.labels }}
                  outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != '')) }}
-                 secrets: github_token=${{ steps.private-deps.outputs.token }}
+                 secrets: github_token=unused
                ''')
 
       publish = workflow["jobs"]["publish"]
@@ -145,36 +124,29 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                ''')
     end
 
-    test "reads EHOS's two private repositories, and nothing else, with the App's token" do
+    # ehos_contract and ehos-tools are public, so no step mints a token of the GitHub App that
+    # read them while they were private, and no job needs a secret: Dependabot's pull requests
+    # and a fork's run CI as the repository's own do.
+    test "reads ehos_contract, ehos-tools and ehosctl's release with no secret" do
+      workflow = File.read!(@template)
       jobs = workflow()["jobs"]
 
-      for job <- ["check", "image"] do
-        assert step(jobs[job]["steps"], "id", "private-deps") == yaml(@private_deps), job
-      end
-
+      refute workflow =~ "secrets."
+      refute workflow =~ "create-github-app-token"
+      refute workflow =~ "insteadOf"
       assert step(jobs["check"]["steps"], "name", "mix deps.get") == yaml(@deps_get)
     end
 
-    # mise installs `ehosctl` from a private repository's releases, asking for their
-    # attestations first: the token reads ehos-tools alone, with both permissions, only the step
-    # that installs sees it, and that step comes before any dependency's code runs. The binary
+    # mise installs `ehosctl` from ehos-tools' releases, checking their attestations first,
+    # which the job's token may read only with `attestations: read`. The step that installs is the
+    # one that hands mise the token, and it comes before any dependency's code runs. The binary
     # runs only once it is checked against the SHA-256 its release published, since a release's
     # asset can be replaced under the same tag.
-    test "installs the released ehosctl with mise, with a token that step alone sees, and checks it" do
-      steps = workflow()["jobs"]["check"]["steps"]
+    test "installs the released ehosctl with mise, with the job's read-only token, and checks it" do
+      check = workflow()["jobs"]["check"]
+      steps = check["steps"]
 
-      assert step(steps, "id", "ehosctl-release") ==
-               yaml(~S'''
-               id: ehosctl-release
-               uses: actions/create-github-app-token@v3
-               with:
-                 app-id: ${{ secrets.EHOS_CI_APP_ID }}
-                 private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                 owner: ${{ github.repository_owner }}
-                 repositories: ehos-tools
-                 permission-contents: read
-                 permission-attestations: read
-               ''')
+      assert check["permissions"] == %{"contents" => "read", "attestations" => "read"}
 
       install = step(steps, "name", "Install ehosctl")
 
@@ -182,12 +154,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                yaml(~S'''
                name: Install ehosctl
                env:
-                 MISE_GITHUB_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+                 MISE_GITHUB_TOKEN: ${{ github.token }}
                run: mise use -g "github:EmpoweredHouse/ehos-tools@$PINNED_EHOSCTL_VERSION"
                ''')
 
-      assert for(step <- steps, inspect(step) =~ "steps.ehosctl-release.outputs.token", do: step) ==
-               [install]
+      assert for(step <- steps, inspect(step) =~ "github.token", do: step) == [install]
 
       assert for(step <- steps, Map.has_key?(step["env"] || %{}, "MISE_GITHUB_TOKEN"), do: step) ==
                [install]
@@ -339,15 +310,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  "docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6",
                  "docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302",
                  "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
-                 "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-                 "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510"
+                 "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
                ],
-               "preview" => [
-                 "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510"
-               ],
-               "preview-remove" => [
-                 "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510"
-               ]
+               "preview" => [],
+               "preview-remove" => []
              }
 
       # The installation is two repository variables, not secrets. Without one `preview` does not
@@ -385,17 +351,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                        printf '%s\n' "$EHOSCTL_CA_PEM" > "$RUNNER_TEMP/ehos-ca.pem"
                        echo "EHOSCTL_CA_FILE=$RUNNER_TEMP/ehos-ca.pem" >> "$GITHUB_ENV"
                      fi
-                 - id: ehosctl-release
-                   uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-                   with:
-                     app-id: ${{ secrets.EHOS_CI_APP_ID }}
-                     private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                     owner: ${{ github.repository_owner }}
-                     repositories: ehos-tools
-                     permission-contents: read
                  - name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
                    env:
-                     GH_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+                     GH_TOKEN: ${{ github.token }}
                    run: |
                      gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --dir "$RUNNER_TEMP"
                      echo "$PINNED_EHOSCTL_SHA256  $RUNNER_TEMP/ehosctl_linux_x64" | sha256sum --check --strict -
@@ -548,18 +506,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                        echo "EHOSCTL_CA_FILE=$RUNNER_TEMP/ehos-ca.pem" >> "$GITHUB_ENV"
                      fi
                  - if: steps.preview.outputs.environment != '' && !github.event.pull_request.merged
-                   id: ehosctl-release
-                   uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-                   with:
-                     app-id: ${{ secrets.EHOS_CI_APP_ID }}
-                     private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                     owner: ${{ github.repository_owner }}
-                     repositories: ehos-tools
-                     permission-contents: read
-                 - if: steps.preview.outputs.environment != '' && !github.event.pull_request.merged
                    name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
                    env:
-                     GH_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+                     GH_TOKEN: ${{ github.token }}
                    run: |
                      gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --dir "$RUNNER_TEMP"
                      echo "$PINNED_EHOSCTL_SHA256  $RUNNER_TEMP/ehosctl_linux_x64" | sha256sum --check --strict -
@@ -707,18 +656,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                      path: ehos-deployment
                      if-no-files-found: error
                  - if: vars.EHOSCTL_URL != ''
-                   id: ehosctl-release
-                   uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-                   with:
-                     app-id: ${{ secrets.EHOS_CI_APP_ID }}
-                     private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                     owner: ${{ github.repository_owner }}
-                     repositories: ehos-tools
-                     permission-contents: read
-                 - if: vars.EHOSCTL_URL != ''
                    name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
                    env:
-                     GH_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+                     GH_TOKEN: ${{ github.token }}
                    run: |
                      gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --dir "$RUNNER_TEMP"
                      echo "$PINNED_EHOSCTL_SHA256  $RUNNER_TEMP/ehosctl_linux_x64" | sha256sum --check --strict -
@@ -794,7 +734,6 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       # No download of `ehos-deployment`: the build EHOS registered is what is deployed.
       assert outline(preview["steps"]) == [
                "The installation",
-               "ehosctl-release",
                "Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}",
                "Make or extend the environment",
                "Say on the pull request that there is no room for a preview",
@@ -985,15 +924,6 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                    env:
                      MIX_ENV: dev
                    steps:
-                     - name: Check the App's secrets are set
-                       env:
-                         APP_ID: ${{ secrets.EHOS_CI_APP_ID }}
-                         APP_PRIVATE_KEY: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                       run: |
-                         if [ -z "$APP_ID" ] || [ -z "$APP_PRIVATE_KEY" ]; then
-                           echo "::error::Set the repository secrets EHOS_CI_APP_ID and EHOS_CI_APP_PRIVATE_KEY, the ID and private key of the GitHub App that reads ehos_contract and ehos-tools: https://github.com/EmpoweredHouse/ehos-tools#the-generated-projects-ci. A pull request from a fork gets no secrets."
-                           exit 1
-                         fi
                      - uses: actions/checkout@v7
                        with:
                          persist-credentials: false
@@ -1005,23 +935,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                            deps
                            _build
                          key: review-${{ hashFiles('.tool-versions', 'mix.lock') }}
-                     - id: private-deps
-                       uses: actions/create-github-app-token@v3
-                       with:
-                         app-id: ${{ secrets.EHOS_CI_APP_ID }}
-                         private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                         owner: ${{ github.repository_owner }}
-                         repositories: ehos_contract,ehos-tools
-                         permission-contents: read
                      - run: mix local.hex --force --if-missing
                      - id: deps
                        name: mix deps.get
-                       env:
-                         GIT_CONFIG_COUNT: "2"
-                         GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-                         GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos_contract
-                         GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-                         GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
                        run: mix deps.get --only dev --check-locked
                      - run: mix ehos_app.review pull_request
                        env:
@@ -1034,6 +950,37 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                            _build
                          key: review-${{ hashFiles('.tool-versions', 'mix.lock') }}
                ''')
+    end
+
+    # A review workflow an earlier version wrote is the developer's: it stays, and the run says
+    # what to remove before the App's secrets go. One that names no secret gets no notice.
+    test "leaves a review workflow that reads the App's secrets, and says what to remove" do
+      earlier = File.read!("test/fixtures/review_workflow_0.41.0.yml")
+
+      igniter =
+        phx_test_project()
+        |> Igniter.create_new_file(".github/workflows/review.yml", earlier)
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", [])
+
+      assert Enum.filter(
+               igniter.notices,
+               &String.starts_with?(&1, ".github/workflows/review.yml")
+             ) ==
+               [
+                 """
+                 .github/workflows/review.yml is the project's own, and still reads ehos_contract and
+                 ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
+                 EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
+                 the App's secrets are set", its step `private-deps`, and the `env` of its step
+                 `mix deps.get`. When no workflow of the repository names the two secrets, delete them.
+                 """
+               ]
+
+      assert igniter |> apply_igniter!() |> content(".github/workflows/review.yml") == earlier
+
+      assert install().notices
+             |> Enum.filter(&String.starts_with?(&1, ".github/workflows/review.yml")) == []
     end
 
     # Each as that version wrote it, copied from its tag: `ci.yml.eex` takes no assigns.
@@ -1100,15 +1047,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                "@earlier_ci_workflows"
     end
 
-    # This version's workflow, with the private repositories' token narrowed to one and a step
+    # This version's workflow, with the lock check of the dependencies' fetch dropped and a step
     # added: the diff shows both what the developer has and what this version writes.
     test "leaves a workflow the developer changed, with the diff to this version's" do
       changed =
         installed()
         |> content(".github/workflows/ci.yml")
         |> String.replace(
-          "repositories: ehos_contract,ehos-tools",
-          "repositories: ehos_contract",
+          "mix deps.get --only test --check-locked",
+          "mix deps.get --only test",
           global: false
         )
         |> Kernel.<>("      - run: mix dialyzer\n")
@@ -1127,12 +1074,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  + this version's); take what applies:
 
                  ...|
-                    |          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                    |          owner: ${{ github.repository_owner }}
-                  - |          repositories: ehos_contract
-                  + |          repositories: ehos_contract,ehos-tools
-                    |          permission-contents: read
-                    |      # The newest Hex, even where mise-action's cache restores an older one with the toolchain:
+                    |      # what the lock committed.
+                    |      - name: mix deps.get
+                  - |        run: mix deps.get --only test
+                  + |        run: mix deps.get --only test --check-locked
+                    |      # The one installed above runs only if it is the binary `PINNED_EHOSCTL_SHA256` names.
+                    |      - name: Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary
                  ...|
                     |          body=$(printf '<!-- ehos-preview %s %s -->\n%s\n' "$ENVIRONMENT" "$APPLICATION" "$said")
                     |          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -f body="$body" > /dev/null

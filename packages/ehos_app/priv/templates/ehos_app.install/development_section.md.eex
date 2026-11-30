@@ -145,19 +145,14 @@ it (eh-os D-146). A pull request of this repository is registered once the insta
 a fork's builds the image and publishes nothing. CI deploys no build: a person deploys the one they
 want to try ("Deploying", below), unless the repository turns on previews of pull requests (below).
 
-CI reads the private `ehos_contract`<%= if @design_system_dep do %> and `ehos_design`<% end %>, and installs `ehosctl` from ehos-tools,
-with tokens of the GitHub App *ehos-tools CI*, installed on ehos_contract and ehos-tools: the
-repository needs the secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`, and its first run says
-so when they are missing. To build the image yourself, give Docker a
-GitHub token as a build secret, which reaches no layer of the image:
+CI reads `ehos_contract`<%= if @design_system_dep do %> and `ehos_design` from public repositories<% else %> from a public repository<% end %>, and installs `ehosctl` from
+the public releases of ehos-tools, with no secret. The step of the Dockerfile that fetches
+dependencies asks for the build secret `github_token`, which reaches no layer of the image. Git
+does not need it for these repositories, so any value builds the image:
 
 ```sh
-docker build --secret id=github_token,env=GITHUB_TOKEN .
+GITHUB_TOKEN=unused docker build --secret id=github_token,env=GITHUB_TOKEN .
 ```
-
-`GITHUB_TOKEN` is best a fine-grained token that reads ehos_contract<%= if @design_system_dep do %> and ehos-tools<% end %> alone, since
-every dependency's `mix.exs` runs where it is. Set it from where you keep it, a password manager's
-command line for one, rather than typing it, which leaves it in the shell's history.
 
 ## Registering builds with EHOS
 

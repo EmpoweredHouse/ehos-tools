@@ -848,12 +848,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
                which `assets/css/app.css` does not import yet ([ARCHITECTURE.md](ARCHITECTURE.md)).
              """
 
-      assert passage(development, "CI reads the private") == """
-             CI reads the private `ehos_contract` and `ehos_design`, and installs `ehosctl` from ehos-tools,
-             with tokens of the GitHub App *ehos-tools CI*, installed on ehos_contract and ehos-tools: the
-             repository needs the secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`, and its first run says
-             so when they are missing. To build the image yourself, give Docker a
-             GitHub token as a build secret, which reaches no layer of the image:
+      assert passage(development, "CI reads `ehos_contract`") == """
+             CI reads `ehos_contract` and `ehos_design` from public repositories, and installs `ehosctl` from
+             the public releases of ehos-tools, with no secret. The step of the Dockerfile that fetches
+             dependencies asks for the build secret `github_token`, which reaches no layer of the image. Git
+             does not need it for these repositories, so any value builds the image:
              """
 
       assert passage(content(installed, "ARCHITECTURE.md"), "The EmpoweredHouse design system") ==
@@ -944,18 +943,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
 
         development = content(again, "DEVELOPMENT.md")
 
-        assert passage(development, "CI reads the private") == """
-               CI reads the private `ehos_contract`, and installs `ehosctl` from ehos-tools,
-               with tokens of the GitHub App *ehos-tools CI*, installed on ehos_contract and ehos-tools: the
-               repository needs the secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`, and its first run says
-               so when they are missing. To build the image yourself, give Docker a
-               GitHub token as a build secret, which reaches no layer of the image:
-               """
-
-        assert passage(development, "a fine-grained token") == """
-               `GITHUB_TOKEN` is best a fine-grained token that reads ehos_contract alone, since
-               every dependency's `mix.exs` runs where it is. Set it from where you keep it, a password manager's
-               command line for one, rather than typing it, which leaves it in the shell's history.
+        assert passage(development, "CI reads `ehos_contract`") == """
+               CI reads `ehos_contract` from a public repository, and installs `ehosctl` from
+               the public releases of ehos-tools, with no secret. The step of the Dockerfile that fetches
+               dependencies asks for the build secret `github_token`, which reaches no layer of the image. Git
+               does not need it for these repositories, so any value builds the image:
                """
       end
     end

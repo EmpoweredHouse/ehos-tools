@@ -232,8 +232,6 @@ Still open:
 - **Every test run logs that EHOS's keys could not be fetched**, from the issuer `https://ehos.test`
   the tests are configured with. Credentials are signed with a pinned test key, so nothing fails,
   but the log reads like an error.
-- **A generated project's CI** needs `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY` for an App
-  that can read `ehos_contract`. They are the user's to set.
 
 ## Linux and CI
 

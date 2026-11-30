@@ -21,10 +21,9 @@
 # reaches this workflow when a later `ehos_app` moves the pin. `publish`, `preview` and
 # `preview-remove` run the same version; `ehosctl` registers a build and deploys one from 0.28.0 on.
 #
-# `ehos_contract` and `ehos_design` are read from private repositories, ehos_contract and
-# ehos-tools, through a GitHub App installed on both with read access to their contents. Its ID
-# and private key are the repository secrets EHOS_CI_APP_ID and EHOS_CI_APP_PRIVATE_KEY. The
-# same App lets mise install `ehosctl` from ehos-tools' releases.
+# `ehos_contract` and `ehos_design` are read from public repositories, ehos_contract and
+# ehos-tools, and `ehosctl` from ehos-tools' releases, with no token but the job's own: the
+# workflow needs no secret.
 name: CI
 
 on:
@@ -64,41 +63,21 @@ jobs:
       # in place of `compose.yaml`'s, where the template wrote it so; Postgrex reads it where the
       # configuration names no port.
       PGPORT: "5432"
+    # mise checks the GitHub attestations of ehosctl's release before it installs from it, which
+    # the job's token may do only with `attestations: read`.
+    permissions:
+      contents: read
+      attestations: read
     steps:
-      # Without the App's secrets the token step fails saying only that `client-id` must be set,
-      # which names neither secret. A repository made a moment ago has neither. First, so that it
-      # fails before the toolchain is installed.
-      - name: Check the App's secrets are set
-        env:
-          APP_ID: ${{ secrets.EHOS_CI_APP_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-        run: |
-          if [ -z "$APP_ID" ] || [ -z "$APP_PRIVATE_KEY" ]; then
-            echo "::error::Set the repository secrets EHOS_CI_APP_ID and EHOS_CI_APP_PRIVATE_KEY, the ID and private key of the GitHub App that reads ehos_contract and ehos-tools: https://github.com/EmpoweredHouse/ehos-tools#the-generated-projects-ci. A pull request from a fork gets no secrets; one from Dependabot gets the repository's Dependabot secrets alone, so set the two there as well."
-            exit 1
-          fi
       - uses: actions/checkout@v7
       # The Erlang and Elixir in `.tool-versions`.
       - uses: jdx/mise-action@v4
       # `ehosctl`, installed as a developer installs it, before any dependency's code runs here.
-      # Its version is pinned in this workflow, not in `.tool-versions`, which the step above
-      # installs with the job's own token, one that cannot read ehos-tools. mise asks for the
-      # release's attestations before it installs from it, which a token may do only with
-      # `attestations: read`; ehos-tools' releases have none while it is private, so the binary
-      # is checked by its SHA-256 below instead. This token reads ehos-tools alone, and only this
-      # step's environment holds it.
-      - id: ehosctl-release
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
-          permission-attestations: read
+      # Its version is pinned in this workflow, not in `.tool-versions`, and the binary is checked
+      # by its SHA-256 below as well. The token is the job's own, which may only read.
       - name: Install ehosctl
         env:
-          MISE_GITHUB_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
         run: mise use -g "github:EmpoweredHouse/ehos-tools@$PINNED_EHOSCTL_VERSION"
       - uses: actions/cache@v6
         with:
@@ -107,21 +86,11 @@ jobs:
             _build
           key: check-${{ hashFiles('.tool-versions', 'mix.lock') }}
       - uses: ikalnytskyi/action-setup-postgres@v8
-      # ehos_contract and ehos_design are read from private repositories. The GitHub App
-      # mints a token that reads those two alone, and expires within the hour.
-      - id: private-deps
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos_contract,ehos-tools
-          permission-contents: read
       # The newest Hex, even where mise-action's cache restores an older one with the toolchain:
       # the audit below needs Hex 2.6.0 or later.
       - run: mix local.hex --force
-      # Git reads the token from this step's environment alone: it is not written to
-      # `~/.gitconfig`, no later step sees it, and `mix.lock` keeps the plain URL.
+      # ehos_contract and ehos_design come from public repositories, so git fetches them with no
+      # token.
       #
       # The test environment's dependencies only, so `ehos_app`, which is kept to development,
       # is never fetched. That is also why CI does not run `mix deps.unlock --check-unused`: Mix
@@ -135,12 +104,6 @@ jobs:
       # `mix.exs` does would be rewritten here, and the job would test what `mix.exs` names, not
       # what the lock committed.
       - name: mix deps.get
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos_contract
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
         run: mix deps.get --only test --check-locked
       # The one installed above runs only if it is the binary `PINNED_EHOSCTL_SHA256` names.
       - name: Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary
@@ -190,14 +153,6 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - id: private-deps
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos_contract,ehos-tools
-          permission-contents: read
       # An image name is lowercase; the repository's name may not be.
       - id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -215,8 +170,11 @@ jobs:
       # Built on every pull request, pushed from `main` and from a pull request `publish` registers:
       # this repository's (a fork's has no token that may write), not a bot's, where the repository
       # names its installation. By digest and untagged: the index the next job makes is what gets
-      # a tag. The token reaches the one Dockerfile step that
-      # fetches dependencies, as a build secret, and no layer.
+      # a tag.
+      #
+      # The Dockerfile's step that fetches dependencies requires the build secret `github_token`.
+      # ehos_contract and ehos-tools are public, so git needs no credential for them, and CI gives
+      # that step a placeholder, not the job's token, which may write packages.
       - id: build
         uses: docker/build-push-action@v7
         with:
@@ -224,7 +182,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != '')) }}
-          secrets: github_token=${{ steps.private-deps.outputs.token }}
+          secrets: github_token=unused
       - if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != ''))
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -361,21 +319,12 @@ jobs:
           path: ehos-deployment
           if-no-files-found: error
       # The `ehosctl` `PINNED_EHOSCTL_VERSION` names (registering a build needs 0.28.0 or later),
-      # read from ehos-tools' release with a token of the GitHub App that reads ehos-tools alone,
-      # and run only if it is the binary `PINNED_EHOSCTL_SHA256` names.
-      - if: vars.EHOSCTL_URL != ''
-        id: ehosctl-release
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
+      # read from ehos-tools' public release with the job's own token, and run only if it is the
+      # binary `PINNED_EHOSCTL_SHA256` names.
       - if: vars.EHOSCTL_URL != ''
         name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
         env:
-          GH_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --dir "$RUNNER_TEMP"
           echo "$PINNED_EHOSCTL_SHA256  $RUNNER_TEMP/ehosctl_linux_x64" | sha256sum --check --strict -
@@ -521,19 +470,11 @@ jobs:
             echo "EHOSCTL_CA_FILE=$RUNNER_TEMP/ehos-ca.pem" >> "$GITHUB_ENV"
           fi
       # The `ehosctl` `PINNED_EHOSCTL_VERSION` names (deploying a build by its id needs 0.28.0 or
-      # later), read from ehos-tools' release with a token of the GitHub App that reads ehos-tools
-      # alone, and run only if it is the binary `PINNED_EHOSCTL_SHA256` names.
-      - id: ehosctl-release
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
+      # later), read from ehos-tools' public release with the job's own token, and run only if it
+      # is the binary `PINNED_EHOSCTL_SHA256` names.
       - name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
         env:
-          GH_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --dir "$RUNNER_TEMP"
           echo "$PINNED_EHOSCTL_SHA256  $RUNNER_TEMP/ehosctl_linux_x64" | sha256sum --check --strict -
@@ -715,18 +656,9 @@ jobs:
             echo "EHOSCTL_CA_FILE=$RUNNER_TEMP/ehos-ca.pem" >> "$GITHUB_ENV"
           fi
       - if: steps.preview.outputs.environment != '' && !github.event.pull_request.merged
-        id: ehosctl-release
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
-      - if: steps.preview.outputs.environment != '' && !github.event.pull_request.merged
         name: Install ehosctl ${{ env.PINNED_EHOSCTL_VERSION }}
         env:
-          GH_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "v$PINNED_EHOSCTL_VERSION" --repo EmpoweredHouse/ehos-tools --pattern ehosctl_linux_x64 --dir "$RUNNER_TEMP"
           echo "$PINNED_EHOSCTL_SHA256  $RUNNER_TEMP/ehosctl_linux_x64" | sha256sum --check --strict -

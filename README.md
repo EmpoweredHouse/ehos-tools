@@ -97,18 +97,12 @@ each platform's status, and building the binary from source.
 
 ## The generated project's CI
 
-A generated application's CI reads `ehos_contract` and `ehos_design` from private repositories,
-through the GitHub App *ehos-tools CI*, installed on ehos_contract and ehos-tools with read access
-to their contents and attestations. Until a new repository has the App's ID and private key as the
-secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`, its first job fails at once and says so. The
-ID and key are EmpoweredHouse's, from an organisation owner:
+A generated application's CI reads `ehos_contract` and `ehos_design` from public repositories,
+ehos_contract and ehos-tools, and installs `ehosctl` from the public releases of ehos-tools. It
+uses only the token GitHub gives each job, so a new repository needs no secret before its first
+run.
 
-```sh
-gh secret set EHOS_CI_APP_ID --body <the App's ID>
-gh secret set EHOS_CI_APP_PRIVATE_KEY < <the App's private key>.pem
-```
-
-What the workflow does with them, on `main` and for a pull request, is in
+What the workflow does, on `main` and for a pull request, is in
 [`ehos_app`'s README](packages/ehos_app/README.md#the-applications-ci).
 
 ## How it works

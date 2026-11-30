@@ -156,20 +156,12 @@ defmodule Mix.Tasks.EhosApp.InstallCase do
     EHOS: the project is ready. #{start}
         mix precommit
 
-    ehos_contract and ehos_design are read from private repositories. Build the image
-    with a GitHub token that can read both, as a build secret. Every dependency's mix.exs
-    runs where the token is, so prefer a fine-grained token that can read those two
-    repositories alone to the one `gh auth token` prints. Set GITHUB_TOKEN from where you
-    keep it rather than typing it, which leaves it in the shell's history, then:
+    ehos_contract and ehos_design are read from public repositories, so the CI and review
+    workflows this version writes need no secret for them. The Dockerfile asks for the
+    build secret github_token, which git does not need for these repositories, so any
+    value builds the image:
 
-        docker build --secret id=github_token,env=GITHUB_TOKEN .
-
-    The CI workflow reads them through a GitHub App installed on ehos_contract and
-    ehos-tools with read access to their contents. Give the repository the App's ID and
-    private key:
-
-        gh secret set EHOS_CI_APP_ID --body <the App's ID>
-        gh secret set EHOS_CI_APP_PRIVATE_KEY < <the App's private key>.pem
+        GITHUB_TOKEN=unused docker build --secret id=github_token,env=GITHUB_TOKEN .
     """
   end
 
