@@ -1,6 +1,10 @@
 defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
   use Mix.Tasks.EhosApp.InstallCase, async: true
 
+  # The review workflow from 0.38.0 to 0.41.0, the last that read ehos_contract and ehos-tools with
+  # a token of the GitHub App. The renaming reaches only a workflow that gives one.
+  @review_workflow File.read!("test/fixtures/review_workflow_0.41.0.yml")
+
   # ehos_contract's release v0.15.1, under the library's name before 0.16.0, which 0.37.1 pinned.
   @former_ref "b4e5a82e17e19588bb6b312e5b154c24254632ea"
   @release_ref "aa9f396472f1208c5d6009c1818d135339a9c694"
@@ -88,7 +92,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
 
     test "renames the schema lock and the review workflow of a project moved to the new name by hand" do
       installed = installed()
-      review = content(installed, ".github/workflows/review.yml")
+      review = @review_workflow
 
       igniter =
         installed
@@ -169,7 +173,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
       |> String.replace("EmpoweredHouse/ehos_contract", "EmpoweredHouse/eh-os-contract")
 
     # The review workflow as 0.37.1 wrote it, which names the repository alone.
-    review = igniter |> content(".github/workflows/review.yml") |> former_review()
+    review = former_review(@review_workflow)
 
     igniter
     |> with_file(".claude/settings.json", settings)

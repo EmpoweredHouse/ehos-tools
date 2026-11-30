@@ -145,7 +145,7 @@ it (eh-os D-146). A pull request of this repository is registered once the insta
 a fork's builds the image and publishes nothing. CI deploys no build: a person deploys the one they
 want to try ("Deploying", below), unless the repository turns on previews of pull requests (below).
 
-CI reads `ehos_contract`<%= if @design_system_dep do %> and `ehos_design`<% end %> from public repositories, and installs `ehosctl` from
+CI reads `ehos_contract`<%= if @design_system_dep do %> and `ehos_design` from public repositories<% else %> from a public repository<% end %>, and installs `ehosctl` from
 the public releases of ehos-tools, with no secret. The step of the Dockerfile that fetches
 dependencies asks for the build secret `github_token`, which reaches no layer of the image. Git
 does not need it for these repositories, so any value builds the image:

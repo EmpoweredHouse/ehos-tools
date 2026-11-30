@@ -944,7 +944,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
         development = content(again, "DEVELOPMENT.md")
 
         assert passage(development, "CI reads `ehos_contract`") == """
-               CI reads `ehos_contract` from public repositories, and installs `ehosctl` from
+               CI reads `ehos_contract` from a public repository, and installs `ehosctl` from
                the public releases of ehos-tools, with no secret. The step of the Dockerfile that fetches
                dependencies asks for the build secret `github_token`, which reaches no layer of the image. Git
                does not need it for these repositories, so any value builds the image:
