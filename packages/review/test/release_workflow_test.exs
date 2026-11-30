@@ -398,6 +398,23 @@ defmodule ReleaseWorkflowTest do
                :refused
     end
 
+    test "the tag job refuses a removed line that is no version line, where two lines' " <>
+           "templates overlap" do
+      overlapping =
+        Map.put(@tagged, "version_files", [
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}", "project" => "shop"},
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}-x", "project" => "shop"}
+        ])
+
+      ui = %{
+        "filename" => "packages/shop_ui/mix.exs",
+        "status" => "modified",
+        "patch" => "@@ -1,2 +1,2 @@\n-v0.4.0-x\n-evil\n+v0.5.0\n+v0.5.0-x"
+      }
+
+      assert tag_check(overlapping, "0.5.0", [notes("shop", "0.5.0"), ui]) == :refused
+    end
+
     test "the open job holds a component without a tag project to one version, moved up" do
       plain =
         @tagged

@@ -595,6 +595,10 @@ jobs:
                   | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                   | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                 end;
+            def held($m):
+              . as $old | $m.line | split("{version}") as [$before, $after]
+              | ($old | startswith($before)) and ($old | endswith($after))
+              and ($old[($before | length):(($old | length) - ($after | length))] | below($m.v));
             ($comp.tag_project == null
               or (($added | group_by(.p) | all(length == 1))
                 and any($added[]; .p == $comp.tag_project and .v == $v)))
@@ -611,11 +615,10 @@ jobs:
                     and ($removed | length) == ($moved | length)
                     and ([$patch[] | select(startswith("+")) | .[1:]] | sort)
                         == ([$moved[] | .v as $w | .line | sub("\\{version\\}"; $w)] | sort)
+                    and all($removed[]; . as $old | any($moved[]; . as $m | $old | held($m)))
                     and all($moved[]; . as $m
                       | ([$moved[] | select(.line == $m.line)] | length)
-                        == ([$removed[] | select(. as $old | $m.line | split("{version}") as [$before, $after]
-                             | ($old | startswith($before)) and ($old | endswith($after))
-                             and ($old[($before | length):(($old | length) - ($after | length))] | below($m.v)))] | length))
+                        == ([$removed[] | select(held($m))] | length))
                   elif ($comp.changelogs | index($f)) != null then
                     $s == "modified" or $s == "added"
                   elif ($f | startswith(".changes/")) and ($f | contains("..") | not) then
