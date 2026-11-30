@@ -290,8 +290,8 @@ Look for these on purpose; each one has already happened here.
   do not reach anyone who installs a binary.
 - No version changes outside a release's pull request, which the release workflow opens
   (`ehos-dev:release`); `main` keeps the last released version.
-- Every repository a generated project reads that is private (`ehos_contract`, this one) is
-  readable in its CI workflow and through its Dockerfile's build secret.
+- A generated project reads its dependencies from public repositories (`ehos_contract`, this
+  one): its CI workflow and its Dockerfile need no token for them, and none is given to them.
 - A CI check of what a pull request changes reads its merge commit, the checkout's `HEAD`
   against `HEAD^1`, not `base.sha` against `head.sha`: a branch cut before a release lacks the
   release, which merging carries in (#585).

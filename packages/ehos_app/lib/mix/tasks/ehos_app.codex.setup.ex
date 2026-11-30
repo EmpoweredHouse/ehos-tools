@@ -3,7 +3,7 @@ defmodule Mix.Tasks.EhosApp.Codex.Setup do
   Installs the project's pinned native Codex marketplace plugins.
 
   Trust the application in Codex first, then run `mix ehos_app.codex.setup` from its root.
-  Codex must be installed and Git must have access to the private marketplace repositories.
+  Codex must be installed.
   Restart the Codex session after setup. This installs plugins into Codex's own cache and
   leaves Claude's configuration and the application's skills untouched.
   """

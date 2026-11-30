@@ -26,9 +26,7 @@ ehosctl call shop shop.record_entry amount:=100
 
 > **Status: in use, early.** `ehosctl` creates, checks, deploys and calls applications, makes the
 > server under an installation, and installs and upgrades EHOS on it; applications in production
-> use were generated from the template and run on EHOS. Releases are internal while the
-> repository is private: see
-> [While the repository is private](packages/ehosctl/README.md#while-the-repository-is-private).
+> use were generated from the template and run on EHOS.
 > What is still open is in [docs/spike.md](docs/spike.md).
 
 ## What is in it
@@ -66,7 +64,7 @@ You need [mise](https://mise.jdx.dev) and Docker, which runs the project's Postg
 need Erlang or Elixir: `ehosctl` carries its own runtime, and mise installs the project's.
 
 ```sh
-mise use -g github:EmpoweredHouse/ehos-tools   # while the repository is private: see Installing
+mise use -g github:EmpoweredHouse/ehos-tools
 ehosctl init shop
 cd shop
 mix setup
@@ -90,8 +88,7 @@ mise use -g github:EmpoweredHouse/ehos-tools
 ([why](packages/ehosctl/README.md#windows)). The binaries are
 also attached to each [release](https://github.com/empoweredhouse/ehos-tools/releases), with a
 `SHA256SUMS` file to check them against. [`ehosctl`'s README](packages/ehosctl/README.md#installing)
-has the rest: the token mise needs
-[while the repository is private](packages/ehosctl/README.md#while-the-repository-is-private),
+has the rest: [a GitHub token for mise](packages/ehosctl/README.md#a-github-token-for-mise),
 [upgrading](packages/ehosctl/README.md#upgrading), [asdf](packages/ehosctl/README.md#with-asdf),
 each platform's status, and building the binary from source.
 

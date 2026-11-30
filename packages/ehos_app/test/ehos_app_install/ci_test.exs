@@ -84,7 +84,6 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  platforms: ${{ matrix.platform }}
                  labels: ${{ steps.meta.outputs.labels }}
                  outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != '')) }}
-                 secrets: github_token=unused
                ''')
 
       publish = workflow["jobs"]["publish"]
@@ -131,22 +130,37 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       workflow = File.read!(@template)
       jobs = workflow()["jobs"]
 
-      refute workflow =~ "secrets."
+      refute workflow =~ "secrets"
+      refute workflow =~ "github_token"
       refute workflow =~ "create-github-app-token"
       refute workflow =~ "insteadOf"
       assert step(jobs["check"]["steps"], "name", "mix deps.get") == yaml(@deps_get)
     end
 
-    # mise installs `ehosctl` from ehos-tools' releases, checking their attestations first,
-    # which the job's token may read only with `attestations: read`. The step that installs is the
-    # one that hands mise the token, and it comes before any dependency's code runs. The binary
+    # git needs no credential after a checkout, so none keeps the job's token in `.git/config`,
+    # where the code of a dependency, or of the image's build, could read it.
+    test "keeps the job's token out of every checkout" do
+      checkouts =
+        for {name, job} <- workflow()["jobs"],
+            step <- job["steps"],
+            String.starts_with?(step["uses"] || "", "actions/checkout@"),
+            do: {name, step["with"]["persist-credentials"]}
+
+      assert checkouts != []
+      assert Enum.reject(checkouts, &match?({_job, false}, &1)) == []
+    end
+
+    # mise installs `ehosctl` from ehos-tools' releases, checking their attestations first. They
+    # are public, and a job's permissions are its own repository's, so the job grants its token
+    # no more than `contents: read`. The step that installs is the one that hands mise the token,
+    # and it comes before any dependency's code runs. The binary
     # runs only once it is checked against the SHA-256 its release published, since a release's
     # asset can be replaced under the same tag.
     test "installs the released ehosctl with mise, with the job's read-only token, and checks it" do
       check = workflow()["jobs"]["check"]
       steps = check["steps"]
 
-      assert check["permissions"] == %{"contents" => "read", "attestations" => "read"}
+      assert check["permissions"] == %{"contents" => "read"}
 
       install = step(steps, "name", "Install ehosctl")
 

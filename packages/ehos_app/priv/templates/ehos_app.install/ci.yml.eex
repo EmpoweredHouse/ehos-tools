@@ -63,13 +63,17 @@ jobs:
       # in place of `compose.yaml`'s, where the template wrote it so; Postgrex reads it where the
       # configuration names no port.
       PGPORT: "5432"
-    # mise checks the GitHub attestations of ehosctl's release before it installs from it, which
-    # the job's token may do only with `attestations: read`.
+    # mise checks the GitHub attestations of ehosctl's release before it installs from it. They
+    # are public, as ehos-tools is, so the job's token needs no permission for them: a job's
+    # permissions are those of its own repository.
     permissions:
       contents: read
-      attestations: read
     steps:
+      # git keeps no token in `.git/config`, where the code of a dependency could read it: nothing
+      # here pushes, and the dependencies come from public repositories.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # The Erlang and Elixir in `.tool-versions`.
       - uses: jdx/mise-action@v4
       # `ehosctl`, installed as a developer installs it, before any dependency's code runs here.
@@ -152,7 +156,11 @@ jobs:
       contents: read
       packages: write
     steps:
+      # git keeps no token, which here may write packages, where the code the build runs could
+      # read it.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # An image name is lowercase; the repository's name may not be.
       - id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -170,11 +178,7 @@ jobs:
       # Built on every pull request, pushed from `main` and from a pull request `publish` registers:
       # this repository's (a fork's has no token that may write), not a bot's, where the repository
       # names its installation. By digest and untagged: the index the next job makes is what gets
-      # a tag.
-      #
-      # The Dockerfile's step that fetches dependencies requires the build secret `github_token`.
-      # ehos_contract and ehos-tools are public, so git needs no credential for them, and CI gives
-      # that step a placeholder, not the job's token, which may write packages.
+      # a tag. The Dockerfile takes no build secret: ehos_contract and ehos-tools are public.
       - id: build
         uses: docker/build-push-action@v7
         with:
@@ -182,7 +186,6 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != '')) }}
-          secrets: github_token=unused
       - if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != ''))
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

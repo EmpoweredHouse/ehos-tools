@@ -34,8 +34,8 @@ There are two ways to install it:
   ```
 
   It is on your `PATH` if mise is active in your shell (`mise activate`, or its shims directory on
-  the `PATH`); with asdf, see [With asdf](#with-asdf). While the repository is private, mise needs a
-  token: see [below](#while-the-repository-is-private). `ehosctl --version` prints its version and
+  the `PATH`); with asdf, see [With asdf](#with-asdf). If GitHub refuses mise, give mise a token:
+  see [A GitHub token for mise](#a-github-token-for-mise). `ehosctl --version` prints its version and
   what `init` creates an application from: the template's version and commit, and the Erlang,
   Elixir and generators it pins.
 
@@ -45,10 +45,9 @@ There are two ways to install it:
   `shasum -a 256 --check --ignore-missing SHA256SUMS` on macOS), make it executable and put it on
   your `PATH` as `ehosctl`.
 
-Homebrew is not one of them yet: it downloads a formula's binary without credentials, so it cannot
-install from this private repository's releases. The formula,
+Homebrew is not one of them yet. The formula,
 [`packaging/homebrew/ehosctl.rb`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packaging/homebrew/ehosctl.rb),
-waits until the repository is public.
+is in no tap yet.
 
 | Target | Platform | Status |
 | --- | --- | --- |
@@ -59,15 +58,14 @@ waits until the repository is public.
 
 To run the code of a branch instead, [build it from source](#building-the-binary).
 
-### While the repository is private
+### A GitHub token for mise
 
-mise needs a GitHub token that can read it. It reads one from `GITHUB_TOKEN` or
-`MISE_GITHUB_TOKEN`, or from `gh`'s `~/.config/gh/hosts.yml` (`github.gh_cli_tokens`, on by
-default). `gh` keeps its token in the system's keyring instead, unless it was signed in with
-`--insecure-storage`, and mise does not read the keyring. Without a token, GitHub answers mise with
-a 404, as for a repository that does not exist. Prefer a fine-grained token that reads ehos-tools
-alone, with *Contents: read* and, since mise 2026.10 reads the release's attestations with it,
-*Attestations: read*, whose *Resource owner* is EmpoweredHouse:
+ehos-tools is a public repository, so mise installs `ehosctl` with no token. Without a token,
+GitHub allows 60 requests an hour from one address, and then refuses mise. If GitHub refuses
+mise, give mise a token. mise reads one from `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN`, or from
+`gh`'s `~/.config/gh/hosts.yml` (`github.gh_cli_tokens`, on by default). `gh` keeps its token in
+the system's keyring instead, unless it was signed in with `--insecure-storage`, and mise does not
+read the keyring. Prefer a fine-grained token with access to public repositories alone:
 
 ```sh
 read -rs MISE_GITHUB_TOKEN
@@ -86,9 +84,9 @@ dependency's build script included, would read it.
 After a command, at most once a day, `ehosctl` says when a newer one is released, with the command
 that moves to it ([The update notice](docs/commands/versions.md#the-update-notice)); `ehosctl
 versions` prints the same command, and says whether the installation you use accepts that release.
-Both read the releases from GitHub with `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`: while the
-repository is private, a token given to `mise use` alone does not reach them: without one,
-`versions` says it cannot see the releases and the notice says nothing.
+Both read the releases from GitHub, with `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`, when one is
+set. A token given to `mise use` alone does not reach them. If GitHub refuses the request,
+`versions` says why, and the notice says nothing.
 
 ```sh
 mise use -g github:EmpoweredHouse/ehos-tools@<the new version>
