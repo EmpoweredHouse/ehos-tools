@@ -340,7 +340,7 @@ defmodule EhosRelease.MergedTest do
       mock_files(with_ui(tagged_files(), ui_patch([{"0.2.0", "0.2.1"}], {"0.4.0", "0.5.0"})))
       mock_pins_and_tags()
 
-      assert {:ok, %{version: "0.5.0"}} = Merged.merged(dir, @repository, @commit, mocks())
+      assert Merged.merged(dir, @repository, @commit, mocks()) == {:ok, released()}
     end
 
     test "passes a release that raises a requirement in the file of a project it leaves out",
@@ -354,7 +354,7 @@ defmodule EhosRelease.MergedTest do
       mock_files(engine_only(ui_patch([], {"0.4.0", "0.5.0"})))
       mock_pins_and_tags()
 
-      assert {:ok, %{version: "0.5.0"}} = Merged.merged(dir, @repository, @commit, mocks())
+      assert Merged.merged(dir, @repository, @commit, mocks()) == {:ok, released()}
     end
 
     test "refuses a change to the line of a project the release leaves out, in a file it changes",
@@ -371,6 +371,37 @@ defmodule EhosRelease.MergedTest do
       assert Merged.merged(dir, @repository, @commit, mocks()) ==
                {:error,
                 ["pull request 12 changes packages/shop_ui/mix.exs beyond its version lines"]}
+    end
+
+    test "refuses a removed line of a project the release leaves out, replaced by a moved one",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(%{"shop" => "0.5.0", "shop_ui" => "0.2.0", "shop_api" => "0.9.0"})
+      |> write_requirement!("0.4.0")
+
+      requirement = &String.replace(requirement_line(), "{version}", &1)
+      mix = Path.join(dir, "packages/shop_ui/mix.exs")
+      File.write!(mix, requirement.("0.4.0") <> "\n" <> requirement.("0.5.0") <> "\n")
+
+      ui = %{
+        "filename" => "packages/shop_ui/mix.exs",
+        "status" => "modified",
+        "patch" => "@@ -1,2 +1,2 @@\n-  @version \"0.2.0\"\n+" <> requirement.("0.5.0")
+      }
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(engine_only(ui))
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 removes a line of packages/shop_ui/mix.exs that is no version " <>
+                    "line of a project it releases",
+                  "packages/shop_ui/mix.exs: the line `#{requirement_line()}` is found 2 times, " <>
+                    "not once"
+                ]}
     end
 
     test "refuses a requirement left as it was, or moved back, when its project moves",
@@ -410,6 +441,8 @@ defmodule EhosRelease.MergedTest do
                 ]}
     end
   end
+
+  defp released, do: %{component: "shop", version: "0.5.0", tag: "v0.5.0", pull_request: 12}
 
   # shop_ui's `mix.exs` in the pull request: its own version lines, then its requirement's.
   defp ui_patch(own, {from, to}) do

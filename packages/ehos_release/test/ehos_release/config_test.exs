@@ -160,9 +160,11 @@ defmodule EhosRelease.ConfigTest do
       tagged = Map.update!(@tagged, "version_files", &(&1 ++ [@requirement]))
       {:ok, config} = Config.parse(json(%{"c" => tagged}))
 
-      assert %{path: "web/mix.exs", line: "@engine_requirement ~> {version}", project: "engine"} in config.components[
-               "c"
-             ].version_files
+      assert config.components["c"].version_files == [
+               %{path: "engine/mix.exs", line: "@version {version}", project: "engine"},
+               %{path: "web/mix.exs", line: "@version {version}", project: "web"},
+               %{path: "web/mix.exs", line: "@engine_requirement ~> {version}", project: "engine"}
+             ]
     end
 
     test "refuses a line of a file named twice, with or without a tag project" do

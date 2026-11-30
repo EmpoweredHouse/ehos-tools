@@ -3,7 +3,7 @@ defmodule EhosRelease.Merged do
   The stage `merged` of the release workflow, in a job that holds no key (eh-os D-205, "A
   release", step 4; T-34): on the commit a push to `main` brings, it finds the release pull request
   merged there, and refuses unless an administrator merged it, it changed nothing but the
-  release's files, its version is in every version file, no fragment of its component is left, a
+  release's files, each version line of a project it moves holds that project's version, no fragment of its component is left, a
   protected tag names every pin, no other workflow names the App's key, and its tag does not exist
   yet.
 
@@ -280,17 +280,25 @@ defmodule EhosRelease.Merged do
     removed
     |> Enum.map(&held(&1, moved))
     |> Enum.uniq()
-    |> Enum.flat_map(fn {old, version} ->
-      if version && above?(version, old),
-        do: [],
-        else: [
-          "pull request #{pull.number} moves #{path} from #{old || "a line it cannot read"} " <>
-            "to #{version || "no version of the release"}, which is not above it"
+    |> Enum.flat_map(fn
+      {nil, nil} ->
+        [
+          "pull request #{pull.number} removes a line of #{path} that is no version line of a " <>
+            "project it releases"
         ]
+
+      {old, version} ->
+        if above?(version, old),
+          do: [],
+          else: [
+            "pull request #{pull.number} moves #{path} from #{old} to #{version}, which is not " <>
+              "above it"
+          ]
     end)
   end
 
-  # The version a removed line held, beside its line's new one; neither when no line reads it.
+  # The version a removed line held, beside its line's new one; neither when no line of a
+  # project the release moves reads it.
   defp held(text, moved) do
     Enum.find_value(moved, {nil, nil}, fn {line, version} ->
       if old = old_version(text, line), do: {old, version}
