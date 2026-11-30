@@ -8,6 +8,9 @@ defmodule ReadmeTest do
 
   @package Path.expand("..", __DIR__)
 
+  # Each pattern twice: anywhere in the README, so a second copy of the line fails, and as the
+  # whole line `.github/ehos-release.json` names, which the release moves and refuses to find
+  # other than once.
   test "the README's dependency names the newest release in CHANGELOG.md, by version and by tag" do
     [released] =
       Regex.run(~r/^## \[(\d+\.\d+\.\d+)\]/m, File.read!(Path.join(@package, "CHANGELOG.md")),
@@ -16,11 +19,16 @@ defmodule ReadmeTest do
 
     readme = File.read!(Path.join(@package, "README.md"))
 
-    assert Regex.scan(~r/\{:ehos_platform, "~> ([^"]+)"/, readme, capture: :all_but_first) ==
-             [[released]]
+    for pattern <- [
+          ~r/\{:ehos_platform, "~> ([^"]+)"/,
+          ~r/^\{:ehos_platform, "~> ([^"]+)",$/m,
+          ~r/ehos_platform-v(\S+) names/,
+          ~r/^ ref: "<the commit ehos_platform-v(\S+) names>"\}$/m
+        ] do
+      found = Regex.scan(pattern, readme, capture: :all_but_first)
 
-    assert Regex.scan(~r/ehos_platform-v(\S+) names/, readme, capture: :all_but_first) == [
-             [released]
-           ]
+      assert found == [[released]],
+             "#{inspect(pattern)} finds #{inspect(found)}, not #{inspect([[released]])}"
+    end
   end
 end

@@ -5,7 +5,8 @@
 # binary, as ci.yml's `build` filter lists it (its code, dependencies and toolchain, `ehos_platform`
 # with its `priv/`, a path dependency `mix.lock` does not name, and the parts of `ehos_design` its
 # sign-in page inlines); for `ehos_platform` too, its `lib/`, `priv/` and `mix.exs`, so a change
-# there asks for both lines or one `No changelog:`; for `ehos_app`, `ehos_design`,
+# there asks for both lines or one `No changelog:`, and a release of `ehos_platform` that changes
+# nothing else of `ehosctl`'s covers both; for `ehos_app`, `ehos_design`,
 # `ehos_diagrams`, `ehos_tunnel` and `ehos_bus`, which a project takes as a dependency, their `lib/`, `priv/` and `mix.exs`; for
 # `ehos_release` also its `mix.lock` and `.tool-versions`, the root `.tool-versions` (its Erlang and Elixir), and
 # `ehos-release.yml` and `ehos-pins.yml`, which its tag releases and which run it from its checkout. Tests, docs, CI, `ehos_design`'s
@@ -83,6 +84,9 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: dorny/paths-filter@v4
         with:
+          # `<filter>_files` too, the paths apart by spaces: a release of ehos_platform covers
+          # ehosctl only where its version is all it changes of `ehosctl_code`.
+          list-files: escape
           filters: |
             # ci.yml's `build` filter, but for ci.yml itself: what goes into the binary, and the
             # shared workflow ehosctl's tag releases beside it. `Ehosctl.BuildPathsTest` holds the
@@ -150,6 +154,7 @@ jobs:
         # package without its line is named, in one run.
         env:
           EHOSCTL_CODE: ${{ steps.filter.outputs.ehosctl_code }}
+          EHOSCTL_CODE_FILES: ${{ steps.filter.outputs.ehosctl_code_files }}
           EHOS_APP_CODE: ${{ steps.filter.outputs.ehos_app_code }}
           EHOS_DESIGN_CODE: ${{ steps.filter.outputs.ehos_design_code }}
           EHOS_DIAGRAMS_CODE: ${{ steps.filter.outputs.ehos_diagrams_code }}
@@ -177,10 +182,18 @@ jobs:
                   if git show "HEAD:packages/$project/mix.exs" 2>/dev/null | grep -Fx "$line" >/dev/null &&
                     ! git show "HEAD^1:packages/$project/mix.exs" 2>/dev/null | grep -Fx "$line" >/dev/null; then
                     echo "$project"
+                    echo "release:$project"
                   fi
                 fi
               done
           )
+          # ehosctl builds ehos_platform by path, so the version a release of ehos_platform sets
+          # in its mix.exs is in `ehosctl_code`, and no user of ehosctl sees it. The release covers
+          # ehosctl when that file is all it changes there.
+          if printf '%s\n' "$projects" | grep -Fx release:ehos_platform >/dev/null &&
+            [ "$EHOSCTL_CODE_FILES" = packages/ehos_platform/mix.exs ]; then
+            projects+=$'\nehosctl'
+          fi
           missing=()
           check() {
             if [ "$2" != "true" ]; then
