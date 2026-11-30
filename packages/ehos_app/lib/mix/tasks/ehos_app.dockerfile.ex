@@ -181,9 +181,12 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A `--mount` of the build secret `github_token`, whatever the order of its options.
-    defp secret_mount?(content),
-      do: content =~ ~r/--mount=(?=\S*\btype=secret\b)(?=\S*\bid=github_token\b)/
+    # A `--mount` of the build secret `github_token` on a line that is not a comment, whatever the
+    # order of its options. BuildKit names a secret mount with no `id` by its target's basename.
+    defp secret_mount?(content) do
+      content =~
+        ~r/^(?!\s*#)[^\n]*--mount=(?=\S*\btype=secret\b)(?=\S*(?:\bid=|\b(?:target|dst|destination)=\S*\/)github_token\b)/m
+    end
 
     defp replace_content(igniter, content, content), do: igniter
 

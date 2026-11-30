@@ -174,6 +174,38 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
     assert igniter.notices == [@secret_notice]
   end
 
+  test "says what to remove from a secret step that names the secret by its target alone" do
+    changed =
+      String.replace(
+        @with_secret,
+        "--mount=type=secret,id=github_token,required=true",
+        "--mount=type=secret,target=/run/secrets/github_token,required=true"
+      )
+
+    igniter = with_dockerfile(changed)
+
+    assert_unchanged(igniter)
+    assert igniter.notices == [@secret_notice]
+  end
+
+  test "says nothing of a secret step the developer commented out" do
+    commented =
+      @phoenix <> "# RUN --mount=type=secret,id=github_token,required=true mix deps.get\n"
+
+    igniter = with_dockerfile(commented)
+
+    assert_unchanged(igniter)
+    assert igniter.notices == []
+  end
+
+  test "puts an earlier version's step back to Phoenix's beside a secret step of the developer's, and says what to remove" do
+    own = String.replace(@with_secret, "are read from private", "are read, private,")
+    igniter = with_dockerfile(@with_secret <> "FROM builder AS second\n" <> own)
+
+    assert dockerfile(igniter) == @phoenix <> "FROM builder AS second\n" <> own
+    assert igniter.notices == [@secret_notice]
+  end
+
   test "says what to remove from a secret step of the developer's, and leaves it" do
     changed = String.replace(@with_secret, "are read from private", "are read, private,")
     igniter = with_dockerfile(changed)
