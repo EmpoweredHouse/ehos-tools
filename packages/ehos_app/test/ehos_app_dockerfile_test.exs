@@ -152,12 +152,17 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
     assert with_dockerfile(step) |> dockerfile() == @phoenix
   end
 
-  test "puts every copy of a step an earlier version wrote back to Phoenix's, in one run" do
+  test "puts every copy of a step an earlier version wrote back to Phoenix's, in one run, and a second run changes nothing" do
     two_stages = @with_secret <> "FROM builder AS second\n" <> @with_secret
     igniter = with_dockerfile(two_stages)
 
     assert dockerfile(igniter) == @phoenix <> "FROM builder AS second\n" <> @phoenix
     assert igniter.notices == []
+
+    igniter
+    |> apply_igniter!()
+    |> Igniter.compose_task("ehos_app.dockerfile", [])
+    |> assert_unchanged()
   end
 
   test "says what to remove from a secret step whose mount names its options in another order" do
