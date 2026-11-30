@@ -8,6 +8,8 @@ defmodule ReadmeTest do
 
   @package Path.expand("..", __DIR__)
 
+  # Whole lines, as `.github/ehos-release.json` names them: the release moves the version in
+  # these two lines alone, and refuses a README where either is not found exactly once.
   test "the README's dependency names the newest release in CHANGELOG.md, by version and by tag" do
     [released] =
       Regex.run(~r/^## \[(\d+\.\d+\.\d+)\]/m, File.read!(Path.join(@package, "CHANGELOG.md")),
@@ -16,10 +18,12 @@ defmodule ReadmeTest do
 
     readme = File.read!(Path.join(@package, "README.md"))
 
-    assert Regex.scan(~r/\{:ehos_design, "~> ([^"]+)"/, readme, capture: :all_but_first) ==
+    assert Regex.scan(~r/^\{:ehos_design, "~> ([^"]+)",$/m, readme, capture: :all_but_first) ==
              [[released]]
 
-    assert Regex.scan(~r/ehos_design-v(\S+) names/, readme, capture: :all_but_first) == [
+    assert Regex.scan(~r/^ ref: "<the commit ehos_design-v(\S+) names>"\}$/m, readme,
+             capture: :all_but_first
+           ) == [
              [released]
            ]
   end

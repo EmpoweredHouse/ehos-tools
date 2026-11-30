@@ -10,15 +10,19 @@ defmodule ReadmeTest do
 
   # Before the first release, the README names the version it will be, 0.1.0, which the first
   # release takes from its fragment, so that its pull request changes no line of it.
+  # Whole lines, as `.github/ehos-release.json` names them: the release moves the version in
+  # these two lines alone, and refuses a README where either is not found exactly once.
   test "the README's dependency names the newest release in CHANGELOG.md, by version and by tag" do
     released = newest_release() || first_release()
 
     readme = File.read!(Path.join(@package, "README.md"))
 
-    assert Regex.scan(~r/\{:ehos_bus, "~> ([^"]+)"/, readme, capture: :all_but_first) ==
+    assert Regex.scan(~r/^\{:ehos_bus, "~> ([^"]+)",$/m, readme, capture: :all_but_first) ==
              [[released]]
 
-    assert Regex.scan(~r/ehos_bus-v(\S+) names/, readme, capture: :all_but_first) == [
+    assert Regex.scan(~r/^ ref: "<the commit ehos_bus-v(\S+) names>"\}$/m, readme,
+             capture: :all_but_first
+           ) == [
              [released]
            ]
   end
