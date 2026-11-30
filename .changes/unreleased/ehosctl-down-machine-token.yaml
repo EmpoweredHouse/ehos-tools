@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server down` tells the person to revoke the token of the machine account that the
+      cluster pulled images with, and to remove it from the shared password manager and the
+      recovery kit, if no other installation pulls with that account.
+time: 2026-11-29T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1992
