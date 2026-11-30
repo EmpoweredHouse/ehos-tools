@@ -5,23 +5,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   # test/fixtures/ci_workflows/<version>.yml.
   @earlier_workflows ~w(0.2.0 0.2.1 0.3.0 0.5.0 0.6.1 0.8.0 0.15.0 0.16.0 0.17.0 0.18.0 0.19.0
                         0.22.0 0.23.0 0.25.0 0.26.0 0.28.0 0.29.0 0.30.0 0.31.0 0.32.0 0.34.0
-                        0.35.0 0.36.0 0.37.0 0.38.0 0.39.0 0.40.0 0.41.0)
+                        0.35.0 0.36.0 0.37.0 0.38.0 0.39.0 0.40.0 0.41.0
+                        0.42.0)
 
   @template "priv/templates/ehos_app.install/ci.yml.eex"
 
   # The check job's steps, each by its name, else its id, its action or its command.
   @check_steps [
-    "actions/checkout@v7",
-    "jdx/mise-action@v4",
+    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c",
     "Install ehosctl",
-    "actions/cache@v6",
-    "ikalnytskyi/action-setup-postgres@v8",
+    "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+    "ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee",
     "mix local.hex --force",
     "mix deps.get",
     "Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary",
     "mise exec -- ehosctl verify",
     "Check ehosctl verify wrote the bundle",
-    "actions/upload-artifact@v7"
+    "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
   ]
 
   # The check job's fetch of the test environment's dependencies, from public repositories, with
@@ -32,6 +33,21 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   '''
 
   describe "CI" do
+    # ehos-tools#1326: a tag can be moved by the action's owner, a commit cannot. The tag stays
+    # in a comment beside it, for whoever reads or moves the pin.
+    test "uses every action of another repository by a commit, with its tag beside it" do
+      installed = installed()
+
+      unpinned =
+        for path <- ~w(.github/workflows/ci.yml .github/workflows/review.yml),
+            line <- installed |> content(path) |> String.split("\n"),
+            line =~ ~r/^\s*(- )?uses: /,
+            not (line =~ ~r/uses: [\w.-]+\/[\w.\/-]+@[0-9a-f]{40} # v\d[\w.]*$/),
+            do: {path, String.trim(line)}
+
+      assert unpinned == []
+    end
+
     test "gates the project with ehosctl verify, then builds the image by digest beside the bundle" do
       workflow = workflow()
       check = workflow["jobs"]["check"]["steps"]
@@ -59,9 +75,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  fi
                ''')
 
-      assert step(check, "uses", "actions/upload-artifact@v7") ==
+      assert step(
+               check,
+               "uses",
+               "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+             ) ==
                yaml(~S'''
-               uses: actions/upload-artifact@v7
+               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
                with:
                  name: ehos-bundle
                  path: _build/ehos.bundle
@@ -78,7 +98,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       assert step(image["steps"], "id", "build") ==
                yaml(~S'''
                id: build
-               uses: docker/build-push-action@v7
+               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
                with:
                  context: .
                  platforms: ${{ matrix.platform }}
@@ -924,12 +944,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                    env:
                      MIX_ENV: dev
                    steps:
-                     - uses: actions/checkout@v7
+                     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                        with:
                          persist-credentials: false
-                     - uses: jdx/mise-action@v4
+                     - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
                      - id: cache
-                       uses: actions/cache/restore@v6
+                       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
                        with:
                          path: |
                            deps
@@ -943,7 +963,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                        env:
                          PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
                      - if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
-                       uses: actions/cache/save@v6
+                       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
                        with:
                          path: |
                            deps

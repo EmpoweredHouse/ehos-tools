@@ -2013,16 +2013,15 @@ if Code.ensure_loaded?(Igniter) do
       """)
     end
 
-    # The workflow as each earlier version wrote it, by SHA-256: 0.2.0's, 0.2.1's, 0.3.0's,
-    # which 0.4.0 wrote too, 0.5.0's, which 0.5.1 and 0.6.0 wrote too, 0.6.1's, which 0.7.0
-    # wrote too, 0.8.0's, which every version to 0.14.0 wrote too, 0.15.0's, 0.16.0's, 0.17.0's,
-    # 0.18.0's, 0.19.0's, which 0.20.0 and 0.21.0 wrote too, 0.22.0's, 0.23.0's, which 0.24.0
-    # wrote too, 0.25.0's, 0.26.0's, which 0.27.0 wrote too, 0.28.0's, 0.29.0's, 0.30.0's,
-    # 0.31.0's, 0.32.0's, which 0.33.0 wrote too, 0.34.0's, 0.35.0's, 0.36.0's, 0.37.0's,
-    # which 0.37.1 wrote too, 0.38.0's, 0.39.0's, 0.40.0's, and 0.41.0's. The template takes no
-    # assigns, so a version wrote the same bytes into every project. A release that changes
-    # `ci.yml.eex` adds the hash of what it replaces here, and that file to
-    # test/fixtures/ci_workflows/.
+    # The workflow as each earlier version wrote it, by SHA-256: 0.2.0's, 0.2.1's, 0.3.0's, which
+    # 0.4.0 wrote too, 0.5.0's, which 0.5.1 and 0.6.0 wrote too, 0.6.1's, which 0.7.0 wrote too,
+    # 0.8.0's, which every version to 0.14.0 wrote too, 0.15.0's, 0.16.0's, 0.17.0's, 0.18.0's,
+    # 0.19.0's, which 0.20.0 and 0.21.0 wrote too, 0.22.0's, 0.23.0's, which 0.24.0 wrote too,
+    # 0.25.0's, 0.26.0's, which 0.27.0 wrote too, 0.28.0's, 0.29.0's, 0.30.0's, 0.31.0's, 0.32.0's,
+    # which 0.33.0 wrote too, 0.34.0's, 0.35.0's, 0.36.0's, 0.37.0's, which 0.37.1 wrote too,
+    # 0.38.0's, 0.39.0's, 0.40.0's, 0.41.0's, and 0.42.0's. The template takes no assigns, so a
+    # version wrote the same bytes into every project. A release that changes `ci.yml.eex` adds the
+    # hash of what it replaces here, and that file to test/fixtures/ci_workflows/.
     @earlier_ci_workflows [
       "4c1a95dfe62e3d2f429b260416d4b4e2b3266de0281ee351bf514f04c6320743",
       "0f26900d5726a2c9510365b943ac4246e57b81d80ac57dd434901bcd47733c61",
@@ -2051,7 +2050,8 @@ if Code.ensure_loaded?(Igniter) do
       "75050d06b9613c5d62fcbb28aabb90cd8b9e56f130f7ecca5a8f01783fe7c776",
       "9be6f413b92806f01b94afa7345a4a6f923bb9bb3fec2d098048222a9dbb507a",
       "68cf90ef981db97d0ea5f83e4ff935c19c5925c9132c504d703ba6fc2b9de761",
-      "c137d8f4ea845a583d03e25ef274e9d9fb33bed3d0d6f44a073229265f9afbb0"
+      "c137d8f4ea845a583d03e25ef274e9d9fb33bed3d0d6f44a073229265f9afbb0",
+      "4925f4e569b6a8b889e80f92d7a8eea909db58c35a3498d3c9a217f53bc6b095"
     ]
 
     # The workflow is the developer's once they change it. One that is still, byte for byte,
