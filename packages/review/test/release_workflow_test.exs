@@ -151,6 +151,23 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
+  test "the walk of quotes finds a quote mark that splits a program, and nothing in valid shell" do
+    # Each passes `bash -n`: the pairs split the program without a syntax error. "steps' " closes
+    # before a space, which the walk lets pass; "jobs'" opens after a letter, which it finds.
+    assert quotes_in_words("jq -en '\n  # the file's header and the job's name\n  true'") == [
+             2,
+             2
+           ]
+
+    assert quotes_in_words("jq -r '\n  # the steps' outputs, and the jobs' too\n  .a' f.json") ==
+             [2]
+
+    assert quotes_in_words(~S|echo "it's fine" # and it's a comment| <> "\n" <> ~S|echo don\'t|) ==
+             []
+
+    assert quotes_in_words("jq -en '\n  # no quote mark here\n  true' > /dev/null") == []
+  end
+
   test "every input reaches a step through env:, never through ${{ }} in a run" do
     for path <- [@release, @pins], {name, job} <- jobs(path), step <- job["steps"], step["run"] do
       refute step["run"] =~ ~r/\$\{\{/, "#{Path.basename(path)}: #{name} has ${{ }} in a run"
