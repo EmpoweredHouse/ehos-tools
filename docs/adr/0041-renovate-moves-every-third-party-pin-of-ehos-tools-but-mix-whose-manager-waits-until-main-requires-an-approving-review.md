@@ -98,8 +98,10 @@ Two kinds of update wait on the Dependency Dashboard until a person asks for the
 
 - ehos_contract: a new release is a change to the installer, whose tests name the pinned commit
   and the notice of the move, and `ehos_bus` pins it too.
-- A new commit for a tag a third-party action already had: the tag was moved or the release
-  replaced. The 3-day delay reads a date the tag's author sets, so it does not guard this.
+- A new commit for a full version's tag (`v4.3.0`) that a third-party action already had: the tag
+  was moved or the release replaced. The 3-day delay reads a date the tag's author sets, so it
+  does not guard this. A major tag (`v8`) moves with each release, and its new commit is proposed
+  as usual.
 
 The pins of ehos-tools' own releases (the `ehos_design`, `ehos_bus` and plugin pins of
 `ehos_app`'s `priv/pins.json`, `.claude/settings.json`'s plugins) are not read: they move with
@@ -127,7 +129,9 @@ delay of a security fix that D-165 asks for comes with the Mix manager.
   so.
 - Bad, because the 3-day delay reads a release's date from its source: for a tag, the commit's or
   the tagger's, which whoever pushed it sets. A new tag dated in the past is proposed at once.
-  Mitigation: actions are pinned by commit; a moved tag waits for a person on the Dashboard.
+  Mitigation: actions are pinned by commit; a moved tag waits for a person on the Dashboard; and
+  whoever merges an update of an action that runs next to a key (`create-github-app-token`,
+  `renovatebot/github-action`, those in `ehos-release.yml`) checks the release's date on GitHub.
 - Bad, because each pull request carries upstream release notes, which an agent may read before it
   merges. The rule for such text is [eh-os #1395](https://github.com/EmpoweredHouse/eh-os/issues/1395)'s,
   as D-165 says.

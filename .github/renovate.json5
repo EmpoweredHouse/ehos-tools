@@ -271,12 +271,14 @@
       prHeader: "No issue: a dependency update by Renovate (T-41).\n\nThis moves the pin alone. Before merging, move the installer to it as a release of ehos_contract asks (its tests name the pinned commit and the notice of the move, and `packages/ehos_bus/mix.exs` pins it too), and add a fragment with `changie new --projects ehos_app`.",
     },
     {
-      // A new commit for a tag an action already had is no new release: either the tag was moved,
-      // or a release was replaced. The 3-day delay reads a date the tag's author sets, so it does
-      // not guard this. Renovate lists it on the Dependency Dashboard, and a person asks for the
-      // pull request there. EmpoweredHouse's own actions move at once.
+      // A new commit for a full version's tag an action already had is no new release: either the
+      // tag was moved, or a release was replaced. The 3-day delay reads a date the tag's author
+      // sets, so it does not guard this. Renovate lists it on the Dependency Dashboard, and a
+      // person asks for the pull request there. A major tag (`v8`) moves with each release, so its
+      // new commit is proposed as usual; EmpoweredHouse's own actions move at once.
       matchManagers: ["github-actions"],
       matchUpdateTypes: ["digest"],
+      matchCurrentValue: "/^v?\\d+\\.\\d+\\.\\d+$/",
       matchPackageNames: ["!/^empoweredhouse\\//i"],
       dependencyDashboardApproval: true,
     },
