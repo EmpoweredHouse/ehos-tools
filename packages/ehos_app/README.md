@@ -125,7 +125,7 @@ shop/
 ├── ehos.yaml                         what the application needs from EHOS, as ehos.yaml/v7
 ├── lib/shop/domain.ex                the domain: its words, contexts and actors, named as EHOS names the application
 ├── lib/shop/contracts/               a contract per business process, beside the rules for writing one
-├── ehos_contract.lock               every event's fields, so a change that leaves old rows unreadable fails the gate
+├── ehos_contract.lock               the fields of every event and publication, so a change that breaks old rows or subscribers fails the gate
 ├── lib/shop/application.ex           Repo → Oban → EhosContract → EhosContract.Auth → Health → SignIn → Endpoint
 ├── lib/shop_web/health.ex            /health/live and /health/ready, on port 4001, which EHOS probes
 ├── lib/shop_web/…                    sign-in through EHOS, and the routes to the contracts behind a credential check
@@ -159,7 +159,7 @@ are what EHOS runs it on.
 
 | Change | Where | Why |
 | --- | --- | --- |
-| Adds [`ehos_contract`](https://github.com/empoweredhouse/ehos_contract) and `ehos_contract_auth`, from git, pinned to ehos_contract's release `v0.18.0` by the commit its tag names ([T-11](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md)), and moves a project on `main` or a commit an earlier version pinned to it | `mix.exs` | The contract engine, and the verifier of the credentials EHOS issues. Neither is on Hex, and both live in subdirectories, hence `sparse:`. A test holds the pinned commit to the tag. The auth package names the engine without a ref, so the engine is overridden to the same commit |
+| Adds [`ehos_contract`](https://github.com/empoweredhouse/ehos_contract) and `ehos_contract_auth`, from git, pinned to ehos_contract's release `v0.19.0` by the commit its tag names ([T-11](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md)), and moves a project on `main` or a commit an earlier version pinned to it | `mix.exs` | The contract engine, and the verifier of the credentials EHOS issues. Neither is on Hex, and both live in subdirectories, hence `sparse:`. A test holds the pinned commit to the tag. The auth package names the engine without a ref, so the engine is overridden to the same commit |
 | Adds [`ehos_design`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_design/README.md), the EmpoweredHouse design system, from ehos-tools, pinned to the commit of its release, unless the project has it already, at whatever version | `mix.exs` | The application's default look ([eh-os D-72](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)). Not on Hex, and in a subdirectory, hence `sparse:` |
 | Imports the design system's layer right after Tailwind, names its components' templates as a source after Phoenix's own, removes the two daisyUI themes Phoenix writes, and leaves a section of the application's own at the end | `assets/css/app.css` | Tailwind's utilities and daisyUI's components take the design system's tokens, so `core_components.ex` follows it unchanged. A token is overridden in the application's section. To decline it, the developer removes the import and keeps the comment above it, as that comment says, and later runs never add it back. A daisyUI theme the developer has tuned is kept, with a notice. A stylesheet without Tailwind's import is left alone, with what to add |
 | Serves the design system's fonts at `/ehos_design/fonts/`, after Phoenix's static files | `lib/<app>_web/endpoint.ex` | The page loads nothing from another origin |
@@ -255,7 +255,7 @@ the only way out.
 The application's name in EHOS is its contract domain's, which `--example` names as the OTP
 application with any underscore written as a dash: EHOS makes the name a DNS label, which allows
 no underscore, and an OTP application's name allows no dash. So `my_shop` is `my-shop` in EHOS,
-and its example publishes `my-shop.entry.recorded.v1`.
+and the library names the first event its example publishes `my-shop.entry_recorded.v1`.
 
 ## The application's CI
 
@@ -328,7 +328,9 @@ and the release follows Phoenix. What is still open is in
 [docs/spike.md](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/spike.md):
 
 - a new project is written in `ehos.yaml/v7`, which only EHOS 0.21.0 and later deploy, since only
-  they accept `ehos.manifest/v8`. One in v3 to v6 is moved to v7, a v3 with the seed beside
+  they accept `ehos.manifest/v8`. A project whose contracts publish an event, or subscribe to one
+  that a policy handles, as the example does, writes `ehos.manifest/v10`, which only EHOS 0.33.0
+  and later deploy. One in v3 to v6 is moved to v7, a v3 with the seed beside
   `migrate:`, at every run, so one moved back is moved again; while `ehos_contract_auth` is on a
   source of the project's own, which may not read v7, a v3 moves to v4 and a v4 to v6 stays. One
   in v1 or v2 stays in the version it is in, since the file is the developer's.

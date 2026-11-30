@@ -99,7 +99,6 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
              |> content("lib/test/contracts/entries.ex")
              |> lines("  publish(:entry_recorded,", "  )") == """
                publish(:entry_recorded,
-                 as: "test.entry.recorded.v1",
                  from: :recorded,
                  fields: [:entry_id, :amount]
                )
@@ -120,13 +119,20 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
              ]
     end
 
-    test "publishes under the name EHOS gives the application, a dash included" do
+    test "says the name the library builds from the name EHOS gives the application, a dash included" do
       igniter = my_shop_example()
 
       assert content(igniter, "lib/my_shop/contracts/entries.ex")
-             |> lines("  publish(:entry_recorded,", "  )") == """
+             |> lines(
+               "  # What other applications may learn of an entry: the one way an event leaves this one. The",
+               "  )"
+             ) == """
+               # What other applications may learn of an entry: the one way an event leaves this one. The
+               # library names each from the domain's name, the publication and its version, 1 unless
+               # `version:` says otherwise. Other applications receive the first as
+               # "my-shop.entry_recorded.v1" and subscribe to it as
+               # `{:"my-shop", :entry_recorded, 1}`.
                publish(:entry_recorded,
-                 as: "my-shop.entry.recorded.v1",
                  from: :recorded,
                  fields: [:entry_id, :amount]
                )
