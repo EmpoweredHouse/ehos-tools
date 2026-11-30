@@ -52,10 +52,10 @@ if Code.ensure_loaded?(Igniter) do
     @secret "--mount=type=secret,id=github_token"
 
     # The steps earlier versions wrote while ehos_contract and ehos-tools were private, each of
-    # which an upgrade puts back to Phoenix's: 0.38.0 to 0.41's, for `EmpoweredHouse/ehos_contract`
+    # which an upgrade puts back to Phoenix's: 0.38.0 to 0.42's, for `EmpoweredHouse/ehos_contract`
     # and ehos-tools; 0.3.0 to 0.37's, for the library under its old name, `eh_os_contract`, from
     # `EmpoweredHouse/eh-os-contract`, and ehos-tools; and 0.2's, for the library alone.
-    @deps_get_with_secret_0_41 """
+    @deps_get_with_secret_0_42 """
     # ehos_contract and ehos_design are read from private repositories, with a GitHub token
     # passed as the build secret `github_token`. It reaches this step alone and no layer of
     # the image:
@@ -147,7 +147,7 @@ if Code.ensure_loaded?(Igniter) do
     defp build_secret(igniter, content) do
       earlier =
         Enum.find(
-          [@deps_get_with_secret_0_41, @deps_get_with_secret_0_37, @deps_get_with_secret_0_2],
+          [@deps_get_with_secret_0_42, @deps_get_with_secret_0_37, @deps_get_with_secret_0_2],
           &String.contains?(content, &1)
         )
 
@@ -165,8 +165,10 @@ if Code.ensure_loaded?(Igniter) do
 
               #{String.trim(@deps_get)}
 
-          If a dependency of your own needs the token, keep the step, and pass the secret in the
-          image job's build step of .github/workflows/ci.yml.
+          If a dependency of your own needs a token, keep the step, and give the image job's
+          build step in .github/workflows/ci.yml a repository secret that can only read that
+          dependency's repository. Do not give it the job's own token: that token can write
+          packages, and the code of every dependency runs in that step.
           """)
 
         true ->

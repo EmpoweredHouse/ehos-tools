@@ -44,7 +44,7 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
   COPY priv priv
   """
 
-  # The step as 0.38.0 to 0.41 wrote it, fetching the dependencies with the GitHub token from
+  # The step as 0.38.0 to 0.42 wrote it, fetching the dependencies with the GitHub token from
   # the build secret, for EHOS's two repositories alone, while they were private.
   @secret_step """
   # ehos_contract and ehos_design are read from private repositories, with a GitHub token
@@ -69,7 +69,7 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
                       "EmpoweredHouse/eh-os-contract"
                     )
 
-  # Phoenix's lines around the step, the step given the build secret by 0.38.0 to 0.41.
+  # Phoenix's lines around the step, the step given the build secret by 0.38.0 to 0.42.
   @with_secret """
   # install mix dependencies
   COPY mix.exs mix.lock ./
@@ -122,7 +122,7 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
     assert igniter.notices == []
   end
 
-  test "puts the step 0.38.0 to 0.41 wrote, with the build secret, back to Phoenix's" do
+  test "puts the step 0.38.0 to 0.42 wrote, with the build secret, back to Phoenix's" do
     assert with_dockerfile(@with_secret) |> dockerfile() == @phoenix
   end
 
@@ -152,8 +152,10 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
 
                  RUN mix deps.get --only $MIX_ENV
 
-             If a dependency of your own needs the token, keep the step, and pass the secret in the
-             image job's build step of .github/workflows/ci.yml.
+             If a dependency of your own needs a token, keep the step, and give the image job's
+             build step in .github/workflows/ci.yml a repository secret that can only read that
+             dependency's repository. Do not give it the job's own token: that token can write
+             packages, and the code of every dependency runs in that step.
              """
            ]
   end
