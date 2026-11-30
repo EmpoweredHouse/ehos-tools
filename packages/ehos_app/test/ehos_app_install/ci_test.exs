@@ -955,15 +955,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
     # A review workflow an earlier version wrote is the developer's: it stays, and the run says
     # what to remove before the App's secrets go. One that names no secret gets no notice.
     test "leaves a review workflow that reads the App's secrets, and says what to remove" do
-      earlier = ~S'''
-      name: Review
-      jobs:
-        review-section:
-          steps:
-            - name: Check the App's secrets are set
-              env:
-                APP_ID: ${{ secrets.EHOS_CI_APP_ID }}
-      '''
+      earlier = File.read!("test/fixtures/review_workflow_0.41.0.yml")
 
       igniter =
         phx_test_project()
@@ -981,7 +973,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
                  EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
                  the App's secrets are set", its step `private-deps`, and the `env` of its step
-                 `mix deps.get`. Then delete the two secrets from the repository.
+                 `mix deps.get`. When no workflow of the repository names the two secrets, delete them.
                  """
                ]
 
