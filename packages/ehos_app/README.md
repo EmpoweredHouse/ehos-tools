@@ -125,7 +125,7 @@ shop/
 ├── ehos.yaml                         what the application needs from EHOS, as ehos.yaml/v7
 ├── lib/shop/domain.ex                the domain: its words, contexts and actors, named as EHOS names the application
 ├── lib/shop/contracts/               a contract per business process, beside the rules for writing one
-├── ehos_contract.lock               every event's fields, so a change that leaves old rows unreadable fails the gate
+├── ehos_contract.lock               the fields of every event and publication, so a change that breaks old rows or subscribers fails the gate
 ├── lib/shop/application.ex           Repo → Oban → EhosContract → EhosContract.Auth → Health → SignIn → Endpoint
 ├── lib/shop_web/health.ex            /health/live and /health/ready, on port 4001, which EHOS probes
 ├── lib/shop_web/…                    sign-in through EHOS, and the routes to the contracts behind a credential check
@@ -329,7 +329,9 @@ and the release follows Phoenix. What is still open is in
 [docs/spike.md](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/spike.md):
 
 - a new project is written in `ehos.yaml/v7`, which only EHOS 0.21.0 and later deploy, since only
-  they accept `ehos.manifest/v8`. One in v3 to v6 is moved to v7, a v3 with the seed beside
+  they accept `ehos.manifest/v8`. A project whose contracts publish an event, or subscribe to one
+  that a policy handles, as the example does, writes `ehos.manifest/v10`, which only EHOS 0.33.0
+  and later deploy. One in v3 to v6 is moved to v7, a v3 with the seed beside
   `migrate:`, at every run, so one moved back is moved again; while `ehos_contract_auth` is on a
   source of the project's own, which may not read v7, a v3 moves to v4 and a v4 to v6 stays. One
   in v1 or v2 stays in the version it is in, since the file is the developer's.
