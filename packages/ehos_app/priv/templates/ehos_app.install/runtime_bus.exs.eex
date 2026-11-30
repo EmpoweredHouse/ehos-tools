@@ -1,0 +1,6 @@
+# Where the application publishes and takes integration events: its bus proxy, which EHOS gives
+# when the application publishes or subscribes (eh-os D-206). Without it there is no bus, and a
+# relay waits at its position.
+if bus_url = System.get_env("EHOS_BUS_URL") do
+  config :ehos_contract, bus: {EhosBus, url: bus_url}
+end

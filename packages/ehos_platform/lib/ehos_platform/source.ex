@@ -6,9 +6,9 @@ defmodule EhosPlatform.Source do
     * `checkout/2` — a checkout of eh-os: `deploy/charts/ehos`, packaged by `helm package` when it
       is installed, and `deploy/tofu`. How eh-os's own tooling and its CI install the code under
       test.
-    * `release/1` — what an EHOS release's `release.json` names: the chart by its digest, which
-      Helm installs and checks, and the modules' archive, refused unless its SHA-256 is the one
-      named, then unpacked.
+    * `release/1` — what an EHOS release's `release.json` names: the chart by its digest, in
+      EHOS's own repository (`ehos_chart/1`), which Helm installs and checks, and the modules'
+      archive, refused unless its SHA-256 is the one named, then unpacked.
 
   The package never guesses a directory: every caller says which source it installs. A path from
   `~/` is under the operator's home directory, as `EhosPlatform.Env.home/1` finds it through the
@@ -31,6 +31,8 @@ defmodule EhosPlatform.Source do
 
   @chart "deploy/charts/ehos"
   @tofu "deploy/tofu"
+  # Where eh-os's release workflow pushes the chart. Another chart is installed from a checkout.
+  @repository "oci://ghcr.io/empoweredhouse/charts/ehos"
 
   @doc """
   An eh-os checkout at `root`. `opts[:env]` is the `EhosPlatform.Env` a `root` from `~/` is
@@ -53,15 +55,17 @@ defmodule EhosPlatform.Source do
 
   ## Options
 
-    * `:chart` — the chart by digest, `oci://<repository>@sha256:<64 hex>` (required).
+    * `:chart` — the chart by digest, `oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>`
+      (required).
     * `:modules` — `{archive, sha256}`: the path of the release's `ehos-modules.tar.gz` and the
       SHA-256 its `release.json` names (required).
     * `:into` — the directory to unpack the modules into; it is emptied first (required).
     * `:env` — the `EhosPlatform.Env` that an archive or an `:into` from `~/` is expanded with.
       Defaults to `EhosPlatform.EnvImpl`, this process's.
 
-  Refused, unpacking nothing, when the chart is not named by digest, the archive's SHA-256 differs,
-  or the archive holds anything but files and directories under `deploy/tofu/`.
+  Refused, unpacking nothing, when the chart is not EHOS's by digest (`ehos_chart/1`), the
+  archive's SHA-256 differs, or the archive holds anything but files and directories under
+  `deploy/tofu/`.
   """
   @spec release(keyword()) :: {:ok, t()} | {:error, String.t()}
   def release(opts) do
@@ -71,13 +75,36 @@ defmodule EhosPlatform.Source do
     into = opts |> Keyword.fetch!(:into) |> Env.expand(opts)
 
     # Read once: the bytes checked are the bytes unpacked, whatever happens to the file meanwhile.
-    with :ok <- by_digest(chart),
+    with :ok <- ehos_chart(chart),
          :ok <- safe_target(into, archive),
          {:ok, bytes} <- read(archive),
          :ok <- same_sha256(archive, bytes, sha256),
          :ok <- inside(archive, bytes),
          :ok <- unpack(archive, bytes, into) do
       {:ok, %__MODULE__{chart: {:oci, chart}, modules: into}}
+    end
+  end
+
+  @doc """
+  `:ok` when `chart` is a chart of EHOS's own repository named by digest,
+  `oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>`; an error otherwise. A release's
+  chart is installed with the cluster's administration, so the installer takes it from that
+  repository alone, whatever a `release.json` names. A checkout's chart is not checked.
+  """
+  @spec ehos_chart(String.t()) :: :ok | {:error, String.t()}
+  def ehos_chart(chart) do
+    cond do
+      not (chart =~ ~r/\Aoci:\/\/[a-z0-9.\/_-]+@sha256:[0-9a-f]{64}\z/) ->
+        {:error, "The chart is named by digest, oci://<repository>@sha256:<64 hex>, not #{chart}"}
+
+      not String.starts_with?(chart, @repository <> "@") ->
+        {:error,
+         "The chart #{chart} is not in EHOS's repository, #{@repository}. The installer " <>
+           "takes a release's chart only from that repository. Install a release of EHOS, " <>
+           "whose chart is in that repository"}
+
+      true ->
+        :ok
     end
   end
 
@@ -135,13 +162,6 @@ defmodule EhosPlatform.Source do
       {:ok, contents} -> [contents]
       {:error, _reason} -> []
     end
-  end
-
-  defp by_digest(chart) do
-    if chart =~ ~r/\Aoci:\/\/[a-z0-9.\/_-]+@sha256:[0-9a-f]{64}\z/,
-      do: :ok,
-      else:
-        {:error, "The chart is named by digest, oci://<repository>@sha256:<64 hex>, not #{chart}"}
   end
 
   # The modules are a few hundred kilobytes; anything far larger is not a release's archive.

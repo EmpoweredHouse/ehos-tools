@@ -248,6 +248,14 @@ if Code.ensure_loaded?(Igniter) do
     # source for Tailwind nor their hooks, which 0.2.0 and later need.
     @ehos_design_without_assets "a65b9c86d920b5566f1c085b2286a44da77505c9"
 
+    # The application's adapter to its bus proxy (eh-os D-206, D-210), from ehos-tools' subdirectory
+    # like the design system, and pinned the same way, to the commit an `ehos_bus-vX.Y.Z` tag
+    # names, in `priv/pins.json`.
+    @ehos_bus {:ehos_bus, Map.fetch!(EhosApp.requires(), "ehos_bus"),
+               github: "EmpoweredHouse/ehos-tools",
+               sparse: "packages/ehos_bus",
+               ref: EhosApp.Pins.fetch!("ehos_bus").ref}
+
     # Where the design system is inside the generated project. A `sparse:` git dependency
     # keeps its subdirectory under `deps/<name>/`, so the path follows it.
     @design_system Path.join([
@@ -479,7 +487,8 @@ if Code.ensure_loaded?(Igniter) do
         :manual
       )
       |> Igniter.Project.Config.configure_new("test.exs", app, [health, :server], false)
-      |> runtime_config(app, repo)
+      |> runtime_config(app, repo, pins)
+      |> bus(pins)
       |> telemetry(app, repo)
       |> log_redaction()
       |> migrations(repo, upgrade?, engine_behind?)
@@ -496,6 +505,7 @@ if Code.ensure_loaded?(Igniter) do
         after: [EhosContract]
       )
       |> sign_in(app, web, endpoint, development?)
+      |> bus_child(pins, repo)
       |> without_phoenix_title(app)
       |> endpoint_last(endpoint)
       |> Igniter.Project.TaskAliases.add_alias(:precommit, "ehos_contract.check",
@@ -1067,13 +1077,14 @@ if Code.ensure_loaded?(Igniter) do
           Sourceror.Zipper.right(z)
         end)
 
-    defp runtime_config(igniter, app, repo) do
+    defp runtime_config(igniter, app, repo, pins) do
       path = "config/runtime.exs"
 
       if Igniter.exists?(igniter, path) do
         igniter
         |> drop_port(path)
         |> ehos_runtime(path, "EHOS_ISSUER", render("runtime_prod.exs", app: app, repo: repo))
+        |> runtime_bus(path, pins)
         |> ehos_runtime(
           path,
           ["EHOS_SIGN_IN_APPLICATIONS", "EHOS_CLIENT_ID"],
@@ -1089,6 +1100,99 @@ if Code.ensure_loaded?(Igniter) do
         to its `config_env() == :prod` section.
         """)
       end
+    end
+
+    # A project kept on a commit of its own ehos_contract gets no ehos_bus, so no bus it lacks.
+    defp runtime_bus(igniter, _path, %{ehos_contract: :other}), do: igniter
+
+    defp runtime_bus(igniter, path, _pins),
+      do: ehos_runtime(igniter, path, "EHOS_BUS_URL", render("runtime_bus.exs", []))
+
+    # eh-os D-206: the application publishes and takes integration events through the bus proxy
+    # EHOS gives it as `EHOS_BUS_URL`, with ehos_bus's adapter, which `config/runtime.exs` names
+    # where the address is given. In development and the tests, ehos_contract's bus in memory,
+    # which the application starts before the engine; in production without the address there is
+    # no bus, and a relay waits at its position rather than lose what it would publish.
+    #
+    # Only where the project is on ehos_contract's release or a commit of it this version knows:
+    # one kept on a commit of its own may be older than the bus, which the warning about the kept
+    # commit says.
+    defp bus(igniter, %{ehos_contract: :other}), do: igniter
+
+    defp bus(igniter, _pins) do
+      igniter
+      |> bus_dep()
+      |> Igniter.Project.Config.configure_new(
+        "dev.exs",
+        :ehos_contract,
+        [:bus],
+        {EhosContract.Bus.Local, []}
+      )
+      |> Igniter.Project.Config.configure_new(
+        "test.exs",
+        :ehos_contract,
+        [:bus],
+        {EhosContract.Bus.Local, []}
+      )
+    end
+
+    # The child that starts the bus in memory where the configuration names it, and nothing in
+    # production; just before the engine, whose inboxes subscribe at boot, wherever the developer
+    # put the engine.
+    defp bus_child(igniter, %{ehos_contract: :other}, _repo), do: igniter
+
+    defp bus_child(igniter, _pins, repo) do
+      module = Igniter.Project.Module.module_name(igniter, "InMemoryBus")
+
+      igniter
+      |> create_module(module, "in_memory_bus.ex", module: module)
+      |> Igniter.Project.Application.add_new_child(module, after: [repo, Oban])
+      |> before_engine(module)
+    end
+
+    defp before_engine(igniter, module) do
+      case Igniter.Project.Application.app_module(igniter) do
+        nil ->
+          igniter
+
+        app ->
+          app = with {app, _} <- app, do: app
+
+          Igniter.Project.Module.find_and_update_module!(
+            igniter,
+            app,
+            &with_before_engine(&1, module)
+          )
+      end
+    end
+
+    defp with_before_engine(zipper, module) do
+      engine = quote(do: EhosContract)
+
+      with {:ok, zipper} <- children(zipper),
+           list = Igniter.Code.Common.maybe_move_to_single_child_block(zipper),
+           [_ | _] = items <- Sourceror.Zipper.node(list),
+           at when is_integer(at) <- Enum.find_index(items, &endpoint?(&1, module)),
+           engine_at when is_integer(engine_at) <- Enum.find_index(items, &endpoint?(&1, engine)),
+           true <- at > engine_at,
+           {:ok, list} <- Igniter.Code.List.remove_index(list, at),
+           {:ok, engine_child} <-
+             Igniter.Code.List.move_to_list_item(
+               list,
+               &endpoint?(Sourceror.Zipper.node(&1), engine)
+             ) do
+        # The node itself, so the comments above it and its spelling go with it.
+        {:ok, Sourceror.Zipper.insert_left(engine_child, Enum.at(items, at))}
+      else
+        _ -> {:ok, zipper}
+      end
+    end
+
+    # A version the developer chose is theirs: the dependency is added only when missing.
+    defp bus_dep(igniter) do
+      if Igniter.Project.Deps.has_dep?(igniter, :ehos_bus),
+        do: igniter,
+        else: Igniter.Project.Deps.add_dep(igniter, @ehos_bus)
     end
 
     # eh-os D-93 (Stage 15, eh-os#485): each line one JSON object, as EHOS writes its own, with the
@@ -3758,7 +3862,8 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp kept_warning(igniter, kept) do
-      left = Enum.join([engine_left(kept), development_left(igniter, kept)])
+      left =
+        Enum.join([engine_left(kept), development_left(igniter, kept), bus_left(igniter, kept)])
 
       Igniter.add_warning(igniter, """
       #{names(kept)} on a source or a commit of ehos_contract that this version of ehos_app
@@ -3776,6 +3881,19 @@ if Code.ensure_loaded?(Igniter) do
 
         The engine's migrations go to version #{@engine_version} of its tables, which needs
         ehos_contract #{@engine_version_release} or a later commit: an earlier engine refuses it.\
+        """
+      end
+    end
+
+    # Only where the project does not have it already, from a run on the release.
+    defp bus_left(igniter, kept) do
+      if List.keymember?(kept, :ehos_contract, 0) and
+           not Igniter.Project.Deps.has_dep?(igniter, :ehos_bus) do
+        """
+
+        Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
+        gives in production, and the bus in memory in development and the tests. Run the
+        installer again once the project is on ehos_contract's release.\
         """
       end
     end

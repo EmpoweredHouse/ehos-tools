@@ -174,6 +174,8 @@ defmodule Ehosctl.ServerRelease do
 
     with {:ok, release, described} <- Ehosctl.EhosRelease.find(version, opts),
          :ok <- shaped(described, release.tag),
+         # Before the archive is downloaded; `Source.release/1` checks it again when it unpacks.
+         :ok <- ehos_chart(described),
          :ok <- same_archive(described, kept),
          {:ok, archive} <-
            GitHub.asset(release, described["modules"]["asset"], @max_archive_bytes, opts),
@@ -214,6 +216,11 @@ defmodule Ehosctl.ServerRelease do
   end
 
   defp shaped?(_described), do: false
+
+  defp ehos_chart(described) do
+    with {:error, message} <- Source.ehos_chart(described["chart"]),
+         do: {:error, :failed, message}
+  end
 
   defp same_archive(_described, nil), do: :ok
 

@@ -16,6 +16,7 @@ defmodule EhosRelease.Producers do
       {"packages/ehos_diagrams", ["ehos_diagrams-v"]},
       {"packages/ehos_platform", ["ehos_platform-v"]},
       {"packages/ehos_tunnel", ["ehos_tunnel-v"]},
+      {"packages/ehos_bus", ["ehos_bus-v"]},
       {"packages/ehos_release", ["ehos_release-v"]},
       # T-27: a utility service's pipeline is released by ehosctl's tag.
       {".github/workflows/ehos-service.yml", ["v"]},

@@ -9,7 +9,6 @@ defmodule Ehosctl.EhosRelease do
   alias Ehosctl.Refusal
 
   @image ~r/\Aghcr\.io\/empoweredhouse\/ehos@(sha256:[0-9a-f]{64})\z/
-  @chart ~r/\Aoci:\/\/ghcr\.io\/empoweredhouse\/charts\/ehos@sha256:[0-9a-f]{64}\z/
 
   @doc """
   The release of EHOS `version` names, or the newest when `version` is `nil`, with its
@@ -55,7 +54,7 @@ defmodule Ehosctl.EhosRelease do
     with %{"version" => version, "image" => image, "chart" => chart}
          when is_binary(version) and is_binary(image) and is_binary(chart) <- described || %{},
          [_image, digest] <- Regex.run(@image, image),
-         true <- chart =~ @chart do
+         :ok <- EhosPlatform.Source.ehos_chart(chart) do
       {:ok, %{"version" => version, "image" => image, "chart" => chart, "digest" => digest}}
     else
       _unnamed ->

@@ -80,7 +80,7 @@ Code, since `/reload-plugins` does not load it (#1227).
 - **The first line** names the issue and, for a step's part, the eh-os step: "Closes #110. Part of
   EmpoweredHouse/eh-os#371 (Stage 7, step 14)." (`CONTRIBUTING.md`, "From an issue to `main`").
 - **A changelog fragment.** A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`,
-  `ehos_platform`, `ehos_tunnel` or `ehos_release` can see adds a changie fragment of that package.
+  `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment of that package.
   Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
   `changelog` check reads.
 - **A change to a procedure of `ehos-core`** says in "How it was tested" that no benchmark exists
@@ -146,6 +146,10 @@ Look for these on purpose; each one has already happened here.
 - A value that can be large, such as a CA's PEM, never goes into one argument: Linux takes at most
   128 KiB in one, and an RDS bundle is about 160 KB. Give it to Helm in a values file only this user
   reads, as `with_private_json/3` writes one (ehos-tools#992).
+- An answer that may be "cannot tell" (`nil`) is decided by the fewest reads it needs: a read
+  added for one answer (`false`) goes after the answers that do not need it, or a failure of that
+  read turns them into `nil` too, and its calls run where they cannot change the answer. Bound
+  any read per Helm revision: the history can list 256 (ehos-tools#1262).
 
 **The server's administrators (`EhosPlatform.Server.Administrators`, eh-os D-199)**
 
@@ -299,7 +303,7 @@ Look for these on purpose; each one has already happened here.
 
 - Documentation says what the code does. A commit message that claims a fix the code makes only
   in part costs the next round; the review compares the two.
-- A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel` or `ehos_release` can see adds a changie fragment
+- A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment
   of that package, of one of the six kinds, describing the change for a reader of the package,
   with `Breaking` and the issue; or the description has `No changelog: <why>`. A link in it is a
   GitHub URL, since the section becomes the release's notes.
@@ -427,6 +431,11 @@ Look for these on purpose; each one has already happened here.
   is read as the check reads it (active, the exact pattern, excludes, bypass); and a caller gives
   the permissions of every job of the called workflow, since GitHub checks them all when the call
   starts, the skipped ones too.
+- A client that holds long polls shares Req's default pool with its other requests unless it says
+  otherwise: a full pool raises from Finch, which a caller reads as a permanent error, and a short
+  request waits behind the polls. Give the polls a pool of their own, and turn the pool's raise into
+  an error a new try corrects. Finch's `request_timeout` does not bound the wait for a connection,
+  the connection or sending the body: a bound a caller relies on adds those, and `send_timeout`.
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

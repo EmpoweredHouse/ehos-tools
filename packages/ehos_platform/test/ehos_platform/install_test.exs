@@ -2042,6 +2042,22 @@ defmodule EhosPlatform.InstallTest do
                server_calls(dir, checked_steps() ++ [console_issuer_step()])
     end
 
+    test "refuses a release's chart from another repository before it changes anything", %{
+      opts: opts
+    } do
+      chart = "oci://elsewhere.example/charts/ehos@" <> @digest
+      opts = Keyword.put(opts, :source, %EhosPlatform.Source{chart: {:oci, chart}, modules: nil})
+      calls = record_calls()
+
+      assert Install.server(opts) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository"}
+
+      assert calls.() == []
+    end
+
     test "says GHCR refused the chart, in words that fit, and nothing for another failure", %{
       opts: opts
     } do
@@ -3995,6 +4011,30 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    test "refuses a chart from another repository, and pulls nothing", %{tmp_dir: tmp_dir} do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("1e", 32)
+      calls = record_calls()
+
+      target = %Install{
+        context: "ehos-trial",
+        host: @host,
+        runner: CommandRunnerMock,
+        source: %Source{chart: {:oci, chart}, modules: tmp_dir}
+      }
+
+      assert Install.chart(target,
+               repository: "ghcr.io/empoweredhouse/ehos",
+               digest: @digest,
+               ca_file: Path.join(tmp_dir, "ca.crt")
+             ) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository"}
+
+      assert calls.() == []
+    end
+
     test "gives Helm each values file before the values it sets", %{
       tmp_dir: tmp_dir
     } do
@@ -4795,17 +4835,20 @@ defmodule EhosPlatform.InstallTest do
     # migrated the database, and 6 stopped before Helm applied any of it.
     test "cannot tell whether a pending revision is applied when a Deployment names a failed revision's image",
          %{opts: opts, home: home} do
-      for deployments <- [
-            [deployment([@digest]), deployment([@failed_digest])],
-            [deployment([@failed_digest])]
+      # Without the deployed image, the revisions between are not read.
+      for {deployments, between} <- [
+            {[deployment([@digest]), deployment([@failed_digest])], [5]},
+            {[deployment([@failed_digest])], []}
           ] do
-        mock_runs([
-          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
-          {"helm", values(@digest)},
-          {"helm", manifest(nil)},
-          {"helm", values(@pending_digest)},
-          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
-        ])
+        mock_runs(
+          [
+            {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+            {"helm", values(@digest)},
+            {"helm", manifest(nil)},
+            {"helm", values(@pending_digest)},
+            {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+          ] ++ for(_revision <- between, do: {"helm", values(@failed_digest)})
+        )
 
         assert Install.installed(opts) ==
                  {:ok,
@@ -4821,6 +4864,175 @@ defmodule EhosPlatform.InstallTest do
 
         assert drain() ==
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}] ++
+                   for(revision <- between, do: {:helm, pending_values(home, revision)})
+      end
+    end
+
+    # ehos-tools#1262: revision 5 was set by hand to a third repository, and failed after Helm
+    # applied part of it; its image is told by the repository and digest its values name.
+    test "tells the image of a revision between the deployed and the pending one, from its own values",
+         %{opts: opts, home: home} do
+      first = "registry-a.example.com/ehos"
+      second = "registry-b.example.com/ehos"
+      third = "registry-c.example.com/ehos"
+
+      for {failed, deployments, applied} <- [
+            {values(@failed_digest, second),
+             [
+               deployment([first <> "@" <> @digest]),
+               deployment([second <> "@" <> @failed_digest])
+             ], nil},
+            # By its digest alone, whichever repository runs it.
+            {values(@failed_digest, nil),
+             [deployment([first <> "@" <> @digest]), deployment(["other@" <> @failed_digest])],
+             nil},
+            {values(@failed_digest, second), [deployment([first <> "@" <> @digest])], false}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values(@digest, first)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest, third)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}},
+          {"helm", failed}
+        ])
+
+        assert Install.installed(opts) == {:ok, pending_at_6(applied)}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}, {:helm, pending_values(home, 5)}]
+      end
+    end
+
+    # The pending image running, or no Deployment, says it without the revisions between, which
+    # are not read: one may be unreadable.
+    test "says whether a pending revision is applied without the revisions between, when its image runs or no Deployment is there",
+         %{opts: opts, home: home} do
+      for {deployments, applied} <- [
+            {[deployment(["registry-c.example.com/ehos@" <> @pending_digest])], true},
+            {[deployment([@digest]), deployment([@pending_digest])], true},
+            {[], false}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) == {:ok, pending_at_6(applied)}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    # A revision between that names no digest may run any image.
+    test "cannot tell whether a pending revision is applied when a revision between names no digest or cannot be read",
+         %{opts: opts, home: home} do
+      for last <- [
+            {"helm",
+             {Jason.encode!(%{"image" => %{"repository" => "registry-b.example.com/ehos"}}), 0}},
+            {"helm", {"Error: timed out\n", 1}}
+          ] do
+        mock_runs([
+          {"helm",
+           history([{4, "deployed"}, {5, "failed"}, {6, "failed"}, {7, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}},
+          {"helm", values(@failed_digest)},
+          last
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    pending_upgrade(nil)
+                    | last: %{
+                        revision: 7,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at 7",
+                        applied: nil
+                      }
+                  }}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 7)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}] ++
+                   Enum.map([pending_values(home, 5), pending_values(home, 6)], &{:helm, &1})
+      end
+    end
+
+    test "reads as many as 20 revisions between, and says a pending revision is not applied when none of their images runs",
+         %{opts: opts, home: home} do
+      between = Enum.to_list(5..24)
+
+      mock_runs(
+        [
+          {"helm",
+           history(
+             [{4, "deployed"}] ++
+               for(revision <- between, do: {revision, "failed"}) ++ [{25, "pending-upgrade"}]
+           )},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}
+        ] ++ for(_revision <- between, do: {"helm", values(@failed_digest)})
+      )
+
+      assert Install.installed(opts) ==
+               {:ok,
+                %{
+                  pending_upgrade(false)
+                  | last: %{
+                      revision: 25,
+                      status: "pending-upgrade",
+                      description: "pending-upgrade at 25",
+                      applied: false
+                    }
+                }}
+
+      assert drain() ==
+               Enum.map(helm_reads(home, 4) ++ [pending_values(home, 25)], &{:helm, &1}) ++
+                 [{:kubectl, deployments_read(home)}] ++
+                 for(revision <- between, do: {:helm, pending_values(home, revision)})
+    end
+
+    # Helm removed the revisions past its history's limit, or there are too many to read.
+    test "cannot tell whether a pending revision is applied when the history does not list each revision between, or lists too many",
+         %{opts: opts, home: home} do
+      too_many = for revision <- 5..25, do: {revision, "failed"}
+
+      for {between, pending} <- [{[{6, "failed"}], 7}, {too_many, 26}] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}] ++ between ++ [{pending, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{
+                    pending_upgrade(nil)
+                    | last: %{
+                        revision: pending,
+                        status: "pending-upgrade",
+                        description: "pending-upgrade at #{pending}",
+                        applied: nil
+                      }
+                  }}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, pending)], &{:helm, &1}) ++
                    [{:kubectl, deployments_read(home)}]
       end
     end
@@ -5471,6 +5683,33 @@ defmodule EhosPlatform.InstallTest do
                   "-f",
                   tmp("ehos-external", "secret.json")
                 ]}
+    end
+
+    test "render_running/1 refuses a recorded chart from another repository, and pulls nothing",
+         %{opts: opts} do
+      chart = "oci://elsewhere.example/charts/ehos@sha256:" <> String.duplicate("c", 64)
+      values = %{"installed" => %{@installed | "chart" => chart}}
+      test = self()
+
+      stub(CommandRunnerMock, :run, fn
+        "helm", ["history" | _] ->
+          history([{1, "deployed"}])
+
+        "helm", ["get", "values" | _] ->
+          {Jason.encode!(values), 0}
+
+        program, args ->
+          send(test, {program, args})
+          {"", 0}
+      end)
+
+      assert Install.render_running(opts) ==
+               {:error,
+                "The chart #{chart} is not in EHOS's repository, " <>
+                  "oci://ghcr.io/empoweredhouse/charts/ehos. The installer takes a release's " <>
+                  "chart only from that repository. Install a release of EHOS, whose chart is in that repository"}
+
+      assert drain() == []
     end
 
     test "render_running/1 says so when nothing runs, or what runs recorded no release", %{
@@ -6243,6 +6482,18 @@ defmodule EhosPlatform.InstallTest do
           revision: 5,
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
+          applied: applied
+        }
+    }
+
+  # What installed/1 reads with revision 4 deployed, 5 failed and 6 left pending-upgrade.
+  defp pending_at_6(applied),
+    do: %{
+      pending_upgrade(nil)
+      | last: %{
+          revision: 6,
+          status: "pending-upgrade",
+          description: "pending-upgrade at 6",
           applied: applied
         }
     }
