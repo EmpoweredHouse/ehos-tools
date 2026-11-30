@@ -475,7 +475,8 @@ defmodule EhosPlatform.Server do
   new state, encrypted under the passphrase. Then it plans: a plan that makes, removes or replaces
   a resource is refused, and so is anything before it, and a refusal leaves none of the files it
   wrote. A plan that changes a resource in place is said in a warning, with the attributes it
-  changes: the next `up/1` applies it. A refresh, which changes only the state, then writes the
+  changes: the next `up/1` applies it. What `EhosPlatform.Server.Adopt.find/4` found and did not
+  refuse is said in a warning too. A refresh, which changes only the state, then writes the
   module's outputs, the address among them. It records `installation.json` as `up/1` does, with
   the key of `:ssh_key`, and names no installation administrator: `up/1` with `:provisioning_key`
   and `:administrator` does that next. The report names the passphrase and the state as new secrets.

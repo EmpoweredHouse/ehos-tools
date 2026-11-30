@@ -265,18 +265,38 @@ defmodule EhosPlatform.Server.Adopt do
 
   # The compartments under the tenancy's root that hold resources: a person who left, with rights
   # in the tenancy, can put a resource in one, on the module's VCN.
+  # A compartment being made or deleted can hold resources still: only a deleted one is left out,
+  # and one whose list fails refuses the run.
   defp active(compartments),
-    do: for(%{"lifecycle-state" => "ACTIVE", "id" => id} <- compartments, do: id)
+    do: for(%{"id" => id} = compartment <- compartments, not deleted?(compartment), do: id)
 
-  # A list of Oracle's CLI in each compartment, one after the other.
+  defp deleted?(compartment), do: compartment["lifecycle-state"] == "DELETED"
+
+  # A list of Oracle's CLI in each compartment, 8 at a time: each run of the CLI takes a second or
+  # more, and a tenancy can hold many compartments.
   defp in_each(list, compartments, command) do
-    Enum.reduce_while(compartments, {:ok, []}, fn compartment, {:ok, found} ->
-      case list.(command ++ ["--compartment-id", compartment, "--all"]) do
-        {:ok, items} -> {:cont, {:ok, found ++ items}}
-        refused -> {:halt, refused}
-      end
-    end)
+    listed =
+      compartments
+      |> Task.async_stream(
+        fn compartment ->
+          {compartment, list.(command ++ ["--compartment-id", compartment, "--all"])}
+        end,
+        max_concurrency: 8,
+        timeout: :infinity
+      )
+      |> Enum.map(fn {:ok, listed} -> listed end)
+
+    case Enum.find(listed, &match?({_compartment, {:error, _message}}, &1)) do
+      nil -> {:ok, Enum.flat_map(listed, fn {_compartment, {:ok, items}} -> items end)}
+      {compartment, {:error, message}} -> {:error, in_compartment(compartment, message)}
+    end
   end
+
+  # `adopt` reads every compartment of the tenancy, so the person may lack the rights for one.
+  defp in_compartment(compartment, message),
+    do:
+      "#{message}\nIt failed in the compartment #{compartment}. `adopt` reads the network and " <>
+        "compute resources of every compartment of the tenancy: sign in with a user who may read them"
 
   defp gcp_matched(name, project, found) do
     server = "ehos-#{name}"
@@ -327,38 +347,91 @@ defmodule EhosPlatform.Server.Adopt do
     matched(wanted, others ++ interfaces, &gcp_said/1)
   end
 
-  # A network firewall policy that applies to the network is refused: the module makes none. A
-  # hierarchical one, which a folder or the organisation sets and not the project, is said; a
-  # system one is Google's.
+  # It runs once the resources match, since it needs their region: a refusal before it does not
+  # name a policy yet. A system policy is Google's. A hierarchical one, which a folder or the organisation sets and
+  # not the project, is said with each rule that lets traffic in or mirrors it. Any other policy
+  # that applies to the network is refused, a type Google adds later among them: the module makes
+  # none.
+  @passing ["SYSTEM_GLOBAL", "SYSTEM_REGIONAL", "HIERARCHY"]
+
   defp gcp_policies(effective) do
     policies = effective["firewallPolicys"] || []
-    of = fn types -> for %{"type" => type} = policy <- policies, type in types, do: policy end
 
-    case of.(["NETWORK", "NETWORK_REGIONAL"]) do
+    case Enum.reject(policies, &(&1["type"] in @passing)) do
       [] ->
-        {:ok, Enum.map(of.(["HIERARCHY"]), &to_string(&1["name"]))}
+        {:ok,
+         for(%{"type" => "HIERARCHY"} = policy <- policies, said <- let_in(policy), do: said)}
 
-      network ->
+      refused ->
         {:error,
-         not_as_made(
-           [],
-           Enum.map(
-             network,
-             &"the network firewall policy #{&1["name"]}, which applies to the network"
-           )
-         )}
+         Enum.join(
+           [
+             "ehosctl wrote nothing. These firewall policies apply to the network of the server, " <>
+               "and the module makes none:"
+             | Enum.map(refused, &"  - #{policy_said(&1)}")
+           ],
+           "\n"
+         ) <>
+           "\nCompare them with the audit log of the account. Remove the association of each one " <>
+           "with the network, then run `adopt` again"}
+    end
+  end
+
+  defp policy_said(%{"type" => "NETWORK"} = policy),
+    do: "the network firewall policy #{policy_name(policy)}"
+
+  defp policy_said(%{"type" => "NETWORK_REGIONAL"} = policy),
+    do: "the regional network firewall policy #{policy_name(policy)}"
+
+  defp policy_said(policy),
+    do: "the firewall policy #{policy_name(policy)} of type #{policy["type"] || "none"}"
+
+  defp policy_name(policy), do: to_string(policy["name"] || "without a name")
+
+  defp let_in(policy) do
+    name = policy_name(policy)
+
+    allows =
+      for %{"direction" => "INGRESS", "action" => "allow"} = rule <- policy["rules"] || [],
+          do:
+            "the policy with the id #{name}, rule #{rule["priority"]}, allows #{ports(rule)} " <>
+              "from #{sources(rule)}"
+
+    mirrors =
+      for rule <- policy["packetMirroringRules"] || [],
+          do: "the policy with the id #{name}, rule #{rule["priority"]}, mirrors traffic"
+
+    allows ++ mirrors
+  end
+
+  defp ports(rule) do
+    case get_in(rule, ["match", "layer4Configs"]) || [] do
+      [] ->
+        "all traffic"
+
+      configs ->
+        Enum.map_join(configs, ", ", fn config ->
+          Enum.join([config["ipProtocol"] | config["ports"] || []], ":")
+        end)
+    end
+  end
+
+  defp sources(rule) do
+    case get_in(rule, ["match", "srcIpRanges"]) || [] do
+      [] -> "the sources it names by tag or account"
+      ranges -> Enum.join(ranges, ", ")
     end
   end
 
   defp hierarchical_said([]), do: []
 
-  defp hierarchical_said(names),
+  defp hierarchical_said(rules),
     do: [
-      {"Check the hierarchical firewall policies #{Enum.join(names, ", ")} of the folder or the " <>
-         "organisation of the project.",
-       "They apply to the network of the server, and `adopt` does not refuse them, since the " <>
-         "folder or the organisation sets them, not the project. A rule in them can admit what " <>
-         "the firewalls of the server do not admit."}
+      {"Check the rules of the hierarchical firewall policies that let traffic in to the server: " <>
+         "#{Enum.join(rules, "; ")}.",
+       "The folder or the organisation of the project sets these policies, not the project, so " <>
+         "`adopt` does not refuse them. Their rules apply before the firewalls of the server, " <>
+         "and a person who left can have added one."}
     ]
 
   defp named(items, name), do: Enum.filter(items, &(&1["name"] == name))

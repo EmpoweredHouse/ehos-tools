@@ -354,21 +354,65 @@ defmodule EhosPlatform.Server.AdoptTest do
       expect(CommandRunnerMock, :run_env, 7, &gcloud_only/3)
 
       assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
-               refused([
-                 "the network firewall policy open-ssh, which applies to the network",
-                 "the network firewall policy regional-ssh, which applies to the network"
-               ])
+               {:error,
+                "ehosctl wrote nothing. These firewall policies apply to the network of the " <>
+                  "server, and the module makes none:\n" <>
+                  "  - the network firewall policy open-ssh\n" <>
+                  "  - the regional network firewall policy regional-ssh\n" <>
+                  "Compare them with the audit log of the account. Remove the association of " <>
+                  "each one with the network, then run `adopt` again"}
+    end
+
+    test "refuses a firewall policy of a type it does not know, or of none", %{opts: opts} do
+      account = gcp_account()
+
+      effective = %{
+        "firewallPolicys" => [%{"name" => "new", "type" => "UNSPECIFIED"}, %{"rules" => []}]
+      }
+
+      mock_gcloud(%{account | effective: effective})
+      expect(CommandRunnerMock, :run_env, 7, &gcloud_only/3)
+
+      assert {:error, message} = Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
+
+      assert message =~
+               "  - the firewall policy new of type UNSPECIFIED\n" <>
+                 "  - the firewall policy without a name of type none\n"
     end
 
     test "warns of a hierarchical firewall policy, and counts no system one", %{opts: opts} do
       account = gcp_account()
 
+      allow_ssh = %{
+        "direction" => "INGRESS",
+        "action" => "allow",
+        "priority" => 1000,
+        "match" => %{
+          "srcIpRanges" => ["0.0.0.0/0"],
+          "layer4Configs" => [%{"ipProtocol" => "tcp", "ports" => ["22", "6443"]}]
+        }
+      }
+
       effective = %{
         "firewalls" => account.firewalls,
         "firewallPolicys" => [
-          %{"name" => "123456", "type" => "HIERARCHY", "rules" => []},
-          %{"name" => "789", "type" => "HIERARCHY", "rules" => []},
-          %{"name" => "gke", "type" => "SYSTEM_GLOBAL", "rules" => []}
+          %{
+            "name" => "123456",
+            "type" => "HIERARCHY",
+            "rules" => [
+              allow_ssh,
+              %{allow_ssh | "action" => "goto_next"},
+              %{allow_ssh | "direction" => "EGRESS"}
+            ]
+          },
+          %{
+            "name" => "789",
+            "type" => "HIERARCHY",
+            "rules" => [%{"direction" => "INGRESS", "action" => "allow", "priority" => 5}],
+            "packetMirroringRules" => [%{"priority" => 7}]
+          },
+          %{"name" => "quiet", "type" => "HIERARCHY", "rules" => []},
+          %{"name" => "gke", "type" => "SYSTEM_GLOBAL", "rules" => [allow_ssh]}
         ]
       }
 
@@ -380,11 +424,14 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       assert warnings == [
                @found_warning,
-               {"Check the hierarchical firewall policies 123456, 789 of the folder or the " <>
-                  "organisation of the project.",
-                "They apply to the network of the server, and `adopt` does not refuse them, " <>
-                  "since the folder or the organisation sets them, not the project. A rule in " <>
-                  "them can admit what the firewalls of the server do not admit."}
+               {"Check the rules of the hierarchical firewall policies that let traffic in to " <>
+                  "the server: the policy with the id 123456, rule 1000, allows tcp:22:6443 " <>
+                  "from 0.0.0.0/0; the policy with the id 789, rule 5, allows all traffic from " <>
+                  "the sources it names by tag or account; the policy with the id 789, rule 7, " <>
+                  "mirrors traffic.",
+                "The folder or the organisation of the project sets these policies, not the " <>
+                  "project, so `adopt` does not refuse them. Their rules apply before the " <>
+                  "firewalls of the server, and a person who left can have added one."}
              ]
     end
 
@@ -574,6 +621,7 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       compartments = [
         %{"id" => "ocid.child", "lifecycle-state" => "ACTIVE"},
+        %{"id" => "ocid.leaving", "lifecycle-state" => "DELETING"},
         %{"id" => "ocid.deleted", "lifecycle-state" => "DELETED"}
       ]
 
@@ -585,6 +633,7 @@ defmodule EhosPlatform.Server.AdoptTest do
       }
 
       gone = %{nsg | "id" => "ocid.nsg.gone", "compartment-id" => "ocid.deleted"}
+      kept = %{nsg | "id" => "ocid.nsg.kept", "compartment-id" => "ocid.leaving"}
 
       other = %{
         "instance-id" => "ocid.other",
@@ -596,12 +645,33 @@ defmodule EhosPlatform.Server.AdoptTest do
       mock_oci(%{
         account
         | compartments: compartments,
-          nsgs: [nsg, gone],
+          nsgs: [nsg, gone, kept],
           attachments: account.attachments ++ [other]
       })
 
       assert Server.adopt([provider: "oci"] ++ opts) ==
-               refused(["ssh (ocid.nsg)", "an instance on the subnet (ocid.other)"])
+               refused([
+                 "ssh (ocid.nsg)",
+                 "ssh (ocid.nsg.kept)",
+                 "an instance on the subnet (ocid.other)"
+               ])
+    end
+
+    test "names the compartment whose list fails", %{opts: opts} do
+      account = oci_account()
+
+      mock_oci(%{
+        account
+        | compartments: [%{"id" => "ocid.closed", "lifecycle-state" => "ACTIVE"}],
+          failing: "ocid.closed"
+      })
+
+      assert {:error, message} = Server.adopt([provider: "oci"] ++ opts)
+
+      assert message =~
+               "\nIt failed in the compartment ocid.closed. `adopt` reads the network and " <>
+                 "compute resources of every compartment of the tenancy: sign in with a user " <>
+                 "who may read them"
     end
 
     test "refuses two VCNs of the same name", %{opts: opts} do
@@ -898,6 +968,7 @@ defmodule EhosPlatform.Server.AdoptTest do
 
     %{
       compartments: [],
+      failing: nil,
       vcns: [
         Map.merge(live, %{
           "id" => "ocid.vcn",
@@ -1038,6 +1109,8 @@ defmodule EhosPlatform.Server.AdoptTest do
   }
 
   defp mock_oci(account) do
+    failing = Map.get(account, :failing)
+
     stub(CommandRunnerMock, :run, fn "oci",
                                      [
                                        "--config-file",
@@ -1054,7 +1127,17 @@ defmodule EhosPlatform.Server.AdoptTest do
       # Each item is in the root compartment unless it names another.
       compartment = rest |> Enum.drop_while(&(&1 != "--compartment-id")) |> Enum.at(1)
 
+      # The compartments of the whole tree, not the root's children alone.
+      if kind == "compartment",
+        do:
+          assert(
+            rest == ["--compartment-id", @tenancy, "--compartment-id-in-subtree", "true", "--all"]
+          )
+
       case items do
+        _items when compartment == failing ->
+          {"ServiceError: NotAuthorizedOrNotFound", 1}
+
         :warning ->
           {"WARNING: Permissions on the config file are too open\n", 0}
 
