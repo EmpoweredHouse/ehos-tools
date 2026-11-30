@@ -10,21 +10,23 @@ defmodule ReadmeTest do
 
   # Before the first release, the README names the version it will be, the package's without
   # `-dev`, so that the first release's pull request changes no line of it.
-  # Whole lines, as `.github/ehos-release.json` names them: the release moves the version in
-  # these two lines alone, and refuses a README where either is not found exactly once.
+  # Each pattern twice: anywhere in the README, so a second copy of the line fails, and as the
+  # whole line `.github/ehos-release.json` names, which the release moves and refuses to find
+  # other than once.
   test "the README's dependency names the newest release in CHANGELOG.md, by version and by tag" do
     released = newest_release() || first_release()
 
     readme = File.read!(Path.join(@package, "README.md"))
 
-    assert Regex.scan(~r/^\{:ehos_tunnel, "~> ([^"]+)",$/m, readme, capture: :all_but_first) ==
-             [[released]]
-
-    assert Regex.scan(~r/^ ref: "<the commit ehos_tunnel-v(\S+) names>"\}$/m, readme,
-             capture: :all_but_first
-           ) == [
-             [released]
-           ]
+    for pattern <- [
+          ~r/\{:ehos_tunnel, "~> ([^"]+)"/,
+          ~r/^\{:ehos_tunnel, "~> ([^"]+)",$/m,
+          ~r/ehos_tunnel-v(\S+) names/,
+          ~r/^ ref: "<the commit ehos_tunnel-v(\S+) names>"\}$/m
+        ] do
+      assert Regex.scan(pattern, readme, capture: :all_but_first) == [[released]],
+             "#{inspect(pattern)} does not find #{released} once"
+    end
   end
 
   defp newest_release do
