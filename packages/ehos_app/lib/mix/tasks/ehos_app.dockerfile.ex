@@ -182,10 +182,10 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # A `--mount` of the build secret `github_token`, among the flags a line of a `RUN` gives
-    # before its command: a comment, the command and its arguments are not read. Each mount's
-    # options are read as BuildKit reads them: keys in any case and order, the secret named by
-    # `id`, `src` or `source`, else by the basename of its target. Read word by word, so a long
-    # line costs its length.
+    # before its command, `RUN` in any case: a comment, the command and its arguments are not
+    # read. Each mount's options are read as BuildKit reads them, its quotes removed: keys in any
+    # case and order, the secret named by `id`, `src` or `source`, else by the basename of its
+    # target. Read word by word, so a long line costs its length.
     defp secret_mount?(content) do
       content
       |> String.split("\n")
@@ -196,7 +196,7 @@ if Code.ensure_loaded?(Igniter) do
     defp mounts(line) do
       line
       |> String.split()
-      |> Enum.drop_while(&(&1 == "RUN"))
+      |> Enum.drop_while(&(String.upcase(&1) == "RUN"))
       |> Enum.take_while(&String.starts_with?(&1, "--"))
       |> Enum.flat_map(fn
         "--mount=" <> mount -> [mount]
@@ -206,7 +206,7 @@ if Code.ensure_loaded?(Igniter) do
 
     defp mount_options(mount) do
       mount
-      |> String.trim("\"")
+      |> String.replace(["\"", "'"], "")
       |> String.split(",")
       |> Map.new(fn option ->
         [key | value] = String.split(option, "=", parts: 2)
