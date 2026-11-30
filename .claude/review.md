@@ -295,10 +295,12 @@ Look for these on purpose; each one has already happened here.
 - A CI check of what a pull request changes reads its merge commit, the checkout's `HEAD`
   against `HEAD^1`, not `base.sha` against `head.sha`: a branch cut before a release lacks the
   release, which merging carries in (#585).
-- A jq program in a workflow's `run:` sits between the shell's single quotes, so a quote mark in
-  one of its comments ("the file's header") ends the quote, and the step fails before it runs. A
-  test that runs the program alone does not see it; `ReleaseWorkflowTest` runs `bash -n` on every
-  step of the release workflows (#1288).
+- A jq program in a workflow's `run:` sits between the shell's single quotes, so a quote mark
+  anywhere in it, a comment's "the file's header" or a jq string, ends the quote. An odd number
+  stops the step at that command, after the commands before it ran; an even number splits the
+  program with no error, and jq runs what is left, which can make a check pass. A test that runs
+  the program alone sees neither. `ReleaseWorkflowTest` runs `bash -n` on every step of every
+  workflow, and refuses a quote mark that opens or closes a quote inside a word (#1288).
 - A version on `main` is a released one, and a build of it is not that release: code that tells a
   release's build apart reads what CI says of it (`Ehosctl.Build.release?/1`), not its version
   (T-35).

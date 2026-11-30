@@ -129,18 +129,22 @@ defmodule ReleaseWorkflowTest do
     assert workflow(@pins)["permissions"] == %{}
   end
 
-  # The jq programs sit between single quotes in a `run:`; a quote mark in a comment of one
-  # ended the quote, and the open job failed to start on the first release that ran it.
-  test "bash parses every run of the release workflows" do
-    for path <- [@release, @pins],
+  # A jq program sits between the shell's single quotes in a `run:`, so a quote mark in it ends
+  # the quote. An odd number of them is a syntax error, which stopped the open job at its check of
+  # the patch on the first release that ran it; an even number splits the program with no error,
+  # and jq runs what is left of it. `bash -n` sees the first, and a quote mark that opens or closes
+  # a quote between two letters ("file's") the second.
+  test "bash parses every run of every workflow, and no quote mark sits inside a word" do
+    for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
         {job, %{"steps" => steps}} <- jobs(path),
         step <- steps,
         script = step["run"],
         script != nil do
-      {output, status} =
-        System.cmd("bash", ["-n", "-c", script], stderr_to_stdout: true)
+      where = "#{Path.basename(path)}, #{job}, #{step["name"] || "an unnamed step"}"
+      {output, status} = System.cmd("bash", ["-n", "-c", script], stderr_to_stdout: true)
 
-      assert status == 0, "#{job}, #{step["name"]}: #{output}"
+      assert status == 0, "#{where}: #{output}"
+      assert quotes_in_words(script) == [], "#{where}: a quote mark inside a word ends a quote"
     end
   end
 
@@ -567,6 +571,38 @@ defmodule ReleaseWorkflowTest do
       File.rm(config)
     end
   end
+
+  # The lines where a single quote that opens or closes a quote of the shell has a letter on each
+  # side, read as bash reads quotes: none inside double quotes or a comment, `\'` escaped outside.
+  defp quotes_in_words(script), do: quotes(String.graphemes(script), :plain, nil, [], 1, [])
+
+  defp quotes([], _state, _last, _lines, _line, found), do: Enum.reverse(found)
+
+  defp quotes([c | rest], state, last, lines, line, found) do
+    line = if c == "\n", do: line + 1, else: line
+    {state, delimiter?} = quote_state(state, c, last)
+
+    found =
+      if delimiter? and letter?(last) and letter?(List.first(rest)),
+        do: [line | found],
+        else: found
+
+    quotes(rest, state, c, lines, line, found)
+  end
+
+  defp quote_state(:plain, "'", last) when last != "\\", do: {:single, true}
+  defp quote_state(:plain, "\"", last) when last != "\\", do: {:double, false}
+
+  defp quote_state(:plain, "#", last) when last in [nil, " ", "\n", "\t", ";", "("],
+    do: {:comment, false}
+
+  defp quote_state(:single, "'", _last), do: {:plain, true}
+  defp quote_state(:double, "\"", last) when last != "\\", do: {:plain, false}
+  defp quote_state(:comment, "\n", _last), do: {:plain, false}
+  defp quote_state(state, _c, _last), do: {state, false}
+
+  defp letter?(nil), do: false
+  defp letter?(c), do: c =~ ~r/\A\p{L}\z/u
 
   defp between(text, from, to) do
     [_before, rest] = String.split(text, from, parts: 2)
