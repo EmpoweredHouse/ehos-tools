@@ -118,11 +118,28 @@ defmodule EhosPlatform.Source do
   without it, so a caller that needs one asks first (ehos-tools#891).
   """
   @spec declares_variable?(t(), String.t(), String.t()) :: boolean()
-  # The module is in the operator's own source: a checkout they name, or a release ehosctl checked.
-  # sobelow_skip ["Traversal.FileModule"]
   def declares_variable?(source, provider, name) do
     declared = ~r/^\s*variable\s+"#{Regex.escape(name)}"/m
 
+    source |> module_files(provider) |> Enum.any?(&Regex.match?(declared, &1))
+  end
+
+  @doc """
+  The addresses of the resources that the provider's OpenTofu module in this source declares in
+  its `.tf` files, as `type.name`, in the order they are declared. A module that cannot be read
+  declares none.
+  """
+  @spec resources(t(), String.t()) :: [String.t()]
+  def resources(source, provider) do
+    for contents <- module_files(source, provider),
+        [_line, type, name] <- Regex.scan(~r/^\s*resource\s+"([^"]+)"\s+"([^"]+)"/m, contents),
+        do: "#{type}.#{name}"
+  end
+
+  # The contents of the module's `.tf` files, in name order.
+  # The module is in the operator's own source: a checkout they name, or a release ehosctl checked.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp module_files(source, provider) do
     module = module(source, provider)
 
     # Listed, not globbed: a path of the operator's may hold `[` or `{`, which a glob reads.
@@ -131,18 +148,19 @@ defmodule EhosPlatform.Source do
         names
         # OpenTofu reads no file whose name starts with a dot.
         |> Enum.filter(&(String.ends_with?(&1, ".tf") and not String.starts_with?(&1, ".")))
-        |> Enum.any?(&declared_in?(Path.join(module, &1), declared))
+        |> Enum.sort()
+        |> Enum.flat_map(&read_tf(Path.join(module, &1)))
 
       {:error, _reason} ->
-        false
+        []
     end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp declared_in?(file, declared) do
+  defp read_tf(file) do
     case File.read(file) do
-      {:ok, contents} -> Regex.match?(declared, contents)
-      {:error, _reason} -> false
+      {:ok, contents} -> [contents]
+      {:error, _reason} -> []
     end
   end
 

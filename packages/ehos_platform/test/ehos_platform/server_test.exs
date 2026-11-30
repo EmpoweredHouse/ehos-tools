@@ -376,7 +376,8 @@ defmodule EhosPlatform.ServerTest do
         {"TF_CLI_ARGS_apply", nil},
         {"TF_CLI_ARGS_destroy", nil},
         {"TF_CLI_ARGS_output", nil},
-        {"TF_CLI_ARGS_show", nil}
+        {"TF_CLI_ARGS_show", nil},
+        {"TF_CLI_ARGS_import", nil}
       ]
 
       cloud_init = "cloud-init status --wait >/dev/null; cloud-init status --long"
@@ -5461,7 +5462,8 @@ defmodule EhosPlatform.ServerTest do
       {"TF_CLI_ARGS_apply", nil},
       {"TF_CLI_ARGS_destroy", nil},
       {"TF_CLI_ARGS_output", nil},
-      {"TF_CLI_ARGS_show", nil} | provider_env
+      {"TF_CLI_ARGS_show", nil},
+      {"TF_CLI_ARGS_import", nil} | provider_env
     ]
   end
 

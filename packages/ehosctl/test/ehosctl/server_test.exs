@@ -14,7 +14,7 @@ defmodule Ehosctl.ServerTest do
     @moduledoc false
 
     # A test makes one fail with `answer_platform/2`.
-    for fun <- [:up, :down, :status, :tunnel, :close_tunnel] do
+    for fun <- [:up, :adopt, :down, :status, :tunnel, :close_tunnel] do
       def unquote(fun)(opts) do
         send(self(), {:platform, unquote(fun), opts})
 
@@ -109,6 +109,97 @@ defmodule Ehosctl.ServerTest do
       made(Path.join(dir, ".ehos"), "acme")
 
       assert Ehosctl.Server.installation("acme", Keyword.delete(opts, :home)) == {:ok, "acme"}
+    end
+  end
+
+  describe "server adopt" do
+    test "writes the state from the newest release's modules, and keeps them", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir, "gcp"))])
+
+      argv =
+        ~w(server adopt --installation office --provider gcp --gcp-project office-project --ssh-key /keys/owner --ssh-from 192.0.2.1)
+
+      assert ehosctl(argv, opts) == {0, "✓ adopt done.\n", ""}
+
+      assert platform_calls() == [
+               adopt:
+                 platform_opts(home, "office",
+                   source: source(home, "office", "release.next"),
+                   provider: "gcp",
+                   gcp_project: "office-project",
+                   ssh_key: "/keys/owner",
+                   ssh_from: ["192.0.2.1"]
+                 )
+             ]
+
+      assert kept(home, "office") == "0.6.0"
+    end
+
+    test "gives --oci-profile to the platform", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir))])
+
+      assert ehosctl(
+               ~w(server adopt --installation office --provider oci --oci-profile OFFICE),
+               opts
+             ) ==
+               {0, "✓ adopt done.\n", ""}
+
+      assert platform_calls() == [
+               adopt:
+                 platform_opts(home, "office",
+                   source: source(home, "office", "release.next"),
+                   provider: "oci",
+                   oci_profile: "OFFICE"
+                 )
+             ]
+    end
+
+    test "keeps no release when it is refused", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir, "gcp"))])
+      answer_platform(:adopt, {:error, "The account has more resources."})
+
+      assert ehosctl(~w(server adopt --installation office --provider gcp), opts) ==
+               {1, "", "ehosctl: The account has more resources.\n"}
+
+      assert kept(home, "office") == nil
+      refute File.exists?(Path.join([home, "office", "release.next"]))
+    end
+
+    test "takes no installation but the one --installation names", %{opts: opts} do
+      current!(opts, "acme")
+
+      assert ehosctl(~w(server adopt --provider gcp), opts) ==
+               {2, "",
+                "ehosctl: Name the installation with --installation. `adopt` writes the state " <>
+                  "of the server ehos-<installation>, which this computer does not know yet, so " <>
+                  "ehosctl does not take acme (the current installation).\n"}
+
+      assert platform_calls() == []
+    end
+
+    test "names the provider it needs before it downloads anything", %{opts: opts} do
+      assert ehosctl(~w(server adopt --installation office), opts) ==
+               {2, "",
+                "ehosctl: Name the cloud to make ehos-office in with --provider aws, gcp, oci, " <>
+                  "ovh; EHOS does not choose one for you. The server stays there: every later " <>
+                  "command reads it from the installation\n"}
+
+      assert platform_calls() == []
     end
   end
 
@@ -1602,6 +1693,11 @@ defmodule Ehosctl.ServerTest do
         down            Remove the server and all that was made with it, after you
                         type the name of the installation. You cannot get back what
                         it removes.
+        adopt           Write a new state for a server that exists, from the
+                        resources of its module in the cloud account, on GCP and
+                        Oracle Cloud. It changes nothing in the account. For the
+                        company that owns the installation, when its copy of the
+                        state is old or lost.
         invite          Print a link that signs a person in one time, within 15
                         minutes. It invites a new person. If the platform has no
                         administrator, the person becomes it. The link is a
