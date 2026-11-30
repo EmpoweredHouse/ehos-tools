@@ -24,8 +24,10 @@ defmodule ReadmeTest do
           ~r/ehos_bus-v(\S+) names/,
           ~r/^ ref: "<the commit ehos_bus-v(\S+) names>"\}$/m
         ] do
-      assert Regex.scan(pattern, readme, capture: :all_but_first) == [[released]],
-             "#{inspect(pattern)} does not find #{released} once"
+      found = Regex.scan(pattern, readme, capture: :all_but_first)
+
+      assert found == [[released]],
+             "#{inspect(pattern)} finds #{inspect(found)}, not #{inspect([[released]])}"
     end
   end
 
