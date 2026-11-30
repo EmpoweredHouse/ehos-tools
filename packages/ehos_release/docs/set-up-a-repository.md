@@ -199,24 +199,26 @@ the main branch of its repository.
 
 ### Release a component
 
-One workflow of the repository, `release-pull-request.yml`, calls `ehos-release.yml`. It runs on
-`workflow_dispatch` and on a push to `main`, and on no other event. It is the only workflow that
-names the secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`, and no workflow names the
-environment `release-app`. In ehos-tools, `ehos-release.yml` itself names them too. Keep a test in
-the repository that holds these rules, as `ReleaseWorkflowTest` in `packages/review` of ehos-tools
-does for `ehos-release.yml`.
+One workflow of the repository, `release-pull-request.yml`, calls the three stages of the release.
+Each stage is a reusable workflow of ehos-tools. It runs on `workflow_dispatch` and on a push to
+`main`, and on no other event. It is the only workflow that names the secrets
+`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`, and no workflow names the environment
+`release-app`. In ehos-tools, `ehos-release-open.yml` and `ehos-release-tag.yml` name them too.
+Keep a test in the repository that holds these rules, as `ReleaseWorkflowTest` in `packages/review`
+of ehos-tools does.
 
-The workflow calls `ehos-release.yml` three times, each time with an input `stage`:
+The workflow has one job for each stage:
 
-| Stage | When | Inputs | Outputs |
-| --- | --- | --- | --- |
-| `open` | A maintainer starts the workflow on `main` | `component`, and `version` to release a higher version than the fragments give | none |
-| `merged` | A push to `main`, or a run by hand with the action `tag` | `commit`, the merge commit of the release | `release`, `component`, `version`, `refused` |
-| `tag` | After the costly checks of the repository, when `release` is `true` | `commit`, `component`, `version`, `refused`, and `checks`, the result of those checks | none |
+| Stage | Reusable workflow | When | Inputs | Outputs |
+| --- | --- | --- | --- | --- |
+| `open` | `ehos-release-open.yml` | A maintainer starts the workflow on `main` | `component`, and `version` to release a higher version than the fragments give | none |
+| `merged` | `ehos-release-merged.yml` | A push to `main`, or a run by hand with the action `tag` | `commit`, the merge commit of the release | `release`, `component`, `version`, `refused` |
+| `tag` | `ehos-release-tag.yml` | After the costly checks of the repository, when `release` is `true` | `commit`, `component`, `version`, `refused`, and `checks`, the result of those checks | none |
 
-Give each of the three jobs that call `ehos-release.yml` the same permissions: `contents: read`,
-`pull-requests: read` and `issues: write`. GitHub checks the permissions of every job of
-`ehos-release.yml` when a call starts, also the jobs of the other stages, which the call skips.
+A run shows the jobs of the stages that ran, and one box for each stage that did not run.
+
+Give each of the three jobs that call a stage the same permissions: `contents: read`,
+`pull-requests: read` and `issues: write`. These permissions cover the jobs of all three stages.
 
 The calls of `open` and `tag` pass the two secrets by name, and `merged` takes none. The called jobs
 read the values from the environment `release-app`. Do not add the secrets to the repository or the
@@ -259,9 +261,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@<commit> # ehos_release-vX.Y.Z
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-open.yml@<commit> # ehos_release-vX.Y.Z
     with:
-      stage: open
       component: ${{ inputs.component }}
       version: ${{ inputs.version }}
     secrets:
@@ -274,9 +275,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@<commit> # ehos_release-vX.Y.Z
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-merged.yml@<commit> # ehos_release-vX.Y.Z
     with:
-      stage: merged
       commit: ${{ inputs.commit || github.sha }}
 
   # All the costly checks of the repository, in one called workflow, on the merge commit.
@@ -297,9 +297,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@<commit> # ehos_release-vX.Y.Z
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-tag.yml@<commit> # ehos_release-vX.Y.Z
     with:
-      stage: tag
       commit: ${{ inputs.commit || github.sha }}
       component: ${{ needs.merged.outputs.component }}
       version: ${{ needs.merged.outputs.version }}

@@ -1,19 +1,25 @@
 defmodule ReleaseWorkflowTest do
   # T-34, as eh-os D-197 does for its CI App: the release App's key can tag and push release
   # branches, and the environment `release-app` that holds it admits any workflow on `main`. So the
-  # key stays with `ehos-release.yml` only while no other workflow names it, and is safe there only
+  # key stays with the release workflows only while no other workflow names it, and is safe there only
   # while the jobs that name the environment run nothing but a checkout, git, gh, jq and GitHub's
   # token action, on inputs that reach them through `env:` alone, and check what they act on
   # before they mint the token. This holds against a mistake, not against a change to this test.
   use ExUnit.Case, async: true
 
   @workflows Path.expand("../../../.github/workflows", __DIR__)
-  @release Path.join(@workflows, "ehos-release.yml")
+  # T-41: a reusable workflow per stage, so that a run draws the jobs of the stages it ran alone.
+  @stages %{
+    "open" => Path.join(@workflows, "ehos-release-open.yml"),
+    "merged" => Path.join(@workflows, "ehos-release-merged.yml"),
+    "tag" => Path.join(@workflows, "ehos-release-tag.yml")
+  }
+  @release Map.values(@stages)
   @pins Path.join(@workflows, "ehos-pins.yml")
   @caller Path.join(@workflows, "release-pull-request.yml")
 
-  # The workflow and its one caller, which passes the key by name.
-  @naming_the_key ["ehos-release.yml", "release-pull-request.yml"]
+  # The two stages that hold the key, and their one caller, which passes it by name.
+  @naming_the_key ["ehos-release-open.yml", "ehos-release-tag.yml", "release-pull-request.yml"]
 
   # What the jobs that hold the key may use, and what their `run:` may not: a program that runs
   # other code, a shell started again, or a file of the checkout run as a program.
@@ -30,7 +36,8 @@ defmodule ReleaseWorkflowTest do
     ~r/\bgh\s+(extension|ext|alias)\b|\bgit\s+(config\b|-c\s+(alias|core)\.)/
   ]
 
-  test "no workflow but ehos-release.yml names the release App's key or the environment release-app" do
+  test "no workflow but the stages open and tag and their caller names the release App's key or " <>
+         "the environment release-app" do
     naming =
       for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
           File.read!(path) =~ ~r/RELEASE_APP_|release-app/i,
@@ -51,27 +58,63 @@ defmodule ReleaseWorkflowTest do
     # `secrets.NAME` or `secrets['NAME']`.
     secret = ~r/secrets\s*[.\[]/
 
-    for {name, job} <- jobs(@release), step <- job["steps"] do
+    for {name, job} <- release_jobs(), step <- job["steps"] do
       named = inspect(step) =~ secret
       token = action(step["uses"]) == "actions/create-github-app-token"
       assert named == token and (not named or inspect(step["with"]) =~ secret), "#{name}"
     end
 
-    for {name, job} <- jobs(@release) do
+    for {name, job} <- release_jobs() do
       refute inspect(Map.delete(job, "steps")) =~ secret, "#{name} names a secret"
     end
 
-    refute inspect(Map.delete(workflow(@release), "jobs")) |> String.replace("secrets:", "") =~
-             secret
+    for path <- @release do
+      refute inspect(Map.delete(workflow(path), "jobs")) |> String.replace("secrets:", "") =~
+               secret,
+             Path.basename(path)
+    end
+  end
+
+  # GitHub draws every job of a called workflow for each call, the skipped ones too, as
+  # `<caller job> / <called job>`: a stage's file holds its own jobs alone, and their names leave
+  # the stage to the caller's job.
+  test "each stage's workflow holds its own jobs alone, named without the stage, and declares " <>
+         "the inputs and secrets they read" do
+    stages =
+      Map.new(@stages, fn {stage, path} ->
+        on = workflow(path)["on"]["workflow_call"]
+        jobs = jobs(path)
+
+        {stage,
+         {Enum.sort(Map.keys(jobs)), Enum.sort(Map.keys(on["inputs"])),
+          Enum.sort(Map.keys(on["secrets"] || %{})), Enum.sort(Map.keys(on["outputs"] || %{}))}}
+      end)
+
+    key = ["RELEASE_APP_CLIENT_ID", "RELEASE_APP_PRIVATE_KEY"]
+
+    assert stages == %{
+             "open" => {["collect", "open"], ["component", "version"], key, []},
+             "merged" =>
+               {["check", "find", "verdict"], ["commit"], [],
+                ["component", "refused", "release", "version"]},
+             "tag" =>
+               {["refuse", "tag"], ["checks", "commit", "component", "refused", "version"], key,
+                []}
+           }
+
+    for {name, job} <- release_jobs() do
+      refute job["name"] =~ ~r/^(open|merged|tag), /, "#{name} names its stage"
+      refute inspect(job) =~ "inputs.stage", "#{name} reads an input stage"
+    end
   end
 
   test "the jobs that name release-app are open and tag, which use a checkout, the artifact and " <>
          "the token action, and run no program that runs other code" do
-    keyed = for {name, job} <- jobs(@release), environment(job) != nil, do: name
-    assert Enum.map(keyed, &environment(jobs(@release)[&1])) |> Enum.uniq() == ["release-app"]
+    keyed = for {name, job} <- release_jobs(), environment(job) != nil, do: name
+    assert Enum.map(keyed, &environment(release_jobs()[&1])) |> Enum.uniq() == ["release-app"]
     assert Enum.sort(keyed) == ["open", "tag"]
 
-    for name <- keyed, step <- jobs(@release)[name]["steps"] do
+    for name <- keyed, step <- release_jobs()[name]["steps"] do
       if step["uses"],
         do: assert(action(step["uses"]) in @keyed_actions, "#{name}: #{step["uses"]}")
 
@@ -99,7 +142,7 @@ defmodule ReleaseWorkflowTest do
 
   test "each job mints the App's token for the calling repository alone, with what it needs" do
     tokens =
-      for {name, job} <- jobs(@release),
+      for {name, job} <- release_jobs(),
           step <- job["steps"],
           action(step["uses"]) == "actions/create-github-app-token",
           into: %{},
@@ -119,14 +162,14 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "no job's own token may write but the refusal's, which opens an issue" do
-    for {name, job} <- Map.to_list(jobs(@release)) ++ Map.to_list(jobs(@pins)) do
+    for {name, job} <- Map.to_list(release_jobs()) ++ Map.to_list(jobs(@pins)) do
       writes = for {scope, "write"} <- Map.get(job, "permissions", %{}), do: scope
       expected = if name == "refuse", do: ["issues"], else: []
       assert writes == expected, "#{name} asks its token for #{inspect(writes)}"
     end
 
-    assert workflow(@release)["permissions"] == %{}
-    assert workflow(@pins)["permissions"] == %{}
+    for path <- [@pins | @release],
+        do: assert(workflow(path)["permissions"] == %{}, Path.basename(path))
   end
 
   # A jq program sits between the shell's single quotes in a `run:`, so a quote mark in it ends
@@ -169,13 +212,16 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "every input reaches a step through env:, never through ${{ }} in a run" do
-    for path <- [@release, @pins], {name, job} <- jobs(path), step <- job["steps"], step["run"] do
+    for path <- [@pins | @release],
+        {name, job} <- jobs(path),
+        step <- job["steps"],
+        step["run"] do
       refute step["run"] =~ ~r/\$\{\{/, "#{Path.basename(path)}: #{name} has ${{ }} in a run"
     end
   end
 
   test "every action is pinned by a commit, with its tag in a comment" do
-    for path <- [@release, @pins],
+    for path <- [@pins | @release],
         line <- String.split(File.read!(path), "\n"),
         line =~ ~r/^\s*(-\s+)?uses:/ do
       assert line =~ ~r/uses: [\w.-]+\/[\w.\/-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
@@ -184,7 +230,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "every checkout leaves no credentials behind" do
-    for path <- [@release, @pins],
+    for path <- [@pins | @release],
         {name, job} <- jobs(path),
         step <- job["steps"],
         action(step["uses"]) == "actions/checkout" do
@@ -193,7 +239,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "the refusal's issue follows the tag job, and opens when that job fails too" do
-    refuse = jobs(@release)["refuse"]
+    refuse = release_jobs()["refuse"]
     assert refuse["needs"] == "tag"
     assert refuse["if"] =~ "!cancelled()"
     assert refuse["if"] =~ "needs.tag.result == 'failure'"
@@ -203,11 +249,10 @@ defmodule ReleaseWorkflowTest do
     refute File.read!(@pins) =~ ~r/secrets\.|environment:/
   end
 
-  test "release-pull-request.yml alone calls ehos-release.yml, on a dispatch or a push to main" do
+  test "release-pull-request.yml alone calls the release's stages, on a dispatch or a push to main" do
     callers =
       for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
-          path != @release,
-          File.read!(path) =~ ~r/uses:.*ehos-release\.yml/,
+          File.read!(path) =~ ~r/uses:.*ehos-release[\w-]*\.yml/,
           do: Path.basename(path)
 
     assert callers == ["release-pull-request.yml"]
@@ -218,7 +263,8 @@ defmodule ReleaseWorkflowTest do
     assert caller["permissions"] == %{}
   end
 
-  test "release-pull-request.yml passes the key by name to open and tag, and checks reads alone" do
+  test "release-pull-request.yml calls each stage's workflow, passes the key by name to open and " <>
+         "tag, and checks reads alone" do
     key = %{
       "RELEASE_APP_CLIENT_ID" => "${{ secrets.RELEASE_APP_CLIENT_ID }}",
       "RELEASE_APP_PRIVATE_KEY" => "${{ secrets.RELEASE_APP_PRIVATE_KEY }}"
@@ -234,10 +280,10 @@ defmodule ReleaseWorkflowTest do
              %{"contents" => "read", "pull-requests" => "read"}}
 
           "merged" ->
-            {"./.github/workflows/ehos-release.yml", nil, stages}
+            {"./.github/workflows/ehos-release-merged.yml", nil, stages}
 
-          _keyed ->
-            {"./.github/workflows/ehos-release.yml", key, stages}
+          keyed ->
+            {"./.github/workflows/ehos-release-#{keyed}.yml", key, stages}
         end
 
       assert {job["uses"], job["secrets"], job["permissions"]} == {uses, secrets, permissions},
@@ -246,6 +292,9 @@ defmodule ReleaseWorkflowTest do
 
     assert Enum.sort(Map.keys(jobs(@caller))) == ["checks", "merged", "open", "tag"]
     assert jobs(@caller)["tag"]["with"]["checks"] == "${{ needs.checks.result }}"
+
+    for {name, job} <- jobs(@caller),
+        do: refute(Map.has_key?(job["with"], "stage"), "#{name} passes an input stage")
   end
 
   test "the tag job refuses a run that is not on main, and a release that leaves out a version " <>
@@ -640,7 +689,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   defp before_token(job) do
-    jobs(@release)[job]["steps"]
+    release_jobs()[job]["steps"]
     |> Enum.take_while(&(action(&1["uses"]) != "actions/create-github-app-token"))
     |> Enum.map_join("\n", &(&1["run"] || ""))
   end
@@ -654,6 +703,9 @@ defmodule ReleaseWorkflowTest do
   defp action(uses), do: uses |> String.split("@") |> hd()
 
   defp jobs(path), do: workflow(path)["jobs"]
+
+  # The jobs of the three stages, whose names do not repeat.
+  defp release_jobs, do: @release |> Enum.map(&jobs/1) |> Enum.reduce(&Map.merge/2)
 
   defp workflow(path), do: YamlElixir.read_from_file!(path)
 end

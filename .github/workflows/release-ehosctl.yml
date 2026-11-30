@@ -3,7 +3,7 @@
 # `packages/ehosctl/CHANGELOG.md` as the notes and `release.json` beside them, and installs them
 # back through mise, the way the README tells people to. Nothing is built or run again here.
 #
-# `ehos-release.yml`'s stage `tag` names its run in the tag's message, `ehos-release: run <id>`.
+# The release's stage `tag`, `ehos-release-tag.yml`, names its run in the tag's message, `ehos-release: run <id>`.
 # The run is checked before its binaries are taken: it is a run of release-pull-request.yml in this
 # repository, of a push or a dispatch, and its build and every e2e passed; the binaries'
 # release.json names the tag's commit, and the binaries say the tag's version. A tag made by hand,

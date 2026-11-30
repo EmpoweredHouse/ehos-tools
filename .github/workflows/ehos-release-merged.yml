@@ -1,0 +1,195 @@
+# The stage `merged` of eh-os D-205's release workflow, as T-34 builds it and T-41 splits it into a
+# file per stage: a repository's `release-pull-request.yml` calls it on the push of a merge to main,
+# and its own costly checks and the stage `tag` wait for its outputs.
+#
+#   find the release        is this commit a release's merge?
+#   check the merge commit  ehos_release checks it again.
+#   verdict                 what the caller's checks and the tag wait for.
+#
+# eh-os and ehos_contract pin the three stages, ehos-release-open.yml, ehos-release-merged.yml and
+# ehos-release-tag.yml, by the commit an `ehos_release-v*` tag names; ehos-tools calls its own
+# copies. A stage that runs ehos_release checks out ehos-tools at its own commit,
+# `job.workflow_sha`, so the caller names that commit once.
+#
+# It holds no key: no job names the environment that holds the App's secrets, and the workflow
+# declares none of them, which the test of the key holds by refusing either name in this file. Every input reaches a step through `env:`, checked for its form first.
+# `ReleaseWorkflowTest`, in packages/review, holds these rules.
+name: ehos-release-merged
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: "the merge commit"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      release:
+        description: "true when the commit is a release's merge"
+        value: ${{ jobs.find.outputs.release }}
+      component:
+        description: "the release's component"
+        value: ${{ jobs.find.outputs.component }}
+      version:
+        description: "the release's version"
+        value: ${{ jobs.find.outputs.version }}
+      refused:
+        description: "why the merge commit is refused, empty when it passed"
+        value: ${{ jobs.verdict.outputs.refused }}
+
+permissions: {}
+
+jobs:
+  find:
+    name: find the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the pull requests of the commit
+    outputs:
+      release: ${{ steps.find.outputs.release }}
+      component: ${{ steps.find.outputs.component }}
+      version: ${{ steps.find.outputs.version }}
+    env:
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      # Any other push says false, and every later job is skipped, with no toolchain installed.
+      - id: find
+        name: Find the release pull request merged at the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The commit is not a full commit"; exit 1
+          fi
+          found=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/pulls" \
+            | jq -c --arg c "$COMMIT" --arg r "$GITHUB_REPOSITORY" '
+                [.[] | select(.merged_at != null and .merge_commit_sha == $c and .base.ref == "main"
+                  and (.head.repo.full_name | ascii_downcase) == ($r | ascii_downcase)
+                  and (.head.ref | test("^release/[a-z][a-z0-9_]*-[0-9]+\\.[0-9]+\\.[0-9]+$")))]
+                | first // empty')
+          if [ -z "$found" ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rest=$(jq -r '.head.ref | ltrimstr("release/")' <<< "$found")
+          {
+            echo "release=true"
+            echo "component=${rest%-*}"
+            echo "version=${rest##*-}"
+          } >> "$GITHUB_OUTPUT"
+
+  check:
+    name: check the merge commit
+    needs: find
+    if: needs.find.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read # the pull request, its files and who merged it
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+      refused: ${{ steps.check.outputs.refused }}
+    env:
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: The commit and this workflow's own commit are what they must be
+        env:
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The commit is not a full commit"; exit 1
+          fi
+          if ! [[ -n "$WORKFLOW_REPOSITORY" && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          path: caller
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ehos-tools
+          persist-credentials: false
+
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        with:
+          working_directory: ehos-tools/packages/ehos_release
+          cache: false
+
+      - name: Fetch and compile ehos_release
+        working-directory: ehos-tools/packages/ehos_release
+        env:
+          MIX_ENV: prod
+        run: |
+          mix local.hex --force
+          mix deps.get --only prod
+          mix compile
+
+      # A refusal is an output, not a failure of the job: `tag` opens the issue that says why.
+      - id: check
+        name: Check the merge commit
+        working-directory: ehos-tools/packages/ehos_release
+        env:
+          MIX_ENV: prod
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/merged"
+          mkdir -p "$out"
+          if mix ehos_release.merged --repo "$GITHUB_WORKSPACE/caller" \
+            --repository "$GITHUB_REPOSITORY" --output "$out" "$COMMIT"; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            grep -q '[^[:space:]]' "$out/refused.md" 2> /dev/null \
+              || echo "mix ehos_release.merged ended before it said why" > "$out/refused.md"
+            # Capped, so that the jobs it reaches as a variable can start, and its issue be opened.
+            reasons=$(head -c 20000 "$out/refused.md")
+            delimiter="ehos-release-$(openssl rand -hex 16)"
+            { echo "refused<<$delimiter"; printf '%s\n' "$reasons"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          fi
+
+  # What the caller's checks and the tag wait for: empty only when the check said it passed, so
+  # that a crash, or a refusal that says nothing, never reads as a pass.
+  verdict:
+    name: verdict
+    needs: [find, check]
+    if: ${{ !cancelled() && needs.find.outputs.release == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      refused: ${{ steps.verdict.outputs.refused }}
+    env:
+      RESULT: ${{ needs.check.result }}
+      PASSED: ${{ needs.check.outputs.passed }}
+      REFUSED: ${{ needs.check.outputs.refused }}
+    steps:
+      - id: verdict
+        name: Pass on the check's refusals, or that it did not finish
+        run: |
+          set -euo pipefail
+          if [ "$RESULT" = "success" ] && [ "$PASSED" = "true" ]; then
+            reasons=""
+          elif [ "$RESULT" = "success" ] && grep -q '[^[:space:]]' <<< "$REFUSED"; then
+            reasons=$REFUSED
+          else
+            reasons="The check of the merge commit ended with $RESULT, before it said why."
+          fi
+          delimiter="ehos-release-$(openssl rand -hex 16)"
+          if [ -z "$reasons" ]; then
+            echo "refused=" >> "$GITHUB_OUTPUT"
+          else
+            { echo "refused<<$delimiter"; printf '%s\n' "$reasons"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          fi

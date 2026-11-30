@@ -9,7 +9,7 @@
 # nothing else of `ehosctl`'s covers both; for `ehos_app`, `ehos_design`,
 # `ehos_diagrams`, `ehos_tunnel` and `ehos_bus`, which a project takes as a dependency, their `lib/`, `priv/` and `mix.exs`; for
 # `ehos_release` also its `mix.lock` and `.tool-versions`, the root `.tool-versions` (its Erlang and Elixir), and
-# `ehos-release.yml` and `ehos-pins.yml`, which its tag releases and which run it from its checkout. Tests, docs, CI, `ehos_design`'s
+# the release's three stages, `ehos-release-*.yml`, and `ehos-pins.yml`, which its tag releases and which run it from its checkout. Tests, docs, CI, `ehos_design`'s
 # `config/` (its own tests' alone) and the draft Homebrew formula in `packaging/` are not.
 # `packages/review` is never released. The check does not judge the line; it makes leaving one
 # out deliberate. It reads the description, so it runs again on every edit of it, which ci.yml
@@ -142,7 +142,9 @@ jobs:
               - packages/ehos_release/mix.lock
               - packages/ehos_release/.tool-versions
               - .tool-versions
-              - .github/workflows/ehos-release.yml
+              - .github/workflows/ehos-release-open.yml
+              - .github/workflows/ehos-release-merged.yml
+              - .github/workflows/ehos-release-tag.yml
               - .github/workflows/ehos-pins.yml
 
       - name: A change a user can see adds a fragment for its package, or says why not

@@ -1,11 +1,11 @@
 # eh-os D-205, "Between releases", as T-34 builds it: on every pull request, each pin into eh-os,
 # ehos-tools or ehos_contract that the pull request adds or moves names a commit its producer's
 # main contains, since GitHub serves a fork's commit, or an unmerged branch's, under the producer's
-# name. An untagged commit of main passes; a release asks for the tag (`ehos-release.yml`).
+# name. An untagged commit of main passes; a release asks for the tag (`ehos-release-merged.yml`).
 #
 # A repository's CI calls it on its pull requests. It holds no key, and decides nothing a release
 # relies on: the release checks again. eh-os and ehos_contract pin it by the commit an
-# `ehos_release-v*` tag names, as they pin `ehos-release.yml`; ehos-tools calls its own copy.
+# `ehos_release-v*` tag names, as they pin the release's stages; ehos-tools calls its own copy.
 name: ehos-pins
 
 on:
@@ -50,7 +50,7 @@ jobs:
           path: ehos-tools
           persist-credentials: false
 
-      # A cache of the toolchain is allowed here, unlike in ehos-release.yml: nothing a release
+      # A cache of the toolchain is allowed here, unlike in the release's stages: nothing a release
       # relies on is decided here.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:

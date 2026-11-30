@@ -312,7 +312,7 @@ defmodule EhosRelease.Merged do
     end
   end
 
-  # As both shell checks of ehos-release.yml read it: X.Y.Z without leading zeros, compared part
+  # As the shell checks of the stages open and tag read it: X.Y.Z without leading zeros, compared part
   # by part, an old version with a pre-release (`-dev`) below its own X.Y.Z, and any other line
   # not above.
   defp above?(version, old) do

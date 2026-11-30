@@ -20,6 +20,10 @@ defmodule EhosRelease.Producers do
       {"packages/ehos_release", ["ehos_release-v"]},
       # T-27: a utility service's pipeline is released by ehosctl's tag.
       {".github/workflows/ehos-service.yml", ["v"]},
+      # T-41: a file per stage. eh-os and ehos_contract pin the one file of T-34 until they move.
+      {".github/workflows/ehos-release-open.yml", ["ehos_release-v"]},
+      {".github/workflows/ehos-release-merged.yml", ["ehos_release-v"]},
+      {".github/workflows/ehos-release-tag.yml", ["ehos_release-v"]},
       {".github/workflows/ehos-release.yml", ["ehos_release-v"]},
       {".github/workflows/ehos-pins.yml", ["ehos_release-v"]},
       # The marketplace serves the plugins of the tag a `ref` names: ehos-dev's for eh-os,
@@ -74,6 +78,9 @@ defmodule EhosRelease.Producers do
 
       iex> EhosRelease.Producers.prefixes("EmpoweredHouse/ehos-tools", ".claude-plugin/ehos-app.json")
       {:ok, ["ehos-app-v"]}
+
+      iex> EhosRelease.Producers.prefixes("EmpoweredHouse/ehos-tools", ".github/workflows/ehos-release-tag.yml")
+      {:ok, ["ehos_release-v"]}
 
       iex> EhosRelease.Producers.prefixes("EmpoweredHouse/ehos-tools", "packages/review")
       :error

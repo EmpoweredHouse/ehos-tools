@@ -102,7 +102,7 @@ an input `stage`, if a workflow but `release-pull-request.yml`, `ehos-release-op
 anything but a checkout, `git`, `gh`, `jq` and the token action, or mints the token before its
 checks, and if `release-pull-request.yml` calls a stage with another file than its own.
 `EhosRelease.WorkflowsTest` fails if a release's check of the key allows another file.
-`EhosRelease.PinsTest` holds a pin of each of the four paths to `ehos_release-v`. The first run of
+A doctest of `EhosRelease.Producers` holds a pin of a stage's file to `ehos_release-v`. The first run of
 `release-pull-request.yml` with `action=open` after the change shows the graph described above.
 
 ## Pros and cons of the options

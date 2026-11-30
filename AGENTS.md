@@ -95,14 +95,14 @@ ehosctl init shop
 - `packages/ehos_release` releases a component of eh-os, ehos-tools or ehos_contract through one
   pull request (eh-os D-205, T-34): it collects the changie fragments, computes the version,
   checks the pins into the three repositories, and checks a release's merge commit again.
-  `.github/workflows/ehos-release.yml`, a reusable workflow in the stages `open`, `merged` and
-  `tag`, runs it in jobs that hold no key, and opens the pull request and tags in two jobs that
+  `.github/workflows/ehos-release-open.yml`, `-merged.yml` and `-tag.yml`, a reusable workflow
+  for each stage (T-41), run it in jobs that hold no key, and opens the pull request and tags in two jobs that
   mint the release App's token from the environment `release-app`; `ReleaseWorkflowTest`, in
   `packages/review`, holds which jobs those are and what they run. `ehos-pins.yml` runs its check
   of pins on a pull request. It is released by its own tags, `ehos_release-v*`, which release the
-  two workflows too; how a repository sets it up: `packages/ehos_release/docs/set-up-a-repository.md`.
-  This repository releases through it: `release-pull-request.yml` calls its own copy of
-  `ehos-release.yml` in the three stages, with `ci.yml` as the costly checks between `merged` and
+  four workflows too; how a repository sets it up: `packages/ehos_release/docs/set-up-a-repository.md`.
+  This repository releases through it: `release-pull-request.yml` calls its own copies of the
+  three stages, with `ci.yml` as the costly checks between `merged` and
   `tag`, and `.github/ehos-release.json` and the root `.changie.yaml` describe the components.
   A `v*` tag publishes the `ehosctl` binaries of the run its message names
   (`release-ehosctl.yml`); another package's tag runs `release-package.yml`.
