@@ -281,6 +281,17 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
           subscribe "\#{@billing}.invoice.paid.v1", as: :invoice_paid
         end
         """)
+        |> Igniter.create_new_file("lib/test/contracts/corrections.ex", """
+        defmodule Test.Contracts.Corrections do
+          use EhosContract.Contract, domain: Test.Domain, context: :corrections, id: "test.corrections"
+
+          publish :entry_corrected, as: "test.entry.corrected.v1" do
+            from :corrected
+          end
+
+          subscribe "billing." <> "invoice.voided.v1", as: :invoice_voided
+        end
+        """)
         |> Igniter.create_new_file("lib/test/notifications.ex", """
         defmodule Test.Notifications do
           def listen, do: subscribe("entries")
@@ -316,7 +327,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
 
       assert igniter.warnings == [
                """
-               lib/test/contracts/audit.ex, lib/test/contracts/entries.ex, lib/test/contracts/ledger.ex: a `publish` with `as:` or a `subscribe` named by a
+               lib/test/contracts/audit.ex, lib/test/contracts/corrections.ex, lib/test/contracts/entries.ex, lib/test/contracts/ledger.ex: a `publish` with `as:` or a `subscribe` named by a
                string, which ehos_contract v0.19.0 refuses to compile. Take `as:`
                out: the library names the event `<domain>.<publication>.v<version>`, so
                `publish :entry_recorded` publishes `<domain>.entry_recorded.v1`. Subscribe as

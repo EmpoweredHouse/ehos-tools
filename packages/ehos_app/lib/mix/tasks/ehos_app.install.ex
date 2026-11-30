@@ -4040,8 +4040,11 @@ if Code.ensure_loaded?(Igniter) do
           """)
     end
 
-    # Only a module that uses EhosContract.Contract counts: a `subscribe("topic")` of PubSub's
-    # elsewhere in `lib/` is not the contract's.
+    # Only a file that uses EhosContract.Contract by that name counts: a `subscribe("topic")` of
+    # PubSub's elsewhere in `lib/` is not the contract's. A contract that reaches the DSL through
+    # an alias or a macro of the project's, or a `subscribe` named by an attribute, is missed, and
+    # another module in a contract's file is taken for it: the warning only gets ahead of the
+    # compiler, whose error names the line either way.
     defp names_publication?(content) do
       case Code.string_to_quoted(content, emit_warnings: false) do
         {:ok, ast} -> ast |> Macro.prewalk(%{}, &named_publication/2) |> elem(1) |> both?()
@@ -4058,8 +4061,11 @@ if Code.ensure_loaded?(Igniter) do
          ),
          do: {node, Map.put(found, :contract, true)}
 
-    defp named_publication({:publish, _meta, [_name, opts]} = node, found) when is_list(opts),
-      do: {node, if(self_named?(opts), do: Map.put(found, :named, true), else: found)}
+    # Options and a `do` block given together are two arguments.
+    defp named_publication({:publish, _meta, [_name | args]} = node, found) do
+      named? = Enum.any?(args, &(is_list(&1) and self_named?(&1)))
+      {node, if(named?, do: Map.put(found, :named, true), else: found)}
+    end
 
     defp named_publication({:subscribe, _meta, [name | _rest]} = node, found),
       do: {node, if(string?(name), do: Map.put(found, :named, true), else: found)}
@@ -4075,9 +4081,11 @@ if Code.ensure_loaded?(Igniter) do
     defp as_call({:as, _meta, [_name]} = node, _found?), do: {node, true}
     defp as_call(node, found?), do: {node, found?}
 
-    # A literal, an interpolated string or a string sigil: what the old `subscribe` took.
+    # A literal, an interpolated or concatenated string, or a string sigil: what the old
+    # `subscribe` took.
     defp string?(name) when is_binary(name), do: true
     defp string?({:<<>>, _meta, _parts}), do: true
+    defp string?({:<>, _meta, _parts}), do: true
     defp string?({sigil, _meta, _args}) when sigil in [:sigil_s, :sigil_S], do: true
     defp string?(_name), do: false
 

@@ -48,9 +48,9 @@ The rules:
   the stored events.
 - **`ehos_contract.lock` records the fields of every event and publication**, and
   `mix ehos_contract.schema --check` fails on a change old rows would not read, and on a field a
-  publication removes or changes at the same `version:`. Such a change raises the event's `schema_version`
-  and adds its `upcast` step; then `mix ehos_contract.schema` records it, and the lock is
-  committed with the change.
+  publication removes or changes at the same `version:`. A change to an event raises its
+  `schema_version` and adds its `upcast` step; a change to a publication raises its `version:`.
+  Then `mix ehos_contract.schema` records it, and the lock is committed with the change.
 - **`mix ehos_contract.check` passes with no finding.** It runs in `mix precommit`, beside the
   schema check.
 <!-- /ehos_app:contracts -->
