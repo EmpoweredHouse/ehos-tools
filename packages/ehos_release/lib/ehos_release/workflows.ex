@@ -35,7 +35,7 @@ defmodule EhosRelease.Workflows do
       {:ok, files} ->
         for file <- files, file not in allowed, names?(source, file) do
           "#{file} names the release App's key or the environment release-app, " <>
-            "which only #{allowed |> Enum.map(&Path.basename/1) |> names()} may"
+            "which only #{allowed |> Enum.map(&Path.basename/1) |> in_words()} may"
         end
 
       {:error, reason} ->
@@ -43,8 +43,8 @@ defmodule EhosRelease.Workflows do
     end
   end
 
-  defp names([one]), do: one
-  defp names(files), do: Enum.join(Enum.drop(files, -1), ", ") <> " and " <> List.last(files)
+  defp in_words([one]), do: one
+  defp in_words(files), do: Enum.join(Enum.drop(files, -1), ", ") <> " and " <> List.last(files)
 
   defp names?(source, file) do
     case Source.read(source, file) do

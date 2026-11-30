@@ -1,7 +1,7 @@
 defmodule EhosRelease do
   @moduledoc """
   The logic of eh-os D-205's release workflow, a reusable workflow for each of its stages
-  (`.github/workflows/ehos-release-open.yml`, `-merged.yml` and `-tag.yml`, T-41), and of its
+  (`.github/workflows/ehos-release-open.yml`, `-merged.yml` and `-tag.yml`), and of its
   check of pins, `.github/workflows/ehos-pins.yml`, which eh-os, ehos-tools and ehos_contract call
   (T-34). Each Mix task of the package is a function here, which takes its ways out in `opts`
   (`:git`, `:github`), so a test runs it against mocks.
