@@ -1,0 +1,11 @@
+project: ehos_release
+kind: Added
+body: |-
+    One version file can hold the lines of several projects of a component, each entry of
+      `version_files` with its own `project`. A release writes the lines of the projects it moves
+      and leaves the others as they were, so it can raise a package's requirement on a sibling
+      it releases. The same line of a file named twice is refused.
+time: 2026-11-30T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1288
