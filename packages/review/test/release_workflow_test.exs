@@ -129,6 +129,45 @@ defmodule ReleaseWorkflowTest do
     assert workflow(@pins)["permissions"] == %{}
   end
 
+  # A jq program sits between the shell's single quotes in a `run:`, so a quote mark in it ends
+  # the quote. An odd number of them is a syntax error, which stopped the open job at its check of
+  # the patch on the first release that ran it, after the step ran the command before it; an even
+  # number can split the program with no error, and jq runs what is left of it. `bash -n` sees the
+  # first. The second is a quote mark that closes a quote before a letter or opens one after a
+  # letter ("file's", "steps' outputs"). The walk reads quotes, double quotes and comments as bash
+  # does, and not a heredoc's body, `$(...)` inside double quotes, `$'...'` or `#` after `|`; a
+  # step with one of those can be refused for nothing or let a split through.
+  test "bash parses every run of every workflow, and no quote mark sits inside a word" do
+    for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
+        {job, %{"steps" => steps}} <- jobs(path),
+        step <- steps,
+        script = step["run"],
+        script != nil do
+      where = "#{Path.basename(path)}, #{job}, #{step["name"] || "an unnamed step"}"
+      {output, status} = System.cmd("bash", ["-n", "-c", script], stderr_to_stdout: true)
+
+      assert status == 0, "#{where}: #{output}"
+      assert quotes_in_words(script) == [], "#{where}: a quote mark inside a word ends a quote"
+    end
+  end
+
+  test "the walk of quotes finds a quote mark that splits a program, and nothing in valid shell" do
+    # Each passes `bash -n`: the pairs split the program without a syntax error. "steps' " closes
+    # before a space, which the walk lets pass; "jobs'" opens after a letter, which it finds.
+    assert quotes_in_words("jq -en '\n  # the file's header and the job's name\n  true'") == [
+             2,
+             2
+           ]
+
+    assert quotes_in_words("jq -r '\n  # the steps' outputs, and the jobs' too\n  .a' f.json") ==
+             [2]
+
+    assert quotes_in_words(~S|echo "it's fine" # and it's a comment| <> "\n" <> ~S|echo don\'t|) ==
+             []
+
+    assert quotes_in_words("jq -en '\n  # no quote mark here\n  true' > /dev/null") == []
+  end
+
   test "every input reaches a step through env:, never through ${{ }} in a run" do
     for path <- [@release, @pins], {name, job} <- jobs(path), step <- job["steps"], step["run"] do
       refute step["run"] =~ ~r/\$\{\{/, "#{Path.basename(path)}: #{name} has ${{ }} in a run"
@@ -552,6 +591,39 @@ defmodule ReleaseWorkflowTest do
       File.rm(config)
     end
   end
+
+  # The lines where a single quote opens a quote of the shell after a letter, or closes one before
+  # a letter, read as bash reads quotes: none inside double quotes or a comment, `\'` escaped
+  # outside.
+  defp quotes_in_words(script), do: quotes(String.graphemes(script), :plain, nil, 1, [])
+
+  defp quotes([], _state, _last, _line, found), do: Enum.reverse(found)
+
+  defp quotes([c | rest], state, last, line, found) do
+    line = if c == "\n", do: line + 1, else: line
+    {state, delimiter?} = quote_state(state, c, last)
+
+    in_word? =
+      delimiter? and
+        ((state == :single and letter?(last)) or (state == :plain and letter?(List.first(rest))))
+
+    found = if in_word?, do: [line | found], else: found
+    quotes(rest, state, c, line, found)
+  end
+
+  defp quote_state(:plain, "'", last) when last != "\\", do: {:single, true}
+  defp quote_state(:plain, "\"", last) when last != "\\", do: {:double, false}
+
+  defp quote_state(:plain, "#", last) when last in [nil, " ", "\n", "\t", ";", "("],
+    do: {:comment, false}
+
+  defp quote_state(:single, "'", _last), do: {:plain, true}
+  defp quote_state(:double, "\"", last) when last != "\\", do: {:plain, false}
+  defp quote_state(:comment, "\n", _last), do: {:plain, false}
+  defp quote_state(state, _c, _last), do: {state, false}
+
+  defp letter?(nil), do: false
+  defp letter?(c), do: c =~ ~r/\A\p{L}\z/u
 
   defp between(text, from, to) do
     [_before, rest] = String.split(text, from, parts: 2)

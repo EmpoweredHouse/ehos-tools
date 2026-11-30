@@ -1,0 +1,10 @@
+project: ehos_release
+kind: Fixed
+body: |-
+    The stage `open` of `ehos-release.yml` runs its check of the release's patch again. A
+      quote mark in a comment of its jq program ended the shell's quote, and the step stopped
+      with a syntax error before it opened a pull request.
+time: 2026-11-30T12:40:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1288
