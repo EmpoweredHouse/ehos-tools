@@ -48,7 +48,19 @@ defmodule EhosRelease.Config do
 
   changie reads the sentence as a template, as it reads its own formats: `{{` in it starts one.
 
-  A component that names no `tag_project` gives all its projects and files one version.
+  A line belongs to its project, not its file (T-40): one file may hold the lines of several
+  projects, so that a release raises a package's requirement on a sibling it moves. A release
+  writes the lines of the projects it moves, and leaves the others as they were:
+
+  ```json
+  {"path": "packages/ehos_contract_web/mix.exs", "line": "  @version \\"{version}\\"",
+   "project": "ehos_contract_web"},
+  {"path": "packages/ehos_contract_web/mix.exs",
+   "line": "  @ehos_contract_requirement \\"~> {version}\\"", "project": "ehos_contract"}
+  ```
+
+  A component that names no `tag_project` gives all its projects and files one version. In either,
+  a component names each line of a file once.
 
   The file is data: it is read as JSON and checked here, and never evaluated.
   """
@@ -266,17 +278,23 @@ defmodule EhosRelease.Config do
   defp version_file(name, file, _project, _tag_project),
     do: {:error, "#{@path}: #{name}'s #{file.path} names no project"}
 
-  # T-38: a file carries one project's version, and each project has a file that carries it.
-  defp projects_versioned(_name, _files, _projects, nil), do: :ok
+  # T-38: each project has a line that carries its version. A file may hold the lines of
+  # several projects (T-40), and each line once.
+  defp projects_versioned(name, files, projects, tag_project) do
+    twice = files |> Enum.frequencies_by(&{&1.path, &1.line}) |> Enum.filter(&(elem(&1, 1) > 1))
 
-  defp projects_versioned(name, files, projects, _tag_project) do
-    by_path = files |> Enum.group_by(& &1.path, & &1.project) |> Map.values()
+    case twice do
+      [] -> projects_named(name, files, projects, tag_project)
+      [{{path, _line}, _count} | _] -> {:error, "#{@path}: #{name} names a line of #{path} twice"}
+    end
+  end
+
+  defp projects_named(_name, _files, _projects, nil), do: :ok
+
+  defp projects_named(name, files, projects, _tag_project) do
     named = files |> Enum.map(& &1.project) |> Enum.uniq()
 
     cond do
-      Enum.any?(by_path, &(length(Enum.uniq(&1)) > 1)) ->
-        {:error, "#{@path}: #{name} has a version file that names two projects"}
-
       named -- projects != [] ->
         {:error,
          "#{@path}: #{name}'s version_files name projects outside its changie_projects: " <>

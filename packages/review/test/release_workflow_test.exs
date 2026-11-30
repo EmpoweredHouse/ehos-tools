@@ -129,6 +129,45 @@ defmodule ReleaseWorkflowTest do
     assert workflow(@pins)["permissions"] == %{}
   end
 
+  # A jq program sits between the shell's single quotes in a `run:`, so a quote mark in it ends
+  # the quote. An odd number of them is a syntax error, which stopped the open job at its check of
+  # the patch on the first release that ran it, after the step ran the command before it; an even
+  # number can split the program with no error, and jq runs what is left of it. `bash -n` sees the
+  # first. The second is a quote mark that closes a quote before a letter or opens one after a
+  # letter ("file's", "steps' outputs"). The walk reads quotes, double quotes and comments as bash
+  # does, and not a heredoc's body, `$(...)` inside double quotes, `$'...'` or `#` after `|`; a
+  # step with one of those can be refused for nothing or let a split through.
+  test "bash parses every run of every workflow, and no quote mark sits inside a word" do
+    for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
+        {job, %{"steps" => steps}} <- jobs(path),
+        step <- steps,
+        script = step["run"],
+        script != nil do
+      where = "#{Path.basename(path)}, #{job}, #{step["name"] || "an unnamed step"}"
+      {output, status} = System.cmd("bash", ["-n", "-c", script], stderr_to_stdout: true)
+
+      assert status == 0, "#{where}: #{output}"
+      assert quotes_in_words(script) == [], "#{where}: a quote mark inside a word ends a quote"
+    end
+  end
+
+  test "the walk of quotes finds a quote mark that splits a program, and nothing in valid shell" do
+    # Each passes `bash -n`: the pairs split the program without a syntax error. "steps' " closes
+    # before a space, which the walk lets pass; "jobs'" opens after a letter, which it finds.
+    assert quotes_in_words("jq -en '\n  # the file's header and the job's name\n  true'") == [
+             2,
+             2
+           ]
+
+    assert quotes_in_words("jq -r '\n  # the steps' outputs, and the jobs' too\n  .a' f.json") ==
+             [2]
+
+    assert quotes_in_words(~S|echo "it's fine" # and it's a comment| <> "\n" <> ~S|echo don\'t|) ==
+             []
+
+    assert quotes_in_words("jq -en '\n  # no quote mark here\n  true' > /dev/null") == []
+  end
+
   test "every input reaches a step through env:, never through ${{ }} in a run" do
     for path <- [@release, @pins], {name, job} <- jobs(path), step <- job["steps"], step["run"] do
       refute step["run"] =~ ~r/\$\{\{/, "#{Path.basename(path)}: #{name} has ${{ }} in a run"
@@ -214,21 +253,24 @@ defmodule ReleaseWorkflowTest do
     assert before_token("tag") =~ ~s([ "$GITHUB_REF" = "refs/heads/main" ] || refuse)
 
     assert before_token("tag") =~
-             "all($comp.version_files[]; .path as $p | want($p) == null or any($files[]"
+             "all($comp.version_files[]; .path as $p | want == null or any($files[]"
   end
 
-  test "both checks read each version file's project in a component with a tag project (T-38)" do
+  test "both checks read each version line's project in a component with a tag project " <>
+         "(T-38, T-40)" do
     for job <- ["open", "tag"] do
       assert before_token(job) =~ "tag_project",
              "the #{job} job does not read the component's tag project before the token"
 
-      assert before_token(job) =~ ~r/select\(\.path == \$[pf]\) \| \.project\)/,
-             "the #{job} job does not read each version file's project before the token"
+      assert before_token(job) =~ ~r/\.project as \$project \| first\(\$added\[\]/,
+             "the #{job} job does not read each version line's project before the token"
 
       assert before_token(job) =~ "def below($new):",
              "the #{job} job does not hold each version above the one it replaces"
     end
   end
+
+  @version ~s(  @version "{version}")
 
   describe "the keyed jobs' checks of version lines, run with jq (T-38)" do
     @tagged %{
@@ -283,11 +325,165 @@ defmodule ReleaseWorkflowTest do
     end
 
     test "the open job passes a version line moved up, and refuses one moved back or kept" do
-      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.2.0", "0.2.1") == :pass
-      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.19.1-dev", "0.19.1") == :pass
-      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.2.0", "0.2.0") == :refused
-      assert open_check(@tagged, "packages/shop_ui/mix.exs", "0.10.0", "0.9.0") == :refused
+      ui = fn from, to -> open_check(@tagged, [{@version, from, to}], [{"shop_ui", to}]) end
+
+      assert ui.("0.2.0", "0.2.1") == :pass
+      assert ui.("0.19.1-dev", "0.19.1") == :pass
+      assert ui.("0.2.0", "0.2.0") == :refused
+      assert ui.("0.10.0", "0.9.0") == :refused
     end
+  end
+
+  describe "a file with two projects' lines, with jq (T-40)" do
+    @requirement ~s(  @shop_requirement "~> {version}")
+    @requirements Map.update!(
+                    @tagged,
+                    "version_files",
+                    &(&1 ++
+                        [
+                          %{
+                            "path" => "packages/shop_ui/mix.exs",
+                            "line" => ~s(  @shop_requirement "~> {version}"),
+                            "project" => "shop"
+                          }
+                        ])
+                  )
+
+    # Each line moved to its own project's version passes; a line of a project the release
+    # leaves out, a requirement it leaves behind, or one moved back is refused.
+    test "the tag job holds each line to its own project's version" do
+      check = &tag_check(@requirements, "0.5.0", &1)
+
+      both = [
+        notes("shop", "0.5.0"),
+        notes("shop_ui", "0.2.1"),
+        version_file("shop", "0.4.0", "0.5.0")
+      ]
+
+      alone = [notes("shop", "0.5.0"), version_file("shop", "0.4.0", "0.5.0")]
+
+      assert check.(
+               both ++ [ui_file([{@version, "0.2.0", "0.2.1"}, {@requirement, "0.4.0", "0.5.0"}])]
+             ) ==
+               :pass
+
+      assert check.(alone ++ [ui_file([{@requirement, "0.4.0", "0.5.0"}])]) == :pass
+
+      assert check.(
+               alone ++
+                 [ui_file([{@version, "0.2.0", "0.2.1"}, {@requirement, "0.4.0", "0.5.0"}])]
+             ) ==
+               :refused
+
+      assert check.(alone) == :refused
+      assert check.(both ++ [ui_file([{@version, "0.2.0", "0.2.1"}])]) == :refused
+      assert check.(alone ++ [ui_file([{@requirement, "0.6.0", "0.5.0"}])]) == :refused
+    end
+
+    # Each line moved to its own project's version passes; a line of a project the release
+    # leaves out, a requirement it leaves behind, or one moved back is refused.
+    test "the open job holds each line to its own project's version" do
+      both = [{"shop", "0.5.0"}, {"shop_ui", "0.2.1"}]
+      alone = [{"shop", "0.5.0"}]
+
+      assert open_check(
+               @requirements,
+               [{@version, "0.2.0", "0.2.1"}, {@requirement, "0.4.0", "0.5.0"}],
+               both
+             ) ==
+               :pass
+
+      assert open_check(@requirements, [{@requirement, "0.4.0", "0.5.0"}], alone) == :pass
+
+      assert open_check(
+               @requirements,
+               [{@version, "0.2.0", "0.2.1"}, {@requirement, "0.4.0", "0.5.0"}],
+               alone
+             ) ==
+               :refused
+
+      assert open_check(@requirements, [{@version, "0.2.0", "0.2.1"}], both) == :refused
+      assert open_check(@requirements, [{@requirement, "0.6.0", "0.5.0"}], alone) == :refused
+      assert open_check(@requirements, [], [{"shop_api", "0.9.1"}]) == :untouched
+    end
+
+    # A line of the file that starts with "-- " or "++ " shows in the diff as "--- " or "+++ ",
+    # as the header does: it is a change all the same.
+    test "the open job counts a changed line that looks like the diff's header" do
+      change = [{@requirement, "0.4.0", "0.5.0"}]
+
+      assert open_check(@requirements, change, [{"shop", "0.5.0"}]) == :pass
+
+      assert open_check(@requirements, change, [{"shop", "0.5.0"}], ["--- old", "+++ evil"]) ==
+               :refused
+    end
+
+    # Overlapping templates count "v0.4.0-x" for both, which left room for one removed line that
+    # is neither; each removed line must be a version line of a moved project.
+    test "the open job refuses a removed line that is no version line, where two lines' " <>
+           "templates overlap" do
+      overlapping =
+        Map.put(@tagged, "version_files", [
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}", "project" => "shop"},
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}-x", "project" => "shop"}
+        ])
+
+      assert open_check(overlapping, [], [{"shop", "0.5.0"}], [
+               "-v0.4.0-x",
+               "-evil",
+               "+v0.5.0",
+               "+v0.5.0-x"
+             ]) ==
+               :refused
+    end
+
+    test "the tag job refuses a removed line that is no version line, where two lines' " <>
+           "templates overlap" do
+      overlapping =
+        Map.put(@tagged, "version_files", [
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}", "project" => "shop"},
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}-x", "project" => "shop"}
+        ])
+
+      ui = %{
+        "filename" => "packages/shop_ui/mix.exs",
+        "status" => "modified",
+        "patch" => "@@ -1,2 +1,2 @@\n-v0.4.0-x\n-evil\n+v0.5.0\n+v0.5.0-x"
+      }
+
+      assert tag_check(overlapping, "0.5.0", [notes("shop", "0.5.0"), ui]) == :refused
+    end
+
+    test "the open job holds a component without a tag project to one version, moved up" do
+      plain =
+        @tagged
+        |> Map.delete("tag_project")
+        |> Map.update!("version_files", fn files ->
+          Enum.map(files, &Map.delete(&1, "project"))
+        end)
+
+      assert open_check(plain, [{@version, "0.4.0", "0.5.0"}], []) == :pass
+      assert open_check(plain, [{@version, "0.4.0", "0.4.1"}], []) == :refused
+      assert open_check(plain, [{@version, "0.6.0", "0.5.0"}], []) == :refused
+    end
+  end
+
+  # shop_ui's `mix.exs` in the pull request, as GitHub lists it: each line's old and new version.
+  defp ui_file(changes) do
+    %{
+      "filename" => "packages/shop_ui/mix.exs",
+      "status" => "modified",
+      "patch" => Enum.join(["@@ -1,2 +1,2 @@" | lines(changes)], "\n")
+    }
+  end
+
+  defp lines(changes) do
+    Enum.flat_map(changes, fn {line, from, to} ->
+      [
+        "-" <> String.replace(line, "{version}", from),
+        "+" <> String.replace(line, "{version}", to)
+      ]
+    end)
   end
 
   defp tagged_files(ui_from, ui_to) do
@@ -339,45 +535,95 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
-  # The open job's jq program over one version file's staged diff.
-  defp open_check(component, path, from, to) do
-    program =
+  # The open job's two jq programs over shop_ui's staged diff: the lines the release moves, from
+  # the notes it adds, then the check of the diff against them. `:untouched` when it moves none.
+  defp open_check(component, changes, added, extra \\ []) do
+    job = before_token("open")
+
+    moves =
       between(
-        before_token("open"),
-        ~s(--arg diff "$diff" --slurpfile cfg "$config" '),
-        "' > /dev/null"
+        job,
+        ~s(--arg p "$path" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '),
+        "')\n"
       )
 
+    check =
+      between(job, ~s(jq -en --argjson moved "$moved" --arg diff "$diff" '), "' > /dev/null")
+
+    path = "packages/shop_ui/mix.exs"
     config = Path.join(System.tmp_dir!(), "config-#{System.unique_integer([:positive])}.json")
     File.write!(config, JSON.encode!(%{"components" => %{"c" => component}}))
+    added = JSON.encode!(Enum.map(added, fn {p, v} -> %{"p" => p, "v" => v} end))
 
     diff =
-      "--- a/#{path}\n+++ b/#{path}\n@@ -1 +1 @@\n-  @version \"#{from}\"\n+  @version \"#{to}\""
+      Enum.join(
+        ["--- a/#{path}", "+++ b/#{path}", "@@ -1,2 +1,2 @@" | lines(changes) ++ extra],
+        "\n"
+      )
 
     try do
-      jq([
-        "-en",
-        "--arg",
-        "c",
-        "c",
-        "--arg",
-        "p",
-        path,
-        "--arg",
-        "v",
-        to,
-        "--arg",
-        "diff",
-        diff,
-        "--slurpfile",
-        "cfg",
-        config,
-        program
-      ])
+      {moved, 0} =
+        System.cmd("jq", [
+          "-nc",
+          "--arg",
+          "c",
+          "c",
+          "--arg",
+          "p",
+          path,
+          "--arg",
+          "v",
+          "0.5.0",
+          "--argjson",
+          "added",
+          added,
+          "--slurpfile",
+          "cfg",
+          config,
+          moves
+        ])
+
+      case String.trim(moved) do
+        "[]" -> :untouched
+        moved -> jq(["-en", "--argjson", "moved", moved, "--arg", "diff", diff, check])
+      end
     after
       File.rm(config)
     end
   end
+
+  # The lines where a single quote opens a quote of the shell after a letter, or closes one before
+  # a letter, read as bash reads quotes: none inside double quotes or a comment, `\'` escaped
+  # outside.
+  defp quotes_in_words(script), do: quotes(String.graphemes(script), :plain, nil, 1, [])
+
+  defp quotes([], _state, _last, _line, found), do: Enum.reverse(found)
+
+  defp quotes([c | rest], state, last, line, found) do
+    line = if c == "\n", do: line + 1, else: line
+    {state, delimiter?} = quote_state(state, c, last)
+
+    in_word? =
+      delimiter? and
+        ((state == :single and letter?(last)) or (state == :plain and letter?(List.first(rest))))
+
+    found = if in_word?, do: [line | found], else: found
+    quotes(rest, state, c, line, found)
+  end
+
+  defp quote_state(:plain, "'", last) when last != "\\", do: {:single, true}
+  defp quote_state(:plain, "\"", last) when last != "\\", do: {:double, false}
+
+  defp quote_state(:plain, "#", last) when last in [nil, " ", "\n", "\t", ";", "("],
+    do: {:comment, false}
+
+  defp quote_state(:single, "'", _last), do: {:plain, true}
+  defp quote_state(:double, "\"", last) when last != "\\", do: {:plain, false}
+  defp quote_state(:comment, "\n", _last), do: {:plain, false}
+  defp quote_state(state, _c, _last), do: {state, false}
+
+  defp letter?(nil), do: false
+  defp letter?(c), do: c =~ ~r/\A\p{L}\z/u
 
   defp between(text, from, to) do
     [_before, rest] = String.split(text, from, parts: 2)

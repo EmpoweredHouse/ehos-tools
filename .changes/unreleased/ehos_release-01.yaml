@@ -1,8 +1,0 @@
-project: ehos_release
-kind: Added
-body: |-
-    A pin of `packages/ehos_bus` in ehos-tools passes when a tag `ehos_bus-v*` names its commit.
-time: 2026-11-29T19:00:01.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#1995
