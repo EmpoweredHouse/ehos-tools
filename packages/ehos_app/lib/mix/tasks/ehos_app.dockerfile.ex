@@ -181,13 +181,18 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A `--mount` of the build secret `github_token`, among the flags a line of a `RUN` gives
-    # before its command, `RUN` in any case: a comment, the command and its arguments are not
-    # read. Each mount's options are read as BuildKit reads them, its quotes removed: keys in any
-    # case and order, the secret named by `id`, `src` or `source`, else by the basename of its
-    # target. Read word by word, so a long line costs its length.
+    # A `--mount` of the build secret `github_token`, among the flags an instruction `RUN`, in any
+    # case, gives before its command. The instructions are read as Docker reads them: comment
+    # lines dropped, and a line that ends in `\` joined with the next. A comment, the command and
+    # its arguments are not read. Each mount's options are read as BuildKit reads them, its quotes
+    # removed: keys in any case and order, the secret named by `id`, `src` or `source`, else by the
+    # basename of its target. Read word by word, so a long line costs its length.
     defp secret_mount?(content) do
       content
+      |> String.split(~r/\r?\n/)
+      |> Enum.reject(&String.starts_with?(String.trim_leading(&1), "#"))
+      |> Enum.join("\n")
+      |> String.replace("\\\n", "")
       |> String.split("\n")
       |> Enum.flat_map(&mounts/1)
       |> Enum.any?(&github_token_secret?(mount_options(&1)))

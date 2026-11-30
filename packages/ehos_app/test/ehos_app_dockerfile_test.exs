@@ -206,12 +206,14 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
     end
   end
 
-  test "says what to remove from a secret step in capitals, lowercase, quoted, or named by its source" do
+  test "says what to remove from a secret step in capitals, lowercase, quoted, continued on the next line, or named by its source" do
     for run <- [
           "RUN --mount=TYPE=secret,ID=github_token",
           "RUN --mount=type=secret,src=github_token",
           "run --mount=type=secret,id=github_token",
-          ~s(RUN --mount=type=secret,id="github_token",required=true)
+          ~s(RUN --mount=type=secret,id="github_token",required=true),
+          "RUN --mount=type=secret,\\\nid=github_token,required=true",
+          "RUN --network=default \\\n  # the dependencies\n  --mount=type=secret,id=github_token"
         ] do
       igniter = with_dockerfile(@phoenix <> "#{run} mix deps.get\n")
 
