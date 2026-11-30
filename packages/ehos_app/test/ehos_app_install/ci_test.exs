@@ -134,6 +134,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       refute workflow =~ ~r/^\s+secrets:/m
       refute workflow =~ ~r/secret-(envs|files):/
       refute workflow =~ "toJSON(secrets"
+      refute workflow =~ "secrets["
       refute workflow =~ "github_token"
       refute workflow =~ "create-github-app-token"
       refute workflow =~ "insteadOf"

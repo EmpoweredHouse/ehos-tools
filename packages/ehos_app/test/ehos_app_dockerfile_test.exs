@@ -115,6 +115,22 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
   COPY priv priv
   """
 
+  # What the task says of a secret step it did not write.
+  @secret_notice """
+  The Dockerfile asks for the build secret github_token, which no version of ehos_app
+  wrote in this form, so it was left as it is. ehos_contract and ehos_design are read
+  from public repositories, so git needs no token for them, and the CI workflow this
+  version writes passes no secret: a step that requires it fails the image build.
+  Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
+
+      RUN mix deps.get --only $MIX_ENV
+
+  If a dependency of your own needs a token, keep the step, and give the image job's
+  build step in .github/workflows/ci.yml a repository secret that can only read that
+  dependency's repository. Do not give it the job's own token: that token can write
+  packages, and the code of every dependency runs in that step.
+  """
+
   test "leaves Phoenix's step that fetches the dependencies as it is, with no build secret" do
     igniter = with_dockerfile(@phoenix)
 
@@ -136,28 +152,35 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
     assert with_dockerfile(step) |> dockerfile() == @phoenix
   end
 
+  test "puts every copy of a step an earlier version wrote back to Phoenix's, in one run" do
+    two_stages = @with_secret <> "FROM builder AS second\n" <> @with_secret
+    igniter = with_dockerfile(two_stages)
+
+    assert dockerfile(igniter) == @phoenix <> "FROM builder AS second\n" <> @phoenix
+    assert igniter.notices == []
+  end
+
+  test "says what to remove from a secret step whose mount names its options in another order" do
+    changed =
+      String.replace(
+        @with_secret,
+        "--mount=type=secret,id=github_token,required=true",
+        "--mount=type=secret,required=true,id=github_token"
+      )
+
+    igniter = with_dockerfile(changed)
+
+    assert_unchanged(igniter)
+    assert igniter.notices == [@secret_notice]
+  end
+
   test "says what to remove from a secret step of the developer's, and leaves it" do
     changed = String.replace(@with_secret, "are read from private", "are read, private,")
     igniter = with_dockerfile(changed)
 
     assert_unchanged(igniter)
 
-    assert igniter.notices == [
-             """
-             The Dockerfile asks for the build secret github_token, which no version of ehos_app
-             wrote in this form, so it was left as it is. ehos_contract and ehos_design are read
-             from public repositories, so git needs no token for them, and the CI workflow this
-             version writes passes no secret: a step that requires it fails the image build.
-             Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
-
-                 RUN mix deps.get --only $MIX_ENV
-
-             If a dependency of your own needs a token, keep the step, and give the image job's
-             build step in .github/workflows/ci.yml a repository secret that can only read that
-             dependency's repository. Do not give it the job's own token: that token can write
-             packages, and the code of every dependency runs in that step.
-             """
-           ]
+    assert igniter.notices == [@secret_notice]
   end
 
   test "fetches Tailwind with curl before `mix assets.setup`, checked against the release's sums" do

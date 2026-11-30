@@ -144,36 +144,51 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
+    # Every copy of a step an earlier version wrote is put back to Phoenix's, so a second run finds
+    # none. A secret step left after that is the developer's, found by its mount's options in any
+    # order, and gets the notice.
     defp build_secret(igniter, content) do
-      earlier =
-        Enum.find(
+      replaced =
+        Enum.reduce(
           [@deps_get_with_secret_0_42, @deps_get_with_secret_0_37, @deps_get_with_secret_0_2],
-          &String.contains?(content, &1)
+          content,
+          &String.replace(&2, &1, @deps_get)
         )
 
-      cond do
-        earlier ->
-          replace_once(igniter, [{earlier, @deps_get}])
+      igniter
+      |> replace_content(content, replaced)
+      |> secret_notice(replaced)
+    end
 
-        content =~ @secret ->
-          Igniter.add_notice(igniter, """
-          The Dockerfile asks for the build secret github_token, which no version of ehos_app
-          wrote in this form, so it was left as it is. ehos_contract and ehos_design are read
-          from public repositories, so git needs no token for them, and the CI workflow this
-          version writes passes no secret: a step that requires it fails the image build.
-          Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
+    defp secret_notice(igniter, content) do
+      if secret_mount?(content) do
+        Igniter.add_notice(igniter, """
+        The Dockerfile asks for the build secret github_token, which no version of ehos_app
+        wrote in this form, so it was left as it is. ehos_contract and ehos_design are read
+        from public repositories, so git needs no token for them, and the CI workflow this
+        version writes passes no secret: a step that requires it fails the image build.
+        Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
 
-              #{String.trim(@deps_get)}
+            #{String.trim(@deps_get)}
 
-          If a dependency of your own needs a token, keep the step, and give the image job's
-          build step in .github/workflows/ci.yml a repository secret that can only read that
-          dependency's repository. Do not give it the job's own token: that token can write
-          packages, and the code of every dependency runs in that step.
-          """)
-
-        true ->
-          igniter
+        If a dependency of your own needs a token, keep the step, and give the image job's
+        build step in .github/workflows/ci.yml a repository secret that can only read that
+        dependency's repository. Do not give it the job's own token: that token can write
+        packages, and the code of every dependency runs in that step.
+        """)
+      else
+        igniter
       end
+    end
+
+    # A `--mount` of the build secret `github_token`, whatever the order of its options.
+    defp secret_mount?(content),
+      do: content =~ ~r/--mount=(?=\S*\btype=secret\b)(?=\S*\bid=github_token\b)/
+
+    defp replace_content(igniter, content, content), do: igniter
+
+    defp replace_content(igniter, _content, replaced) do
+      Igniter.update_file(igniter, "Dockerfile", &Rewrite.Source.update(&1, :content, replaced))
     end
 
     # Only `phx.gen.release`'s own lines are changed. Without `mix assets.setup` there is no
