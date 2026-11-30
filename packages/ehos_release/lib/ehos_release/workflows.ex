@@ -2,8 +2,8 @@ defmodule EhosRelease.Workflows do
   @moduledoc """
   The check that a caller keeps the release App's key to the one workflow that releases (eh-os
   D-205, "The workflow and its access"; T-34): no workflow but `release-pull-request.yml`, and in
-  ehos-tools the two stages that hold the key, `ehos-release-open.yml` and `ehos-release-tag.yml`
-  (T-41), names the secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the
+  ehos-tools the two stages that hold the key, `ehos-release-open.yml` and `ehos-release-tag.yml`,
+  names the secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the
   environment `release-app`. The environment's branch rule admits any workflow on `main`, so the
   key stays with that workflow only while no other names it.
 
