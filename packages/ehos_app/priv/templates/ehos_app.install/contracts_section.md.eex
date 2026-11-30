@@ -36,8 +36,8 @@ The rules:
 - **A command is a capability.** Its `by:` names the actors the process allows, and no wider: the
   command becomes the capability `<domain>.<command>` that EHOS grants, and a `:human` actor the
   role `<domain>.<actor>`.
-- **What leaves the application is a publication**, named under the domain's name and versioned
-  (`<domain>.entry.recorded.v1`). Whoever consumes it depends on it, so a new shape is a new
+- **What leaves the application is a publication.** The library names it from the domain's name,
+  the publication and its version (`<domain>.entry_recorded.v1`). Whoever consumes it depends on it, so a new shape is a new
   version, never a change in place.
 - **Every command has a test** that dispatches it with a credential (`EhosContract.Auth.Testing`),
   and every invariant a `rejected` scenario.

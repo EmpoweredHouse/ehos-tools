@@ -7,7 +7,7 @@ defmodule Mix.Tasks.EhosApp.InstallPromptTest do
   import Igniter.Test
 
   @declined """
-  ehos_contract_auth was not moved to ehos_contract's release v0.18.0,
+  ehos_contract_auth was not moved to ehos_contract's release v0.19.0,
   which this ehos_app is written for, so nothing was changed. Run the installer again and
   accept the move, or pass --yes.
   """
@@ -74,8 +74,8 @@ defmodule Mix.Tasks.EhosApp.InstallPromptTest do
     """
     Dependency ehos_contract_auth is already in mix.exs. Should we replace it?
 
-    Desired: `{:ehos_contract_auth, "~> 0.19.0", [github: "EmpoweredHouse/ehos_contract", \
-    sparse: "packages/ehos_contract_auth", ref: "aa9f396472f1208c5d6009c1818d135339a9c694"]}`
+    Desired: `{:ehos_contract_auth, "~> 0.20.0", [github: "EmpoweredHouse/ehos_contract", \
+    sparse: "packages/ehos_contract_auth", ref: "3b6bf859106c456a737840b2a5e1cb02b868e2ae"]}`
     Found: `{:ehos_contract_auth, "~> 0.1.0-dev", [github: "EmpoweredHouse/ehos_contract", \
     sparse: "packages/ehos_contract_auth", #{found}]}`
      [Y/n] \

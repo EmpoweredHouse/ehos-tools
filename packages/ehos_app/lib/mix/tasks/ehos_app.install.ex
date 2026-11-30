@@ -111,19 +111,21 @@ if Code.ensure_loaded?(Igniter) do
     # (https://github.com/EmpoweredHouse/ehos_contract/issues/78), under the old name: what a
     # project on a commit of its own needs at least.
     @ehos_contract_minimum "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
-    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.17.0, which 0.39.0
-    # pinned; its release 0.16.0, which 0.38.0 pinned; and, of `eh_os_contract`, the old name, its
-    # release 0.15.1, which 0.37.1 pinned; its release 0.15.0, which 0.37.0 pinned; its release
-    # 0.14.3, which 0.35.0 and 0.36.0 pinned; its release 0.14.2, which 0.34.0 pinned; its release
-    # 0.14.1, which 0.34.0-dev pinned before its release; its release 0.14.0, which 0.33.0 pinned;
-    # its release 0.13.1, which 0.27.0 to 0.32.0 pinned; its release 0.12.0, which 0.22.0 to 0.26.0
-    # pinned; its release 0.10.0, which 0.21.0 pinned; its release 0.9.1, which 0.20.0 pinned; its
-    # release 0.9.0, which 0.19.0 pinned; its release 0.7.0, which 0.16.0 to 0.18.0 pinned; its
-    # release 0.6.0, which 0.15.0 pinned; its release 0.3.0, which 0.7.0 to 0.14.0 pinned; ehos_app
-    # 0.3.0's and 0.4.0's; the one before 0.2.0; and 0.2's. A project on one of them, or on
-    # `main`, which 0.5.0 to 0.6.1 followed (T-05), is moved to the release; a project on any other
-    # commit or branch chose it, and keeps it.
+    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.18.0, which 0.40.0
+    # and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0, which 0.38.0
+    # pinned; and, of `eh_os_contract`, the old name, its release 0.15.1, which 0.37.1 pinned; its
+    # release 0.15.0, which 0.37.0 pinned; its release 0.14.3, which 0.35.0 and 0.36.0 pinned; its
+    # release 0.14.2, which 0.34.0 pinned; its release 0.14.1, which 0.34.0-dev pinned before its
+    # release; its release 0.14.0, which 0.33.0 pinned; its release 0.13.1, which 0.27.0 to 0.32.0
+    # pinned; its release 0.12.0, which 0.22.0 to 0.26.0 pinned; its release 0.10.0, which 0.21.0
+    # pinned; its release 0.9.1, which 0.20.0 pinned; its release 0.9.0, which 0.19.0 pinned; its
+    # release 0.7.0, which 0.16.0 to 0.18.0 pinned; its release 0.6.0, which 0.15.0 pinned; its
+    # release 0.3.0, which 0.7.0 to 0.14.0 pinned; ehos_app 0.3.0's and 0.4.0's; the one before
+    # 0.2.0; and 0.2's. A project on one of them, or on `main`, which 0.5.0 to 0.6.1 followed
+    # (T-05), is moved to the release; a project on any other commit or branch chose it, and keeps
+    # it.
     @earlier_ehos_contract_refs [
+      "aa9f396472f1208c5d6009c1818d135339a9c694",
       "a4bc6c9e4d519ec725dba34e3e8e25fc80010a55",
       "9ed76758c3b67105a3068062fba678e0ff09c34f",
       "b4e5a82e17e19588bb6b312e5b154c24254632ea",
@@ -3970,8 +3972,17 @@ if Code.ensure_loaded?(Igniter) do
       string cannot carry, such as a list of values made of fields, no longer compiles; and the
       engine does not start with a key in `config :ehos_contract` that looks like a misspelling
       of `EhosContract.Testing`.
+
+      ehos_contract's 0.19.0 changes what a project must do too: the library builds the name of a
+      published event from the domain's name, the publication and its version, so a `publish`
+      that names itself with `as:` and a `subscribe` named by a string no longer compile;
+      ehos_contract.lock records each publication's fields beside the events, so run
+      `mix ehos_contract.schema` once the project compiles and commit the file; and the manifest
+      of a project whose contracts publish or subscribe is `ehos.manifest/v10`, which EHOS 0.33.0
+      and later deploy.
       """)
       |> contracts_before_processes()
+      |> self_named_publications()
     end
 
     # A contract that still declares its own `process` or an event `terminal:`, which
@@ -3998,6 +4009,50 @@ if Code.ensure_loaded?(Igniter) do
           deps/ehos_contract/packages/ehos_contract/docs/process.md says.
           """)
     end
+
+    # A `publish` that names itself with `as:`, as the example an earlier ehos_app wrote with
+    # --example does, or a `subscribe` named by a string: ehos_contract 0.19.0 refuses both. The
+    # built name differs from the one the project published, so its subscribers and its relay
+    # move with it, which is the developer's to plan: it is said rather than edited.
+    defp self_named_publications(igniter) do
+      igniter = Igniter.include_glob(igniter, "lib/**/*.ex")
+
+      old =
+        for source <- igniter.rewrite,
+            path = Rewrite.Source.get(source, :path),
+            String.starts_with?(path, "lib/"),
+            source |> Rewrite.Source.get(:content) |> names_publication?(),
+            do: path
+
+      if old == [],
+        do: igniter,
+        else:
+          Igniter.add_warning(igniter, """
+          #{Enum.join(Enum.sort(old), ", ")} has a `publish` with `as:` or a `subscribe` named
+          by a string, which ehos_contract #{@ehos_contract_release} refuses to compile. Take
+          `as:` out: the library names the event `<domain>.<publication>.v<version>`, so
+          `publish :entry_recorded` publishes `<domain>.entry_recorded.v1`. Subscribe as
+          `subscribe {:<domain>, :entry_recorded, 1}`. A name that changes moves the publisher
+          and its subscribers together, and the relay of a renamed publication starts at the
+          head of the log, so let the old relay publish what it holds before you deploy;
+          ehos_contract's CHANGELOG.md for 0.19.0 says how.
+          """)
+    end
+
+    defp names_publication?(content) do
+      case Code.string_to_quoted(content, emit_warnings: false) do
+        {:ok, ast} -> ast |> Macro.prewalk(false, &named_publication/2) |> elem(1)
+        {:error, _unparsed} -> false
+      end
+    end
+
+    defp named_publication({:publish, _meta, [_name, opts]} = node, found?) when is_list(opts),
+      do: {node, found? or Keyword.has_key?(opts, :as)}
+
+    defp named_publication({:subscribe, _meta, [name | _rest]} = node, found?),
+      do: {node, found? or is_binary(name)}
+
+    defp named_publication(node, found?), do: {node, found?}
 
     defp names(deps) do
       case Enum.map(deps, &elem(&1, 0)) do
@@ -5200,8 +5255,8 @@ if Code.ensure_loaded?(Igniter) do
         domain: domain,
         contract_docs: @contract_docs,
         id: "#{name}.entries",
-        publication: "#{name}.entry.recorded.v1",
-        flagged_publication: "#{name}.entry.flagged.v1"
+        name: name,
+        domain_name: String.to_atom(name)
       )
       |> create_module(entry, "entry.ex", module: entry, contract: contract)
       |> create_test(Module.concat(web, EntriesApi), "entries_test.exs",
