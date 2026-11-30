@@ -5,7 +5,7 @@ decision-makers: []
 consulted: []
 ---
 
-# T-41 · Renovate moves every pin of ehos-tools but Mix, whose manager waits until `main` requires an approving review
+# T-41 · Renovate moves every third-party pin of ehos-tools but Mix, whose manager waits until `main` requires an approving review
 
 ## Context and problem statement
 
@@ -82,15 +82,28 @@ What was checked on 30 November 2026:
 - **npm**: the browser test's Playwright. `config:recommended` ignores every `test/` directory, so
   `ignorePaths` keeps `node_modules` alone.
 - **github-actions**: every workflow.
-- **Regex managers**: Erlang and Elixir in the root `.tool-versions` and in `Ehosctl.Template`,
-  grouped as "template toolchain"; the archives `phx_new` and `igniter_new`; the `ehos_app` that
+- **Regex managers**: Erlang and Elixir in the root `.tool-versions`, in `Ehosctl.Template` and in
+  the table of `packages/ehosctl/docs/commands/init.md`, grouped as "template toolchain"; the
+  archives `phx_new` and `igniter_new`, in `Ehosctl.Template` and that table; the `ehos_app` that
   `packages/ehosctl/priv/pins.json` pins; the ehos_contract that `packages/ehos_app/priv/pins.json`
-  pins; changie in `packages/ehos_release/.tool-versions`. A pin of a tag with a prefix
+  pins; changie in `packages/ehos_release/.tool-versions` and `mise.toml`. A pin of a tag with a prefix
   (`ehos_app-v0.41.0`, `v0.18.0`) holds the whole tag as its value, because Renovate looks the
   commit up by the value, and writes the version back without the prefix
   (`autoReplaceStringTemplate`).
 - Erlang's versions have up to four parts (`28.5.0.7`), and Elixir's carry their OTP
   (`1.20.4-otp-28`): package rules give both a versioning that keeps them so.
+
+Two kinds of update wait on the Dependency Dashboard until a person asks for their pull request
+(`dependencyDashboardApproval`):
+
+- ehos_contract: a new release is a change to the installer, whose tests name the pinned commit
+  and the notice of the move, and `ehos_bus` pins it too.
+- A new commit for a tag a third-party action already had: the tag was moved or the release
+  replaced. The 3-day delay reads a date the tag's author sets, so it does not guard this.
+
+The pins of ehos-tools' own releases (the `ehos_design`, `ehos_bus` and plugin pins of
+`ehos_app`'s `priv/pins.json`, `.claude/settings.json`'s plugins) are not read: they move with
+those releases.
 
 A pull request says no `No changelog:`. The `changelog` check fails only when the update changes
 a path a package's user gets, and then the header asks for a fragment of each package the check
@@ -101,19 +114,25 @@ delay of a security fix that D-165 asks for comes with the Mix manager.
 
 ### Consequences
 
-- Good, because every pin of ehos-tools but the Hex packages has a pull request when it can move,
-  and the Dependency Dashboard lists the rest.
-- Good, because the template's Erlang and Elixir move in one pull request in both files that
+- Good, because every third-party pin of ehos-tools but the Hex packages has a pull request when
+  it can move, and the Dependency Dashboard lists the rest.
+- Good, because the template's Erlang and Elixir move in one pull request in the three files that
   `Ehosctl.TemplateTest` holds equal.
 - Good, because no upstream code runs next to the App's token.
 - Bad, because each package's `mix.lock` still moves only by hand, and a Hex advisory is seen only
   through GitHub's alerts once D-165's dependency submission runs. Mitigation: `mix check` runs
   `deps.audit` and `hex.audit` on each CI run.
-- Bad, because a pull request that moves `ehosctl`'s `ehos_app` fails `Ehosctl.TemplateTest` when
-  that `ehos_app` pins another ehos_contract: its text asks the person to set
-  `@ehos_contract_version`.
-- Bad, because a major OTP moves Erlang alone: Elixir's versioning keeps its OTP, and a person
-  moves it.
+- Bad, because a pull request that moves `ehosctl`'s `ehos_app` fails `Ehosctl.TemplateTest` until
+  `@ehos_contract_version` and the rows of init's page follow it: its text asks the person to do
+  so.
+- Bad, because the 3-day delay reads a release's date from its source: for a tag, the commit's or
+  the tagger's, which whoever pushed it sets. A new tag dated in the past is proposed at once.
+  Mitigation: actions are pinned by commit; a moved tag waits for a person on the Dashboard.
+- Bad, because each pull request carries upstream release notes, which an agent may read before it
+  merges. The rule for such text is [eh-os #1395](https://github.com/EmpoweredHouse/eh-os/issues/1395)'s,
+  as D-165 says.
+- Bad, because a major OTP opens a pull request of its own, which moves Erlang alone: Elixir's
+  versioning keeps its OTP, and a person moves it.
 - Neutral: Renovate's PR limits (2 an hour, 10 open) spread the first run's pull requests over
   several weekly runs.
 
@@ -123,8 +142,9 @@ delay of a security fix that D-165 asks for comes with the Mix manager.
   passes, and `enabledManagers` has no `mix`.
 - The `Renovate` workflow's run on `main` succeeds, and the Dependency Dashboard lists updates for
   the actions, the template toolchain and Playwright.
-- A pull request of the "template toolchain" group changes the root `.tool-versions` and
-  `packages/ehosctl/lib/ehosctl/template.ex` together, and `Ehosctl.TemplateTest` passes on it.
+- A pull request of the "template toolchain" group changes the root `.tool-versions`,
+  `packages/ehosctl/lib/ehosctl/template.ex` and `packages/ehosctl/docs/commands/init.md`
+  together, and `Ehosctl.TemplateTest` passes on it.
 
 ## Pros and cons of the options
 
