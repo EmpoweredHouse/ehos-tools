@@ -86,6 +86,14 @@ defmodule ChangelogWorkflowTest do
     assert run(repo) == {@ehosctl_missing, 1}
   end
 
+  test "a release of ehos_platform that also changes the mode of its mix.exs asks ehosctl for its fragment",
+       %{repo: repo} do
+    File.chmod!(Path.join(repo, "packages/ehos_platform/mix.exs"), 0o755)
+    release!(repo, @mix_exs)
+
+    assert run(repo) == {@ehosctl_missing, 1}
+  end
+
   test "a change of ehos_platform's version outside a release asks ehosctl for its fragment",
        %{repo: repo} do
     write!(repo, "packages/ehos_platform/mix.exs", String.replace(@mix_exs, "0.22.0", "0.23.0"))
