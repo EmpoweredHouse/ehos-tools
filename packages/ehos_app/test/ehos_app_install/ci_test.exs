@@ -138,11 +138,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
     end
 
     # mise installs `ehosctl` from ehos-tools' releases, checking their attestations first,
-    # which the job's token may read only with `attestations: read`. Only the step that installs
-    # sees the token, and that step comes before any dependency's code runs. The binary runs only
-    # once it is checked against the SHA-256 its release published, since a release's asset can
-    # be replaced under the same tag.
-    test "installs the released ehosctl with mise, with a token that step alone sees, and checks it" do
+    # which the job's token may read only with `attestations: read`. The step that installs is the
+    # one that hands mise the token, and it comes before any dependency's code runs. The binary
+    # runs only once it is checked against the SHA-256 its release published, since a release's
+    # asset can be replaced under the same tag.
+    test "installs the released ehosctl with mise, with the job's read-only token, and checks it" do
       check = workflow()["jobs"]["check"]
       steps = check["steps"]
 

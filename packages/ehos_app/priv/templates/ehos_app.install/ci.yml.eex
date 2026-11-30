@@ -74,7 +74,7 @@ jobs:
       - uses: jdx/mise-action@v4
       # `ehosctl`, installed as a developer installs it, before any dependency's code runs here.
       # Its version is pinned in this workflow, not in `.tool-versions`, and the binary is checked
-      # by its SHA-256 below as well. Only this step's environment holds the job's token.
+      # by its SHA-256 below as well. The token is the job's own, which may only read.
       - name: Install ehosctl
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
