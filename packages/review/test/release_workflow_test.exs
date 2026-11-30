@@ -704,8 +704,15 @@ defmodule ReleaseWorkflowTest do
 
   defp jobs(path), do: workflow(path)["jobs"]
 
-  # The jobs of the three stages, whose names do not repeat.
-  defp release_jobs, do: @release |> Enum.map(&jobs/1) |> Enum.reduce(&Map.merge/2)
+  # The jobs of the three stages. A name two stages share would hide one job from the key's
+  # checks, so it fails here.
+  defp release_jobs do
+    @release
+    |> Enum.map(&jobs/1)
+    |> Enum.reduce(
+      &Map.merge(&1, &2, fn name, _, _ -> flunk("two stages have a job #{name}") end)
+    )
+  end
 
   defp workflow(path), do: YamlElixir.read_from_file!(path)
 end
