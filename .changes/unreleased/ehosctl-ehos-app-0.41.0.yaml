@@ -1,0 +1,16 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl init` makes an application from `ehos_app` 0.41.0, not from 0.40.0, at the commit
+      that the tag
+      [`ehos_app-v0.41.0`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.41.0)
+      names. The new application depends on `ehos_bus`: in production it uses the bus proxy when
+      EHOS gives `EHOS_BUS_URL`, which EHOS gives only to an application on `ehos_contract` 0.19.0
+      or later; the new application still uses 0.18.0. In development and the tests it keeps
+      events in memory, and `EhosContract.Testing.drain/1` counts a relay's events. Its CI runs
+      `ehosctl` 0.56.0. The notes of `ehos_app` 0.41.0 say what an application made before has to
+      change.
+time: 2026-11-30T00:30:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#1995
