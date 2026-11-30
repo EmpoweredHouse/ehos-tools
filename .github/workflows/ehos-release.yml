@@ -299,8 +299,9 @@ jobs:
                     | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                     | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                   end;
-              # The file's header ends at the first hunk: a line of the file that starts with "++ "
-              # or "-- " is a change like any other, never taken for the header.
+              # The header of the diff ends at the first hunk: a line of the file that starts with
+              # "++ " or "-- " is a change like any other, never taken for the header. No quote
+              # mark in this program: the shell reads it between single quotes.
               ($diff | split("\n")) as $all
               | ([$all | to_entries[] | select(.value | startswith("@@")) | .key] | first // ($all | length)) as $start
               | $all[$start:] as $d

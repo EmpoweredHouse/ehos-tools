@@ -129,6 +129,21 @@ defmodule ReleaseWorkflowTest do
     assert workflow(@pins)["permissions"] == %{}
   end
 
+  # The jq programs sit between single quotes in a `run:`; a quote mark in a comment of one
+  # ended the quote, and the open job failed to start on the first release that ran it.
+  test "bash parses every run of the release workflows" do
+    for path <- [@release, @pins],
+        {job, %{"steps" => steps}} <- jobs(path),
+        step <- steps,
+        script = step["run"],
+        script != nil do
+      {output, status} =
+        System.cmd("bash", ["-n", "-c", script], stderr_to_stdout: true)
+
+      assert status == 0, "#{job}, #{step["name"]}: #{output}"
+    end
+  end
+
   test "every input reaches a step through env:, never through ${{ }} in a run" do
     for path <- [@release, @pins], {name, job} <- jobs(path), step <- job["steps"], step["run"] do
       refute step["run"] =~ ~r/\$\{\{/, "#{Path.basename(path)}: #{name} has ${{ }} in a run"
