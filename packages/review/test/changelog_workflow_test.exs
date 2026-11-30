@@ -1,8 +1,9 @@
 defmodule ChangelogWorkflowTest do
   # The step of `changelog.yml` that asks a change a user can see for its fragment, run as GitHub
-  # runs it (`bash -eo pipefail`) on a merge commit of a throwaway repository, with the outputs of
-  # the paths filter as its environment. A release of ehos_platform covers ehosctl, which builds
-  # it by path, only when the version line is all it changes of ehosctl's code (ehos-tools#1317).
+  # runs it (`bash -eo pipefail`) on a commit of a throwaway repository whose first parent stands
+  # for the base of the merge, with the outputs of the paths filter as its environment. A release
+  # of ehos_platform covers ehosctl, which builds it by path, only when the version line is all it
+  # changes of ehosctl's code (ehos-tools#1317).
   use ExUnit.Case, async: true
 
   @moduletag :tmp_dir
@@ -20,6 +21,18 @@ defmodule ChangelogWorkflowTest do
       [app: :ehos_platform, version: @version, elixirc_options: [warnings_as_errors: true]]
     end
   end
+  """
+
+  # What the step prints for a release that asks ehosctl for its fragment.
+  @ehosctl_missing """
+  ehos_app: nothing a user sees changes.
+  ehos_design: nothing a user sees changes.
+  ehos_diagrams: nothing a user sees changes.
+  ehos_platform: a fragment has the change.
+  ehos_tunnel: nothing a user sees changes.
+  ehos_bus: nothing a user sees changes.
+  ehos_release: nothing a user sees changes.
+  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
   """
 
   setup %{tmp_dir: tmp_dir} do
@@ -54,17 +67,23 @@ defmodule ChangelogWorkflowTest do
       String.replace(@mix_exs, "warnings_as_errors: true", "warnings_as_errors: false")
     )
 
-    assert run(repo) ==
-             {"""
-              ehos_app: nothing a user sees changes.
-              ehos_design: nothing a user sees changes.
-              ehos_diagrams: nothing a user sees changes.
-              ehos_platform: a fragment has the change.
-              ehos_tunnel: nothing a user sees changes.
-              ehos_bus: nothing a user sees changes.
-              ehos_release: nothing a user sees changes.
-              ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
-              """, 1}
+    assert run(repo) == {@ehosctl_missing, 1}
+  end
+
+  test "a release of ehos_platform that keeps its old version line and adds two asks ehosctl for its fragment",
+       %{repo: repo} do
+    two = ~s(  @version "0.22.0"\n  @version "0.23.0"\n  @version "9.9.9"\n)
+
+    write!(
+      repo,
+      "packages/ehos_platform/mix.exs",
+      String.replace(@mix_exs, ~s(  @version "0.22.0"\n), two)
+    )
+
+    write!(repo, ".changes/ehos_platform/0.23.0.md", "## 0.23.0\n")
+    commit!(repo, "Release ehos_platform 0.23.0")
+
+    assert run(repo) == {@ehosctl_missing, 1}
   end
 
   test "a change of ehos_platform's version outside a release asks ehosctl for its fragment",
@@ -73,8 +92,7 @@ defmodule ChangelogWorkflowTest do
     write!(repo, ".changes/unreleased/ehos_platform-01.yaml", "project: ehos_platform\n")
     commit!(repo, "not a release")
 
-    assert {output, 1} = run(repo)
-    assert output =~ "::error::This pull request changes what a user of ehosctl sees."
+    assert run(repo) == {@ehosctl_missing, 1}
   end
 
   # A release's pull request sets the version in mix.exs, given here with any other change, and
@@ -97,7 +115,9 @@ defmodule ChangelogWorkflowTest do
       {"EHOS_TUNNEL_CODE", "false"},
       {"EHOS_BUS_CODE", "false"},
       {"EHOS_RELEASE_CODE", "false"},
-      {"BODY", ""}
+      {"BODY", ""},
+      # A non-interactive bash runs the file this names; GitHub's runner sets none.
+      {"BASH_ENV", nil}
     ]
 
     System.cmd("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script()],
