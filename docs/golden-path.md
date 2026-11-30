@@ -260,7 +260,10 @@ Next:
 - **A gate fails:** `verify` prints the table of the gates and names the gate that failed. Its
   output is above the table. Correct what it says, and run `verify` again.
 - **EHOS does not accept `ehos.yaml` or the manifest:** the installation runs an EHOS older than the
-  template. The application needs EHOS 0.33.0 or later.
+  template. An application from `ehos_app` 0.42.0 or later whose contracts publish an event, or
+  subscribe to one through a policy, writes `ehos.manifest/v10` and needs EHOS 0.33.0 or later. The
+  example's contract publishes. Another application from `ehos_app` 0.22.0 or later needs EHOS
+  0.21.0 or later.
   `ehosctl versions` shows both versions; an EHOS older than 0.5.0 has no API for
   `ehosctl`, and every command meets a 404. Upgrading EHOS is the operator's: `ehosctl upgrade`
   ([INSTALLING.md](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#looking-after-it)).
