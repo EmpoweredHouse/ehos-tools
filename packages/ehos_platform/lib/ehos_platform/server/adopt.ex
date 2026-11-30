@@ -1,7 +1,7 @@
 defmodule EhosPlatform.Server.Adopt do
   @moduledoc """
   Finds the resources of an installation's server in its cloud account, for
-  `EhosPlatform.Server.adopt/1` (ehos-tools T-39, T-41): each resource that the provider's module makes,
+  `EhosPlatform.Server.adopt/1` (ehos-tools T-39, T-42): each resource that the provider's module makes,
   with the id that `tofu import` takes, and the module's variables as the resources hold them.
 
   It lists the resources with the provider's own CLI, read-only, as the person signed in to it:

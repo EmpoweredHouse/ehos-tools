@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1283, EmpoweredHouse/ehos-tools#1284]
 ---
 
-# T-41 · `ehosctl server adopt` reads every compartment of the tenancy, and the firewall policies and network interfaces that reach the server; amends T-39
+# T-42 · `ehosctl server adopt` reads every compartment of the tenancy, and the firewall policies and network interfaces that reach the server; amends T-39
 
 ## Context and problem statement
 
