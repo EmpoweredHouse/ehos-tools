@@ -164,6 +164,9 @@ if Code.ensure_loaded?(Igniter) do
           Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
 
               #{String.trim(@deps_get)}
+
+          If a dependency of your own needs the token, keep the step, and pass the secret in the
+          image job's build step of .github/workflows/ci.yml.
           """)
 
         true ->

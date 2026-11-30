@@ -151,6 +151,9 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
              Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
 
                  RUN mix deps.get --only $MIX_ENV
+
+             If a dependency of your own needs the token, keep the step, and pass the secret in the
+             image job's build step of .github/workflows/ci.yml.
              """
            ]
   end

@@ -16,8 +16,10 @@ ehosctl changelog ehos_app --web
 ## Before you start
 
 `ehosctl` reads the releases from the API of GitHub, with the token that mise already uses:
-`MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`. The repositories are private, so GitHub does not show
-them without a token. To give a token, run `export GITHUB_TOKEN=$(gh auth token)`.
+`MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`. The releases of ehosctl, ehos_app, ehos_design and
+ehos_contract are public. The releases of EHOS are in eh-os, a private repository, so GitHub does not
+show them without a token that can read eh-os. Without a token, GitHub also allows 60 requests an
+hour from one address. To give a token, run `export GITHUB_TOKEN=$(gh auth token)`.
 
 `ehosctl` sends the token only to `api.github.com`, and never keeps it. When GitHub redirects a
 download of a release file to another host, `ehosctl` does not send the token there.

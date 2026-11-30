@@ -63,11 +63,13 @@ jobs:
       # in place of `compose.yaml`'s, where the template wrote it so; Postgrex reads it where the
       # configuration names no port.
       PGPORT: "5432"
-    # mise checks the GitHub attestations of ehosctl's release before it installs from it. They
-    # are public, as ehos-tools is, so the job's token needs no permission for them: a job's
-    # permissions are those of its own repository.
+    # mise checks the GitHub attestations of ehosctl's release with the job's token before it
+    # installs from it. A job's permissions are its own repository's, and ehos-tools' attestations
+    # are public, so `attestations: read` may grant nothing here; it stays until a run without it
+    # shows that mise installs.
     permissions:
       contents: read
+      attestations: read
     steps:
       # git keeps no token in `.git/config`, where the code of a dependency could read it: nothing
       # here pushes, and the dependencies come from public repositories.
