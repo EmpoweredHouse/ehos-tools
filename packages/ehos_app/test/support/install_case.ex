@@ -156,8 +156,8 @@ defmodule Mix.Tasks.EhosApp.InstallCase do
     EHOS: the project is ready. #{start}
         mix precommit
 
-    ehos_contract and ehos_design are read from public repositories, so the CI workflow
-    needs no secret for them. The Dockerfile asks for the build secret github_token, which
+    ehos_contract and ehos_design are read from public repositories, so the CI and review
+    workflows this version writes need no secret for them. The Dockerfile asks for the build secret github_token, which
     git does not need for these repositories, so any value builds the image:
 
         GITHUB_TOKEN=unused docker build --secret id=github_token,env=GITHUB_TOKEN .

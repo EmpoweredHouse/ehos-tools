@@ -952,6 +952,45 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                ''')
     end
 
+    # A review workflow an earlier version wrote is the developer's: it stays, and the run says
+    # what to remove before the App's secrets go. One that names no secret gets no notice.
+    test "leaves a review workflow that reads the App's secrets, and says what to remove" do
+      earlier = ~S'''
+      name: Review
+      jobs:
+        review-section:
+          steps:
+            - name: Check the App's secrets are set
+              env:
+                APP_ID: ${{ secrets.EHOS_CI_APP_ID }}
+      '''
+
+      igniter =
+        phx_test_project()
+        |> Igniter.create_new_file(".github/workflows/review.yml", earlier)
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", [])
+
+      assert Enum.filter(
+               igniter.notices,
+               &String.starts_with?(&1, ".github/workflows/review.yml")
+             ) ==
+               [
+                 """
+                 .github/workflows/review.yml is the project's own, and still reads ehos_contract and
+                 ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
+                 EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
+                 the App's secrets are set", its step `private-deps`, and the `env` of its step
+                 `mix deps.get`. Then delete the two secrets from the repository.
+                 """
+               ]
+
+      assert igniter |> apply_igniter!() |> content(".github/workflows/review.yml") == earlier
+
+      assert install().notices
+             |> Enum.filter(&String.starts_with?(&1, ".github/workflows/review.yml")) == []
+    end
+
     # Each as that version wrote it, copied from its tag: `ci.yml.eex` takes no assigns.
     for version <- @earlier_workflows do
       test "replaces the workflow #{version} wrote, untouched since, with this version's" do
@@ -1043,12 +1082,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  + this version's); take what applies:
 
                  ...|
-                    |          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-                    |          owner: ${{ github.repository_owner }}
-                  - |          repositories: ehos_contract
-                  + |          repositories: ehos_contract,ehos-tools
-                    |          permission-contents: read
-                    |      # The newest Hex, even where mise-action's cache restores an older one with the toolchain:
+                    |      # what the lock committed.
+                    |      - name: mix deps.get
+                  - |        run: mix deps.get --only test
+                  + |        run: mix deps.get --only test --check-locked
+                    |      # The one installed above runs only if it is the binary `PINNED_EHOSCTL_SHA256` names.
+                    |      - name: Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary
                  ...|
                     |          body=$(printf '<!-- ehos-preview %s %s -->\n%s\n' "$ENVIRONMENT" "$APPLICATION" "$said")
                     |          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -f body="$body" > /dev/null

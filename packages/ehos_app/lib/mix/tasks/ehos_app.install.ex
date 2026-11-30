@@ -559,6 +559,26 @@ if Code.ensure_loaded?(Igniter) do
       |> then(&Igniter.add_notice(&1, ready_notice(compose_database?(&1))))
     end
 
+    @review_workflow_secrets_notice """
+    .github/workflows/review.yml is the project's own, and still reads ehos_contract and
+    ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
+    EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
+    the App's secrets are set", its step `private-deps`, and the `env` of its step
+    `mix deps.get`. Then delete the two secrets from the repository.
+    """
+
+    # The review workflow an earlier version wrote read ehos_contract and ehos-tools with a token
+    # of the GitHub App they needed while they were private. It is the developer's, so it is left
+    # as it is, and the notice says what to remove before the App's secrets can go.
+    defp review_workflow_secrets(igniter) do
+      path = ".github/workflows/review.yml"
+      igniter = Igniter.include_existing_file(igniter, path)
+
+      if Igniter.exists?(igniter, path) and file_content(igniter, path) =~ "EHOS_CI_APP_ID",
+        do: Igniter.add_notice(igniter, @review_workflow_secrets_notice),
+        else: igniter
+    end
+
     # A new project's `mix setup` starts its database from `compose.yaml`; any other names its own.
     defp ready_notice(compose_database?) do
       start =
@@ -570,8 +590,8 @@ if Code.ensure_loaded?(Igniter) do
       EHOS: the project is ready. #{start}
           mix precommit
 
-      ehos_contract and ehos_design are read from public repositories, so the CI workflow
-      needs no secret for them. The Dockerfile asks for the build secret github_token, which
+      ehos_contract and ehos_design are read from public repositories, so the CI and review
+      workflows this version writes need no secret for them. The Dockerfile asks for the build secret github_token, which
       git does not need for these repositories, so any value builds the image:
 
           GITHUB_TOKEN=unused docker build --secret id=github_token,env=GITHUB_TOKEN .
@@ -2306,6 +2326,7 @@ if Code.ensure_loaded?(Igniter) do
       |> managed("DEVELOPMENT.md", "development", "development.md", assigns)
       |> managed("docs/elixir.md", "elixir", "elixir.md", assigns)
       |> pull_request_template()
+      |> review_workflow_secrets()
       |> write_template("review.yml", ".github/workflows/review.yml", [])
       |> copy_file("priv/templates/ehos_app.install/coderabbit.yaml", ".coderabbit.yaml")
       |> copy_file(
