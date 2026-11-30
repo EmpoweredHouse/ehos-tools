@@ -223,7 +223,8 @@ jobs:
 
       # T-34: the component's changelogs, files under .changes/, and its version files, as
       # .github/ehos-release.json names them; no rename, mode change or link; a changelog never
-      # deleted; a version file changed on its version lines alone, each with the new version.
+      # deleted; a version file changed on the version lines of the projects it moves alone, each
+      # with its project's new version.
       - name: The patch changes the release's files alone
         working-directory: caller
         run: |
@@ -298,16 +299,23 @@ jobs:
                     | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                     | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                   end;
-              ($diff | split("\n")) as $d
-              | [$d[] | select(startswith("+") and (startswith("+++ ") | not)) | .[1:]] as $added
-              | [$d[] | select(startswith("-") and (startswith("--- ") | not)) | .[1:]] as $removed
-              | ($added | sort) == ([$moved[] | .v as $w | .line | sub("\\{version\\}"; $w)] | sort)
+              # The file's header ends at the first hunk: a line of the file that starts with "++ "
+              # or "-- " is a change like any other, never taken for the header.
+              ($diff | split("\n")) as $all
+              | ([$all | to_entries[] | select(.value | startswith("@@")) | .key] | first // ($all | length)) as $start
+              | $all[$start:] as $d
+              | [$d[] | select(startswith("+")) | .[1:]] as $added
+              | [$d[] | select(startswith("-")) | .[1:]] as $removed
+              | def held($m):
+                  . as $old | $m.line | split("{version}") as [$before, $after]
+                  | ($old | startswith($before)) and ($old | endswith($after))
+                  and ($old[($before | length):(($old | length) - ($after | length))] | below($m.v));
+              ($added | sort) == ([$moved[] | .v as $w | .line | sub("\\{version\\}"; $w)] | sort)
                 and ($removed | length) == ($moved | length)
+                and all($removed[]; . as $old | any($moved[]; . as $m | $old | held($m)))
                 and all($moved[]; . as $m
                   | ([$moved[] | select(.line == $m.line)] | length)
-                    == ([$removed[] | select(. as $old | $m.line | split("{version}") as [$before, $after]
-                         | ($old | startswith($before)) and ($old | endswith($after))
-                         and ($old[($before | length):(($old | length) - ($after | length))] | below($m.v)))] | length))' > /dev/null \
+                    == ([$removed[] | select(held($m))] | length))' > /dev/null \
               || refuse "The patch changes $path beyond its version lines, or to a version not above the one it held"
           done < <(jq -er --arg c "$COMPONENT" '[.components[$c].version_files[].path] | unique[]' "$config")
 

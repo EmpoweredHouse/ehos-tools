@@ -367,6 +367,49 @@ defmodule ReleaseWorkflowTest do
       assert open_check(@requirements, [{@requirement, "0.6.0", "0.5.0"}], alone) == :refused
       assert open_check(@requirements, [], [{"shop_api", "0.9.1"}]) == :untouched
     end
+
+    # A line of the file that starts with "-- " or "++ " shows in the diff as "--- " or "+++ ",
+    # as the header does: it is a change all the same.
+    test "the open job counts a changed line that looks like the diff's header" do
+      change = [{@requirement, "0.4.0", "0.5.0"}]
+
+      assert open_check(@requirements, change, [{"shop", "0.5.0"}]) == :pass
+
+      assert open_check(@requirements, change, [{"shop", "0.5.0"}], ["--- old", "+++ evil"]) ==
+               :refused
+    end
+
+    # Overlapping templates count "v0.4.0-x" for both, which left room for one removed line that
+    # is neither; each removed line must be a version line of a moved project.
+    test "the open job refuses a removed line that is no version line, where two lines' " <>
+           "templates overlap" do
+      overlapping =
+        Map.put(@tagged, "version_files", [
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}", "project" => "shop"},
+          %{"path" => "packages/shop_ui/mix.exs", "line" => "v{version}-x", "project" => "shop"}
+        ])
+
+      assert open_check(overlapping, [], [{"shop", "0.5.0"}], [
+               "-v0.4.0-x",
+               "-evil",
+               "+v0.5.0",
+               "+v0.5.0-x"
+             ]) ==
+               :refused
+    end
+
+    test "the open job holds a component without a tag project to one version, moved up" do
+      plain =
+        @tagged
+        |> Map.delete("tag_project")
+        |> Map.update!("version_files", fn files ->
+          Enum.map(files, &Map.delete(&1, "project"))
+        end)
+
+      assert open_check(plain, [{@version, "0.4.0", "0.5.0"}], []) == :pass
+      assert open_check(plain, [{@version, "0.4.0", "0.4.1"}], []) == :refused
+      assert open_check(plain, [{@version, "0.6.0", "0.5.0"}], []) == :refused
+    end
   end
 
   # shop_ui's `mix.exs` in the pull request, as GitHub lists it: each line's old and new version.
@@ -438,7 +481,7 @@ defmodule ReleaseWorkflowTest do
 
   # The open job's two jq programs over shop_ui's staged diff: the lines the release moves, from
   # the notes it adds, then the check of the diff against them. `:untouched` when it moves none.
-  defp open_check(component, changes, added) do
+  defp open_check(component, changes, added, extra \\ []) do
     job = before_token("open")
 
     moves =
@@ -457,7 +500,10 @@ defmodule ReleaseWorkflowTest do
     added = JSON.encode!(Enum.map(added, fn {p, v} -> %{"p" => p, "v" => v} end))
 
     diff =
-      Enum.join(["--- a/#{path}", "+++ b/#{path}", "@@ -1,2 +1,2 @@" | lines(changes)], "\n")
+      Enum.join(
+        ["--- a/#{path}", "+++ b/#{path}", "@@ -1,2 +1,2 @@" | lines(changes) ++ extra],
+        "\n"
+      )
 
     try do
       {moved, 0} =
