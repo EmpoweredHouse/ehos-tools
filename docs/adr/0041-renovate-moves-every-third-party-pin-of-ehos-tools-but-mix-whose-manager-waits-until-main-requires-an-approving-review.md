@@ -126,9 +126,10 @@ delay of a security fix that D-165 asks for comes with the Mix manager.
 - Good, because the template's Erlang and Elixir move in one pull request in the three files that
   `Ehosctl.TemplateTest` holds equal.
 - Good, because no upstream code runs next to the App's token.
-- Bad, because the App may write commit statuses, which D-165 does not list: a leaked key can mark
-  a commit of ehos-tools as passing a check. Mitigation: `main` requires its 3 checks from GitHub
-  Actions alone (app 15368), so a status that the App sets does not satisfy them.
+- Bad, because the App may write commit statuses, which D-165 does not list: a leaked key can show
+  a commit of ehos-tools as passing a check, and read the open Dependabot alerts. Mitigation: `main`
+  requires its 3 checks from GitHub Actions alone (app 15368), so such a status can mislead a
+  reader, not the merge; and the same key already writes the repository's contents.
 - Bad, because each package's `mix.lock` still moves only by hand, and a Hex advisory is seen only
   through GitHub's alerts once D-165's dependency submission runs. Mitigation: `mix check` runs
   `deps.audit` and `hex.audit` on each CI run.
