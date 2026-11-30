@@ -2,8 +2,8 @@
   "ehos_contract": {
     "repository": "EmpoweredHouse/ehos_contract",
     "path": "packages/ehos_contract",
-    "ref": "aa9f396472f1208c5d6009c1818d135339a9c694",
-    "version": "0.18.0"
+    "ref": "3b6bf859106c456a737840b2a5e1cb02b868e2ae",
+    "version": "0.19.0"
   },
   "ehos_design": {
     "repository": "EmpoweredHouse/ehos-tools",

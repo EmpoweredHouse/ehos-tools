@@ -36,9 +36,9 @@ The rules:
 - **A command is a capability.** Its `by:` names the actors the process allows, and no wider: the
   command becomes the capability `<domain>.<command>` that EHOS grants, and a `:human` actor the
   role `<domain>.<actor>`.
-- **What leaves the application is a publication**, named under the domain's name and versioned
-  (`<domain>.entry.recorded.v1`). Whoever consumes it depends on it, so a new shape is a new
-  version, never a change in place.
+- **What leaves the application is a publication.** The library names it from the domain's name,
+  the publication and its `version:` (`<domain>.entry_recorded.v1`). Whoever consumes it depends
+  on it, so a field removed or changed raises `version:`, never a change in place.
 - **Every command has a test** that dispatches it with a credential (`EhosContract.Auth.Testing`),
   and every invariant a `rejected` scenario.
 - **A deployed contract has history**: every stored event is read again with today's
@@ -46,10 +46,11 @@ The rules:
   unit's `identity` or the contract's `id:` leaves stored events unreadable; adding an optional
   field does not. A change that does the first says so in its pull request, and what becomes of
   the stored events.
-- **`ehos_contract.lock` records every event's fields**, and `mix ehos_contract.schema --check`
-  fails on a change old rows would not read. Such a change raises the event's `schema_version`
-  and adds its `upcast` step; then `mix ehos_contract.schema` records it, and the lock is
-  committed with the change.
+- **`ehos_contract.lock` records the fields of every event and publication**, and
+  `mix ehos_contract.schema --check` fails on a change old rows would not read, and on a field a
+  publication removes or changes at the same `version:`. A change to an event raises its
+  `schema_version` and adds its `upcast` step; a change to a publication raises its `version:`.
+  Then `mix ehos_contract.schema` records it, and the lock is committed with the change.
 - **`mix ehos_contract.check` passes with no finding.** It runs in `mix precommit`, beside the
   schema check.
 <!-- /ehos_app:contracts -->

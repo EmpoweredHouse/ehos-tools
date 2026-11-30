@@ -32,14 +32,16 @@ defmodule <%= inspect(@module) %> do
     event :flagged, "Entry flagged"
   end
 
-  # What other applications may learn of an entry: the one way an event leaves this one.
+  # What other applications may learn of an entry: the one way an event leaves this one. The
+  # library names each from the domain's name, the publication and its version, 1 unless
+  # `version:` says otherwise. Other applications receive the first as
+  # "<%= @name %>.entry_recorded.v1" and subscribe to it as
+  # `{<%= inspect(@domain_name) %>, :entry_recorded, 1}`.
   publish :entry_recorded,
-    as: "<%= @publication %>",
     from: :recorded,
     fields: [:entry_id, :amount]
 
   publish :entry_flagged,
-    as: "<%= @flagged_publication %>",
     from: :flagged,
     fields: [:entry_id]
 end
