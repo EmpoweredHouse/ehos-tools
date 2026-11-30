@@ -296,11 +296,12 @@ Look for these on purpose; each one has already happened here.
   against `HEAD^1`, not `base.sha` against `head.sha`: a branch cut before a release lacks the
   release, which merging carries in (#585).
 - A jq program in a workflow's `run:` sits between the shell's single quotes, so a quote mark
-  anywhere in it, a comment's "the file's header" or a jq string, ends the quote. An odd number
-  stops the step at that command, after the commands before it ran; an even number splits the
+  anywhere in it, a comment's "the file's header" or a jq string, ends the quote. An odd number is
+  a syntax error, though the step may first run the command it breaks; an even number can split the
   program with no error, and jq runs what is left, which can make a check pass. A test that runs
   the program alone sees neither. `ReleaseWorkflowTest` runs `bash -n` on every step of every
-  workflow, and refuses a quote mark that opens or closes a quote inside a word (#1288).
+  workflow, and refuses a quote mark that opens a quote after a letter or closes one before a
+  letter; its comment says what that walk of the quotes does not read (#1288).
 - A version on `main` is a released one, and a build of it is not that release: code that tells a
   release's build apart reads what CI says of it (`Ehosctl.Build.release?/1`), not its version
   (T-35).
