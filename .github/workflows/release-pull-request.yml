@@ -10,7 +10,7 @@
 #   tag     ehos-release-tag.yml tags the merge commit with the App's token, naming this run, or
 #           opens an issue that says why it did not.
 #
-# Each stage is a reusable workflow of its own (T-41), so a run draws the jobs of the stages it ran
+# Each stage is a reusable workflow of its own (T-42), so a run draws the jobs of the stages it ran
 # alone. This repository calls its own copies, at the commit being released; eh-os and
 # ehos_contract pin the commit an `ehos_release-v*` tag names. This is the one workflow that passes
 # the App's secrets, which the environment `release-app` holds and only `main` may read

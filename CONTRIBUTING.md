@@ -331,7 +331,7 @@ eh-os, ehos_contract and this repository to call, which `ehos_release`'s tag rel
 ([`packages/ehos_release`](packages/ehos_release/README.md)). This repository calls its own
 copies: [`release-pull-request.yml`](.github/workflows/release-pull-request.yml) calls the three
 stages, and `ci.yml` calls `ehos-pins.yml` on a pull request. Each stage is a workflow of its own,
-so that a run draws the jobs of the stages it ran alone (T-41). A run shows each job as
+so that a run draws the jobs of the stages it ran alone (T-42). A run shows each job as
 `<stage> / <job>`:
 
 | Job | Proves |
@@ -382,9 +382,13 @@ Its Client ID and private key are the secrets `RENOVATE_APP_CLIENT_ID` and
 `RENOVATE_APP_PRIVATE_KEY` of the `renovate` environment, whose deployment branches are `main`
 alone. Set it up in this order: create the environment, limit its deployment branches to `main`,
 then add the two secrets. GitHub creates an environment a workflow names with no limit, and a
-secret added before the limit can be read from any branch. It is not *ehos-tools CI*, whose key stays read-only. For now `.github/renovate.json5`
-reads acme-dns's image and the installer's pin of it alone, and Renovate keeps a Dependency
-Dashboard issue listing what it found.
+secret added before the limit can be read from any branch. It is not *ehos-tools CI*, whose key stays read-only. `.github/renovate.json5`
+reads every third-party pin but Mix's: acme-dns's image and the installer's pin of it, every
+workflow's actions, the toolchains in `.tool-versions`, changie, the browser test's Playwright,
+`Ehosctl.Template`'s pins, and ehos_contract's in `ehos_app`'s `priv/pins.json`
+([T-41](docs/adr/0041-renovate-moves-every-third-party-pin-of-ehos-tools-but-mix-whose-manager-waits-until-main-requires-an-approving-review.md)).
+Its Mix manager stays off while `main` requires no approving review: it would run a new release's
+code next to the App's token. Renovate keeps a Dependency Dashboard issue listing what it found.
 
 ## Commits and pull requests
 

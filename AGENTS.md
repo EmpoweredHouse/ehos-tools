@@ -96,7 +96,7 @@ ehosctl init shop
   pull request (eh-os D-205, T-34): it collects the changie fragments, computes the version,
   checks the pins into the three repositories, and checks a release's merge commit again.
   `.github/workflows/ehos-release-open.yml`, `-merged.yml` and `-tag.yml`, a reusable workflow
-  for each stage (T-41), run it in jobs that hold no key, and open the pull request and tag in two jobs that
+  for each stage (T-42), run it in jobs that hold no key, and open the pull request and tag in two jobs that
   mint the release App's token from the environment `release-app`; `ReleaseWorkflowTest`, in
   `packages/review`, holds which jobs those are and what they run. `ehos-pins.yml` runs its check
   of pins on a pull request. It is released by its own tags, `ehos_release-v*`, which release the

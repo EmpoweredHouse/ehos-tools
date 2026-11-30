@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1301; EmpoweredHouse/eh-os#1982]
 ---
 
-# T-41 · Each stage of the release workflow is a reusable workflow of its own, `ehos-release-open.yml`, `ehos-release-merged.yml` and `ehos-release-tag.yml`, holding only that stage's jobs; amends T-34, T-38 and T-40
+# T-42 · Each stage of the release workflow is a reusable workflow of its own, `ehos-release-open.yml`, `ehos-release-merged.yml` and `ehos-release-tag.yml`, holding only that stage's jobs; amends T-34, T-38 and T-40
 
 ## Context and problem statement
 

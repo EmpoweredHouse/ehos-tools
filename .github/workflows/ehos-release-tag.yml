@@ -1,4 +1,4 @@
-# The stage `tag` of eh-os D-205's release workflow, as T-34 builds it and T-41 splits it into a
+# The stage `tag` of eh-os D-205's release workflow, as T-34 builds it and T-42 splits it into a
 # file per stage: a repository's `release-pull-request.yml` calls it after its own costly checks
 # of a release's merge commit.
 #

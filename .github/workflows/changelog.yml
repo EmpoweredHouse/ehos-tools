@@ -6,7 +6,7 @@
 # with its `priv/`, a path dependency `mix.lock` does not name, and the parts of `ehos_design` its
 # sign-in page inlines); for `ehos_platform` too, its `lib/`, `priv/` and `mix.exs`, so a change
 # there asks for both lines or one `No changelog:`, and a release of `ehos_platform` that changes
-# nothing else of `ehosctl`'s covers both; for `ehos_app`, `ehos_design`,
+# nothing of `ehosctl`'s but the version line of its `mix.exs` covers both; for `ehos_app`, `ehos_design`,
 # `ehos_diagrams`, `ehos_tunnel` and `ehos_bus`, which a project takes as a dependency, their `lib/`, `priv/` and `mix.exs`; for
 # `ehos_release` also its `mix.lock` and `.tool-versions`, the root `.tool-versions` (its Erlang and Elixir), and
 # the release's three stages, `ehos-release-*.yml`, and `ehos-pins.yml`, which its tag releases and which run it from its checkout. Tests, docs, CI, `ehos_design`'s
@@ -191,9 +191,19 @@ jobs:
           )
           # ehosctl builds ehos_platform by path, so the version a release of ehos_platform sets
           # in its mix.exs is in `ehosctl_code`, and no user of ehosctl sees it. The release covers
-          # ehosctl when that file is all it changes there.
+          # ehosctl when its version line is all it changes there: that file is the one of
+          # `ehosctl_code` it changes, and the file's diff is one `@version` line removed and one
+          # added, with no other line and no change of its mode (ehos-tools#1317).
+          version_alone() {
+            local changed version='  @version "[0-9]+\.[0-9]+\.[0-9]+"'
+            changed=$(git diff -U0 HEAD^1 HEAD -- packages/ehos_platform/mix.exs | sed -n '/^@@/,$p' | grep -E '^[-+]')
+            [ -z "$(git diff --summary HEAD^1 HEAD -- packages/ehos_platform/mix.exs)" ] &&
+              [ "$(printf '%s\n' "$changed" | wc -l)" -eq 2 ] &&
+              [ "$(printf '%s\n' "$changed" | grep -cEx -- "-$version")" -eq 1 ] &&
+              [ "$(printf '%s\n' "$changed" | grep -cEx -- "\\+$version")" -eq 1 ]
+          }
           if printf '%s\n' "$projects" | grep -Fx release:ehos_platform >/dev/null &&
-            [ "$EHOSCTL_CODE_FILES" = packages/ehos_platform/mix.exs ]; then
+            [ "$EHOSCTL_CODE_FILES" = packages/ehos_platform/mix.exs ] && version_alone; then
             projects+=$'\nehosctl'
           fi
           missing=()

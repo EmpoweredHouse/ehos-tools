@@ -8,7 +8,7 @@ defmodule ReleaseWorkflowTest do
   use ExUnit.Case, async: true
 
   @workflows Path.expand("../../../.github/workflows", __DIR__)
-  # T-41: a reusable workflow per stage, so that a run draws the jobs of the stages it ran alone.
+  # T-42: a reusable workflow per stage, so that a run draws the jobs of the stages it ran alone.
   @stages %{
     "open" => Path.join(@workflows, "ehos-release-open.yml"),
     "merged" => Path.join(@workflows, "ehos-release-merged.yml"),
