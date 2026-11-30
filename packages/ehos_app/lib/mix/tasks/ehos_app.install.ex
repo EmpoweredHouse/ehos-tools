@@ -3978,8 +3978,8 @@ if Code.ensure_loaded?(Igniter) do
       that names itself with `as:` and a `subscribe` named by a string no longer compile;
       ehos_contract.lock records each publication's fields beside the events, so run
       `mix ehos_contract.schema` once the project compiles and commit the file; and the manifest
-      of a project whose contracts publish or subscribe is `ehos.manifest/v10`, which EHOS 0.33.0
-      and later deploy.
+      of a project whose contracts publish an event, or subscribe to one that a policy handles,
+      is `ehos.manifest/v10`, which EHOS 0.33.0 and later deploy.
       """)
       |> contracts_before_processes()
       |> self_named_publications()
@@ -4028,31 +4028,58 @@ if Code.ensure_loaded?(Igniter) do
         do: igniter,
         else:
           Igniter.add_warning(igniter, """
-          #{Enum.join(Enum.sort(old), ", ")} has a `publish` with `as:` or a `subscribe` named
-          by a string, which ehos_contract #{@ehos_contract_release} refuses to compile. Take
-          `as:` out: the library names the event `<domain>.<publication>.v<version>`, so
+          #{Enum.join(Enum.sort(old), ", ")}: a `publish` with `as:` or a `subscribe` named by a
+          string, which ehos_contract #{@ehos_contract_release} refuses to compile. Take `as:`
+          out: the library names the event `<domain>.<publication>.v<version>`, so
           `publish :entry_recorded` publishes `<domain>.entry_recorded.v1`. Subscribe as
-          `subscribe {:<domain>, :entry_recorded, 1}`. A name that changes moves the publisher
+          `subscribe {:<domain>, :entry_recorded, 1}`, with a domain name that has a dash
+          quoted, `{:"my-shop", :entry_recorded, 1}`. A name that changes moves the publisher
           and its subscribers together, and the relay of a renamed publication starts at the
           head of the log, so let the old relay publish what it holds before you deploy;
           ehos_contract's CHANGELOG.md for 0.19.0 says how.
           """)
     end
 
+    # Only a module that uses EhosContract.Contract counts: a `subscribe("topic")` of PubSub's
+    # elsewhere in `lib/` is not the contract's.
     defp names_publication?(content) do
       case Code.string_to_quoted(content, emit_warnings: false) do
-        {:ok, ast} -> ast |> Macro.prewalk(false, &named_publication/2) |> elem(1)
+        {:ok, ast} -> ast |> Macro.prewalk(%{}, &named_publication/2) |> elem(1) |> both?()
         {:error, _unparsed} -> false
       end
     end
 
-    defp named_publication({:publish, _meta, [_name, opts]} = node, found?) when is_list(opts),
-      do: {node, found? or Keyword.has_key?(opts, :as)}
+    defp both?(%{contract: true, named: true}), do: true
+    defp both?(_found), do: false
 
-    defp named_publication({:subscribe, _meta, [name | _rest]} = node, found?),
-      do: {node, found? or is_binary(name)}
+    defp named_publication(
+           {:use, _meta, [{:__aliases__, _, [:EhosContract, :Contract]} | _opts]} = node,
+           found
+         ),
+         do: {node, Map.put(found, :contract, true)}
 
-    defp named_publication(node, found?), do: {node, found?}
+    defp named_publication({:publish, _meta, [_name, opts]} = node, found) when is_list(opts),
+      do: {node, if(self_named?(opts), do: Map.put(found, :named, true), else: found)}
+
+    defp named_publication({:subscribe, _meta, [name | _rest]} = node, found),
+      do: {node, if(string?(name), do: Map.put(found, :named, true), else: found)}
+
+    defp named_publication(node, found), do: {node, found}
+
+    # `as:` among the options, or `as "..."` in a `do` block, which Spark takes too.
+    defp self_named?(opts) do
+      Keyword.has_key?(opts, :as) or
+        opts |> Keyword.get(:do) |> Macro.prewalk(false, &as_call/2) |> elem(1)
+    end
+
+    defp as_call({:as, _meta, [_name]} = node, _found?), do: {node, true}
+    defp as_call(node, found?), do: {node, found?}
+
+    # A literal, an interpolated string or a string sigil: what the old `subscribe` took.
+    defp string?(name) when is_binary(name), do: true
+    defp string?({:<<>>, _meta, _parts}), do: true
+    defp string?({sigil, _meta, _args}) when sigil in [:sigil_s, :sigil_S], do: true
+    defp string?(_name), do: false
 
     defp names(deps) do
       case Enum.map(deps, &elem(&1, 0)) do

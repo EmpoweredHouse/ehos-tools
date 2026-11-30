@@ -61,8 +61,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   that names itself with `as:` and a `subscribe` named by a string no longer compile;
   ehos_contract.lock records each publication's fields beside the events, so run
   `mix ehos_contract.schema` once the project compiles and commit the file; and the manifest
-  of a project whose contracts publish or subscribe is `ehos.manifest/v10`, which EHOS 0.33.0
-  and later deploy.
+  of a project whose contracts publish an event, or subscribe to one that a policy handles,
+  is `ehos.manifest/v10`, which EHOS 0.33.0 and later deploy.
   """
 
   describe "dependencies" do
@@ -234,7 +234,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
     # T-02: ehos_contract 0.19.0 builds a published event's name, so the example 0.41.0 wrote
     # with --example, which names its publications with `as:`, no longer compiles. The installer
     # says so and leaves the contract to the developer: the new name moves its subscribers.
-    test "moves a project 0.41.0 made to the release, and names its self-named publications" do
+    test "moves a project 0.41.0 made to the release, and names its contracts' self-named publications" do
       igniter =
         phx_test_project()
         |> Igniter.Project.Deps.add_dep(
@@ -269,6 +269,25 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
           subscribe "billing.invoice.issued.v1", as: :invoice_issued
         end
         """)
+        |> Igniter.create_new_file("lib/test/contracts/audit.ex", """
+        defmodule Test.Contracts.Audit do
+          use EhosContract.Contract, domain: Test.Domain, context: :audit, id: "test.audit"
+
+          publish :entry_audited do
+            as "test.entry.audited.v1"
+            from :audited
+          end
+
+          subscribe "\#{@billing}.invoice.paid.v1", as: :invoice_paid
+        end
+        """)
+        |> Igniter.create_new_file("lib/test/notifications.ex", """
+        defmodule Test.Notifications do
+          def listen, do: subscribe("entries")
+
+          defp subscribe(topic), do: Phoenix.PubSub.subscribe(Test.PubSub, topic)
+        end
+        """)
         |> Igniter.create_new_file("lib/test/contracts/orders.ex", """
         defmodule Test.Contracts.Orders do
           use EhosContract.Contract, domain: Test.Domain, context: :orders, id: "test.orders"
@@ -297,11 +316,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
 
       assert igniter.warnings == [
                """
-               lib/test/contracts/entries.ex, lib/test/contracts/ledger.ex has a `publish` with `as:` or a `subscribe` named
-               by a string, which ehos_contract v0.19.0 refuses to compile. Take
-               `as:` out: the library names the event `<domain>.<publication>.v<version>`, so
+               lib/test/contracts/audit.ex, lib/test/contracts/entries.ex, lib/test/contracts/ledger.ex: a `publish` with `as:` or a `subscribe` named by a
+               string, which ehos_contract v0.19.0 refuses to compile. Take `as:`
+               out: the library names the event `<domain>.<publication>.v<version>`, so
                `publish :entry_recorded` publishes `<domain>.entry_recorded.v1`. Subscribe as
-               `subscribe {:<domain>, :entry_recorded, 1}`. A name that changes moves the publisher
+               `subscribe {:<domain>, :entry_recorded, 1}`, with a domain name that has a dash
+               quoted, `{:"my-shop", :entry_recorded, 1}`. A name that changes moves the publisher
                and its subscribers together, and the relay of a renamed publication starts at the
                head of the log, so let the old relay publish what it holds before you deploy;
                ehos_contract's CHANGELOG.md for 0.19.0 says how.
