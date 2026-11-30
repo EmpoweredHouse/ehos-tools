@@ -509,7 +509,7 @@ defmodule EhosPlatform.Server do
         |> Map.merge(%{"name" => server.name, "ssh_from" => ssh_from})
 
       server
-      |> adopted(vars, found.imports, found.vars["ssh_from"])
+      |> adopted(vars, found.imports, {found.vars["ssh_from"], Keyword.get(opts, :ssh_from, [])})
       |> forget_unadopted(server)
     end
   end
@@ -582,7 +582,7 @@ defmodule EhosPlatform.Server do
          "#{Enum.join(found, ", ")}, which the module refuses: #{message}. Give the addresses " <>
          "that it should admit with --ssh-from"}
 
-  defp adopted(server, vars, imports, admitted) do
+  defp adopted(server, vars, imports, {admitted, given}) do
     plan = Path.join(server.dir, "adopt.tfplan")
 
     with {:ok, key} <-
@@ -619,9 +619,9 @@ defmodule EhosPlatform.Server do
          values:
            [
              {"Imported", Enum.map_join(imports, ", ", &elem(&1, 0))},
-             {"SSH admitted from", Enum.join(admitted, ", ")}
-             | planned_from(admitted, vars["ssh_from"])
+             {"SSH admitted from", cidrs_said(admitted)}
            ] ++
+             planned_from(given, vars["ssh_from"]) ++
              [
                {"Provisioning key", key_said(key)}
              ],
@@ -642,15 +642,22 @@ defmodule EhosPlatform.Server do
     end
   end
 
-  # The addresses --ssh-from gave the plan, when they are not those the firewall admits now.
-  defp planned_from(admitted, admitted), do: []
-  defp planned_from(_admitted, given), do: [{"SSH planned from", Enum.join(given, ", ")}]
+  # The addresses --ssh-from gave the plan, when it was given.
+  defp planned_from([], _planned), do: []
+  defp planned_from(_given, planned), do: [{"SSH planned from", cidrs_said(planned)}]
+
+  defp cidrs_said([]), do: "no address"
+  defp cidrs_said(cidrs), do: Enum.join(cidrs, ", ")
 
   # The key's type and comment, which say whose it is, without its base64.
+  # A comment that a terminal would act on, which a person who left can write, is left out.
   defp key_said(key) do
     case String.split(key) do
-      [type, _base64, comment | _rest] -> "#{type} #{comment}"
-      [type | _rest] -> type
+      [type, _base64, comment | _rest] ->
+        if Shell.printable?(comment), do: "#{type} #{comment}", else: type
+
+      [type | _rest] ->
+        type
     end
   end
 

@@ -593,6 +593,26 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert {:ok, %Report{}} = Server.adopt([provider: "oci"] ++ opts)
     end
 
+    test "shows no comment of the key that a terminal would act on", %{opts: opts} do
+      account = oci_account()
+      [instance] = account.instances
+
+      marked =
+        put_in(
+          instance,
+          ["extended-metadata", "ehos-provisioning-key"],
+          "ssh-ed25519 AAAAold \e]0;owner\a"
+        )
+
+      mock_oci(%{account | instances: [marked]})
+      mock_tofu([])
+
+      assert {:ok, %Report{values: [_imported, _admitted, key]}} =
+               Server.adopt([provider: "oci"] ++ opts)
+
+      assert key == {"Provisioning key", "ssh-ed25519"}
+    end
+
     test "refuses a key in the metadata that is not one SSH public key", %{opts: opts, dir: dir} do
       account = oci_account()
       [instance] = account.instances
