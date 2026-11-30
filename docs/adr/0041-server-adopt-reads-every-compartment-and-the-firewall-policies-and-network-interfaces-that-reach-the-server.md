@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
 decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1283, EmpoweredHouse/ehos-tools#1284]
@@ -127,7 +127,7 @@ missing. The plan then shows its compartment changed in place, which `adopt` say
 
 - Decided under [#1283](https://github.com/EmpoweredHouse/ehos-tools/issues/1283) and
   [#1284](https://github.com/EmpoweredHouse/ehos-tools/issues/1284), found by the review of T-39's
-  pull request.
+  pull request. Accepted by Emil on 30 November 2026.
 - The output of `get-effective-firewalls --format json` is the API's response object, with
   `firewallPolicys` and their types HIERARCHY, NETWORK, NETWORK_REGIONAL, SYSTEM_GLOBAL and
   SYSTEM_REGIONAL, as gcloud's own source builds it

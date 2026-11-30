@@ -7,6 +7,8 @@ consulted: [EmpoweredHouse/eh-os#1991]
 
 # T-39 · `ehosctl server adopt` writes a new state for a server that exists, from the resources its module names in the cloud account, on GCP and Oracle Cloud, under a new passphrase
 
+Amended by [T-41](0041-server-adopt-reads-every-compartment-and-the-firewall-policies-and-network-interfaces-that-reach-the-server.md): `adopt` reads every compartment of the tenancy, refuses a network interface of the server on another network and a firewall policy of the project on its network, and warns of the rules of a hierarchical one.
+
 ## Context and problem statement
 
 eh-os's [D-208](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
