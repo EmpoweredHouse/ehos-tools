@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl server adopt` refuses more of what a person who left can add to reach the server. On
+      GCP, it refuses a network interface of the server on another network, and a network firewall
+      policy that applies to the network of the server. It warns of a hierarchical firewall policy.
+      On Oracle Cloud, it lists the resources in each compartment under the root compartment too.
+time: 2026-11-30T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1284

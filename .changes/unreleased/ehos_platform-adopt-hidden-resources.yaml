@@ -1,0 +1,11 @@
+project: ehos_platform
+kind: Security
+body: |-
+    `EhosPlatform.Server.adopt/1` refuses a network interface of the server on another network and
+      a network firewall policy of the network on GCP, and lists each compartment under the root on
+      Oracle Cloud. `EhosPlatform.Server.Adopt.find/4` gives `:warnings`, with a hierarchical
+      firewall policy of GCP.
+time: 2026-11-30T18:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1283

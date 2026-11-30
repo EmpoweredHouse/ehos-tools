@@ -7,10 +7,12 @@ defmodule EhosPlatform.Server.Adopt do
   It lists the resources with the provider's own CLI, read-only, as the person signed in to it:
   `gcloud` on GCP and `oci` on Oracle Cloud. It refuses unless it finds exactly one resource for
   each address of the module, and none of the other resources it lists on the module's network: on
-  GCP the firewalls, subnets and instances there, and on Oracle Cloud the gateways, route tables,
-  security lists, network security groups, subnets and attached instances of the VCN. It does not
-  list every kind of resource a network can hold, and on Oracle Cloud it lists the tenancy's root
-  compartment only, where the module makes everything. Each program runs through
+  GCP the firewalls, subnets and instances there, a network interface of the server on another
+  network, and a network firewall policy that applies to the network; on Oracle Cloud the gateways,
+  route tables, security lists, network security groups, subnets and attached instances of the
+  VCN, in the tenancy's root compartment and each compartment under it. A hierarchical firewall
+  policy, which a folder or the organisation of a GCP project sets, is said in a warning. It does
+  not list every kind of resource a network can hold. Each program runs through
   `EhosPlatform.CommandRunner` (T-20).
   """
 
@@ -18,10 +20,15 @@ defmodule EhosPlatform.Server.Adopt do
   alias EhosPlatform.Server.Provider
 
   @typedoc """
-  What was found: the module's variables that the resources give, and each address of the module
-  with the id `tofu import` takes, in the order they are imported.
+  What was found: the module's variables that the resources give, each address of the module with
+  the id `tofu import` takes, in the order they are imported, and the warnings of what `adopt`
+  found and did not refuse, each a title and its detail.
   """
-  @type found :: %{vars: %{String.t() => term()}, imports: [{String.t(), String.t()}]}
+  @type found :: %{
+          vars: %{String.t() => term()},
+          imports: [{String.t(), String.t()}],
+          warnings: [{String.t(), String.t()}]
+        }
 
   # The resources of each provider's module that adopt can find, by address. A module with any
   # other is refused before the account is read (T-39).
@@ -157,8 +164,27 @@ defmodule EhosPlatform.Server.Adopt do
              instances: instances
            }),
          {:ok, region} <- gcp_region(matched, zones, opts[:region]),
+         {:ok, effective} <-
+           gcloud(
+             opts[:runner],
+             project,
+             [
+               "compute",
+               "network-firewall-policies",
+               "get-effective-firewalls",
+               "--network",
+               "ehos-#{name}",
+               "--region",
+               region
+             ],
+             &as_object/1
+           ),
+         {:ok, hierarchical} <- gcp_policies(effective),
          {:ok, key} <- gcp_key(matched["google_compute_instance.server"]) do
-      {:ok, gcp_found(name, project, region, zones, matched, key)}
+      {:ok,
+       name
+       |> gcp_found(project, region, zones, matched, key)
+       |> Map.put(:warnings, hierarchical_said(hierarchical))}
     end
   end
 
@@ -166,23 +192,39 @@ defmodule EhosPlatform.Server.Adopt do
     profile = {opts[:oci_config], provider_vars[:oci_profile], provider_vars[:region]}
     list = &oci(opts[:runner], profile, &1)
     tenancy = provider_vars[:tenancy_ocid]
-    compartment = ["--compartment-id", tenancy, "--all"]
 
-    with {:ok, vcns} <- list.(["network", "vcn", "list" | compartment]),
+    with {:ok, children} <-
+           list.([
+             "iam",
+             "compartment",
+             "list",
+             "--compartment-id",
+             tenancy,
+             "--compartment-id-in-subtree",
+             "true",
+             "--all"
+           ]),
+         each = &in_each(list, [tenancy | active(children)], &1),
+         {:ok, vcns} <- each.(["network", "vcn", "list"]),
          {:ok, vcn} <- one_vcn(name, vcns),
-         in_vcn = compartment ++ ["--vcn-id", vcn["id"]],
-         {:ok, gateways} <- list.(["network", "internet-gateway", "list" | in_vcn]),
-         {:ok, tables} <- list.(["network", "route-table", "list" | in_vcn]),
-         {:ok, lists} <- list.(["network", "security-list", "list" | in_vcn]),
-         {:ok, subnets} <- list.(["network", "subnet", "list" | in_vcn]),
-         {:ok, others} <- oci_others(list, in_vcn),
-         {:ok, instances} <- list.(["compute", "instance", "list" | compartment]),
-         {:ok, attachments} <- list.(["compute", "vnic-attachment", "list" | compartment]),
+         in_vcn = ["--vcn-id", vcn["id"]],
+         {:ok, gateways} <- each.(["network", "internet-gateway", "list" | in_vcn]),
+         {:ok, tables} <- each.(["network", "route-table", "list" | in_vcn]),
+         {:ok, lists} <- each.(["network", "security-list", "list" | in_vcn]),
+         {:ok, subnets} <- each.(["network", "subnet", "list" | in_vcn]),
+         {:ok, others} <- oci_others(each, in_vcn),
+         {:ok, instances} <- each.(["compute", "instance", "list"]),
+         {:ok, attachments} <- each.(["compute", "vnic-attachment", "list"]),
          {:ok, public_ips} <-
-           list.(
-             ["network", "public-ip", "list", "--scope", "REGION", "--lifetime", "RESERVED"] ++
-               compartment
-           ),
+           each.([
+             "network",
+             "public-ip",
+             "list",
+             "--scope",
+             "REGION",
+             "--lifetime",
+             "RESERVED"
+           ]),
          {:ok, domains} <-
            list.(["iam", "availability-domain", "list", "--compartment-id", tenancy]),
          {:ok, matched} <-
@@ -198,7 +240,7 @@ defmodule EhosPlatform.Server.Adopt do
            }),
          {:ok, key} <- oci_key(matched["oci_core_instance.server"]),
          {:ok, domain} <- oci_domain(matched["oci_core_instance.server"], domains) do
-      {:ok, oci_found(matched, key, domain)}
+      {:ok, Map.put(oci_found(matched, key, domain), :warnings, [])}
     end
   end
 
@@ -212,9 +254,24 @@ defmodule EhosPlatform.Server.Adopt do
     ["network", "drg-attachment", "list"]
   ]
 
-  defp oci_others(list, in_vcn) do
+  defp oci_others(each, in_vcn) do
     Enum.reduce_while(@oci_others, {:ok, []}, fn command, {:ok, found} ->
-      case list.(command ++ in_vcn) do
+      case each.(command ++ in_vcn) do
+        {:ok, items} -> {:cont, {:ok, found ++ items}}
+        refused -> {:halt, refused}
+      end
+    end)
+  end
+
+  # The compartments under the tenancy's root that hold resources: a person who left, with rights
+  # in the tenancy, can put a resource in one, on the module's VCN.
+  defp active(compartments),
+    do: for(%{"lifecycle-state" => "ACTIVE", "id" => id} <- compartments, do: id)
+
+  # A list of Oracle's CLI in each compartment, one after the other.
+  defp in_each(list, compartments, command) do
+    Enum.reduce_while(compartments, {:ok, []}, fn compartment, {:ok, found} ->
+      case list.(command ++ ["--compartment-id", compartment, "--all"]) do
         {:ok, items} -> {:cont, {:ok, found ++ items}}
         refused -> {:halt, refused}
       end
@@ -260,15 +317,60 @@ defmodule EhosPlatform.Server.Adopt do
           firewall["name"] not in firewall_names,
           do: gcp_said(firewall)
 
-    matched(wanted, others, &gcp_said/1)
+    # A network interface of the server on another network, a way in that the module does not make.
+    interfaces =
+      for instance <- named(found.instances, server),
+          interface <- instance["networkInterfaces"] || [],
+          not on_network?.(interface["network"]),
+          do: "a network interface of #{gcp_said(instance)} on #{link_said(interface["network"])}"
+
+    matched(wanted, others ++ interfaces, &gcp_said/1)
   end
+
+  # A network firewall policy that applies to the network is refused: the module makes none. A
+  # hierarchical one, which a folder or the organisation sets and not the project, is said; a
+  # system one is Google's.
+  defp gcp_policies(effective) do
+    policies = effective["firewallPolicys"] || []
+    of = fn types -> for %{"type" => type} = policy <- policies, type in types, do: policy end
+
+    case of.(["NETWORK", "NETWORK_REGIONAL"]) do
+      [] ->
+        {:ok, Enum.map(of.(["HIERARCHY"]), &to_string(&1["name"]))}
+
+      network ->
+        {:error,
+         not_as_made(
+           [],
+           Enum.map(
+             network,
+             &"the network firewall policy #{&1["name"]}, which applies to the network"
+           )
+         )}
+    end
+  end
+
+  defp hierarchical_said([]), do: []
+
+  defp hierarchical_said(names),
+    do: [
+      {"Check the hierarchical firewall policies #{Enum.join(names, ", ")} of the folder or the " <>
+         "organisation of the project.",
+       "They apply to the network of the server, and `adopt` does not refuse them, since the " <>
+         "folder or the organisation sets them, not the project. A rule in them can admit what " <>
+         "the firewalls of the server do not admit."}
+    ]
 
   defp named(items, name), do: Enum.filter(items, &(&1["name"] == name))
 
-  defp gcp_said(%{"selfLink" => link}) when is_binary(link),
-    do: String.replace(link, ~r{\Ahttps://[^/]+/compute/v1/}, "")
+  defp gcp_said(%{"selfLink" => link}) when is_binary(link), do: link_said(link)
 
   defp gcp_said(%{"name" => name}), do: name
+
+  defp link_said(link) when is_binary(link),
+    do: String.replace(link, ~r{\Ahttps://[^/]+/compute/v1/}, "")
+
+  defp link_said(_none), do: "no network"
 
   # Each address with the one resource found for it, or a refusal that names each address with
   # none, each one with more than one, and each resource on the network that no address takes.
@@ -547,9 +649,9 @@ defmodule EhosPlatform.Server.Adopt do
     rule["protocol"] == protocol and range["min"] == port and range["max"] == port
   end
 
-  defp gcloud(runner, project, args) do
+  defp gcloud(runner, project, args, as \\ &as_list/1) do
     args = args ++ ["--project", project, "--format", "json", "--quiet", "--verbosity", "error"]
-    listed("gcloud", runner.run_env("gcloud", args, @gcloud_env), args)
+    listed("gcloud", runner.run_env("gcloud", args, @gcloud_env), args, as)
   end
 
   # The region of the profile, as OpenTofu takes it, whatever OCI_CLI_REGION says.
@@ -566,17 +668,17 @@ defmodule EhosPlatform.Server.Adopt do
         "json" | args
       ]
 
-    listed("oci", runner.run("oci", args), args)
+    listed("oci", runner.run("oci", args), args, &as_list/1)
   end
 
-  defp listed(program, {:error, :not_found}, _args),
+  defp listed(program, {:error, :not_found}, _args, _as),
     do:
       {:error,
        "`#{program}` is not installed. `adopt` lists the resources of the server with it: " <>
          "install it, and sign in with it to the cloud account"}
 
-  defp listed(program, {output, 0}, args) do
-    case items(program, output) do
+  defp listed(program, {output, 0}, args, as) do
+    case items(program, output, as) do
       {:ok, items} ->
         {:ok, items}
 
@@ -589,7 +691,7 @@ defmodule EhosPlatform.Server.Adopt do
     end
   end
 
-  defp listed(program, {output, status}, _args),
+  defp listed(program, {output, status}, _args, _as),
     do: {:error, Failure.exited(program, status, output)}
 
   # gcloud prints a JSON list, `[]` when it is empty, and Oracle's CLI an object whose `data` is the
@@ -597,7 +699,7 @@ defmodule EhosPlatform.Server.Adopt do
   # text from the first line that starts with `[` or `{` is the list; with none, the list is
   # Oracle's empty one, and gcloud printed no list. The whole text is decoded first; only a warning
   # after the list makes it look for the line that ends it.
-  defp items(program, output) do
+  defp items(program, output, as) do
     lines =
       output
       |> String.split("\n")
@@ -606,7 +708,7 @@ defmodule EhosPlatform.Server.Adopt do
     case {program, lines} do
       {"oci", []} -> {:ok, []}
       {_gcloud, []} -> :error
-      {_program, lines} -> lines |> decoded() |> as_list()
+      {_program, lines} -> lines |> decoded() |> as.()
     end
   end
 
@@ -632,4 +734,8 @@ defmodule EhosPlatform.Server.Adopt do
   defp as_list({:ok, list}) when is_list(list), do: {:ok, list}
   defp as_list({:ok, %{"data" => list}}) when is_list(list), do: {:ok, list}
   defp as_list(_other), do: :error
+
+  # What `get-effective-firewalls` prints: an object, not a list.
+  defp as_object({:ok, %{} = object}), do: {:ok, object}
+  defp as_object(_other), do: :error
 end

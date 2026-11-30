@@ -512,7 +512,7 @@ defmodule EhosPlatform.Server do
         |> Map.merge(%{"name" => server.name, "ssh_from" => ssh_from})
 
       server
-      |> adopted(vars, found.imports, {found.vars["ssh_from"], Keyword.get(opts, :ssh_from, [])})
+      |> adopted(vars, found, {found.vars["ssh_from"], Keyword.get(opts, :ssh_from, [])})
       |> forget_unadopted(server)
     end
   end
@@ -586,7 +586,7 @@ defmodule EhosPlatform.Server do
          "#{String.replace_prefix(message, "--ssh-from ", "the source ")}. Give the addresses " <>
          "that it should admit with --ssh-from"}
 
-  defp adopted(server, vars, imports, {admitted, given}) do
+  defp adopted(server, vars, %{imports: imports, warnings: warnings}, {admitted, given}) do
     plan = Path.join(server.dir, "adopt.tfplan")
 
     with {:ok, key} <-
@@ -641,7 +641,7 @@ defmodule EhosPlatform.Server do
              new?: true
            }
          ],
-         warnings: [found_said() | in_place(updated)]
+         warnings: [found_said() | warnings] ++ in_place(updated)
        }}
     end
   end

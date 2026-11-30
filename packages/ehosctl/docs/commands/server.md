@@ -196,14 +196,16 @@ Prerequisites:
 2. It lists the resources of the account with `gcloud` or `oci`. It looks for each resource that
    the module makes, by its name `ehos-<installation>`. It also lists these resources on the network
    of the module:
-   - on GCP, the firewall rules, the subnets and the instances;
-   - on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
-     tables, the security lists, the network security groups, the subnets, the DRG attachments and
-     the instances attached to the subnet.
+   - on GCP, the firewall rules, the subnets, the instances, the network interfaces of the server
+     and the network firewall policies;
+   - on Oracle Cloud, in the root compartment of the tenancy and in each compartment under it, the
+     gateways of each kind, the route tables, the security lists, the network security groups, the
+     subnets, the DRG attachments and the instances attached to the subnet.
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
    or a resource of step 2 is one that the module does not make. The refusal names each resource,
-   and `adopt` writes nothing. `adopt` does not list other kinds of resources, such as a firewall
-   policy on GCP, or a resource in another compartment on Oracle Cloud. Read the audit log of the
+   and `adopt` writes nothing. On GCP, a hierarchical firewall policy that applies to the network
+   gets a warning, because a folder or the organisation sets it, not the project. `adopt` does not
+   list other kinds of resources, such as a route or a peering on GCP. Read the audit log of the
    account for them.
 4. It writes the variables of the module from the resources:
    - the region, and the zone or availability domain;
