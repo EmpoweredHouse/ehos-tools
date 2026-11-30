@@ -4,7 +4,7 @@ From an empty machine to an application deployed on [EHOS](https://github.com/Em
 signed in to and used: one command per step, what it prints when it works, and what to do when it
 does not. The examples make an application `shop` in a repository `EmpoweredHouse/shop`, deployed
 to the environment `production` of an installation at `https://ehos.example.com`. The output
-shown is `ehosctl` 0.8.0's, which creates applications from `ehos_app` 0.11.0.
+shown is that of `ehosctl` 0.59.0, which creates applications from `ehos_app` 0.42.0.
 
 A step marked **administrator** needs a role on the installation that a developer may not hold,
 and one marked **organisation owner** needs EmpoweredHouse's GitHub organisation. If that is not
@@ -237,15 +237,16 @@ on stdout looks like this:
 ```text
 ✓ Every gate passed, and EHOS accepts ehos.yaml and the manifest.
 
-  GATE                                                       RESULT     TIME
-  mix deps.get --only test --check-locked                    ✓ passed   4 s
-  mix hex.audit                                              ✓ passed   1 s
-  mix format --check-formatted                               ✓ passed   1 s
-  mix compile --warnings-as-errors                           ✓ passed   38 s
-  mix credo                                                  ✓ passed   3 s
-  mix test                                                   ✓ passed   12 s
-  mix ehos_contract.check                                   ✓ passed   2 s
-  mix ehos_contract.bundle --output-dir _build/ehos.bundle  ✓ passed   2 s
+  GATE                                                      RESULT    TIME
+  mix deps.get --only test --check-locked                   ✓ passed  4 s
+  mix hex.audit                                             ✓ passed  1 s
+  mix format --check-formatted                              ✓ passed  1 s
+  mix compile --warnings-as-errors                          ✓ passed  38 s
+  mix credo                                                 ✓ passed  3 s
+  mix test                                                  ✓ passed  12 s
+  mix ehos_contract.check                                   ✓ passed  2 s
+  mix ehos_contract.schema --check                          ✓ passed  2 s
+  mix ehos_contract.bundle --output-dir _build/ehos.bundle  ✓ passed  2 s
 
   EHOS        https://ehos.example.com
   ehos.yaml   accepted as ehos.yaml/v7
