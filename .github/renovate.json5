@@ -1,10 +1,12 @@
 {
-  // Dependency updates as pull requests, reviewed and merged by a person (T-24). Renovate runs from
-  // .github/workflows/renovate.yml under a GitHub App of its own, not as the hosted app.
+  // Dependency updates as pull requests, reviewed and merged by a person (T-24, T-41). Renovate runs
+  // from .github/workflows/renovate.yml under a GitHub App of its own, not as the hosted app.
   //
-  // For now it reads acme-dns's image alone: the Dockerfile, the workflows that build, scan and
-  // update it, and the installer's pin of the published index (#829). Widening it to Mix,
-  // the other workflows and .tool-versions is a change of `includePaths`, decided on its own.
+  // It reads acme-dns's image and the installer's pin of it (#829), every workflow's actions, the
+  // toolchains in .tool-versions, the browser test's npm package, and the pins of `Ehosctl.Template`
+  // and the two priv/pins.json that name a release by a tag (eh-os D-165, phase 3). Not Mix: its
+  // manager runs `mix`, and so a new release's code, next to the App's token, which can merge a
+  // pull request to `main` while `main` requires no approving review (T-41).
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // The rules EmpoweredHouse's repositories share (eh-os D-165): Renovate's recommended
   // configuration, actions pinned by commit, a release of another publisher proposed 3 days after
@@ -16,14 +18,22 @@
   extends: ["github>EmpoweredHouse/.github//renovate/default.json5#2b6dc2878bd09d079c5522769439029403a41a05"],
   includePaths: [
     "packaging/acme-dns/**",
-    ".github/workflows/acme-dns.yml",
-    ".github/workflows/acme-dns-scan.yml",
-    ".github/workflows/renovate.yml",
+    ".github/workflows/**",
     "packages/ehos_platform/lib/ehos_platform/public_certificates.ex",
+    ".tool-versions",
+    "packages/*/.tool-versions",
+    "packages/ehos_design/test/browser/package.json",
+    "packages/ehos_design/test/browser/package-lock.json",
+    "packages/ehosctl/lib/ehosctl/template.ex",
+    "packages/ehosctl/priv/pins.json",
+    "packages/ehos_app/priv/pins.json",
   ],
+  // config:recommended ignores every `test/` directory; the browser test's Playwright is a pin.
+  ignorePaths: ["**/node_modules/**"],
   // `dockerfile` reads the Dockerfile's frontend and its two base images, by tag and digest;
-  // `github-actions` the actions' commits.
-  enabledManagers: ["dockerfile", "github-actions", "custom.regex"],
+  // `github-actions` the actions' commits; `asdf` the .tool-versions of ehosctl's build; `npm` the
+  // browser test's Playwright.
+  enabledManagers: ["dockerfile", "github-actions", "custom.regex", "asdf", "npm"],
   customManagers: [
     {
       // acme-dns's release: the commit its tag names, and the tag, which the image's labels and
@@ -84,20 +94,92 @@
       currentValueTemplate: "latest",
       datasourceTemplate: "docker",
     },
+    {
+      // The Erlang a new project is generated under: `Ehosctl.Template`'s `@erlang` and the root
+      // .tool-versions, which `Ehosctl.TemplateTest` holds equal.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.tool-versions$/", "/^packages/ehosctl/lib/ehosctl/template\\.ex$/"],
+      matchStrings: ["(?:^|\\n)erlang (?<currentValue>\\S+)", '@erlang "(?<currentValue>[^"]+)"'],
+      depNameTemplate: "erlang",
+      packageNameTemplate: "erlang/otp",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^OTP-(?<version>\\S+)$",
+    },
+    {
+      // The Elixir beside it, as asdf names it.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.tool-versions$/", "/^packages/ehosctl/lib/ehosctl/template\\.ex$/"],
+      matchStrings: ["(?:^|\\n)elixir (?<currentValue>\\S+)", '@elixir "(?<currentValue>[^"]+)"'],
+      depNameTemplate: "elixir",
+      datasourceTemplate: "hexpm-bob",
+    },
+    {
+      // The archives `init` generates a project with.
+      customType: "regex",
+      managerFilePatterns: ["/^packages/ehosctl/lib/ehosctl/template\\.ex$/"],
+      matchStrings: ['@(?<depName>phx_new|igniter_new) "(?<currentValue>[^"]+)"'],
+      datasourceTemplate: "hex",
+      // A version, not a requirement: Hex's versioning would write `== 1.8.17`.
+      versioningTemplate: "semver",
+    },
+    {
+      // The `ehos_app` that `init` installs: the commit its tag `ehos_app-vX.Y.Z` names, and that
+      // version. Renovate looks a commit up by the whole tag, so the value is the tag, and the
+      // file gets the version back without its prefix.
+      customType: "regex",
+      managerFilePatterns: ["/^packages/ehosctl/priv/pins\\.json$/"],
+      matchStrings: [
+        '"repository": "EmpoweredHouse/ehos-tools",\\n    "path": "packages/ehos_app",\\n    "ref": "(?<currentDigest>[0-9a-f]{40})",\\n    "version": "(?<pinned>[^"]+)"',
+      ],
+      depNameTemplate: "ehos_app",
+      packageNameTemplate: "EmpoweredHouse/ehos-tools",
+      currentValueTemplate: "ehos_app-v{{{pinned}}}",
+      datasourceTemplate: "github-tags",
+      versioningTemplate: "regex:^ehos_app-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      autoReplaceStringTemplate: '"repository": "EmpoweredHouse/ehos-tools",\n    "path": "packages/ehos_app",\n    "ref": "{{{newDigest}}}",\n    "version": "{{{replace \'^ehos_app-v\' \'\' newValue}}}"',
+    },
+    {
+      // The ehos_contract a generated project gets: the commit its tag `vX.Y.Z` names, and that
+      // version, read and written as the pin above.
+      customType: "regex",
+      managerFilePatterns: ["/^packages/ehos_app/priv/pins\\.json$/"],
+      matchStrings: [
+        '"repository": "EmpoweredHouse/ehos_contract",\\n    "path": "packages/ehos_contract",\\n    "ref": "(?<currentDigest>[0-9a-f]{40})",\\n    "version": "(?<pinned>[^"]+)"',
+      ],
+      depNameTemplate: "ehos_contract",
+      packageNameTemplate: "EmpoweredHouse/ehos_contract",
+      currentValueTemplate: "v{{{pinned}}}",
+      datasourceTemplate: "github-tags",
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      autoReplaceStringTemplate: '"repository": "EmpoweredHouse/ehos_contract",\n    "path": "packages/ehos_contract",\n    "ref": "{{{newDigest}}}",\n    "version": "{{{replace \'^v\' \'\' newValue}}}"',
+    },
+    {
+      // changie, which ehos-release.yml runs; asdf's manager does not know it.
+      customType: "regex",
+      managerFilePatterns: ["/^packages/ehos_release/\\.tool-versions$/"],
+      matchStrings: ["(?:^|\\n)changie (?<currentValue>\\S+)"],
+      depNameTemplate: "changie",
+      packageNameTemplate: "miniscruff/changie",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
   ],
   // The Dependency Dashboard (config:recommended) is an issue Renovate keeps open, listing what it
   // found and what waits; it is why the App writes issues.
-  // A pull request's first line says what it belongs to (CONTRIBUTING.md); the `changelog` check
-  // reads `No changelog:`, and the `review section` check a `## Review` that says something. The
-  // image's source and workflows reach no package's user until the pin moves.
-  prHeader: "No issue: a dependency update by Renovate (T-24).\n\nNo changelog: acme-dns's image and its workflows reach no package's user until the installer's pin moves.",
+  // A pull request's first line says what it belongs to (CONTRIBUTING.md); the `review section`
+  // check reads a `## Review` that says something. The `changelog` check fails only when the
+  // update changes what a package's user gets (changelog.yml lists the paths), and then a fragment
+  // is the answer, so the text says no `No changelog:` that could pass it.
+  prHeader: "No issue: a dependency update by Renovate (T-41).\n\nIf the `changelog` check fails, this update reaches the user of each package it names: before merging, add a fragment for each with `changie new --projects <package>`.",
   prFooter: "## Review\n\nNot reviewed by an author: Renovate opened it. Whoever merges it reviews the change, and for the installer's pin checks that `acme-dns scan` is green on it.",
   // No schedule: renovate.yml's cron sets when Renovate runs, and a run by hand does all it finds.
   packageRules: [
     {
-      // One pull request for the image's source, so that one publish follows it.
+      // One pull request for the image's source, so that one publish follows it. The image's
+      // source reaches no package's user until the installer's pin moves.
       matchFileNames: ["packaging/acme-dns/**"],
       groupName: "acme-dns image",
+      prHeader: "No issue: a dependency update by Renovate (T-24).\n\nNo changelog: acme-dns's image and its workflows reach no package's user until the installer's pin moves.",
     },
     {
       // The pin changes the image installations run, which `ehos_platform`'s users see: its pull
@@ -105,6 +187,45 @@
       matchDepNames: ["ghcr.io/empoweredhouse/acme-dns"],
       commitMessageTopic: "acme-dns's pinned image",
       prHeader: "No issue: a dependency update by Renovate (T-24). Before merging, add a changelog fragment for `ehos_platform` and `ehosctl` with `changie new --projects ehos_platform,ehosctl`.",
+    },
+    {
+      // The template's toolchain moves in one pull request: Erlang and Elixir, in the root
+      // .tool-versions and in `Ehosctl.Template` (eh-os D-165, phase 3).
+      matchFileNames: [".tool-versions", "packages/ehosctl/lib/ehosctl/template.ex"],
+      matchDepNames: ["erlang", "elixir"],
+      groupName: "template toolchain",
+    },
+    {
+      // The regex manager above reads the root .tool-versions; asdf's would read it a second time.
+      matchManagers: ["asdf"],
+      matchFileNames: [".tool-versions"],
+      enabled: false,
+    },
+    {
+      // OTP's versions have up to four parts, such as 28.5.0.7, which asdf's own versioning for
+      // Erlang does not read.
+      matchDepNames: ["erlang"],
+      versioning: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)(\\.(?<patch>\\d+))?(\\.(?<build>\\d+))?$",
+    },
+    {
+      // Elixir is built for one OTP: `1.20.4-otp-28` moves to a later Elixir for OTP 28, never to
+      // a build without the suffix. A person moves it to another OTP with Erlang's major version.
+      matchDepNames: ["elixir"],
+      versioning: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-otp-(?<compatibility>\\d+)$",
+    },
+    {
+      // ehosctl is built with its own Erlang and Elixir, whose ERTS Burrito downloads from a CDN
+      // that lags OTP's newest patch (AGENTS.md, "Traps already found").
+      matchFileNames: ["packages/ehosctl/.tool-versions"],
+      groupName: "ehosctl build toolchain",
+      prHeader: "No issue: a dependency update by Renovate (T-41).\n\nBefore merging, check that Burrito's CDN has the ERTS of this OTP version (packages/ehosctl/.tool-versions), and add a fragment with `changie new --projects ehosctl`.",
+    },
+    {
+      // `Ehosctl.TemplateTest` holds `@ehos_contract_version` to the ehos_contract that the pinned
+      // `ehos_app` pins, which this pull request cannot read.
+      matchDepNames: ["ehos_app"],
+      matchFileNames: ["packages/ehosctl/priv/pins.json"],
+      prHeader: "No issue: a dependency update by Renovate (T-41).\n\nBefore merging, set `@ehos_contract_version` in `Ehosctl.Template` to the ehos_contract version that this `ehos_app` pins in `packages/ehos_app/priv/pins.json`, and add a fragment with `changie new --projects ehosctl`.",
     },
   ],
 }
