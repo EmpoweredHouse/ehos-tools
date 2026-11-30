@@ -6,8 +6,8 @@
 # one job, not the whole of CI.
 #
 # The check is `mix ehos_app.review pull_request`, from `ehos_app`, a dependency in `:dev`
-# alone, so the job fetches the development dependencies, with the same GitHub App as CI for the
-# private ones.
+# alone, so the job fetches the development dependencies. ehos_contract and ehos-tools are public,
+# so the job needs no token and no secret for them.
 name: Review
 
 on:
@@ -24,22 +24,13 @@ concurrency:
 jobs:
   review-section:
     name: review section
-    # Dependabot's pull requests have no author to review them, and get no Actions secrets.
+    # Dependabot's pull requests have no author to review them.
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       MIX_ENV: dev
     steps:
-      - name: Check the App's secrets are set
-        env:
-          APP_ID: ${{ secrets.EHOS_CI_APP_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-        run: |
-          if [ -z "$APP_ID" ] || [ -z "$APP_PRIVATE_KEY" ]; then
-            echo "::error::Set the repository secrets EHOS_CI_APP_ID and EHOS_CI_APP_PRIVATE_KEY, the ID and private key of the GitHub App that reads ehos_contract and ehos-tools: https://github.com/EmpoweredHouse/ehos-tools#the-generated-projects-ci. A pull request from a fork gets no secrets."
-            exit 1
-          fi
       # The job runs the pull request's own code and needs no git access after the checkout.
       - uses: actions/checkout@v7
         with:
@@ -55,24 +46,9 @@ jobs:
             deps
             _build
           key: review-${{ hashFiles('.tool-versions', 'mix.lock') }}
-      - id: private-deps
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos_contract,ehos-tools
-          permission-contents: read
       - run: mix local.hex --force --if-missing
-      # Git reads the token from this step's environment alone, as in CI.
       - id: deps
         name: mix deps.get
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos_contract
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.private-deps.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
         run: mix deps.get --only dev --check-locked
       # The description reaches the task through the environment, never through the script's
       # text, so nothing in it is run by the shell. Re-running a failed run reads the description

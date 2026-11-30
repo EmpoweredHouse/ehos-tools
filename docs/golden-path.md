@@ -165,16 +165,10 @@ https://github.com/EmpoweredHouse/shop.git` instead of `gh repo create`. `init` 
 commit on `main`, which CI publishes from; a project an `ehosctl` older than 0.8.0 generated on
 Linux may be on `master`, and `git branch -M main` renames it.
 
-CI reads EmpoweredHouse's private libraries through a GitHub App, whose ID and private key the
-repository needs as secrets ([The generated project's CI](../README.md#the-generated-projects-ci)).
-An **organisation owner** sets them on the repository, so that the key stays with them:
+CI reads EmpoweredHouse's libraries from public repositories and needs no secret
+([The generated project's CI](../README.md#the-generated-projects-ci)).
 
-```sh
-gh secret set EHOS_CI_APP_ID -R EmpoweredHouse/shop --body <the App's ID>
-gh secret set EHOS_CI_APP_PRIVATE_KEY -R EmpoweredHouse/shop < <the App's private key>.pem
-```
-
-Then push, and watch the run:
+Push, and watch the run:
 
 ```sh
 git push -u origin main
@@ -186,8 +180,6 @@ It works when the run on `main` passes every job (`check`, `image` for each arch
 `ehos.bundle/`, the manifest with the graph documents. About five to seven minutes, most of it
 building the image.
 
-- **The first job fails at once, naming `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`:** the
-  secrets are not set. Once they are, `gh run rerun <the run> --failed`.
 - **The run published no image and no `ehos-deployment`:** it ran on a pull request from a fork,
   which builds the image to check it. A pull request of the repository publishes too, and is
   registered once the repository names its installation (the generated `DEVELOPMENT.md`,

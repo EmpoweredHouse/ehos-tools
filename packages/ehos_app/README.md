@@ -259,10 +259,10 @@ and its example publishes `my-shop.entry.recorded.v1`.
 
 ## The application's CI
 
-The generated `.github/workflows/ci.yml` needs a GitHub App's ID and private key as secrets
+The generated `.github/workflows/ci.yml` needs no secret
 ([The generated project's CI](https://github.com/EmpoweredHouse/ehos-tools#the-generated-projects-ci)).
-It checks the project with `ehosctl verify`, which mise installs from ehos-tools' releases with a
-token of the same App, and runs only once its SHA-256 is the one the workflow pins.
+It checks the project with `ehosctl verify`, which mise installs from ehos-tools' releases with the
+job's own token, and runs only once its SHA-256 is the one the workflow pins.
 
 On `main`, the workflow builds the image for amd64 and arm64, pushes it to `ghcr.io` by digest, and
 publishes it beside the bundle `ehosctl verify` wrote (the manifest and the graph documents, with
