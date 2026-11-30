@@ -26,7 +26,7 @@ defmodule EhosPlatform.PublicCertificates do
   # eh-os D-158: acme-dns v2.0.2, built by ehos-tools for amd64 and arm64
   # (`packaging/acme-dns/Dockerfile`), by the digest of the index its workflow published, scanned
   # for both and tagged `latest`. Renovate moves it to the next `latest` (ehos-tools T-24).
-  @acme_dns_image "ghcr.io/empoweredhouse/acme-dns@sha256:64fc6600f956b70c492605793706450f5a09ed0efb04db7a980aa333e0096989"
+  @acme_dns_image "ghcr.io/empoweredhouse/acme-dns@sha256:593b5838e933476da6d8116f2b1ff2ff3b95080cc85508e07e8796156bd94074"
   @manifest "acme-dns.yaml"
   @namespace "ehos-acme-dns"
   @pull_credential "ehos-pull-credential"
