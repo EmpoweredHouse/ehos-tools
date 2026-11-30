@@ -140,6 +140,30 @@ defmodule Ehosctl.ServerTest do
       assert kept(home, "office") == "0.6.0"
     end
 
+    test "gives --oci-profile to the platform", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir))])
+
+      assert ehosctl(
+               ~w(server adopt --installation office --provider oci --oci-profile OFFICE),
+               opts
+             ) ==
+               {0, "✓ adopt done.\n", ""}
+
+      assert platform_calls() == [
+               adopt:
+                 platform_opts(home, "office",
+                   source: source(home, "office", "release.next"),
+                   provider: "oci",
+                   oci_profile: "OFFICE"
+                 )
+             ]
+    end
+
     test "keeps no release when it is refused", %{
       github: github,
       opts: opts,

@@ -149,7 +149,7 @@ defmodule EhosPlatform.Server.Adopt do
          {:ok, instances} <- list.(["compute", "instances", "list"]),
          {:ok, zones} <- list.(["compute", "zones", "list"]),
          {:ok, matched} <-
-           gcp_matched(name, %{
+           gcp_matched(name, project, %{
              networks: networks,
              subnets: subnets,
              firewalls: firewalls,
@@ -163,7 +163,8 @@ defmodule EhosPlatform.Server.Adopt do
   end
 
   def find(:oci, name, provider_vars, opts) do
-    list = &oci(opts[:runner], opts[:oci_config], provider_vars[:oci_profile], &1)
+    profile = {opts[:oci_config], provider_vars[:oci_profile], provider_vars[:region]}
+    list = &oci(opts[:runner], profile, &1)
     tenancy = provider_vars[:tenancy_ocid]
     compartment = ["--compartment-id", tenancy, "--all"]
 
@@ -220,11 +221,12 @@ defmodule EhosPlatform.Server.Adopt do
     end)
   end
 
-  defp gcp_matched(name, found) do
+  defp gcp_matched(name, project, found) do
     server = "ehos-#{name}"
 
+    # The project's own network: a shared VPC of another project can have the same name.
     on_network? = fn url ->
-      is_binary(url) and String.ends_with?(url, "/global/networks/#{server}")
+      is_binary(url) and String.ends_with?(url, "projects/#{project}/global/networks/#{server}")
     end
 
     firewall_names = Enum.map(["ssh", "web", "dns"], &"#{server}-#{&1}")
@@ -440,6 +442,14 @@ defmodule EhosPlatform.Server.Adopt do
           attachment["subnet-id"] in subnet_ids != attachment["instance-id"] in named,
           do: attached_said(attachment, subnet_ids)
 
+    # The server has one VNIC on the subnet, as the module makes it.
+    server_vnics =
+      for attachment <- live(found.attachments),
+          attachment["subnet-id"] in subnet_ids and attachment["instance-id"] in named,
+          do: "a VNIC of the server on the subnet (#{attachment["id"]})"
+
+    attached = if length(server_vnics) > 1, do: attached ++ server_vnics, else: attached
+
     matched(
       [
         {"oci_core_internet_gateway.this", server, in_vcn.(found.gateways), :required},
@@ -529,8 +539,20 @@ defmodule EhosPlatform.Server.Adopt do
     listed("gcloud", runner.run_env("gcloud", args, @gcloud_env), args)
   end
 
-  defp oci(runner, config, profile, args) do
-    args = ["--config-file", config, "--profile", profile, "--output", "json" | args]
+  # The region of the profile, as OpenTofu takes it, whatever OCI_CLI_REGION says.
+  defp oci(runner, {config, profile, region}, args) do
+    args =
+      [
+        "--config-file",
+        config,
+        "--profile",
+        profile,
+        "--region",
+        region,
+        "--output",
+        "json" | args
+      ]
+
     listed("oci", runner.run("oci", args), args)
   end
 

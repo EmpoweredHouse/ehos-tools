@@ -232,10 +232,13 @@ defmodule EhosPlatform.Server.AdoptTest do
       mock_gcloud(gcp_account())
       mock_tofu([])
 
-      assert {:ok, _report} =
+      assert {:ok, %Report{values: [_imported, admitted, planned, _key]}} =
                Server.adopt(
                  [provider: "gcp", gcp_project: @project, ssh_from: ["198.51.100.4"]] ++ opts
                )
+
+      assert {admitted, planned} ==
+               {{"SSH admitted from", "192.0.2.10/32"}, {"SSH planned from", "198.51.100.4/32"}}
 
       assert dir
              |> Path.join("server.tfvars.json")
@@ -294,6 +297,28 @@ defmodule EhosPlatform.Server.AdoptTest do
                   "  - projects/#{@project}/zones/europe-west3-c/instances/ehos-office\n" <>
                   "Compare them with the audit log of the account. Remove or rename what " <>
                   "nobody made for the installation, then run `adopt` again"}
+    end
+
+    test "counts no instance on a shared VPC of another project with the same name", %{
+      opts: opts
+    } do
+      account = gcp_account()
+
+      shared = %{
+        instance("europe-west3-a")
+        | "name" => "billing",
+          "networkInterfaces" => [
+            %{
+              "network" =>
+                "https://www.googleapis.com/compute/v1/projects/host/global/networks/ehos-office"
+            }
+          ]
+      }
+
+      mock_gcloud(%{account | instances: account.instances ++ [shared]})
+      mock_tofu([])
+
+      assert {:ok, %Report{}} = Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
     end
 
     test "refuses a server in another region than the one given", %{opts: opts} do
@@ -389,6 +414,23 @@ defmodule EhosPlatform.Server.AdoptTest do
                   "such as `mv #{dir} #{dir}.old`, then run `adopt` again"}
 
       assert File.read!(Path.join(dir, "terraform.tfstate")) == "old"
+    end
+
+    test "a folder that holds the data of OpenTofu, which it leaves as it was", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.mkdir_p!(Path.join(dir, "tofu"))
+      File.write!(Path.join([dir, "tofu", "kept"]), "kept")
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. #{dir} holds tofu already, and `adopt` writes a new " <>
+                  "state only in a folder without them. Move the folder aside, such as " <>
+                  "`mv #{dir} #{dir}.old`, then run `adopt` again"}
+
+      assert File.read!(Path.join([dir, "tofu", "kept"])) == "kept"
     end
 
     test "a provider on which a new key makes the server again", %{opts: opts} do
@@ -515,6 +557,25 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       assert Server.adopt([provider: "oci"] ++ opts) ==
                refused(["a VNIC of the server on another subnet (ocid.theirs)"])
+    end
+
+    test "refuses a second VNIC of the server on its subnet", %{opts: opts} do
+      account = oci_account()
+
+      second = %{
+        "id" => "ocid.va2",
+        "instance-id" => "ocid.instance",
+        "subnet-id" => "ocid.subnet",
+        "lifecycle-state" => "ATTACHED"
+      }
+
+      mock_oci(%{account | attachments: account.attachments ++ [second]})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               refused([
+                 "a VNIC of the server on the subnet (ocid.va1)",
+                 "a VNIC of the server on the subnet (ocid.va2)"
+               ])
     end
 
     test "counts no detached attachment of an instance made before", %{opts: opts} do
@@ -681,6 +742,7 @@ defmodule EhosPlatform.Server.AdoptTest do
       nsgs: [],
       attachments: [
         %{
+          "id" => "ocid.va1",
           "instance-id" => "ocid.instance",
           "subnet-id" => "ocid.subnet",
           "lifecycle-state" => "ATTACHED"
@@ -770,6 +832,8 @@ defmodule EhosPlatform.Server.AdoptTest do
                                        _config,
                                        "--profile",
                                        "DEFAULT",
+                                       "--region",
+                                       "eu-frankfurt-1",
                                        "--output",
                                        "json" | args
                                      ] ->

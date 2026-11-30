@@ -509,7 +509,7 @@ defmodule EhosPlatform.Server do
         |> Map.merge(%{"name" => server.name, "ssh_from" => ssh_from})
 
       server
-      |> adopted(vars, found.imports)
+      |> adopted(vars, found.imports, found.vars["ssh_from"])
       |> forget_unadopted(server)
     end
   end
@@ -519,7 +519,9 @@ defmodule EhosPlatform.Server do
     "terraform.tfstate",
     "terraform.tfstate.backup",
     "server.tfvars.json",
-    "installation.json"
+    "installation.json",
+    "adopt.tfplan",
+    "tofu"
   ]
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -580,7 +582,7 @@ defmodule EhosPlatform.Server do
          "#{Enum.join(found, ", ")}, which the module refuses: #{message}. Give the addresses " <>
          "that it should admit with --ssh-from"}
 
-  defp adopted(server, vars, imports) do
+  defp adopted(server, vars, imports, admitted) do
     plan = Path.join(server.dir, "adopt.tfplan")
 
     with {:ok, key} <-
@@ -614,11 +616,15 @@ defmodule EhosPlatform.Server do
          outcome:
            "A new state describes the server ehos-#{server.name}, from the " <>
              "#{length(imports)} resources of its module in the account.",
-         values: [
-           {"Imported", Enum.map_join(imports, ", ", &elem(&1, 0))},
-           {"SSH admitted from", Enum.join(vars["ssh_from"], ", ")},
-           {"Provisioning key", key_said(key)}
-         ],
+         values:
+           [
+             {"Imported", Enum.map_join(imports, ", ", &elem(&1, 0))},
+             {"SSH admitted from", Enum.join(admitted, ", ")}
+             | planned_from(admitted, vars["ssh_from"])
+           ] ++
+             [
+               {"Provisioning key", key_said(key)}
+             ],
          # Without --ssh-from: the company that gets in admits its own address alone, since a
          # person who left can have added theirs to the addresses SSH admits now, which the
          # values show (eh-os D-208).
@@ -635,6 +641,10 @@ defmodule EhosPlatform.Server do
        }}
     end
   end
+
+  # The addresses --ssh-from gave the plan, when they are not those the firewall admits now.
+  defp planned_from(admitted, admitted), do: []
+  defp planned_from(_admitted, given), do: [{"SSH planned from", Enum.join(given, ", ")}]
 
   # The key's type and comment, which say whose it is, without its base64.
   defp key_said(key) do
@@ -721,8 +731,7 @@ defmodule EhosPlatform.Server do
   defp forget_unadopted({:ok, _report} = adopted, _server), do: adopted
 
   defp forget_unadopted(refused, server) do
-    Enum.each(@adopted ++ ["adopt.tfplan"], &File.rm(Path.join(server.dir, &1)))
-    File.rm_rf(Path.join(server.dir, "tofu"))
+    Enum.each(@adopted, &File.rm_rf(Path.join(server.dir, &1)))
     refused
   end
 

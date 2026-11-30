@@ -176,14 +176,15 @@ and `down` work on the server again.
 ```sh
 export EHOS_STATE_PASSPHRASE=…   # a new passphrase, not the passphrase of the old copy
 ehosctl server adopt --installation <name> --provider gcp --gcp-project <project> --ssh-key ~/.ssh/<name>_owner
-ehosctl server adopt --installation <name> --provider oci --ssh-key ~/.ssh/<name>_owner
+ehosctl server adopt --installation <name> --provider oci [--oci-profile <profile>] --ssh-key ~/.ssh/<name>_owner
 ```
 
 Prerequisites:
 
 - On GCP, `gcloud`, signed in to the project with `gcloud auth login`, and the credentials that
   OpenTofu uses (`gcloud auth application-default login`).
-- On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`.
+- On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
+  profile that `--oci-profile` names.
 - A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
@@ -221,7 +222,8 @@ Prerequisites:
 8. It records the provider, the account, the region and the path of `--ssh-key` in
    `installation.json`.
 
-The report shows the addresses that SSH admits and the provisioning key that `adopt` found. The
+The report shows the addresses that SSH admits now, the addresses that `--ssh-from` gave the plan
+if they differ, and the provisioning key that `adopt` found. The
 next command that it gives has no `--ssh-from`, so that `up` admits only your address. A person
 who left can have added an address to the firewall: give `up` another address only after the
 audit log of the account shows who added it.

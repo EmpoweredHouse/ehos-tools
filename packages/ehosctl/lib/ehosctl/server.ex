@@ -244,8 +244,22 @@ defmodule Ehosctl.Server do
               "For the company that owns the installation, when its copy of the state is old " <>
               "or lost.",
           options:
-            Keyword.drop(@where, [:aws_profile, :os_cloud]) ++
+            Keyword.drop(@where, [:installation, :aws_profile, :os_cloud]) ++
               [
+                installation: [
+                  long: "--installation",
+                  value_name: "NAME",
+                  help:
+                    "The installation of the server. Required: `adopt` takes no default " <>
+                      "installation."
+                ],
+                oci_profile: [
+                  long: "--oci-profile",
+                  value_name: "PROFILE",
+                  help:
+                    "On Oracle Cloud, the profile in ~/.oci/config. By default the profile " <>
+                      "DEFAULT."
+                ],
                 ssh_from: [
                   long: "--ssh-from",
                   value_name: "CIDR",
@@ -515,6 +529,7 @@ defmodule Ehosctl.Server do
       :region,
       :aws_profile,
       :gcp_project,
+      :oci_profile,
       :os_cloud,
       :ssh_key,
       :availability_domain,
