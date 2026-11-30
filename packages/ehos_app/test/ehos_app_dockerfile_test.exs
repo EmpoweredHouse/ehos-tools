@@ -188,6 +188,27 @@ defmodule Mix.Tasks.EhosApp.DockerfileTest do
     assert igniter.notices == [@secret_notice]
   end
 
+  test "says nothing of a secret step that mounts another secret" do
+    for mount <- [
+          "--mount=type=secret,target=/run/secrets/github_token.txt",
+          "--mount=type=secret,id=npm,target=/run/secrets/github_token",
+          "--mount=type=cache,target=/github_token",
+          "echo hi # --mount=type=secret,id=github_token"
+        ] do
+      igniter = with_dockerfile(@phoenix <> "RUN #{mount} mix deps.get\n")
+
+      assert {mount, igniter.notices} == {mount, []}
+    end
+  end
+
+  test "says what to remove from a secret step whose mount's keys are in capitals, or named by its source" do
+    for mount <- ["--mount=TYPE=secret,ID=github_token", "--mount=type=secret,src=github_token"] do
+      igniter = with_dockerfile(@phoenix <> "RUN #{mount} mix deps.get\n")
+
+      assert {mount, igniter.notices} == {mount, [@secret_notice]}
+    end
+  end
+
   test "says nothing of a secret step the developer commented out" do
     commented =
       @phoenix <> "# RUN --mount=type=secret,id=github_token,required=true mix deps.get\n"

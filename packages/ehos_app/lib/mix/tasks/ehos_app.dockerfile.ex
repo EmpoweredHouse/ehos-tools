@@ -181,12 +181,50 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A `--mount` of the build secret `github_token` on a line that is not a comment, whatever the
-    # order of its options. BuildKit names a secret mount with no `id` by its target's basename.
+    # A `--mount` of the build secret `github_token`, among the flags a line of a `RUN` gives
+    # before its command: a comment, the command and its arguments are not read. Each mount's
+    # options are read as BuildKit reads them: keys in any case and order, the secret named by
+    # `id`, `src` or `source`, else by the basename of its target. Read word by word, so a long
+    # line costs its length.
     defp secret_mount?(content) do
-      content =~
-        ~r/^(?!\s*#)[^\n]*--mount=(?=\S*\btype=secret\b)(?=\S*(?:\bid=|\b(?:target|dst|destination)=\S*\/)github_token\b)/m
+      content
+      |> String.split("\n")
+      |> Enum.flat_map(&mounts/1)
+      |> Enum.any?(&github_token_secret?(mount_options(&1)))
     end
+
+    defp mounts(line) do
+      line
+      |> String.split()
+      |> Enum.drop_while(&(&1 == "RUN"))
+      |> Enum.take_while(&String.starts_with?(&1, "--"))
+      |> Enum.flat_map(fn
+        "--mount=" <> mount -> [mount]
+        _flag -> []
+      end)
+    end
+
+    defp mount_options(mount) do
+      mount
+      |> String.trim("\"")
+      |> String.split(",")
+      |> Map.new(fn option ->
+        [key | value] = String.split(option, "=", parts: 2)
+        {String.downcase(key), Enum.join(value)}
+      end)
+    end
+
+    defp github_token_secret?(%{"type" => type} = options),
+      do: String.downcase(type) == "secret" and secret_name(options) == "github_token"
+
+    defp github_token_secret?(_options), do: false
+
+    defp secret_name(options) do
+      Enum.find_value(~w(id src source), &options[&1]) ||
+        options |> secret_target() |> Path.basename()
+    end
+
+    defp secret_target(options), do: Enum.find_value(~w(target dst destination), "", &options[&1])
 
     defp replace_content(igniter, content, content), do: igniter
 
