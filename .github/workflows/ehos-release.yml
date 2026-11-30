@@ -223,7 +223,8 @@ jobs:
 
       # T-34: the component's changelogs, files under .changes/, and its version files, as
       # .github/ehos-release.json names them; no rename, mode change or link; a changelog never
-      # deleted; a version file changed on its version lines alone, each with the new version.
+      # deleted; a version file changed on the version lines of the projects it moves alone, each
+      # with its project's new version.
       - name: The patch changes the release's files alone
         working-directory: caller
         run: |
@@ -255,7 +256,10 @@ jobs:
             else
               lines=$(jq -er --arg c "$COMPONENT" --arg p "$path" '[.components[$c].version_files[] | select(.path == $p)] | length' "$config")
               [ "$lines" -gt 0 ] || refuse "The patch changes $path, which is not a file of the release"
-              [ "$added" = "$lines" ] && [ "$removed" = "$lines" ] || refuse "The patch changes $path beyond its version lines"
+              # T-40: a file may hold the lines of several projects, and the release moves some of
+              # them; which, and to what, is checked line by line once the patch is applied.
+              [ "$added" = "$removed" ] && [ "$added" -ge 1 ] && [ "$added" -le "$lines" ] \
+                || refuse "The patch changes $path beyond its version lines"
             fi
           done < <(git apply --numstat "$patch")
           git apply --index "$patch"
@@ -268,23 +272,25 @@ jobs:
             | $tag == null
               or (($added | group_by(.p) | all(length == 1)) and any($added[]; .p == $tag and .v == $v))' > /dev/null \
             || refuse "The patch adds no notes of the tag project at $VERSION, or a project's at two versions"
-          # Each removed line is a version line with some version in it, and each added line one
-          # with its project's new version, above the old one: a release cannot drop or add another
-          # line of a version file, nor move a version back. A version file of a project the
-          # release leaves out is not changed.
+          # Each removed line is a version line of a project the release moves, with some version
+          # in it, and each added line that line with its project's new version, above the old one:
+          # a release cannot drop or add another line of a version file, change the line of a
+          # project it leaves out, nor move a version back. A file may hold the lines of several
+          # projects (T-40); one with none the release moves is not changed.
           while IFS= read -r path; do
             diff=$(git diff --cached --no-ext-diff --no-textconv -U0 -- "$path")
-            want=$(jq -nr --arg c "$COMPONENT" --arg p "$path" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
+            moved=$(jq -nc --arg c "$COMPONENT" --arg p "$path" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
               $cfg[0].components[$c] as $comp
-              | if $comp.tag_project == null then $v
-                else first($comp.version_files[] | select(.path == $p) | .project) as $project
-                  | first($added[] | select(.p == $project) | .v) // ""
-                end')
-            if [ -z "$want" ]; then
+              | [$comp.version_files[] | select(.path == $p)
+                  | {line, v: (if $comp.tag_project == null then $v
+                      else .project as $project | first($added[] | select(.p == $project) | .v) // null
+                      end)}
+                  | select(.v != null)]')
+            if [ "$moved" = "[]" ]; then
               [ -z "$diff" ] || refuse "The patch changes $path, the version file of a project it does not release"
               continue
             fi
-            jq -en --arg c "$COMPONENT" --arg p "$path" --arg v "$want" --arg diff "$diff" --slurpfile cfg "$config" '
+            jq -en --argjson moved "$moved" --arg diff "$diff" '
               def below($new):
                 (capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
                 | ($new | capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)$")? // null) as $m
@@ -293,15 +299,23 @@ jobs:
                     | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                     | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                   end;
-              [$cfg[0].components[$c].version_files[] | select(.path == $p) | .line] as $lines
-              | ($diff | split("\n")) as $d
-              | [$d[] | select(startswith("+") and (startswith("+++ ") | not)) | .[1:]] as $added
-              | [$d[] | select(startswith("-") and (startswith("--- ") | not)) | .[1:]] as $removed
-              | ($added | sort) == ([$lines[] | sub("\\{version\\}"; $v)] | sort)
-                and ($removed | length) == ($lines | length)
-                and all($removed[]; . as $old | any($lines[]; split("{version}") as [$before, $after]
+              # The file's header ends at the first hunk: a line of the file that starts with "++ "
+              # or "-- " is a change like any other, never taken for the header.
+              ($diff | split("\n")) as $all
+              | ([$all | to_entries[] | select(.value | startswith("@@")) | .key] | first // ($all | length)) as $start
+              | $all[$start:] as $d
+              | [$d[] | select(startswith("+")) | .[1:]] as $added
+              | [$d[] | select(startswith("-")) | .[1:]] as $removed
+              | def held($m):
+                  . as $old | $m.line | split("{version}") as [$before, $after]
                   | ($old | startswith($before)) and ($old | endswith($after))
-                  and ($old[($before | length):(($old | length) - ($after | length))] | below($v))))' > /dev/null \
+                  and ($old[($before | length):(($old | length) - ($after | length))] | below($m.v));
+              ($added | sort) == ([$moved[] | .v as $w | .line | sub("\\{version\\}"; $w)] | sort)
+                and ($removed | length) == ($moved | length)
+                and all($removed[]; . as $old | any($moved[]; . as $m | $old | held($m)))
+                and all($moved[]; . as $m
+                  | ([$moved[] | select(.line == $m.line)] | length)
+                    == ([$removed[] | select(held($m))] | length))' > /dev/null \
               || refuse "The patch changes $path beyond its version lines, or to a version not above the one it held"
           done < <(jq -er --arg c "$COMPONENT" '[.components[$c].version_files[].path] | unique[]' "$config")
 
@@ -557,21 +571,21 @@ jobs:
           gh api --paginate "repos/$repo/pulls/$number/files?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/files.json"
           [ "$(jq length "$RUNNER_TEMP/files.json")" = "$(jq -r .changed_files <<< "$pull")" ] \
             || refuse "GitHub lists fewer files of pull request $number than it changes"
-          # Every version file of a project the release moves is in the pull request, and changes
-          # its version lines alone, to its project's version: each removed line is one of the
-          # version lines, as many of each as the file has, with a version below the new one. In a
+          # Every version file with a line of a project the release moves is in the pull request,
+          # and changes those lines alone, each to its project's version: each removed line is one
+          # of them, as many of each as the file has, with a version below the new one. In a
           # component with a tag project (T-38), a project's version is the one its added
-          # .changes/<project>/X.Y.Z.md names, once, the tag project's is the release's, and a
-          # project with none is left as it was.
+          # .changes/<project>/X.Y.Z.md names, once, the tag project's is the release's, and the
+          # lines of a project with none are left as they were, also in a file that holds the
+          # lines of several projects (T-40).
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
             $cfg.components[$c] as $comp
             | . as $files
             | [$files[] | select(.status == "added") | .filename
                 | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?] as $added
-            | def want($f):
+            | def want:
                 if $comp.tag_project == null then $v
-                else first($comp.version_files[] | select(.path == $f) | .project) as $project
-                  | first($added[] | select(.p == $project) | .v) // null
+                else .project as $project | first($added[] | select(.p == $project) | .v) // null
                 end;
             def below($new):
               (capture("^(?<a>0|[1-9][0-9]*)\\.(?<b>0|[1-9][0-9]*)\\.(?<c>0|[1-9][0-9]*)(?<rest>[0-9A-Za-z.+-]*)$")? // null) as $o
@@ -581,27 +595,30 @@ jobs:
                   | ([$m.a, $m.b, $m.c] | map(tonumber)) as $n
                   | $old < $n or ($old == $n and ($o.rest | startswith("-")))
                 end;
+            def held($m):
+              . as $old | $m.line | split("{version}") as [$before, $after]
+              | ($old | startswith($before)) and ($old | endswith($after))
+              and ($old[($before | length):(($old | length) - ($after | length))] | below($m.v));
             ($comp.tag_project == null
               or (($added | group_by(.p) | all(length == 1))
                 and any($added[]; .p == $comp.tag_project and .v == $v)))
-            and all($comp.version_files[]; .path as $p | want($p) == null or any($files[]; .filename == $p))
+            and all($comp.version_files[]; .path as $p | want == null or any($files[]; .filename == $p))
             and all(.[];
                 .filename as $f | .status as $s
-                | ([$comp.version_files[] | select(.path == $f) | .line]) as $lines
+                | [$comp.version_files[] | select(.path == $f)] as $entries
+                | [$entries[] | {line, v: want} | select(.v != null)] as $moved
                 | ((.patch // "") | split("\n")) as $patch
                 | [$patch[] | select(startswith("-")) | .[1:]] as $removed
-                | if ($lines | length) > 0 then
-                    want($f) as $w
-                    | $w != null
+                | if ($entries | length) > 0 then
+                    ($moved | length) > 0
                     and $s == "modified"
-                    and ($removed | length) == ($lines | length)
+                    and ($removed | length) == ($moved | length)
                     and ([$patch[] | select(startswith("+")) | .[1:]] | sort)
-                        == ([$lines[] | sub("\\{version\\}"; $w)] | sort)
-                    and all($lines | unique[]; . as $line
-                      | ([$lines[] | select($line == .)] | length)
-                        == ([$removed[] | select(. as $old | $line | split("{version}") as [$before, $after]
-                             | ($old | startswith($before)) and ($old | endswith($after))
-                             and ($old[($before | length):(($old | length) - ($after | length))] | below($w)))] | length))
+                        == ([$moved[] | .v as $w | .line | sub("\\{version\\}"; $w)] | sort)
+                    and all($removed[]; . as $old | any($moved[]; . as $m | $old | held($m)))
+                    and all($moved[]; . as $m
+                      | ([$moved[] | select(.line == $m.line)] | length)
+                        == ([$removed[] | select(held($m))] | length))
                   elif ($comp.changelogs | index($f)) != null then
                     $s == "modified" or $s == "added"
                   elif ($f | startswith(".changes/")) and ($f | contains("..") | not) then
