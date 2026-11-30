@@ -328,6 +328,124 @@ defmodule EhosRelease.MergedTest do
     end
   end
 
+  describe "a file that holds the lines of two projects (T-40)" do
+    test "passes a release that moves both projects of a file, each line to its own version",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(%{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"})
+      |> write_requirement!("0.5.0")
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(with_ui(tagged_files(), ui_patch([{"0.2.0", "0.2.1"}], {"0.4.0", "0.5.0"})))
+      mock_pins_and_tags()
+
+      assert {:ok, %{version: "0.5.0"}} = Merged.merged(dir, @repository, @commit, mocks())
+    end
+
+    test "passes a release that raises a requirement in the file of a project it leaves out",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(%{"shop" => "0.5.0", "shop_ui" => "0.2.0", "shop_api" => "0.9.0"})
+      |> write_requirement!("0.5.0")
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(engine_only(ui_patch([], {"0.4.0", "0.5.0"})))
+      mock_pins_and_tags()
+
+      assert {:ok, %{version: "0.5.0"}} = Merged.merged(dir, @repository, @commit, mocks())
+    end
+
+    test "refuses a change to the line of a project the release leaves out, in a file it changes",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(%{"shop" => "0.5.0", "shop_ui" => "0.2.0", "shop_api" => "0.9.0"})
+      |> write_requirement!("0.5.0")
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(engine_only(ui_patch([{"0.2.0", "0.2.1"}], {"0.4.0", "0.5.0"})))
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                ["pull request 12 changes packages/shop_ui/mix.exs beyond its version lines"]}
+    end
+
+    test "refuses a requirement left as it was, or moved back, when its project moves",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(%{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"})
+      |> write_requirement!("0.4.0")
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(tagged_files())
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 changes packages/shop_ui/mix.exs beyond its version lines",
+                  "packages/shop_ui/mix.exs holds 0.4.0, not 0.5.0"
+                ]}
+
+      write(
+        dir,
+        "packages/shop_ui/mix.exs",
+        "  @version \"0.2.1\"\n" <> String.replace(requirement_line(), "{version}", "0.5.0")
+      )
+
+      mock_pull(pull())
+      mock_role("admin")
+      mock_files(with_ui(tagged_files(), ui_patch([{"0.2.0", "0.2.1"}], {"0.6.0", "0.5.0"})))
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 moves packages/shop_ui/mix.exs from 0.6.0 to 0.5.0, " <>
+                    "which is not above it"
+                ]}
+    end
+  end
+
+  # shop_ui's `mix.exs` in the pull request: its own version lines, then its requirement's.
+  defp ui_patch(own, {from, to}) do
+    requirement = requirement_line()
+
+    lines =
+      Enum.flat_map(own, fn {old, new} ->
+        ["-  @version \"#{old}\"", "+  @version \"#{new}\""]
+      end) ++
+        [
+          "-" <> String.replace(requirement, "{version}", from),
+          "+" <> String.replace(requirement, "{version}", to)
+        ]
+
+    %{
+      "filename" => "packages/shop_ui/mix.exs",
+      "status" => "modified",
+      "patch" => Enum.join(["@@ -1,2 +1,2 @@" | lines], "\n")
+    }
+  end
+
+  defp with_ui(files, ui),
+    do: Enum.map(files, &if(&1["filename"] == ui["filename"], do: ui, else: &1))
+
+  # A release of shop alone, which still raises shop_ui's requirement on it.
+  defp engine_only(ui) do
+    Enum.reject(
+      tagged_files(),
+      &(&1["filename"] in [
+          "packages/shop_ui/CHANGELOG.md",
+          ".changes/shop_ui/0.2.1.md",
+          "packages/shop_ui/mix.exs"
+        ])
+    ) ++ [ui]
+  end
+
   defp tagged_files do
     [
       %{"filename" => "packages/shop/CHANGELOG.md", "status" => "modified", "patch" => "+x"},

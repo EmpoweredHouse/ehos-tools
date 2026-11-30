@@ -232,6 +232,23 @@ defmodule EhosRelease.OpenTest do
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
     end
 
+    test "raises a requirement on the tag project in the file of a project it leaves out (T-40)",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.5.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
+
+      assert File.read!(Path.join(dir, "packages/shop_ui/mix.exs")) ==
+               "  @version \"0.2.0\"\n" <>
+                 String.replace(requirement_line(), "{version}", "0.5.0") <> "\n"
+    end
+
     test "moves the tag project by a patch, with the configured sentence, when only another " <>
            "project changed",
          %{tmp_dir: dir} do

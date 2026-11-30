@@ -149,6 +149,33 @@ defmodule EhosRelease.ConfigTest do
     end
   end
 
+  describe "a file that holds the lines of several projects (T-40)" do
+    @requirement %{
+      "path" => "web/mix.exs",
+      "line" => "@engine_requirement ~> {version}",
+      "project" => "engine"
+    }
+
+    test "reads a file whose lines carry two projects' versions" do
+      tagged = Map.update!(@tagged, "version_files", &(&1 ++ [@requirement]))
+      {:ok, config} = Config.parse(json(%{"c" => tagged}))
+
+      assert %{path: "web/mix.exs", line: "@engine_requirement ~> {version}", project: "engine"} in config.components[
+               "c"
+             ].version_files
+    end
+
+    test "refuses a line of a file named twice, with or without a tag project" do
+      assert refusal(Map.update!(@tagged, "version_files", &(&1 ++ [@requirement, @requirement]))) ==
+               ".github/ehos-release.json: c names a line of web/mix.exs twice"
+
+      [file] = @component["version_files"]
+
+      assert refusal(%{@component | "version_files" => [file, file]}) ==
+               ".github/ehos-release.json: c names a line of #{file["path"]} twice"
+    end
+  end
+
   defp refusal(fields) do
     {:error, reason} = Config.parse(json(%{"c" => Map.merge(@component, fields)}))
     reason

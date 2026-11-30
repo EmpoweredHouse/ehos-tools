@@ -9,8 +9,8 @@ defmodule EhosRelease.Merged do
 
   In a component that names a `tag_project` (T-38), a project's version is the one its
   `.changes/<project>/X.Y.Z.md`, added by the pull request, names: the tag project's is the
-  branch's, the version files of a project released hold its version, and a project not released
-  keeps its version files as they were.
+  branch's, the version lines of a project released hold its version, and the lines of a project
+  not released stay as they were, also in a file that holds the lines of several projects (T-40).
 
   It reads the pull request from GitHub itself, and decides nothing on another job's word. Every
   check runs before any refusal is answered. `opts` names the ways out: `:git` and `:github`.
@@ -166,10 +166,11 @@ defmodule EhosRelease.Merged do
     end
   end
 
-  # The version each version file must hold, by its path: the branch's in a component of one
-  # version; in one with a tag project, its project's, from the notes the pull request adds.
+  # The version each version line must hold, by its path and line (T-40): the branch's in a
+  # component of one version; in one with a tag project, its project's, from the notes the pull
+  # request adds. A line of a project the release does not move has none.
   defp expected(_files, pull, %{tag_project: nil} = component, _changie_config),
-    do: {Map.new(component.version_files, &{&1.path, pull.version}), []}
+    do: {Map.new(component.version_files, &{{&1.path, &1.line}, pull.version}), []}
 
   defp expected(files, pull, component, changie_config) do
     notes = notes(changie_config)
@@ -196,10 +197,10 @@ defmodule EhosRelease.Merged do
           ]
 
     expected =
-      for %{path: path, project: project} <- component.version_files,
+      for %{path: path, line: line, project: project} <- component.version_files,
           Map.has_key?(versions, project),
           into: %{},
-          do: {path, versions[project]}
+          do: {{path, line}, versions[project]}
 
     {expected, refusals}
   end
@@ -213,7 +214,7 @@ defmodule EhosRelease.Merged do
   end
 
   # A changelog is written, a fragment added or deleted under `.changes/`, and a version file
-  # changed on its version lines alone.
+  # changed on the version lines of the projects the release moves alone.
   defp file(
          %{"filename" => name, "status" => status} = file,
          pull,
@@ -228,7 +229,12 @@ defmodule EhosRelease.Merged do
         ["pull request #{pull.number} has #{name} #{status}, which a release never does"]
 
       lines != [] ->
-        version_file(file, name, lines, Map.fetch(expected, name), pull)
+        moved =
+          for line <- lines,
+              {:ok, version} <- [Map.fetch(expected, {name, line})],
+              do: {line, version}
+
+        version_file(file, name, moved, pull)
 
       name in component.changelogs and status != "removed" ->
         []
@@ -244,42 +250,50 @@ defmodule EhosRelease.Merged do
   defp file(_file, pull, _component, _changie_config, _expected),
     do: ["pull request #{pull.number} lists a file without a name or a status"]
 
-  defp version_file(file, path, lines, {:ok, version}, pull),
-    do: version_change(file, path, lines, version, pull)
-
-  defp version_file(_file, path, _lines, :error, pull),
+  defp version_file(_file, path, [], pull),
     do: [
       "pull request #{pull.number} changes #{path}, the version file of a project it does not " <>
         "release"
     ]
 
-  # The lines that hold the version, each once, and no other: a release cannot add a dependency
-  # to a `mix.exs` (T-34). eh-os's `Chart.yaml` has two, `version` and `appVersion`.
-  defp version_change(file, path, lines, version, pull) do
+  defp version_file(file, path, moved, pull), do: version_change(file, path, moved, pull)
+
+  # The lines that hold the versions of the projects the release moves, each once, and no other:
+  # a release cannot add a dependency to a `mix.exs` (T-34), nor change the line of a project it
+  # leaves out (T-40). eh-os's `Chart.yaml` has two, `version` and `appVersion`; ehos_contract's
+  # dashboard holds its own `@version` and its requirements on the engine and the graph.
+  defp version_change(file, path, moved, pull) do
     patch = file |> Map.get("patch", "") |> to_string() |> String.split("\n")
     removed = for "-" <> text <- patch, do: text
     added = for "+" <> text <- patch, do: text
-    wanted = Enum.map(lines, &String.replace(&1, "{version}", version))
+    wanted = Enum.map(moved, fn {line, version} -> String.replace(line, "{version}", version) end)
 
-    if file["status"] == "modified" and length(removed) == length(lines) and
+    if file["status"] == "modified" and length(removed) == length(moved) and
          Enum.sort(added) == Enum.sort(wanted),
-       do: rises(path, removed, lines, version, pull),
+       do: rises(path, removed, moved, pull),
        else: ["pull request #{pull.number} changes #{path} beyond its version lines"]
   end
 
-  # Each removed line held a version below the new one: a release never moves a version back
-  # or leaves it where it was, whatever the patch says a project's version is (T-38).
-  defp rises(path, removed, lines, version, pull) do
+  # Each removed line held a version below its line's new one: a release never moves a version
+  # back or leaves it where it was, whatever the patch says a project's version is (T-38).
+  defp rises(path, removed, moved, pull) do
     removed
-    |> Enum.map(fn text -> Enum.find_value(lines, &old_version(text, &1)) end)
+    |> Enum.map(&held(&1, moved))
     |> Enum.uniq()
-    |> Enum.flat_map(fn old ->
-      if above?(version, old),
+    |> Enum.flat_map(fn {old, version} ->
+      if version && above?(version, old),
         do: [],
         else: [
           "pull request #{pull.number} moves #{path} from #{old || "a line it cannot read"} " <>
-            "to #{version}, which is not above it"
+            "to #{version || "no version of the release"}, which is not above it"
         ]
+    end)
+  end
+
+  # The version a removed line held, beside its line's new one; neither when no line reads it.
+  defp held(text, moved) do
+    Enum.find_value(moved, {nil, nil}, fn {line, version} ->
+      if old = old_version(text, line), do: {old, version}
     end)
   end
 
@@ -307,9 +321,9 @@ defmodule EhosRelease.Merged do
 
   defp versions(source, component, expected) do
     component.version_files
-    |> Enum.filter(&Map.has_key?(expected, &1.path))
+    |> Enum.filter(&Map.has_key?(expected, {&1.path, &1.line}))
     |> Enum.flat_map(fn %{path: path, line: line} ->
-      version = expected[path]
+      version = expected[{path, line}]
 
       with {:ok, contents} <- Source.read(source, path),
            {:ok, ^version} <- VersionFile.version(contents, line) do
