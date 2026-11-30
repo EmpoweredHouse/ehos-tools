@@ -333,9 +333,9 @@ fails or is skipped, so that the issue opens.
 
 ## What can go wrong
 
-- **The job `open, collect` fails with "A release opens from main".** You started the workflow
+- **The job `open / collect` fails with "A release opens from main".** You started the workflow
   on another branch. Start it on `main`.
-- **The job `open, pull request` or `tag` fails before its first step.** If you started the
+- **The job `open / pull request` or `tag / tag` fails before its first step.** If you started the
   workflow by hand on another branch, start it on `main`. Otherwise, the environment
   `release-app` does not let `main` deploy. Read the limit back with the commands in "Keep the
   key in the environment release-app". Add the branch policy for `main` again.
