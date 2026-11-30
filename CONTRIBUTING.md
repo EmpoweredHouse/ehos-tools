@@ -371,15 +371,20 @@ legitimately grows past it.
 
 Renovate runs from `.github/workflows/renovate.yml` every Monday, and by hand
 (`gh workflow run Renovate`), under a second GitHub App, *ehos-tools Renovate*, installed on this
-repository alone with write access to its contents, pull requests, issues and workflows
+repository alone with write access to its contents, pull requests, issues, workflows and commit
+statuses, and read access to its Dependabot alerts
 ([T-24](docs/adr/0024-acme-dns-s-image-is-kept-current-by-renovate-run-in-a-workflow-of-ehos-tools-under-a-github-app-of-its-own.md)).
 Its Client ID and private key are the secrets `RENOVATE_APP_CLIENT_ID` and
 `RENOVATE_APP_PRIVATE_KEY` of the `renovate` environment, whose deployment branches are `main`
 alone. Set it up in this order: create the environment, limit its deployment branches to `main`,
 then add the two secrets. GitHub creates an environment a workflow names with no limit, and a
-secret added before the limit can be read from any branch. It is not *ehos-tools CI*, whose key stays read-only. For now `.github/renovate.json5`
-reads acme-dns's image and the installer's pin of it alone, and Renovate keeps a Dependency
-Dashboard issue listing what it found.
+secret added before the limit can be read from any branch. It is not *ehos-tools CI*, whose key stays read-only. `.github/renovate.json5`
+reads every third-party pin but Mix's: acme-dns's image and the installer's pin of it, every
+workflow's actions, the toolchains in `.tool-versions`, changie, the browser test's Playwright,
+`Ehosctl.Template`'s pins, and ehos_contract's in `ehos_app`'s `priv/pins.json`
+([T-41](docs/adr/0041-renovate-moves-every-third-party-pin-of-ehos-tools-but-mix-whose-manager-waits-until-main-requires-an-approving-review.md)).
+Its Mix manager stays off while `main` requires no approving review: it would run a new release's
+code next to the App's token. Renovate keeps a Dependency Dashboard issue listing what it found.
 
 ## Commits and pull requests
 

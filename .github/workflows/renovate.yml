@@ -1,17 +1,18 @@
-# Renovate, run here rather than as the hosted app (T-24): it opens the pull requests that keep
-# acme-dns's image and the installer's pin of it current (#829), as `.github/renovate.json5` says,
-# and keeps its Dependency Dashboard issue. This workflow's cron sets when it runs, every Monday;
-# run it by hand (`gh workflow run Renovate`) after `acme-dns image` publishes from `main`, and it
-# opens the pull request that moves the pin at once. Not on `workflow_run`, which would let a run
-# started from another branch start this one.
+# Renovate, run here rather than as the hosted app (T-24, T-41): it opens the pull requests that
+# keep the pins `.github/renovate.json5` reads current, acme-dns's image and the installer's pin of
+# it among them (#829), and keeps its Dependency Dashboard issue. Its Mix manager stays off: it
+# would run `mix`, and so a new release's code, in this job next to the App's token (T-41). This
+# workflow's cron sets when it runs, every Monday; run it by hand (`gh workflow run Renovate`) after
+# `acme-dns image` publishes from `main`, and it opens the pull request that moves the pin at once.
+# Not on `workflow_run`, which would let a run started from another branch start this one.
 #
 # It writes through a token the *ehos-tools Renovate* GitHub App mints for this job: installed on
-# ehos-tools alone, with contents, pull requests, issues and workflows. A pull request opened with
-# the job's own GITHUB_TOKEN would start no workflow, so CI would not run on it. The App's Client
-# ID and key are the secrets RENOVATE_APP_CLIENT_ID and RENOVATE_APP_PRIVATE_KEY of the `renovate`
-# environment, whose deployment branches are `main` alone, so a workflow on another branch cannot
-# read them. Renovate reads the private image in GHCR with the job's own GITHUB_TOKEN, which can
-# only read packages.
+# ehos-tools alone, with contents, pull requests, issues, workflows and commit statuses, and with
+# read access to Dependabot alerts. A pull request opened with the job's own GITHUB_TOKEN would
+# start no workflow, so CI would not run on it. The App's Client ID and key are the secrets
+# RENOVATE_APP_CLIENT_ID and RENOVATE_APP_PRIVATE_KEY of the `renovate` environment, whose
+# deployment branches are `main` alone, so a workflow on another branch cannot read them. Renovate
+# reads the private image in GHCR with the job's own GITHUB_TOKEN, which can only read packages.
 name: Renovate
 
 on:
@@ -45,6 +46,11 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
           permission-workflows: write
+          # The status a branch waits on until its release is old enough (`minimumReleaseAge`):
+          # Renovate stops the whole run when it cannot set it (T-41).
+          permission-statuses: write
+          # Renovate reads the repository's Dependabot alerts and proposes their fixes (eh-os D-165).
+          permission-vulnerability-alerts: read
 
       - uses: renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e # v46.3.15
         with:

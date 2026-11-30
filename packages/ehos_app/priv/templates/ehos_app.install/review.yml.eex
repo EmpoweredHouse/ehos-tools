@@ -32,15 +32,15 @@ jobs:
       MIX_ENV: dev
     steps:
       # The job runs the pull request's own code and needs no git access after the checkout.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # The Erlang and Elixir in `.tool-versions`.
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
       # Restored and saved apart, so that the run that fails, as the first one on a description
       # without a review does, keeps what it compiled for the run after the edit.
       - id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             deps
@@ -60,7 +60,7 @@ jobs:
       # unless the key was already there to restore. Not from a cancelled run, which a later edit
       # of the description makes and which may stop mid-compile: a key is never saved twice.
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             deps

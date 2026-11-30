@@ -2008,16 +2008,15 @@ if Code.ensure_loaded?(Igniter) do
       """)
     end
 
-    # The workflow as each earlier version wrote it, by SHA-256: 0.2.0's, 0.2.1's, 0.3.0's,
-    # which 0.4.0 wrote too, 0.5.0's, which 0.5.1 and 0.6.0 wrote too, 0.6.1's, which 0.7.0
-    # wrote too, 0.8.0's, which every version to 0.14.0 wrote too, 0.15.0's, 0.16.0's, 0.17.0's,
-    # 0.18.0's, 0.19.0's, which 0.20.0 and 0.21.0 wrote too, 0.22.0's, 0.23.0's, which 0.24.0
-    # wrote too, 0.25.0's, 0.26.0's, which 0.27.0 wrote too, 0.28.0's, 0.29.0's, 0.30.0's,
-    # 0.31.0's, 0.32.0's, which 0.33.0 wrote too, 0.34.0's, 0.35.0's, 0.36.0's, 0.37.0's,
-    # which 0.37.1 wrote too, 0.38.0's, 0.39.0's, 0.40.0's, 0.41.0's, and 0.42.0's. The template
-    # takes no assigns, so a version wrote the same bytes into every project. A release that changes
-    # `ci.yml.eex` adds the hash of what it replaces here, and that file to
-    # test/fixtures/ci_workflows/.
+    # The workflow as each earlier version wrote it, by SHA-256: 0.2.0's, 0.2.1's, 0.3.0's, which
+    # 0.4.0 wrote too, 0.5.0's, which 0.5.1 and 0.6.0 wrote too, 0.6.1's, which 0.7.0 wrote too,
+    # 0.8.0's, which every version to 0.14.0 wrote too, 0.15.0's, 0.16.0's, 0.17.0's, 0.18.0's,
+    # 0.19.0's, which 0.20.0 and 0.21.0 wrote too, 0.22.0's, 0.23.0's, which 0.24.0 wrote too,
+    # 0.25.0's, 0.26.0's, which 0.27.0 wrote too, 0.28.0's, 0.29.0's, 0.30.0's, 0.31.0's, 0.32.0's,
+    # which 0.33.0 wrote too, 0.34.0's, 0.35.0's, 0.36.0's, 0.37.0's, which 0.37.1 wrote too,
+    # 0.38.0's, 0.39.0's, 0.40.0's, 0.41.0's, and 0.42.0's. The template takes no assigns, so a
+    # version wrote the same bytes into every project. A release that changes `ci.yml.eex` adds the
+    # hash of what it replaces here, and that file to test/fixtures/ci_workflows/.
     @earlier_ci_workflows [
       "4c1a95dfe62e3d2f429b260416d4b4e2b3266de0281ee351bf514f04c6320743",
       "0f26900d5726a2c9510365b943ac4246e57b81d80ac57dd434901bcd47733c61",

@@ -1,0 +1,11 @@
+project: ehos_app
+kind: Security
+body: |-
+    The CI and review workflows that the installer writes use each action of another repository
+      by the commit of its release, with the tag in a comment, not by a tag that its owner can move.
+      An upgrade replaces the CI workflow that 0.42.0 wrote, if the developer did not change it. The
+      upgrade keeps `review.yml`, which the developer owns.
+time: 2026-11-30T23:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1326

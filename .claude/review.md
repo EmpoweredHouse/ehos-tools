@@ -302,6 +302,11 @@ Look for these on purpose; each one has already happened here.
   the program alone sees neither. `ReleaseWorkflowTest` runs `bash -n` on every step of every
   workflow, and refuses a quote mark that opens a quote after a letter or closes one before a
   letter; its comment says what that walk of the quotes does not read (#1288).
+- A Renovate manager is tried with a local lookup (`renovate --platform=local --dry-run=lookup`)
+  against the files it reads, and every file that holds the same pin is read too: a pattern for
+  `.tool-versions` matched `changie = ` in `mise.toml`, Hex's versioning wrote `== 1.8.17` for a
+  bare version, Elixir lost its `-otp-28`, and the template's pins left
+  `docs/commands/init.md`'s table, which `Ehosctl.TemplateTest` holds equal, behind (T-41).
 - A version on `main` is a released one, and a build of it is not that release: code that tells a
   release's build apart reads what CI says of it (`Ehosctl.Build.release?/1`), not its version
   (T-35).
