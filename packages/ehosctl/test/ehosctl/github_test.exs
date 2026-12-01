@@ -153,7 +153,7 @@ defmodule Ehosctl.GitHubTest do
                 end, :cut}
     end
 
-    test "without a token, a repository GitHub does not show is said to need one",
+    test "without a token, eh-os, which GitHub does not show, is said to need one",
          %{api: api, opts: opts} do
       for status <- [404, 401] do
         FakeHTTP.stub(api, "GET", "/repos/EmpoweredHouse/eh-os/releases", fn conn ->
