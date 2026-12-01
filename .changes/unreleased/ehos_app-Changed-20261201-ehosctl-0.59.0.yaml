@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The generated CI runs `ehosctl` 0.59.0 instead of 0.58.0, and runs it only if the binary has
+      the SHA-256 of 0.59.0. The CI reads the JSON and the exit codes of `ehosctl`, which do not
+      change. An upgrade replaces the workflow that 0.42.0 wrote, if the developer did not change it.
+time: 2026-12-01T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1344
