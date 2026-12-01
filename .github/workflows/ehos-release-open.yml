@@ -1,4 +1,4 @@
-# The stage `open` of eh-os D-205's release workflow, as T-34 builds it and T-42 splits it into a
+# The stage `open` of eh-os D-205's release workflow, as T-34 builds it and T-43 splits it into a
 # file per stage: a repository's `release-pull-request.yml` calls it on a dispatch on main.
 #
 #   collect       ehos_release prepares the release, holding no key.

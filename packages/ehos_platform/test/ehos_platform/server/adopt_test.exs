@@ -217,7 +217,7 @@ defmodule EhosPlatform.Server.AdoptTest do
         ])
 
       mock_gcloud(%{account | instances: [two]})
-      expect(CommandRunnerMock, :run_env, 6, &gcloud_only/3)
+      expect(CommandRunnerMock, :run_env, 7, &gcloud_only/3)
 
       assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
                {:error,
@@ -319,6 +319,131 @@ defmodule EhosPlatform.Server.AdoptTest do
       mock_tofu([])
 
       assert {:ok, %Report{}} = Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
+    end
+
+    test "refuses a network interface of the server on another network", %{opts: opts} do
+      account = gcp_account()
+      [server] = account.instances
+      theirs = "#{@compute}/global/networks/theirs"
+
+      two =
+        Map.update!(server, "networkInterfaces", &(&1 ++ [%{"network" => theirs}]))
+
+      mock_gcloud(%{account | instances: [two]})
+      expect(CommandRunnerMock, :run_env, 6, &gcloud_only/3)
+
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               refused([
+                 "a network interface of projects/#{@project}/zones/europe-west3-b/instances/" <>
+                   "ehos-office on projects/#{@project}/global/networks/theirs"
+               ])
+    end
+
+    test "refuses a network firewall policy that applies to the network", %{opts: opts} do
+      account = gcp_account()
+
+      effective = %{
+        "firewallPolicys" => [
+          %{"name" => "open-ssh", "type" => "NETWORK", "rules" => []},
+          %{"name" => "regional-ssh", "type" => "NETWORK_REGIONAL", "rules" => []},
+          %{"name" => "123456", "type" => "HIERARCHY", "rules" => []}
+        ]
+      }
+
+      mock_gcloud(%{account | effective: effective})
+      expect(CommandRunnerMock, :run_env, 7, &gcloud_only/3)
+
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. These firewall policies apply to the network of the " <>
+                  "server, and the module makes none:\n" <>
+                  "  - the network firewall policy open-ssh\n" <>
+                  "  - the regional network firewall policy regional-ssh\n" <>
+                  "Compare them with the audit log of the account. Remove the association of " <>
+                  "each one with the network, then run `adopt` again"}
+    end
+
+    test "refuses a firewall policy of a type it does not know, or of none", %{opts: opts} do
+      account = gcp_account()
+
+      effective = %{
+        "firewallPolicys" => [%{"name" => "new", "type" => "UNSPECIFIED"}, %{"rules" => []}]
+      }
+
+      mock_gcloud(%{account | effective: effective})
+      expect(CommandRunnerMock, :run_env, 7, &gcloud_only/3)
+
+      assert {:error, message} = Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
+
+      assert message =~
+               "  - the firewall policy new of type UNSPECIFIED\n" <>
+                 "  - the firewall policy without a name of type none\n"
+    end
+
+    test "warns of a hierarchical firewall policy, and counts no system one", %{opts: opts} do
+      account = gcp_account()
+
+      allow_ssh = %{
+        "direction" => "INGRESS",
+        "action" => "allow",
+        "priority" => 1000,
+        "match" => %{
+          "srcIpRanges" => ["0.0.0.0/0"],
+          "layer4Configs" => [%{"ipProtocol" => "tcp", "ports" => ["22", "6443"]}]
+        }
+      }
+
+      effective = %{
+        "firewalls" => account.firewalls,
+        "firewallPolicys" => [
+          %{
+            "name" => "123456",
+            "type" => "HIERARCHY",
+            "rules" => [
+              allow_ssh,
+              %{allow_ssh | "action" => "goto_next"},
+              %{allow_ssh | "direction" => "EGRESS"}
+            ]
+          },
+          %{
+            "name" => "789",
+            "type" => "HIERARCHY",
+            "rules" => [
+              %{
+                "direction" => "INGRESS",
+                "action" => "apply_security_profile_group",
+                "priority" => 5,
+                "match" => %{"srcFqdns" => ["example.com"], "srcRegionCodes" => ["US"]}
+              },
+              %{allow_ssh | "priority" => 6} |> Map.put("disabled", true)
+            ],
+            "packetMirroringRules" => [
+              %{"priority" => 7, "action" => "mirror"},
+              %{"priority" => 8, "action" => "do_not_mirror"}
+            ]
+          },
+          %{"name" => "quiet", "type" => "HIERARCHY", "rules" => []},
+          %{"name" => "gke", "type" => "SYSTEM_GLOBAL", "rules" => [allow_ssh]}
+        ]
+      }
+
+      mock_gcloud(%{account | effective: effective})
+      mock_tofu([])
+
+      assert {:ok, %Report{warnings: warnings}} =
+               Server.adopt([provider: "gcp", gcp_project: @project] ++ opts)
+
+      assert warnings == [
+               @found_warning,
+               {"Check the rules of the hierarchical firewall policies that let traffic in to " <>
+                  "the server: the policy with the id 123456, rule 1000, lets tcp:22,6443 in " <>
+                  "from 0.0.0.0/0; the policy with the id 789, rule 5, lets all traffic in from " <>
+                  "the domain names it names and the regions it names; the policy with the id " <>
+                  "789, rule 7, mirrors traffic.",
+                "The folder or the organisation of the project sets these policies, not the " <>
+                  "project, so `adopt` does not refuse them. Their rules apply before the " <>
+                  "firewalls of the server, and a person who left can have added one."}
+             ]
     end
 
     test "refuses a server in another region than the one given", %{opts: opts} do
@@ -498,6 +623,70 @@ defmodule EhosPlatform.Server.AdoptTest do
                "show",
                "apply"
              ]
+    end
+
+    test "lists each compartment under the root that is not deleted, where a person can add", %{
+      opts: opts
+    } do
+      account = oci_account()
+
+      compartments = [
+        %{"id" => "ocid.child", "lifecycle-state" => "ACTIVE"},
+        %{"id" => "ocid.leaving", "lifecycle-state" => "DELETING"},
+        %{"id" => "ocid.deleted", "lifecycle-state" => "DELETED"}
+      ]
+
+      nsg = %{
+        "id" => "ocid.nsg",
+        "display-name" => "ssh",
+        "lifecycle-state" => "AVAILABLE",
+        "compartment-id" => "ocid.child"
+      }
+
+      gone = %{nsg | "id" => "ocid.nsg.gone", "compartment-id" => "ocid.deleted"}
+      kept = %{nsg | "id" => "ocid.nsg.kept", "compartment-id" => "ocid.leaving"}
+
+      other = %{
+        "instance-id" => "ocid.other",
+        "subnet-id" => "ocid.subnet",
+        "lifecycle-state" => "ATTACHED",
+        "compartment-id" => "ocid.child"
+      }
+
+      mock_oci(%{
+        account
+        | compartments: compartments,
+          nsgs: [nsg, gone, kept],
+          attachments: account.attachments ++ [other]
+      })
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               refused([
+                 "ssh (ocid.nsg)",
+                 "ssh (ocid.nsg.kept)",
+                 "an instance on the subnet (ocid.other)"
+               ])
+    end
+
+    test "names the compartment whose list fails", %{opts: opts} do
+      account = oci_account()
+
+      mock_oci(%{
+        account
+        | compartments: [%{"id" => "ocid.closed", "lifecycle-state" => "ACTIVE"}],
+          failing: "ocid.closed"
+      })
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`oci` failed with exit status 1. It failed in the compartment ocid.closed. " <>
+                      "`adopt` reads the network and compute resources of every compartment of " <>
+                      "the tenancy. If Oracle says that you may not read them, sign in with a " <>
+                      "user who may",
+                  tool_output: [{"oci", "ServiceError: NotAuthorizedOrNotFound"}]
+                }}
     end
 
     test "refuses two VCNs of the same name", %{opts: opts} do
@@ -755,6 +944,7 @@ defmodule EhosPlatform.Server.AdoptTest do
         }
       ],
       instances: [instance("europe-west3-b")],
+      effective: %{"firewalls" => []},
       zones:
         for zone <- ["europe-west3-c", "europe-west3-a", "europe-west3-b", "europe-west1-b"] do
           region = String.replace(zone, ~r/-[a-z]\z/, "")
@@ -792,6 +982,8 @@ defmodule EhosPlatform.Server.AdoptTest do
     live = %{"lifecycle-state" => "AVAILABLE"}
 
     %{
+      compartments: [],
+      failing: nil,
       vcns: [
         Map.merge(live, %{
           "id" => "ocid.vcn",
@@ -884,12 +1076,34 @@ defmodule EhosPlatform.Server.AdoptTest do
 
   defp mock_gcloud(account) do
     Process.put(:gcloud, fn
-      ["compute", "networks", "subnets", "list" | _] -> account.subnets
-      ["compute", "networks", "list" | _] -> account.networks
-      ["compute", "firewall-rules", "list" | _] -> account.firewalls
-      ["compute", "addresses", "list" | _] -> account.addresses
-      ["compute", "instances", "list" | _] -> account.instances
-      ["compute", "zones", "list" | _] -> account.zones
+      ["compute", "networks", "subnets", "list" | _] ->
+        account.subnets
+
+      ["compute", "networks", "list" | _] ->
+        account.networks
+
+      ["compute", "firewall-rules", "list" | _] ->
+        account.firewalls
+
+      ["compute", "addresses", "list" | _] ->
+        account.addresses
+
+      ["compute", "instances", "list" | _] ->
+        account.instances
+
+      ["compute", "zones", "list" | _] ->
+        account.zones
+
+      [
+        "compute",
+        "network-firewall-policies",
+        "get-effective-firewalls",
+        "--network",
+        "ehos-office",
+        "--region",
+        "europe-west3" | _
+      ] ->
+        account.effective
     end)
   end
 
@@ -905,10 +1119,13 @@ defmodule EhosPlatform.Server.AdoptTest do
     {"network", "subnet"} => :subnets,
     {"compute", "instance"} => :instances,
     {"network", "public-ip"} => :public_ips,
-    {"iam", "availability-domain"} => :domains
+    {"iam", "availability-domain"} => :domains,
+    {"iam", "compartment"} => :compartments
   }
 
   defp mock_oci(account) do
+    failing = Map.get(account, :failing)
+
     stub(CommandRunnerMock, :run, fn "oci",
                                      [
                                        "--config-file",
@@ -920,12 +1137,28 @@ defmodule EhosPlatform.Server.AdoptTest do
                                        "--output",
                                        "json" | args
                                      ] ->
-      [service, kind, "list" | _] = args
+      [service, kind, "list" | rest] = args
       items = Map.get(account, Map.get(@oci_lists, {service, kind}), [])
+      # Each item is in the root compartment unless it names another.
+      compartment = rest |> Enum.drop_while(&(&1 != "--compartment-id")) |> Enum.at(1)
+
+      # The compartments of the whole tree, not the root's children alone.
+      if kind == "compartment",
+        do:
+          assert(
+            rest == ["--compartment-id", @tenancy, "--compartment-id-in-subtree", "true", "--all"]
+          )
 
       case items do
-        :warning -> {"WARNING: Permissions on the config file are too open\n", 0}
-        items -> {Jason.encode!(%{"data" => items}), 0}
+        _items when compartment == failing ->
+          {"ServiceError: NotAuthorizedOrNotFound", 1}
+
+        :warning ->
+          {"WARNING: Permissions on the config file are too open\n", 0}
+
+        items ->
+          in_it = Enum.filter(items, &(Map.get(&1, "compartment-id", @tenancy) == compartment))
+          {Jason.encode!(%{"data" => in_it}), 0}
       end
     end)
   end

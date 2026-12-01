@@ -20,7 +20,7 @@ defmodule EhosRelease.Producers do
       {"packages/ehos_release", ["ehos_release-v"]},
       # T-27: a utility service's pipeline is released by ehosctl's tag.
       {".github/workflows/ehos-service.yml", ["v"]},
-      # T-42: a file per stage. eh-os and ehos_contract pin the one file of T-34 until they move.
+      # T-43: a file per stage. eh-os and ehos_contract pin the one file of T-34 until they move.
       {".github/workflows/ehos-release-open.yml", ["ehos_release-v"]},
       {".github/workflows/ehos-release-merged.yml", ["ehos_release-v"]},
       {".github/workflows/ehos-release-tag.yml", ["ehos_release-v"]},

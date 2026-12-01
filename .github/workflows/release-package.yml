@@ -2,7 +2,7 @@
 # `ehos_app-vX.Y.Z`, `ehos_design-vX.Y.Z`, `ehos_diagrams-vX.Y.Z`, `ehos_platform-vX.Y.Z`,
 # `ehos_tunnel-vX.Y.Z`, `ehos_bus-vX.Y.Z` or `ehos_release-vX.Y.Z` on main publishes a GitHub release of that package;
 # `ehos_release`'s tag also releases the release's three stages, ehos-release-open.yml,
-# ehos-release-merged.yml and ehos-release-tag.yml (T-42), and ehos-pins.yml, which callers pin by
+# ehos-release-merged.yml and ehos-release-tag.yml (T-43), and ehos-pins.yml, which callers pin by
 # the commit it names (T-34).
 # Its notes are the version's section of the package's CHANGELOG.md, and `release.json` beside
 # them says what it is and produces, written by the package's own `mix <package>.release_file`.

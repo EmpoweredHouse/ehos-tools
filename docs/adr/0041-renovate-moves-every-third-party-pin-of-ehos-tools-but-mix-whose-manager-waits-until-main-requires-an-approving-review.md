@@ -107,6 +107,11 @@ The pins of ehos-tools' own releases (the `ehos_design`, `ehos_bus` and plugin p
 `ehos_app`'s `priv/pins.json`, `.claude/settings.json`'s plugins) are not read: they move with
 those releases.
 
+The App also writes commit statuses. With a `minimumReleaseAge`, Renovate sets a status on each
+branch it creates, `renovate/stability-days`, and stops the whole run when it cannot. Before the App
+had the permission, every run stopped after its first branch, with no pull request. The token that
+`renovate.yml` mints asks for it, and for the Dependabot alerts that the App may read.
+
 A pull request says no `No changelog:`. The `changelog` check fails only when the update changes
 a path a package's user gets, and then the header asks for a fragment of each package the check
 names. acme-dns's image keeps T-24's `No changelog:`, now in its group's rule.
@@ -121,6 +126,10 @@ delay of a security fix that D-165 asks for comes with the Mix manager.
 - Good, because the template's Erlang and Elixir move in one pull request in the three files that
   `Ehosctl.TemplateTest` holds equal.
 - Good, because no upstream code runs next to the App's token.
+- Bad, because the App may write commit statuses, which D-165 does not list: a leaked key can show
+  a commit of ehos-tools as passing a check, and read the open Dependabot alerts. Mitigation: `main`
+  requires its 3 checks from GitHub Actions alone (app 15368), so such a status can mislead a
+  reader, not the merge; and the same key already writes the repository's contents.
 - Bad, because each package's `mix.lock` still moves only by hand, and a Hex advisory is seen only
   through GitHub's alerts once D-165's dependency submission runs. Mitigation: `mix check` runs
   `deps.audit` and `hex.audit` on each CI run.
