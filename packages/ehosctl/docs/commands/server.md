@@ -188,16 +188,18 @@ Prerequisites:
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
   profile that `--oci-profile` names. The user of the profile must be able to list the
   compartments of the tenancy. The user must also be able to read the network and compute
-  resources of each compartment. These statements, in a policy of the root compartment, give
-  these rights to a group of the user:
+  resources of each compartment. These statements in a policy of the root compartment give the
+  rights to a group that the user is a member of:
 
   ```text
   Allow group <group> to inspect compartments in tenancy
   Allow group <group> to read virtual-network-family in tenancy
   Allow group <group> to read instance-family in tenancy
+  Allow group <group> to inspect volume-family in tenancy
   ```
 
-  `adopt` needs no right to change a resource.
+  If the group is in an identity domain other than `Default`, write it as
+  `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
 - A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
