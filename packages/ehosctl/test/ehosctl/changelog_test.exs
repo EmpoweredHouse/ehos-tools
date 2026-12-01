@@ -397,17 +397,17 @@ defmodule Ehosctl.ChangelogTest do
              {2, "", "ehosctl: --since latest is not a version.\n"}
   end
 
-  test "without a token, says a token is what is missing", %{github: github, opts: opts} do
+  # ehos-tools is public: a token would not change its answer.
+  test "without a token, a public repository's 404 asks for no token", %{
+    github: github,
+    opts: opts
+  } do
     FakeGitHub.refuse(github, "EmpoweredHouse/ehos-tools", 404)
 
     stub_env(%{})
     {1, "", stderr} = ehosctl(["changelog", "ehosctl"], opts)
 
-    assert stderr ==
-             "ehosctl: GitHub does not show the releases in EmpoweredHouse/ehos-tools without a " <>
-               "token. Of the repositories of releases, only EmpoweredHouse/eh-os is private. Set " <>
-               "MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read " <>
-               "EmpoweredHouse/ehos-tools, for example to the output of `gh auth token`.\n"
+    assert stderr == "ehosctl: GitHub answered HTTP 404 about EmpoweredHouse/ehos-tools.\n"
   end
 
   # An application has an ehos.yaml, or ehos_app among its dependencies (ehos-tools#195).

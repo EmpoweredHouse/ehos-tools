@@ -164,10 +164,10 @@ defmodule Ehosctl.GitHubTest do
 
         assert GitHub.releases("ehos", opts) ==
                  {:error, :failed,
-                  "GitHub does not show the releases in EmpoweredHouse/eh-os without a token. " <>
-                    "Of the repositories of releases, only EmpoweredHouse/eh-os is private. " <>
-                    "Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read " <>
-                    "EmpoweredHouse/eh-os, for example to the output of `gh auth token`."}
+                  "GitHub does not show the releases in EmpoweredHouse/eh-os without a token, " <>
+                    "because the repository is private. Of the repositories of releases, only " <>
+                    "this one needs a token. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token " <>
+                    "that can read it, for example to the output of `gh auth token`."}
       end
     end
 
