@@ -82,6 +82,10 @@ Measured:
    own plan for its first deployment assumes the same
    ([stage-5-first-deployment.md](https://github.com/empoweredhouse/eh-os/blob/main/docs/plans/stage-5-first-deployment.md), step 3).
    Making `ehos_contract` public would remove the secret, and stays possible later.
+
+   **Changed on 30 November 2026: both repositories are public.** `ehos_contract` and ehos-tools
+   are public, so the generated CI reads them with no token, and the generated Dockerfile takes
+   no build secret. An upgrade puts the step an earlier `ehos_app` wrote back to Phoenix's.
 2. **Where does `ehos_app` live?** Igniter cannot install from a subdirectory, so the default
    source pinned in `ehosctl` (`github:EmpoweredHouse/ehos_app@v0.1.0`) assumes a repository whose
    root *is* `ehos_app`. That repository does not exist yet. The alternative is Hex, public or a
@@ -260,30 +264,16 @@ Linux was tried after the spike, and CI was added to prove both platforms on eve
   arm64 (`ubuntu-24.04-arm`): since [T-04](adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md),
   only on a `v*` tag or when started by hand. On a tag, it publishes the release and installs it back through
   `mise use -g github:EmpoweredHouse/ehos-tools` on all four. The end-to-end jobs read
-  the private `ehos_contract`, and since `ehos_design` this private repository too, with a token
-  from a GitHub App installed on those two alone (see `CONTRIBUTING.md`). `docker build` of a generated project had no such token, and failed
-  (Open, point 1), until the template gave it a build secret on 2026-09-30.
+  `ehos_contract` and this repository, both public, with no token (Open, point 1).
 - **Windows is not supported.** The reasons, starting with a port's program getting pipes for
   its stdin on Windows, are in [`packages/ehosctl/README.md`](../packages/ehosctl/README.md#windows).
 
 ## Not done yet
 
-- **A public release.** 0.1.0 is internal while the repository is private: CI publishes its
-  binaries on the `v0.1.0` tag, and mise installs them with a token that can read the repository.
-  A release anyone can install waits for the repository to open, with its licence.
-- **The Homebrew tap, blocked by private repositories.** The formula in
-  `packaging/homebrew/ehosctl.rb` installs, passes `brew test` and `brew audit --strict` from a
-  local tap against a locally built binary (2026-09-24, macOS arm64). It is not published, because
-  Homebrew downloads a formula's `url` without credentials, and the binaries live in the releases
-  of the private `ehos-tools`. `HOMEBREW_GITHUB_API_TOKEN` only raises API limits, and Homebrew
-  no longer ships a download strategy for private release assets. The ways out:
-  - publish the binaries from a public repository, such as `EmpoweredHouse/ehosctl-releases`,
-    while the code stays private;
-  - keep a custom download strategy in the tap, which fetches through the GitHub API with each
-    user's token;
-  - wait until `ehos-tools` is public.
-
-  After that: create `EmpoweredHouse/homebrew-tap`, let the `release` job render the formula from
+- **The Homebrew tap.** The formula in `packaging/homebrew/ehosctl.rb` installs, passes
+  `brew test` and `brew audit --strict` from a local tap against a locally built binary
+  (2026-09-24, macOS arm64). It is not published yet. It waited for the binaries to be public,
+  and the releases of ehos-tools are public now. What is left: create `EmpoweredHouse/homebrew-tap`, let the `release` job render the formula from
   `SHA256SUMS` and commit it there (the CI GitHub App needs write access to the tap for that), and
   give the tap its own CI with `brew test` and `brew audit`.
 - **Linux beyond Ubuntu.** mise has precompiled builds of the pinned Erlang only for Ubuntu

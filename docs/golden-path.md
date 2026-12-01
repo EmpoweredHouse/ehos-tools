@@ -72,21 +72,15 @@ reads from their copy, sent over another channel than the one that brought you t
 ## 1 · Install `ehosctl`
 
 ```sh
-read -rs MISE_GITHUB_TOKEN
-MISE_GITHUB_TOKEN="$MISE_GITHUB_TOKEN" mise use -g github:EmpoweredHouse/ehos-tools
+mise use -g github:EmpoweredHouse/ehos-tools
 ehosctl --version
 ```
-
-`read -rs` waits for the token, pasted, without showing it or keeping it in your shell's history,
-and the next line gives it to that one command rather than exporting it. The token is best a
-fine-grained one that reads ehos-tools alone
-([While the repository is private](../packages/ehosctl/README.md#while-the-repository-is-private)).
 
 It works when `ehosctl --version` prints the version, `ehosctl 0.29.0` or later. The
 same output names the template `init` creates applications from.
 
-- **mise answers 404, or that the tool does not exist:** it has no token that reads the private
-  repository.
+- **GitHub refuses mise because the limit of requests is reached:** give mise a token
+  ([A GitHub token for mise](../packages/ehosctl/README.md#a-github-token-for-mise)).
 - **`command not found`:** mise is not active in your shell, or asdf's shims hide it
   ([With asdf](../packages/ehosctl/README.md#with-asdf)).
 - **An older version than the newest release:** mise hides a release for a while after it is

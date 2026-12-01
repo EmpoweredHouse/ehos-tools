@@ -47,7 +47,7 @@ ehosctl init shop
                  ├─ .tool-versions, CI workflow
                  ├─ the agent harness: AGENTS.md, VISION.md and the other docs,
                  │  .claude/settings.json enabling the ehos-app plugin (T-15), test/harness_test.exs
-                 └─ phx.gen.release, then ehos_app.dockerfile (the build secret)
+                 └─ phx.gen.release, then ehos_app.dockerfile (Tailwind's fetch)
 ```
 
 `ehosctl` installs `ehos_app` from this repository, as `packages/ehos_app` at the commit an
@@ -175,9 +175,9 @@ What a mistake here costs someone outside this repository.
   draws diagrams pins `ehos_diagrams`. Never move or delete a
   tag, never re-upload an asset, and never push a tag, publish a release or merge without the
   user's go.
-- **CI's secrets and the private repositories stay private.** `ehos_contract` is private: a
-  generated project reads it through a token in CI and a BuildKit secret in its image, never one
-  written into a file. No token in a commit, a log, an issue or a test's output.
+- **CI's secrets and the private repositories stay private.** eh-os is private; `ehos_contract`
+  and this repository are public, so a generated project reads them with no token, in CI and in
+  its image. No token in a commit, a log, an issue or a test's output.
 - **A generated project is someone's code.** What the installer writes into an existing project
   never overwrites what the developer owns, and what they removed or declined is not brought back.
 - **No push, issue, comment or pull request without the user's go**, and nothing sent to an
@@ -219,8 +219,6 @@ What a mistake here costs someone outside this repository.
   composes Oban's installer. Run as a task directly, `mix ehos_app.install` would skip Oban's.
   Dependencies in subdirectories (like `ehos_contract`) are added by the installer with
   `Igniter.Project.Deps.add_dep/2`.
-- **A generated project reads the private `ehos_contract` through a BuildKit secret**
-  (`docs/spike.md`, Open, point 1).
 - **`ehos_app`'s tests fail under a path with a dot directory**, such as a worktree in
   `.claude/worktrees/`: 15 of 18 fail, with no repo found and no patches made. Igniter expands a
   glob to an absolute path (`GlobEx.compile!(Path.expand(glob))`), and GlobEx's `*` skips a

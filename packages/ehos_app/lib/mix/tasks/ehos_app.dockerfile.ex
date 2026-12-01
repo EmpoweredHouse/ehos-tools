@@ -3,7 +3,7 @@ defmodule Mix.Tasks.EhosApp.Dockerfile.Docs do
 
   def short_doc,
     do:
-      "Makes the Dockerfile read EHOS's private dependencies through a BuildKit secret, and fetch Tailwind with curl"
+      "Removes the build secret an earlier ehos_app gave the Dockerfile, and fetches Tailwind with curl"
 
   def example, do: "mix ehos_app.dockerfile"
 
@@ -11,12 +11,12 @@ defmodule Mix.Tasks.EhosApp.Dockerfile.Docs do
     """
     #{short_doc()}
 
-    `ehos_contract` and `ehos_design` are read from private repositories. This changes the
-    one step of the Dockerfile `mix phx.gen.release --docker` generates that fetches
-    dependencies, so that it reads a GitHub token from the build secret `github_token`. The
-    token reaches that step alone and no layer of the image:
-
-        docker build --secret id=github_token,env=GITHUB_TOKEN .
+    `ehos_contract` and `ehos_design` are read from public repositories, so the one step of
+    the Dockerfile `mix phx.gen.release --docker` generates that fetches dependencies needs no
+    token. Earlier versions of `ehos_app` changed that step to read a GitHub token from the
+    build secret `github_token`, while the repositories were private. That step, as any of them
+    wrote it, is put back to Phoenix's own, and the build takes no secret. A secret step the
+    developer changed is left as it is, with a notice saying what to remove.
 
     It also fetches Tailwind's executable with curl before `mix assets.setup`, which would
     download it with Erlang's `:httpc`: GitHub's release redirect has passed `:httpc`'s limit on
@@ -27,13 +27,9 @@ defmodule Mix.Tasks.EhosApp.Dockerfile.Docs do
     replaced on GitHub, where both files come from. curl is installed beside Phoenix's build
     dependencies.
 
-    `mix ehos_app.install` runs it after `phx.gen.release`. A step this task wrote for the
-    library under its old name, `eh_os_contract`, from `EmpoweredHouse/eh-os-contract`, is
-    replaced by the one for `EmpoweredHouse/ehos_contract` and ehos-tools. A project with no
-    Dockerfile, and one that has these changes already, is left as it is. Where the steps are
-    not Phoenix's, the file is left too, and a notice shows the step to write by hand; a secret
-    step of the developer's own that does not reach `EmpoweredHouse/ehos_contract`, or reaches
-    it alone, gets a notice saying so.
+    `mix ehos_app.install` runs it after `phx.gen.release`. A project with no Dockerfile, and
+    one that has these changes already, is left as it is. Where the build dependencies are not
+    Phoenix's, the file is left too, and a notice shows the step to write by hand.
 
     ## Example
 
@@ -55,9 +51,11 @@ if Code.ensure_loaded?(Igniter) do
     @deps_get "RUN mix deps.get --only $MIX_ENV\n"
     @secret "--mount=type=secret,id=github_token"
 
-    # git takes the token through GIT_CONFIG_* for this one command, so it is written to no
-    # file, and the URL `mix.lock` records stays the plain one.
-    @deps_get_with_secret """
+    # The steps earlier versions wrote while ehos_contract and ehos-tools were private, each of
+    # which an upgrade puts back to Phoenix's: 0.38.0 to 0.42's, for `EmpoweredHouse/ehos_contract`
+    # and ehos-tools; 0.3.0 to 0.37's, for the library under its old name, `eh_os_contract`, from
+    # `EmpoweredHouse/eh-os-contract`, and ehos-tools; and 0.2's, for the library alone.
+    @deps_get_with_secret_0_42 """
     # ehos_contract and ehos_design are read from private repositories, with a GitHub token
     # passed as the build secret `github_token`. It reaches this step alone and no layer of
     # the image:
@@ -71,11 +69,6 @@ if Code.ensure_loaded?(Igniter) do
       GIT_CONFIG_VALUE_1="https://github.com/EmpoweredHouse/ehos-tools" \\
       mix deps.get --only $MIX_ENV
     """
-
-    # The steps earlier versions wrote, for the library under its old name, `eh_os_contract`,
-    # from `EmpoweredHouse/eh-os-contract`, which an upgrade replaces: 0.3.0 to 0.37's, with
-    # ehos-tools, and 0.2's, for the library alone. The renamed repository's URL does not start
-    # with the old one, so the old step gives it no token.
     @deps_get_with_secret_0_37 """
     # eh_os_contract and ehos_design are read from private repositories, with a GitHub token
     # passed as the build secret `github_token`. It reaches this step alone and no layer of
@@ -151,48 +144,97 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
+    # Every copy of a step an earlier version wrote is put back to Phoenix's, so a second run finds
+    # none. A secret step left after that is the developer's, found by its mount's options in any
+    # order, and gets the notice.
     defp build_secret(igniter, content) do
-      earlier =
-        Enum.find(
-          [@deps_get_with_secret_0_37, @deps_get_with_secret_0_2],
-          &String.contains?(content, &1)
+      replaced =
+        Enum.reduce(
+          [@deps_get_with_secret_0_42, @deps_get_with_secret_0_37, @deps_get_with_secret_0_2],
+          content,
+          &String.replace(&2, &1, @deps_get)
         )
 
-      cond do
-        earlier ->
-          replace_once(igniter, [{earlier, @deps_get_with_secret}])
+      igniter
+      |> replace_content(content, replaced)
+      |> secret_notice(replaced)
+    end
 
-        content =~ @secret and not (content =~ "EmpoweredHouse/ehos_contract") ->
-          Igniter.add_notice(igniter, """
-          The Dockerfile's build secret does not reach EmpoweredHouse/ehos_contract, the
-          contract library's repository since it was renamed from eh-os-contract. Give that step
-          the repository's new address:
+    defp secret_notice(igniter, content) do
+      if secret_mount?(content) do
+        Igniter.add_notice(igniter, """
+        The Dockerfile asks for the build secret github_token, which no version of ehos_app
+        wrote in this form, so it was left as it is. ehos_contract and ehos_design are read
+        from public repositories, so git needs no token for them, and the CI workflow this
+        version writes passes no secret: a step that requires it fails the image build.
+        Remove the secret and the GIT_CONFIG_* variables from that step, as Phoenix writes it:
 
-          #{@deps_get_with_secret}
-          """)
+            #{String.trim(@deps_get)}
 
-        content =~ @secret and not (content =~ "EmpoweredHouse/ehos-tools") ->
-          Igniter.add_notice(igniter, """
-          The Dockerfile's build secret reaches ehos_contract alone, and ehos_design is read
-          from ehos-tools. Give that step the second repository:
-
-          #{@deps_get_with_secret}
-          """)
-
-        content =~ @secret ->
-          igniter
-
-        content =~ @deps_get ->
-          replace_once(igniter, [{@deps_get, @deps_get_with_secret}])
-
-        true ->
-          Igniter.add_notice(igniter, """
-          The Dockerfile has no `#{String.trim(@deps_get)}` step, so it was left alone. To
-          build it, give that step the GitHub token as a build secret:
-
-          #{@deps_get_with_secret}
-          """)
+        If a dependency of your own needs a token, keep the step, and give the image job's
+        build step in .github/workflows/ci.yml a repository secret that can only read that
+        dependency's repository. Do not give it the job's own token: that token can write
+        packages, and the code of every dependency runs in that step.
+        """)
+      else
+        igniter
       end
+    end
+
+    # A `--mount` of the build secret `github_token`, among the flags an instruction `RUN`, in any
+    # case, gives before its command. The instructions are read as Docker reads them: comment
+    # lines dropped, and a line that ends in `\` joined with the next. A comment, the command and
+    # its arguments are not read. Each mount's options are read as BuildKit reads them, its quotes
+    # removed: keys in any case and order, the secret named by `id`, `src` or `source`, else by the
+    # basename of its target. Read word by word, so a long line costs its length.
+    defp secret_mount?(content) do
+      content
+      |> String.split(~r/\r?\n/)
+      |> Enum.reject(&String.starts_with?(String.trim_leading(&1), "#"))
+      |> Enum.join("\n")
+      |> String.replace("\\\n", "")
+      |> String.split("\n")
+      |> Enum.flat_map(&mounts/1)
+      |> Enum.any?(&github_token_secret?(mount_options(&1)))
+    end
+
+    defp mounts(line) do
+      line
+      |> String.split()
+      |> Enum.drop_while(&(String.upcase(&1) == "RUN"))
+      |> Enum.take_while(&String.starts_with?(&1, "--"))
+      |> Enum.flat_map(fn
+        "--mount=" <> mount -> [mount]
+        _flag -> []
+      end)
+    end
+
+    defp mount_options(mount) do
+      mount
+      |> String.replace(["\"", "'"], "")
+      |> String.split(",")
+      |> Map.new(fn option ->
+        [key | value] = String.split(option, "=", parts: 2)
+        {String.downcase(key), Enum.join(value)}
+      end)
+    end
+
+    defp github_token_secret?(%{"type" => type} = options),
+      do: String.downcase(type) == "secret" and secret_name(options) == "github_token"
+
+    defp github_token_secret?(_options), do: false
+
+    defp secret_name(options) do
+      Enum.find_value(~w(id src source), &options[&1]) ||
+        options |> secret_target() |> Path.basename()
+    end
+
+    defp secret_target(options), do: Enum.find_value(~w(target dst destination), "", &options[&1])
+
+    defp replace_content(igniter, content, content), do: igniter
+
+    defp replace_content(igniter, _content, replaced) do
+      Igniter.update_file(igniter, "Dockerfile", &Rewrite.Source.update(&1, :content, replaced))
     end
 
     # Only `phx.gen.release`'s own lines are changed. Without `mix assets.setup` there is no
