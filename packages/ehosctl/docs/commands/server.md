@@ -186,8 +186,9 @@ Prerequisites:
   firewall policies in effect on a network (`compute.networks.getEffectiveFirewalls`), as the
   owner of the project can.
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
-  profile that `--oci-profile` names. The user of the profile must be able to read the network
-  and compute resources of each compartment of the tenancy.
+  profile that `--oci-profile` names. The user of the profile must be able to list the
+  compartments of the tenancy (`inspect compartments in tenancy`), and to read the network and
+  compute resources of each one.
 - A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
