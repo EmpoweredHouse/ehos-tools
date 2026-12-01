@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Security
+body: |-
+    On GCP, `ehosctl server adopt` refuses a network interface of the server on another network,
+      and a firewall policy of the project that applies to the network of the server. It warns of
+      each rule that lets traffic in from a hierarchical firewall policy.
+time: 2026-11-30T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1284

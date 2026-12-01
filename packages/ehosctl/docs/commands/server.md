@@ -182,9 +182,12 @@ ehosctl server adopt --installation <name> --provider oci [--oci-profile <profil
 Prerequisites:
 
 - On GCP, `gcloud`, signed in to the project with `gcloud auth login`, and the credentials that
-  OpenTofu uses (`gcloud auth application-default login`).
+  OpenTofu uses (`gcloud auth application-default login`). The account must be able to read the
+  firewall policies in effect on a network (`compute.networks.getEffectiveFirewalls`), as the
+  owner of the project can.
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
-  profile that `--oci-profile` names.
+  profile that `--oci-profile` names. The user of the profile must be able to read the network
+  and compute resources of each compartment of the tenancy.
 - A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
@@ -194,17 +197,20 @@ Prerequisites:
 1. It takes the modules of a release, as the first `up` does: the release that `--version` names,
    else the newest.
 2. It lists the resources of the account with `gcloud` or `oci`. It looks for each resource that
-   the module makes, by its name `ehos-<installation>`. It also lists these resources on the network
-   of the module:
-   - on GCP, the firewall rules, the subnets and the instances;
-   - on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
-     tables, the security lists, the network security groups, the subnets, the DRG attachments and
-     the instances attached to the subnet.
+   the module makes, by its name `ehos-<installation>`. It also lists these resources:
+   - on GCP, the firewall rules, the subnets and the instances on the network of the module, the
+     network interfaces of the server on another network, and the firewall policies that apply to
+     the network of the module;
+   - on Oracle Cloud, in the root compartment of the tenancy and in each compartment under it, the
+     gateways of each kind, the route tables, the security lists, the network security groups, the
+     subnets, the DRG attachments and the instances attached to the subnet. With many
+     compartments, this takes some minutes.
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
    or a resource of step 2 is one that the module does not make. The refusal names each resource,
-   and `adopt` writes nothing. `adopt` does not list other kinds of resources, such as a firewall
-   policy on GCP, or a resource in another compartment on Oracle Cloud. Read the audit log of the
-   account for them.
+   and `adopt` writes nothing. On GCP, a rule that lets traffic in from a hierarchical firewall
+   policy gets a warning, because a folder or the organisation sets the policy, not the project.
+   `adopt` does not list other kinds of resources, such as a route or a peering on GCP. Read the
+   audit log of the account for them.
 4. It writes the variables of the module from the resources:
    - the region, and the zone or availability domain;
    - the size of the server;
