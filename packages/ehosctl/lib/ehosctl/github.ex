@@ -24,8 +24,8 @@ defmodule Ehosctl.GitHub do
   notes.
 
   GitHub's API is read with the token the developer already gives mise, `MISE_GITHUB_TOKEN`, else
-  `GITHUB_TOKEN`, while the repositories are private. It is sent only to the API's own origin and
-  never kept. An asset is downloaded through the API, which redirects to another host; that
+  `GITHUB_TOKEN`, when there is one: EHOS's own releases are in eh-os, which is private, and the
+  other repositories are public. It is sent only to the API's own origin and never kept. An asset is downloaded through the API, which redirects to another host; that
   request carries no token. Without a token, a repository GitHub does not show is said to need one.
 
   Every answer is read no further than a bound of its own (`c:Ehosctl.HTTP.get/3`). Every function
@@ -36,6 +36,9 @@ defmodule Ehosctl.GitHub do
   alias Ehosctl.Output
 
   @api "https://api.github.com"
+
+  # The one repository of releases GitHub shows only to a token.
+  @private_repository "EmpoweredHouse/eh-os"
 
   @components %{
     "ehosctl" => {"EmpoweredHouse/ehos-tools", "v"},
@@ -550,10 +553,10 @@ defmodule Ehosctl.GitHub do
             "(HTTP #{status}). Try again later."
 
         {status, nil} when status in [401, 403, 404] ->
-          # The same words for every repository, so a command that reads several says it once.
-          "GitHub does not show the releases of EHOS without a token, because their " <>
-            "repositories are private. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for example to " <>
-            "the output of `gh auth token`."
+          "GitHub does not show the releases in #{repository} without a token. Of the " <>
+            "repositories of releases, only #{@private_repository} is private. Set " <>
+            "MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read #{repository}, for " <>
+            "example to the output of `gh auth token`."
 
         {401, {name, _token}} ->
           "GitHub refused the token in #{name} (HTTP 401). The token is possibly expired. " <>

@@ -404,9 +404,10 @@ defmodule Ehosctl.ChangelogTest do
     {1, "", stderr} = ehosctl(["changelog", "ehosctl"], opts)
 
     assert stderr ==
-             "ehosctl: GitHub does not show the releases of EHOS without a token, because their " <>
-               "repositories are private. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for example to " <>
-               "the output of `gh auth token`.\n"
+             "ehosctl: GitHub does not show the releases in EmpoweredHouse/ehos-tools without a " <>
+               "token. Of the repositories of releases, only EmpoweredHouse/eh-os is private. Set " <>
+               "MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read " <>
+               "EmpoweredHouse/ehos-tools, for example to the output of `gh auth token`.\n"
   end
 
   # An application has an ehos.yaml, or ehos_app among its dependencies (ehos-tools#195).

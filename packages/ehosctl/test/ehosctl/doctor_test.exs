@@ -539,8 +539,7 @@ defmodule Ehosctl.DoctorTest do
            }
   end
 
-  # `server up` reads EHOS's releases from GitHub, whose repositories are private
-  # (ehos-tools#657).
+  # `server up` reads EHOS's releases from eh-os, a private repository (ehos-tools#657).
   test "is not ready without a GitHub token for EHOS's releases, and names `gh auth token`",
        %{tmp_dir: home} do
     stub_env(%{})

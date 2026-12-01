@@ -271,23 +271,27 @@ defmodule Ehosctl.VersionsCommandTest do
 
     test "without a GitHub token, shows the installation and says the token is missing",
          %{github: github, provider: provider, opts: opts} do
-      for repository <- ~w(ehos-tools eh-os ehos_contract),
-          do: FakeGitHub.refuse(github, "EmpoweredHouse/#{repository}", 404)
+      # eh-os is the one private repository of releases.
+      FakeGitHub.refuse(github, "EmpoweredHouse/eh-os", 404)
 
       stub_env(%{})
       {0, stdout, ""} = ehosctl(["versions"], opts)
 
-      # Said once, for every repository.
       assert stdout ==
                """
                Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-               ehosctl could not read GitHub: GitHub does not show the releases of EHOS without a token, because their repositories are private. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for example to the output of `gh auth token`.
+               ehosctl could not read GitHub: GitHub does not show the releases in EmpoweredHouse/eh-os without a token. Of the repositories of releases, only EmpoweredHouse/eh-os is private. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read EmpoweredHouse/eh-os, for example to the output of `gh auth token`.
 
                """ <>
                  table([
-                   ["ehosctl", version_said(), "yes", "not known"],
+                   ["ehosctl", version_said(), "yes", "99.0.0", "yes"],
                    ["ehos", "0.5.0-dev (1a000cc)", "n/a", "not known"]
-                 ])
+                 ]) <>
+                 """
+
+                 To move:
+                   #{@ehosctl_move}
+                 """
     end
 
     test "offline from GitHub, shows the installation",
