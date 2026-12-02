@@ -351,6 +351,71 @@ defmodule EhosPlatform.Server.ProviderTest do
     end
   end
 
+  describe "address_taken/2" do
+    test "names the VNIC that stops having the reserved IP as its own, and the IP moved" do
+      changes = [
+        vnic_change(["update"], "true", "false"),
+        reserved_change(["update"], %{"private_ip_id" => "ocid.other"})
+      ]
+
+      assert Provider.address_taken(:oci, changes) == [
+               "oci_core_instance.server (create_vnic_details)",
+               "oci_core_public_ip.server (private_ip_id)"
+             ]
+    end
+
+    test "names the reserved IP unassigned" do
+      changes = [reserved_change(["update"], %{"private_ip_id" => nil})]
+
+      assert Provider.address_taken(:oci, changes) == [
+               "oci_core_public_ip.server (private_ip_id)"
+             ]
+    end
+
+    test "names the reserved IP deleted" do
+      changes = [put_in(reserved_change(["delete"]), ["change", "after"], nil)]
+
+      assert Provider.address_taken(:oci, changes) == ["oci_core_public_ip.server (deleted)"]
+    end
+
+    test "names the reserved IP made again, since a new one has another address" do
+      changes = [reserved_change(["delete", "create"], %{"ip_address" => nil})]
+
+      assert Provider.address_taken(:oci, changes) == ["oci_core_public_ip.server (deleted)"]
+    end
+
+    test "passes a private IP that the plan knows only after the apply, as for a resize" do
+      changes = [
+        vnic_change(["update"], "false", "false"),
+        reserved_change(["update"], %{"private_ip_id" => nil}, %{"private_ip_id" => true})
+      ]
+
+      assert Provider.address_taken(:oci, changes) == []
+    end
+
+    test "passes a VNIC whose own public IP is an ephemeral one, which the next up removes" do
+      changes = [
+        vnic_change(["update"], "true", "false"),
+        %{
+          "address" => "oci_core_public_ip.server",
+          "change" => %{"actions" => ["create"], "before" => nil, "after" => %{}}
+        }
+      ]
+
+      assert Provider.address_taken(:oci, changes) == []
+    end
+
+    test "leaves a server made again to the refusal of a removal" do
+      changes = [vnic_change(["delete", "create"], "true", "false"), reserved_change(["no-op"])]
+
+      assert Provider.address_taken(:oci, changes) == []
+    end
+
+    test "names nothing on another provider" do
+      assert Provider.address_taken(:gcp, [vnic_change(["update"], "true", "false")]) == []
+    end
+  end
+
   describe "name/1, module/1, instance/1 and console/1" do
     test "each provider has its module, its instance and where its console shows host keys" do
       assert for(name <- Provider.names(), do: describe_provider(name)) == [
@@ -432,6 +497,35 @@ defmodule EhosPlatform.Server.ProviderTest do
       assert Provider.env(:ovh, clouds_yaml: nil) ==
                for(name <- @openstack_variables, do: {name, nil})
     end
+  end
+
+  # A plan's change of the instance whose VNIC has the reserved IP, 203.0.113.20, as its public IP.
+  defp vnic_change(actions, before, after_),
+    do: %{
+      "address" => "oci_core_instance.server",
+      "change" => %{
+        "actions" => actions,
+        "before" => %{
+          "public_ip" => "203.0.113.20",
+          "create_vnic_details" => [%{"assign_public_ip" => before}]
+        },
+        "after" => %{"create_vnic_details" => [%{"assign_public_ip" => after_}]}
+      }
+    }
+
+  # A plan's change of the reserved IP, assigned to the private IP ocid.privateip before it.
+  defp reserved_change(actions, after_ \\ %{}, unknown \\ %{}) do
+    before = %{"ip_address" => "203.0.113.20", "private_ip_id" => "ocid.privateip"}
+
+    %{
+      "address" => "oci_core_public_ip.server",
+      "change" => %{
+        "actions" => actions,
+        "before" => before,
+        "after" => Map.merge(before, after_),
+        "after_unknown" => unknown
+      }
+    }
   end
 
   defp describe_provider(name) do

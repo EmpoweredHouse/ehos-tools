@@ -854,6 +854,82 @@ defmodule EhosPlatform.ServerTest do
       assert Server.up(opts) == refused("oci_core_security_list.this")
     end
 
+    test "refuses a plan that would take the reserved address, even with --replace", %{
+      opts: opts,
+      dir: dir
+    } do
+      plan =
+        Jason.encode!(%{
+          "resource_changes" => [
+            %{
+              "address" => "oci_core_instance.server",
+              "change" => %{
+                "actions" => ["update"],
+                "before" => %{
+                  "public_ip" => "203.0.113.20",
+                  "create_vnic_details" => [%{"assign_public_ip" => "true"}]
+                },
+                "after" => %{"create_vnic_details" => [%{"assign_public_ip" => "false"}]}
+              }
+            },
+            %{
+              "address" => "oci_core_public_ip.server",
+              "change" => %{
+                "actions" => ["update"],
+                "before" => %{"ip_address" => "203.0.113.20", "private_ip_id" => "ocid.private"},
+                "after" => %{"ip_address" => "203.0.113.20", "private_ip_id" => nil}
+              }
+            }
+          ]
+        })
+
+      for replace? <- [false, true] do
+        mock_tofu(%{"show" => {plan, 0}})
+
+        assert Server.up(Keyword.put(opts, :replace, replace?)) ==
+                 {:error,
+                  "Applying this would take the reserved public address from ehos-trial, and " <>
+                    "the provider would delete it. Nothing was changed. The plan changes " <>
+                    "oci_core_instance.server (create_vnic_details), oci_core_public_ip.server " <>
+                    "(private_ip_id). A state that an older `adopt` wrote is one cause: move " <>
+                    "#{dir} aside, then run `mix ehos.server adopt --provider oci` again"}
+
+        refute Enum.any?(tofu_runs(), &("apply" in &1))
+      end
+    end
+
+    test "refuses a plan that deletes the reserved address, which --replace allows to remove", %{
+      opts: opts,
+      dir: dir
+    } do
+      plan =
+        Jason.encode!(%{
+          "resource_changes" => [
+            %{
+              "address" => "oci_core_public_ip.server",
+              "change" => %{
+                "actions" => ["delete", "create"],
+                "before" => %{"ip_address" => "203.0.113.20", "private_ip_id" => "ocid.private"},
+                "after" => %{"ip_address" => nil, "private_ip_id" => "ocid.private"},
+                "after_unknown" => %{"ip_address" => true}
+              }
+            }
+          ]
+        })
+
+      mock_tofu(%{"show" => {plan, 0}})
+
+      assert Server.up(Keyword.put(opts, :replace, true)) ==
+               {:error,
+                "Applying this would take the reserved public address from ehos-trial, and " <>
+                  "the provider would delete it. Nothing was changed. The plan changes " <>
+                  "oci_core_public_ip.server (deleted). A state that an older `adopt` wrote is " <>
+                  "one cause: move #{dir} aside, then run `mix ehos.server adopt --provider oci` " <>
+                  "again"}
+
+      refute Enum.any?(tofu_runs(), &("apply" in &1))
+    end
+
     test "keeps the old server's host key and kubeconfig when the replacement fails", %{
       opts: opts,
       dir: dir
@@ -2646,6 +2722,73 @@ defmodule EhosPlatform.ServerTest do
       assert Server.provider_named(opts) == :ok
       assert Server.up(opts) == server_up()
       assert Server.status(opts) == status_done()
+    end
+
+    test "records the Oracle profile it uses where none is recorded, as after adopt", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.write!(
+        opts[:oci_config],
+        File.read!(opts[:oci_config]) <>
+          "[WRITER]\nuser=ocid1.user.oc1..writer\nfingerprint=cc:dd\ntenancy=#{@tenancy}\n" <>
+          "region=eu-frankfurt-1\nkey_file=~/.oci/writer.pem\n"
+      )
+
+      opts = Keyword.put(opts, :provider, "oci")
+      mock_tofu()
+      assert Server.up(opts) == server_up()
+
+      File.write!(
+        Path.join(dir, "installation.json"),
+        Jason.encode!(Map.delete(place(dir), "oci_profile"))
+      )
+
+      assert Server.up(Keyword.put(opts, :oci_profile, "WRITER")) == server_up()
+
+      assert place(dir) == %{
+               "provider" => "oci",
+               "oci_profile" => "WRITER",
+               "region" => "eu-frankfurt-1",
+               "tenancy_ocid" => @tenancy,
+               "ssh_key" => recorded_key(opts)
+             }
+
+      assert Server.up(opts) == server_up()
+      assert vars(dir) == oci_vars(%{"oci_profile" => "WRITER"})
+    end
+
+    test "records the Oracle profile over what this up wrote before it, not over the file it read",
+         %{opts: opts, dir: dir} do
+      File.write!(
+        opts[:oci_config],
+        File.read!(opts[:oci_config]) <>
+          "[WRITER]\nuser=ocid1.user.oc1..writer\nfingerprint=cc:dd\ntenancy=#{@tenancy}\n" <>
+          "region=eu-frankfurt-1\nkey_file=~/.oci/writer.pem\n"
+      )
+
+      opts = Keyword.put(opts, :provider, "oci")
+      mock_tofu()
+      assert Server.up(opts) == server_up()
+
+      # A mark of a key that a stopped `up` replaced, which an `up` without --administrator drops
+      # before it plans.
+      stale =
+        place(dir)
+        |> Map.delete("oci_profile")
+        |> Map.put("provisioning_replaced", ["ssh-ed25519", "AAAAold"])
+
+      File.write!(Path.join(dir, "installation.json"), Jason.encode!(stale))
+
+      assert Server.up(Keyword.put(opts, :oci_profile, "WRITER")) == server_up()
+
+      assert place(dir) == %{
+               "provider" => "oci",
+               "oci_profile" => "WRITER",
+               "region" => "eu-frankfurt-1",
+               "tenancy_ocid" => @tenancy,
+               "ssh_key" => recorded_key(opts)
+             }
     end
 
     # Made before D-83, when Oracle was the one provider: its variables and a state, no record.

@@ -244,6 +244,27 @@ defmodule Ehosctl.ServerTest do
       assert kept(home) == "0.6.0"
     end
 
+    test "gives --oci-profile to the platform, which records it", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir))])
+
+      assert ehosctl(~w(server up --provider oci --oci-profile WRITER), opts) ==
+               {0, "✓ up done.\n", ""}
+
+      assert platform_calls() == [
+               up:
+                 up_opts(home, "trial",
+                   source: source(home, "trial", "release.next"),
+                   provider: "oci",
+                   oci_profile: "WRITER"
+                 )
+             ]
+    end
+
     test "makes the first server under the current installation's name", %{
       opts: opts,
       home: home,

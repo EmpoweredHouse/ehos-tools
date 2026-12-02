@@ -117,6 +117,8 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
 - `--provider`: `oci`, `aws`, `gcp` or `ovh`. A new server needs it. A server stays with its
   provider.
 - `--region`, `--aws-profile`, `--gcp-project`.
+- `--oci-profile`: on Oracle Cloud, the profile of `~/.oci/config`. `up` records it. By default
+  `up` uses the profile that it recorded, else `DEFAULT`.
 - `--os-cloud`: on OVHcloud, the entry in `clouds.yaml` of OpenStack. By default `OS_CLOUD`, else
   `ovh`.
 - `--ssh-key`, and `--ssh-from`, which you can repeat.
@@ -142,6 +144,11 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   certificates from Let's Encrypt (`ehosctl install --public-certificates`). A later `up` keeps it.
   The modules of an EHOS release before 0.27.0 cannot open port 53. `up` refuses them, and changes
   nothing: give `--version` with 0.27.0 or later.
+
+On Oracle Cloud, `up` also refuses a plan that would take the reserved public address from the
+server or delete it, with or without `--replace`, and changes nothing. The provider deletes an
+address that it takes from the server, and the domain of the installation points to it. A state that an older `ehosctl server adopt` wrote is
+one cause: move `~/.ehos/<installation>/` aside, and run `adopt` again.
 
 ### Log in with the right key
 
@@ -186,7 +193,8 @@ Prerequisites:
   firewall policies in effect on a network (`compute.networks.getEffectiveFirewalls`), as the
   owner of the project can.
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
-  profile that `--oci-profile` names. The user of the profile must be able to list the
+  profile that `--oci-profile` names. `adopt` does not record this profile. The user of the
+  profile must be able to list the
   compartments of the tenancy. The user must also be able to read the network and compute
   resources of each compartment. These statements in a policy of the root compartment give the
   rights to a group that the user is a member of:
@@ -234,14 +242,19 @@ Prerequisites:
 
    If you give `--region`, it must be the region of the server.
 5. It runs `tofu import` for each resource, into a new state that the passphrase encrypts.
-6. It plans with the new state. If the plan makes, removes or replaces a resource, `adopt` deletes
-   the new state and refuses. Then give the release that made the server with `--version`. If the
-   plan changes a resource in place, `adopt` warns, and names the attributes that change. The next
-   `up` applies them.
-7. It refreshes the state, which writes the address of the server, and changes nothing in the
+6. On Oracle Cloud, it corrects the network interface of the server in the state. The import
+   records the reserved address as an address of the interface itself. The module makes the
+   interface without one, so the next `up` would delete the reserved address.
+7. It plans with the new state. If the plan makes, removes or replaces a resource, `adopt` deletes
+   the new state and refuses. Then give the release that made the server with `--version`. It also
+   refuses if the plan would take the reserved address from the server. If the plan changes a
+   resource in place, `adopt` warns, and names the attributes that change. The next `up` applies
+   them.
+8. It refreshes the state, which writes the address of the server, and changes nothing in the
    account.
-8. It records the provider, the account, the region and the path of `--ssh-key` in
-   `installation.json`.
+9. It records the provider, the account, the region and the path of `--ssh-key` in
+   `installation.json`. It does not record the profile of Oracle Cloud, which may only read the
+   account.
 
 The report shows the addresses that SSH admits now, the addresses that `--ssh-from` gave the plan
 if they differ, and the provisioning key that `adopt` found. The
@@ -252,6 +265,8 @@ audit log of the account shows who added it.
 `adopt` names no installation administrator. Run `up` with `--provisioning-key` and
 `--administrator` next
 ([Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
+On Oracle Cloud, give `up` a profile that may change the server with `--oci-profile`, unless that
+profile is `DEFAULT`.
 Then put the new folder and the new passphrase in the recovery kit, in place of the old copy.
 
 `adopt` refuses AWS and OVHcloud. On these providers, a new SSH key makes the server again, without

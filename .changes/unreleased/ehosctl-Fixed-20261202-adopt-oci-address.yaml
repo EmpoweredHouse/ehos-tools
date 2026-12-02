@@ -1,0 +1,12 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    On Oracle Cloud, the `ehosctl server up` after `ehosctl server adopt` keeps the reserved
+      public address of the server. Before, it deleted the address, and the domain of the
+      installation pointed to no server. `up` now refuses a plan that would take the reserved
+      address, and changes nothing. `adopt` does not record the profile that read the account:
+      `up` takes `--oci-profile` and records it.
+time: 2026-12-02T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1359

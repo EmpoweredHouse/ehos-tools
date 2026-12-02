@@ -112,6 +112,13 @@ defmodule Ehosctl.Server do
   ]
 
   @up [
+    oci_profile: [
+      long: "--oci-profile",
+      value_name: "PROFILE",
+      help:
+        "On Oracle Cloud, the profile in ~/.oci/config. `up` records it. By default the " <>
+          "profile that `up` recorded, else DEFAULT."
+    ],
     ssh_from: [
       long: "--ssh-from",
       value_name: "CIDR",
@@ -257,8 +264,9 @@ defmodule Ehosctl.Server do
                   long: "--oci-profile",
                   value_name: "PROFILE",
                   help:
-                    "On Oracle Cloud, the profile in ~/.oci/config. By default the profile " <>
-                      "DEFAULT."
+                    "On Oracle Cloud, the profile in ~/.oci/config that reads the account. By " <>
+                      "default the profile DEFAULT. `adopt` does not record it: give `up` the " <>
+                      "profile that may change the server."
                 ],
                 ssh_from: [
                   long: "--ssh-from",
