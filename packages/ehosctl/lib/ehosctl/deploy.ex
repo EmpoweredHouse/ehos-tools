@@ -58,6 +58,9 @@ defmodule Ehosctl.Deploy do
   `--bundle <dir>` deploys a bundle, as `mix ehos_contract.bundle --output-dir` writes it, in place
   of `--manifest` and `--graph`: its manifest and its graph documents, each checked against the size
   and digest its `bundle.json` gives (`Ehosctl.Bundle`), sent as they would be from their files.
+  An `ehos.bundle/v3`'s assistant document goes last, as the part `assistant`, when the
+  installation's EHOS reads that version (`Ehosctl.Bundle.assistant_part/3`); otherwise it is left
+  out, with a warning on stderr, unless under `--json`.
   Deploying from files stays, for an application built outside CI (D-146).
 
   `--commit` and `--ref` state where the image came from, sent as the parameters `commit` and
@@ -266,18 +269,20 @@ defmodule Ehosctl.Deploy do
          :ok <- image(image, preview?),
          {:ok, stated} <- stated(commit, ref, preview?),
          :ok <- graphs(graphs, preview?),
-         {:ok, manifest, where, {documents, _bytes} = read} <-
+         {:ok, manifest, where, {documents, _bytes} = read, bundle} <-
            files(parsed.options, graphs, preview?, opts),
-         :ok <- for_application(manifest, where, application) do
+         :ok <- for_application(manifest, where, application),
+         {:ok, assistant, left_out} <- assistant(bundle, opts) do
       if preview? do
         preview(manifest, {application, env, deploy_command(parsed, opts)}, json?, opts)
       else
-        sending(read, json?)
+        sending(read, assistant, json?)
+        warn_left_out(left_out, json?)
         warn_pull_request(application, env, json?)
         query = [environment: env, image: image] ++ stated
 
         deploy(
-          body(manifest, documents),
+          body(manifest, documents, assistant),
           {"/api/v1/deployments?" <> URI.encode_query(query), application, env},
           {not no_wait?, json?, nil},
           opts
@@ -321,13 +326,13 @@ defmodule Ehosctl.Deploy do
     with {:ok, bundle} <- Bundle.read(dir),
          do:
            {:ok, bundle.manifest, Refusal.shown(Path.join(dir, "ehos.manifest.json")),
-            {bundle.graphs, bundle.graph_bytes}}
+            {bundle.graphs, bundle.graph_bytes}, bundle}
   end
 
   defp read_files(_dir, file, graphs, opts) when is_binary(file) do
     with {:ok, manifest} <- ManifestFile.read(file, opts),
          {:ok, read} <- documents(graphs, opts),
-         do: {:ok, manifest, ManifestFile.where(file), read}
+         do: {:ok, manifest, ManifestFile.where(file), read, nil}
   end
 
   defp read_files(_dir, _file, _graphs, _opts),
@@ -383,18 +388,31 @@ defmodule Ehosctl.Deploy do
     end
   end
 
+  # A bundle's assistant document goes only to an EHOS that reads it (`Ehosctl.Bundle`); a
+  # deployment from files carries none.
+  defp assistant(nil, _opts), do: {:ok, [], nil}
+
+  defp assistant(bundle, opts),
+    do: Bundle.assistant_part(bundle, Keyword.fetch!(opts, :installation), opts)
+
   # Said once nothing is left to refuse here, before the credential is fetched and the request
   # made, on stderr; not under `--json`, whose stderr holds a refusal's document alone, as
   # `follow/5` says nothing either.
-  defp sending({[], _bytes}, _json?), do: :ok
-  defp sending(_documents, true), do: :ok
+  defp sending(_read, _assistant, true), do: :ok
+  defp sending({[], _bytes}, [], false), do: :ok
 
-  defp sending({documents, bytes}, false) do
+  defp sending({[], _bytes}, [_assistant], false),
+    do: Output.progress("Sending with the application manifest: the assistant document.")
+
+  defp sending({documents, bytes}, assistant, false) do
     Output.progress(
       "Sending with the application manifest: #{count(length(documents))}, #{bytes} bytes " <>
-        "in all."
+        "in all#{if assistant == [], do: "", else: ", and the assistant document"}."
     )
   end
+
+  defp warn_left_out(nil, _json?), do: :ok
+  defp warn_left_out({head, explanation}, json?), do: Output.warn(head, explanation, json?)
 
   defp in_all(bytes) when bytes > @most_graph_bytes,
     do:
@@ -408,11 +426,12 @@ defmodule Ehosctl.Deploy do
   defp count(n), do: "#{n} graph documents"
 
   # eh-os#785: the manifest alone as before, or with the documents as a multipart body, the
-  # manifest's part first, each part the bytes of its file.
-  defp body(manifest, []), do: {:raw, "application/json", manifest}
+  # manifest's part first, each part the bytes of its file, and the assistant document last.
+  defp body(manifest, [], []), do: {:raw, "application/json", manifest}
 
-  defp body(manifest, documents),
-    do: Multipart.body([{"manifest", manifest} | Enum.map(documents, &{"graph", &1})])
+  defp body(manifest, documents, assistant),
+    do:
+      Multipart.body([{"manifest", manifest} | Enum.map(documents, &{"graph", &1})] ++ assistant)
 
   # As the image is: the preview reads the manifest alone, so what it would not check is refused.
   defp stated(nil, nil, true), do: {:ok, []}

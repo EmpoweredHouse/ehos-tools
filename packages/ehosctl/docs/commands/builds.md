@@ -27,6 +27,12 @@ The command needs the credential of a pipeline, or `ehos.application.deploy` on 
 
 If the bundle holds the OpenAPI file of a utility service, `register` sends it too, as it is.
 
+If the bundle holds an assistant document, `register` sends it too. The assistant document,
+`ehos.assistant.json`, says what the application opens to an AI assistant. If the EHOS of the
+installation does not take assistant documents yet, `register` leaves the document out and
+writes a warning. Under `--json`, the warning is in `warnings`. If EHOS then refuses the build,
+the refusal says why.
+
 If the same run attempt registers the same bundle again, EHOS gives back the build that it
 registered before. EHOS refuses another bundle from the same run attempt. EHOS takes at most 60
 registrations of an application in a minute, and says when to try again.
@@ -86,7 +92,8 @@ registered. If builds of more than one repository match, give `--repository owne
 
 For an application that you build outside CI, use
 `ehosctl deploy APPLICATION --env ENVIRONMENT --image IMAGE --bundle DIR`. It sends the
-application manifest and the graph documents of a bundle, in place of `--manifest` and `--graph`.
+application manifest, the graph documents and the assistant document of a bundle, in place of
+`--manifest` and `--graph`.
 
 ## Next steps
 

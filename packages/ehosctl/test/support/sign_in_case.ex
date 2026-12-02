@@ -52,6 +52,28 @@ defmodule Ehosctl.SignInCase do
     do: Ehosctl.FakeProvider.stub_api(provider, method, path, fn _request -> {status, body} end)
 
   @doc """
+  Answers `GET /schemas/ehos.bundle/v3.json` with `status`, as an EHOS that reads
+  `ehos.bundle/v3` answers 200 and one before it 404. The schema is public: each request sends the
+  test `{:bundle_v3_asked, authorization}`, the request's `authorization` headers, to show that
+  none is sent.
+  """
+  @spec serve_bundle_v3(Ehosctl.FakeProvider.t(), pos_integer()) :: :ok
+  def serve_bundle_v3(provider, status) do
+    test = self()
+
+    Ehosctl.FakeHTTP.stub(provider.http, "GET", "/schemas/ehos.bundle/v3.json", fn conn ->
+      send(test, {:bundle_v3_asked, Plug.Conn.get_req_header(conn, "authorization")})
+
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(
+        status,
+        if(status == 200, do: ~s({"title":"ehos.bundle/v3"}), else: ~s({"error":"not_found"}))
+      )
+    end)
+  end
+
+  @doc """
   The requests sent to the fake EHOS's API as `key`, `"<METHOD> <path>"`, oldest first, each with
   its JSON body decoded.
   """

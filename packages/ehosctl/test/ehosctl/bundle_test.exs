@@ -9,6 +9,7 @@ defmodule Ehosctl.BundleTest do
   @manifest ~s({"schema": "ehos.manifest/v3", "application": "ledger"}\n)
   @domain ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "label": "Księga"}\n)
   @contract ~s({"schema": "ehos_contract.graph.v1", "kind": "contract"}\n)
+  @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
   @graph_path "A path is a letter or digit, then letters, digits, ., _ or -, and ends in .json."
 
   doctest Bundle, only: [index: 2]
@@ -27,6 +28,7 @@ defmodule Ehosctl.BundleTest do
                   graphs: [],
                   graph_bytes: 0,
                   openapi: nil,
+                  assistant: nil,
                   application: "ledger"
                 }}
     end
@@ -47,6 +49,7 @@ defmodule Ehosctl.BundleTest do
                   graphs: [],
                   graph_bytes: 0,
                   openapi: openapi,
+                  assistant: nil,
                   application: "ledger"
                 }}
 
@@ -85,8 +88,44 @@ defmodule Ehosctl.BundleTest do
                   graphs: [@domain, @contract],
                   graph_bytes: byte_size(@domain) + byte_size(@contract),
                   openapi: nil,
+                  assistant: nil,
                   application: "ledger"
                 }}
+    end
+
+    test "reads a v3 bundle's assistant document, as its bytes are", %{tmp_dir: dir} do
+      index = BundleFixture.write(dir, @manifest, [{"domain.json", @domain}], @assistant)
+
+      assert Bundle.read(dir) ==
+               {:ok,
+                %{
+                  index: index,
+                  manifest: @manifest,
+                  graphs: [@domain],
+                  graph_bytes: byte_size(@domain),
+                  openapi: nil,
+                  assistant: @assistant,
+                  application: "ledger"
+                }}
+    end
+
+    test "reads a v3 bundle that names no assistant document, as a utility service's",
+         %{tmp_dir: dir} do
+      BundleFixture.write(dir, @manifest, [])
+      index!(dir, %{index!(dir) | "schema" => "ehos.bundle/v3"})
+
+      assert {:ok, %{assistant: nil, openapi: nil}} = Bundle.read(dir)
+    end
+
+    test "refuses an assistant document changed after the index was written", %{tmp_dir: dir} do
+      BundleFixture.write(dir, @manifest, [], @assistant)
+      file = Path.join(dir, "ehos.assistant.json")
+      File.write!(file, String.replace(@assistant, "[]", "{}"))
+
+      assert Bundle.read(dir) ==
+               {:error, :invalid,
+                "#{file} is not the file that bundle.json names: its SHA-256 differs. The " <>
+                  "bundle changed after it was written. ehosctl sent nothing."}
     end
 
     test "refuses a file changed after the index was written", %{tmp_dir: dir} do
@@ -158,14 +197,34 @@ defmodule Ehosctl.BundleTest do
 
       refused = [
         {Map.delete(index, "schema"),
-         "#{where} is not the index of a bundle: it does not name the schema ehos.bundle/v1 " <>
-           "or ehos.bundle/v2."},
-        {%{index | "schema" => "ehos.bundle/v3"},
-         "#{where} has the schema \"ehos.bundle/v3\". This ehosctl reads only " <>
-           "ehos.bundle/v1 and ehos.bundle/v2."},
+         "#{where} is not the index of a bundle: it does not name the schema ehos.bundle/v1, " <>
+           "ehos.bundle/v2 or ehos.bundle/v3."},
+        {%{index | "schema" => "ehos.bundle/v4"},
+         "#{where} has the schema \"ehos.bundle/v4\". This ehosctl reads only " <>
+           "ehos.bundle/v1, ehos.bundle/v2 and ehos.bundle/v3."},
         {Map.put(index, "openapi", index["manifest"]),
          "#{where} names an OpenAPI file, which only an index of the schema ehos.bundle/v2 " <>
-           "holds."},
+           "or ehos.bundle/v3 holds."},
+        {Map.merge(index, %{
+           "schema" => "ehos.bundle/v2",
+           "assistant" => %{index["manifest"] | "path" => "ehos.assistant.json"}
+         }),
+         "#{where} names an assistant document, which only an index of the schema " <>
+           "ehos.bundle/v3 holds."},
+        {Map.merge(index, %{
+           "schema" => "ehos.bundle/v3",
+           "assistant" => %{index["manifest"] | "path" => "assistant.json"}
+         }),
+         "#{where} names the assistant document assistant.json, but the assistant document " <>
+           "of a bundle is ehos.assistant.json."},
+        {Map.merge(index, %{
+           "schema" => "ehos.bundle/v3",
+           "assistant" => %{index["manifest"] | "path" => "ehos.assistant.json", "bytes" => 0}
+         }),
+         "#{where} gives the assistant document 0 bytes. A file of a bundle has 1 to 1048576 bytes."},
+        {Map.merge(index, %{"schema" => "ehos.bundle/v3", "assistant" => "x"}),
+         "#{where} does not give the assistant document as a file with its path, bytes and " <>
+           "sha256."},
         {Map.merge(index, %{
            "schema" => "ehos.bundle/v2",
            "openapi" => %{index["manifest"] | "path" => "api.yaml"}

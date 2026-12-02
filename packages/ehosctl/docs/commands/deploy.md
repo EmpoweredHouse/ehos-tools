@@ -102,7 +102,10 @@ Give the image by digest with `--image`. EHOS refuses an image by tag.
   SHA-256 that `bundle.json` gives, and refuses a bundle that changed after it was written. Use a
   bundle for an application that you build outside CI. A deployment does not keep the OpenAPI file
   of a utility service's bundle: `ehosctl builds register` sends it with the build, and EHOS
-  keeps it there.
+  keeps it there. If the bundle holds an assistant document, `ehosctl` sends it last. The
+  assistant document, `ehos.assistant.json`, says what the application opens to an AI assistant.
+  If the EHOS of the installation does not take assistant documents yet, `ehosctl` leaves the
+  document out and writes a warning on stderr, except under `--json`.
 
 ## State where the image came from
 

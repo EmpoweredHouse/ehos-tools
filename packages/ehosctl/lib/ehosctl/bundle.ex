@@ -1,14 +1,18 @@
 defmodule Ehosctl.Bundle do
   @moduledoc """
-  A bundle, `ehos.bundle/v1` or `v2`, read from its directory: the application manifest and the graph
-  documents one command wrote together from one checkout, `mix ehos_contract.bundle
-  --output-dir`, with `bundle.json`, the index that names each by its path, its size and its
-  SHA-256 (eh-os
+  A bundle, `ehos.bundle/v1`, `v2` or `v3`, read from its directory: the application manifest, the
+  graph documents and, in `v3`, the assistant document that one command wrote together from one
+  checkout, `mix ehos_contract.bundle --output-dir`, with `bundle.json`, the index that names each
+  by its path, its size and its SHA-256 (eh-os
   [D-146](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md),
   [`docs/bundle.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/bundle.md)).
   `ehosctl builds register` sends one as a build, and `ehosctl deploy --bundle` deploys one.
   `write/3` writes the bundle of a utility service, which has a manifest and no graph documents,
-  and may hold one OpenAPI file, the description of its API, which only `v2` names (eh-os D-175).
+  and may hold one OpenAPI file, the description of its API, which `v2` and `v3` name (eh-os D-175).
+
+  The assistant document, `ehos.assistant.json`, says what the application opens to an AI
+  assistant (eh-os D-214). It goes to an installation only when its EHOS reads `v3`
+  (`assistant_part/3`): an EHOS that does not would refuse the part.
 
   As `docs/bundle.md` asks of whoever reads a bundle, each file is checked against the size and
   digest the index gives before it is used, and no file the index does not name is read. The index
@@ -18,12 +22,18 @@ defmodule Ehosctl.Bundle do
   directory could name one outside it.
   """
 
+  alias Ehosctl.HTTP
+  alias Ehosctl.Output
   alias Ehosctl.Refusal
 
   @index "bundle.json"
   @v1 "ehos.bundle/v1"
   @v2 "ehos.bundle/v2"
+  @v3 "ehos.bundle/v3"
+  @schemas [@v1, @v2, @v3]
+  @v3_schema "/schemas/ehos.bundle/v3.json"
   @manifest "ehos.manifest.json"
+  @assistant "ehos.assistant.json"
   # The names an OpenAPI file has in a bundle, at its root, with the file's own extension.
   @openapi_paths ~w(openapi.json openapi.yaml openapi.yml)
 
@@ -41,8 +51,9 @@ defmodule Ehosctl.Bundle do
   @typedoc """
   A bundle as read: `index`, the bytes of `bundle.json`; `manifest`, the manifest's; `graphs`,
   each graph document's, in the index's order; `graph_bytes`, theirs in all; `openapi`, the
-  OpenAPI file a `v2` bundle names, its path and bytes, or `nil`; and `application`, the
-  application the manifest names.
+  OpenAPI file a `v2` or `v3` bundle names, its path and bytes, or `nil`; `assistant`, the bytes of
+  the assistant document a `v3` bundle names, or `nil`; and `application`, the application the
+  manifest names.
   """
   @type t :: %{
           index: binary(),
@@ -50,6 +61,7 @@ defmodule Ehosctl.Bundle do
           graphs: [binary()],
           graph_bytes: non_neg_integer(),
           openapi: openapi() | nil,
+          assistant: binary() | nil,
           application: String.t()
         }
 
@@ -67,7 +79,8 @@ defmodule Ehosctl.Bundle do
          {:ok, manifest} <- listed(dir, listed.manifest),
          {:ok, application} <- application(manifest, dir),
          {:ok, graphs} <- graphs(dir, listed.graph),
-         {:ok, openapi} <- openapi(dir, listed.openapi) do
+         {:ok, openapi} <- openapi(dir, listed.openapi),
+         {:ok, assistant} <- assistant(dir, listed.assistant) do
       {:ok,
        %{
          index: index,
@@ -75,6 +88,7 @@ defmodule Ehosctl.Bundle do
          graphs: graphs,
          graph_bytes: Enum.sum_by(listed.graph, & &1.bytes),
          openapi: openapi,
+         assistant: assistant,
          application: application
        }}
     end
@@ -86,6 +100,37 @@ defmodule Ehosctl.Bundle do
   defp openapi(dir, file) do
     with {:ok, bytes} <- listed(dir, file, :bytes), do: {:ok, %{path: file.path, bytes: bytes}}
   end
+
+  defp assistant(_dir, nil), do: {:ok, nil}
+  defp assistant(dir, file), do: listed(dir, file)
+
+  @doc """
+  The part `assistant` that goes to `installation` with `bundle`, after its graph documents: none
+  when the bundle names no assistant document; the document when the installation's EHOS reads
+  `ehos.bundle/v3`, which it says by answering 200 to `GET /schemas/ehos.bundle/v3.json`, public
+  as every schema is; and none, with the warning that says so, when it answers anything else. An
+  error says that the installation gave no answer; nothing was sent before it.
+  """
+  @spec assistant_part(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
+          {:ok, [{String.t(), binary()}], Output.warning() | nil}
+          | {:error, Output.kind(), Ehosctl.Failure.message()}
+  def assistant_part(bundle, installation, opts)
+  def assistant_part(%{assistant: nil}, _installation, _opts), do: {:ok, [], nil}
+
+  def assistant_part(%{assistant: bytes}, {_name, %{"url" => url}}, opts) do
+    case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
+      {:ok, %{status: 200}} -> {:ok, [{"assistant", bytes}], nil}
+      {:ok, _answer} -> {:ok, [], assistant_left_out(url)}
+      {:error, _kind, _message, :sent} = unanswered -> HTTP.unanswered_read(unanswered)
+      error -> error
+    end
+  end
+
+  defp assistant_left_out(url),
+    do:
+      {"#{Refusal.shown(url)} does not take assistant documents yet.",
+       "Its EHOS does not read #{@v3}, so ehosctl left #{@assistant} out of what it sent. The " <>
+         "application opens nothing to an AI assistant there until the operator upgrades EHOS."}
 
   @doc """
   Writes into `dir`, which does not exist yet, a bundle of `manifest` with no graph documents: a
@@ -181,23 +226,52 @@ defmodule Ehosctl.Bundle do
          :ok <- manifest_path(manifest, where),
          {:ok, graph} <- graph_entries(index["graph"], where),
          {:ok, openapi} <- openapi_entry(index["schema"], Map.fetch(index, "openapi"), where),
-         :ok <- distinct([manifest | graph] ++ List.wrap(openapi), where),
+         {:ok, assistant} <-
+           assistant_entry(index["schema"], Map.fetch(index, "assistant"), where),
+         :ok <- distinct([manifest | graph] ++ List.wrap(openapi) ++ List.wrap(assistant), where),
          :ok <- in_all(graph, where) do
-      {:ok, %{manifest: manifest, graph: graph, openapi: openapi}}
+      {:ok, %{manifest: manifest, graph: graph, openapi: openapi, assistant: assistant}}
     end
   end
 
-  # Only `v2` names an OpenAPI file, at the bundle's root under one of its names
+  # `v2` and `v3` name an OpenAPI file, at the bundle's root under one of its names
   # (eh-os `docs/bundle.md`).
   defp openapi_entry(_schema, :error, _where), do: {:ok, nil}
 
-  defp openapi_entry(@v2, {:ok, entry}, where) do
+  defp openapi_entry(schema, {:ok, entry}, where) when schema in [@v2, @v3] do
     with {:ok, file} <- entry(entry, where, "the OpenAPI file"),
          do: openapi_path(file, where)
   end
 
   defp openapi_entry(_v1, {:ok, _entry}, where),
-    do: invalid("#{where} names an OpenAPI file, which only an index of the schema #{@v2} holds.")
+    do:
+      invalid(
+        "#{where} names an OpenAPI file, which only an index of the schema #{@v2} or #{@v3} " <>
+          "holds."
+      )
+
+  # Only `v3` names an assistant document, at the bundle's root under its one name.
+  defp assistant_entry(_schema, :error, _where), do: {:ok, nil}
+
+  defp assistant_entry(@v3, {:ok, entry}, where) do
+    with {:ok, file} <- entry(entry, where, "the assistant document"),
+         do: assistant_path(file, where)
+  end
+
+  defp assistant_entry(_schema, {:ok, _entry}, where),
+    do:
+      invalid(
+        "#{where} names an assistant document, which only an index of the schema #{@v3} holds."
+      )
+
+  defp assistant_path(%{path: @assistant} = file, _where), do: {:ok, file}
+
+  defp assistant_path(%{path: path}, where),
+    do:
+      invalid(
+        "#{where} names the assistant document #{Refusal.shown(path)}, but the assistant " <>
+          "document of a bundle is #{@assistant}."
+      )
 
   defp openapi_path(%{path: path} = file, where) do
     if path in @openapi_paths,
@@ -217,19 +291,20 @@ defmodule Ehosctl.Bundle do
   end
 
   # An index without its version is refused, never guessed at (`docs/bundle.md`).
-  defp schema(schema, _where) when schema in [@v1, @v2], do: :ok
+  defp schema(schema, _where) when schema in @schemas, do: :ok
 
   defp schema(nil, where),
     do:
       invalid(
-        "#{where} is not the index of a bundle: it does not name the schema #{@v1} or #{@v2}."
+        "#{where} is not the index of a bundle: it does not name the schema #{@v1}, #{@v2} " <>
+          "or #{@v3}."
       )
 
   defp schema(other, where),
     do:
       invalid(
         "#{where} has the schema #{Refusal.shown(inspect(other))}. This ehosctl reads only " <>
-          "#{@v1} and #{@v2}."
+          "#{@v1}, #{@v2} and #{@v3}."
       )
 
   defp entry(%{"path" => path, "bytes" => bytes, "sha256" => sha256}, where, what)

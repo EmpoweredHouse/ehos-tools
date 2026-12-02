@@ -11,9 +11,14 @@ defmodule Ehosctl.BuildsTest do
   @manifest ~s({"schema": "ehos.manifest/v3",\n  "application": "ledger"}\n)
   @domain ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "label": "Księga"}\n)
   @contract ~s({"schema": "ehos_contract.graph.v1", "kind": "contract"}\n)
+  @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
   @id "0b6f4c1e-6a8e-4f3e-9d61-2c1a7c2f9e10"
   @commit String.duplicate("c0ffee12", 5)
   @builds "/api/v1/applications/ledger/builds"
+  # What `builds register` says when the installation's EHOS does not read ehos.bundle/v3.
+  @left_out "Its EHOS does not read ehos.bundle/v3, so ehosctl left ehos.assistant.json out of " <>
+              "what it sent. The application opens nothing to an AI assistant there until the " <>
+              "operator upgrades EHOS."
   # A value with what a shell expands, a quote that ends a word, and a character a terminal acts on.
   @odd "x$(id)'\e"
   # How a build from GitHub's token is printed.
@@ -48,6 +53,67 @@ defmodule Ehosctl.BuildsTest do
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
+    end
+
+    test "sends a v3 bundle's assistant document after the graph documents, to an EHOS that reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v3(provider, 200)
+      {bundle, index} = assistant_bundle(tmp_dir)
+
+      {0, _stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}} | bundle_parts(index)] ++
+                 [{"assistant", @assistant}]
+             ]
+
+      assert_received {:bundle_v3_asked, []}
+    end
+
+    test "leaves the assistant document out, with a warning, where EHOS does not read v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v3(provider, 404)
+      {bundle, index} = assistant_bundle(tmp_dir)
+
+      {0, stdout, stderr} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+
+      assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
+      assert stdout =~ "Registered build #{@id} of ledger."
+      assert stderr == "! #{left_out_head(provider)}\n  #{@left_out}\n"
+
+      {0, stdout, ""} =
+        ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
+
+      assert JSON.decode!(stdout)["warnings"] == [
+               %{"head" => left_out_head(provider), "explanation" => @left_out}
+             ]
+    end
+
+    test "adds why to EHOS's refusal of a v3 bundle it does not read",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      api(provider, "POST", @builds, 422, %{
+        "error" => "invalid",
+        "message" => "The build is refused."
+      })
+
+      serve_bundle_v3(provider, 404)
+      {bundle, _index} = assistant_bundle(tmp_dir)
+
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {2, "", "ehosctl: The build is refused. #{left_out_head(provider)} #{@left_out}\n"}
+    end
+
+    test "sends nothing when EHOS does not say whether it reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      {bundle, _index} = assistant_bundle(tmp_dir)
+      FakeProvider.down(provider)
+
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} did not answer.\nWhat to do:\n  Check the network " <>
+                  "connection of this computer, then run the command again.\n"}
     end
 
     test "sends a utility service's OpenAPI file last, as its bundle names it, as it is",
@@ -541,6 +607,23 @@ defmodule Ehosctl.BuildsTest do
         },
         fields
       )
+
+  defp left_out_head(provider),
+    do: "#{provider.issuer} does not take assistant documents yet."
+
+  defp assistant_bundle(tmp_dir) do
+    bundle = Path.join(tmp_dir, "assistant-bundle")
+
+    index =
+      BundleFixture.write(
+        bundle,
+        @manifest,
+        [{"domain.json", @domain}, {"contract.json", @contract}],
+        @assistant
+      )
+
+    {bundle, index}
+  end
 
   defp answer(provider, method, status, body),
     do: FakeProvider.stub_api(provider, method, @builds, fn _ -> {status, body} end)
