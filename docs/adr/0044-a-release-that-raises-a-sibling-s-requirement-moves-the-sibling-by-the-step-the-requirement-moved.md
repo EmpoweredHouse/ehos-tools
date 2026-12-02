@@ -56,8 +56,9 @@ Chosen option: **"The release moves the sibling"**, because it keeps one content
   `{required}` where the release lists the projects required and their new versions.
 - **The step is the requirement's.** When a release writes a requirement line whose version moves
   from `X.Y.Z` to a version with another major, the sibling moves its major; another minor, its
-  minor; otherwise its patch. The step is taken from the sibling's latest release, and the sibling
-  takes the higher of that and the floor of its own fragments.
+  minor; otherwise its patch, also when the line holds the new version already. The step is taken
+  from the sibling's latest release, and the sibling takes the higher of that and the floor of its
+  own fragments. A sibling with no release yet takes the floor of its fragments.
 - **The sentence is written in either case.** A sibling with fragments has it before its
   fragments' kinds; one without has it alone. It goes through changie's header file, as the tag
   project's `tag_project_alone` does (T-38).
@@ -98,7 +99,8 @@ and a release that moves the engine from 0.19.0 to 0.20.0 moves `ehos_contract_a
   sections are grouped by kind gets it before the kinds, not under one. Mitigation: it reads as the
   section's first line, and the repository words it so.
 - Neutral: the shell checks of `ehos-release.yml` need no change, since a moved sibling adds its
-  notes as any released project does.
+  notes as any released project does. They do not refuse a release that leaves the sibling, which
+  `merged` alone does, after the merge; `open` never writes such a release.
 
 ### Confirmation
 
