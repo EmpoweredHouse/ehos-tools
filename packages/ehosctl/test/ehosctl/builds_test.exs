@@ -162,7 +162,7 @@ defmodule Ehosctl.BuildsTest do
       refused =
         &("#{provider.issuer} refused the request for /schemas/ehos.bundle/v3.json (HTTP #{&1}). " <>
             "The schema is public, so ehosctl sent the request with no credential, and sent " <>
-            "nothing else. Ask the operator to serve /schemas/ with no sign-in.")
+            "nothing else. Ask the operator to serve /schemas/ to anyone.")
 
       for {status, said} <- [
             {401, refused.(401)},

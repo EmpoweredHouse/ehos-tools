@@ -72,15 +72,19 @@ defmodule Ehosctl.HTTPTest do
       assert result == {:error, :unreachable, %Failure{said: "#{url} did not answer."}, :sent}
     end
 
-    test "says that a redirected request carried a credential only when it did" do
-      for {credential, said} <- [
-            {"token", "carries your credential; ehosctl did not follow"},
-            {nil, "carries no credential (HTTP 308); ehosctl did not follow"}
+    test "says a redirected request carried no credential only when its caller says it is public" do
+      # A token exchange sends no credential header, and its body carries the job's token.
+      for {credential, opts, said} <- [
+            {"token", [], "carries your credential; ehosctl did not follow"},
+            {nil, [], "carries your credential; ehosctl did not follow"},
+            {nil, [public: true], "carries no credential (HTTP 308); ehosctl did not follow"}
           ] do
         url = answering_server("308 Permanent Redirect\r\nlocation: http://elsewhere.test/")
 
         result =
-          within(fn -> HTTPImpl.request(:get, url <> "/schemas/x.json", credential, nil, []) end)
+          within(fn ->
+            HTTPImpl.request(:get, url <> "/schemas/x.json", credential, nil, opts)
+          end)
 
         assert result == {:error, :failed, "#{url} redirected a request that #{said}"}
       end

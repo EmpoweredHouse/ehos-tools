@@ -124,7 +124,7 @@ defmodule Ehosctl.Bundle do
 
   def for_installation(bundle, {_name, %{"url" => url}} = installation, opts) do
     # Only its status is read: the schema is a few KiB, so a larger answer is not read on.
-    opts = Keyword.put(opts, :max_bytes, @schema_bytes)
+    opts = Keyword.merge(opts, max_bytes: @schema_bytes, public: true)
 
     case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
       {:ok, %{status: 200}} -> {:ok, bundle, nil}
@@ -156,7 +156,7 @@ defmodule Ehosctl.Bundle do
       {:error, :failed,
        "#{Refusal.shown(url)} refused the request for #{@v3_schema} (HTTP #{status}). The schema " <>
          "is public, so ehosctl sent the request with no credential, and sent nothing else. " <>
-         "Ask the operator to serve /schemas/ with no sign-in."}
+         "Ask the operator to serve /schemas/ to anyone."}
 
   defp assistant_left_out(url),
     do:

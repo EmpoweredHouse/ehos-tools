@@ -136,7 +136,7 @@ defmodule Ehosctl.FakeHTTP do
 
     case serve(routes, method, url, headers, content) do
       {:ok, %{status: status}} when status in 300..399 ->
-        HTTP.redirected(origin, status, credential)
+        HTTP.redirected(origin, status, Keyword.get(opts, :public, false))
 
       {:ok, %{status: status} = conn} ->
         max_bytes =
@@ -181,7 +181,7 @@ defmodule Ehosctl.FakeHTTP do
 
     case serve(routes, :get, url, authorization(credential) ++ headers, nil) do
       {:ok, %{status: status}} when status in 300..399 ->
-        redirected(origin)
+        HTTP.redirected(origin, status, false)
 
       {:ok, %{status: 200} = conn} ->
         if String.starts_with?(headers(conn)["content-type"] || "", "text/event-stream"),
@@ -287,11 +287,6 @@ defmodule Ehosctl.FakeHTTP do
       {:error, _reason} -> nil
     end
   end
-
-  defp redirected(origin),
-    do:
-      {:error, :failed,
-       "#{origin} redirected a request that carries your credential; ehosctl did not follow"}
 
   defp origin(url) do
     %URI{scheme: scheme, host: host, port: port} = URI.parse(url)
