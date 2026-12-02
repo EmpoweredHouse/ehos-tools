@@ -120,16 +120,25 @@ defmodule Ehosctl.BuildsTest do
         JSON.encode!(Map.put(index, "openapi", listing))
       )
 
-      {0, _stdout, _stderr} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {0,
+                """
+                Registered build #{@id} of ledger.
+                  image:  #{@image}
+                  stated: nothing
+                Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+                """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       v2 =
         index
         |> Map.delete("assistant")
         |> Map.merge(%{"schema" => "ehos.bundle/v2", "openapi" => listing})
+        |> JSON.encode!()
 
-      assert [[{"build", _build}, {"bundle", sent} | rest]] = registered(provider)
-      assert JSON.decode!(sent) == v2
-      assert rest == tl(bundle_parts(JSON.encode!(index))) ++ [{"openapi", openapi}]
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}}, {"bundle", v2}] ++
+                 tl(bundle_parts(JSON.encode!(index))) ++ [{"openapi", openapi}]
+             ]
     end
 
     test "sends nothing when EHOS answers neither 200 nor 404 to whether it reads v3",

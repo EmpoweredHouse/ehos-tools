@@ -117,8 +117,7 @@ defmodule Ehosctl.Bundle do
   because EHOS could not say. Nothing was sent before an error.
   """
   @spec for_installation(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
-          {:ok, t(), Output.warning() | nil}
-          | {:error, Output.kind(), Ehosctl.Failure.message()}
+          {:ok, t(), Output.warning() | nil} | Refusal.error()
   def for_installation(bundle, installation, opts)
   def for_installation(%{assistant: nil} = bundle, _installation, _opts), do: {:ok, bundle, nil}
 
