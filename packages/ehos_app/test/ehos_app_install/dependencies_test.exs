@@ -402,6 +402,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
                 ref: @release_ref}
 
       assert ("ehos_contract and ehos_contract_auth were moved" <> @moved_to_release) in igniter.notices
+      assert igniter.warnings == []
       refute content(igniter, "lib/test/domain.ex") =~ "EhosContract.Assistant"
     end
 

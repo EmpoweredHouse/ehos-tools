@@ -676,7 +676,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert item(contracts, "**What an AI assistant sees") == """
              - **What an AI assistant sees is the domain's default** (`EhosContract.Assistant`), unless a
-               contract answers for itself in its own module, to hide, feature or give guidance; only a
+               contract answers for itself in its own module, to open, hide, feature or give guidance; only a
                contract features a capability. A domain that does not implement it keeps every capability
                hidden, and opening them is the team's decision. The domain `ehos_app` writes with `--example`
                lists each command, query and recorded event, and the person confirms each command and
