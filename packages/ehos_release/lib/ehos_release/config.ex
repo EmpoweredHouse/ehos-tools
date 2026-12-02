@@ -281,9 +281,10 @@ defmodule EhosRelease.Config do
                check(
                  one_version?(line),
                  "#{@path}: #{name}'s line for #{path} " <> "does not hold {version} exactly once"
-               ) do
-          version_file(name, %{path: path, line: line}, file["project"], tag_project)
-          |> requirement_of(name, file["requirement_of"])
+               ),
+             {:ok, read} <-
+               version_file(name, %{path: path, line: line}, file["project"], tag_project) do
+          requirement_of(read, name, file["requirement_of"])
         end
 
       _other ->
@@ -307,19 +308,23 @@ defmodule EhosRelease.Config do
     do: {:error, "#{@path}: #{name}'s #{file.path} names no project"}
 
   # T-44: the project whose file holds a line of another project's version.
-  defp requirement_of({:ok, file}, _name, nil), do: {:ok, file}
+  defp requirement_of(file, _name, nil), do: {:ok, file}
 
-  defp requirement_of({:ok, %{project: project} = file}, _name, owner)
+  defp requirement_of(%{project: project} = file, _name, owner)
        when is_binary(owner) and owner != project,
        do: {:ok, Map.put(file, :requirement_of, owner)}
 
-  defp requirement_of({:ok, file}, name, _owner),
+  defp requirement_of(%{project: _project} = file, name, _owner),
     do:
       {:error,
        "#{@path}: #{name}'s requirement_of for #{file.path} names no project other than the " <>
          "line's own"}
 
-  defp requirement_of(error, _name, _owner), do: error
+  defp requirement_of(file, name, _owner),
+    do:
+      {:error,
+       "#{@path}: #{name}'s #{file.path} names requirement_of, and #{name} no tag_project, so " <>
+         "its packages share one version"}
 
   defp requirement_raised(name, raised, files) do
     requirements? = Enum.any?(files, &Map.has_key?(&1, :requirement_of))

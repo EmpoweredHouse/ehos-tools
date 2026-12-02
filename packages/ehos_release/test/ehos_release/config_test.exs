@@ -245,6 +245,15 @@ defmodule EhosRelease.ConfigTest do
                  "projects: name the project whose file it is in requirement_of on each line " <>
                  "of another project"
 
+      assert refusal(%{
+               @component
+               | "version_files" => [
+                   Map.put(hd(@component["version_files"]), "requirement_of", "web")
+                 ]
+             }) ==
+               ".github/ehos-release.json: c's packages/ehos_release/mix.exs names " <>
+                 "requirement_of, and c no tag_project, so its packages share one version"
+
       assert refusal(Map.delete(@owned, "requirement_raised")) ==
                ".github/ehos-release.json: c names requirement_of, and no sentence in " <>
                  "requirement_raised"
