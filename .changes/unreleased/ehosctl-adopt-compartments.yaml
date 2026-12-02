@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Security
-body: |-
-    On Oracle Cloud, `ehosctl server adopt` lists the resources in each compartment under the root
-      compartment too, and names the compartment that it cannot read.
-time: 2026-11-30T18:00:02.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1283
