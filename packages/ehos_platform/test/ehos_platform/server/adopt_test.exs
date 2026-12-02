@@ -552,6 +552,31 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert File.read!(Path.join(dir, "terraform.tfstate")) == "old"
     end
 
+    test "a state in plain text that a stopped adopt left, a link included", %{
+      opts: opts,
+      dir: dir,
+      tmp_dir: tmp_dir
+    } do
+      File.mkdir_p!(dir)
+      pulled = Path.join(dir, "adopt.tfstate")
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+
+      for leftover <- [
+            fn -> File.write!(pulled, "{}") end,
+            fn -> File.ln_s!(Path.join(tmp_dir, "elsewhere"), pulled) end
+          ] do
+        leftover.()
+
+        assert Server.adopt([provider: "oci"] ++ opts) ==
+                 {:error,
+                  "ehosctl wrote nothing. #{pulled} is a copy of a state in plain text, which " <>
+                    "an `adopt` that stopped left. Delete it, such as `rm #{pulled}`, then run " <>
+                    "`adopt` again"}
+
+        File.rm!(pulled)
+      end
+    end
+
     test "a folder that holds the data of OpenTofu, which it leaves as it was", %{
       opts: opts,
       dir: dir
@@ -702,6 +727,17 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert File.ls!(dir) == []
     end
 
+    test "removes the state in plain text when the push stops with an exception", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_oci(oci_account())
+      mock_tofu(raising: "push")
+
+      assert_raise RuntimeError, "push stopped", fn -> Server.adopt([provider: "oci"] ++ opts) end
+      refute File.exists?(Path.join(dir, "adopt.tfstate"))
+    end
+
     test "refuses when the corrected state cannot be pushed, and keeps nothing", %{
       opts: opts,
       dir: dir
@@ -712,8 +748,10 @@ defmodule EhosPlatform.Server.AdoptTest do
       assert Server.adopt([provider: "oci"] ++ opts) ==
                {:error,
                 %EhosPlatform.Failure{
-                  said: "`tofu state` failed with exit status 1.",
-                  tool_output: [{"tofu state", "Error: Cannot import non-existent remote object"}]
+                  said: "`tofu state push` failed with exit status 1.",
+                  tool_output: [
+                    {"tofu state push", "Error: Cannot import non-existent remote object"}
+                  ]
                 }}
 
       assert File.ls!(dir) == []
@@ -1366,11 +1404,12 @@ defmodule EhosPlatform.Server.AdoptTest do
 
   # OpenTofu: each run is sent to the test; `show` prints a plan of `plan`'s changes, `state pull`
   # prints `state` (by default the import's), `state push` sends the file it pushes and its mode,
-  # and a run with `failing` among its arguments fails.
+  # a run with `failing` among its arguments fails, and one with `raising` raises.
   defp mock_tofu(opts) do
     changes = Keyword.get(opts, :plan, [])
     failing = Keyword.get(opts, :failing)
     state = Keyword.get(opts, :state, imported_state())
+    raising = Keyword.get(opts, :raising)
 
     stub(CommandRunnerMock, :run_env, fn
       "gcloud", args, env ->
@@ -1382,6 +1421,9 @@ defmodule EhosPlatform.Server.AdoptTest do
         cond do
           failing != nil and failing in args ->
             {"Error: Cannot import non-existent remote object", 1}
+
+          raising != nil and raising in args ->
+            raise "push stopped"
 
           "show" in args ->
             {Jason.encode!(%{"resource_changes" => Enum.map(changes, &resource_change/1)}), 0}

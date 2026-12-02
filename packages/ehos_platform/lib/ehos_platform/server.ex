@@ -476,13 +476,14 @@ defmodule EhosPlatform.Server do
   without a public IP of its own when that IP is the reserved one
   (`EhosPlatform.Server.Adopt.kept_address/1`). Then it plans: a plan that makes, removes or
   replaces a resource, or that would take the reserved address from the server, is refused, and so
-  is anything before it, and a refusal leaves none of the files it wrote. A plan that changes a resource in place is said in a warning, with the attributes it
-  changes: the next `up/1` applies it. What `EhosPlatform.Server.Adopt.find/4` found and did not
-  refuse is said in a warning too. A refresh, which changes only the state, then writes the
-  module's outputs, the address among them. It records `installation.json` as `up/1` does, with
-  the key of `:ssh_key` and without the Oracle Cloud profile, which may only read the account, and
-  names no installation administrator: `up/1` with `:provisioning_key`
-  and `:administrator` does that next. The report names the passphrase and the state as new secrets.
+  is anything before it, and a refusal leaves none of the files it wrote. A plan that changes a
+  resource in place is said in a warning, with the attributes it changes: the next `up/1` applies
+  it. What `EhosPlatform.Server.Adopt.find/4` found and did not refuse is said in a warning too. A
+  refresh, which changes only the state, then writes the module's outputs, the address among them.
+  It records `installation.json` as `up/1` does, with the key of `:ssh_key` and without the Oracle
+  Cloud profile, which may only read the account, and names no installation administrator: `up/1`
+  with `:provisioning_key` and `:administrator` does that next, and records the profile it uses.
+  The report names the passphrase and the state as new secrets.
 
   It refuses a folder that holds a state, variables or `installation.json`, and a module that
   makes a resource it cannot find (`EhosPlatform.Server.Adopt.known/2`), before it reads the
@@ -497,6 +498,7 @@ defmodule EhosPlatform.Server do
   def adopt(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- require_provider(server),
+         :ok <- no_plain_state(server),
          :ok <- nothing_kept(server),
          :ok <- Adopt.supported(server.provider),
          :ok <- adoptable_module(server),
@@ -531,6 +533,24 @@ defmodule EhosPlatform.Server do
     "adopt.tfstate",
     "tofu"
   ]
+
+  # An `adopt` stopped while it pushed the corrected state can leave the state in plain text.
+  # Moved aside with the folder, it would be kept, and copied with the folder.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp no_plain_state(server) do
+    pulled = Path.join(server.dir, "adopt.tfstate")
+
+    case File.lstat(pulled) do
+      {:ok, _stat} ->
+        {:error,
+         "ehosctl wrote nothing. #{pulled} is a copy of a state in plain text, which an " <>
+           "`adopt` that stopped left. Delete it, such as `rm #{Shell.word(pulled)}`, then run " <>
+           "`adopt` again"}
+
+      {:error, _reason} ->
+        :ok
+    end
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp nothing_kept(server) do
@@ -712,21 +732,27 @@ defmodule EhosPlatform.Server do
     end
   end
 
+  # The pulled state is in plain text: it is written as every private file of the installation
+  # is, and removed however the push ends, an exception included.
   # sobelow_skip ["Traversal.FileModule"]
   defp push_state(server, state) do
     pulled = Path.join(server.dir, "adopt.tfstate")
 
-    with :ok <- File.touch(pulled),
-         :ok <- File.chmod(pulled, 0o600),
-         :ok <- File.write(pulled, Jason.encode!(state)) do
-      pushed = tofu(server, ["state", "push", pulled])
-      File.rm(pulled)
-      pushed
-    else
+    case PrivateFile.write(pulled, Jason.encode_to_iodata!(state)) do
+      :ok ->
+        try do
+          pushed(server, tofu_result(server, ["state", "push", pulled]))
+        after
+          File.rm(pulled)
+        end
+
       {:error, reason} ->
         {:error, "#{pulled} cannot be written: #{:file.format_error(reason)}"}
     end
   end
+
+  defp pushed(_server, {_output, 0}), do: :ok
+  defp pushed(_server, result), do: failure("tofu state push", result)
 
   defp address_left(_server, []), do: :ok
 
@@ -2349,6 +2375,15 @@ defmodule EhosPlatform.Server do
   defp record_place(%__MODULE__{place: nil} = server, vars),
     do: write_place(server, Provider.place(server.provider, vars))
 
+  # On Oracle Cloud, the profile `up` used is recorded too, since `adopt` records none: the profile
+  # that read the account may only read it.
+  defp record_place(%__MODULE__{provider: :oci, place: place} = server, %{"oci_profile" => used})
+       when is_binary(used) do
+    if place["oci_profile"] == used,
+      do: :ok,
+      else: write_place(server, Map.put(place, "oci_profile", used))
+  end
+
   defp record_place(_server, _vars), do: :ok
 
   # eh-os D-199: `up`, in this run or one after it stopped, names the first administrator with the
@@ -2720,7 +2755,7 @@ defmodule EhosPlatform.Server do
      "Applying this would take the reserved public address from ehos-#{server.name}, and the " <>
        "provider would delete it. Nothing was changed. The plan changes " <>
        "#{Enum.join(taken, ", ")}. A state that an older `adopt` wrote is one cause: move " <>
-       "#{server.dir} aside, then run #{suggested(server, "adopt")} again"}
+       "#{server.dir} aside, then run #{suggested(server, "adopt --provider oci")} again"}
   end
 
   defp allow_removal(_server, [], _replace?), do: :ok

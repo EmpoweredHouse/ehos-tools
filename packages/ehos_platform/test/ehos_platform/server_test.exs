@@ -892,7 +892,7 @@ defmodule EhosPlatform.ServerTest do
                     "the provider would delete it. Nothing was changed. The plan changes " <>
                     "oci_core_instance.server (create_vnic_details), oci_core_public_ip.server " <>
                     "(private_ip_id). A state that an older `adopt` wrote is one cause: move " <>
-                    "#{dir} aside, then run `mix ehos.server adopt` again"}
+                    "#{dir} aside, then run `mix ehos.server adopt --provider oci` again"}
 
         refute Enum.any?(tofu_runs(), &("apply" in &1))
       end
@@ -2690,6 +2690,40 @@ defmodule EhosPlatform.ServerTest do
       assert Server.provider_named(opts) == :ok
       assert Server.up(opts) == server_up()
       assert Server.status(opts) == status_done()
+    end
+
+    test "records the Oracle profile it uses where none is recorded, as after adopt", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.write!(
+        opts[:oci_config],
+        File.read!(opts[:oci_config]) <>
+          "[WRITER]\nuser=ocid1.user.oc1..writer\nfingerprint=cc:dd\ntenancy=#{@tenancy}\n" <>
+          "region=eu-frankfurt-1\nkey_file=~/.oci/writer.pem\n"
+      )
+
+      opts = Keyword.put(opts, :provider, "oci")
+      mock_tofu()
+      assert Server.up(opts) == server_up()
+
+      File.write!(
+        Path.join(dir, "installation.json"),
+        Jason.encode!(Map.delete(place(dir), "oci_profile"))
+      )
+
+      assert Server.up(Keyword.put(opts, :oci_profile, "WRITER")) == server_up()
+
+      assert place(dir) == %{
+               "provider" => "oci",
+               "oci_profile" => "WRITER",
+               "region" => "eu-frankfurt-1",
+               "tenancy_ocid" => @tenancy,
+               "ssh_key" => recorded_key(opts)
+             }
+
+      assert Server.up(opts) == server_up()
+      assert vars(dir) == oci_vars(%{"oci_profile" => "WRITER"})
     end
 
     # Made before D-83, when Oracle was the one provider: its variables and a state, no record.

@@ -96,13 +96,6 @@ defmodule Ehosctl.Server do
       help: "The region on AWS, GCP and OVHcloud. On Oracle, the region of the profile."
     ],
     aws_profile: [long: "--aws-profile", value_name: "PROFILE", help: "The AWS profile."],
-    oci_profile: [
-      long: "--oci-profile",
-      value_name: "PROFILE",
-      help:
-        "On Oracle Cloud, the profile in ~/.oci/config. `up` records it. By default the " <>
-          "profile that `up` recorded, else DEFAULT."
-    ],
     gcp_project: [long: "--gcp-project", value_name: "PROJECT", help: "The GCP project."],
     os_cloud: [
       long: "--os-cloud",
@@ -119,6 +112,13 @@ defmodule Ehosctl.Server do
   ]
 
   @up [
+    oci_profile: [
+      long: "--oci-profile",
+      value_name: "PROFILE",
+      help:
+        "On Oracle Cloud, the profile in ~/.oci/config. `up` records it. By default the " <>
+          "profile that `up` recorded, else DEFAULT."
+    ],
     ssh_from: [
       long: "--ssh-from",
       value_name: "CIDR",
@@ -251,7 +251,7 @@ defmodule Ehosctl.Server do
               "For the company that owns the installation, when its copy of the state is old " <>
               "or lost.",
           options:
-            Keyword.drop(@where, [:installation, :aws_profile, :oci_profile, :os_cloud]) ++
+            Keyword.drop(@where, [:installation, :aws_profile, :os_cloud]) ++
               [
                 installation: [
                   long: "--installation",
