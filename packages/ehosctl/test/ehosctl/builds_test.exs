@@ -61,7 +61,14 @@ defmodule Ehosctl.BuildsTest do
       serve_bundle_v3(provider, 200)
       {bundle, index} = assistant_bundle(tmp_dir)
 
-      {0, _stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {0,
+                """
+                Registered build #{@id} of ledger.
+                  image:  #{@image}
+                  stated: nothing
+                Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+                """, ""}
 
       assert registered(provider) == [
                [{"build", %{"image" => @image}} | bundle_parts(index)] ++
@@ -107,13 +114,19 @@ defmodule Ehosctl.BuildsTest do
 
     test "sends nothing when EHOS does not say whether it reads v3",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
       {bundle, _index} = assistant_bundle(tmp_dir)
-      FakeProvider.down(provider)
+
+      Ehosctl.FakeHTTP.stub(provider.http, "GET", "/schemas/ehos.bundle/v3.json", fn _conn ->
+        {:error, :unreachable, "#{provider.issuer} did not answer.", :sent}
+      end)
 
       assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
                {5, "",
                 "ehosctl: #{provider.issuer} did not answer.\nWhat to do:\n  Check the network " <>
                   "connection of this computer, then run the command again.\n"}
+
+      assert registrations(provider) == []
     end
 
     test "sends a utility service's OpenAPI file last, as its bundle names it, as it is",

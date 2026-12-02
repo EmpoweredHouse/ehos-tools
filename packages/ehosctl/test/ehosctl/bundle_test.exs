@@ -112,9 +112,20 @@ defmodule Ehosctl.BundleTest do
     test "reads a v3 bundle that names no assistant document, as a utility service's",
          %{tmp_dir: dir} do
       BundleFixture.write(dir, @manifest, [])
-      index!(dir, %{index!(dir) | "schema" => "ehos.bundle/v3"})
+      index = JSON.encode!(%{index!(dir) | "schema" => "ehos.bundle/v3"})
+      File.write!(Path.join(dir, "bundle.json"), index)
 
-      assert {:ok, %{assistant: nil, openapi: nil}} = Bundle.read(dir)
+      assert Bundle.read(dir) ==
+               {:ok,
+                %{
+                  index: index,
+                  manifest: @manifest,
+                  graphs: [],
+                  graph_bytes: 0,
+                  openapi: nil,
+                  assistant: nil,
+                  application: "ledger"
+                }}
     end
 
     test "refuses an assistant document changed after the index was written", %{tmp_dir: dir} do

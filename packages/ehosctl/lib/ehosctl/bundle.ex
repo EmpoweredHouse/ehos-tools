@@ -32,6 +32,7 @@ defmodule Ehosctl.Bundle do
   @v3 "ehos.bundle/v3"
   @schemas [@v1, @v2, @v3]
   @v3_schema "/schemas/ehos.bundle/v3.json"
+  @schema_bytes 65_536
   @manifest "ehos.manifest.json"
   @assistant "ehos.assistant.json"
   # The names an OpenAPI file has in a bundle, at its root, with the file's own extension.
@@ -118,6 +119,9 @@ defmodule Ehosctl.Bundle do
   def assistant_part(%{assistant: nil}, _installation, _opts), do: {:ok, [], nil}
 
   def assistant_part(%{assistant: bytes}, {_name, %{"url" => url}}, opts) do
+    # Only its status is read: the schema is a few KiB, so a larger answer is not read on.
+    opts = Keyword.put(opts, :max_bytes, @schema_bytes)
+
     case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
       {:ok, %{status: 200}} -> {:ok, [{"assistant", bytes}], nil}
       {:ok, _answer} -> {:ok, [], assistant_left_out(url)}
