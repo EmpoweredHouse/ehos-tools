@@ -1,0 +1,13 @@
+project: ehos_release
+kind: Changed
+body: |-
+    A release that changes a requirement line also moves the package that holds the line, by the
+      part of the version that the requirement changes, with a line "Requires `<package>` X.Y.Z
+      instead of A.B.C." in its notes. Before 1.0.0, a minor is breaking. A package that requires a
+      moved package moves too. Name the package that holds each requirement line as `required_by` in
+      `.github/ehos-release.json`: a file that holds the lines of several packages without it is
+      refused.
+time: 2026-12-02T12:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1354

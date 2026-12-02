@@ -154,19 +154,37 @@ they are. It always moves the tag's package: when that package has no fragment, 
 the sentence as its section. The `version` input applies to the tag's package alone.
 
 When a package requires another package of the same component, add the line of the requirement as
-a version file of the package it requires. ehos_contract's dashboard requires the engine:
+a version file of the package it requires. Set `required_by` to the package whose file holds the
+line. ehos_contract's dashboard requires the engine:
 
 ```json
 {"path": "packages/ehos_contract_web/mix.exs",
  "line": "  @ehos_contract_requirement \"~> {version}\"",
- "project": "ehos_contract"}
+ "project": "ehos_contract",
+ "required_by": "ehos_contract_web"}
 ```
 
-A release that moves the engine then writes its version into the dashboard's requirement too,
-even when it does not release the dashboard. Without it, Mix refuses the engine's next minor
-version, and the release fails its own checks. One file can hold the lines of several projects,
-and each line is named once. A requirement line does not replace the line of the package's own
-version: the release checks that each project has a line, not which one is its own.
+If a release moves the engine, it writes the new version of the engine into this line. Without
+the line, Mix refuses the next minor version of the engine, and the release fails its own checks.
+
+A release that changes a requirement line also moves the package that holds the line:
+
+1. The release finds the part of the version that the requirement changes. From `~> 0.19.0` to
+   `~> 0.20.0` is a minor. From `~> 0.12.0` to `~> 0.12.1` is a patch.
+2. The release moves the package by that part, above its latest release. If the fragments of the
+   package give a higher version, the release uses that version.
+3. The release adds a line to the notes of the package, under **Changed**: "Requires
+   `ehos_contract` 0.20.0 instead of 0.19.0." The line is breaking for a major. Below 1.0.0, it is
+   breaking for a minor too.
+4. If another package requires the moved package, the release moves that package too. It stops
+   when no requirement changes.
+
+So each version of a package has one content. You do not write a fragment for a requirement.
+
+One file can hold the lines of several packages, and each line is named once. Each package needs
+the line of its own version, without `required_by`. If a file holds the lines of more than one
+package, each line of another package needs `required_by`. The release refuses the configuration
+otherwise.
 
 ## Call the workflows
 

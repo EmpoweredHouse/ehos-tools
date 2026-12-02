@@ -149,22 +149,70 @@ defmodule EhosRelease.ConfigTest do
     end
   end
 
-  describe "a file that holds the lines of several projects (T-40)" do
+  describe "a file that holds the lines of several projects (T-40, T-44)" do
     @requirement %{
       "path" => "web/mix.exs",
       "line" => "@engine_requirement ~> {version}",
-      "project" => "engine"
+      "project" => "engine",
+      "required_by" => "web"
     }
 
-    test "reads a file whose lines carry two projects' versions" do
+    test "reads a file whose lines carry two projects' versions, the requirement with the " <>
+           "project that requires it" do
       tagged = Map.update!(@tagged, "version_files", &(&1 ++ [@requirement]))
       {:ok, config} = Config.parse(json(%{"c" => tagged}))
 
       assert config.components["c"].version_files == [
                %{path: "engine/mix.exs", line: "@version {version}", project: "engine"},
                %{path: "web/mix.exs", line: "@version {version}", project: "web"},
-               %{path: "web/mix.exs", line: "@engine_requirement ~> {version}", project: "engine"}
+               %{
+                 path: "web/mix.exs",
+                 line: "@engine_requirement ~> {version}",
+                 project: "engine",
+                 required_by: "web"
+               }
              ]
+    end
+
+    test "refuses a file with the lines of two projects that names no project requiring one" do
+      tagged =
+        Map.update!(@tagged, "version_files", &(&1 ++ [Map.delete(@requirement, "required_by")]))
+
+      assert refusal(tagged) ==
+               ".github/ehos-release.json: c's web/mix.exs holds the lines of engine and web: " <>
+                 "name the project that requires each line of another project, required_by"
+    end
+
+    test "refuses a requirement that names a project other than its file's, or its own project" do
+      other =
+        Map.update!(
+          @tagged,
+          "version_files",
+          &(&1 ++ [%{@requirement | "required_by" => "engine"}])
+        )
+
+      assert refusal(other) ==
+               ".github/ehos-release.json: c's web/mix.exs requires engine for engine, " <>
+                 "which is not the project whose version line the file holds"
+
+      outside =
+        Map.update!(
+          @tagged,
+          "version_files",
+          &(&1 ++ [%{@requirement | "required_by" => "graph"}])
+        )
+
+      assert refusal(outside) ==
+               ".github/ehos-release.json: c's web/mix.exs requires engine for graph, " <>
+                 "which is not the project whose version line the file holds"
+    end
+
+    test "refuses required_by in a component without a tag project" do
+      [file] = @component["version_files"]
+
+      assert refusal(%{@component | "version_files" => [Map.put(file, "required_by", "c")]}) ==
+               ".github/ehos-release.json: c's #{file["path"]} names required_by, and c no " <>
+                 "tag_project"
     end
 
     test "refuses a line of a file named twice, with or without a tag project" do

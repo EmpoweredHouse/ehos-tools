@@ -49,15 +49,21 @@ defmodule EhosRelease.Config do
   changie reads the sentence as a template, as it reads its own formats: `{{` in it starts one.
 
   A line belongs to its project, not its file (T-40): one file may hold the lines of several
-  projects, so that a release raises a package's requirement on a sibling it moves. A release
-  writes the lines of the projects it moves, and leaves the others as they were:
+  projects, so that a release raises a package's requirement on a sibling it moves. A line of
+  another project than the file's own names the project that requires it, `required_by` (T-44).
+  A release writes the lines of the projects it moves, and moves the project that requires one
+  of them too:
 
   ```json
   {"path": "packages/ehos_contract_web/mix.exs", "line": "  @version \\"{version}\\"",
    "project": "ehos_contract_web"},
   {"path": "packages/ehos_contract_web/mix.exs",
-   "line": "  @ehos_contract_requirement \\"~> {version}\\"", "project": "ehos_contract"}
+   "line": "  @ehos_contract_requirement \\"~> {version}\\"", "project": "ehos_contract",
+   "required_by": "ehos_contract_web"}
   ```
+
+  A file that holds the lines of several projects names `required_by` on each line but its own
+  project's, and `required_by` names the project whose version line the file holds.
 
   A component that names no `tag_project` gives all its projects and files one version. In either,
   a component names each line of a file once.
@@ -83,11 +89,13 @@ defmodule EhosRelease.Config do
 
     @typedoc """
     A file that carries the version, and the line that holds it, with `{version}`; in a component
-    with a `tag_project`, also the project whose version it carries.
+    with a `tag_project`, also the project whose version it carries, and for a requirement on a
+    sibling, the project whose file it is (`required_by`).
     """
     @type version_file ::
             %{path: String.t(), line: String.t()}
             | %{path: String.t(), line: String.t(), project: String.t()}
+            | %{path: String.t(), line: String.t(), project: String.t(), required_by: String.t()}
 
     @typedoc "Where a component pins the three repositories, and how that file is read."
     @type pin_source :: %{kind: String.t(), path: String.t()}
@@ -256,6 +264,7 @@ defmodule EhosRelease.Config do
                  "#{@path}: #{name}'s line for #{path} " <> "does not hold {version} exactly once"
                ) do
           version_file(name, %{path: path, line: line}, file["project"], tag_project)
+          |> required_by(name, file["required_by"], tag_project)
         end
 
       _other ->
@@ -278,6 +287,19 @@ defmodule EhosRelease.Config do
   defp version_file(name, file, _project, _tag_project),
     do: {:error, "#{@path}: #{name}'s #{file.path} names no project"}
 
+  defp required_by({:ok, file}, _name, nil, _tag_project), do: {:ok, file}
+
+  defp required_by({:ok, file}, name, _required_by, nil),
+    do: {:error, "#{@path}: #{name}'s #{file.path} names required_by, and #{name} no tag_project"}
+
+  defp required_by({:ok, file}, _name, required_by, _tag_project) when is_binary(required_by),
+    do: {:ok, Map.put(file, :required_by, required_by)}
+
+  defp required_by({:ok, file}, name, _required_by, _tag_project),
+    do: {:error, "#{@path}: #{name}'s #{file.path} names a required_by that is not a project"}
+
+  defp required_by(error, _name, _required_by, _tag_project), do: error
+
   # T-38: each project has a line that carries its version. A file may hold the lines of
   # several projects (T-40), and each line once.
   defp projects_versioned(name, files, projects, tag_project) do
@@ -292,7 +314,8 @@ defmodule EhosRelease.Config do
   defp projects_named(_name, _files, _projects, nil), do: :ok
 
   defp projects_named(name, files, projects, _tag_project) do
-    named = files |> Enum.map(& &1.project) |> Enum.uniq()
+    own = Enum.reject(files, &Map.has_key?(&1, :required_by))
+    named = own |> Enum.map(& &1.project) |> Enum.uniq()
 
     cond do
       named -- projects != [] ->
@@ -303,6 +326,35 @@ defmodule EhosRelease.Config do
       projects -- named != [] ->
         {:error,
          "#{@path}: #{name} has no version file for " <> Enum.join(projects -- named, ", ")}
+
+      true ->
+        requirements_named(name, files, own)
+    end
+  end
+
+  # T-44: a release moves the project that requires a line it writes, so each line of another
+  # project than its file's says which project that is.
+  defp requirements_named(name, files, own) do
+    owners =
+      own |> Enum.group_by(& &1.path, & &1.project) |> Map.new(fn {p, n} -> {p, Enum.uniq(n)} end)
+
+    shared = Enum.find(owners, fn {_path, projects} -> length(projects) > 1 end)
+
+    stray =
+      Enum.find(files, &(Map.has_key?(&1, :required_by) and owners[&1.path] != [&1.required_by]))
+
+    cond do
+      shared ->
+        {path, projects} = shared
+
+        {:error,
+         "#{@path}: #{name}'s #{path} holds the lines of #{Enum.join(Enum.sort(projects), " and ")}: " <>
+           "name the project that requires each line of another project, required_by"}
+
+      stray ->
+        {:error,
+         "#{@path}: #{name}'s #{stray.path} requires #{stray.project} for #{stray.required_by}, " <>
+           "which is not the project whose version line the file holds"}
 
       true ->
         :ok

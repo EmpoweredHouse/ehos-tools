@@ -60,9 +60,12 @@ hand-written fragments in the dashboard and the verifier that say only what the 
 - **A move is marked breaking** when the step is a major, or a minor of a project below 1.0.0,
   where a minor may break what the version before offered (CONTRIBUTING, "Versions").
 - **The release writes the line as a fragment** before `changie batch`: kind `Changed`, "Requires
-  `ehos_contract` 0.20.0, which the release moved from 0.19.0", with `Breaking` as above and, as
-  its `Issue`, the issues of the fragments that moved the required project. changie then writes the
-  notes and the changelog as for any fragment.
+  `ehos_contract` 0.20.0 instead of 0.19.0.", with `Breaking` as above and, as its `Issue`, the
+  issues of the required project's fragments, or of every fragment of the release when that
+  project has none of its own. changie then writes the notes and the changelog as for any
+  fragment.
+- **A requirement above the version the release gives its project is refused**, since writing it
+  would move the line back.
 - **The release repeats until nothing more moves.** A moved package may itself be required: the
   graph renderer moves the dashboard. Each pass only raises a version, and a version is bounded by
   a major above its latest release, so the repetition ends; a cycle of requirements needs no
