@@ -21,6 +21,16 @@ defmodule EhosPlatform.Server.AdoptTest do
   @project "office-project"
   @tenancy "ocid1.tenancy.oc1..tenancy"
   @key "ssh-ed25519 AAAAold builder"
+
+  # What a refusal for a list of oci that failed ends with: the policy that gives the rights.
+  @oci_rights " If `oci` says that the user of the profile is not authorized, add these " <>
+                "statements to a policy of the root compartment. `<group>` is a group that the " <>
+                "user is a member of:\n" <>
+                "  Allow group <group> to inspect compartments in tenancy\n" <>
+                "  Allow group <group> to read virtual-network-family in tenancy\n" <>
+                "  Allow group <group> to read instance-family in tenancy\n" <>
+                "  Allow group <group> to inspect volume-family in tenancy\n" <>
+                "Then run `adopt` again"
   @compute "https://www.googleapis.com/compute/v1/projects/#{@project}"
 
   # What every adoption warns of.
@@ -668,7 +678,24 @@ defmodule EhosPlatform.Server.AdoptTest do
                ])
     end
 
-    test "names the compartment whose list fails", %{opts: opts} do
+    test "names the policy that lets the user list the compartments when the list fails", %{
+      opts: opts
+    } do
+      mock_oci(%{oci_account() | failing: @tenancy})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`oci` failed with exit status 1. `adopt` could not list the compartments " <>
+                      "of the tenancy." <> @oci_rights,
+                  tool_output: [{"oci", "ServiceError: NotAuthorizedOrNotFound"}]
+                }}
+    end
+
+    test "names the compartment whose list fails, and the policy that lets the user read it", %{
+      opts: opts
+    } do
       account = oci_account()
 
       mock_oci(%{
@@ -683,8 +710,7 @@ defmodule EhosPlatform.Server.AdoptTest do
                   said:
                     "`oci` failed with exit status 1. It failed in the compartment ocid.closed. " <>
                       "`adopt` reads the network and compute resources of every compartment of " <>
-                      "the tenancy. If Oracle says that you may not read them, sign in with a " <>
-                      "user who may",
+                      "the tenancy." <> @oci_rights,
                   tool_output: [{"oci", "ServiceError: NotAuthorizedOrNotFound"}]
                 }}
     end

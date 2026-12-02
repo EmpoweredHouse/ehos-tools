@@ -201,6 +201,15 @@ defmodule Ehosctl.ServerTest do
 
       assert platform_calls() == []
     end
+
+    # A refusal of adopt on Oracle Cloud names the same statements as the page.
+    test "the reference page gives the policy that adopt's refusals name" do
+      page = File.read!(Path.expand("../../docs/commands/server.md", __DIR__))
+
+      policy = Enum.map_join(EhosPlatform.Server.Adopt.oci_policy("<group>"), "", &"  #{&1}\n")
+
+      assert page =~ "  ```text\n" <> policy <> "  ```\n"
+    end
   end
 
   describe "server up" do

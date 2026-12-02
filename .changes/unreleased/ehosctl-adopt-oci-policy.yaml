@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Changed
+body: |-
+    On Oracle Cloud, when `ehosctl server adopt` cannot list the compartments of the tenancy or
+      read one compartment, it gives the 4 read-only statements of the policy that give the rights.
+      Its reference page also lists the reserved public IP addresses that it reads.
+time: 2026-12-02T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1353
