@@ -21,6 +21,17 @@ defmodule EhosPlatform.Server.AdoptTest do
   @project "office-project"
   @tenancy "ocid1.tenancy.oc1..tenancy"
   @key "ssh-ed25519 AAAAold builder"
+
+  # What a refusal for a list of oci that failed ends with: the policy that gives the rights.
+  @oci_rights " If `oci` says that the user is not authorized, add these statements to a " <>
+                "policy of the root compartment. `<group>` is a group that the user of the " <>
+                "profile is a member of. If the group is in an identity domain other than " <>
+                "`Default`, write `'<domain>'/'<group>'` in its place:\n" <>
+                "  Allow group <group> to inspect compartments in tenancy\n" <>
+                "  Allow group <group> to read virtual-network-family in tenancy\n" <>
+                "  Allow group <group> to read instance-family in tenancy\n" <>
+                "  Allow group <group> to inspect volume-family in tenancy\n" <>
+                "Then run `adopt` again"
   @compute "https://www.googleapis.com/compute/v1/projects/#{@project}"
 
   # What every adoption warns of.
@@ -668,7 +679,24 @@ defmodule EhosPlatform.Server.AdoptTest do
                ])
     end
 
-    test "names the compartment whose list fails", %{opts: opts} do
+    test "names the policy that lets the user list the compartments when the list fails", %{
+      opts: opts
+    } do
+      mock_oci(%{oci_account() | failing: @tenancy})
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`oci` failed with exit status 1. `adopt` could not list the compartments " <>
+                      "of the tenancy." <> @oci_rights,
+                  tool_output: [{"oci", "ServiceError: NotAuthorizedOrNotFound"}]
+                }}
+    end
+
+    test "names the compartment whose list fails, and the policy that lets the user read it", %{
+      opts: opts
+    } do
       account = oci_account()
 
       mock_oci(%{
@@ -683,10 +711,35 @@ defmodule EhosPlatform.Server.AdoptTest do
                   said:
                     "`oci` failed with exit status 1. It failed in the compartment ocid.closed. " <>
                       "`adopt` reads the network and compute resources of every compartment of " <>
-                      "the tenancy. If Oracle says that you may not read them, sign in with a " <>
-                      "user who may",
+                      "the tenancy." <> @oci_rights,
                   tool_output: [{"oci", "ServiceError: NotAuthorizedOrNotFound"}]
                 }}
+    end
+
+    test "names no policy when the compartment list fails with nothing printed", %{opts: opts} do
+      mock_oci(%{oci_account() | failing: @tenancy} |> Map.put(:failing_says, ""))
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error, "`oci` failed with exit status 1."}
+    end
+
+    test "names the compartment, and no policy, when its list fails with nothing printed", %{
+      opts: opts
+    } do
+      account = oci_account()
+
+      mock_oci(
+        %{
+          account
+          | compartments: [%{"id" => "ocid.closed", "lifecycle-state" => "ACTIVE"}],
+            failing: "ocid.closed"
+        }
+        |> Map.put(:failing_says, "")
+      )
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                "`oci` failed with exit status 1. It failed in the compartment ocid.closed."}
     end
 
     test "refuses two VCNs of the same name", %{opts: opts} do
@@ -1151,7 +1204,7 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       case items do
         _items when compartment == failing ->
-          {"ServiceError: NotAuthorizedOrNotFound", 1}
+          {Map.get(account, :failing_says, "ServiceError: NotAuthorizedOrNotFound"), 1}
 
         :warning ->
           {"WARNING: Permissions on the config file are too open\n", 0}
