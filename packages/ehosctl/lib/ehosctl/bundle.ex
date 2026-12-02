@@ -108,27 +108,30 @@ defmodule Ehosctl.Bundle do
   defp assistant(dir, file), do: listed(dir, file)
 
   @doc """
-  `bundle` as it goes to `installation`. A bundle that names no assistant document goes as it is,
-  and so does one whose installation's EHOS reads `ehos.bundle/v3`, which it says by answering 200
-  to `GET /schemas/ehos.bundle/v3.json`, public as every schema is. One whose EHOS answers 404,
-  which does not read `v3` and would refuse its index, goes without the document, under an index
-  of the earliest version that holds the rest (`v1`, or `v2` with an OpenAPI file), with the
-  warning that says so. Any other answer is an error, as is none: a document is never left out
+  `bundle` as it goes to `installation`. A `v1` or `v2` bundle goes as it is, and so does a `v3`
+  one whose installation's EHOS reads `ehos.bundle/v3`, which it says by answering 200 to
+  `GET /schemas/ehos.bundle/v3.json`, public as every schema is. One whose EHOS answers 404, which
+  does not read `v3` and would refuse its index, goes without its assistant document, under an
+  index of the earliest version that holds the rest (`v1`, or `v2` with an OpenAPI file), with the
+  warning that says so when it named a document. Any other answer is an error, as is none: a document is never left out
   because EHOS could not say. A 401 or 403 says that the request carried no credential. Nothing
   was sent before an error.
   """
   @spec for_installation(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
           {:ok, t(), Output.warning() | nil} | Refusal.error()
-  def for_installation(bundle, installation, opts)
-  def for_installation(%{assistant: nil} = bundle, _installation, _opts), do: {:ok, bundle, nil}
+  def for_installation(bundle, installation, opts) do
+    if JSON.decode!(bundle.index)["schema"] == @v3,
+      do: v3_for_installation(bundle, installation, opts),
+      else: {:ok, bundle, nil}
+  end
 
-  def for_installation(bundle, {_name, %{"url" => url}} = installation, opts) do
+  defp v3_for_installation(bundle, {_name, %{"url" => url}} = installation, opts) do
     # Only its status is read: the schema is a few KiB, so a larger answer is not read on.
     opts = Keyword.merge(opts, max_bytes: @schema_bytes, public: true)
 
     case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
       {:ok, %{status: 200}} -> {:ok, bundle, nil}
-      {:ok, %{status: 404}} -> {:ok, without_assistant(bundle), assistant_left_out(url)}
+      {:ok, %{status: 404}} -> {:ok, without_assistant(bundle), left_out(bundle, url)}
       {:ok, %{status: status}} when status in [401, 403] -> schema_refused(url, status)
       {:ok, answer} -> Api.refusal(answer, installation)
       {:error, _kind, _message, :sent} = unanswered -> HTTP.unanswered_read(unanswered)
@@ -157,6 +160,9 @@ defmodule Ehosctl.Bundle do
        "#{Refusal.shown(url)} refused the request for #{@v3_schema} (HTTP #{status}). The schema " <>
          "is public, so ehosctl sent the request with no credential, and sent nothing else. " <>
          "Ask the operator to serve /schemas/ to anyone."}
+
+  defp left_out(%{assistant: nil}, _url), do: nil
+  defp left_out(_bundle, url), do: assistant_left_out(url)
 
   defp assistant_left_out(url),
     do:

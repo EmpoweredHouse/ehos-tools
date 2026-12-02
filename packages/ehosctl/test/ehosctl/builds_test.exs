@@ -105,6 +105,33 @@ defmodule Ehosctl.BuildsTest do
              ]
     end
 
+    test "sends a v3 bundle with no assistant document as it is where EHOS reads v3, as v1 where not",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      bundle = Path.join(tmp_dir, "v3-bundle")
+      v1 = BundleFixture.write(bundle, @manifest, assistant_graphs())
+      v3 = JSON.encode!(%{JSON.decode!(v1) | "schema" => "ehos.bundle/v3"})
+      File.write!(Path.join(bundle, "bundle.json"), v3)
+
+      for status <- [200, 404] do
+        serve_bundle_v3(provider, status)
+
+        assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+                 {0,
+                  """
+                  Registered build #{@id} of ledger.
+                    image:  #{@image}
+                    stated: nothing
+                  Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+                  """, ""}
+      end
+
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}} | bundle_parts(v3)],
+               [{"build", %{"image" => @image}} | bundle_parts(v1)]
+             ]
+    end
+
     test "sends a bundle with an OpenAPI file without its assistant document under a v2 index",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})

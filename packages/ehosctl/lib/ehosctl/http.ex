@@ -277,7 +277,7 @@ defmodule Ehosctl.HTTPImpl do
     env = Ehosctl.SystemEnv.current().all()
     origin = origin(url)
 
-    # A token exchange carries no credential, only the token it sends in its body.
+    # A token exchange sends no credential header: its credential is the token in its body.
     authorization = if credential, do: [{"authorization", "Bearer " <> credential}], else: []
 
     headers =
