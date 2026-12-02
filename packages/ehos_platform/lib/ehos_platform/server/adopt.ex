@@ -320,8 +320,9 @@ defmodule EhosPlatform.Server.Adopt do
     end
   end
 
-  # The person may lack the right to list the compartments. Only a failure with oci's output can
-  # be one: `oci` not installed, or a list it did not print, gets no policy.
+  # The person may lack the right to list the compartments, or to read one. Only a failure with
+  # oci's output can say so: `oci` not installed, a list it did not print, and an exit with nothing
+  # printed get no policy.
   defp compartments_listed({:error, %Failure{} = failure}),
     do:
       {:error,
@@ -333,13 +334,16 @@ defmodule EhosPlatform.Server.Adopt do
   defp compartments_listed(listed), do: listed
 
   # `adopt` reads every compartment of the tenancy, so the person may lack the rights for one.
-  defp in_compartment(compartment, message),
+  defp in_compartment(compartment, %Failure{} = failure),
     do:
       Failure.added(
-        message,
+        failure,
         " It failed in the compartment #{compartment}. `adopt` reads the network and compute " <>
           "resources of every compartment of the tenancy." <> oci_rights()
       )
+
+  defp in_compartment(compartment, message),
+    do: Failure.added(message, " It failed in the compartment #{compartment}.")
 
   # oci says NotAuthorizedOrNotFound for a missing right and for a resource that is not there:
   # the policy is named as a condition, beside oci's own output (ehos-tools#1353).

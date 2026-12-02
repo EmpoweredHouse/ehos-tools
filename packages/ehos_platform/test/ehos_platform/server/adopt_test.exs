@@ -715,6 +715,32 @@ defmodule EhosPlatform.Server.AdoptTest do
                 }}
     end
 
+    test "names no policy when the compartment list fails with nothing printed", %{opts: opts} do
+      mock_oci(%{oci_account() | failing: @tenancy} |> Map.put(:failing_says, ""))
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error, "`oci` failed with exit status 1."}
+    end
+
+    test "names the compartment, and no policy, when its list fails with nothing printed", %{
+      opts: opts
+    } do
+      account = oci_account()
+
+      mock_oci(
+        %{
+          account
+          | compartments: [%{"id" => "ocid.closed", "lifecycle-state" => "ACTIVE"}],
+            failing: "ocid.closed"
+        }
+        |> Map.put(:failing_says, "")
+      )
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                "`oci` failed with exit status 1. It failed in the compartment ocid.closed."}
+    end
+
     test "refuses two VCNs of the same name", %{opts: opts} do
       account = oci_account()
       vcn = hd(account.vcns)
@@ -1177,7 +1203,7 @@ defmodule EhosPlatform.Server.AdoptTest do
 
       case items do
         _items when compartment == failing ->
-          {"ServiceError: NotAuthorizedOrNotFound", 1}
+          {Map.get(account, :failing_says, "ServiceError: NotAuthorizedOrNotFound"), 1}
 
         :warning ->
           {"WARNING: Permissions on the config file are too open\n", 0}
