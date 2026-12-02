@@ -343,7 +343,8 @@ defmodule EhosRelease.MergedTest do
       assert Merged.merged(dir, @repository, @commit, mocks()) == {:ok, released()}
     end
 
-    test "passes a release that raises a requirement in the file of a project it leaves out",
+    test "refuses a release that raises a requirement in the file of a project it leaves out " <>
+           "(T-44)",
          %{tmp_dir: dir} do
       dir
       |> write_tagged!(%{"shop" => "0.5.0", "shop_ui" => "0.2.0", "shop_api" => "0.9.0"})
@@ -354,7 +355,8 @@ defmodule EhosRelease.MergedTest do
       mock_files(engine_only(ui_patch([], {"0.4.0", "0.5.0"})))
       mock_pins_and_tags()
 
-      assert Merged.merged(dir, @repository, @commit, mocks()) == {:ok, released()}
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error, [unreleased_owner()]}
     end
 
     test "refuses a change to the line of a project the release leaves out, in a file it changes",
@@ -370,7 +372,10 @@ defmodule EhosRelease.MergedTest do
 
       assert Merged.merged(dir, @repository, @commit, mocks()) ==
                {:error,
-                ["pull request 12 changes packages/shop_ui/mix.exs beyond its version lines"]}
+                [
+                  unreleased_owner(),
+                  "pull request 12 changes packages/shop_ui/mix.exs beyond its version lines"
+                ]}
     end
 
     test "refuses a removed line of a project the release leaves out, replaced by a moved one",
@@ -397,6 +402,7 @@ defmodule EhosRelease.MergedTest do
       assert Merged.merged(dir, @repository, @commit, mocks()) ==
                {:error,
                 [
+                  unreleased_owner(),
                   "pull request 12 removes a line of packages/shop_ui/mix.exs that is no version " <>
                     "line of a project it releases",
                   "packages/shop_ui/mix.exs: the line `#{requirement_line()}` is found 2 times, " <>
@@ -441,6 +447,11 @@ defmodule EhosRelease.MergedTest do
                 ]}
     end
   end
+
+  defp unreleased_owner,
+    do:
+      "pull request 12 releases shop, whose requirement packages/shop_ui/mix.exs holds, and " <>
+        "not shop_ui"
 
   defp released, do: %{component: "shop", version: "0.5.0", tag: "v0.5.0", pull_request: 12}
 

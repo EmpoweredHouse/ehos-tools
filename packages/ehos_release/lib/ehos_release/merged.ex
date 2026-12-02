@@ -11,6 +11,7 @@ defmodule EhosRelease.Merged do
   `.changes/<project>/X.Y.Z.md`, added by the pull request, names: the tag project's is the
   branch's, the version lines of a project released hold its version, and the lines of a project
   not released stay as they were, also in a file that holds the lines of several projects (T-40).
+  A project whose file holds the requirement on a project released is released too (T-44).
 
   It reads the pull request from GitHub itself, and decides nothing on another job's word. Every
   check runs before any refusal is answered. `opts` names the ways out: `:git` and `:github`.
@@ -196,6 +197,8 @@ defmodule EhosRelease.Merged do
               "#{pull.version}, the version of its branch"
           ]
 
+    refusals = refusals ++ unreleased_owners(component, versions, pull)
+
     expected =
       for %{path: path, line: line, project: project} <- component.version_files,
           Map.has_key?(versions, project),
@@ -203,6 +206,18 @@ defmodule EhosRelease.Merged do
           do: {{path, line}, versions[project]}
 
     {expected, refusals}
+  end
+
+  # T-44: one version of a project has one content, so a release that raises a requirement in a
+  # project's file releases that project.
+  defp unreleased_owners(component, versions, pull) do
+    for %{requirement_of: owner, project: project, path: path} <- component.version_files,
+        Map.has_key?(versions, project),
+        not Map.has_key?(versions, owner),
+        uniq: true,
+        do:
+          "pull request #{pull.number} releases #{project}, whose requirement #{path} holds, " <>
+            "and not #{owner}"
   end
 
   defp notes(changie_config) do

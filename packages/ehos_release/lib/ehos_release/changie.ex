@@ -24,12 +24,13 @@ defmodule EhosRelease.Changie do
               {:ok, String.t()} | {:error, String.t()}
 
   @doc """
-  Writes the version file of `project` for `version` with `text` alone, from no fragment: the
-  tag project's section when only other projects changed (T-38). `text` goes through the header
-  file `header`, a path in the checkout inside the directory of unreleased fragments, which
-  changie reads by its name there and deletes.
+  Writes the version file of `project` for `version` with `text` first, then its fragments, if
+  it has any, and deletes them: the tag project's section when only other projects changed
+  (T-38), and the sentence of a project whose requirement the release raised (T-44). `text` goes
+  through the header file `header`, a path in the checkout inside the directory of unreleased
+  fragments, which changie reads by its name there and deletes.
   """
-  @callback batch_alone(
+  @callback batch_with_text(
               dir :: Path.t(),
               project :: String.t(),
               version :: String.t(),
@@ -68,7 +69,7 @@ defmodule EhosRelease.ChangieImpl do
   end
 
   @impl true
-  def batch_alone(dir, project, version, header, text) do
+  def batch_with_text(dir, project, version, header, text) do
     with :ok <- write_header(dir, header, text) do
       batch(dir, project, version, ["--allow-no-changes", "--header-path", Path.basename(header)])
     end

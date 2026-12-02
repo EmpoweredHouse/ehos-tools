@@ -156,15 +156,14 @@ defmodule EhosRelease.ConfigTest do
       "project" => "engine"
     }
 
-    test "reads a file whose lines carry two projects' versions" do
+    test "refuses a file whose lines carry two projects' versions without naming whose file " <>
+           "it is (T-44)" do
       tagged = Map.update!(@tagged, "version_files", &(&1 ++ [@requirement]))
-      {:ok, config} = Config.parse(json(%{"c" => tagged}))
 
-      assert config.components["c"].version_files == [
-               %{path: "engine/mix.exs", line: "@version {version}", project: "engine"},
-               %{path: "web/mix.exs", line: "@version {version}", project: "web"},
-               %{path: "web/mix.exs", line: "@engine_requirement ~> {version}", project: "engine"}
-             ]
+      assert refusal(tagged) ==
+               ".github/ehos-release.json: c's web/mix.exs holds the lines of several " <>
+                 "projects: name the project whose file it is in requirement_of on each line " <>
+                 "of another project"
     end
 
     test "refuses a line of a file named twice, with or without a tag project" do
@@ -175,6 +174,84 @@ defmodule EhosRelease.ConfigTest do
 
       assert refusal(%{@component | "version_files" => [file, file]}) ==
                ".github/ehos-release.json: c names a line of #{file["path"]} twice"
+    end
+  end
+
+  describe "a requirement line, which names the project whose file holds it (T-44)" do
+    @owned Map.merge(@tagged, %{
+             "requirement_raised" => "Requires {required}.",
+             "version_files" =>
+               @tagged["version_files"] ++
+                 [
+                   %{
+                     "path" => "web/mix.exs",
+                     "line" => "@engine_requirement ~> {version}",
+                     "project" => "engine",
+                     "requirement_of" => "web"
+                   }
+                 ]
+           })
+
+    test "reads the project whose file holds the line, and the sentence" do
+      {:ok, config} = Config.parse(json(%{"c" => @owned}))
+
+      assert Map.take(config.components["c"], [:requirement_raised, :version_files]) == %{
+               requirement_raised: "Requires {required}.",
+               version_files: [
+                 %{path: "engine/mix.exs", line: "@version {version}", project: "engine"},
+                 %{path: "web/mix.exs", line: "@version {version}", project: "web"},
+                 %{
+                   path: "web/mix.exs",
+                   line: "@engine_requirement ~> {version}",
+                   project: "engine",
+                   requirement_of: "web"
+                 }
+               ]
+             }
+    end
+
+    test "refuses a project outside the component, the line's own, or a requirement without " <>
+           "a sentence, or a sentence without a requirement" do
+      [engine, web, requirement] = @owned["version_files"]
+
+      assert refusal(%{
+               @owned
+               | "version_files" => [engine, web, %{requirement | "requirement_of" => "graph"}]
+             }) ==
+               ".github/ehos-release.json: c's requirement_of names projects outside its " <>
+                 "changie_projects: graph"
+
+      assert refusal(%{
+               @owned
+               | "version_files" => [engine, web, %{requirement | "requirement_of" => "engine"}]
+             }) ==
+               ".github/ehos-release.json: c's requirement_of for web/mix.exs names no project " <>
+                 "other than the line's own"
+
+      graph = %{"path" => "graph/mix.exs", "line" => "@version {version}", "project" => "graph"}
+
+      assert refusal(%{
+               @owned
+               | "changie_projects" => ["engine", "web", "graph"],
+                 "changelogs" => ["engine/CHANGELOG.md", "web/CHANGELOG.md", "graph/CHANGELOG.md"],
+                 "version_files" => [
+                   engine,
+                   web,
+                   graph,
+                   %{requirement | "requirement_of" => "graph"}
+                 ]
+             }) ==
+               ".github/ehos-release.json: c's web/mix.exs holds the lines of several " <>
+                 "projects: name the project whose file it is in requirement_of on each line " <>
+                 "of another project"
+
+      assert refusal(Map.delete(@owned, "requirement_raised")) ==
+               ".github/ehos-release.json: c names requirement_of, and no sentence in " <>
+                 "requirement_raised"
+
+      assert refusal(Map.put(@tagged, "requirement_raised", "Requires {required}.")) ==
+               ".github/ehos-release.json: c has requirement_raised without a line naming " <>
+                 "requirement_of"
     end
   end
 

@@ -96,27 +96,42 @@ defmodule EhosRelease.ReleaseRepo do
     dir
   end
 
-  # T-40: `shop_ui` requires `shop`, on a line of its own `mix.exs` that carries `shop`'s version.
+  # T-40: `shop_ui` requires `shop`, on a line of its own `mix.exs` that carries `shop`'s version,
+  # and names `shop_ui` as the project whose file holds it (T-44). `owner` and `required` name
+  # another pair.
   @requirement ~s(  @shop_requirement "~> {version}")
 
-  def requirement_line, do: @requirement
+  def requirement_line(required \\ "shop"),
+    do: String.replace(@requirement, "shop", required, global: false)
 
-  def write_requirement!(dir, required) do
+  def requirement_raised, do: "Requires {required}, which this release moved."
+
+  def write_requirement!(dir, version, owner \\ "shop_ui", required \\ "shop") do
     config = dir |> Path.join(".github/ehos-release.json") |> File.read!() |> JSON.decode!()
+    line = requirement_line(required)
 
     config =
-      update_in(config, ["components", "shop", "version_files"], fn files ->
+      config
+      |> update_in(["components", "shop", "version_files"], fn files ->
         files ++
-          [%{"path" => "packages/shop_ui/mix.exs", "line" => @requirement, "project" => "shop"}]
+          [
+            %{
+              "path" => "packages/#{owner}/mix.exs",
+              "line" => line,
+              "project" => required,
+              "requirement_of" => owner
+            }
+          ]
       end)
+      |> put_in(["components", "shop", "requirement_raised"], requirement_raised())
 
     write(dir, ".github/ehos-release.json", JSON.encode!(config))
 
-    mix = Path.join(dir, "packages/shop_ui/mix.exs")
+    mix = Path.join(dir, "packages/#{owner}/mix.exs")
 
     File.write!(
       mix,
-      File.read!(mix) <> String.replace(@requirement, "{version}", required) <> "\n"
+      File.read!(mix) <> String.replace(line, "{version}", version) <> "\n"
     )
 
     dir

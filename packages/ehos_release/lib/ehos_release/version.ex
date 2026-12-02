@@ -47,6 +47,43 @@ defmodule EhosRelease.Version do
   end
 
   @doc """
+  The version a project whose latest release is `latest` takes when a version it requires moves
+  from `old` to `new` (T-44): its major when the requirement's major moved, its minor when the
+  requirement's minor moved, otherwise its patch.
+
+      iex> EhosRelease.Version.follow("0.20.0", "0.19.0", "0.20.0")
+      "0.21.0"
+
+      iex> EhosRelease.Version.follow("0.20.0", "0.19.0", "0.19.1")
+      "0.20.1"
+
+      iex> EhosRelease.Version.follow("0.20.0", "0.19.0-dev", "1.0.0")
+      "1.0.0"
+  """
+  @spec follow(String.t(), String.t(), String.t()) :: String.t()
+  def follow(latest, old, new) do
+    %Version{major: major, minor: minor} = Version.parse!(latest)
+
+    case {parts(old), parts(new)} do
+      {[old_major, _, _], [new_major, _, _]} when old_major != new_major ->
+        "#{major + 1}.0.0"
+
+      {[_, old_minor, _], [_, new_minor, _]} when old_minor != new_minor ->
+        "#{major}.#{minor + 1}.0"
+
+      _patch ->
+        patch(latest)
+    end
+  end
+
+  # The X.Y.Z a version line holds, before a pre-release or build it may carry.
+  defp parts(version) do
+    ~r/\A(\d+)\.(\d+)\.(\d+)/
+    |> Regex.run(version, capture: :all_but_first)
+    |> Enum.map(&String.to_integer/1)
+  end
+
+  @doc """
   The version a release takes: the input when there is one, otherwise the highest of the floors.
   Refused when the input is not `X.Y.Z` or is below a floor, and when the version is not above the
   highest tag. `why` says where the floor comes from, in a refusal.

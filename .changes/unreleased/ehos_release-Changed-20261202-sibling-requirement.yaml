@@ -1,0 +1,12 @@
+project: ehos_release
+kind: Changed
+body: |-
+    A release that raises the requirement of a package on another package also moves that package.
+      It moves the part of the version that the requirement moved: the major, the minor or the patch.
+      The sentence in `requirement_raised` is the first line of the section of that package.
+      A requirement line names the package of its file in `requirement_of`.
+      The release refuses a file that holds the lines of several projects without it.
+time: 2026-12-02T12:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1354

@@ -154,19 +154,42 @@ they are. It always moves the tag's package: when that package has no fragment, 
 the sentence as its section. The `version` input applies to the tag's package alone.
 
 When a package requires another package of the same component, add the line of the requirement as
-a version file of the package it requires. ehos_contract's dashboard requires the engine:
+a version file of the package it requires. Set `requirement_of` to the package whose file holds
+the line. ehos_contract's dashboard requires the engine:
 
 ```json
 {"path": "packages/ehos_contract_web/mix.exs",
  "line": "  @ehos_contract_requirement \"~> {version}\"",
- "project": "ehos_contract"}
+ "project": "ehos_contract",
+ "requirement_of": "ehos_contract_web"}
 ```
 
-A release that moves the engine then writes its version into the dashboard's requirement too,
-even when it does not release the dashboard. Without it, Mix refuses the engine's next minor
-version, and the release fails its own checks. One file can hold the lines of several projects,
-and each line is named once. A requirement line does not replace the line of the package's own
-version: the release checks that each project has a line, not which one is its own.
+Then set `requirement_raised` in the component to the sentence that says why the package moved.
+Put `{required}` where the release lists the packages it requires, with their new versions:
+
+```json
+"requirement_raised": "Requires {required}, which this release moved."
+```
+
+A release that moves the engine then writes its version into the requirement of the dashboard. It
+also moves the dashboard, so that one version of the dashboard has one content:
+
+- If the major of the requirement changes, the dashboard moves its major.
+- If the minor changes, the dashboard moves its minor.
+- If only the patch changes, the dashboard moves its patch.
+
+The release takes the higher of that version and the version that the fragments of the dashboard
+give. The sentence is the first line of the section of the dashboard, before its fragments. If
+the dashboard moves, the release also moves the packages that require the dashboard.
+
+The release does not move the package of the tag this way. If a requirement in its file needs a
+higher version than the release chose, the release stops. Give that version as the `version` input.
+
+Without the requirement line, Mix refuses the next minor version of the engine, and the release
+fails its own checks. One file can hold the lines of several projects, and each line is named
+once. If a file holds the lines of several projects, each line of another project must name the
+package of the file in `requirement_of`. If one does not, the release refuses the configuration. A requirement line does not replace the line of the package's own version: the release
+checks that each project has a line, not which one is its own.
 
 ## Call the workflows
 

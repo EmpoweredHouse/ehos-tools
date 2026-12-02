@@ -11,7 +11,9 @@ defmodule EhosRelease.Open do
   A component that names a `tag_project` (T-38) releases each project with fragments at its own
   version, and the tag project always: at the version the input names, otherwise at its floor,
   or, when it has no fragment, a patch above its latest release, with the component's
-  `tag_project_alone` sentence as its section.
+  `tag_project_alone` sentence as its section. A release that writes a project's requirement in
+  another project's file moves that project too (T-44), by the step the requirement moved, with
+  the component's `requirement_raised` sentence first in its section.
 
   `opts` names the ways out: `:git`, `:github` and `:changie`.
   """
@@ -93,7 +95,7 @@ defmodule EhosRelease.Open do
 
     {pins, pin_refusals} = Pins.read(source, component.pins)
     {floors, floor_refusals} = floors(source.dir, component, changie)
-    {alone, alone_refusals} = alone(source.dir, component, changie_config, floors, changie)
+    {alone, alone_refusals} = alone(source.dir, component, floors, changie)
     {highest, tag_refusals} = highest(git, repository, component.tag_prefix)
 
     refusals =
@@ -108,7 +110,12 @@ defmodule EhosRelease.Open do
     with :ok <- refused(refusals),
          tag_floors = tag_floors(component, floors, alone),
          why = why(component, alone),
-         {:ok, version} <- one(Version.choose(tag_floors, input, highest, why)) do
+         {:ok, version} <- one(Version.choose(tag_floors, input, highest, why)),
+         {:ok, held} <- held(source, component),
+         {:ok, versions} <-
+           follow(source.dir, component, held, versions(component, floors, version), changie),
+         texts = texts(component, alone, held, versions),
+         :ok <- refused(headers(source.dir, changie_config, texts)) do
       {:ok,
        %{
          version: version,
@@ -116,11 +123,141 @@ defmodule EhosRelease.Open do
          floor: Enum.max(tag_floors, Elixir.Version),
          why: why,
          highest: highest,
-         versions: versions(component, floors, version),
-         alone: alone && Map.put(alone, :text, sentence(component, floors)),
+         versions: versions,
+         texts:
+           Map.new(texts, fn {project, text} ->
+             {project, {header(changie_config, project), text}}
+           end),
          fragments: fragments
        }}
     end
+  end
+
+  # T-44: the version each requirement line holds before the release, by its path and line.
+  defp held(source, component) do
+    {held, refusals} =
+      for %{requirement_of: _owner, path: path, line: line} <- component.version_files,
+          reduce: {%{}, []} do
+        {held, refusals} ->
+          case version_of(source.dir, path, line) do
+            {:ok, version} -> {Map.put(held, {path, line}, version), refusals}
+            {:error, reason} -> {held, refusals ++ [reason]}
+          end
+      end
+
+    with :ok <- refused(refusals), do: {:ok, held}
+  end
+
+  defp version_of(dir, path, line) do
+    with {:ok, contents} <- read(dir, path),
+         {:ok, version} <- VersionFile.version(contents, line) do
+      {:ok, version}
+    else
+      {:error, reason} -> {:error, "#{path}: #{reason}"}
+    end
+  end
+
+  # T-44: a release that writes a requirement line moves the project whose file holds it, by the
+  # step the requirement moved, until no line it writes is in the file of a project it leaves. The
+  # tag project's version is chosen first, so a requirement that needs more of it is refused.
+  defp follow(dir, component, held, versions, changie, latest \\ %{}) do
+    moves = moves(component, held, versions)
+
+    with {:ok, latest} <- latest(dir, Enum.map(moves, & &1.owner), latest, changie) do
+      moves
+      |> Enum.map(&Map.put(&1, :needed, Version.follow(latest[&1.owner], &1.old, &1.new)))
+      |> Enum.reject(&at_least?(versions[&1.owner], &1.needed))
+      |> Enum.split_with(&(&1.owner == component.tag_project))
+      |> raise_owners(versions, &follow(dir, component, held, &1, changie, latest))
+    end
+  end
+
+  # Each project whose version is below what a requirement needs takes that version, and the
+  # release follows the lines that requires it in turn; the tag project's is refused.
+  defp raise_owners({[], []}, versions, _again), do: {:ok, versions}
+
+  defp raise_owners({[], raised}, versions, again) do
+    raised
+    |> Enum.reduce(versions, fn move, acc ->
+      Map.update(acc, move.owner, move.needed, &Enum.max([&1, move.needed], Elixir.Version))
+    end)
+    |> again.()
+  end
+
+  defp raise_owners({tag, _raised}, _versions, _again), do: {:error, Enum.map(tag, &tag_needs/1)}
+
+  # Each requirement line the release writes with a version other than the one it holds.
+  defp moves(component, held, versions) do
+    for %{requirement_of: owner, project: project, path: path, line: line} <-
+          component.version_files,
+        {:ok, new} <- [Map.fetch(versions, project)],
+        old = held[{path, line}],
+        old != new,
+        do: %{owner: owner, project: project, path: path, old: old, new: new}
+  end
+
+  defp latest(dir, owners, known, changie) do
+    owners
+    |> Enum.uniq()
+    |> Enum.reject(&Map.has_key?(known, &1))
+    |> Enum.reduce_while({:ok, known}, fn owner, {:ok, acc} ->
+      case changie.latest(dir, owner) do
+        {:ok, version} -> {:cont, {:ok, Map.put(acc, owner, version)}}
+        {:error, reason} -> {:halt, {:error, [reason]}}
+      end
+    end)
+  end
+
+  defp at_least?(nil, _needed), do: false
+  defp at_least?(version, needed), do: Elixir.Version.compare(version, needed) != :lt
+
+  defp tag_needs(move) do
+    "#{move.path} requires #{move.project} #{move.new}, which needs #{move.owner} at " <>
+      "#{move.needed} at least; give that version as the input"
+  end
+
+  # The sentence that comes first in a project's section: the tag project's when it has no
+  # fragment (T-38), and the requirements the release raised in a project's file (T-44).
+  defp texts(component, alone, held, versions) do
+    required =
+      component
+      |> moves(held, versions)
+      |> Enum.group_by(& &1.owner, &"#{&1.project} #{&1.new}")
+      |> Map.new(fn {owner, required} ->
+        {owner, requirement_sentence(component, required)}
+      end)
+
+    case alone do
+      nil ->
+        required
+
+      _alone ->
+        tag = component.tag_project
+        others = Map.delete(versions, tag)
+
+        Map.update(
+          required,
+          tag,
+          sentence(component, others),
+          &(sentence(component, others) <> "\n" <> &1)
+        )
+    end
+  end
+
+  defp requirement_sentence(component, required) do
+    listed = required |> Enum.uniq() |> Enum.sort() |> and_list()
+    String.replace(component.requirement_raised, "{required}", listed) <> "\n"
+  end
+
+  defp header(changie_config, project),
+    do: Path.join(ChangieConfig.unreleased(changie_config), "ehos-release-#{project}.md")
+
+  # The header file a section's sentence goes through must not exist yet.
+  defp headers(dir, changie_config, texts) do
+    for project <- texts |> Map.keys() |> Enum.sort(),
+        header = header(changie_config, project),
+        File.lstat(Path.join(dir, header)) != {:error, :enoent},
+        do: "#{header} exists, where the release writes the section of #{project}"
   end
 
   defp why(_component, nil), do: "the floor its fragments give"
@@ -142,30 +279,21 @@ defmodule EhosRelease.Open do
   defp versions(%{tag_project: tag}, floors, version), do: Map.put(floors, tag, version)
 
   # The tag project of a component that names one, when it has no fragment: a patch above its
-  # latest release, and the header file its sentence goes through, which must not exist yet.
-  defp alone(_dir, %{tag_project: nil}, _changie_config, _floors, _changie), do: {nil, []}
+  # latest release.
+  defp alone(_dir, %{tag_project: nil}, _floors, _changie), do: {nil, []}
 
-  defp alone(dir, %{tag_project: tag}, changie_config, floors, changie)
-       when not is_map_key(floors, tag) do
-    header = Path.join(ChangieConfig.unreleased(changie_config), "ehos-release-#{tag}.md")
-
-    case {changie.latest(dir, tag), File.lstat(Path.join(dir, header))} do
-      {{:ok, latest}, {:error, :enoent}} ->
-        {%{floor: Version.patch(latest), header: header}, []}
-
-      {{:ok, _latest}, _exists} ->
-        {nil, ["#{header} exists, where the release writes the section of #{tag}"]}
-
-      {{:error, reason}, _header} ->
-        {nil, [reason]}
+  defp alone(dir, %{tag_project: tag}, floors, changie) when not is_map_key(floors, tag) do
+    case changie.latest(dir, tag) do
+      {:ok, latest} -> {%{floor: Version.patch(latest)}, []}
+      {:error, reason} -> {nil, [reason]}
     end
   end
 
-  defp alone(_dir, _component, _changie_config, _floors, _changie), do: {nil, []}
+  defp alone(_dir, _component, _floors, _changie), do: {nil, []}
 
-  defp sentence(component, floors) do
+  defp sentence(component, versions) do
     released =
-      floors
+      versions
       |> Enum.sort()
       |> Enum.map(fn {project, version} -> "#{project} #{version}" end)
       |> and_list()
@@ -230,7 +358,7 @@ defmodule EhosRelease.Open do
   end
 
   defp apply_plan(dir, component, plan, changie) do
-    with :ok <- each(Enum.sort(plan.versions), &batch(dir, component, plan, &1, changie)),
+    with :ok <- each(Enum.sort(plan.versions), &batch(dir, plan, &1, changie)),
          :ok <- changie.merge(dir) do
       component.version_files
       |> Enum.flat_map(&with_version(&1, component, plan.versions))
@@ -239,11 +367,12 @@ defmodule EhosRelease.Open do
     |> refused_one()
   end
 
-  defp batch(dir, %{tag_project: tag}, %{alone: %{} = alone}, {tag, version}, changie),
-    do: changie.batch_alone(dir, tag, version, alone.header, alone.text)
-
-  defp batch(dir, _component, _plan, {project, version}, changie),
-    do: changie.batch(dir, project, version)
+  defp batch(dir, plan, {project, version}, changie) do
+    case Map.fetch(plan.texts, project) do
+      {:ok, {header, text}} -> changie.batch_with_text(dir, project, version, header, text)
+      :error -> changie.batch(dir, project, version)
+    end
+  end
 
   # A component of one version writes every file with it; one with a tag project writes the
   # files of the projects it releases, each with its project's version.

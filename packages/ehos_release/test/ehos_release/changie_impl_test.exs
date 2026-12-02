@@ -112,11 +112,32 @@ defmodule EhosRelease.ChangieImplTest do
     header = ".changes/unreleased/ehos-release-shop.md"
     File.mkdir_p!(Path.join(dir, ".changes/unreleased"))
 
-    assert ChangieImpl.batch_alone(dir, "shop", "0.4.1", header, "Released with shop_ui 0.2.1.\n") ==
+    assert ChangieImpl.batch_with_text(
+             dir,
+             "shop",
+             "0.4.1",
+             header,
+             "Released with shop_ui 0.2.1.\n"
+           ) ==
              :ok
 
     assert File.read!(Path.join(dir, ".changes/shop/0.4.1.md")) =~
              ~r/\A## \[0\.4\.1\] - [0-9-]+\n+Released with shop_ui 0\.2\.1\.\n/
+
+    assert File.ls!(Path.join(dir, ".changes/unreleased")) == []
+  end
+
+  test "writes the sentence before the fragments of a project that has some, and deletes both " <>
+         "(T-44)",
+       %{tmp_dir: dir} do
+    header = ".changes/unreleased/ehos-release-shop.md"
+    fragment(dir, "shop", "Fixed", "No", "a.yaml")
+
+    assert ChangieImpl.batch_with_text(dir, "shop", "0.5.0", header, "Requires shop_ui 0.3.0.\n") ==
+             :ok
+
+    assert File.read!(Path.join(dir, ".changes/shop/0.5.0.md")) =~
+             ~r/\A## \[0\.5\.0\] - [0-9-]+\n+Requires shop_ui 0\.3\.0\.\n+### Fixed\n+- Fixed a thing /
 
     assert File.ls!(Path.join(dir, ".changes/unreleased")) == []
   end
