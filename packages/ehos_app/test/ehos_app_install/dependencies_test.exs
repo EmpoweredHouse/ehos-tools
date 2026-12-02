@@ -7,6 +7,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   # The commit an earlier ehos_app pinned.
   @earlier_ref "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
 
+  # ehos_contract's release v0.20.0, which `main` pinned before ehos_app 0.43.0's release.
+  @twenty_ref "cb7d90d9cac62209848a1c4b98166e789e415a17"
+
   # ehos_contract's release v0.19.0, which ehos_app 0.42.0 pinned.
   @nineteen_ref "3b6bf859106c456a737840b2a5e1cb02b868e2ae"
 
@@ -75,10 +78,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
 
   ehos_contract's 0.21.0 changes the bundle: `mix ehos_contract.bundle` writes
   `ehos.bundle/v3`, with the assistant document `ehos.assistant.json`, and only for the
-  domain that the manifest names. `ehosctl` reads it from 0.61.0, which the CI workflow this
-  run writes installs; a workflow you changed keeps its own `ehosctl`, so move it to 0.61.0
-  or later. An EHOS that does not read `ehos.bundle/v3` gets the build without the document.
-  Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
+  domain that the manifest names. `ehosctl` reads it from 0.61.0, and the CI workflow of this
+  ehos_app installs 0.61.0. If this run left your workflow as it is, move its `ehosctl` to
+  0.61.0 or later. An EHOS that does not read `ehos.bundle/v3` gets the build without the
+  document. Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
   """
 
   describe "dependencies" do
@@ -411,6 +414,44 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       assert ("ehos_contract and ehos_contract_auth were moved" <> @moved_to_release) in igniter.notices
       assert igniter.warnings == []
       refute content(igniter, "lib/test/domain.ex") =~ "EhosContract.Assistant"
+    end
+
+    test "moves a project on v0.20.0, which main pinned before 0.43.0's release, to the release" do
+      igniter =
+        phx_test_project()
+        |> Igniter.Project.Deps.add_dep(
+          {:ehos_contract, "~> 0.20.0",
+           github: "EmpoweredHouse/ehos_contract",
+           sparse: "packages/ehos_contract",
+           ref: @twenty_ref,
+           override: true},
+          yes?: true
+        )
+        |> Igniter.Project.Deps.add_dep(
+          {:ehos_contract_auth, "~> 0.20.0",
+           github: "EmpoweredHouse/ehos_contract",
+           sparse: "packages/ehos_contract_auth",
+           ref: @twenty_ref},
+          yes?: true
+        )
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", ["--yes"])
+
+      assert dep(igniter, :ehos_contract) ==
+               {:ehos_contract, "~> 0.21.0",
+                github: "EmpoweredHouse/ehos_contract",
+                sparse: "packages/ehos_contract",
+                ref: @release_ref,
+                override: true}
+
+      assert dep(igniter, :ehos_contract_auth) ==
+               {:ehos_contract_auth, "~> 0.21.0",
+                github: "EmpoweredHouse/ehos_contract",
+                sparse: "packages/ehos_contract_auth",
+                ref: @release_ref}
+
+      assert ("ehos_contract and ehos_contract_auth were moved" <> @moved_to_release) in igniter.notices
+      assert igniter.warnings == []
     end
 
     test "moves both packages from main, which 0.5.0 to 0.6.1 followed, to the release" do
