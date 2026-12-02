@@ -12,7 +12,8 @@ defmodule Ehosctl.Bundle do
 
   The assistant document, `ehos.assistant.json`, says what the application opens to an AI
   assistant (eh-os D-214). It goes to an installation only when its EHOS reads `v3`
-  (`assistant_part/3`): an EHOS that does not would refuse the part.
+  (`for_installation/3`): an EHOS that does not would refuse the index that names it, so the
+  bundle goes to it without the document, under an index of an earlier version.
 
   As `docs/bundle.md` asks of whoever reads a bundle, each file is checked against the size and
   digest the index gives before it is used, and no file the index does not name is read. The index
@@ -22,6 +23,7 @@ defmodule Ehosctl.Bundle do
   directory could name one outside it.
   """
 
+  alias Ehosctl.Api
   alias Ehosctl.HTTP
   alias Ehosctl.Output
   alias Ehosctl.Refusal
@@ -106,34 +108,50 @@ defmodule Ehosctl.Bundle do
   defp assistant(dir, file), do: listed(dir, file)
 
   @doc """
-  The part `assistant` that goes to `installation` with `bundle`, after its graph documents: none
-  when the bundle names no assistant document; the document when the installation's EHOS reads
-  `ehos.bundle/v3`, which it says by answering 200 to `GET /schemas/ehos.bundle/v3.json`, public
-  as every schema is; and none, with the warning that says so, when it answers anything else. An
-  error says that the installation gave no answer; nothing was sent before it.
+  `bundle` as it goes to `installation`. A bundle that names no assistant document goes as it is,
+  and so does one whose installation's EHOS reads `ehos.bundle/v3`, which it says by answering 200
+  to `GET /schemas/ehos.bundle/v3.json`, public as every schema is. One whose EHOS answers 404,
+  which does not read `v3` and would refuse its index, goes without the document, under an index
+  of the earliest version that holds the rest (`v1`, or `v2` with an OpenAPI file), with the
+  warning that says so. Any other answer is an error, as is none: a document is never left out
+  because EHOS could not say. Nothing was sent before an error.
   """
-  @spec assistant_part(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
-          {:ok, [{String.t(), binary()}], Output.warning() | nil}
+  @spec for_installation(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
+          {:ok, t(), Output.warning() | nil}
           | {:error, Output.kind(), Ehosctl.Failure.message()}
-  def assistant_part(bundle, installation, opts)
-  def assistant_part(%{assistant: nil}, _installation, _opts), do: {:ok, [], nil}
+  def for_installation(bundle, installation, opts)
+  def for_installation(%{assistant: nil} = bundle, _installation, _opts), do: {:ok, bundle, nil}
 
-  def assistant_part(%{assistant: bytes}, {_name, %{"url" => url}}, opts) do
+  def for_installation(bundle, {_name, %{"url" => url}} = installation, opts) do
     # Only its status is read: the schema is a few KiB, so a larger answer is not read on.
     opts = Keyword.put(opts, :max_bytes, @schema_bytes)
 
     case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
-      {:ok, %{status: 200}} -> {:ok, [{"assistant", bytes}], nil}
-      {:ok, _answer} -> {:ok, [], assistant_left_out(url)}
+      {:ok, %{status: 200}} -> {:ok, bundle, nil}
+      {:ok, %{status: 404}} -> {:ok, without_assistant(bundle), assistant_left_out(url)}
+      {:ok, answer} -> Api.refusal(answer, installation)
       {:error, _kind, _message, :sent} = unanswered -> HTTP.unanswered_read(unanswered)
       error -> error
     end
   end
 
+  @doc "The part `assistant` of `bundle`, after its graph documents: none when it holds no document."
+  @spec assistant_part(t()) :: [{String.t(), binary()}]
+  def assistant_part(%{assistant: nil}), do: []
+  def assistant_part(%{assistant: bytes}), do: [{"assistant", bytes}]
+
+  # `v3` is `v2` with the assistant document, so the index without its entry is a `v2`'s, or a
+  # `v1`'s when it names no OpenAPI file either. Every file it names keeps its size and digest.
+  defp without_assistant(bundle) do
+    index = bundle.index |> JSON.decode!() |> Map.delete("assistant")
+    schema = if Map.has_key?(index, "openapi"), do: @v2, else: @v1
+    %{bundle | index: JSON.encode!(%{index | "schema" => schema}), assistant: nil}
+  end
+
   defp assistant_left_out(url),
     do:
       {"#{Refusal.shown(url)} does not take assistant documents yet.",
-       "Its EHOS does not read #{@v3}, so ehosctl left #{@assistant} out of what it sent. The " <>
+       "Its EHOS does not read #{@v3}, so ehosctl sent the bundle without #{@assistant}. The " <>
          "application opens nothing to an AI assistant there until the operator upgrades EHOS."}
 
   @doc """

@@ -59,8 +59,8 @@ defmodule Ehosctl.Deploy do
   of `--manifest` and `--graph`: its manifest and its graph documents, each checked against the size
   and digest its `bundle.json` gives (`Ehosctl.Bundle`), sent as they would be from their files.
   An `ehos.bundle/v3`'s assistant document goes last, as the part `assistant`, when the
-  installation's EHOS reads that version (`Ehosctl.Bundle.assistant_part/3`); otherwise it is left
-  out, with a warning on stderr, unless under `--json`.
+  installation's EHOS reads that version (`Ehosctl.Bundle.for_installation/3`); otherwise it is
+  left out, with a warning on stderr, unless under `--json`.
   Deploying from files stays, for an application built outside CI (D-146).
 
   `--commit` and `--ref` state where the image came from, sent as the parameters `commit` and
@@ -392,8 +392,11 @@ defmodule Ehosctl.Deploy do
   # deployment from files carries none.
   defp assistant(nil, _opts), do: {:ok, [], nil}
 
-  defp assistant(bundle, opts),
-    do: Bundle.assistant_part(bundle, Keyword.fetch!(opts, :installation), opts)
+  defp assistant(bundle, opts) do
+    with {:ok, bundle, left_out} <-
+           Bundle.for_installation(bundle, Keyword.fetch!(opts, :installation), opts),
+         do: {:ok, Bundle.assistant_part(bundle), left_out}
+  end
 
   # Said once nothing is left to refuse here, before the credential is fetched and the request
   # made, on stderr; not under `--json`, whose stderr holds a refusal's document alone, as

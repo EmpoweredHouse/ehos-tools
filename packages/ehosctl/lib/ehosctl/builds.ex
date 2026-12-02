@@ -13,10 +13,11 @@ defmodule Ehosctl.Builds do
   manifest names: a `multipart/form-data` body of the parts `build` (JSON: `image` and what is
   stated of it), `bundle`, `manifest`, then `graph` for each document in `bundle.json`'s order,
   then `assistant`, an application's assistant document, when an `ehos.bundle/v3` names one and
-  the installation's EHOS reads that version (`Ehosctl.Bundle.assistant_part/3`), and last
-  `openapi`, a utility service's OpenAPI file, when an `ehos.bundle/v2` or `v3` names one. An
-  assistant document left out is a warning: after the build, or in its `warnings` under `--json`,
-  or added to EHOS's refusal.
+  the installation's EHOS reads that version, and last `openapi`, a utility service's OpenAPI
+  file, when an `ehos.bundle/v2` or `v3` names one. To an EHOS that does not read `v3`, the bundle
+  goes without its assistant document, under an index of an earlier version that ehosctl writes
+  (`Ehosctl.Bundle.for_installation/3`), so the build EHOS keeps has that index's digest; it is a
+  warning, after the build, or in its `warnings` under `--json`.
   In a GitHub Actions job it states what it reads of the checkout and of the event
   (`Ehosctl.Checkout`), and EHOS takes the repository, ref, commit and run from the job's token;
   elsewhere it states nothing, and the build is the person's who registered it, deployed by its id
@@ -217,7 +218,7 @@ defmodule Ehosctl.Builds do
     with :ok <- image(image),
          {:ok, bundle} <- Bundle.read(dir),
          installation = Keyword.fetch!(opts, :installation),
-         {:ok, assistant, left_out} <- Bundle.assistant_part(bundle, installation, opts) do
+         {:ok, bundle, left_out} <- Bundle.for_installation(bundle, installation, opts) do
       app = bundle.application
       stated = Checkout.stated(env, Keyword.get_lazy(opts, :dir, &File.cwd!/0))
 
@@ -227,7 +228,8 @@ defmodule Ehosctl.Builds do
       body =
         Multipart.body(
           [{"build", build}, {"bundle", bundle.index}, {"manifest", bundle.manifest}] ++
-            Enum.map(bundle.graphs, &{"graph", &1}) ++ assistant ++ openapi_part(bundle.openapi)
+            Enum.map(bundle.graphs, &{"graph", &1}) ++
+            Bundle.assistant_part(bundle) ++ openapi_part(bundle.openapi)
         )
 
       # A job's exchange names the application whose trust is meant (T-18).
@@ -242,20 +244,12 @@ defmodule Ehosctl.Builds do
   end
 
   # An installation whose EHOS does not read `ehos.bundle/v3` gets the build without the
-  # assistant document. The warning goes with what it answers, so that `--json` keeps it too.
-  defp assistant_left_out(result, nil), do: result
-
-  defp assistant_left_out({:ok, registered}, warning) do
+  # assistant document. The warning goes with the build, so that `--json` keeps it too; a
+  # refusal says what went wrong without it.
+  defp assistant_left_out({:ok, registered}, {_head, _explanation} = warning) do
     json = Map.put(registered.json, :warnings, Output.warnings_json([warning]))
     {:ok, Map.merge(registered, %{json: json, warnings: [warning]})}
   end
-
-  # EHOS refuses a bundle it cannot read, and the warning says why.
-  defp assistant_left_out({:error, :invalid, _message, _refusal} = refused, {head, explanation}),
-    do: Refusal.added(refused, " " <> head <> " " <> explanation)
-
-  defp assistant_left_out({:error, :invalid, _message} = refused, {head, explanation}),
-    do: Refusal.added(refused, " " <> head <> " " <> explanation)
 
   defp assistant_left_out(result, _warning), do: result
 

@@ -30,8 +30,14 @@ If the bundle holds the OpenAPI file of a utility service, `register` sends it t
 If the bundle holds an assistant document, `register` sends it too. The assistant document,
 `ehos.assistant.json`, says what the application opens to an AI assistant. If the EHOS of the
 installation does not take assistant documents yet, `register` leaves the document out and
-writes a warning. Under `--json`, the warning is in `warnings`. If EHOS then refuses the build,
-the refusal says why.
+writes a warning. Under `--json`, the warning is in `warnings`. Such an EHOS refuses the index of
+an `ehos.bundle/v3`, so `register` sends an index of an earlier version that names every other
+file of the bundle with the same size and SHA-256. The build that EHOS keeps then has the digest
+of that index, not of the `bundle.json` in the directory.
+
+`register` asks EHOS whether it takes assistant documents before it sends anything. If EHOS gives
+no clear answer, for example because it is unavailable, `register` sends nothing and fails, so
+that a build never loses its assistant document by chance. Run the command again.
 
 If the same run attempt registers the same bundle again, EHOS gives back the build that it
 registered before. EHOS refuses another bundle from the same run attempt. EHOS takes at most 60

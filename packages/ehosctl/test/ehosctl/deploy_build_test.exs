@@ -869,12 +869,26 @@ defmodule Ehosctl.DeployBuildTest do
                "==> Sending with the application manifest: 1 graph document, " <>
                  "#{byte_size(@graph)} bytes in all.\n" <>
                  "! #{provider.issuer} does not take assistant documents yet.\n" <>
-                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl left ehos.assistant.json " <>
-                 "out of what it sent. The application opens nothing to an AI assistant there " <>
+                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl sent the bundle without " <>
+                 "ehos.assistant.json. The application opens nothing to an AI assistant there " <>
                  "until the operator upgrades EHOS.\n"
 
       assert [request] = requests(provider)
       assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"graph", @graph}]
+    end
+
+    test "deploys nothing when EHOS answers neither 200 nor 404 to whether it reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 503)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
+
+      assert ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} is unavailable (HTTP 503). Try again later.\n"}
+
+      assert requests(provider) == []
     end
 
     test "refuses a bundle changed since it was written, or of another application",

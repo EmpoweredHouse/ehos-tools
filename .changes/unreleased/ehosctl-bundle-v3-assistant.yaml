@@ -6,7 +6,9 @@ body: |-
       document says what the application opens to an AI assistant. `ehosctl` checks it against
       `bundle.json` and sends it with the build or the deployment. If the EHOS of the
       installation does not take assistant documents yet, `ehosctl` leaves the document out and
-      writes a warning.
+      writes a warning; `builds register` then sends the bundle under an index of an earlier
+      version. If EHOS gives no clear answer to whether it takes them, `ehosctl` sends nothing
+      and fails.
 time: 2026-12-02T10:00:00.000000+01:00
 custom:
     Breaking: "No"
