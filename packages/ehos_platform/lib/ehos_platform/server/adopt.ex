@@ -160,6 +160,65 @@ defmodule EhosPlatform.Server.Adopt do
   defp said_list(head, items, tail), do: head <> Enum.join(items, ", ") <> tail
 
   @doc """
+  An imported Oracle Cloud state, as `tofu state pull` prints it, with the instance's VNIC
+  recorded as the module makes it: without a public IP of its own. `{:ok, state}` is the
+  corrected state, its serial one higher, for `tofu state push`; `:unchanged` says that the state
+  needs no correction.
+
+  The provider imports `create_vnic_details.0.assign_public_ip` as `"true"` whenever the VNIC
+  has a public IP, the reserved one included, and the module says `false` (eh-os D-124). The next
+  apply would then delete the VNIC's public IP, which is the reserved address that the domain of
+  the installation points to. The state is corrected only when that public IP is the reserved
+  one: an ephemeral one is still removed by the next `up`, as D-124 does for an older server.
+  """
+  @spec kept_address(map()) :: {:ok, map()} | :unchanged
+  def kept_address(%{"resources" => resources, "serial" => serial} = state)
+      when is_list(resources) and is_integer(serial) do
+    reserved = attributes(resources, "oci_core_public_ip")
+    instance = attributes(resources, "oci_core_instance")
+
+    if own_ip_reserved?(reserved, instance),
+      do:
+        {:ok,
+         %{state | "resources" => Enum.map(resources, &without_own_ip/1), "serial" => serial + 1}},
+      else: :unchanged
+  end
+
+  def kept_address(_state), do: :unchanged
+
+  # The attributes of the module's one resource of `type`, named `server`, or nil.
+  defp attributes(resources, type) do
+    Enum.find_value(resources, fn
+      %{"mode" => "managed", "type" => ^type, "name" => "server", "instances" => [instance]} ->
+        instance["attributes"]
+
+      _other ->
+        nil
+    end)
+  end
+
+  defp own_ip_reserved?(
+         %{"lifetime" => "RESERVED", "ip_address" => address},
+         %{"public_ip" => address, "create_vnic_details" => [%{"assign_public_ip" => "true"} | _]}
+       )
+       when is_binary(address),
+       do: true
+
+  defp own_ip_reserved?(_reserved, _instance), do: false
+
+  defp without_own_ip(
+         %{"mode" => "managed", "type" => "oci_core_instance", "name" => "server"} = resource
+       ) do
+    update_in(
+      resource,
+      ["instances", Access.at(0), "attributes", "create_vnic_details", Access.at(0)],
+      &Map.put(&1, "assign_public_ip", "false")
+    )
+  end
+
+  defp without_own_ip(resource), do: resource
+
+  @doc """
   Finds the server `ehos-<name>` on `provider`, one of `providers/0`, in the place that
   `provider_vars` names, as `EhosPlatform.Server.Provider.variables/3` gives them.
 

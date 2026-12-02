@@ -374,6 +374,54 @@ defmodule EhosPlatform.Server.Provider do
   def size_attributes(:gcp), do: [["machine_type"]]
   def size_attributes(:ovh), do: [["flavor_name"]]
 
+  @doc """
+  The changes among a plan's `resource_changes` that would take the server's reserved public
+  address from it, each said as "address (attribute)". On Oracle Cloud: the instance's VNIC that
+  stops having a public IP while that IP is the reserved one, which the provider then deletes
+  (eh-os D-124), and the reserved IP moved to another private IP or unassigned. A private IP that
+  the plan does not know until the apply, as when the instance changes in place, is not one.
+  Elsewhere, none.
+  """
+  @spec address_taken(t(), [map()]) :: [String.t()]
+  def address_taken(:oci, resource_changes) do
+    changes = Map.new(resource_changes, &{&1["address"], &1["change"]})
+    reserved = Map.get(changes, "oci_core_public_ip.server", %{})
+    instance = Map.get(changes, "oci_core_instance.server", %{})
+
+    for {said, true} <- [
+          {"oci_core_instance.server (create_vnic_details)", own_ip_dropped?(instance, reserved)},
+          {"oci_core_public_ip.server (private_ip_id)", reserved_moved?(reserved)}
+        ],
+        do: said
+  end
+
+  def address_taken(_provider, _resource_changes), do: []
+
+  # A resource removed or made again is refused as such; only a change in place is looked at here.
+  defp own_ip_dropped?(
+         %{
+           "actions" => ["update"],
+           "before" => %{"public_ip" => address} = before,
+           "after" => %{} = after_
+         },
+         %{"before" => %{"ip_address" => address}}
+       )
+       when is_binary(address),
+       do: own_ip(before) == "true" and own_ip(after_) == "false"
+
+  defp own_ip_dropped?(_instance, _reserved), do: false
+
+  defp own_ip(%{"create_vnic_details" => [%{"assign_public_ip" => assign} | _]}), do: assign
+  defp own_ip(_values), do: nil
+
+  defp reserved_moved?(%{"actions" => ["update"], "before" => %{"private_ip_id" => old}} = change)
+       when is_binary(old),
+       do:
+         get_in(change, ["after_unknown", "private_ip_id"]) != true and
+           get_in(change, ["after", "private_ip_id"]) != old
+
+  defp reserved_moved?(_change), do: false
+
   defp add_size({:ok, nil}, _variable, size), do: {:cont, {:ok, size}}
   defp add_size({:ok, value}, variable, size), do: {:cont, {:ok, Map.put(size, variable, value)}}
   defp add_size({:error, message}, _variable, _size), do: {:halt, {:error, message}}

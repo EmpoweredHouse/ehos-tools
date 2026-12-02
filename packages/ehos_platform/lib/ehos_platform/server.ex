@@ -472,13 +472,16 @@ defmodule EhosPlatform.Server do
 
   It changes nothing in the cloud account. It finds the resources with
   `EhosPlatform.Server.Adopt`, writes the module's variables from them and imports each into a
-  new state, encrypted under the passphrase. Then it plans: a plan that makes, removes or replaces
-  a resource is refused, and so is anything before it, and a refusal leaves none of the files it
-  wrote. A plan that changes a resource in place is said in a warning, with the attributes it
+  new state, encrypted under the passphrase. On Oracle Cloud, it records the instance's VNIC
+  without a public IP of its own when that IP is the reserved one
+  (`EhosPlatform.Server.Adopt.kept_address/1`). Then it plans: a plan that makes, removes or
+  replaces a resource, or that would take the reserved address from the server, is refused, and so
+  is anything before it, and a refusal leaves none of the files it wrote. A plan that changes a resource in place is said in a warning, with the attributes it
   changes: the next `up/1` applies it. What `EhosPlatform.Server.Adopt.find/4` found and did not
   refuse is said in a warning too. A refresh, which changes only the state, then writes the
   module's outputs, the address among them. It records `installation.json` as `up/1` does, with
-  the key of `:ssh_key`, and names no installation administrator: `up/1` with `:provisioning_key`
+  the key of `:ssh_key` and without the Oracle Cloud profile, which may only read the account, and
+  names no installation administrator: `up/1` with `:provisioning_key`
   and `:administrator` does that next. The report names the passphrase and the state as new secrets.
 
   It refuses a folder that holds a state, variables or `installation.json`, and a module that
@@ -525,6 +528,7 @@ defmodule EhosPlatform.Server do
     "server.tfvars.json",
     "installation.json",
     "adopt.tfplan",
+    "adopt.tfstate",
     "tofu"
   ]
 
@@ -595,10 +599,12 @@ defmodule EhosPlatform.Server do
          :ok <- write_vars(server, vars, vars_path(server)),
          :ok <- init(server),
          :ok <- import_each(server, imports),
+         :ok <- own_address_kept(server),
          :ok <- step(server, "Planning ehos-#{server.name} with the new state"),
          :ok <- tofu(server, ["plan", "-input=false", "-out=#{plan}" | var_file(server)]),
          {:ok, resources} <- resource_changes(server, plan),
          {:ok, updated} <- kept_as_made(resources),
+         :ok <- address_left(server, Provider.address_taken(server.provider, resources)),
          # An import writes no output; a refresh writes the address that `tunnel` and `status`
          # read, and changes nothing in the account.
          :ok <-
@@ -608,7 +614,9 @@ defmodule EhosPlatform.Server do
              "-auto-approve",
              "-refresh-only" | var_file(server)
            ]),
-         place = Provider.place(server.provider, vars),
+         # The profile that read the account may only read it (`Adopt.oci_policy/1`): `up` takes
+         # its own, else DEFAULT.
+         place = server.provider |> Provider.place(vars) |> Map.delete("oci_profile"),
          :ok <-
            write_place(
              server,
@@ -675,6 +683,60 @@ defmodule EhosPlatform.Server do
         refused -> {:halt, refused}
       end
     end)
+  end
+
+  # On Oracle Cloud, the import records the instance's VNIC with a public IP of its own when its
+  # public IP is the reserved one, and the next apply would delete that address
+  # (`EhosPlatform.Server.Adopt.kept_address/1`). The state is written again as the module makes
+  # the VNIC, from a file only this user can read, which is removed after.
+  defp own_address_kept(%__MODULE__{provider: :oci} = server) do
+    with {:ok, state} <- pulled_state(server),
+         {:ok, corrected} <- Adopt.kept_address(state) do
+      push_state(server, corrected)
+    else
+      :unchanged -> :ok
+      refused -> refused
+    end
+  end
+
+  defp own_address_kept(_server), do: :ok
+
+  defp pulled_state(server) do
+    with {output, 0} <- tofu_result(server, ["state", "pull"]),
+         {:ok, %{} = state} <- output |> json() |> Jason.decode() do
+      {:ok, state}
+    else
+      {_output, status} = result when is_integer(status) -> failure("tofu state pull", result)
+      {:error, :not_found} = result -> failure("tofu state pull", result)
+      _other -> {:error, "`tofu state pull` did not print a state"}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp push_state(server, state) do
+    pulled = Path.join(server.dir, "adopt.tfstate")
+
+    with :ok <- File.touch(pulled),
+         :ok <- File.chmod(pulled, 0o600),
+         :ok <- File.write(pulled, Jason.encode!(state)) do
+      pushed = tofu(server, ["state", "push", pulled])
+      File.rm(pulled)
+      pushed
+    else
+      {:error, reason} ->
+        {:error, "#{pulled} cannot be written: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp address_left(_server, []), do: :ok
+
+  defp address_left(server, taken) do
+    {:error,
+     "ehosctl wrote nothing. With the new state, the next `up` would take the reserved public " <>
+       "address from ehos-#{server.name}, and the provider would delete it:\n" <>
+       Enum.map_join(taken, "\n", &"  - #{&1}") <>
+       "\nThe server is not as the module of this release makes it. Compare the instance's " <>
+       "VNIC and the reserved public IP with the module"}
   end
 
   # The plan with the new state keeps every resource: one it makes, removes or replaces means the
@@ -2169,6 +2231,7 @@ defmodule EhosPlatform.Server do
          :ok <- tofu(server, planning),
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),
+         :ok <- address_kept(server, planned.taken),
          :ok <- own_key_on_new_server(server, vars, planned),
          :ok <- key_in_place(server, vars, planned),
          :ok <- record_place(server, vars) do
@@ -2541,6 +2604,9 @@ defmodule EhosPlatform.Server do
     {:ok,
      %{
        deleted: for({address, actions, _change} <- resources, "delete" in actions, do: address),
+       # What would take the reserved public address from the server, which the provider would
+       # then delete.
+       taken: Provider.address_taken(provider, Map.get(plan, "resource_changes", [])),
        # Whether the apply makes the server, anew or again, as after it was removed by hand.
        created?:
          Enum.any?(resources, fn {address, actions, _change} ->
@@ -2643,6 +2709,18 @@ defmodule EhosPlatform.Server do
          server,
          "up #{replace}--provisioning-key #{Shell.word(server.ssh_key <> ".pub")}"
        )}
+  end
+
+  defp address_kept(_server, []), do: :ok
+
+  # The domain of the installation points to the reserved address, and a deleted one does not
+  # come back. A state that an older `adopt` wrote is one cause (ehos-tools#1359).
+  defp address_kept(server, taken) do
+    {:error,
+     "Applying this would take the reserved public address from ehos-#{server.name}, and the " <>
+       "provider would delete it. Nothing was changed. The plan changes " <>
+       "#{Enum.join(taken, ", ")}. A state that an older `adopt` wrote is one cause: move " <>
+       "#{server.dir} aside, then run #{suggested(server, "adopt")} again"}
   end
 
   defp allow_removal(_server, [], _replace?), do: :ok

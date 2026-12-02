@@ -621,6 +621,14 @@ defmodule EhosPlatform.Server.AdoptTest do
                "public_certificates" => true
              }
 
+      # The profile that read the account is not the one `up` changes the server with.
+      assert dir |> Path.join("installation.json") |> File.read!() |> Jason.decode!() == %{
+               "provider" => "oci",
+               "tenancy_ocid" => @tenancy,
+               "region" => "eu-frankfurt-1",
+               "ssh_key" => "~/office_owner"
+             }
+
       assert tofu_calls() == [
                "init",
                "import oci_core_vcn.this ocid.vcn",
@@ -630,10 +638,85 @@ defmodule EhosPlatform.Server.AdoptTest do
                "import oci_core_subnet.this ocid.subnet",
                "import oci_core_instance.server ocid.instance",
                "import oci_core_public_ip.server ocid.ip",
+               "state pull",
+               "state push",
                "plan",
                "show",
                "apply"
              ]
+    end
+
+    test "records the VNIC without a public IP of its own when that IP is the reserved one", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_oci(oci_account())
+      mock_tofu([])
+
+      assert {:ok, %Report{}} = Server.adopt([provider: "oci"] ++ opts)
+
+      assert_received {:pushed, pushed, 0o600}
+      {:ok, expected} = Adopt.kept_address(imported_state())
+      assert pushed == expected
+      refute File.exists?(Path.join(dir, "adopt.tfstate"))
+    end
+
+    test "leaves the state as imported when the VNIC's public IP is an ephemeral one", %{
+      opts: opts
+    } do
+      mock_oci(oci_account())
+      mock_tofu(state: imported_state(lifetime: "EPHEMERAL"))
+
+      assert {:ok, %Report{}} = Server.adopt([provider: "oci"] ++ opts)
+
+      refute_received {:pushed, _state, _mode}
+      assert "state push" not in tofu_calls()
+    end
+
+    test "refuses a plan that would take the reserved address, and keeps nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_oci(oci_account())
+
+      mock_tofu(
+        plan: [
+          {"oci_core_instance.server", ["update"],
+           %{
+             "public_ip" => "203.0.113.20",
+             "create_vnic_details" => [%{"assign_public_ip" => "true"}]
+           }, %{"create_vnic_details" => [%{"assign_public_ip" => "false"}]}},
+          {"oci_core_public_ip.server", ["no-op"], %{"ip_address" => "203.0.113.20"},
+           %{"ip_address" => "203.0.113.20"}}
+        ]
+      )
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. With the new state, the next `up` would take the " <>
+                  "reserved public address from ehos-office, and the provider would delete it:\n" <>
+                  "  - oci_core_instance.server (create_vnic_details)\n" <>
+                  "The server is not as the module of this release makes it. Compare the " <>
+                  "instance's VNIC and the reserved public IP with the module"}
+
+      assert File.ls!(dir) == []
+    end
+
+    test "refuses when the corrected state cannot be pushed, and keeps nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_oci(oci_account())
+      mock_tofu(failing: "push")
+
+      assert Server.adopt([provider: "oci"] ++ opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said: "`tofu state` failed with exit status 1.",
+                  tool_output: [{"tofu state", "Error: Cannot import non-existent remote object"}]
+                }}
+
+      assert File.ls!(dir) == []
     end
 
     test "lists each compartment under the root that is not deleted, where a person can add", %{
@@ -947,6 +1030,59 @@ defmodule EhosPlatform.Server.AdoptTest do
     end
   end
 
+  describe "kept_address/1" do
+    test "records the VNIC without a public IP of its own, one serial later" do
+      state = imported_state()
+
+      assert Adopt.kept_address(state) ==
+               {:ok,
+                %{
+                  state
+                  | "serial" => 9,
+                    "resources" =>
+                      List.update_at(
+                        state["resources"],
+                        1,
+                        &put_in(
+                          &1,
+                          ["instances", Access.at(0), "attributes", "create_vnic_details"],
+                          [
+                            %{
+                              "assign_public_ip" => "false",
+                              "assign_private_dns_record" => true,
+                              "hostname_label" => "ehos",
+                              "subnet_id" => "ocid.subnet"
+                            }
+                          ]
+                        )
+                      )
+                }}
+    end
+
+    test "leaves a state whose VNIC has no public IP of its own" do
+      assert Adopt.kept_address(imported_state(assign_public_ip: "false")) == :unchanged
+    end
+
+    test "leaves a state whose VNIC has an ephemeral public IP, which the next up removes" do
+      assert Adopt.kept_address(imported_state(lifetime: "EPHEMERAL")) == :unchanged
+    end
+
+    test "leaves a state whose reserved IP is not the VNIC's" do
+      state =
+        put_in(
+          imported_state(),
+          ["resources", Access.at(2), "instances", Access.at(0), "attributes", "ip_address"],
+          "198.51.100.4"
+        )
+
+      assert Adopt.kept_address(state) == :unchanged
+    end
+
+    test "leaves what is not a state" do
+      assert Adopt.kept_address(%{"resources" => "none"}) == :unchanged
+    end
+  end
+
   describe "known/2" do
     test "accepts a module that makes the resources adopt finds", %{src: src} do
       for provider <- ["gcp", "oci"] do
@@ -1109,6 +1245,9 @@ defmodule EhosPlatform.Server.AdoptTest do
         ["import" | rest] ->
           Enum.join(["import" | Enum.reject(rest, &String.starts_with?(&1, "-"))], " ")
 
+        ["state", command | _] ->
+          "state #{command}"
+
         [command | _] ->
           command
       end
@@ -1225,11 +1364,13 @@ defmodule EhosPlatform.Server.AdoptTest do
          "Compare them with the audit log of the account. Remove or rename what nobody made " <>
          "for the installation, then run `adopt` again"}
 
-  # OpenTofu: each run is sent to the test; `show` prints a plan of `plan`'s changes, and an import
-  # of `failing` fails.
+  # OpenTofu: each run is sent to the test; `show` prints a plan of `plan`'s changes, `state pull`
+  # prints `state` (by default the import's), `state push` sends the file it pushes and its mode,
+  # and a run with `failing` among its arguments fails.
   defp mock_tofu(opts) do
     changes = Keyword.get(opts, :plan, [])
     failing = Keyword.get(opts, :failing)
+    state = Keyword.get(opts, :state, imported_state())
 
     stub(CommandRunnerMock, :run_env, fn
       "gcloud", args, env ->
@@ -1245,10 +1386,94 @@ defmodule EhosPlatform.Server.AdoptTest do
           "show" in args ->
             {Jason.encode!(%{"resource_changes" => Enum.map(changes, &resource_change/1)}), 0}
 
+          "pull" in args ->
+            {Jason.encode!(state), 0}
+
+          "push" in args ->
+            pushed = Enum.find(args, &String.ends_with?(&1, ".tfstate"))
+            %File.Stat{mode: mode} = File.stat!(pushed)
+
+            send(
+              self(),
+              {:pushed, pushed |> File.read!() |> Jason.decode!(), Bitwise.band(mode, 0o777)}
+            )
+
+            {"", 0}
+
           true ->
             {"", 0}
         end
     end)
+  end
+
+  # The state that `tofu state pull` prints after the import of a server that eh-os's module made
+  # with a reserved public IP: the provider reads the VNIC as having a public IP of its own. Each
+  # resource keeps the attributes that matter here, as the provider writes them.
+  defp imported_state(opts \\ []) do
+    assign = Keyword.get(opts, :assign_public_ip, "true")
+    lifetime = Keyword.get(opts, :lifetime, "RESERVED")
+
+    %{
+      "version" => 4,
+      "terraform_version" => "1.13.1",
+      "serial" => 8,
+      "lineage" => "a1b2c3d4-0000-4000-8000-000000000000",
+      "outputs" => %{},
+      "resources" => [
+        %{
+          "mode" => "data",
+          "type" => "oci_core_vnic_attachments",
+          "name" => "server",
+          "provider" => "provider[\"registry.opentofu.org/oracle/oci\"]",
+          "instances" => [%{"schema_version" => 0, "attributes" => %{"id" => "attachments"}}]
+        },
+        %{
+          "mode" => "managed",
+          "type" => "oci_core_instance",
+          "name" => "server",
+          "provider" => "provider[\"registry.opentofu.org/oracle/oci\"]",
+          "instances" => [
+            %{
+              "schema_version" => 0,
+              "attributes" => %{
+                "id" => "ocid.instance",
+                "display_name" => "ehos-office",
+                "public_ip" => "203.0.113.20",
+                "private_ip" => "10.0.1.2",
+                "create_vnic_details" => [
+                  %{
+                    "assign_public_ip" => assign,
+                    "assign_private_dns_record" => true,
+                    "hostname_label" => "ehos",
+                    "subnet_id" => "ocid.subnet"
+                  }
+                ]
+              },
+              "sensitive_attributes" => []
+            }
+          ]
+        },
+        %{
+          "mode" => "managed",
+          "type" => "oci_core_public_ip",
+          "name" => "server",
+          "provider" => "provider[\"registry.opentofu.org/oracle/oci\"]",
+          "instances" => [
+            %{
+              "schema_version" => 0,
+              "attributes" => %{
+                "id" => "ocid.ip",
+                "display_name" => "ehos-office",
+                "ip_address" => "203.0.113.20",
+                "lifetime" => lifetime,
+                "private_ip_id" => "ocid.privateip"
+              },
+              "sensitive_attributes" => []
+            }
+          ]
+        }
+      ]
+    }
   end
 
   defp resource_change({address, actions}),

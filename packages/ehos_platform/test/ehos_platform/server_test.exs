@@ -854,6 +854,50 @@ defmodule EhosPlatform.ServerTest do
       assert Server.up(opts) == refused("oci_core_security_list.this")
     end
 
+    test "refuses a plan that would take the reserved address, even with --replace", %{
+      opts: opts,
+      dir: dir
+    } do
+      plan =
+        Jason.encode!(%{
+          "resource_changes" => [
+            %{
+              "address" => "oci_core_instance.server",
+              "change" => %{
+                "actions" => ["update"],
+                "before" => %{
+                  "public_ip" => "203.0.113.20",
+                  "create_vnic_details" => [%{"assign_public_ip" => "true"}]
+                },
+                "after" => %{"create_vnic_details" => [%{"assign_public_ip" => "false"}]}
+              }
+            },
+            %{
+              "address" => "oci_core_public_ip.server",
+              "change" => %{
+                "actions" => ["update"],
+                "before" => %{"ip_address" => "203.0.113.20", "private_ip_id" => "ocid.private"},
+                "after" => %{"ip_address" => "203.0.113.20", "private_ip_id" => nil}
+              }
+            }
+          ]
+        })
+
+      for replace? <- [false, true] do
+        mock_tofu(%{"show" => {plan, 0}})
+
+        assert Server.up(Keyword.put(opts, :replace, replace?)) ==
+                 {:error,
+                  "Applying this would take the reserved public address from ehos-trial, and " <>
+                    "the provider would delete it. Nothing was changed. The plan changes " <>
+                    "oci_core_instance.server (create_vnic_details), oci_core_public_ip.server " <>
+                    "(private_ip_id). A state that an older `adopt` wrote is one cause: move " <>
+                    "#{dir} aside, then run `mix ehos.server adopt` again"}
+
+        refute Enum.any?(tofu_runs(), &("apply" in &1))
+      end
+    end
+
     test "keeps the old server's host key and kubeconfig when the replacement fails", %{
       opts: opts,
       dir: dir
