@@ -174,9 +174,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       assert Enum.reject(checkouts, &match?({_job, false}, &1)) == []
     end
 
-    # mise installs `ehosctl` from ehos-tools' releases, checking their attestations first with
-    # the job's token, which keeps `attestations: read` until a run shows mise installs without
-    # it. The step that installs is the one that hands mise the token,
+    # mise installs `ehosctl` from ehos-tools' releases, checking their public attestations first
+    # with the job's token, which may only read the contents of the application's repository
+    # (ehos-tools#1323). The step that installs is the one that hands mise the token,
     # and it comes before any dependency's code runs. The binary
     # runs only once it is checked against the SHA-256 its release published, since a release's
     # asset can be replaced under the same tag.
@@ -184,7 +184,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       check = workflow()["jobs"]["check"]
       steps = check["steps"]
 
-      assert check["permissions"] == %{"contents" => "read", "attestations" => "read"}
+      assert check["permissions"] == %{"contents" => "read"}
 
       install = step(steps, "name", "Install ehosctl")
 

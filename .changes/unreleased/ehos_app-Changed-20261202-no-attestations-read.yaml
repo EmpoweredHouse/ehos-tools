@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The `check` job of the generated CI no longer grants its token `attestations: read`. mise
+      checks the attestations of the `ehosctl` release before it installs it, and those attestations
+      are public, so the token needs only `contents: read`.
+time: 2026-12-02T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1323
