@@ -11,7 +11,8 @@ defmodule EhosPlatform.Server.Adopt do
   network, and each firewall policy in effect on the network but a system or hierarchical one; on
   Oracle Cloud the gateways, route tables, security lists, network security groups, subnets and
   attached instances of the VCN, in the tenancy's root compartment and each compartment under it
-  that is not deleted. Each rule of a hierarchical firewall policy, which a folder or the
+  that is not deleted. There it reads the reserved public IPs too, for the server's own, and
+  refuses no other. Each rule of a hierarchical firewall policy, which a folder or the
   organisation of a GCP project sets, that lets traffic in or mirrors it is said in a warning. It
   does not list every kind of resource a network can hold. Each program runs through
   `EhosPlatform.CommandRunner` (T-20).

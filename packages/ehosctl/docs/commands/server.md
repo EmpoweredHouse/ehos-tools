@@ -215,8 +215,11 @@ Prerequisites:
      the network of the module;
    - on Oracle Cloud, in the root compartment of the tenancy and in each compartment under it, the
      gateways of each kind, the route tables, the security lists, the network security groups, the
-     subnets, the DRG attachments, the instances attached to the subnet and the reserved public
-     IP addresses. With many compartments, this takes some minutes.
+     subnets, the DRG attachments and the instances attached to the subnet. With many
+     compartments, this takes some minutes.
+
+   On Oracle Cloud, it also reads the reserved public IP addresses of each compartment, to find
+   the address of the server. It does not refuse another reserved address.
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
    or a resource of step 2 is one that the module does not make. The refusal names each resource,
    and `adopt` writes nothing. On GCP, a rule that lets traffic in from a hierarchical firewall
