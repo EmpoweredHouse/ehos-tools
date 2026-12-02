@@ -186,14 +186,14 @@ defmodule EhosRelease.Open do
 
   defp raise_owners({tag, _raised}, _versions, _again), do: {:error, Enum.map(tag, &tag_needs/1)}
 
-  # Each requirement line the release writes with a version other than the one it holds.
+  # Each requirement line of a project the release moves. A line that holds the new version
+  # already, edited by hand, still moves its owner, by a patch: its file changed since the owner's
+  # release, and `Merged` refuses a release that moves a project and not the owner of its line.
   defp moves(component, held, versions) do
     for %{requirement_of: owner, project: project, path: path, line: line} <-
           component.version_files,
         {:ok, new} <- [Map.fetch(versions, project)],
-        old = held[{path, line}],
-        old != new,
-        do: %{owner: owner, project: project, path: path, old: old, new: new}
+        do: %{owner: owner, project: project, path: path, old: held[{path, line}], new: new}
   end
 
   defp latest(dir, owners, known, changie) do

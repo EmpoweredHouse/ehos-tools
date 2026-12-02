@@ -333,6 +333,29 @@ defmodule EhosRelease.OpenTest do
       assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
     end
 
+    test "moves a project by a patch when its requirement holds the new version already",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.5.0")
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      mock_latest(dir, %{"shop_ui" => "0.2.0"})
+      mock_pins_and_tags()
+
+      mock_batch_with_text(
+        dir,
+        "shop_ui",
+        "0.2.1",
+        "Requires shop 0.5.0, which this release moved.\n"
+      )
+
+      mock_batches(dir, [{"shop", "0.5.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+    end
+
     test "moves the project that requires a project it moved this way", %{tmp_dir: dir} do
       dir
       |> write_tagged!(@versions)
