@@ -815,6 +815,23 @@ defmodule Ehosctl.DeployBuildTest do
       assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"graph", @graph}]
     end
 
+    test "deploys a v3 bundle with no assistant document without asking whether EHOS reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 503)
+      dir = Path.join(tmp_dir, "bundle")
+      v1 = BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}])
+      v3 = JSON.encode!(%{JSON.decode!(v1) | "schema" => "ehos.bundle/v3"})
+      File.write!(Path.join(dir, "bundle.json"), v3)
+
+      assert {0, _stdout, _stderr} =
+               ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts)
+
+      assert [request] = requests(provider)
+      assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"graph", @graph}]
+      refute_received {:bundle_v3_asked, _authorization}
+    end
+
     test "sends a v3 bundle's assistant document last, to an EHOS that reads v3",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       answer(provider, 201, Map.put(deployment(nil), "source", nil))

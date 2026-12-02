@@ -389,8 +389,8 @@ defmodule Ehosctl.Deploy do
   end
 
   # A bundle's assistant document goes only to an EHOS that reads it (`Ehosctl.Bundle`); a
-  # deployment from files carries none.
-  # A deployment sends no index, so a bundle with no assistant document needs no question.
+  # deployment from files carries none. A deployment sends no index, so a bundle with no assistant
+  # document needs no question.
   defp assistant(nil, _opts), do: {:ok, [], nil}
   defp assistant(%{assistant: nil}, _opts), do: {:ok, [], nil}
 

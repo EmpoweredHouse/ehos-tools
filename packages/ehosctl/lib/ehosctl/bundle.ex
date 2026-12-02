@@ -113,9 +113,9 @@ defmodule Ehosctl.Bundle do
   `GET /schemas/ehos.bundle/v3.json`, public as every schema is. One whose EHOS answers 404, which
   does not read `v3` and would refuse its index, goes without its assistant document, under an
   index of the earliest version that holds the rest (`v1`, or `v2` with an OpenAPI file), with the
-  warning that says so when it named a document. Any other answer is an error, as is none: a document is never left out
-  because EHOS could not say. A 401 or 403 says that the request carried no credential. Nothing
-  was sent before an error.
+  warning that says so when it named a document. Any other answer is an error, as is none: a
+  document is never left out because EHOS could not say. A 401 or 403 says that the request
+  carried no credential. Nothing was sent before an error.
   """
   @spec for_installation(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
           {:ok, t(), Output.warning() | nil} | Refusal.error()

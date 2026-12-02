@@ -36,9 +36,10 @@ file of the bundle with the same size and SHA-256. The build that EHOS keeps the
 of that index, not of the `bundle.json` in the directory. A bundle of `ehos.bundle/v3` with no
 assistant document goes to such an EHOS the same way, with no warning.
 
-`register` asks EHOS whether it takes assistant documents before it sends anything. If EHOS gives
-no clear answer, for example because it is unavailable, `register` sends nothing and fails, so
-that a build never loses its assistant document by chance. Run the command again.
+For every `ehos.bundle/v3` bundle, `register` asks EHOS whether it reads that version before it
+sends anything, because an EHOS that does not refuses the index itself. If EHOS gives no clear
+answer, for example because it is unavailable, `register` sends nothing and fails, so that a
+build never loses its assistant document by chance. Run the command again.
 
 If the same run attempt registers the same bundle again, EHOS gives back the build that it
 registered before. EHOS refuses another bundle from the same run attempt. EHOS takes at most 60

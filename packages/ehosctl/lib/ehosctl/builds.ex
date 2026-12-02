@@ -14,10 +14,10 @@ defmodule Ehosctl.Builds do
   stated of it), `bundle`, `manifest`, then `graph` for each document in `bundle.json`'s order,
   then `assistant`, an application's assistant document, when an `ehos.bundle/v3` names one and
   the installation's EHOS reads that version, and last `openapi`, a utility service's OpenAPI
-  file, when an `ehos.bundle/v2` or `v3` names one. To an EHOS that does not read `v3`, the bundle
-  goes without its assistant document, under an index of an earlier version that ehosctl writes
-  (`Ehosctl.Bundle.for_installation/3`), so the build EHOS keeps has that index's digest; it is a
-  warning, after the build, or in its `warnings` under `--json`.
+  file, when an `ehos.bundle/v2` or `v3` names one. To an EHOS that does not read `v3`, a `v3`
+  bundle goes without its assistant document, under an index of an earlier version that ehosctl
+  writes (`Ehosctl.Bundle.for_installation/3`), so the build EHOS keeps has that index's digest; a
+  document left out is a warning, after the build, or in its `warnings` under `--json`.
   In a GitHub Actions job it states what it reads of the checkout and of the event
   (`Ehosctl.Checkout`), and EHOS takes the repository, ref, commit and run from the job's token;
   elsewhere it states nothing, and the build is the person's who registered it, deployed by its id
