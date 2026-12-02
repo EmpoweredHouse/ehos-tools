@@ -9,7 +9,10 @@ body: |-
       on `ehos_contract` 0.20.0, and an upgrade moves a project from 0.19.0, which 0.42.0 pinned. The
       upgrade does not open the capabilities of a project. Each one stays hidden until the domain or
       its contract implements the behaviour, and `mix ehos_contract.check` gives a notice until then.
-      The project enables the `ehos-contract` plugin 0.18.1, whose skills describe the behaviour.
+      The contract rules in `lib/<app>/contracts/AGENTS.md`, which an upgrade rewrites too, say that
+      the domain holds the default, that a query is never confirmed, and that the check's notice is
+      expected while the team keeps its capabilities hidden. The project enables the
+      `ehos-contract` plugin 0.18.1, whose skills describe the behaviour.
 time: 2026-12-02T12:00:00.000000+01:00
 custom:
     Breaking: "No"
