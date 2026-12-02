@@ -11,7 +11,7 @@ defmodule EhosRelease.Merged do
   `.changes/<project>/X.Y.Z.md`, added by the pull request, names: the tag project's is the
   branch's, the version lines of a project released hold its version, and the lines of a project
   not released stay as they were, also in a file that holds the lines of several projects (T-40).
-  A project whose file holds the requirement on a project released is released too (T-44).
+  A project whose file holds the requirement on a project released is released too.
 
   It reads the pull request from GitHub itself, and decides nothing on another job's word. Every
   check runs before any refusal is answered. `opts` names the ways out: `:git` and `:github`.

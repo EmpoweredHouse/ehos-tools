@@ -5,14 +5,16 @@ defmodule EhosRelease.Open do
   pins and the workflows, computes the version, and makes the release's change in the checkout,
   which it answers as a patch, with the pull request's description.
 
-  Every check runs before any refusal is answered, so one run names all that is wrong. Nothing is
-  changed in the checkout until every check has passed.
+  The checks of the fragments, the pins, the workflows and the tags run before any refusal is
+  answered, so one run names all that is wrong with them; what follows from the version chosen,
+  the requirement lines and the header files, is checked after it. Nothing is changed in the
+  checkout until every check has passed.
 
   A component that names a `tag_project` (T-38) releases each project with fragments at its own
   version, and the tag project always: at the version the input names, otherwise at its floor,
   or, when it has no fragment, a patch above its latest release, with the component's
   `tag_project_alone` sentence as its section. A release that writes a project's requirement in
-  another project's file moves that project too (T-44), by the step the requirement moved, with
+  another project's file moves that project too, by the step the requirement moved, with
   the component's `requirement_raised` sentence first in its section.
 
   `opts` names the ways out: `:git`, `:github` and `:changie`.
@@ -141,11 +143,11 @@ defmodule EhosRelease.Open do
         {held, refusals} ->
           case version_of(source.dir, path, line) do
             {:ok, version} -> {Map.put(held, {path, line}, version), refusals}
-            {:error, reason} -> {held, refusals ++ [reason]}
+            {:error, reason} -> {held, [reason | refusals]}
           end
       end
 
-    with :ok <- refused(refusals), do: {:ok, held}
+    with :ok <- refused(Enum.reverse(refusals)), do: {:ok, held}
   end
 
   defp version_of(dir, path, line) do
@@ -169,23 +171,26 @@ defmodule EhosRelease.Open do
       |> Enum.map(&Map.put(&1, :needed, Version.follow(latest[&1.owner], &1.old, &1.new)))
       |> Enum.reject(&at_least?(versions[&1.owner], &1.needed))
       |> Enum.split_with(&(&1.owner == component.tag_project))
-      |> raise_owners(versions, &follow(dir, component, held, &1, changie, latest))
+      |> then(fn
+        {[], []} ->
+          {:ok, versions}
+
+        {[], raised} ->
+          follow(dir, component, held, raise_owners(raised, versions), changie, latest)
+
+        {tag, _raised} ->
+          {:error, Enum.map(tag, &tag_needs/1)}
+      end)
     end
   end
 
-  # Each project whose version is below what a requirement needs takes that version, and the
-  # release follows the lines that requires it in turn; the tag project's is refused.
-  defp raise_owners({[], []}, versions, _again), do: {:ok, versions}
-
-  defp raise_owners({[], raised}, versions, again) do
-    raised
-    |> Enum.reduce(versions, fn move, acc ->
+  # Each project whose version is below what a requirement needs takes that version; the
+  # release then follows the lines that require it in turn.
+  defp raise_owners(raised, versions) do
+    Enum.reduce(raised, versions, fn move, acc ->
       Map.update(acc, move.owner, move.needed, &Enum.max([&1, move.needed], Elixir.Version))
     end)
-    |> again.()
   end
-
-  defp raise_owners({tag, _raised}, _versions, _again), do: {:error, Enum.map(tag, &tag_needs/1)}
 
   # Each requirement line of a project the release moves. A line that holds the new version
   # already, edited by hand, still moves its owner, by a patch: its file changed since the owner's

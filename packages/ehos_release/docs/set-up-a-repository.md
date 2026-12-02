@@ -149,9 +149,10 @@ name the package whose version names the tag:
 2. Give each entry of `version_files` the `project` whose version it carries. Each project needs
    the line of its own version, in its own file.
 
-A release then moves each package with fragments to its own next version, and leaves the others as
-they are. It always moves the tag's package: when that package has no fragment, by a patch, with
-the sentence as its section. The `version` input applies to the tag's package alone.
+A release then moves each package with fragments to its own next version. It leaves the others as
+they are, except a package whose requirement it raises, as the paragraphs below say. It always
+moves the tag's package: when that package has no fragment, by a patch, with the sentence as its
+section. The `version` input applies to the tag's package alone.
 
 When a package requires another package of the same component, add the line of the requirement as
 a version file of the package it requires. Set `requirement_of` to the package whose file holds
@@ -165,7 +166,8 @@ the line. ehos_contract's dashboard requires the engine:
 ```
 
 Then set `requirement_raised` in the component to the sentence that says why the package moved.
-Put `{required}` where the release lists the packages it requires, with their new versions:
+Put `{required}` where the release lists the packages it requires, with their new versions.
+changie reads the sentence as a template too, so `{{` in it starts one:
 
 ```json
 "requirement_raised": "Requires {required}, which this release moved."
@@ -188,7 +190,8 @@ higher version than the release chose, the release stops. Give that version as t
 Without the requirement line, Mix refuses the next minor version of the engine, and the release
 fails its own checks. One file can hold the lines of several projects, and each line is named
 once. If a file holds the lines of several projects, each line of another project must name the
-package of the file in `requirement_of`. If one does not, the release refuses the configuration. A requirement line does not replace the line of the package's own version: the release
+package of the file in `requirement_of`. If one does not, the release refuses the configuration.
+A requirement line does not replace the line of the package's own version: the release
 checks that each project has a line, not which one is its own.
 
 ## Call the workflows

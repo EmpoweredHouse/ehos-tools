@@ -59,7 +59,7 @@ defmodule EhosRelease.Config do
    "line": "  @ehos_contract_requirement \\"~> {version}\\"", "project": "ehos_contract"}
   ```
 
-  A release that writes a requirement line also moves the package whose file holds it (T-44), so
+  A release that writes a requirement line also moves the package whose file holds it, so
   that one version of a package has one content. The line names that package in
   `requirement_of`, and the component names `requirement_raised`, the sentence the package's
   section says, with `{required}` where the release lists the projects required at their new
@@ -375,7 +375,9 @@ defmodule EhosRelease.Config do
     end)
   end
 
-  defp one_owner?([], owners), do: length(owners) <= 1
+  defp one_owner?([], []), do: true
+  defp one_owner?([], [_owner]), do: true
+  defp one_owner?([], _owners), do: false
   defp one_owner?([own], owners), do: owners in [[], [own]]
   defp one_owner?(_own, _owners), do: false
 
