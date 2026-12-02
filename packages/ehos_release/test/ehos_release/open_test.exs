@@ -421,6 +421,63 @@ defmodule EhosRelease.OpenTest do
                  String.replace(requirement_line("shop_ui"), "{version}", "0.3.0") <> "\n"
     end
 
+    test "lists a project it raised in the tag project's sentence, and writes both sentences " <>
+           "when the tag project requires it",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(@versions)
+      |> write_requirement!("0.9.0", "shop_ui", "shop_api")
+      |> write_requirement!("0.2.0", "shop", "shop_ui")
+
+      fragment!(dir, "b.yaml", "Fixed", "shop_api")
+
+      mock_floors(dir, %{"shop_api" => {:ok, "0.9.1"}})
+      latest = %{"shop" => "0.4.0", "shop_ui" => "0.2.0"}
+      expect(ChangieMock, :latest, 3, fn ^dir, project -> {:ok, Map.fetch!(latest, project)} end)
+      mock_pins_and_tags()
+
+      mock_batch_with_text(
+        dir,
+        "shop",
+        "0.4.1",
+        "Released with shop_api 0.9.1 and shop_ui 0.2.1; nothing in shop changed.\n\n" <>
+          "Requires shop_ui 0.2.1, which this release moved.\n"
+      )
+
+      mock_batch_with_text(
+        dir,
+        "shop_ui",
+        "0.2.1",
+        "Requires shop_api 0.9.1, which this release moved.\n"
+      )
+
+      mock_batches(dir, [{"shop_api", "0.9.1"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.4.1"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.1", "shop_api" => "0.9.1"}
+    end
+
+    test "refuses a header file the checkout holds already for a project it raises",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      write(dir, ".changes/unreleased/ehos-release-shop_ui.md", "x")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      mock_latest(dir, %{"shop_ui" => "0.2.0"})
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                [
+                  ".changes/unreleased/ehos-release-shop_ui.md exists, where the release " <>
+                    "writes the section of shop_ui"
+                ]}
+
+      assert versions(dir) == @versions
+    end
+
     test "refuses a requirement in the tag project's file that needs more than its version, " <>
            "and changes nothing",
          %{tmp_dir: dir} do
