@@ -232,21 +232,202 @@ defmodule EhosRelease.OpenTest do
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
     end
 
-    test "raises a requirement on the tag project in the file of a project it leaves out (T-40)",
+    test "moves a project with no fragment whose requirement on the tag project it raises, by " <>
+           "a minor marked breaking (T-40, T-44; ehos_contract#729)",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
       fragment!(dir, "a.yaml")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
       mock_pins_and_tags()
-      mock_batches(dir, [{"shop", "0.5.0"}])
+      mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.3.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0", description: description}} =
+               Open.open(dir, @repository, "shop", nil, mocks())
+
+      assert description =~
+               "It releases each project at its own version:\n\n- `shop` 0.5.0\n- `shop_ui` 0.3.0\n"
+
+      assert File.read!(Path.join(dir, "packages/shop_ui/mix.exs")) ==
+               "  @version \"0.3.0\"\n" <>
+                 String.replace(requirement_line(), "{version}", "0.5.0") <> "\n"
+
+      assert moved(dir, "shop_ui", "shop") == """
+             project: "shop_ui"
+             kind: "Changed"
+             body: "Requires `shop` 0.5.0 instead of 0.4.0."
+             custom:
+               Breaking: "Yes"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
+    end
+
+    test "moves the project that requires a patched project by a patch, not marked breaking",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml", "Fixed")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.4.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.4.1"}, {"shop_ui", "0.2.1"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.4.1"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+
+      assert moved(dir, "shop_ui", "shop") == """
+             project: "shop_ui"
+             kind: "Changed"
+             body: "Requires `shop` 0.4.1 instead of 0.4.0."
+             custom:
+               Breaking: "No"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
+    end
+
+    test "raises a project's own floor when its requirement needs more than its fragments give",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.3.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.3.0", "shop_api" => "0.9.0"}
+    end
+
+    test "moves a project that requires a project moved for its own requirement, until nothing " <>
+           "more moves",
+         %{tmp_dir: dir} do
+      dir
+      |> write_tagged!(@versions)
+      |> write_requirement!("0.4.0")
+      |> write_requirement!("shop_api", "shop_ui", "0.2.0")
+
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+
+      expect(ChangieMock, :latest, 2, fn
+        ^dir, "shop_ui" -> {:ok, "0.2.0"}
+        ^dir, "shop_api" -> {:ok, "0.9.0"}
+      end)
+
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.5.0"}, {"shop_api", "0.10.0"}, {"shop_ui", "0.3.0"}])
       expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
 
       assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
 
-      assert File.read!(Path.join(dir, "packages/shop_ui/mix.exs")) ==
-               "  @version \"0.2.0\"\n" <>
-                 String.replace(requirement_line(), "{version}", "0.5.0") <> "\n"
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.3.0", "shop_api" => "0.10.0"}
+
+      assert moved(dir, "shop_api", "shop_ui") == """
+             project: "shop_api"
+             kind: "Changed"
+             body: "Requires `shop_ui` 0.3.0 instead of 0.2.0."
+             custom:
+               Breaking: "Yes"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
+    end
+
+    test "releases a project with no release yet at its floor, whatever its requirement moves",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> :none end)
+
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.2.1"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+
+      assert moved(dir, "shop_ui", "shop") == """
+             project: "shop_ui"
+             kind: "Changed"
+             body: "Requires `shop` 0.5.0 instead of 0.4.0."
+             custom:
+               Breaking: "No"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
+    end
+
+    test "refuses when changie cannot read the latest release of a project that must move, " <>
+           "though its fragments release it",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
+        {:error, "changie latest of shop_ui failed"}
+      end)
+
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error, ["changie latest of shop_ui failed"]}
+    end
+
+    test "refuses a requirement that holds no version X.Y.Z", %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0.1")
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                ["packages/shop_ui/mix.exs requires shop 0.4.0.1, which is not a version X.Y.Z"]}
+    end
+
+    test "refuses a requirement above the version the release gives its project",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.6.0")
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                [
+                  "packages/shop_ui/mix.exs requires shop 0.6.0, above 0.5.0, the version the " <>
+                    "release gives it"
+                ]}
+    end
+
+    test "refuses a fragment of its own name the checkout holds already", %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "ehos-release.shop_ui.requires.shop.yaml", "Fixed", "shop_api")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                [
+                  ".changes/unreleased/ehos-release.shop_ui.requires.shop.yaml exists, where " <>
+                    "the release writes why shop_ui moves"
+                ]}
     end
 
     test "moves the tag project by a patch, with the configured sentence, when only another " <>
@@ -367,6 +548,12 @@ defmodule EhosRelease.OpenTest do
     expect(ChangieMock, :merge, fn ^dir -> :ok end)
     expect(GitMock, :patch, fn ^dir -> {:ok, "the patch"} end)
   end
+
+  defp moved(dir, by, project),
+    do:
+      File.read!(
+        Path.join(dir, ".changes/unreleased/ehos-release.#{by}.requires.#{project}.yaml")
+      )
 
   defp versions(dir) do
     Map.new(~w(shop shop_ui shop_api), fn project ->
