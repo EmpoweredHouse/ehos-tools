@@ -136,7 +136,7 @@ defmodule Ehosctl.FakeHTTP do
 
     case serve(routes, method, url, headers, content) do
       {:ok, %{status: status}} when status in 300..399 ->
-        redirected(origin)
+        HTTP.redirected(origin, status, credential)
 
       {:ok, %{status: status} = conn} ->
         max_bytes =

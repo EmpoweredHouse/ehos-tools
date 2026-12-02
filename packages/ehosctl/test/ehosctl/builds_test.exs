@@ -154,6 +154,32 @@ defmodule Ehosctl.BuildsTest do
       assert registrations(provider) == []
     end
 
+    test "says that the request for the public schema carried no credential, when refused",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      {bundle, _index} = assistant_bundle(tmp_dir)
+
+      refused =
+        &("#{provider.issuer} refused the request for /schemas/ehos.bundle/v3.json (HTTP #{&1}). " <>
+            "The schema is public, so ehosctl sent the request with no credential, and sent " <>
+            "nothing else. Ask the operator to serve /schemas/ with no sign-in.")
+
+      for {status, said} <- [
+            {401, refused.(401)},
+            {403, refused.(403)},
+            {307,
+             "#{provider.issuer} redirected a request that carries no credential (HTTP 307); " <>
+               "ehosctl did not follow"}
+          ] do
+        serve_bundle_v3(provider, status)
+
+        assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+                 {1, "", "ehosctl: #{said}\n"}
+      end
+
+      assert registrations(provider) == []
+    end
+
     test "sends nothing when EHOS does not say whether it reads v3",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})

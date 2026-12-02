@@ -72,6 +72,20 @@ defmodule Ehosctl.HTTPTest do
       assert result == {:error, :unreachable, %Failure{said: "#{url} did not answer."}, :sent}
     end
 
+    test "says that a redirected request carried a credential only when it did" do
+      for {credential, said} <- [
+            {"token", "carries your credential; ehosctl did not follow"},
+            {nil, "carries no credential (HTTP 308); ehosctl did not follow"}
+          ] do
+        url = answering_server("308 Permanent Redirect\r\nlocation: http://elsewhere.test/")
+
+        result =
+          within(fn -> HTTPImpl.request(:get, url <> "/schemas/x.json", credential, nil, []) end)
+
+        assert result == {:error, :failed, "#{url} redirected a request that #{said}"}
+      end
+    end
+
     test "says a request that never had a connection was not sent" do
       url = closing_server()
 
@@ -237,6 +251,23 @@ defmodule Ehosctl.HTTPTest do
           Process.sleep(200)
           sent(:gen_tcp.send(socket, part))
         end)
+      end)
+
+    :ok = :gen_tcp.controlling_process(listen, holder)
+    on_exit(fn -> Process.exit(holder, :kill) end)
+    "http://localhost:#{port}"
+  end
+
+  # A server that answers one request with `head` and no body, then closes the connection.
+  defp answering_server(head) do
+    {listen, port} = listen()
+
+    holder =
+      spawn(fn ->
+        {:ok, socket} = :gen_tcp.accept(listen)
+        {:ok, _request} = :gen_tcp.recv(socket, 0)
+        :gen_tcp.send(socket, "HTTP/1.1 #{head}\r\ncontent-length: 0\r\n\r\n")
+        :gen_tcp.close(socket)
       end)
 
     :ok = :gen_tcp.controlling_process(listen, holder)

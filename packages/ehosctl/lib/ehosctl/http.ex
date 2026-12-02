@@ -140,6 +140,23 @@ defmodule Ehosctl.HTTP do
   def unanswered_read({:error, kind, message, :sent}),
     do: {:error, kind, Failure.with_to_do(message, @again, [])}
 
+  @doc """
+  `origin` redirected a request with `status`, which ehosctl does not follow: an error of kind
+  `:failed`. It says the request carried a credential only when it did: a request for something
+  public, such as a schema, carries none.
+  """
+  @spec redirected(String.t(), pos_integer(), String.t() | nil) :: {:error, :failed, String.t()}
+  def redirected(origin, _status, credential) when is_binary(credential),
+    do:
+      {:error, :failed,
+       "#{origin} redirected a request that carries your credential; ehosctl did not follow"}
+
+  def redirected(origin, status, nil),
+    do:
+      {:error, :failed,
+       "#{origin} redirected a request that carries no credential (HTTP #{status}); ehosctl " <>
+         "did not follow"}
+
   @typedoc """
   A CA a request trusted besides the system's: the file `EHOSCTL_CA_FILE` named, or the one
   `ehosctl login` kept for the installation of that name (T-14).
@@ -303,7 +320,7 @@ defmodule Ehosctl.HTTPImpl do
       watch_connections()
       Process.delete(@not_connected)
       result = Req.request(request)
-      answered(result, Process.delete(@not_connected), {origin, request_opts.trusted})
+      answered(result, Process.delete(@not_connected), {origin, request_opts.trusted}, credential)
     end
   end
 
@@ -340,13 +357,16 @@ defmodule Ehosctl.HTTPImpl do
   defp content(_method, body, headers),
     do: {JSON.encode!(body || %{}), [{"content-type", "application/json"} | headers]}
 
-  defp answered({:ok, %Req.Response{status: status}}, _not_connected, {origin, _trusted})
+  defp answered(
+         {:ok, %Req.Response{status: status}},
+         _not_connected,
+         {origin, _trusted},
+         credential
+       )
        when status in 300..399,
-       do:
-         {:error, :failed,
-          "#{origin} redirected a request that carries your credential; ehosctl did not follow"}
+       do: Ehosctl.HTTP.redirected(origin, status, credential)
 
-  defp answered({:ok, %Req.Response{} = response}, _not_connected, _where) do
+  defp answered({:ok, %Req.Response{} = response}, _not_connected, _where, _credential) do
     case Req.Response.get_private(response, :read, {[], 0}) do
       # Too large to read is no body, as a body that is not JSON is: a success still says it was
       # done, and a refusal is read by its status.
@@ -358,7 +378,7 @@ defmodule Ehosctl.HTTPImpl do
     end
   end
 
-  defp answered({:error, exception}, not_connected, {origin, trusted}) do
+  defp answered({:error, exception}, not_connected, {origin, trusted}, _credential) do
     reason = reason(exception)
 
     if not_connected == true and is_nil(tls_alert(reason)),

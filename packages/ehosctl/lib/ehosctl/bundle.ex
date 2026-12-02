@@ -114,7 +114,8 @@ defmodule Ehosctl.Bundle do
   which does not read `v3` and would refuse its index, goes without the document, under an index
   of the earliest version that holds the rest (`v1`, or `v2` with an OpenAPI file), with the
   warning that says so. Any other answer is an error, as is none: a document is never left out
-  because EHOS could not say. Nothing was sent before an error.
+  because EHOS could not say. A 401 or 403 says that the request carried no credential. Nothing
+  was sent before an error.
   """
   @spec for_installation(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
           {:ok, t(), Output.warning() | nil} | Refusal.error()
@@ -128,6 +129,7 @@ defmodule Ehosctl.Bundle do
     case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
       {:ok, %{status: 200}} -> {:ok, bundle, nil}
       {:ok, %{status: 404}} -> {:ok, without_assistant(bundle), assistant_left_out(url)}
+      {:ok, %{status: status}} when status in [401, 403] -> schema_refused(url, status)
       {:ok, answer} -> Api.refusal(answer, installation)
       {:error, _kind, _message, :sent} = unanswered -> HTTP.unanswered_read(unanswered)
       error -> error
@@ -146,6 +148,15 @@ defmodule Ehosctl.Bundle do
     schema = if Map.has_key?(index, "openapi"), do: @v2, else: @v1
     %{bundle | index: JSON.encode!(%{index | "schema" => schema}), assistant: nil}
   end
+
+  # Read by its status, a 401 or 403 would say that the person's credential was refused, but the
+  # request carries none: something in front of EHOS asks for one on a public route.
+  defp schema_refused(url, status),
+    do:
+      {:error, :failed,
+       "#{Refusal.shown(url)} refused the request for #{@v3_schema} (HTTP #{status}). The schema " <>
+         "is public, so ehosctl sent the request with no credential, and sent nothing else. " <>
+         "Ask the operator to serve /schemas/ with no sign-in."}
 
   defp assistant_left_out(url),
     do:
