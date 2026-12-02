@@ -62,4 +62,9 @@ defmodule EhosRelease.ChangieConfigTest do
     assert ChangieConfig.parse(String.replace(@base, "packages/shop/", "../")) ==
              {:error, ".changie.yaml's projects need a changelog inside the repository each"}
   end
+
+  test "refuses a project whose key is a path, which the release would write through" do
+    assert ChangieConfig.parse(String.replace(@base, "key: shop", "key: a/../../x")) ==
+             {:error, ".changie.yaml has a project whose key is not a name"}
+  end
 end

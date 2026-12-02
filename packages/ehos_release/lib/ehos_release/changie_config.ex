@@ -169,16 +169,24 @@ defmodule EhosRelease.ChangieConfig do
   @spec unreleased(t()) :: String.t()
   def unreleased(%__MODULE__{} = config), do: Path.join(config.changes_dir, config.unreleased_dir)
 
+  # A key names the directory `.changes/<key>` and the release's header file
+  # `ehos-release-<key>.md`, so it is a name, never a path.
   defp projects(changes, unreleased, projects) do
     read =
       for %{"key" => key, "changelog" => log} <- projects,
           is_binary(key) and is_binary(log),
           do: {key, log}
 
-    if length(read) == length(projects),
-      do:
+    cond do
+      length(read) != length(projects) ->
+        {:error, ".changie.yaml has a project without a key or a changelog"}
+
+      Enum.any?(read, fn {key, _log} -> not (key =~ @name) end) ->
+        {:error, ".changie.yaml has a project whose key is not a name"}
+
+      true ->
         {:ok,
-         %__MODULE__{changes_dir: changes, unreleased_dir: unreleased, projects: Map.new(read)}},
-      else: {:error, ".changie.yaml has a project without a key or a changelog"}
+         %__MODULE__{changes_dir: changes, unreleased_dir: unreleased, projects: Map.new(read)}}
+    end
   end
 end
