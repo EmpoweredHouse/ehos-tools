@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    Without a GitHub token, `ehosctl` asks for a token only when GitHub does not show
+      EmpoweredHouse/eh-os, the one private repository of releases, and names it. Before, it said
+      that the repositories of all releases are private, and asked for a token for each of them.
+time: 2026-12-01T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1331
