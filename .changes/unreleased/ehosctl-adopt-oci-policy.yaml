@@ -1,10 +1,10 @@
 project: ehosctl
 kind: Changed
 body: |-
-    On Oracle Cloud, when `oci` fails with an error as `ehosctl server adopt` lists the
-      compartments of the tenancy or reads one compartment, `adopt` gives the 4 read-only statements
-      of the policy that give the rights. Its reference page also says that it reads the reserved
-      public IP addresses.
+    On Oracle Cloud, `ehosctl server adopt` gives the 4 read-only statements of the policy that
+      it needs when `oci` fails and prints why. This applies to the list of the compartments of the
+      tenancy, and to the list in one compartment. The reference page also says that `adopt` reads
+      the reserved public IP addresses.
 time: 2026-12-02T12:00:00.000000+01:00
 custom:
     Breaking: "No"
