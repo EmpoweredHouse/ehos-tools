@@ -356,6 +356,34 @@ defmodule EhosRelease.OpenTest do
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
     end
 
+    test "releases a project with no release yet at its fragments' floor, with the sentence",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Added", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.1.0"}})
+
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
+        {:error, "shop_ui has no release, which changie latest reads as 0.0.0"}
+      end)
+
+      mock_pins_and_tags()
+
+      mock_batch_with_text(
+        dir,
+        "shop_ui",
+        "0.1.0",
+        "Requires shop 0.5.0, which this release moved.\n"
+      )
+
+      mock_batches(dir, [{"shop", "0.5.0"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.1.0", "shop_api" => "0.9.0"}
+    end
+
     test "moves the project that requires a project it moved this way", %{tmp_dir: dir} do
       dir
       |> write_tagged!(@versions)

@@ -163,8 +163,9 @@ defmodule EhosRelease.Open do
   defp follow(dir, component, held, versions, changie, latest \\ %{}) do
     moves = moves(component, held, versions)
 
-    with {:ok, latest} <- latest(dir, Enum.map(moves, & &1.owner), latest, changie) do
+    with {:ok, latest} <- latest(dir, Enum.map(moves, & &1.owner), latest, versions, changie) do
       moves
+      |> Enum.reject(&(latest[&1.owner] == :unreleased))
       |> Enum.map(&Map.put(&1, :needed, Version.follow(latest[&1.owner], &1.old, &1.new)))
       |> Enum.reject(&at_least?(versions[&1.owner], &1.needed))
       |> Enum.split_with(&(&1.owner == component.tag_project))
@@ -196,14 +197,17 @@ defmodule EhosRelease.Open do
         do: %{owner: owner, project: project, path: path, old: held[{path, line}], new: new}
   end
 
-  defp latest(dir, owners, known, changie) do
+  # The latest release of each owner. One the release moves already, with no release yet, is
+  # `:unreleased`: its fragments give its first version, and no requirement needs more of it.
+  defp latest(dir, owners, known, versions, changie) do
     owners
     |> Enum.uniq()
     |> Enum.reject(&Map.has_key?(known, &1))
     |> Enum.reduce_while({:ok, known}, fn owner, {:ok, acc} ->
-      case changie.latest(dir, owner) do
-        {:ok, version} -> {:cont, {:ok, Map.put(acc, owner, version)}}
-        {:error, reason} -> {:halt, {:error, [reason]}}
+      case {changie.latest(dir, owner), Map.has_key?(versions, owner)} do
+        {{:ok, version}, _moved} -> {:cont, {:ok, Map.put(acc, owner, version)}}
+        {{:error, _reason}, true} -> {:cont, {:ok, Map.put(acc, owner, :unreleased)}}
+        {{:error, reason}, false} -> {:halt, {:error, [reason]}}
       end
     end)
   end
