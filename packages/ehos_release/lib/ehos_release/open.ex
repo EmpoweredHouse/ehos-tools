@@ -13,10 +13,11 @@ defmodule EhosRelease.Open do
   or, when it has no fragment, a patch above its latest release, with the component's
   `tag_project_alone` sentence as its section.
 
-  A release that writes a requirement line moves the project that requires it too (T-44), by the
+  A release that writes a requirement line moves the project that requires it too, by the
   part of the version the requirement changes, above its latest release, unless its fragments give
-  more. It writes the reason as a fragment of that project, `Changed`, breaking for a major and for
-  a minor below 1.0.0, and repeats until no requirement moves another project.
+  more, or at its floor when it has no release yet. It writes the reason as a fragment of that
+  project, `Changed`, breaking for a major and for a minor below 1.0.0, and repeats until no
+  requirement moves another project.
 
   `opts` names the ways out: `:git`, `:github` and `:changie`.
   """
@@ -163,7 +164,7 @@ defmodule EhosRelease.Open do
 
   defp settle(dir, lines, held, versions, latest, changie) do
     with {:ok, moves} <- moves(lines, held, versions),
-         {:ok, latest} <- latest(dir, moves, latest, changie) do
+         {:ok, latest} <- latest(dir, moves, versions, latest, changie) do
       raised = Enum.reduce(moves, versions, &raise_by(&1, &2, latest))
 
       if raised == versions,
@@ -186,7 +187,10 @@ defmodule EhosRelease.Open do
   defp move(_line, version, version), do: :same
 
   defp move(line, from, to) do
-    case step(Elixir.Version.parse!(from), Elixir.Version.parse!(to)) do
+    case step(Elixir.Version.parse(from), Elixir.Version.parse(to)) do
+      :invalid ->
+        {:error, "#{line.path} requires #{line.project} #{from}, which is not a version X.Y.Z"}
+
       :back ->
         {:error,
          "#{line.path} requires #{line.project} #{from}, above #{to}, the version the release " <>
@@ -198,6 +202,8 @@ defmodule EhosRelease.Open do
   end
 
   # The part of the version a requirement changes; a pre-release of the same X.Y.Z, a patch.
+  defp step({:ok, from}, {:ok, to}), do: step(from, to)
+  defp step(:error, _to), do: :invalid
   defp step(%{major: a}, %{major: b}) when b > a, do: :major
   defp step(%{major: a, minor: x}, %{major: a, minor: y}) when y > x, do: :minor
 
@@ -206,18 +212,23 @@ defmodule EhosRelease.Open do
 
   defp step(_from, _to), do: :back
 
-  defp latest(dir, moves, latest, changie) do
+  # A project with no release yet, which its fragments release at their floor, needs no step.
+  defp latest(dir, moves, versions, latest, changie) do
     moves
     |> Enum.map(& &1.by)
     |> Enum.uniq()
     |> Enum.reject(&Map.has_key?(latest, &1))
     |> Enum.reduce_while({:ok, latest}, fn project, {:ok, acc} ->
-      case changie.latest(dir, project) do
-        {:ok, version} -> {:cont, {:ok, Map.put(acc, project, version)}}
-        {:error, reason} -> {:halt, {:error, [reason]}}
+      case {changie.latest(dir, project), Map.has_key?(versions, project)} do
+        {{:ok, version}, _released} -> {:cont, {:ok, Map.put(acc, project, version)}}
+        {{:error, _reason}, true} -> {:cont, {:ok, Map.put(acc, project, :none)}}
+        {{:error, reason}, false} -> {:halt, {:error, [reason]}}
       end
     end)
   end
+
+  defp raise_by(%{by: by}, versions, latest) when :erlang.map_get(by, latest) == :none,
+    do: versions
 
   defp raise_by(move, versions, latest) do
     needed = bump(latest[move.by], move.step)
@@ -235,6 +246,9 @@ defmodule EhosRelease.Open do
   end
 
   # Before 1.0.0, a minor may break what the version before offered (CONTRIBUTING, "Versions").
+  defp breaking(%{by: by} = move, latest) when :erlang.map_get(by, latest) == :none,
+    do: Map.put(move, :breaking, false)
+
   defp breaking(%{step: step} = move, latest) do
     zero = Elixir.Version.parse!(latest[move.by]).major == 0
     Map.put(move, :breaking, step == :major or (step == :minor and zero))

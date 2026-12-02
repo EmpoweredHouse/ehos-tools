@@ -277,7 +277,15 @@ defmodule EhosRelease.OpenTest do
 
       assert {:ok, %{version: "0.4.1"}} = Open.open(dir, @repository, "shop", nil, mocks())
       assert versions(dir) == %{"shop" => "0.4.1", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
-      assert moved(dir, "shop_ui", "shop") =~ ~s(  Breaking: "No"\n)
+
+      assert moved(dir, "shop_ui", "shop") == """
+             project: "shop_ui"
+             kind: "Changed"
+             body: "Requires `shop` 0.4.1 instead of 0.4.0."
+             custom:
+               Breaking: "No"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
     end
 
     test "raises a project's own floor when its requirement needs more than its fragments give",
@@ -320,7 +328,55 @@ defmodule EhosRelease.OpenTest do
       assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
 
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.3.0", "shop_api" => "0.10.0"}
-      assert moved(dir, "shop_api", "shop_ui") =~ "Requires `shop_ui` 0.3.0 instead of 0.2.0."
+
+      assert moved(dir, "shop_api", "shop_ui") == """
+             project: "shop_api"
+             kind: "Changed"
+             body: "Requires `shop_ui` 0.3.0 instead of 0.2.0."
+             custom:
+               Breaking: "Yes"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
+    end
+
+    test "releases a project with no release yet at its floor, whatever its requirement moves",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
+        {:error, "shop_ui has no release, which changie latest reads as 0.0.0"}
+      end)
+
+      mock_pins_and_tags()
+      mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.2.1"}])
+      expect(GitHubMock, :issue_state, fn _repository, 7 -> {:ok, "closed"} end)
+
+      assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
+      assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+      assert moved(dir, "shop_ui", "shop") == """
+             project: "shop_ui"
+             kind: "Changed"
+             body: "Requires `shop` 0.5.0 instead of 0.4.0."
+             custom:
+               Breaking: "No"
+               Issue: "EmpoweredHouse/eh-os#7"
+             """
+    end
+
+    test "refuses a requirement that holds no version X.Y.Z", %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0.1")
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                ["packages/shop_ui/mix.exs requires shop 0.4.0.1, which is not a version X.Y.Z"]}
     end
 
     test "refuses a requirement above the version the release gives its project",
