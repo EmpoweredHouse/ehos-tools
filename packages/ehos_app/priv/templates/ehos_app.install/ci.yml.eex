@@ -42,8 +42,8 @@ permissions:
 # `ehosctl` by these two lines alone, and no job or step sets either of its own. The prefix keeps
 # them out of the `EHOSCTL_*` variables `ehosctl` reads.
 env:
-  PINNED_EHOSCTL_VERSION: 0.59.0
-  PINNED_EHOSCTL_SHA256: fc03f0187ee3090b06fa5a812b1c8e647ac6537b2e11877dad9bc76cc83b4d8c
+  PINNED_EHOSCTL_VERSION: 0.60.0
+  PINNED_EHOSCTL_SHA256: e1a24063afce2b62a93ce6d323159abc4a1200577d6d924279a187291f39b7f2
 
 # One group per pull request, by its number: a merged one's closing runs on the base branch's ref,
 # which every pull request shares. A push cancels the pull request's run before it; its closing
@@ -64,12 +64,10 @@ jobs:
       # configuration names no port.
       PGPORT: "5432"
     # mise checks the GitHub attestations of ehosctl's release with the job's token before it
-    # installs from it. A job's permissions are its own repository's, and ehos-tools' attestations
-    # are public, so `attestations: read` may grant nothing here; it stays until a run without it
-    # shows that mise installs.
+    # installs from it. ehos-tools' attestations are public, so the token needs no
+    # `attestations: read` for them.
     permissions:
       contents: read
-      attestations: read
     steps:
       # git keeps no token in `.git/config`, where the code of a dependency could read it: nothing
       # here pushes, and the dependencies come from public repositories.
