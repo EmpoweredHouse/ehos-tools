@@ -9,6 +9,7 @@ defmodule Ehosctl.DeployBuildTest do
   @image "ghcr.io/example/ledger@sha256:#{@digest}"
   @manifest ~s({"schema": "ehos.manifest/v3",\n  "application": "ledger", "capabilities": []}\n)
   @graph ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "label": "Księga"}\n)
+  @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
   @build "0b6f4c1e-6a8e-4f3e-9d61-2c1a7c2f9e10"
   @commit String.duplicate("c0ffee12", 5)
 
@@ -812,6 +813,99 @@ defmodule Ehosctl.DeployBuildTest do
              ] = requests(provider)
 
       assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"graph", @graph}]
+    end
+
+    test "deploys a v3 bundle with no assistant document without asking whether EHOS reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 503)
+      dir = Path.join(tmp_dir, "bundle")
+      v1 = BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}])
+      v3 = JSON.encode!(%{JSON.decode!(v1) | "schema" => "ehos.bundle/v3"})
+      File.write!(Path.join(dir, "bundle.json"), v3)
+
+      assert {0, _stdout, _stderr} =
+               ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts)
+
+      assert [request] = requests(provider)
+      assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"graph", @graph}]
+      refute_received {:bundle_v3_asked, _authorization}
+    end
+
+    test "sends a v3 bundle's assistant document last, to an EHOS that reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 200)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
+
+      {0, _stdout, stderr} =
+        ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts)
+
+      assert stderr ==
+               "==> Sending with the application manifest: 1 graph document, " <>
+                 "#{byte_size(@graph)} bytes in all, and the assistant document.\n"
+
+      assert [request] = requests(provider)
+
+      assert BundleFixture.parts(request) == [
+               {"manifest", @manifest},
+               {"graph", @graph},
+               {"assistant", @assistant}
+             ]
+
+      assert_received {:bundle_v3_asked, []}
+    end
+
+    test "sends an assistant document with no graph documents as a multipart body",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 200)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [], @assistant)
+
+      {0, _stdout, stderr} =
+        ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts)
+
+      assert stderr == "==> Sending with the application manifest: the assistant document.\n"
+      assert [request] = requests(provider)
+      assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"assistant", @assistant}]
+    end
+
+    test "leaves the assistant document out, with a warning, where EHOS does not read v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 404)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
+
+      {0, _stdout, stderr} =
+        ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts)
+
+      assert stderr ==
+               "==> Sending with the application manifest: 1 graph document, " <>
+                 "#{byte_size(@graph)} bytes in all.\n" <>
+                 "! #{provider.issuer} does not take assistant documents yet.\n" <>
+                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl sent the bundle without " <>
+                 "ehos.assistant.json. The application opens nothing to an AI assistant there " <>
+                 "until the operator upgrades EHOS.\n"
+
+      assert [request] = requests(provider)
+      assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"graph", @graph}]
+    end
+
+    test "deploys nothing when EHOS answers neither 200 nor 404 to whether it reads v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      serve_bundle_v3(provider, 503)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
+
+      assert ehosctl(deploy(["--bundle", dir, "--image", @image, "--no-wait"]), opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} is unavailable (HTTP 503). Try again later.\n"}
+
+      assert requests(provider) == []
     end
 
     test "refuses a bundle changed since it was written, or of another application",
