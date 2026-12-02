@@ -7,7 +7,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
 
   # ehos_contract's release v0.15.1, under the library's name before 0.16.0, which 0.37.1 pinned.
   @former_ref "b4e5a82e17e19588bb6b312e5b154c24254632ea"
-  @release_ref "cb7d90d9cac62209848a1c4b98166e789e415a17"
+  @release_ref "49fc60a048cbb48779c08ce61452a46178d03161"
 
   # The names 0.37 wrote, from the names this version writes.
   @former [
@@ -19,7 +19,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
     {"version: 7", "version: 6"},
     {"Auth.Migrations.up(version: 4)", "Auth.Migrations.up(version: 3)"},
     {"~> 0.19.0", "~> 0.15.0"},
-    {"~> 0.20.0", "~> 0.16.0"}
+    {"~> 0.21.0", "~> 0.16.0"}
   ]
 
   @old_names ~r/eh_os_contract|EhOsContract|eh-os-contract|EH_OS_CONTRACT/
@@ -29,14 +29,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
       igniter = former_project() |> install_on(["--yes"])
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}

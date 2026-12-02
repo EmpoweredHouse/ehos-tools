@@ -705,7 +705,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                Until config/test.exs names it, a drain with no `at:`, outside EhosContract.Clock.at/2, runs
                the timers due at the real time. ehos_contract reads the setting from v0.18.0. On a source or a commit
                from v0.18.0 on, add this line to config/test.exs, or move the project to the release this
-               ehos_app pins, v0.20.0, and run the installer again:
+               ehos_app pins, v0.21.0, and run the installer again:
 
                    config :ehos_contract, EhosContract.Testing, now: {Test.ClockMock, :now, []}
                """

@@ -3982,6 +3982,13 @@ if Code.ensure_loaded?(Igniter) do
       implements `EhosContract.Assistant`, and `mix ehos_contract.check` gives a notice until
       then. The domain of a new project opens them all. To open them in this project, read "Open
       a capability to an AI assistant" in deps/ehos_contract/packages/ehos_contract/docs/contract.md.
+
+      ehos_contract's 0.21.0 changes the bundle: `mix ehos_contract.bundle` writes
+      `ehos.bundle/v3`, with the assistant document `ehos.assistant.json`, and only for the
+      domain that the manifest names. `ehosctl` reads it from 0.61.0, which the CI workflow this
+      run writes installs; a workflow you changed keeps its own `ehosctl`, so move it to 0.61.0
+      or later. An EHOS that does not read `ehos.bundle/v3` gets the build without the document.
+      Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
       """)
       |> contracts_before_processes()
       |> self_named_publications()

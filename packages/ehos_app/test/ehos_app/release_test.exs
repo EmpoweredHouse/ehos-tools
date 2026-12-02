@@ -17,8 +17,8 @@ defmodule EhosApp.ReleaseTest do
              "produces" => [EhosApp.ehos_yaml_version()],
              "accepts" => [],
              "requires" => %{
-               "ehos_contract" => "~> 0.20.0",
-               "ehos_contract_auth" => "~> 0.20.0",
+               "ehos_contract" => "~> 0.21.0",
+               "ehos_contract_auth" => "~> 0.21.0",
                "ehos_design" => "~> 0.6.0",
                "ehos_bus" => "~> 0.1.0"
              }
