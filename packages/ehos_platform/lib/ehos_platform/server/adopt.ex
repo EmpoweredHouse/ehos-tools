@@ -349,8 +349,10 @@ defmodule EhosPlatform.Server.Adopt do
   # the policy is named as a condition, beside oci's own output (ehos-tools#1353).
   defp oci_rights,
     do:
-      " If `oci` says that the user of the profile is not authorized, add these statements to " <>
-        "a policy of the root compartment. `<group>` is a group that the user is a member of:\n" <>
+      " If `oci` says that the user is not authorized, add these statements to a policy of the " <>
+        "root compartment. `<group>` is a group that the user of the profile is a member of. If " <>
+        "the group is in an identity domain other than `Default`, write " <>
+        "`'<domain>'/'<group>'` in its place:\n" <>
         Enum.map_join(oci_policy("<group>"), "", &"  #{&1}\n") <> "Then run `adopt` again"
 
   defp gcp_matched(name, project, found) do

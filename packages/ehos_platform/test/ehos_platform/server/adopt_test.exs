@@ -23,9 +23,10 @@ defmodule EhosPlatform.Server.AdoptTest do
   @key "ssh-ed25519 AAAAold builder"
 
   # What a refusal for a list of oci that failed ends with: the policy that gives the rights.
-  @oci_rights " If `oci` says that the user of the profile is not authorized, add these " <>
-                "statements to a policy of the root compartment. `<group>` is a group that the " <>
-                "user is a member of:\n" <>
+  @oci_rights " If `oci` says that the user is not authorized, add these statements to a " <>
+                "policy of the root compartment. `<group>` is a group that the user of the " <>
+                "profile is a member of. If the group is in an identity domain other than " <>
+                "`Default`, write `'<domain>'/'<group>'` in its place:\n" <>
                 "  Allow group <group> to inspect compartments in tenancy\n" <>
                 "  Allow group <group> to read virtual-network-family in tenancy\n" <>
                 "  Allow group <group> to read instance-family in tenancy\n" <>
