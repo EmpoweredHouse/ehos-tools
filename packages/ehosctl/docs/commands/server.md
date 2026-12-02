@@ -146,8 +146,8 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   nothing: give `--version` with 0.27.0 or later.
 
 On Oracle Cloud, `up` also refuses a plan that would take the reserved public address from the
-server, with or without `--replace`, and changes nothing. The provider deletes such an address, and
-the domain of the installation points to it. A state that an older `ehosctl server adopt` wrote is
+server or delete it, with or without `--replace`, and changes nothing. The provider deletes an
+address that it takes from the server, and the domain of the installation points to it. A state that an older `ehosctl server adopt` wrote is
 one cause: move `~/.ehos/<installation>/` aside, and run `adopt` again.
 
 ### Log in with the right key

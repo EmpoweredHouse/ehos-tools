@@ -372,6 +372,18 @@ defmodule EhosPlatform.Server.ProviderTest do
              ]
     end
 
+    test "names the reserved IP deleted" do
+      changes = [put_in(reserved_change(["delete"]), ["change", "after"], nil)]
+
+      assert Provider.address_taken(:oci, changes) == ["oci_core_public_ip.server (deleted)"]
+    end
+
+    test "names the reserved IP made again, since a new one has another address" do
+      changes = [reserved_change(["delete", "create"], %{"ip_address" => nil})]
+
+      assert Provider.address_taken(:oci, changes) == ["oci_core_public_ip.server (deleted)"]
+    end
+
     test "passes a private IP that the plan knows only after the apply, as for a resize" do
       changes = [
         vnic_change(["update"], "false", "false"),

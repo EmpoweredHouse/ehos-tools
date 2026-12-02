@@ -898,6 +898,38 @@ defmodule EhosPlatform.ServerTest do
       end
     end
 
+    test "refuses a plan that deletes the reserved address, which --replace allows to remove", %{
+      opts: opts,
+      dir: dir
+    } do
+      plan =
+        Jason.encode!(%{
+          "resource_changes" => [
+            %{
+              "address" => "oci_core_public_ip.server",
+              "change" => %{
+                "actions" => ["delete", "create"],
+                "before" => %{"ip_address" => "203.0.113.20", "private_ip_id" => "ocid.private"},
+                "after" => %{"ip_address" => nil, "private_ip_id" => "ocid.private"},
+                "after_unknown" => %{"ip_address" => true}
+              }
+            }
+          ]
+        })
+
+      mock_tofu(%{"show" => {plan, 0}})
+
+      assert Server.up(Keyword.put(opts, :replace, true)) ==
+               {:error,
+                "Applying this would take the reserved public address from ehos-trial, and " <>
+                  "the provider would delete it. Nothing was changed. The plan changes " <>
+                  "oci_core_public_ip.server (deleted). A state that an older `adopt` wrote is " <>
+                  "one cause: move #{dir} aside, then run `mix ehos.server adopt --provider oci` " <>
+                  "again"}
+
+      refute Enum.any?(tofu_runs(), &("apply" in &1))
+    end
+
     test "keeps the old server's host key and kubeconfig when the replacement fails", %{
       opts: opts,
       dir: dir

@@ -378,8 +378,9 @@ defmodule EhosPlatform.Server.Provider do
   The changes among a plan's `resource_changes` that would take the server's reserved public
   address from it, each said as "address (attribute)". On Oracle Cloud: the instance's VNIC that
   stops having a public IP while that IP is the reserved one, which the provider then deletes
-  (eh-os D-124), and the reserved IP moved to another private IP or unassigned. A private IP that
-  the plan does not know until the apply, as when the instance changes in place, is not one.
+  (eh-os D-124), the reserved IP moved to another private IP or unassigned, and the reserved IP
+  deleted, whether or not the plan makes it again: a new one has another address. A private IP
+  that the plan does not know until the apply, as when the instance changes in place, is not one.
   Elsewhere, none.
   """
   @spec address_taken(t(), [map()]) :: [String.t()]
@@ -390,7 +391,8 @@ defmodule EhosPlatform.Server.Provider do
 
     for {said, true} <- [
           {"oci_core_instance.server (create_vnic_details)", own_ip_dropped?(instance, reserved)},
-          {"oci_core_public_ip.server (private_ip_id)", reserved_moved?(reserved)}
+          {"oci_core_public_ip.server (private_ip_id)", reserved_moved?(reserved)},
+          {"oci_core_public_ip.server (deleted)", reserved_deleted?(reserved)}
         ],
         do: said
   end
@@ -421,6 +423,10 @@ defmodule EhosPlatform.Server.Provider do
            get_in(change, ["after", "private_ip_id"]) != old
 
   defp reserved_moved?(_change), do: false
+
+  # Refused even when --replace allows removal: the address the domain points to would be gone.
+  defp reserved_deleted?(%{"actions" => actions, "before" => %{}}), do: "delete" in actions
+  defp reserved_deleted?(_change), do: false
 
   defp add_size({:ok, nil}, _variable, size), do: {:cont, {:ok, size}}
   defp add_size({:ok, value}, variable, size), do: {:cont, {:ok, Map.put(size, variable, value)}}
