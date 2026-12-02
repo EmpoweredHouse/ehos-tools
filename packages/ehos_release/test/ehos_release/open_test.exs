@@ -364,9 +364,7 @@ defmodule EhosRelease.OpenTest do
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.1.0"}})
 
-      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
-        {:error, "shop_ui has no release, which changie latest reads as 0.0.0"}
-      end)
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> :none end)
 
       mock_pins_and_tags()
 
@@ -382,6 +380,45 @@ defmodule EhosRelease.OpenTest do
 
       assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.1.0", "shop_api" => "0.9.0"}
+    end
+
+    test "stops on a failure of changie latest for a project it moves, which is not a project " <>
+           "never released",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
+        {:error, "changie latest of shop_ui failed"}
+      end)
+
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error, ["changie latest of shop_ui failed"]}
+
+      assert versions(dir) == @versions
+    end
+
+    test "names the fragment to add when a project whose requirement it raises has neither a " <>
+           "release nor a fragment",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> :none end)
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error,
+                [
+                  "packages/shop_ui/mix.exs requires shop 0.5.0, and shop_ui has no release and " <>
+                    "no fragment to give it a version; add a fragment of shop_ui"
+                ]}
     end
 
     test "moves the project that requires a project it moved this way", %{tmp_dir: dir} do

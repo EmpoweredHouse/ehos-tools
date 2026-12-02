@@ -165,24 +165,26 @@ defmodule EhosRelease.Open do
   defp follow(dir, component, held, versions, changie, latest \\ %{}) do
     moves = moves(component, held, versions)
 
-    with {:ok, latest} <- latest(dir, Enum.map(moves, & &1.owner), latest, versions, changie) do
+    with {:ok, latest} <- latest(dir, moves, latest, versions, changie) do
       moves
       |> Enum.reject(&(latest[&1.owner] == :unreleased))
       |> Enum.map(&Map.put(&1, :needed, Version.follow(latest[&1.owner], &1.old, &1.new)))
       |> Enum.reject(&at_least?(versions[&1.owner], &1.needed))
       |> Enum.split_with(&(&1.owner == component.tag_project))
-      |> then(fn
-        {[], []} ->
-          {:ok, versions}
-
-        {[], raised} ->
-          follow(dir, component, held, raise_owners(raised, versions), changie, latest)
-
-        {tag, _raised} ->
-          {:error, Enum.map(tag, &tag_needs/1)}
-      end)
+      |> next_round(dir, component, held, versions, changie, latest)
     end
   end
+
+  # Done when no owner needs more; another round when one did, since a moved owner can raise the
+  # lines that require it; refused when the tag project needs more than its chosen version.
+  defp next_round({[], []}, _dir, _component, _held, versions, _changie, _latest),
+    do: {:ok, versions}
+
+  defp next_round({[], raised}, dir, component, held, versions, changie, latest),
+    do: follow(dir, component, held, raise_owners(raised, versions), changie, latest)
+
+  defp next_round({tag, _raised}, _dir, _component, _held, _versions, _changie, _latest),
+    do: {:error, Enum.map(tag, &tag_needs/1)}
 
   # Each project whose version is below what a requirement needs takes that version; the
   # release then follows the lines that require it in turn.
@@ -193,8 +195,9 @@ defmodule EhosRelease.Open do
   end
 
   # Each requirement line of a project the release moves. A line that holds the new version
-  # already, edited by hand, still moves its owner, by a patch: its file changed since the owner's
-  # release, and `Merged` refuses a release that moves a project and not the owner of its line.
+  # already, edited by hand, still moves its owner, by a patch: the owner requires a project this
+  # release moves, and `Merged` refuses a release that moves a project and not the owner of its
+  # line.
   defp moves(component, held, versions) do
     for %{requirement_of: owner, project: project, path: path, line: line} <-
           component.version_files,
@@ -203,18 +206,25 @@ defmodule EhosRelease.Open do
   end
 
   # The latest release of each owner. One the release moves already, with no release yet, is
-  # `:unreleased`: its fragments give its first version, and no requirement needs more of it.
-  defp latest(dir, owners, known, versions, changie) do
-    owners
-    |> Enum.uniq()
-    |> Enum.reject(&Map.has_key?(known, &1))
-    |> Enum.reduce_while({:ok, known}, fn owner, {:ok, acc} ->
-      case {changie.latest(dir, owner), Map.has_key?(versions, owner)} do
-        {{:ok, version}, _moved} -> {:cont, {:ok, Map.put(acc, owner, version)}}
-        {{:error, _reason}, true} -> {:cont, {:ok, Map.put(acc, owner, :unreleased)}}
-        {{:error, reason}, false} -> {:halt, {:error, [reason]}}
+  # `:unreleased`: its fragments give its first version, and no requirement needs more of it. One
+  # with neither a release nor fragments has no version to take.
+  defp latest(dir, moves, known, versions, changie) do
+    moves
+    |> Enum.uniq_by(& &1.owner)
+    |> Enum.reject(&Map.has_key?(known, &1.owner))
+    |> Enum.reduce_while({:ok, known}, fn move, {:ok, acc} ->
+      case {changie.latest(dir, move.owner), Map.has_key?(versions, move.owner)} do
+        {{:ok, version}, _moved} -> {:cont, {:ok, Map.put(acc, move.owner, version)}}
+        {:none, true} -> {:cont, {:ok, Map.put(acc, move.owner, :unreleased)}}
+        {:none, false} -> {:halt, {:error, [unreleased(move)]}}
+        {{:error, reason}, _moved} -> {:halt, {:error, [reason]}}
       end
     end)
+  end
+
+  defp unreleased(move) do
+    "#{move.path} requires #{move.project} #{move.new}, and #{move.owner} has no release and no " <>
+      "fragment to give it a version; add a fragment of #{move.owner}"
   end
 
   defp at_least?(nil, _needed), do: false
@@ -294,6 +304,7 @@ defmodule EhosRelease.Open do
   defp alone(dir, %{tag_project: tag}, floors, changie) when not is_map_key(floors, tag) do
     case changie.latest(dir, tag) do
       {:ok, latest} -> {%{floor: Version.patch(latest)}, []}
+      :none -> {nil, ["#{tag} has no release, which changie latest reads as 0.0.0"]}
       {:error, reason} -> {nil, [reason]}
     end
   end

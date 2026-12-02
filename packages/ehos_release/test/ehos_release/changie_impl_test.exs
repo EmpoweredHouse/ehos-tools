@@ -79,13 +79,12 @@ defmodule EhosRelease.ChangieImplTest do
     assert File.ls!(Path.join(dir, ".changes/unreleased")) == []
   end
 
-  test "reads a project's latest release, and refuses one never released, which changie reads " <>
-         "as 0.0.0",
+  test "reads a project's latest release, and none for one never released, which changie " <>
+         "reads as 0.0.0",
        %{tmp_dir: dir} do
     assert ChangieImpl.latest(dir, "shop") == {:ok, "0.4.0"}
 
-    assert ChangieImpl.latest(dir, "shop_ui") ==
-             {:error, "shop_ui has no release, which changie latest reads as 0.0.0"}
+    assert ChangieImpl.latest(dir, "shop_ui") == :none
   end
 
   test "reads the version after a project's key that ends in a digit, with no separator",
