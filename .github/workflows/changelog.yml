@@ -190,15 +190,17 @@ jobs:
           # ehosctl builds ehos_platform by path, so the version a release of ehos_platform sets
           # in its mix.exs is in `ehosctl_code`, and no user of ehosctl sees it. The release covers
           # ehosctl when its version line is all it changes there: that file is the one of
-          # `ehosctl_code` it changes, and the file's diff is one `@version` line removed and one
-          # added, with no other line and no change of its mode (ehos-tools#1317).
+          # `ehosctl_code` it changes, its mode is the same, it has one `@version` line, and it is
+          # the base's file with the base's version line replaced by that one, in the same place
+          # (ehos-tools#1317, ehos-tools#1332).
           version_alone() {
-            local changed version='  @version "[0-9]+\.[0-9]+\.[0-9]+"'
-            changed=$(git diff -U0 HEAD^1 HEAD -- packages/ehos_platform/mix.exs | sed -n '/^@@/,$p' | grep -E '^[-+]')
-            [ -z "$(git diff --summary HEAD^1 HEAD -- packages/ehos_platform/mix.exs)" ] &&
-              [ "$(printf '%s\n' "$changed" | wc -l)" -eq 2 ] &&
-              [ "$(printf '%s\n' "$changed" | grep -cEx -- "-$version")" -eq 1 ] &&
-              [ "$(printf '%s\n' "$changed" | grep -cEx -- "\\+$version")" -eq 1 ]
+            local file=packages/ehos_platform/mix.exs version='^  @version "[0-9]+\.[0-9]+\.[0-9]+"$' line
+            [ -z "$(git diff --summary HEAD^1 HEAD -- "$file")" ] || return 1
+            line=$(git show "HEAD:$file" | grep -Ex -- "$version") || return 1
+            [ "$(printf '%s\n' "$line" | wc -l)" -eq 1 ] || return 1
+            git show "HEAD^1:$file" |
+              VERSION="$version" LINE="$line" awk '$0 ~ ENVIRON["VERSION"] { print ENVIRON["LINE"]; next } { print }' |
+              cmp -s - <(git show "HEAD:$file")
           }
           if printf '%s\n' "$projects" | grep -Fx release:ehos_platform >/dev/null &&
             [ "$EHOSCTL_CODE_FILES" = packages/ehos_platform/mix.exs ] && version_alone; then

@@ -86,6 +86,19 @@ defmodule ChangelogWorkflowTest do
     assert run(repo) == {@ehosctl_missing, 1}
   end
 
+  # The version line moved below `def project`, which then reads `@version` before it is set.
+  test "a release of ehos_platform that moves its version line asks ehosctl for its fragment",
+       %{repo: repo} do
+    moved =
+      @mix_exs
+      |> String.replace(~s(  @version "0.22.0"\n), "")
+      |> String.replace("  end\nend\n", ~s(  end\n  @version "0.22.0"\nend\n))
+
+    release!(repo, moved)
+
+    assert run(repo) == {@ehosctl_missing, 1}
+  end
+
   test "a release of ehos_platform that also changes the mode of its mix.exs asks ehosctl for its fragment",
        %{repo: repo} do
     File.chmod!(Path.join(repo, "packages/ehos_platform/mix.exs"), 0o755)
