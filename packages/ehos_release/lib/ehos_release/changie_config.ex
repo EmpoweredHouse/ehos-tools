@@ -30,6 +30,8 @@ defmodule EhosRelease.ChangieConfig do
     "projects" => {:entries, ~w(label key changelog)}
   }
   @name ~r/\A\.?[A-Za-z0-9_-][A-Za-z0-9_.-]*\z/
+  # Stricter than a name: a key is part of the names of the files a release writes, joined by dots.
+  @project_key ~r/\A[A-Za-z0-9_][A-Za-z0-9_-]*\z/
   @newlines ~w(afterChange afterChangelogHeader afterChangelogVersion afterComponent afterFooterFile
                afterFooter afterHeaderFile afterHeaderTemplate afterKind afterReleaseNotes
                afterVersion beforeChange beforeChangelogVersion beforeComponent beforeFooterFile
@@ -184,7 +186,7 @@ defmodule EhosRelease.ChangieConfig do
     do: {:error, ".changie.yaml has a project without a key or a changelog"}
 
   defp keys(read, true, changes, unreleased) do
-    case Enum.find(read, fn {key, _log} -> not (key =~ ~r/\A[A-Za-z0-9_][A-Za-z0-9_-]*\z/) end) do
+    case Enum.find(read, fn {key, _log} -> not (key =~ @project_key) end) do
       nil ->
         {:ok,
          %__MODULE__{changes_dir: changes, unreleased_dir: unreleased, projects: Map.new(read)}}

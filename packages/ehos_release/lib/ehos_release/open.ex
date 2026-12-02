@@ -221,8 +221,9 @@ defmodule EhosRelease.Open do
     |> Enum.reduce_while({:ok, latest}, fn project, {:ok, acc} ->
       case {changie.latest(dir, project), Map.has_key?(versions, project)} do
         {{:ok, version}, _released} -> {:cont, {:ok, Map.put(acc, project, version)}}
-        {{:error, _reason}, true} -> {:cont, {:ok, Map.put(acc, project, :none)}}
-        {{:error, reason}, false} -> {:halt, {:error, [reason]}}
+        {:none, true} -> {:cont, {:ok, Map.put(acc, project, :none)}}
+        {:none, false} -> {:halt, {:error, ["#{project} has no release and no fragment"]}}
+        {{:error, reason}, _released} -> {:halt, {:error, [reason]}}
       end
     end)
   end
@@ -266,7 +267,8 @@ defmodule EhosRelease.Open do
     do:
       Path.join(
         ChangieConfig.unreleased(changie_config),
-        "ehos-release-#{move.by}-requires-#{move.project}.yaml"
+        # A dot, which no project key holds, keeps two pairs from one name.
+        "ehos-release.#{move.by}.requires.#{move.project}.yaml"
       )
 
   defp taken(dir, changie_config, move) do
@@ -307,6 +309,9 @@ defmodule EhosRelease.Open do
     case {changie.latest(dir, tag), File.lstat(Path.join(dir, header))} do
       {{:ok, latest}, {:error, :enoent}} ->
         {%{floor: Version.patch(latest), header: header}, []}
+
+      {:none, _header} ->
+        {nil, ["#{tag} has no release, which changie latest reads as 0.0.0"]}
 
       {{:ok, _latest}, _exists} ->
         {nil, ["#{header} exists, where the release writes the section of #{tag}"]}

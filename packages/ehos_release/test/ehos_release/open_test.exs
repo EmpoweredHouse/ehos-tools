@@ -347,9 +347,7 @@ defmodule EhosRelease.OpenTest do
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
 
-      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
-        {:error, "shop_ui has no release, which changie latest reads as 0.0.0"}
-      end)
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> :none end)
 
       mock_pins_and_tags()
       mock_batches(dir, [{"shop", "0.5.0"}, {"shop_ui", "0.2.1"}])
@@ -366,6 +364,25 @@ defmodule EhosRelease.OpenTest do
                Breaking: "No"
                Issue: "EmpoweredHouse/eh-os#7"
              """
+    end
+
+    test "refuses when changie cannot read the latest release of a project that must move, " <>
+           "though its fragments release it",
+         %{tmp_dir: dir} do
+      dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
+      fragment!(dir, "a.yaml")
+      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+
+      mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
+
+      expect(ChangieMock, :latest, fn ^dir, "shop_ui" ->
+        {:error, "changie latest of shop_ui failed"}
+      end)
+
+      mock_pins_and_tags()
+
+      assert Open.open(dir, @repository, "shop", nil, mocks()) ==
+               {:error, ["changie latest of shop_ui failed"]}
     end
 
     test "refuses a requirement that holds no version X.Y.Z", %{tmp_dir: dir} do
@@ -399,7 +416,7 @@ defmodule EhosRelease.OpenTest do
     test "refuses a fragment of its own name the checkout holds already", %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
       fragment!(dir, "a.yaml")
-      fragment!(dir, "ehos-release-shop_ui-requires-shop.yaml", "Fixed", "shop_api")
+      fragment!(dir, "ehos-release.shop_ui.requires.shop.yaml", "Fixed", "shop_api")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
       expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
@@ -408,7 +425,7 @@ defmodule EhosRelease.OpenTest do
       assert Open.open(dir, @repository, "shop", nil, mocks()) ==
                {:error,
                 [
-                  ".changes/unreleased/ehos-release-shop_ui-requires-shop.yaml exists, where " <>
+                  ".changes/unreleased/ehos-release.shop_ui.requires.shop.yaml exists, where " <>
                     "the release writes why shop_ui moves"
                 ]}
     end
@@ -535,7 +552,7 @@ defmodule EhosRelease.OpenTest do
   defp moved(dir, by, project),
     do:
       File.read!(
-        Path.join(dir, ".changes/unreleased/ehos-release-#{by}-requires-#{project}.yaml")
+        Path.join(dir, ".changes/unreleased/ehos-release.#{by}.requires.#{project}.yaml")
       )
 
   defp versions(dir) do
