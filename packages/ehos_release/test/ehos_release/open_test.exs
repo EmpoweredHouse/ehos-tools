@@ -357,6 +357,7 @@ defmodule EhosRelease.OpenTest do
 
       assert {:ok, %{version: "0.5.0"}} = Open.open(dir, @repository, "shop", nil, mocks())
       assert versions(dir) == %{"shop" => "0.5.0", "shop_ui" => "0.2.1", "shop_api" => "0.9.0"}
+
       assert moved(dir, "shop_ui", "shop") == """
              project: "shop_ui"
              kind: "Changed"

@@ -175,10 +175,22 @@ defmodule EhosRelease.ChangieConfig do
           is_binary(key) and is_binary(log),
           do: {key, log}
 
-    if length(read) == length(projects),
-      do:
+    keys(read, length(read) == length(projects), changes, unreleased)
+  end
+
+  # A key names `.changes/<key>/` and the fragments a release writes, so it is a name and never
+  # a path (ehos-tools#1354).
+  defp keys(_read, false, _changes, _unreleased),
+    do: {:error, ".changie.yaml has a project without a key or a changelog"}
+
+  defp keys(read, true, changes, unreleased) do
+    case Enum.find(read, fn {key, _log} -> not (key =~ ~r/\A[A-Za-z0-9_][A-Za-z0-9_-]*\z/) end) do
+      nil ->
         {:ok,
-         %__MODULE__{changes_dir: changes, unreleased_dir: unreleased, projects: Map.new(read)}},
-      else: {:error, ".changie.yaml has a project without a key or a changelog"}
+         %__MODULE__{changes_dir: changes, unreleased_dir: unreleased, projects: Map.new(read)}}
+
+      {key, _log} ->
+        {:error, ".changie.yaml's project key #{inspect(key)} is not a name"}
+    end
   end
 end
