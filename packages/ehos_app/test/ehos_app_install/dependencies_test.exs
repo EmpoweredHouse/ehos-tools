@@ -7,6 +7,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   # The commit an earlier ehos_app pinned.
   @earlier_ref "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
 
+  # ehos_contract's release v0.19.0, which ehos_app 0.42.0 pinned.
+  @nineteen_ref "3b6bf859106c456a737840b2a5e1cb02b868e2ae"
+
   # ehos_contract's release v0.18.0, which ehos_app 0.40.0 and 0.41.0 pinned.
   @last_release_ref "aa9f396472f1208c5d6009c1818d135339a9c694"
 
@@ -351,6 +354,55 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
              ]
 
       assert content(igniter, "lib/test/contracts/entries.ex") =~ ~s(as: "test.entry.recorded.v1")
+    end
+
+    # ehos-tools#1346: ehos_contract 0.20.0 asks nothing of a project 0.42.0 made, and the move
+    # leaves its domain as it is, so its capabilities stay hidden until its team opens them.
+    test "moves a project 0.42.0 made to the release, and leaves its domain's capabilities hidden" do
+      domain = """
+      defmodule Test.Domain do
+        use EhosContract.Domain, name: :test, language: :en
+
+        actor :clerk, :human, "Clerk"
+      end
+      """
+
+      igniter =
+        phx_test_project()
+        |> Igniter.Project.Deps.add_dep(
+          {:ehos_contract, "~> 0.19.0",
+           github: "EmpoweredHouse/ehos_contract",
+           sparse: "packages/ehos_contract",
+           ref: @nineteen_ref,
+           override: true},
+          yes?: true
+        )
+        |> Igniter.Project.Deps.add_dep(
+          {:ehos_contract_auth, "~> 0.20.0",
+           github: "EmpoweredHouse/ehos_contract",
+           sparse: "packages/ehos_contract_auth",
+           ref: @nineteen_ref},
+          yes?: true
+        )
+        |> Igniter.create_new_file("lib/test/domain.ex", domain)
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", ["--yes"])
+
+      assert dep(igniter, :ehos_contract) ==
+               {:ehos_contract, "~> 0.20.0",
+                github: "EmpoweredHouse/ehos_contract",
+                sparse: "packages/ehos_contract",
+                ref: @release_ref,
+                override: true}
+
+      assert dep(igniter, :ehos_contract_auth) ==
+               {:ehos_contract_auth, "~> 0.20.0",
+                github: "EmpoweredHouse/ehos_contract",
+                sparse: "packages/ehos_contract_auth",
+                ref: @release_ref}
+
+      assert ("ehos_contract and ehos_contract_auth were moved" <> @moved_to_release) in igniter.notices
+      refute content(igniter, "lib/test/domain.ex") =~ "EhosContract.Assistant"
     end
 
     test "moves both packages from main, which 0.5.0 to 0.6.1 followed, to the release" do
