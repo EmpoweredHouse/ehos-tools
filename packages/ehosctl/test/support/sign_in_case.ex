@@ -52,6 +52,35 @@ defmodule Ehosctl.SignInCase do
     do: Ehosctl.FakeProvider.stub_api(provider, method, path, fn _request -> {status, body} end)
 
   @doc """
+  Answers `GET /schemas/ehos.bundle/v3.json` with `status`, as an EHOS that reads
+  `ehos.bundle/v3` answers 200 and one before it 404, and any other as a gateway in front of EHOS
+  answers, with no code of EHOS's own. The schema is public: each request sends the
+  test `{:bundle_v3_asked, authorization}`, the request's `authorization` headers, to show that
+  none is sent.
+  """
+  @spec serve_bundle_v3(Ehosctl.FakeProvider.t(), pos_integer()) :: :ok
+  def serve_bundle_v3(provider, status) do
+    test = self()
+
+    Ehosctl.FakeHTTP.stub(provider.http, "GET", "/schemas/ehos.bundle/v3.json", fn conn ->
+      send(test, {:bundle_v3_asked, Plug.Conn.get_req_header(conn, "authorization")})
+
+      case status do
+        200 -> json(conn, 200, ~s({"title":"ehos.bundle/v3"}))
+        404 -> json(conn, 404, ~s({"error":"not_found"}))
+        # As a gateway in front of EHOS answers: not EHOS's refusal, with no code of its own.
+        status -> Plug.Conn.send_resp(conn, status, "upstream unavailable")
+      end
+    end)
+  end
+
+  defp json(conn, status, body) do
+    conn
+    |> Plug.Conn.put_resp_content_type("application/json")
+    |> Plug.Conn.send_resp(status, body)
+  end
+
+  @doc """
   The requests sent to the fake EHOS's API as `key`, `"<METHOD> <path>"`, oldest first, each with
   its JSON body decoded.
   """

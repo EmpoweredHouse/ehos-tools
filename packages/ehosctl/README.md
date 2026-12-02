@@ -153,7 +153,7 @@ says the same in short.
 | `ehosctl promote --withdraw ID` | governed | Withdraw a promotion that waits. Production does not change | [Promotions](docs/commands/promotions.md) |
 | `ehosctl approve ID [--yes] [--no-wait]` | governed | Approve a promotion after you read its review, and wait until the deployment in production is active | [Promotions](docs/commands/promotions.md) |
 | `ehosctl refuse ID --reason TEXT` | governed | Refuse a promotion, with a reason. Production does not change | [Promotions](docs/commands/promotions.md) |
-| `ehosctl deploy APP --env E --image I --bundle DIR` | governed | Deploy an image with the application manifest and graph documents of a bundle, in place of `--manifest` and `--graph`. ehosctl checks each file against `bundle.json` | [Deploying](docs/commands/deploy.md) |
+| `ehosctl deploy APP --env E --image I --bundle DIR` | governed | Deploy an image with the application manifest, graph documents and assistant document of a bundle, in place of `--manifest` and `--graph`. ehosctl checks each file against `bundle.json` | [Deploying](docs/commands/deploy.md) |
 | `ehosctl builds register DIR --image I` | governed | Register an image and the bundle in DIR as a build of the application. In a GitHub Actions job, also state what the checkout says of the commit | [Builds](docs/commands/builds.md) |
 | `ehosctl builds list APP [--ref REF] [--limit N]` | governed | List the builds of an application, newest first, with their ref, commit and title | [Builds](docs/commands/builds.md) |
 | `ehosctl builds openapi SERVICE BUILD [--output FILE]` | governed | Download the OpenAPI file of a build of a utility service, as it came | [Builds](docs/commands/builds.md) |
