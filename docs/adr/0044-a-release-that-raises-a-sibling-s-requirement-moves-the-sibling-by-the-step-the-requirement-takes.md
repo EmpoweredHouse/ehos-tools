@@ -53,10 +53,15 @@ hand-written fragments in the dashboard and the verifier that say only what the 
   that holds the lines of more than one project names `required_by` on every line but its own
   project's; otherwise `EhosRelease.Config` refuses the configuration, so a repository cannot keep
   T-40's lines without saying whose they are.
+- **A release refuses what it could not move from**: a requirement on a project outside the
+  component, a project that requires itself, two lines of one project's requirement on another,
+  and a requirement of the tag project, whose version T-38 chooses apart from its fragments and
+  the input. A file that holds the own version lines of two projects, neither requiring the other,
+  is refused too: no file of ehos-tools or ehos_contract holds such lines.
 - **The step is the part of the version the requirement changes.** From `~> 0.19.0` to
   `~> 0.20.0` is a minor, from `~> 0.12.0` to `~> 0.12.1` a patch, a change of the first number a
   major. The project that requires moves by that step above its latest release, or to its own
-  floor when its fragments give more.
+  floor when its fragments give more. A project with no release yet takes its floor.
 - **A move is marked breaking** when the step is a major, or a minor of a project below 1.0.0,
   where a minor may break what the version before offered (CONTRIBUTING, "Versions").
 - **The release writes the line as a fragment** before `changie batch`: kind `Changed`, "Requires

@@ -63,7 +63,8 @@ defmodule EhosRelease.Config do
   ```
 
   A file that holds the lines of several projects names `required_by` on each line but its own
-  project's, and `required_by` names the project whose version line the file holds.
+  project's, and `required_by` names the project whose version line the file holds, never the
+  `tag_project`. A project requires another on one line at most, and never itself.
 
   A component that names no `tag_project` gives all its projects and files one version. In either,
   a component names each line of a file once.

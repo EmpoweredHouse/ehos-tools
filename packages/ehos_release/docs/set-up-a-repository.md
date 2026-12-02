@@ -172,7 +172,8 @@ A release that changes a requirement line also moves the package that holds the 
 1. The release finds the part of the version that the requirement changes. From `~> 0.19.0` to
    `~> 0.20.0` is a minor. From `~> 0.12.0` to `~> 0.12.1` is a patch.
 2. The release moves the package by that part, above its latest release. If the fragments of the
-   package give a higher version, the release uses that version.
+   package give a higher version, the release uses that version. A package with no release yet
+   gets the version its fragments give.
 3. The release adds a line to the notes of the package, under **Changed**: "Requires
    `ehos_contract` 0.20.0 instead of 0.19.0." The line is breaking for a major. Below 1.0.0, it is
    breaking for a minor too.
@@ -183,8 +184,9 @@ So each version of a package has one content. You do not write a fragment for a 
 
 One file can hold the lines of several packages, and each line is named once. Each package needs
 the line of its own version, without `required_by`. If a file holds the lines of more than one
-package, each line of another package needs `required_by`. The release refuses the configuration
-otherwise.
+package, each line of another package needs `required_by`. The package whose version names the
+tag cannot be `required_by`, because its version comes from its own fragments and the `version`
+input. The release refuses the configuration otherwise.
 
 ## Call the workflows
 
