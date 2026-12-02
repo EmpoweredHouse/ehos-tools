@@ -29,6 +29,41 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
                """
     end
 
+    # ehos-tools#1346: a new project offers an AI assistant its capabilities from the first
+    # commit. The domain lists them all and has each command and recording confirmed; it cannot
+    # feature one, which ehos_contract refuses (E1). The contract adds guidance alone.
+    test "opens every capability to an AI assistant from the domain, each command confirmed" do
+      igniter = installed(["--example"])
+
+      assert igniter
+             |> content("lib/test/domain.ex")
+             |> lines("  @behaviour EhosContract.Assistant", "end") == """
+               @behaviour EhosContract.Assistant
+
+               @impl EhosContract.Assistant
+               def exposure(_capability), do: :listed
+
+               @impl EhosContract.Assistant
+               def confirm?(%EhosContract.Assistant.Capability{kind: kind}), do: kind in [:command, :record]
+             end
+             """
+
+      assert igniter
+             |> content("lib/test/contracts/entries.ex")
+             |> lines("  @behaviour EhosContract.Assistant", "end") == """
+               @behaviour EhosContract.Assistant
+
+               @impl EhosContract.Assistant
+               def guidance(%EhosContract.Assistant.Capability{name: :record_entry}),
+                 do:
+                   "Ask the person for the amount, a whole number. Give each new entry a fresh UUID as " <>
+                     "entry_id: an id in use records onto that entry."
+
+               def guidance(_capability), do: nil
+             end
+             """
+    end
+
     # ehos_contract's `word-without-term` notes each word of a context's names of things that no
     # term of the context's glossary covers: without one, a new project's first check says
     # 1 notice (ehos-tools#125). ehos_contract is not a dependency of ehos_app, so this models that

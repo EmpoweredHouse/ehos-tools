@@ -2,7 +2,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   use Mix.Tasks.EhosApp.InstallCase, async: true
 
   # ehos_contract's release this ehos_app pins, by the commit its tag names.
-  @release_ref "3b6bf859106c456a737840b2a5e1cb02b868e2ae"
+  @release_ref "cb7d90d9cac62209848a1c4b98166e789e415a17"
 
   # The commit an earlier ehos_app pinned.
   @earlier_ref "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
@@ -21,7 +21,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   # What the notice of a move says after the packages it names.
   @moved_to_release """
    from ehos_contract's main, or the commit an earlier ehos_app
-  pinned, to its release v0.19.0, commit 3b6bf859106c456a737840b2a5e1cb02b868e2ae
+  pinned, to its release v0.20.0, commit cb7d90d9cac62209848a1c4b98166e789e415a17
   (ehos-tools' T-11). The next `mix deps.get` takes that commit into mix.lock, which may be
   older than the one main had locked: read the diff of mix.lock before committing it.
 
@@ -63,6 +63,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   `mix ehos_contract.schema` once the project compiles and commit the file; and the manifest
   of a project whose contracts publish an event, or subscribe to one that a policy handles,
   is `ehos.manifest/v10`, which EHOS 0.33.0 and later deploy.
+
+  ehos_contract's 0.20.0 asks nothing of a project. It lets a project open its capabilities
+  to an AI assistant. Each capability stays hidden until its contract or the domain
+  implements `EhosContract.Assistant`, and `mix ehos_contract.check` gives a notice until
+  then. The domain of a new project opens them all. To open them in this project, read "Open
+  a capability to an AI assistant" in deps/ehos_contract/packages/ehos_contract/docs/contract.md.
   """
 
   describe "dependencies" do
@@ -71,7 +77,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       igniter = installed()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.19.0",
+               {:ehos_contract, "~> 0.20.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
@@ -182,7 +188,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> apply_igniter!()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.19.0",
+               {:ehos_contract, "~> 0.20.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
@@ -218,7 +224,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> apply_igniter!()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.19.0",
+               {:ehos_contract, "~> 0.20.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
@@ -316,7 +322,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.19.0",
+               {:ehos_contract, "~> 0.20.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
@@ -333,7 +339,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       assert igniter.warnings == [
                """
                lib/test/contracts/audit.ex, lib/test/contracts/corrections.ex, lib/test/contracts/entries.ex, lib/test/contracts/ledger.ex, lib/test/contracts/voids.ex: a `publish` with `as:` or a `subscribe` named by a
-               string, which ehos_contract v0.19.0 refuses to compile. Take `as:`
+               string, which ehos_contract v0.20.0 refuses to compile. Take `as:`
                out: the library names the event `<domain>.<publication>.v<version>`, so
                `publish :entry_recorded` publishes `<domain>.entry_recorded.v1`. Subscribe as
                `subscribe {:<domain>, :entry_recorded, 1}`, with a domain name that has a dash
@@ -377,7 +383,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       igniter = apply_igniter!(igniter)
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.19.0",
+               {:ehos_contract, "~> 0.20.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,

@@ -110,20 +110,21 @@ if Code.ensure_loaded?(Igniter) do
     # (https://github.com/EmpoweredHouse/ehos_contract/issues/78), under the old name: what a
     # project on a commit of its own needs at least.
     @ehos_contract_minimum "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
-    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.18.0, which 0.40.0
-    # and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0, which 0.38.0
-    # pinned; and, of `eh_os_contract`, the old name, its release 0.15.1, which 0.37.1 pinned; its
-    # release 0.15.0, which 0.37.0 pinned; its release 0.14.3, which 0.35.0 and 0.36.0 pinned; its
-    # release 0.14.2, which 0.34.0 pinned; its release 0.14.1, which 0.34.0-dev pinned before its
-    # release; its release 0.14.0, which 0.33.0 pinned; its release 0.13.1, which 0.27.0 to 0.32.0
-    # pinned; its release 0.12.0, which 0.22.0 to 0.26.0 pinned; its release 0.10.0, which 0.21.0
-    # pinned; its release 0.9.1, which 0.20.0 pinned; its release 0.9.0, which 0.19.0 pinned; its
-    # release 0.7.0, which 0.16.0 to 0.18.0 pinned; its release 0.6.0, which 0.15.0 pinned; its
-    # release 0.3.0, which 0.7.0 to 0.14.0 pinned; ehos_app 0.3.0's and 0.4.0's; the one before
-    # 0.2.0; and 0.2's. A project on one of them, or on `main`, which 0.5.0 to 0.6.1 followed
-    # (T-05), is moved to the release; a project on any other commit or branch chose it, and keeps
-    # it.
+    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.19.0, which 0.42.0
+    # pinned; its release 0.18.0, which 0.40.0 and 0.41.0 pinned; its release 0.17.0, which 0.39.0
+    # pinned; its release 0.16.0, which 0.38.0 pinned; and, of `eh_os_contract`, the old name, its
+    # release 0.15.1, which 0.37.1 pinned; its release 0.15.0, which 0.37.0 pinned; its release
+    # 0.14.3, which 0.35.0 and 0.36.0 pinned; its release 0.14.2, which 0.34.0 pinned; its release
+    # 0.14.1, which 0.34.0-dev pinned before its release; its release 0.14.0, which 0.33.0 pinned;
+    # its release 0.13.1, which 0.27.0 to 0.32.0 pinned; its release 0.12.0, which 0.22.0 to 0.26.0
+    # pinned; its release 0.10.0, which 0.21.0 pinned; its release 0.9.1, which 0.20.0 pinned; its
+    # release 0.9.0, which 0.19.0 pinned; its release 0.7.0, which 0.16.0 to 0.18.0 pinned; its
+    # release 0.6.0, which 0.15.0 pinned; its release 0.3.0, which 0.7.0 to 0.14.0 pinned; ehos_app
+    # 0.3.0's and 0.4.0's; the one before 0.2.0; and 0.2's. A project on one of them, or on `main`,
+    # which 0.5.0 to 0.6.1 followed (T-05), is moved to the release; a project on any other commit
+    # or branch chose it, and keeps it.
     @earlier_ehos_contract_refs [
+      "3b6bf859106c456a737840b2a5e1cb02b868e2ae",
       "aa9f396472f1208c5d6009c1818d135339a9c694",
       "a4bc6c9e4d519ec725dba34e3e8e25fc80010a55",
       "9ed76758c3b67105a3068062fba678e0ff09c34f",
@@ -3975,6 +3976,12 @@ if Code.ensure_loaded?(Igniter) do
       `mix ehos_contract.schema` once the project compiles and commit the file; and the manifest
       of a project whose contracts publish an event, or subscribe to one that a policy handles,
       is `ehos.manifest/v10`, which EHOS 0.33.0 and later deploy.
+
+      ehos_contract's 0.20.0 asks nothing of a project. It lets a project open its capabilities
+      to an AI assistant. Each capability stays hidden until its contract or the domain
+      implements `EhosContract.Assistant`, and `mix ehos_contract.check` gives a notice until
+      then. The domain of a new project opens them all. To open them in this project, read "Open
+      a capability to an AI assistant" in deps/ehos_contract/packages/ehos_contract/docs/contract.md.
       """)
       |> contracts_before_processes()
       |> self_named_publications()

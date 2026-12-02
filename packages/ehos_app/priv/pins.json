@@ -2,8 +2,8 @@
   "ehos_contract": {
     "repository": "EmpoweredHouse/ehos_contract",
     "path": "packages/ehos_contract",
-    "ref": "3b6bf859106c456a737840b2a5e1cb02b868e2ae",
-    "version": "0.19.0"
+    "ref": "cb7d90d9cac62209848a1c4b98166e789e415a17",
+    "version": "0.20.0"
   },
   "ehos_design": {
     "repository": "EmpoweredHouse/ehos-tools",
@@ -26,7 +26,7 @@
   "ehos-contract plugin": {
     "repository": "EmpoweredHouse/ehos_contract",
     "path": ".claude-plugin/marketplace.json",
-    "ref": "3c13df6bd88116ed350a8c7eb3e65928d897947c",
-    "version": "0.16.1"
+    "ref": "6a0d0f38e953a47209b1c5db8fb21aab11f5e7dc",
+    "version": "0.18.1"
   }
 }

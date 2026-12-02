@@ -39,6 +39,12 @@ The rules:
 - **What leaves the application is a publication.** The library names it from the domain's name,
   the publication and its `version:` (`<domain>.entry_recorded.v1`). Whoever consumes it depends
   on it, so a field removed or changed raises `version:`, never a change in place.
+- **The domain opens the capabilities to an AI assistant**, as the default of every contract:
+  each command, query and recorded event is listed, and the person confirms each command and
+  recording (`EhosContract.Assistant`, in the domain's module). A contract that hides or features
+  one of its own, or gives guidance, implements the same callbacks in its own module, and its
+  answer wins; only a contract features a capability. `mix ehos_contract.assistant` writes what
+  is open. Opening a capability does not authorize it: the credential still decides each call.
 - **Every command has a test** that dispatches it with a credential (`EhosContract.Auth.Testing`),
   and every invariant a `rejected` scenario.
 - **A deployed contract has history**: every stored event is read again with today's

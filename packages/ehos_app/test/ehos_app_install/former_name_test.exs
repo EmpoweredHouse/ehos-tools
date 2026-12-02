@@ -7,7 +7,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
 
   # ehos_contract's release v0.15.1, under the library's name before 0.16.0, which 0.37.1 pinned.
   @former_ref "b4e5a82e17e19588bb6b312e5b154c24254632ea"
-  @release_ref "3b6bf859106c456a737840b2a5e1cb02b868e2ae"
+  @release_ref "cb7d90d9cac62209848a1c4b98166e789e415a17"
 
   # The names 0.37 wrote, from the names this version writes.
   @former [
@@ -29,7 +29,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
       igniter = former_project() |> install_on(["--yes"])
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.19.0",
+               {:ehos_contract, "~> 0.20.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
@@ -169,7 +169,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
       settings
       |> String.replace(~s("ehos-contract"), ~s("eh-os-contract"))
       |> String.replace("ehos-contract@ehos-contract", "eh-os-contract@eh-os-contract")
-      |> String.replace("ehos-contract-plugin-v0.16.1", "eh-os-contract-plugin-v0.14.3")
+      |> String.replace("ehos-contract-plugin-v0.18.1", "eh-os-contract-plugin-v0.14.3")
       |> String.replace("EmpoweredHouse/ehos_contract", "EmpoweredHouse/eh-os-contract")
 
     # The review workflow as 0.37.1 wrote it, which names the repository alone.

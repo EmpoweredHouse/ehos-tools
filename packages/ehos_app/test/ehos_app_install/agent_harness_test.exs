@@ -699,7 +699,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                    "`#{docs}`, and the rest of `docs/` beside it |"
                ],
                "lib/test/domain.ex" => [
-                 "  and its roles `test.<actor>`. The vocabulary is in `#{docs}`."
+                 "  and its roles `test.<actor>`. The vocabulary is in `#{docs}`.",
+                 "  # `#{docs}`."
                ],
                "lib/test/contracts/entries.ex" => [
                  "  `#{docs}`. A run of the business across contracts is a module of its own, `use"
