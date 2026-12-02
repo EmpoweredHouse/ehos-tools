@@ -207,6 +207,42 @@ defmodule EhosRelease.ConfigTest do
                  "which is not the project whose version line the file holds"
     end
 
+    test "refuses a requirement on a project outside the component, or on itself" do
+      outside =
+        Map.update!(@tagged, "version_files", &(&1 ++ [%{@requirement | "project" => "engin"}]))
+
+      assert refusal(outside) ==
+               ".github/ehos-release.json: c's version_files name projects outside its " <>
+                 "changie_projects: engin"
+
+      itself =
+        Map.update!(@tagged, "version_files", &(&1 ++ [%{@requirement | "project" => "web"}]))
+
+      assert refusal(itself) ==
+               ".github/ehos-release.json: c's web/mix.exs has web require itself"
+    end
+
+    test "refuses a requirement of the tag project, whose version no requirement moves" do
+      engine = %{
+        "path" => "engine/mix.exs",
+        "line" => "@web_requirement ~> {version}",
+        "project" => "web",
+        "required_by" => "engine"
+      }
+
+      assert refusal(Map.update!(@tagged, "version_files", &(&1 ++ [engine]))) ==
+               ".github/ehos-release.json: c's engine/mix.exs requires web for the tag project " <>
+                 "engine, whose version no requirement moves"
+    end
+
+    test "refuses two lines of one project's requirement on another" do
+      readme = %{@requirement | "line" => "@engine ~> {version}"}
+
+      assert refusal(Map.update!(@tagged, "version_files", &(&1 ++ [@requirement, readme]))) ==
+               ".github/ehos-release.json: c names more than one line of web's requirement on " <>
+                 "engine"
+    end
+
     test "refuses required_by in a component without a tag project" do
       [file] = @component["version_files"]
 

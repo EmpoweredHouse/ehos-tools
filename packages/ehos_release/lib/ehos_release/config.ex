@@ -313,35 +313,43 @@ defmodule EhosRelease.Config do
 
   defp projects_named(_name, _files, _projects, nil), do: :ok
 
-  defp projects_named(name, files, projects, _tag_project) do
+  defp projects_named(name, files, projects, tag_project) do
     own = Enum.reject(files, &Map.has_key?(&1, :required_by))
     named = own |> Enum.map(& &1.project) |> Enum.uniq()
+    outside = files |> Enum.map(& &1.project) |> Enum.uniq() |> Kernel.--(projects)
 
     cond do
-      named -- projects != [] ->
+      outside != [] ->
         {:error,
          "#{@path}: #{name}'s version_files name projects outside its changie_projects: " <>
-           Enum.join(Enum.sort(named -- projects), ", ")}
+           Enum.join(Enum.sort(outside), ", ")}
 
       projects -- named != [] ->
         {:error,
          "#{@path}: #{name} has no version file for " <> Enum.join(projects -- named, ", ")}
 
       true ->
-        requirements_named(name, files, own)
+        requirements_named(name, files, own, tag_project)
     end
   end
 
   # T-44: a release moves the project that requires a line it writes, so each line of another
-  # project than its file's says which project that is.
-  defp requirements_named(name, files, own) do
+  # project than its file's says which project that is. The tag project's version is chosen
+  # apart (T-38), so no requirement moves it.
+  defp requirements_named(name, files, own, tag_project) do
     owners =
       own |> Enum.group_by(& &1.path, & &1.project) |> Map.new(fn {p, n} -> {p, Enum.uniq(n)} end)
 
-    shared = Enum.find(owners, fn {_path, projects} -> length(projects) > 1 end)
+    requirements = Enum.filter(files, &Map.has_key?(&1, :required_by))
+    shared = Enum.find(owners, &match?({_path, [_, _ | _]}, &1))
+    stray = Enum.find(requirements, &(owners[&1.path] != [&1.required_by]))
+    itself = Enum.find(requirements, &(&1.project == &1.required_by))
+    tagged = Enum.find(requirements, &(&1.required_by == tag_project))
 
-    stray =
-      Enum.find(files, &(Map.has_key?(&1, :required_by) and owners[&1.path] != [&1.required_by]))
+    twice =
+      requirements
+      |> Enum.frequencies_by(&{&1.required_by, &1.project})
+      |> Enum.find(&(elem(&1, 1) > 1))
 
     cond do
       shared ->
@@ -355,6 +363,20 @@ defmodule EhosRelease.Config do
         {:error,
          "#{@path}: #{name}'s #{stray.path} requires #{stray.project} for #{stray.required_by}, " <>
            "which is not the project whose version line the file holds"}
+
+      itself ->
+        {:error, "#{@path}: #{name}'s #{itself.path} has #{itself.project} require itself"}
+
+      tagged ->
+        {:error,
+         "#{@path}: #{name}'s #{tagged.path} requires #{tagged.project} for the tag project " <>
+           "#{tag_project}, whose version no requirement moves"}
+
+      twice ->
+        {{by, project}, _count} = twice
+
+        {:error,
+         "#{@path}: #{name} names more than one line of #{by}'s requirement on #{project}"}
 
       true ->
         :ok
