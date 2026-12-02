@@ -6,24 +6,39 @@ defmodule Ehosctl.BundleFixture do
 
   @doc """
   Writes `manifest` and `graphs`, each `{name, bytes}` under `graph/`, into `dir`, with the
-  `bundle.json` that names them; returns the index's bytes.
+  `bundle.json` that names them; returns the index's bytes. With `assistant`, the bytes of an
+  assistant document, the bundle is `ehos.bundle/v3` and holds it as `ehos.assistant.json`;
+  without, `ehos.bundle/v1`.
   """
-  @spec write(String.t(), binary(), [{String.t(), binary()}]) :: binary()
-  def write(dir, manifest, graphs) do
+  @spec write(String.t(), binary(), [{String.t(), binary()}], binary() | nil) :: binary()
+  def write(dir, manifest, graphs, assistant \\ nil) do
     File.mkdir_p!(Path.join(dir, "graph"))
     File.write!(Path.join(dir, "ehos.manifest.json"), manifest)
 
     for {name, bytes} <- graphs, do: File.write!(Path.join([dir, "graph", name]), bytes)
 
     index =
-      JSON.encode!(%{
+      %{
         "schema" => "ehos.bundle/v1",
         "manifest" => file("ehos.manifest.json", manifest),
         "graph" => for({name, bytes} <- graphs, do: file("graph/" <> name, bytes))
-      })
+      }
+      |> with_assistant(dir, assistant)
+      |> JSON.encode!()
 
     File.write!(Path.join(dir, "bundle.json"), index)
     index
+  end
+
+  defp with_assistant(index, _dir, nil), do: index
+
+  defp with_assistant(index, dir, assistant) do
+    File.write!(Path.join(dir, "ehos.assistant.json"), assistant)
+
+    Map.merge(index, %{
+      "schema" => "ehos.bundle/v3",
+      "assistant" => file("ehos.assistant.json", assistant)
+    })
   end
 
   @doc "A file as `bundle.json` names it."

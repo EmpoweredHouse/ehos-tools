@@ -153,7 +153,7 @@ defmodule Ehosctl.GitHubTest do
                 end, :cut}
     end
 
-    test "without a token, a repository GitHub does not show is said to need one",
+    test "without a token, eh-os, which GitHub does not show, is said to need one",
          %{api: api, opts: opts} do
       for status <- [404, 401] do
         FakeHTTP.stub(api, "GET", "/repos/EmpoweredHouse/eh-os/releases", fn conn ->
@@ -164,9 +164,10 @@ defmodule Ehosctl.GitHubTest do
 
         assert GitHub.releases("ehos", opts) ==
                  {:error, :failed,
-                  "GitHub does not show the releases of EHOS without a token, because their " <>
-                    "repositories are private. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for " <>
-                    "example to the output of `gh auth token`."}
+                  "GitHub does not show the releases in EmpoweredHouse/eh-os without a token, " <>
+                    "because the repository is private. Of the repositories of releases, only " <>
+                    "this one needs a token. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token " <>
+                    "that can read it, for example to the output of `gh auth token`."}
       end
     end
 

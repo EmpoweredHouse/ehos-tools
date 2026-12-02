@@ -51,6 +51,11 @@ defmodule EhosRelease.ChangieConfigTest do
              {:error, ".changie.yaml has versionHeaderPath, which a release does not accept"}
   end
 
+  test "refuses a project key that is a path, which a release would write through" do
+    assert ChangieConfig.parse(String.replace(@base, "key: shop\n", "key: x/../shop\n")) ==
+             {:error, ~s(.changie.yaml's project key "x/../shop" is not a name)}
+  end
+
   test "refuses a header, a directory of fragments or a changelog outside where it belongs" do
     assert ChangieConfig.parse(@base <> "headerPath: ../.git/config\n") ==
              {:error,

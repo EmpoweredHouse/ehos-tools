@@ -30,9 +30,8 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
         imported in `assets/css/app.css` in place of Phoenix's daisyUI themes, and its fonts
         served by the endpoint. Declined once, by the comment above its import, it is never
         added back
-      * a release and a Dockerfile, through `mix phx.gen.release --docker`, which reads the
-        private `ehos_contract` and `ehos_design` through a BuildKit secret and fetches
-        Tailwind with curl
+      * a release and a Dockerfile, through `mix phx.gen.release --docker`, which fetches
+        Tailwind with curl, and takes no build secret
       * a GitHub Actions workflow: the gates, then the image by digest and the manifest
       * in a new project, `compose.yaml` with the PostgreSQL that development and the tests use,
         which `mix setup` starts, on the port `PGPORT` names, 5435 unless it is set
@@ -593,11 +592,7 @@ if Code.ensure_loaded?(Igniter) do
           mix precommit
 
       ehos_contract and ehos_design are read from public repositories, so the CI and review
-      workflows this version writes need no secret for them. The Dockerfile asks for the
-      build secret github_token, which git does not need for these repositories, so any
-      value builds the image:
-
-          GITHUB_TOKEN=unused docker build --secret id=github_token,env=GITHUB_TOKEN .
+      workflows and the Dockerfile this version writes need no secret for them.
       """
     end
 

@@ -11,7 +11,8 @@ defmodule EhosPlatform.Server.Adopt do
   network, and each firewall policy in effect on the network but a system or hierarchical one; on
   Oracle Cloud the gateways, route tables, security lists, network security groups, subnets and
   attached instances of the VCN, in the tenancy's root compartment and each compartment under it
-  that is not deleted. Each rule of a hierarchical firewall policy, which a folder or the
+  that is not deleted. There it reads the reserved public IPs too, for the server's own, and
+  refuses no other. Each rule of a hierarchical firewall policy, which a folder or the
   organisation of a GCP project sets, that lets traffic in or mirrors it is said in a warning. It
   does not list every kind of resource a network can hold. Each program runs through
   `EhosPlatform.CommandRunner` (T-20).
@@ -107,6 +108,31 @@ defmodule EhosPlatform.Server.Adopt do
   def addresses(provider), do: Map.fetch!(@addresses, provider)
 
   @doc """
+  The statements of a policy of the tenancy's root compartment that let `group` do what adopt
+  does on Oracle Cloud: list the compartments, and read the network and compute resources in each.
+  None of them gives a right to change a resource. The reference page of `ehosctl server adopt`
+  gives the same statements, and a test of `ehosctl` holds it to them.
+
+      iex> EhosPlatform.Server.Adopt.oci_policy("<group>")
+      ["Allow group <group> to inspect compartments in tenancy",
+       "Allow group <group> to read virtual-network-family in tenancy",
+       "Allow group <group> to read instance-family in tenancy",
+       "Allow group <group> to inspect volume-family in tenancy"]
+  """
+  @spec oci_policy(String.t()) :: [String.t()]
+  def oci_policy(group),
+    do:
+      for(
+        right <- [
+          "inspect compartments",
+          "read virtual-network-family",
+          "read instance-family",
+          "inspect volume-family"
+        ],
+        do: "Allow group #{group} to #{right} in tenancy"
+      )
+
+  @doc """
   `:ok` when the module's resources, `module_addresses`, are those adopt can find on `provider`,
   else a refusal that names each one it does not know and each one it misses.
 
@@ -195,7 +221,7 @@ defmodule EhosPlatform.Server.Adopt do
     tenancy = provider_vars[:tenancy_ocid]
 
     with {:ok, children} <-
-           list.([
+           [
              "iam",
              "compartment",
              "list",
@@ -204,7 +230,9 @@ defmodule EhosPlatform.Server.Adopt do
              "--compartment-id-in-subtree",
              "true",
              "--all"
-           ]),
+           ]
+           |> list.()
+           |> compartments_listed(),
          each = &in_each(list, [tenancy | active(children)], &1),
          {:ok, vcns} <- each.(["network", "vcn", "list"]),
          {:ok, vcn} <- one_vcn(name, vcns),
@@ -293,15 +321,40 @@ defmodule EhosPlatform.Server.Adopt do
     end
   end
 
+  # The person may lack the right to list the compartments, or to read one. Only a failure with
+  # oci's output can say so: `oci` not installed, a list it did not print, and an exit with nothing
+  # printed get no policy.
+  defp compartments_listed({:error, %Failure{} = failure}),
+    do:
+      {:error,
+       Failure.added(
+         failure,
+         " `adopt` could not list the compartments of the tenancy." <> oci_rights()
+       )}
+
+  defp compartments_listed(listed), do: listed
+
   # `adopt` reads every compartment of the tenancy, so the person may lack the rights for one.
-  defp in_compartment(compartment, message),
+  defp in_compartment(compartment, %Failure{} = failure),
     do:
       Failure.added(
-        message,
+        failure,
         " It failed in the compartment #{compartment}. `adopt` reads the network and compute " <>
-          "resources of every compartment of the tenancy. If Oracle says that you may not read " <>
-          "them, sign in with a user who may"
+          "resources of every compartment of the tenancy." <> oci_rights()
       )
+
+  defp in_compartment(compartment, message),
+    do: Failure.added(message, " It failed in the compartment #{compartment}.")
+
+  # oci says NotAuthorizedOrNotFound for a missing right and for a resource that is not there:
+  # the policy is named as a condition, beside oci's own output (ehos-tools#1353).
+  defp oci_rights,
+    do:
+      " If `oci` says that the user is not authorized, add these statements to a policy of the " <>
+        "root compartment. `<group>` is a group that the user of the profile is a member of. If " <>
+        "the group is in an identity domain other than `Default`, write " <>
+        "`'<domain>'/'<group>'` in its place:\n" <>
+        Enum.map_join(oci_policy("<group>"), "", &"  #{&1}\n") <> "Then run `adopt` again"
 
   defp gcp_matched(name, project, found) do
     server = "ehos-#{name}"

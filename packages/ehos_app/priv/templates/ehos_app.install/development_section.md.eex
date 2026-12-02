@@ -14,7 +14,7 @@ the code that implements it.
 
 Use the native loader, or read the exact `SKILL.md` and references with a filesystem tool; never recall them. Give reviewers those absolute paths.
 The original `ehos-app:` and `ehos-contract:` names apply to both plugins and nested instructions. Codex uses `.codex/config.toml`; Claude uses `.claude/settings.json`. Trust this project in Codex, run `mix ehos_app.codex.setup`, then restart the session.
-Setup needs Codex CLI 0.169.0 or later and Git access to both private repositories. It installs the pinned plugins in Codex's cache, not this project.
+Setup needs Codex CLI 0.169.0 or later. It installs the pinned plugins in Codex's cache, not this project.
 Use the skill paths reported by Codex; resolve references relative to each skill. Never hard-code a developer's cache path or stop solely because Claude's Skill tool is absent.
 `ehos-app:ship` and `ehos-app:review` remain user-invoked only. Plugin metadata enforces this in Codex as well as Claude.
 The installer preserves an existing Codex config and prints the current settings to merge. Keep your other settings when updating pins, then rerun setup.
@@ -122,9 +122,8 @@ on port <%= @web_port %> and its health checks on <%= @health_port %>.
   a local EHOS in k3d ([how](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/local-ehos.md)) or a preview (below).<% end %><%= if @access_page do %> `/` is the application's home page, which
   the template wrote in place of Phoenix's, linking to `/access`, the page behind `:signed_in` that shows a signed-in
   person who they are here and which of the application's capabilities their roles grant. Both are the application's to change.<% end %>
-- **Claude Code's plugins** come from ehos-tools and ehos_contract. While those repositories are
-  private, Claude Code fetches them with your git credentials once the folder is trusted. Without a GitHub SSH
-  key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` and run `gh auth setup-git`.
+- **Claude Code's plugins** come from ehos-tools and ehos_contract, two public repositories. Claude Code
+  fetches them once the folder is trusted. Without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
 - **Assets** are Phoenix's: `assets/` holds the application's stylesheet and script, which
   esbuild and Tailwind build from Mix.<%= cond do %><% @design_system_imported -> %> The design system comes from the `ehos_design` dependency,
   and `assets/css/app.css` only imports it ([ARCHITECTURE.md](ARCHITECTURE.md)).<% not @design_system_declined -> %> The design system comes from the `ehos_design` dependency,
@@ -146,12 +145,10 @@ a fork's builds the image and publishes nothing. CI deploys no build: a person d
 want to try ("Deploying", below), unless the repository turns on previews of pull requests (below).
 
 CI reads `ehos_contract`<%= if @design_system_dep do %> and `ehos_design` from public repositories<% else %> from a public repository<% end %>, and installs `ehosctl` from
-the public releases of ehos-tools, with no secret. The step of the Dockerfile that fetches
-dependencies asks for the build secret `github_token`, which reaches no layer of the image. Git
-does not need it for these repositories, so any value builds the image:
+the public releases of ehos-tools, with no secret. The Dockerfile needs no secret either:
 
 ```sh
-GITHUB_TOKEN=unused docker build --secret id=github_token,env=GITHUB_TOKEN .
+docker build .
 ```
 
 ## Registering builds with EHOS
@@ -325,8 +322,7 @@ records it, and deploys through its own operator. The operator's keys stay with 
 **To let a developer in, the operator**, once `<%= @ehos_name %>` has been promoted to
 `production`:
 
-1. gives them write access to this repository, and read access to the private repositories its
-   dependencies come from;
+1. gives them write access to this repository;
 2. invites them to the installation, `ehosctl server invite <email> --installation <installation>`,
    which prints a one-time sign-in link, valid for 15 minutes: it is a password, sent to them
    alone, in a direct message to an account the operator knows is theirs. If anyone else may have
@@ -361,8 +357,7 @@ records it, and deploys through its own operator. The operator's keys stay with 
 
 **The developer** then follows the
 [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md) from
-installing `ehosctl`: lets git read the private dependencies (`gh auth setup-git`), runs
-`mix setup` and `mix precommit`, opens the link and sets a password, checks the CA's fingerprint,
+installing `ehosctl`: runs `mix setup` and `mix precommit`, opens the link and sets a password, checks the CA's fingerprint,
 signs in with `EHOSCTL_CA_FILE=<ca.crt> ehosctl login https://<the console>`, and deploys as above.
 
 **When someone leaves**, the operator runs `ehosctl people disable <email> --installation

@@ -42,8 +42,8 @@ permissions:
 # `ehosctl` by these two lines alone, and no job or step sets either of its own. The prefix keeps
 # them out of the `EHOSCTL_*` variables `ehosctl` reads.
 env:
-  PINNED_EHOSCTL_VERSION: 0.58.0
-  PINNED_EHOSCTL_SHA256: b9d4c6106596231719688592ea80091aa52d13e4eea8f91af9b18dde9deaebac
+  PINNED_EHOSCTL_VERSION: 0.60.0
+  PINNED_EHOSCTL_SHA256: e1a24063afce2b62a93ce6d323159abc4a1200577d6d924279a187291f39b7f2
 
 # One group per pull request, by its number: a merged one's closing runs on the base branch's ref,
 # which every pull request shares. A push cancels the pull request's run before it; its closing
@@ -63,13 +63,17 @@ jobs:
       # in place of `compose.yaml`'s, where the template wrote it so; Postgrex reads it where the
       # configuration names no port.
       PGPORT: "5432"
-    # mise checks the GitHub attestations of ehosctl's release before it installs from it, which
-    # the job's token may do only with `attestations: read`.
+    # mise checks the GitHub attestations of ehosctl's release with the job's token before it
+    # installs from it. ehos-tools' attestations are public, so the token needs no
+    # `attestations: read` for them.
     permissions:
       contents: read
-      attestations: read
     steps:
+      # git keeps no token in `.git/config`, where the code of a dependency could read it: nothing
+      # here pushes, and the dependencies come from public repositories.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The Erlang and Elixir in `.tool-versions`.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
       # `ehosctl`, installed as a developer installs it, before any dependency's code runs here.
@@ -152,7 +156,11 @@ jobs:
       contents: read
       packages: write
     steps:
+      # git keeps no token, which here may write packages, where the code the build runs could
+      # read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # An image name is lowercase; the repository's name may not be.
       - id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -170,11 +178,7 @@ jobs:
       # Built on every pull request, pushed from `main` and from a pull request `publish` registers:
       # this repository's (a fork's has no token that may write), not a bot's, where the repository
       # names its installation. By digest and untagged: the index the next job makes is what gets
-      # a tag.
-      #
-      # The Dockerfile's step that fetches dependencies requires the build secret `github_token`.
-      # ehos_contract and ehos-tools are public, so git needs no credential for them, and CI gives
-      # that step a placeholder, not the job's token, which may write packages.
+      # a tag. The Dockerfile takes no build secret: ehos_contract and ehos-tools are public.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -182,7 +186,6 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != '')) }}
-          secrets: github_token=unused
       - if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != ''))
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

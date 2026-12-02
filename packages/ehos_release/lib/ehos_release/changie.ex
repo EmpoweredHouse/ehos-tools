@@ -19,9 +19,12 @@ defmodule EhosRelease.Changie do
   @doc "Writes every project's changelog from its version files."
   @callback merge(dir :: Path.t()) :: :ok | {:error, String.t()}
 
-  @doc "The latest version `project` released, from its version files."
+  @doc """
+  The latest version `project` released, from its version files, or `:none` when it has no
+  release, which changie reads as 0.0.0.
+  """
   @callback latest(dir :: Path.t(), project :: String.t()) ::
-              {:ok, String.t()} | {:error, String.t()}
+              {:ok, String.t()} | :none | {:error, String.t()}
 
   @doc """
   Writes the version file of `project` for `version` with `text` alone, from no fragment: the
@@ -82,8 +85,7 @@ defmodule EhosRelease.ChangieImpl do
   end
 
   # changie answers 0.0.0 for a project with no version file, exiting 0.
-  defp released({:ok, "0.0.0"}, project),
-    do: {:error, "#{project} has no release, which changie latest reads as 0.0.0"}
+  defp released({:ok, "0.0.0"}, _project), do: :none
 
   defp released(result, _project), do: result
 

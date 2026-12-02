@@ -181,7 +181,7 @@
       autoReplaceStringTemplate: '"repository": "EmpoweredHouse/ehos_contract",\n    "path": "packages/ehos_contract",\n    "ref": "{{{newDigest}}}",\n    "version": "{{{replace \'^v\' \'\' newValue}}}"',
     },
     {
-      // changie, which ehos-release.yml runs, and mise.toml's, which `changie new` runs: one pull
+      // changie, which the release's stages run, and mise.toml's, which `changie new` runs: one pull
       // request moves both. asdf's manager does not know it.
       customType: "regex",
       managerFilePatterns: ["/^packages/ehos_release/\\.tool-versions$/", "/^mise\\.toml$/"],

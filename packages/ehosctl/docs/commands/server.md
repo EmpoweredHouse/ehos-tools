@@ -186,8 +186,20 @@ Prerequisites:
   firewall policies in effect on a network (`compute.networks.getEffectiveFirewalls`), as the
   owner of the project can.
 - On Oracle Cloud, the `oci` command, with the profile `DEFAULT` of `~/.oci/config`, or the
-  profile that `--oci-profile` names. The user of the profile must be able to read the network
-  and compute resources of each compartment of the tenancy.
+  profile that `--oci-profile` names. The user of the profile must be able to list the
+  compartments of the tenancy. The user must also be able to read the network and compute
+  resources of each compartment. These statements in a policy of the root compartment give the
+  rights to a group that the user is a member of:
+
+  ```text
+  Allow group <group> to inspect compartments in tenancy
+  Allow group <group> to read virtual-network-family in tenancy
+  Allow group <group> to read instance-family in tenancy
+  Allow group <group> to inspect volume-family in tenancy
+  ```
+
+  If the group is in an identity domain other than `Default`, write it as
+  `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
 - A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
@@ -205,6 +217,9 @@ Prerequisites:
      gateways of each kind, the route tables, the security lists, the network security groups, the
      subnets, the DRG attachments and the instances attached to the subnet. With many
      compartments, this takes some minutes.
+
+   On Oracle Cloud, it also reads the reserved public IP addresses of each compartment, to find
+   the address of the server. It does not refuse another reserved address.
 3. It refuses in three cases: a resource of the module is missing, a resource is there two times,
    or a resource of step 2 is one that the module does not make. The refusal names each resource,
    and `adopt` writes nothing. On GCP, a rule that lets traffic in from a hierarchical firewall

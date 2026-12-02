@@ -13,6 +13,12 @@ defmodule EhosRelease.Open do
   or, when it has no fragment, a patch above its latest release, with the component's
   `tag_project_alone` sentence as its section.
 
+  A release that writes a requirement line moves the project that requires it too, by the
+  part of the version the requirement changes, above its latest release, unless its fragments give
+  more, or at its floor when it has no release yet. It writes the reason as a fragment of that
+  project, `Changed`, breaking for a major and for a minor below 1.0.0, and repeats until no
+  requirement moves another project.
+
   `opts` names the ways out: `:git`, `:github` and `:changie`.
   """
 
@@ -55,7 +61,7 @@ defmodule EhosRelease.Open do
          {:ok, changie_config} <- EhosRelease.changie_config(source),
          :ok <- EhosRelease.consistent(component, changie_config),
          {:ok, plan} <- plan(source, repository, component, changie_config, input, opts),
-         :ok <- apply_plan(dir, component, plan, changie),
+         :ok <- apply_plan(dir, component, changie_config, plan, changie),
          {:ok, patch} <- one(git.patch(dir)),
          {:ok, notes} <- notes(source, changie_config, plan) do
       issues = issues(plan.fragments, Keyword.get(opts, :github, EhosRelease.GitHubImpl))
@@ -108,18 +114,169 @@ defmodule EhosRelease.Open do
     with :ok <- refused(refusals),
          tag_floors = tag_floors(component, floors, alone),
          why = why(component, alone),
-         {:ok, version} <- one(Version.choose(tag_floors, input, highest, why)) do
+         {:ok, version} <- one(Version.choose(tag_floors, input, highest, why)),
+         {:ok, versions, moves} <-
+           required(source, component, versions(component, floors, version), changie),
+         :ok <- refused(Enum.flat_map(moves, &taken(source.dir, changie_config, &1))) do
       {:ok,
        %{
-         version: version,
+         version: Map.get(versions, component.tag_project, version),
          # Elixir's Version, which compares; the alias is EhosRelease.Version.
          floor: Enum.max(tag_floors, Elixir.Version),
          why: why,
          highest: highest,
-         versions: versions(component, floors, version),
-         alone: alone && Map.put(alone, :text, sentence(component, floors)),
+         versions: versions,
+         alone: alone && Map.put(alone, :text, sentence(component, versions)),
+         moves: Enum.map(moves, &Map.put(&1, :issue, issue(&1, fragments))),
          fragments: fragments
        }}
+    end
+  end
+
+  # T-44: each requirement line the release writes moves the project that requires it, until no
+  # line moves another. A pass only raises a version, at most to a major above the project's latest
+  # release, so it ends, also on a cycle of requirements.
+  defp required(source, component, versions, changie) do
+    lines = for %{required_by: _by} = line <- component.version_files, do: line
+
+    with {:ok, held} <- held(source, lines) do
+      settle(source.dir, lines, held, versions, %{}, changie)
+    end
+  end
+
+  defp held(source, lines) do
+    {held, refusals} =
+      Enum.reduce(lines, {%{}, []}, fn line, {held, refusals} ->
+        case held_version(source, line) do
+          {:ok, version} -> {Map.put(held, {line.path, line.line}, version), refusals}
+          {:error, reason} -> {held, ["#{line.path}: #{reason}" | refusals]}
+        end
+      end)
+
+    if refusals == [], do: {:ok, held}, else: {:error, Enum.reverse(refusals)}
+  end
+
+  defp held_version(source, %{path: path, line: line}) do
+    with {:ok, contents} <- read(source.dir, path) do
+      VersionFile.version(contents, line)
+    end
+  end
+
+  defp settle(dir, lines, held, versions, latest, changie) do
+    with {:ok, moves} <- moves(lines, held, versions),
+         {:ok, latest} <- latest(dir, moves, versions, latest, changie) do
+      raised = Enum.reduce(moves, versions, &raise_by(&1, &2, latest))
+
+      if raised == versions,
+        do: {:ok, versions, Enum.map(moves, &breaking(&1, latest))},
+        else: settle(dir, lines, held, raised, latest, changie)
+    end
+  end
+
+  defp moves(lines, held, versions) do
+    {moves, refusals} =
+      lines
+      |> Enum.filter(&Map.has_key?(versions, &1.project))
+      |> Enum.map(&move(&1, held[{&1.path, &1.line}], versions[&1.project]))
+      |> Enum.reject(&(&1 == :same))
+      |> Enum.split_with(&is_map/1)
+
+    if refusals == [], do: {:ok, moves}, else: {:error, Enum.map(refusals, &elem(&1, 1))}
+  end
+
+  defp move(_line, version, version), do: :same
+
+  defp move(line, from, to) do
+    case step(Elixir.Version.parse(from), Elixir.Version.parse(to)) do
+      :invalid ->
+        {:error, "#{line.path} requires #{line.project} #{from}, which is not a version X.Y.Z"}
+
+      :back ->
+        {:error,
+         "#{line.path} requires #{line.project} #{from}, above #{to}, the version the release " <>
+           "gives it"}
+
+      step ->
+        %{by: line.required_by, project: line.project, from: from, to: to, step: step}
+    end
+  end
+
+  # The part of the version a requirement changes; a pre-release of the same X.Y.Z, a patch.
+  defp step({:ok, from}, {:ok, to}), do: step(from, to)
+  defp step(:error, _to), do: :invalid
+  defp step(%{major: a}, %{major: b}) when b > a, do: :major
+  defp step(%{major: a, minor: x}, %{major: a, minor: y}) when y > x, do: :minor
+
+  defp step(%{major: a, minor: x, patch: p}, %{major: a, minor: x, patch: q}) when q >= p,
+    do: :patch
+
+  defp step(_from, _to), do: :back
+
+  # A project with no release yet, which its fragments release at their floor, needs no step.
+  defp latest(dir, moves, versions, latest, changie) do
+    moves
+    |> Enum.map(& &1.by)
+    |> Enum.uniq()
+    |> Enum.reject(&Map.has_key?(latest, &1))
+    |> Enum.reduce_while({:ok, latest}, fn project, {:ok, acc} ->
+      case {changie.latest(dir, project), Map.has_key?(versions, project)} do
+        {{:ok, version}, _released} -> {:cont, {:ok, Map.put(acc, project, version)}}
+        {:none, true} -> {:cont, {:ok, Map.put(acc, project, :none)}}
+        {:none, false} -> {:halt, {:error, ["#{project} has no release and no fragment"]}}
+        {{:error, reason}, _released} -> {:halt, {:error, [reason]}}
+      end
+    end)
+  end
+
+  defp raise_by(%{by: by}, versions, latest) when :erlang.map_get(by, latest) == :none,
+    do: versions
+
+  defp raise_by(move, versions, latest) do
+    needed = bump(latest[move.by], move.step)
+    Map.update(versions, move.by, needed, &Enum.max([&1, needed], Elixir.Version))
+  end
+
+  defp bump(version, step) do
+    %{major: major, minor: minor, patch: patch} = Elixir.Version.parse!(version)
+
+    case step do
+      :major -> "#{major + 1}.0.0"
+      :minor -> "#{major}.#{minor + 1}.0"
+      :patch -> "#{major}.#{minor}.#{patch + 1}"
+    end
+  end
+
+  # Before 1.0.0, a minor may break what the version before offered (CONTRIBUTING, "Versions").
+  defp breaking(%{by: by} = move, latest) when :erlang.map_get(by, latest) == :none,
+    do: Map.put(move, :breaking, false)
+
+  defp breaking(%{step: step} = move, latest) do
+    zero = Elixir.Version.parse!(latest[move.by]).major == 0
+    Map.put(move, :breaking, step == :major or (step == :minor and zero))
+  end
+
+  # The issues of the required project's fragments, or of every fragment of the release when it
+  # moved for another reason: alone, or for a requirement of its own.
+  defp issue(move, fragments) do
+    own = for %{project: project, issue: issue} <- fragments, project == move.project, do: issue
+    issues = if own == [], do: Enum.map(fragments, & &1.issue), else: own
+    issues |> Enum.uniq() |> Enum.join(", ")
+  end
+
+  defp moved_fragment(changie_config, move),
+    do:
+      Path.join(
+        ChangieConfig.unreleased(changie_config),
+        # A dot, which no project key holds, keeps two pairs from one name.
+        "ehos-release.#{move.by}.requires.#{move.project}.yaml"
+      )
+
+  defp taken(dir, changie_config, move) do
+    path = moved_fragment(changie_config, move)
+
+    case File.lstat(Path.join(dir, path)) do
+      {:error, :enoent} -> []
+      _exists -> ["#{path} exists, where the release writes why #{move.by} moves"]
     end
   end
 
@@ -153,6 +310,9 @@ defmodule EhosRelease.Open do
       {{:ok, latest}, {:error, :enoent}} ->
         {%{floor: Version.patch(latest), header: header}, []}
 
+      {:none, _header} ->
+        {nil, ["#{tag} has no release, which changie latest reads as 0.0.0"]}
+
       {{:ok, _latest}, _exists} ->
         {nil, ["#{header} exists, where the release writes the section of #{tag}"]}
 
@@ -163,9 +323,10 @@ defmodule EhosRelease.Open do
 
   defp alone(_dir, _component, _changie_config, _floors, _changie), do: {nil, []}
 
-  defp sentence(component, floors) do
+  defp sentence(component, versions) do
     released =
-      floors
+      versions
+      |> Map.delete(component.tag_project)
       |> Enum.sort()
       |> Enum.map(fn {project, version} -> "#{project} #{version}" end)
       |> and_list()
@@ -229,8 +390,9 @@ defmodule EhosRelease.Open do
     end
   end
 
-  defp apply_plan(dir, component, plan, changie) do
-    with :ok <- each(Enum.sort(plan.versions), &batch(dir, component, plan, &1, changie)),
+  defp apply_plan(dir, component, changie_config, plan, changie) do
+    with :ok <- each(plan.moves, &write_move(dir, changie_config, &1)),
+         :ok <- each(Enum.sort(plan.versions), &batch(dir, component, plan, &1, changie)),
          :ok <- changie.merge(dir) do
       component.version_files
       |> Enum.flat_map(&with_version(&1, component, plan.versions))
@@ -265,6 +427,25 @@ defmodule EhosRelease.Open do
          :ok <- write(file, changed) do
       :ok
     else
+      {:error, reason} -> {:error, "#{path}: #{reason}"}
+    end
+  end
+
+  # A fragment as `changie new` writes one, its strings in JSON, which YAML reads as they are.
+  defp write_move(dir, changie_config, move) do
+    path = moved_fragment(changie_config, move)
+
+    fragment = """
+    project: #{JSON.encode!(move.by)}
+    kind: "Changed"
+    body: #{JSON.encode!("Requires `#{move.project}` #{move.to} instead of #{move.from}.")}
+    custom:
+      Breaking: #{if move.breaking, do: ~s("Yes"), else: ~s("No")}
+      Issue: #{JSON.encode!(move.issue)}
+    """
+
+    case write(Path.join(dir, path), fragment) do
+      :ok -> :ok
       {:error, reason} -> {:error, "#{path}: #{reason}"}
     end
   end
