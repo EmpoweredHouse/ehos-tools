@@ -31,6 +31,8 @@ defmodule <%= inspect(@module) %> do
   # What every contract of this domain opens to an AI assistant, unless the contract answers for
   # itself: each query, command and recorded event is listed, so an assistant finds it when it
   # searches, and the person confirms each command and recording before the assistant sends it.
+  # A query is never confirmed: hide, in its contract, one whose answer should not reach an
+  # assistant.
   # Opening a capability does not authorize it: the person's credential still decides each call.
   # A contract hides or features its own by implementing the same callbacks; a domain cannot
   # feature one. How: "Open a capability to an AI assistant" in

@@ -668,6 +668,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              """
     end
 
+    # ehos-tools#1346: the section is rewritten in every project, an upgraded one included, whose
+    # domain keeps its capabilities hidden: the rule holds there too, and asks nothing of it.
+    test "says where an AI assistant's default lives, true of a domain that keeps it hidden",
+         %{new_project: new_project} do
+      contracts = content(new_project, "lib/test/contracts/AGENTS.md")
+
+      assert item(contracts, "**What an AI assistant sees") == """
+             - **What an AI assistant sees is the domain's default** (`EhosContract.Assistant`), unless a
+               contract answers for itself in its own module, to hide, feature or give guidance; only a
+               contract features a capability. A domain that does not implement it keeps every capability
+               hidden, and opening them is the team's decision. The domain `ehos_app` writes with `--example`
+               lists each command, query and recorded event, and the person confirms each command and
+               recording. A query is never confirmed: hide, in its contract, a query whose answer the person
+               should not give to an assistant. `mix ehos_contract.assistant` writes what is open. Opening a
+               capability does not authorize it: the credential still decides each call.\
+             """
+
+      assert item(contracts, "**`mix ehos_contract.check`") == """
+             - **`mix ehos_contract.check` passes with no finding**, except the notice
+               `capabilities-without-assistant` while the team keeps its capabilities hidden. It runs in
+               `mix precommit`, beside the schema check.\
+             """
+    end
+
     test "writes the contract rules without --example too", %{new_project: new_project} do
       contracts = content(new_project, "lib/test/contracts/AGENTS.md")
       dir = Path.dirname(Install.contract_docs())
