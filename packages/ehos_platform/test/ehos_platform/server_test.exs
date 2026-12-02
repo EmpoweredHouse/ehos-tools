@@ -2726,6 +2726,39 @@ defmodule EhosPlatform.ServerTest do
       assert vars(dir) == oci_vars(%{"oci_profile" => "WRITER"})
     end
 
+    test "records the Oracle profile over what this up wrote before it, not over the file it read",
+         %{opts: opts, dir: dir} do
+      File.write!(
+        opts[:oci_config],
+        File.read!(opts[:oci_config]) <>
+          "[WRITER]\nuser=ocid1.user.oc1..writer\nfingerprint=cc:dd\ntenancy=#{@tenancy}\n" <>
+          "region=eu-frankfurt-1\nkey_file=~/.oci/writer.pem\n"
+      )
+
+      opts = Keyword.put(opts, :provider, "oci")
+      mock_tofu()
+      assert Server.up(opts) == server_up()
+
+      # A mark of a key that a stopped `up` replaced, which an `up` without --administrator drops
+      # before it plans.
+      stale =
+        place(dir)
+        |> Map.delete("oci_profile")
+        |> Map.put("provisioning_replaced", ["ssh-ed25519", "AAAAold"])
+
+      File.write!(Path.join(dir, "installation.json"), Jason.encode!(stale))
+
+      assert Server.up(Keyword.put(opts, :oci_profile, "WRITER")) == server_up()
+
+      assert place(dir) == %{
+               "provider" => "oci",
+               "oci_profile" => "WRITER",
+               "region" => "eu-frankfurt-1",
+               "tenancy_ocid" => @tenancy,
+               "ssh_key" => recorded_key(opts)
+             }
+    end
+
     # Made before D-83, when Oracle was the one provider: its variables and a state, no record.
     test "reads an installation made before the provider was recorded as Oracle's", %{
       opts: opts,

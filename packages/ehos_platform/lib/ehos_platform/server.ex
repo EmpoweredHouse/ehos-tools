@@ -11,7 +11,8 @@ defmodule EhosPlatform.Server do
   `~/.ehos/<name>`, readable by its owner alone, which holds:
 
     * `installation.json`, where `up` made the server: the provider, the account and the region
-      (`EhosPlatform.Server.Provider.place/2`), written just before the first apply. `up` refuses
+      (`EhosPlatform.Server.Provider.place/2`), written just before the first apply; on Oracle
+      Cloud, a later `up` records the profile it used there too. `up` refuses
       another place, which would leave this server running where no command reaches it. An
       installation made before D-83 has none and is Oracle's, until `up` writes one with its key.
       It also holds `ssh_key`, the path of the private SSH key `up` last put on the server, never
@@ -738,21 +739,22 @@ defmodule EhosPlatform.Server do
   defp push_state(server, state) do
     pulled = Path.join(server.dir, "adopt.tfstate")
 
-    case PrivateFile.write(pulled, Jason.encode_to_iodata!(state)) do
-      :ok ->
-        try do
-          pushed(server, tofu_result(server, ["state", "push", pulled]))
-        after
-          File.rm(pulled)
-        end
-
-      {:error, reason} ->
-        {:error, "#{pulled} cannot be written: #{:file.format_error(reason)}"}
+    try do
+      with :ok <- written(pulled, PrivateFile.write(pulled, Jason.encode_to_iodata!(state))) do
+        pushed(tofu_result(server, ["state", "push", pulled]))
+      end
+    after
+      File.rm(pulled)
     end
   end
 
-  defp pushed(_server, {_output, 0}), do: :ok
-  defp pushed(_server, result), do: failure("tofu state push", result)
+  defp written(_pulled, :ok), do: :ok
+
+  defp written(pulled, {:error, reason}),
+    do: {:error, "#{pulled} cannot be written: #{:file.format_error(reason)}"}
+
+  defp pushed({_output, 0}), do: :ok
+  defp pushed(result), do: failure("tofu state push", result)
 
   defp address_left(_server, []), do: :ok
 
@@ -2377,11 +2379,16 @@ defmodule EhosPlatform.Server do
 
   # On Oracle Cloud, the profile `up` used is recorded too, since `adopt` records none: the profile
   # that read the account may only read it.
-  defp record_place(%__MODULE__{provider: :oci, place: place} = server, %{"oci_profile" => used})
+  # Read again, as every other write of the place during `up` is: `up` may have changed the file
+  # since it started, and another command may have too.
+  defp record_place(%__MODULE__{provider: :oci} = server, %{"oci_profile" => used})
        when is_binary(used) do
-    if place["oci_profile"] == used,
-      do: :ok,
-      else: write_place(server, Map.put(place, "oci_profile", used))
+    case recorded_place(server.dir) do
+      {:ok, %{"oci_profile" => ^used}} -> :ok
+      {:ok, %{} = place} -> write_place(server, Map.put(place, "oci_profile", used))
+      {:ok, nil} -> :ok
+      {:error, _message} = refused -> refused
+    end
   end
 
   defp record_place(_server, _vars), do: :ok
