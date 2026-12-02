@@ -27,4 +27,21 @@ defmodule <%= inspect(@module) %> do
   # lists, each with why: `not_seeded: [add_customer: "its event holds a personal field, which
   # the seed cannot seal yet"]` (ehos-tools#646).
   actor :sample_data, :seed, "Sample data", not_seeded: []
+
+  # What every contract of this domain opens to an AI assistant, unless the contract answers for
+  # itself: each query, command and recorded event is listed, so an assistant finds it when it
+  # searches, and the person confirms each command and recording before the assistant sends it.
+  # A query is never confirmed: hide, in its contract, one whose answer should not reach an
+  # assistant.
+  # Opening a capability does not authorize it: the person's credential still decides each call.
+  # A contract hides or features its own by implementing the same callbacks; a domain cannot
+  # feature one. How: "Open a capability to an AI assistant" in
+  # `<%= @contract_docs %>`.
+  @behaviour EhosContract.Assistant
+
+  @impl EhosContract.Assistant
+  def exposure(_capability), do: :listed
+
+  @impl EhosContract.Assistant
+  def confirm?(%EhosContract.Assistant.Capability{kind: kind}), do: kind in [:command, :record]
 end

@@ -30,12 +30,12 @@ defmodule EhosApp do
   reads its requirements from here, so a release cannot say one thing and write another.
 
       iex> EhosApp.requires()["ehos_contract"]
-      "~> 0.19.0"
+      "~> 0.20.0"
   """
   @spec requires() :: %{String.t() => String.t()}
   def requires do
     %{
-      "ehos_contract" => "~> 0.19.0",
+      "ehos_contract" => "~> 0.20.0",
       "ehos_contract_auth" => "~> 0.20.0",
       "ehos_design" => "~> 0.6.0",
       "ehos_bus" => "~> 0.1.0"

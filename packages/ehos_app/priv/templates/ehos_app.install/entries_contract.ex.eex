@@ -44,4 +44,16 @@ defmodule <%= inspect(@module) %> do
   publish :entry_flagged,
     from: :flagged,
     fields: [:entry_id]
+
+  # What an AI assistant reads beside a capability's label. The domain says what is open and what
+  # the person confirms; this contract adds guidance alone, and answers `nil` for the rest.
+  @behaviour EhosContract.Assistant
+
+  @impl EhosContract.Assistant
+  def guidance(%EhosContract.Assistant.Capability{name: :record_entry}),
+    do:
+      "Ask the person for the amount, a whole number. Give each new entry a fresh UUID as " <>
+        "entry_id: an id in use records onto that entry."
+
+  def guidance(_capability), do: nil
 end
