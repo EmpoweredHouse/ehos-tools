@@ -120,6 +120,9 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
   manager.
 - A copy does not follow the state. After each `up`, the owner exports it again.
 - The marks protect against a mistake, not against a person: `--force` takes the state over.
+- The file does not prove who sent it. Anyone with your public key can make a file that opens with
+  your key, and its "Exported by" is what that person wrote. Import a file only when you know
+  where it came from.
 
 ## JSON
 
