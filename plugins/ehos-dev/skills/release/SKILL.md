@@ -111,8 +111,15 @@ tag's release job publishes the release, and a re-run of the release workflow's 
    plugin is the one exception ("Releasing a Claude Code plugin").
 6. **The release job stops**, publishing nothing, when the tag is not of its component's form, its
    commit is not on `main`, `mix.exs` says another version, or the changelog's section is missing
-   or empty. Fix the cause, then ask the user to re-run the job; never move a pushed tag. A
-   published release cannot change: a wrong one is corrected by the next version.
+   or empty. The job reads the tag's commit, so a fix on `main` does not change what it reads.
+   - If the cause is outside the commit, such as an image that CI had not published yet or a
+     setting, fix it, then ask the user to re-run the job.
+   - If the cause is in the tagged commit, such as a wrong version in `mix.exs`, a re-run fails
+     again. Fix the source in a pull request, and the user starts a new release, of the next
+     version.
+
+   Never move a pushed tag. A published release cannot change: a wrong one is corrected by the
+   next version.
 
 ### Repository specifics
 
