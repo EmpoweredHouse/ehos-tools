@@ -416,6 +416,32 @@ defmodule Ehosctl.ServerExportTest do
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
     end
 
+    test "with --force, keeps the passphrase of the installation that was there apart", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert stdout =~
+               "  State passphrase   Kept in macOS's keychain\n" <>
+                 "  Its passphrase     In macOS's keychain, as #{kept}\n"
+    end
+
     test "puts the installation that was there back when --force cannot write the copy", %{
       giver: giver,
       receiver: receiver,
