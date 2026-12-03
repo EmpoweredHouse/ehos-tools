@@ -33,7 +33,7 @@ defmodule EhosRelease.PinsTest do
     write(dir, ".github/workflows/release.yml", """
     jobs:
       open:
-        uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@#{@sha} # ehos_release-v0.1.0
+        uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-open.yml@#{@sha} # ehos_release-v0.1.0
       local:
         uses: ./.github/workflows/ci.yml
       build:
@@ -78,7 +78,7 @@ defmodule EhosRelease.PinsTest do
                   ".github/workflows/release.yml",
                   "open",
                   "EmpoweredHouse/ehos-tools",
-                  ".github/workflows/ehos-release.yml",
+                  ".github/workflows/ehos-release-open.yml",
                   @sha
                 ),
                 pin(

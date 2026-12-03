@@ -44,7 +44,7 @@ end
 defmodule EhosRelease.ChangieImpl do
   @moduledoc """
   The `EhosRelease.Changie` that runs changie in the caller's checkout: the one
-  `EHOS_RELEASE_CHANGIE` names, where `ehos-release.yml` puts the changie
+  `EHOS_RELEASE_CHANGIE` names, where the release's stage `open` puts the changie
   `packages/ehos_release/.tool-versions` pins, otherwise the one on the `PATH`. It runs with no
   token in its environment: its templates, which the caller writes, can read the environment.
   """

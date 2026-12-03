@@ -11,8 +11,8 @@ This page is for a maintainer of one of the three repositories.
 
 ## How a release goes
 
-A repository calls the workflow `.github/workflows/ehos-release.yml` of ehos-tools in three
-stages. The repository runs its own costly checks, such as its tests, between the second stage and
+A repository calls the release in three stages. Each stage is a reusable workflow of ehos-tools:
+`.github/workflows/ehos-release-open.yml`, `ehos-release-merged.yml` and `ehos-release-tag.yml`. The repository runs its own costly checks, such as its tests, between the second stage and
 the third.
 
 1. **Open.** A maintainer starts the release of one component on `main`. A job with no key runs

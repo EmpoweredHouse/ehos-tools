@@ -4,7 +4,7 @@ defmodule EhosRelease.Pin do
   which name, and the repository, path and ref it names (eh-os D-205, "Between releases").
 
   `path` is where in the producer the pinned thing lives: a package's directory
-  (`packages/ehos_platform`), a reusable workflow (`.github/workflows/ehos-release.yml`), the
+  (`packages/ehos_platform`), a reusable workflow (`.github/workflows/ehos-release-tag.yml`), the
   plugins' marketplace (`.claude-plugin/marketplace.json`), or `""` for the repository itself.
   `ref` is a full commit or a tag's name.
   """

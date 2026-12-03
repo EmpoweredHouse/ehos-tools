@@ -65,10 +65,11 @@ defmodule EhosRelease.PinCheckTest do
         put_in(protecting(["ehos_release-v"]), ["conditions", "ref_name", "exclude"], ["~ALL"])
       ])
 
-      assert PinCheck.tagged([pin(".github/workflows/ehos-release.yml", @tagged)], mocks()) == [
-               "mix.lock: dep pins #{@tools} .github/workflows/ehos-release.yml at #{@tagged}, " <>
-                 "which no protected tag ehos_release-vX.Y.Z names"
-             ]
+      assert PinCheck.tagged([pin(".github/workflows/ehos-release-tag.yml", @tagged)], mocks()) ==
+               [
+                 "mix.lock: dep pins #{@tools} .github/workflows/ehos-release-tag.yml at #{@tagged}, " <>
+                   "which no protected tag ehos_release-vX.Y.Z names"
+               ]
     end
 
     test "refuses a pin of a path its producer releases nothing from" do

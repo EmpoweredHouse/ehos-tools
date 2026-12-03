@@ -1,15 +1,17 @@
 # eh-os D-205, as T-34 builds it: a release of a component of ehos-tools is one pull request.
 #
 #   open    started by hand on main, with the component (and a version above the one the fragments
-#           give): ehos-release.yml opens release/<component>-X.Y.Z with the release App's token.
+#           give): ehos-release-open.yml opens release/<component>-X.Y.Z with the release App's
+#           token.
 #   merged  the push of its merge to main, or started by hand with the action `tag` and the merge
-#           commit: ehos-release.yml finds the release and checks the merge commit again.
+#           commit: ehos-release-merged.yml finds the release and checks the merge commit again.
 #   checks  ci.yml on the merge commit, once: every package's gate, the binaries, and for ehosctl
 #           `e2e` on four platforms; release-ehosctl.yml publishes those binaries on the tag.
-#   tag     ehos-release.yml tags the merge commit with the App's token, naming this run, or opens
-#           an issue that says why it did not.
+#   tag     ehos-release-tag.yml tags the merge commit with the App's token, naming this run, or
+#           opens an issue that says why it did not.
 #
-# This repository calls its own copy of ehos-release.yml, at the commit being released; eh-os and
+# Each stage is a reusable workflow of its own (T-43), so a run draws the jobs of the stages it ran
+# alone. This repository calls its own copies, at the commit being released; eh-os and
 # ehos_contract pin the commit an `ehos_release-v*` tag names. This is the one workflow that passes
 # the App's secrets, which the environment `release-app` holds and only `main` may read
 # (`ReleaseWorkflowTest`; packages/ehos_release/docs/set-up-a-repository.md).
@@ -52,9 +54,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: ./.github/workflows/ehos-release.yml
+    uses: ./.github/workflows/ehos-release-open.yml
     with:
-      stage: open
       component: ${{ inputs.component }}
       version: ${{ inputs.version }}
     secrets:
@@ -67,9 +68,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: ./.github/workflows/ehos-release.yml
+    uses: ./.github/workflows/ehos-release-merged.yml
     with:
-      stage: merged
       commit: ${{ inputs.commit || github.sha }}
 
   # Every costly check of this repository, in one called workflow, on the merge commit: `tag` reads
@@ -93,9 +93,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: ./.github/workflows/ehos-release.yml
+    uses: ./.github/workflows/ehos-release-tag.yml
     with:
-      stage: tag
       commit: ${{ inputs.commit || github.sha }}
       component: ${{ needs.merged.outputs.component }}
       version: ${{ needs.merged.outputs.version }}
