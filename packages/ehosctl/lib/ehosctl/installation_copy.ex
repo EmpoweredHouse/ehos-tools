@@ -232,10 +232,12 @@ defmodule Ehosctl.InstallationCopy do
     end
   end
 
-  # A path that leaves the directory, through `..` or from `/`, is not inside it.
+  # A path that leaves the directory, through `..` or from `/`, is not inside it. `.` and an empty
+  # segment are refused too: `:erl_tar` normalizes them today, and `left_out?/1` reads the path as
+  # it is.
   defp inside?(path, prefix) do
     String.starts_with?(path, prefix) and path != prefix and
-      not String.starts_with?(path, "/") and ".." not in Path.split(path)
+      Enum.all?(String.split(path, "/"), &(&1 not in ["", ".", ".."]))
   end
 
   defp not_a_copy,

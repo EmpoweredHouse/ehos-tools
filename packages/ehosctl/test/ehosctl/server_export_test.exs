@@ -638,7 +638,8 @@ defmodule Ehosctl.ServerExportTest do
 
       for left_out <-
             ~w(office/kubeconfig office/tunnel.json office/tofu/modules/modules.json
-               office/KUBECONFIG office/Tunnel.json office/TOFU/x) do
+               office/KUBECONFIG office/Tunnel.json office/TOFU/x
+               office/./kubeconfig office//kubeconfig office/./tofu/x) do
         file =
           crafted(receiver, age, [
             {~c"office/installation.json", ~s({"provider":"gcp"})},
