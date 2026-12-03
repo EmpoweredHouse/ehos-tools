@@ -17,6 +17,8 @@ defmodule Ehosctl.InstallationCopy do
   # An installation's folder holds a state, its records and a release's modules: a few MB. The
   # copy is read into memory, so a file that inflates past this is refused before it is.
   @max_bytes 64 * 1024 * 1024
+  # An installation's folder without `tofu/` holds a few dozen files.
+  @max_files 1_000
 
   @typedoc """
   What `ehos-export.json` holds: the format of the copy, the installation's name, the state
@@ -157,6 +159,12 @@ defmodule Ehosctl.InstallationCopy do
       else:
         {:error, "The copy holds a link or a special file. ehosctl reads regular files alone."}
   end
+
+  defp bounded(members) when length(members) > @max_files,
+    do:
+      {:error,
+       "The copy holds more than #{@max_files} files, more than an installation's folder. " <>
+         "ehosctl reads none of it."}
 
   defp bounded(members) do
     if Enum.sum_by(members, &elem(&1, 2)) <= @max_bytes,

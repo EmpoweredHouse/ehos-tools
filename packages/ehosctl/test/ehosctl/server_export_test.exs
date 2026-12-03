@@ -617,6 +617,21 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
+    test "refuses a copy of more files than an installation's folder", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+      files = for n <- 1..1_001, do: {~c"office/#{n}", ""}
+      file = crafted(receiver, age, files)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "The copy holds more than 1000 files, more than an installation's folder."
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
     # A kubeconfig of the sender's would point the receiver's install at their cluster.
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)
