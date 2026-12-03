@@ -144,7 +144,10 @@ tag's release job publishes the release, and a re-run of the release workflow's 
   - `ehosctl`: CI keeps the release run's `ehosctl` artifact for 7 days from its build. After
     that, neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the
     tag, and a new run cannot replace it, since the tag names that run. The next version is the
-    release, as for a fault in the tagged commit in step 6, and the tag stays. After its release,
+    release, as for a fault in the tagged commit in step 6, and the tag stays. Any `v*` tag whose
+    release published nothing goes into `@unpublished` of `Ehosctl.TemplateTest`, in the pull
+    request that adds the fragments back, or the test asks the template to pin a version that has
+    no binary. After its release,
     `release-ehosctl.yml` opens an issue "Move the template's ehosctl pin to X.Y.Z". The person
     who released opens the pull request it asks for, and `Ehosctl.TemplateTest` fails each pull
     request that runs `ehosctl`'s tests until that pull request merges.
