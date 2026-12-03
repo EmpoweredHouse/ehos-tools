@@ -93,7 +93,8 @@ The commands, each on one plane:
   a copy.
 
 The file is age's, version 1, unarmored. Inside is a `tar.gz` of `~/.ehos/<name>/` without
-`tofu/providers`, `tunnel.*` and `kubeconfig`, which the next commands write again, and
+`tofu/`, `tunnel.*` and `kubeconfig`, which the next commands write again, and which `import`
+refuses in a file, and
 `ehos-export.json`: `format` (1), `installation`, `state_passphrase`, `owner`, `exported_at`,
 `exported_by` and the `ehosctl` version. OpenBao's key is not in it: the receiver reads it from the
 cluster, and the copy outside the server belongs to the recovery kit.

@@ -467,26 +467,7 @@ defmodule Ehosctl.ServerExportTest do
       age: age
     } do
       stub_home(receiver)
-      tar = Path.join(receiver, "evil.tgz")
-
-      :ok =
-        :erl_tar.create(
-          String.to_charlist(tar),
-          [
-            {~c"ehos-export.json", JSON.encode!(%{"format" => 1, "installation" => "office"})},
-            {~c"office/../../.bashrc", "echo"}
-          ],
-          [:compressed]
-        )
-
-      file = Path.join(receiver, "evil.age")
-      File.write!(file, "age-encryption.org/v1\n-> X25519 abc\n")
-      mock_age_found(age)
-
-      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-d", "-o", out | _rest], [] ->
-        File.cp!(tar, out)
-        0
-      end)
+      file = crafted(receiver, age, [{~c"office/../../.bashrc", "echo"}])
 
       {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
 
@@ -494,6 +475,25 @@ defmodule Ehosctl.ServerExportTest do
       assert stderr =~ "The copy holds a file outside the directory of the installation office."
       refute File.exists?(Path.join(receiver, ".bashrc"))
       refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
+    # A kubeconfig of the sender's would point the receiver's install at their cluster.
+    test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
+      stub_home(receiver)
+
+      for left_out <- ~w(office/kubeconfig office/tunnel.json office/tofu/modules/modules.json) do
+        file =
+          crafted(receiver, age, [
+            {~c"office/installation.json", ~s({"provider":"gcp"})},
+            {String.to_charlist(left_out), "planted"}
+          ])
+
+        {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+        assert code == Ehosctl.Output.code(:failed)
+        assert stderr =~ "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu"
+        refute File.exists?(Path.join(receiver, ".ehos/office"))
+      end
     end
   end
 
@@ -604,6 +604,24 @@ defmodule Ehosctl.ServerExportTest do
     # The header import reads to choose keys or a passphrase; the rest is what age opens.
     File.write!(file, "age-encryption.org/v1\n-> X25519 abc\n" <> tar)
     File.write!(file <> ".tgz", tar)
+    file
+  end
+
+  # A file as a sender could write it by hand: the manifest and `entries`, opened by the mock of
+  # age as the copy itself.
+  defp crafted(receiver, age, entries) do
+    tar = Path.join(receiver, "crafted.tgz")
+    manifest = {~c"ehos-export.json", JSON.encode!(%{"format" => 1, "installation" => "office"})}
+    :ok = :erl_tar.create(String.to_charlist(tar), [manifest | entries], [:compressed])
+    file = Path.join(receiver, "crafted.age")
+    File.write!(file, "age-encryption.org/v1\n-> X25519 abc\n")
+    mock_age_found(age)
+
+    Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-d", "-o", out | _rest], [] ->
+      File.cp!(tar, out)
+      0
+    end)
+
     file
   end
 

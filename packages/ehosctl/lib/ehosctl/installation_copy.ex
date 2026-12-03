@@ -4,10 +4,12 @@ defmodule Ehosctl.InstallationCopy do
   `age` encrypts it and after `age` opens it: a `tar.gz` of `~/.ehos/<name>/` and a manifest,
   `ehos-export.json`, which holds the state passphrase.
 
-  The copy leaves out what the next commands write again on the other workstation: the provider's
-  program for this one (`tofu/providers`), the tunnel's files and the kubeconfig, the cluster's
-  administrator credential. A copy that is read back holds only regular files under one directory,
-  the installation's, so that it cannot write anywhere else.
+  The copy leaves out what the next commands write again on the other workstation: OpenTofu's
+  working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
+  kubeconfig, the cluster's administrator credential. A copy that is read back holds only regular
+  files under one directory, the installation's, so that it cannot write anywhere else, and none
+  of those: a kubeconfig or a tunnel's record from the sender would point the receiver's commands
+  at a cluster of the sender's choice.
   """
 
   @manifest "ehos-export.json"
@@ -37,6 +39,9 @@ defmodule Ehosctl.InstallationCopy do
       iex> Ehosctl.InstallationCopy.left_out?("tofu/providers/registry.opentofu.org/x")
       true
 
+      iex> Ehosctl.InstallationCopy.left_out?("tofu/terraform.tfstate")
+      true
+
       iex> Ehosctl.InstallationCopy.left_out?("tunnel.pid")
       true
 
@@ -44,8 +49,8 @@ defmodule Ehosctl.InstallationCopy do
       false
   """
   @spec left_out?(Path.t()) :: boolean()
-  def left_out?("tofu/providers"), do: true
-  def left_out?("tofu/providers/" <> _rest), do: true
+  def left_out?("tofu"), do: true
+  def left_out?("tofu/" <> _rest), do: true
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
   def left_out?(_path), do: false
@@ -182,17 +187,27 @@ defmodule Ehosctl.InstallationCopy do
 
   defp entries(files, name, manifest) do
     prefix = name <> "/"
+    inside = Enum.all?(files, fn {path, _contents} -> inside?(path, prefix) end)
 
-    if Enum.all?(files, fn {path, _contents} -> inside?(path, prefix) end),
-      do:
-        {:ok, manifest,
-         Enum.map(files, fn {path, contents} ->
-           {String.replace_prefix(path, prefix, ""), contents}
-         end)},
-      else:
+    entries =
+      Enum.map(files, fn {path, contents} ->
+        {String.replace_prefix(path, prefix, ""), contents}
+      end)
+
+    cond do
+      not inside ->
         {:error,
          "The copy holds a file outside the directory of the installation #{name}. ehosctl " <>
            "imports nothing from it."}
+
+      Enum.any?(entries, fn {path, _contents} -> left_out?(path) end) ->
+        {:error,
+         "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which ehosctl server " <>
+           "export leaves out. ehosctl imports nothing from it."}
+
+      true ->
+        {:ok, manifest, entries}
+    end
   end
 
   # A path that leaves the directory, through `..` or from `/`, is not inside it.
