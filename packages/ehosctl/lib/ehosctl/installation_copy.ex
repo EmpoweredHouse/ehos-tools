@@ -244,9 +244,21 @@ defmodule Ehosctl.InstallationCopy do
          "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which ehosctl server " <>
            "export leaves out. ehosctl imports nothing from it."}
 
+      # On macOS, `INSTALLATION.JSON` would be the record that the import marks as a copy,
+      # unmarked.
+      Enum.any?(entries, fn {path, _contents} -> respelled?(path) end) ->
+        {:error,
+         "The copy holds a record of the installation spelled in other letters than export " <>
+           "writes it. ehosctl imports nothing from it."}
+
       true ->
         {:ok, manifest, entries}
     end
+  end
+
+  defp respelled?(path) do
+    lower = String.downcase(path)
+    lower != path and lower in ~w(installation.json server.tfvars.json terraform.tfstate)
   end
 
   # A path that leaves the directory, through `..` or from `/`, is not inside it. `.` and an empty

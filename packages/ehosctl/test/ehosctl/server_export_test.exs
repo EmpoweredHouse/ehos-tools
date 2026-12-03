@@ -759,6 +759,24 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
+    test "refuses a copy with its record spelled in other letters", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+      file = crafted(receiver, age, [{~c"office/INSTALLATION.JSON", ~s({"provider":"gcp"})}])
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "The copy holds a record of the installation spelled in other letters than " <>
+                 "export writes it. ehosctl imports nothing from it."
+
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
     # A kubeconfig of the sender's would point the receiver's install at their cluster.
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)
