@@ -3757,6 +3757,24 @@ defmodule EhosPlatform.ServerTest do
       assert place(dir) == %{"provider" => "oci"}
     end
 
+    test "keeps the mark when up with :force refuses before anything changes", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert {:error, "\"Bad Name\" cannot name an installation administrator." <> _rest} =
+               Server.up(
+                 opts
+                 |> Keyword.put(:force, true)
+                 |> Keyword.put(:administrator, "Bad Name")
+               )
+
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+      assert drain() == []
+    end
+
     test "hand_over/3 marks the folder, and keeps the rest of its record", %{opts: opts, dir: dir} do
       installation(dir, "oci")
 

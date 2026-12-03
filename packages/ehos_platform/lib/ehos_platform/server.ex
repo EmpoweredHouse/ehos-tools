@@ -200,11 +200,12 @@ defmodule EhosPlatform.Server do
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- record_kept(server.dir),
-         :ok <- owns_state(server, "up", opts),
          :ok <- require_provider(server),
          :ok <- port_53_known(server, opts),
          :ok <- administrator_named(opts),
          {:ok, own} <- own_name(server, opts),
+         # Taken over with `:force` once nothing is left that refuses with nothing changed.
+         :ok <- owns_state(server, "up", opts),
          {:ok, public_key} <- provisioning(server, opts),
          {:ok, replaced} <- replaced(server, opts, public_key),
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
