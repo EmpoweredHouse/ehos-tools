@@ -115,14 +115,17 @@ tag's release job publishes the release, and a re-run of the release workflow's 
    - If the cause is outside the commit, such as, in eh-os, an image index that CI has not
      published yet, or a setting of the repository: wait for it, or the user changes the setting.
      Then ask the user to re-run the job.
-   - If the cause is in the tagged commit, such as an empty changelog section, a re-run fails
-     again. Fix the cause in a pull request, never by a change to the version: the next release's
-     pull request sets it. The release used the fragments, so the same or another pull request
-     adds the failed version's lines back as fragments. Then the user starts a new release, of the
-     next version. Do not revert the release's pull request: its tag stays, and the next release
-     would give the same version again.
+   - If the cause is in the tagged commit, such as a fragment that wrote an empty section, a
+     re-run fails again. Fix the cause in a pull request, never by an edit of a `CHANGELOG.md` or
+     of the version: the next release's pull request writes both. The release used the
+     fragments, so the same or another pull request adds the failed version's lines back as
+     fragments. Then the user starts a new release, of the next version. Do not revert the
+     release's pull request: the Changelog check refuses a change to released notes and the
+     version, and its tag stays, so the workflow refuses the same version again.
    - If the cause is in the tag itself, its form or a commit that is not on `main`, a re-run fails
-     again. Leave the tag, and tell the user.
+     again. Leave the tag, and tell the user. The next release must be of a higher version than
+     that tag, with `-f version`; if a release's pull request used the fragments, add them back as
+     in the case above.
 
    Never move or delete a pushed tag. A published release cannot change: a wrong one is corrected
    by the next version.
