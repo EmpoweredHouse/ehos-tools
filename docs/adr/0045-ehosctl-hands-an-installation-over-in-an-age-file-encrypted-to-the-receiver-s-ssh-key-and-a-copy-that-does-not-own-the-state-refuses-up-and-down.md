@@ -48,8 +48,7 @@ resources. Today nothing but a sentence stops that, and `handover` tells every r
 For the file:
 
 1. **An [age](https://age-encryption.org/v1) file, made by the `age` program pinned through
-   mise**, encrypted to the receiver's `ssh-ed25519` or `ssh-rsa` public key, or with a passphrase
-   `age` asks for itself.
+   mise**, encrypted to the receiver's SSH public key, or with a passphrase `age` asks for itself.
 2. **The age format written in Elixir.**
 3. **A format of our own, with a passphrase only** (PBKDF2 and AES-GCM from `:crypto`).
 4. **No encryption of our own**, a `tar.gz` that the password manager protects, as today.
@@ -84,7 +83,7 @@ The commands, each on one plane:
   [--output PATH] [--force]` (local) checks that the passphrase opens the state (`tofu output`),
   and writes `./ehos-<name>-<date>.age`, or `PATH`, readable by its
   owner alone. It never writes over a file without `--force`. `--to` takes a `.pub` file or a key
-  line, and may be given more than once; `--passphrase` gives `age -p` the terminal, where an empty
+  line of type `ssh-ed25519`, and may be given more than once; `--passphrase` gives `age -p` the terminal, where an empty
   answer makes `age` generate a passphrase and print it.
 - `ehosctl server import FILE [--ssh-key PATH] [--force]` (local) opens the file with the key it is
   given or each `~/.ssh/ehos_*_admin`, or with the passphrase `age` asks for, unpacks it beside
@@ -120,8 +119,9 @@ already, so it refuses a copy, with or without `--force`.
   ([T-13](0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)),
   pinned in `EhosPlatform.Tools` apart from the tools `server up` needs, so `ehosctl doctor`
   does not ask for it. The pin is moved by hand, as OpenTofu's is.
-- Bad, because a key on a hardware token (`sk-ssh-ed25519`) is not an age recipient. Mitigation:
-  `--passphrase`, and `admin key` makes a plain ed25519 key.
+- Bad, because a key on a hardware token (`sk-ssh-ed25519`) is not an age recipient, and
+  `export` refuses an `ssh-rsa` key, which age takes, so that every key is of the one type
+  `admin key` makes. Mitigation: `--passphrase`, and `admin key` makes a plain ed25519 key.
 - Bad, because the file cannot go to standard output, to a pipe into `op document create -`:
   `ehosctl` writes its standard output as text, which would change the bytes of the file, and
   under `--passphrase` `age` runs under `script`, whose output is the terminal. The person writes
