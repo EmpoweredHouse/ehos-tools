@@ -94,21 +94,19 @@ defmodule Ehosctl.ServerExport do
          :ok <- owns(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, opts),
-         {:ok, age} <- age() do
-      copy = %{
-        name: name,
-        dir: dir,
-        passphrase: passphrase,
-        sealed: sealed,
-        output: output,
-        hand_over?: parsed.flags.hand_over,
-        owns?: owns_state?(place(dir))
-      }
-
-      with :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
-           :ok <- handed_over(copy, opts),
-           do: {:ok, %{text: text(copy), json: json(copy)}}
-    end
+         {:ok, age} <- age(),
+         copy = %{
+           name: name,
+           dir: dir,
+           passphrase: passphrase,
+           sealed: sealed,
+           output: output,
+           hand_over?: parsed.flags.hand_over,
+           owns?: owns_state?(place(dir))
+         },
+         :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
+         :ok <- handed_over(copy, opts),
+         do: {:ok, %{text: text(copy), json: json(copy)}}
   end
 
   # How the file is sealed: to keys, or with a passphrase; one of the two.
