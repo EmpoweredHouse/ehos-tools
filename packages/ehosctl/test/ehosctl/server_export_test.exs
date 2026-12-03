@@ -590,7 +590,9 @@ defmodule Ehosctl.ServerExportTest do
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)
 
-      for left_out <- ~w(office/kubeconfig office/tunnel.json office/tofu/modules/modules.json) do
+      for left_out <-
+            ~w(office/kubeconfig office/tunnel.json office/tofu/modules/modules.json
+               office/KUBECONFIG office/Tunnel.json office/TOFU/x) do
         file =
           crafted(receiver, age, [
             {~c"office/installation.json", ~s({"provider":"gcp"})},

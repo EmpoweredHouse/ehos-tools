@@ -213,7 +213,8 @@ defmodule Ehosctl.InstallationCopy do
          "The copy holds a file outside the directory of the installation #{name}. ehosctl " <>
            "imports nothing from it."}
 
-      Enum.any?(entries, fn {path, _contents} -> left_out?(path) end) ->
+      # macOS's file system ignores case: `KUBECONFIG` there is the file `kubeconfig` opens.
+      Enum.any?(entries, fn {path, _contents} -> path |> String.downcase() |> left_out?() end) ->
         {:error,
          "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which ehosctl server " <>
            "export leaves out. ehosctl imports nothing from it."}
