@@ -101,7 +101,8 @@ defmodule Ehosctl.ServerExport do
         passphrase: passphrase,
         sealed: sealed,
         output: output,
-        hand_over?: parsed.flags.hand_over
+        hand_over?: parsed.flags.hand_over,
+        owns?: owns_state?(place(dir))
       }
 
       with :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
@@ -207,6 +208,10 @@ defmodule Ehosctl.ServerExport do
         :ok
     end
   end
+
+  defp owns_state?(%{"handed_over" => %{}}), do: false
+  defp owns_state?(%{"owner" => false}), do: false
+  defp owns_state?(_place), do: true
 
   defp handed_over(%{hand_over?: false}, _opts), do: :ok
 
@@ -410,6 +415,11 @@ defmodule Ehosctl.ServerExport do
     do:
       "The person who imports the file owns the state. ehosctl server up and down refuse on " <>
         "this computer."
+
+  defp current(%{owns?: false}),
+    do:
+      "This computer does not own the state: its owner runs ehosctl server up and down. The " <>
+        "copy is current until their next up."
 
   defp current(_copy),
     do:

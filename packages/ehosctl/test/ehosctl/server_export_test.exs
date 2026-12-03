@@ -141,6 +141,26 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(giver, "again.age"))
     end
 
+    test "from a copy, says that its owner runs up and down", %{giver: giver, age: age} do
+      dir = installation(giver)
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider":"gcp","owner":false}))
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      {0, stdout, ""} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert stdout =~
+               "This computer does not own the state: its owner runs ehosctl server up and " <>
+                 "down. The copy is current until their next up.\n"
+
+      refute stdout =~ "You keep the state"
+    end
+
     test "refuses --hand-over from a copy", %{giver: giver} do
       dir = installation(giver)
       File.write!(Path.join(dir, "installation.json"), ~s({"provider":"gcp","owner":false}))
