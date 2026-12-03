@@ -106,13 +106,13 @@ defmodule Ehosctl.ServerHandoverTest do
 
              Hand over the installation, or give a copy
              OpenTofu keeps the state of the server in a file on the workstation that ran ehosctl server up. Two copies of the state diverge. Only the owner of the state runs ehosctl server up and down: ehosctl refuses them in a copy.
+             SSH admits only the addresses that the last up was given: 203.0.113.4/32. The installation administrator who owns the state gives the address of each administrator to each up. ADDRESS is the public IPv4 address of the person. If you give a copy, run this up before the export: a copy made before it misses its change:
+               ehosctl server up --installation acme --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
              If the person takes the installation over, hand them the state. FILE is the .pub file that they sent. After this, ehosctl refuses up and down on this computer:
                ehosctl server export --installation acme --to FILE --hand-over
              If you keep the state, give them a copy. A copy is current until the next up: after each up, export it again:
                ehosctl server export --installation acme --to FILE
              Send the file to the person. Only their key opens it. The file holds the state passphrase: remove it once they have imported it.
-             SSH admits only the addresses that the last up was given: 203.0.113.4/32. The installation administrator who owns the state gives the address of each administrator to each up. ADDRESS is the public IPv4 address of the person:
-               ehosctl server up --installation acme --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
 
              What the person runs on their machine
              Import the file. FILE is the file that you sent. ehosctl keeps the state passphrase in the system's keychain, if it has one. It prints the next commands, for a hand-over or for a copy:
@@ -257,11 +257,13 @@ defmodule Ehosctl.ServerHandoverTest do
                 "the server through the cloud account. On this provider, that makes the server " <>
                 "again, and its databases are lost.", []}
 
-    assert Enum.at(sections.state, 4) ==
+    assert Enum.at(sections.state, 1) ==
              {"SSH admits only the addresses that the last up was given: ehosctl has no record " <>
                 "of them. The installation administrator who owns the state gives the address " <>
                 "of each administrator to each up. ADDRESS is the public IPv4 address of " <>
-                "the person:", ["ehosctl server up --installation shop --ssh-from ADDRESS"]}
+                "the person. If you give a copy, run this up before the export: a copy made " <>
+                "before it misses its change:",
+              ["ehosctl server up --installation shop --ssh-from ADDRESS"]}
 
     # T-45: the receiver imports the file; ehosctl server import prints the up of a hand-over,
     # and a copy runs none.

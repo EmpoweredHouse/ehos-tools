@@ -73,9 +73,10 @@ The sections come in this order:
    With the own CA of the installation, the section gives the CA file and its SHA-256 fingerprint,
    which you send over another channel.
 9. **Hand over the installation, or give a copy.** Only the owner of the state runs
-   `ehosctl server up` and `down`, and `ehosctl` refuses them in a copy. The section gives the
-   `export --hand-over` that gives the state to the person, and the `export` that gives a copy. It
-   gives the addresses that SSH admits now, and the `up` that adds the address of the person.
+   `ehosctl server up` and `down`, and `ehosctl` refuses them in a copy. The section first gives
+   the addresses that SSH admits now, and the `up` that adds the address of the person. Run it
+   before you give a copy. Then the section gives the `export --hand-over` that gives the state to
+   the person, and the `export` that gives a copy.
 10. **What the person runs on their machine:** `server import` with the file, then
    `install --version` with the version that runs, and `login`. `import` prints the `up` and the
    `tunnel` of a hand-over, or the `tunnel` of a copy. Their `server tunnel` writes a kubeconfig

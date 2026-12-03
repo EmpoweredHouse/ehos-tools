@@ -678,6 +678,7 @@ defmodule Ehosctl.ServerHandover do
             "ehosctl server up. Two copies of the state diverge. Only the owner of the state " <>
             "runs ehosctl server up and down: ehosctl refuses them in a copy."
         ),
+        ssh_from(facts),
         run(
           "If the person takes the installation over, hand them the state. FILE is the .pub file " <>
             "that they sent. After this, ehosctl refuses up and down on this computer:",
@@ -691,8 +692,7 @@ defmodule Ehosctl.ServerHandover do
         say(
           "Send the file to the person. Only their key opens it. The file holds the state " <>
             "passphrase: remove it once they have imported it."
-        ),
-        ssh_from(facts)
+        )
       ]
     }
   end
@@ -707,7 +707,8 @@ defmodule Ehosctl.ServerHandover do
     run(
       "SSH admits only the addresses that the last up was given: #{admitted} The installation " <>
         "administrator who owns the state gives the address of each administrator to each up. " <>
-        "ADDRESS is the public IPv4 address of the person:",
+        "ADDRESS is the public IPv4 address of the person. If you give a copy, run this up " <>
+        "before the export: a copy made before it misses its change:",
       ["ehosctl server up --installation #{word(facts.name)}#{kept(facts)} --ssh-from ADDRESS"]
     )
   end
