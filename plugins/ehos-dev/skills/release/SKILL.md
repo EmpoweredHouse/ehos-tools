@@ -119,9 +119,10 @@ tag's release job publishes the release, and a re-run of the release workflow's 
      re-run fails again. Fix the cause in a pull request, never by an edit of a `CHANGELOG.md` or
      of the version: the next release's pull request writes both. The release used the
      fragments, so the same or another pull request adds the failed version's lines back as
-     fragments. Then the user starts a new release, of the next version. Do not revert the
-     release's pull request: the Changelog check refuses a change to released notes and the
-     version, and its tag stays, so the workflow refuses the same version again.
+     fragments; for `ehosctl`, see `@unpublished` in "Repository specifics". Then the user starts
+     a new release, of the next version. Do not revert the release's pull request: the Changelog
+     check refuses a change to released notes and the version, and its tag stays, so the workflow
+     refuses the same version again.
    - If the cause is in the tag itself, its form or a commit that is not on `main`, a re-run fails
      again. Leave the tag, and tell the user. The next release must be of a higher version than
      that tag, with `-f version`; if a release's pull request used the fragments, add them back as
@@ -144,13 +145,16 @@ tag's release job publishes the release, and a re-run of the release workflow's 
   - `ehosctl`: CI keeps the release run's `ehosctl` artifact for 7 days from its build. After
     that, neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the
     tag, and a new run cannot replace it, since the tag names that run. The next version is the
-    release, as for a fault in the tagged commit in step 6, and the tag stays. Any `v*` tag whose
-    release published nothing goes into `@unpublished` of `Ehosctl.TemplateTest`, in the pull
-    request that adds the fragments back, or the test asks the template to pin a version that has
-    no binary. After its release,
-    `release-ehosctl.yml` opens an issue "Move the template's ehosctl pin to X.Y.Z". The person
-    who released opens the pull request it asks for, and `Ehosctl.TemplateTest` fails each pull
-    request that runs `ehosctl`'s tests until that pull request merges.
+    release, as for a fault in the tagged commit in step 6, and the tag stays.
+  - `ehosctl`: a `vX.Y.Z` tag on `main` that can no longer publish, after its artifact expired or
+    a fault in its commit, goes into `@unpublished` of `Ehosctl.TemplateTest`, in a pull request
+    as soon as that is known. Until then, each pull request that runs `ehosctl`'s tests fails, and
+    asks the template to pin a version that has no binary. Never add a tag whose `publish` still
+    waits for approval: once it publishes, the test would no longer ask for its pin.
+  - `ehosctl`: after its release, `release-ehosctl.yml` opens an issue "Move the template's
+    ehosctl pin to X.Y.Z". The person who released opens the pull request it asks for, and
+    `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests until that pull
+    request merges.
   - `ehos_app`: before its release, point `ehos-app plugin` in `packages/ehos_app/priv/pins.json`
     at the commit the `ehos-app-vX.Y.Z` tag names; the release refuses a commit no protected tag
     names. Releasing `ehos_app` is not enough for new applications: `ehosctl` pins it
