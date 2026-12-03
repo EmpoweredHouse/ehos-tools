@@ -70,7 +70,27 @@ defmodule Ehosctl.StatePassphraseImpl do
 
   @impl true
   def put(name, passphrase) do
-    case {tool(), run(command(tool(), :put, name, passphrase))} do
+    put(tool(), name, passphrase)
+  end
+
+  # `security find-generic-password -w` prints a password that holds a byte other than printable
+  # ASCII in hexadecimal, so such a passphrase would come back as another one.
+  defp put(:security, name, passphrase) do
+    if printable_ascii?(passphrase),
+      do: kept(:security, name, passphrase),
+      else:
+        {:error,
+         "macOS's keychain would give back a passphrase with characters other than " <>
+           "printable ASCII in another form"}
+  end
+
+  defp put(tool, name, passphrase), do: kept(tool, name, passphrase)
+
+  defp printable_ascii?(text),
+    do: for(<<byte <- text>>, reduce: true, do: (ok -> ok and byte in 0x20..0x7E))
+
+  defp kept(tool, name, passphrase) do
+    case {tool, run(command(tool, :put, name, passphrase))} do
       {nil, _none} ->
         {:error, :none}
 

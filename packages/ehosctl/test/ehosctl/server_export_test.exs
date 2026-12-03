@@ -625,6 +625,16 @@ defmodule Ehosctl.ServerExportTest do
       assert Ehosctl.StatePassphraseImpl.where() == "macOS's keychain"
     end
 
+    # `security -w` gives such a passphrase back in hexadecimal: ehosctl keeps none, and says so.
+    test "is not kept in macOS's keychain when it holds a character other than printable ASCII" do
+      Hammox.stub(Ehosctl.OSMock, :type, fn -> {:unix, :darwin} end)
+
+      assert Ehosctl.StatePassphraseImpl.put("office", "zażółć gęślą jaźń 2026") ==
+               {:error,
+                "macOS's keychain would give back a passphrase with characters other than " <>
+                  "printable ASCII in another form"}
+    end
+
     test "is kept in the Secret Service on Linux, and nowhere without secret-tool" do
       Hammox.stub(Ehosctl.OSMock, :type, fn -> {:unix, :linux} end)
 
