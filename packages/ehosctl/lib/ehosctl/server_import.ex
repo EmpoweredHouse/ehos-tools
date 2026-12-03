@@ -85,7 +85,7 @@ defmodule Ehosctl.ServerImport do
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept} <- room(home, manifest["installation"], parsed.flags.force),
          owner? = manifest["owner"] == true,
-         :ok <- placed(home, manifest["installation"], marked(entries, owner?)) do
+         :ok <- placed(home, manifest["installation"], marked(entries, owner?), kept) do
       imported = %{
         name: manifest["installation"],
         owner?: owner?,
@@ -234,22 +234,35 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
+  # A failure after `--force` moved the installation there aside puts it back.
   # sobelow_skip ["Traversal.FileModule"]
-  defp placed(home, name, entries) do
+  defp placed(home, name, entries, kept) do
+    target = Path.join(home, name)
     staging = Path.join(home, ".import-#{name}-#{System.unique_integer([:positive])}")
 
     with :ok <- Ehosctl.PrivateFile.make_dir(home),
          :ok <- File.mkdir(staging),
          :ok <- File.chmod(staging, 0o700),
          :ok <- write_all(staging, entries),
-         :ok <- File.rename(staging, Path.join(home, name)) do
+         :ok <- File.rename(staging, target) do
       :ok
     else
       {:error, reason} ->
         File.rm_rf(staging)
 
         {:error, :failed,
-         "ehosctl cannot write #{Path.join(home, name)}: #{why(reason)}. It imported nothing."}
+         "ehosctl cannot write #{target}: #{why(reason)}. It imported nothing." <>
+           put_back(kept, target)}
+    end
+  end
+
+  defp put_back(nil, _target), do: ""
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp put_back(kept, target) do
+    case File.rename(kept, target) do
+      :ok -> " The installation that was there is in its place again."
+      {:error, _reason} -> " The installation that was there is in #{shown(kept)}."
     end
   end
 

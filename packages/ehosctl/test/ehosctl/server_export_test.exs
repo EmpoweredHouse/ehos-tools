@@ -416,6 +416,32 @@ defmodule Ehosctl.ServerExportTest do
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
     end
 
+    test "puts the installation that was there back when --force cannot write the copy", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      # Others may write to ~/.ehos, so ehosctl writes nothing there.
+      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "It imported nothing. The installation that was there is in its place again."
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
+    end
+
     test "says which keys it tried when none opens the file", %{
       giver: giver,
       receiver: receiver,
