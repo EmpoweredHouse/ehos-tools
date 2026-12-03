@@ -3989,9 +3989,9 @@ if Code.ensure_loaded?(Igniter) do
       ehos_contract's 0.21.0 changes the bundle: `mix ehos_contract.bundle` writes
       `ehos.bundle/v3`, with the assistant document `ehos.assistant.json`, and only for the
       domain that the manifest names. `ehosctl` reads it from 0.61.0, and the CI workflow of this
-      ehos_app installs 0.61.0. If this run left your workflow as it is, move its `ehosctl` to
-      0.61.0 or later. An EHOS that does not read `ehos.bundle/v3` gets the build without the
-      document. Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
+      ehos_app installs one that does. If this run left your workflow as it is, move its
+      `ehosctl` to 0.61.0 or later. An EHOS that does not read `ehos.bundle/v3` gets the build
+      without the document. Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
       """)
       |> contracts_before_processes()
       |> self_named_publications()
