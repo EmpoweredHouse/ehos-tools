@@ -240,7 +240,7 @@ defmodule Ehosctl.ServerExportTest do
       installation(giver)
 
       Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts ->
-        {:error, :failed, "tofu output failed: the state cannot be decrypted."}
+        {:error, :failed, "tofu output failed: the state cannot be decrypted"}
       end)
 
       {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])

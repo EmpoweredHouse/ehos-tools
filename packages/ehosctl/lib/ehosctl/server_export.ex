@@ -254,10 +254,16 @@ defmodule Ehosctl.ServerExport do
         {:error, kind,
          Ehosctl.Failure.added(
            message,
-           " ehosctl exports a copy only when the state passphrase opens the state. It wrote nothing."
+           stop(message) <>
+             " ehosctl exports a copy only when the state passphrase opens the state. It wrote " <>
+             "nothing."
          )}
     end
   end
+
+  # `EhosPlatform.Server`'s messages end with no full stop.
+  defp stop(%Ehosctl.Failure{said: said}), do: stop(said)
+  defp stop(said), do: if(String.ends_with?(said, [".", "!", "?"]), do: "", else: ".")
 
   defp age do
     case Ehosctl.PlatformRunner.resolve("age") do
