@@ -112,14 +112,20 @@ tag's release job publishes the release, and a re-run of the release workflow's 
 6. **The release job stops**, publishing nothing, when the tag is not of its component's form, its
    commit is not on `main`, `mix.exs` says another version, or the changelog's section is missing
    or empty. The job reads the tag's commit, so a fix on `main` does not change what it reads.
-   - If the cause is outside the commit, such as an image that CI had not published yet or a
-     setting, fix it, then ask the user to re-run the job.
-   - If the cause is in the tagged commit, such as a wrong version in `mix.exs`, a re-run fails
-     again. Fix the source in a pull request, and the user starts a new release, of the next
-     version.
+   - If the cause is outside the commit, such as, in eh-os, an image index that CI has not
+     published yet, or a setting of the repository: wait for it, or the user changes the setting.
+     Then ask the user to re-run the job.
+   - If the cause is in the tagged commit, such as an empty changelog section, a re-run fails
+     again. Fix the cause in a pull request, never by a change to the version: the next release's
+     pull request sets it. The release used the fragments, so the same or another pull request
+     adds the failed version's lines back as fragments. Then the user starts a new release, of the
+     next version. Do not revert the release's pull request: its tag stays, and the next release
+     would give the same version again.
+   - If the cause is in the tag itself, its form or a commit that is not on `main`, a re-run fails
+     again. Leave the tag, and tell the user.
 
-   Never move a pushed tag. A published release cannot change: a wrong one is corrected by the
-   next version.
+   Never move or delete a pushed tag. A published release cannot change: a wrong one is corrected
+   by the next version.
 
 ### Repository specifics
 
