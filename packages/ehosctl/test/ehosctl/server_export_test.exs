@@ -268,9 +268,32 @@ defmodule Ehosctl.ServerExportTest do
       assert code == Ehosctl.Output.code(:failed)
 
       assert stderr =~
-               "the state cannot be decrypted. ehosctl exports a copy only when the state " <>
-                 "passphrase opens the state. It wrote nothing."
+               "the state cannot be decrypted. ehosctl exports a copy only when it reads the " <>
+                 "server from the state with the state passphrase. It wrote nothing."
 
+      assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
+    end
+
+    test "writes nothing, and blames no passphrase, when the state has no server", %{
+      giver: giver
+    } do
+      installation(giver)
+
+      Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts ->
+        {:error, :failed,
+         "The state has no server. Make it with ehosctl server up --installation office"}
+      end)
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "The state has no server. Make it with ehosctl server up --installation office. " <>
+                 "ehosctl exports a copy only when it reads the server from the state with the " <>
+                 "state passphrase. It wrote nothing."
+
+      refute stderr =~ "passphrase opens"
       assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
     end
 

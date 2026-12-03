@@ -72,8 +72,8 @@ terminal. If you give none, age makes one and prints it. Tell the person the pas
 channel than the file. The copy for the recovery kit of the company that owns the installation is
 such a file.
 
-Before it writes the file, `export` checks that the state passphrase opens the state. If it does
-not, the command writes nothing.
+Before it writes the file, `export` reads the server from the state with the state passphrase. If
+the passphrase does not open the state, or the state has no server, the command writes nothing.
 
 > **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
 > Send it only to the person, and remove it when they have imported it.

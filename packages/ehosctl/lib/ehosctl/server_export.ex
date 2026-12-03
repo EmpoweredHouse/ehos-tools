@@ -260,8 +260,8 @@ defmodule Ehosctl.ServerExport do
          Ehosctl.Failure.added(
            message,
            stop(message) <>
-             " ehosctl exports a copy only when the state passphrase opens the state. It wrote " <>
-             "nothing."
+             " ehosctl exports a copy only when it reads the server from the state with the " <>
+             "state passphrase. It wrote nothing."
          )}
     end
   end

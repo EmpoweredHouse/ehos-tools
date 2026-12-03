@@ -7,8 +7,8 @@ defmodule Ehosctl.ServerState do
   """
 
   @doc """
-  Returns `:ok` when the state passphrase opens the state of the installation `name`, else why
-  not. `parsed` and `opts` are what `Ehosctl.Server.platform_opts/3` takes.
+  Returns `:ok` when the state passphrase opens the state of the installation `name` and the state
+  has a server, else why not. `parsed` and `opts` are what `Ehosctl.Server.platform_opts/3` takes.
   """
   @callback check(name :: String.t(), parsed :: %Optimus.ParseResult{}, opts :: keyword()) ::
               :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
