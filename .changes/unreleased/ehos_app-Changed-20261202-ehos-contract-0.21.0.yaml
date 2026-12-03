@@ -1,0 +1,12 @@
+project: ehos_app
+kind: Changed
+body: |-
+    A new application, and a project that the installer moves, pin ehos_contract 0.21.0 instead of
+      0.19.0, which 0.42.0 pinned. Its `mix ehos_contract.bundle` writes `ehos.bundle/v3`, with the
+      assistant document `ehos.assistant.json`, which only `ehosctl` 0.61.0 and later read. If you
+      changed the CI workflow, the installer keeps it. Then move its `ehosctl` to 0.61.0 or later
+      before you push. Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
+time: 2026-12-02T23:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1376

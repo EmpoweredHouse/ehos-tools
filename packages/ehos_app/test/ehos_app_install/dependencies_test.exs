@@ -2,10 +2,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   use Mix.Tasks.EhosApp.InstallCase, async: true
 
   # ehos_contract's release this ehos_app pins, by the commit its tag names.
-  @release_ref "cb7d90d9cac62209848a1c4b98166e789e415a17"
+  @release_ref "49fc60a048cbb48779c08ce61452a46178d03161"
 
   # The commit an earlier ehos_app pinned.
   @earlier_ref "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
+
+  # ehos_contract's release v0.20.0, which `main` pinned before ehos_app 0.43.0's release.
+  @twenty_ref "cb7d90d9cac62209848a1c4b98166e789e415a17"
 
   # ehos_contract's release v0.19.0, which ehos_app 0.42.0 pinned.
   @nineteen_ref "3b6bf859106c456a737840b2a5e1cb02b868e2ae"
@@ -24,7 +27,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   # What the notice of a move says after the packages it names.
   @moved_to_release """
    from ehos_contract's main, or the commit an earlier ehos_app
-  pinned, to its release v0.20.0, commit cb7d90d9cac62209848a1c4b98166e789e415a17
+  pinned, to its release v0.21.0, commit 49fc60a048cbb48779c08ce61452a46178d03161
   (ehos-tools' T-11). The next `mix deps.get` takes that commit into mix.lock, which may be
   older than the one main had locked: read the diff of mix.lock before committing it.
 
@@ -72,6 +75,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   implements `EhosContract.Assistant`, and `mix ehos_contract.check` gives a notice until
   then. The domain of a new project opens them all. To open them in this project, read "Open
   a capability to an AI assistant" in deps/ehos_contract/packages/ehos_contract/docs/contract.md.
+
+  ehos_contract's 0.21.0 changes the bundle: `mix ehos_contract.bundle` writes
+  `ehos.bundle/v3`, with the assistant document `ehos.assistant.json`, and only for the
+  domain that the manifest names. `ehosctl` reads it from 0.61.0, and the CI workflow of this
+  ehos_app installs 0.61.0. If this run left your workflow as it is, move its `ehosctl` to
+  0.61.0 or later. An EHOS that does not read `ehos.bundle/v3` gets the build without the
+  document. Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
   """
 
   describe "dependencies" do
@@ -80,14 +90,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       igniter = installed()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}
@@ -191,14 +201,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> apply_igniter!()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}
@@ -227,14 +237,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> apply_igniter!()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}
@@ -325,14 +335,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}
@@ -342,7 +352,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       assert igniter.warnings == [
                """
                lib/test/contracts/audit.ex, lib/test/contracts/corrections.ex, lib/test/contracts/entries.ex, lib/test/contracts/ledger.ex, lib/test/contracts/voids.ex: a `publish` with `as:` or a `subscribe` named by a
-               string, which ehos_contract v0.20.0 refuses to compile. Take `as:`
+               string, which ehos_contract v0.21.0 refuses to compile. Take `as:`
                out: the library names the event `<domain>.<publication>.v<version>`, so
                `publish :entry_recorded` publishes `<domain>.entry_recorded.v1`. Subscribe as
                `subscribe {:<domain>, :entry_recorded, 1}`, with a domain name that has a dash
@@ -356,8 +366,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       assert content(igniter, "lib/test/contracts/entries.ex") =~ ~s(as: "test.entry.recorded.v1")
     end
 
-    # ehos-tools#1346: ehos_contract 0.20.0 asks nothing of a project 0.42.0 made, and the move
-    # leaves its domain as it is, so its capabilities stay hidden until its team opens them.
+    # ehos-tools#1346: the move from 0.19.0, which 0.42.0 pinned, leaves the project's domain as it
+    # is, so its capabilities stay hidden until its team opens them.
     test "moves a project 0.42.0 made to the release, and leaves its domain's capabilities hidden" do
       domain = """
       defmodule Test.Domain do
@@ -389,14 +399,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}
@@ -404,6 +414,44 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       assert ("ehos_contract and ehos_contract_auth were moved" <> @moved_to_release) in igniter.notices
       assert igniter.warnings == []
       refute content(igniter, "lib/test/domain.ex") =~ "EhosContract.Assistant"
+    end
+
+    test "moves a project on v0.20.0, which main pinned before 0.43.0's release, to the release" do
+      igniter =
+        phx_test_project()
+        |> Igniter.Project.Deps.add_dep(
+          {:ehos_contract, "~> 0.20.0",
+           github: "EmpoweredHouse/ehos_contract",
+           sparse: "packages/ehos_contract",
+           ref: @twenty_ref,
+           override: true},
+          yes?: true
+        )
+        |> Igniter.Project.Deps.add_dep(
+          {:ehos_contract_auth, "~> 0.20.0",
+           github: "EmpoweredHouse/ehos_contract",
+           sparse: "packages/ehos_contract_auth",
+           ref: @twenty_ref},
+          yes?: true
+        )
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", ["--yes"])
+
+      assert dep(igniter, :ehos_contract) ==
+               {:ehos_contract, "~> 0.21.0",
+                github: "EmpoweredHouse/ehos_contract",
+                sparse: "packages/ehos_contract",
+                ref: @release_ref,
+                override: true}
+
+      assert dep(igniter, :ehos_contract_auth) ==
+               {:ehos_contract_auth, "~> 0.21.0",
+                github: "EmpoweredHouse/ehos_contract",
+                sparse: "packages/ehos_contract_auth",
+                ref: @release_ref}
+
+      assert ("ehos_contract and ehos_contract_auth were moved" <> @moved_to_release) in igniter.notices
+      assert igniter.warnings == []
     end
 
     test "moves both packages from main, which 0.5.0 to 0.6.1 followed, to the release" do
@@ -436,14 +484,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
       igniter = apply_igniter!(igniter)
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.20.0",
+               {:ehos_contract, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
                 ref: @release_ref,
                 override: true}
 
       assert dep(igniter, :ehos_contract_auth) ==
-               {:ehos_contract_auth, "~> 0.20.0",
+               {:ehos_contract_auth, "~> 0.21.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract_auth",
                 ref: @release_ref}
