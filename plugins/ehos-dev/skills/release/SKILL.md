@@ -145,9 +145,9 @@ tag's release job publishes the release, and a re-run of the release workflow's 
     that, neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the
     tag, and a new run cannot replace it, since the tag names that run. The next version is the
     release, as for a fault in the tagged commit in step 6, and the tag stays. After its release,
-    `release-ehosctl.yml` opens an issue "Move the template's ehosctl pin to X.Y.Z". The person who released opens the pull request it asks for, and
-    `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests until that pull
-    request merges.
+    `release-ehosctl.yml` opens an issue "Move the template's ehosctl pin to X.Y.Z". The person
+    who released opens the pull request it asks for, and `Ehosctl.TemplateTest` fails each pull
+    request that runs `ehosctl`'s tests until that pull request merges.
   - `ehos_app`: before its release, point `ehos-app plugin` in `packages/ehos_app/priv/pins.json`
     at the commit the `ehos-app-vX.Y.Z` tag names; the release refuses a commit no protected tag
     names. Releasing `ehos_app` is not enough for new applications: `ehosctl` pins it
