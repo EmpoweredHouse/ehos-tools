@@ -86,6 +86,8 @@ defmodule Ehosctl.ServerImport do
          :ok <- placed(home, manifest["installation"], entries) do
       imported = %{
         name: manifest["installation"],
+        sealed: sealed,
+        kept_passphrase: kept_passphrase(manifest),
         file: file,
         home: home,
         kept: kept,
@@ -292,6 +294,18 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
+  # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it.
+  defp kept_passphrase(%{"installation" => name, "state_passphrase" => passphrase})
+       when is_binary(passphrase) do
+    case Ehosctl.StatePassphrase.current().put(name, passphrase) do
+      :ok -> {:ok, Ehosctl.StatePassphrase.current().where()}
+      {:error, :none} -> {:error, "This computer has no keychain that ehosctl can use."}
+      {:error, message} -> {:error, "ehosctl could not keep it: #{message}."}
+    end
+  end
+
+  defp kept_passphrase(_manifest), do: {:error, "The copy holds no state passphrase."}
+
   defp ssh_from(vars), do: Enum.filter(List.wrap(vars["ssh_from"]), &is_binary/1)
 
   defp shown(path) do
@@ -308,38 +322,75 @@ defmodule Ehosctl.ServerImport do
     n = Shell.word(imported.name)
     key = Ehosctl.ServerAdminKey.path(imported.name)
 
-    Output.lines([
-      Output.outcome(:done, "ehosctl imported the installation #{imported.name}."),
-      Output.values(
+    Output.lines(
+      [
+        Output.outcome(:done, "ehosctl imported the installation #{imported.name}."),
+        Output.values(
+          [
+            {"Directory", shown(Path.join(imported.home, imported.name))},
+            {"Exported by", imported.exported_by || Output.none()},
+            {"Exported", Output.date(imported.exported_at)}
+          ] ++ kept_value(imported.kept) ++ passphrase_value(imported.kept_passphrase)
+        )
+      ] ++
+        passphrase_warning(imported) ++
         [
-          {"Directory", shown(Path.join(imported.home, imported.name))},
-          {"Exported by", imported.exported_by || Output.none()},
-          {"Exported", Output.date(imported.exported_at)}
-        ] ++ kept_value(imported.kept)
-      ),
-      Output.commands(
-        "You own the state now. Only the owner of the state runs ehosctl server up and down. " <>
-          "Admit your address on SSH, and write a kubeconfig with a certificate of your own. " <>
-          "ADDRESS is your public IPv4 address.#{account_said(imported.place)}",
-        [
-          "ehosctl server up --installation #{n}#{account(imported.place)} --ssh-key #{key}" <>
-            "#{kept_from(imported.ssh_from)} --ssh-from ADDRESS",
-          "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+          Output.commands(
+            "You own the state now. Only the owner of the state runs ehosctl server up and down. " <>
+              "Admit your address on SSH, and write a kubeconfig with a certificate of your own. " <>
+              "ADDRESS is your public IPv4 address.#{account_said(imported.place)}",
+            [
+              "ehosctl server up --installation #{n}#{account(imported.place)} --ssh-key #{key}" <>
+                "#{kept_from(imported.ssh_from)} --ssh-from ADDRESS",
+              "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+            ]
+          ),
+          Output.commands(
+            "Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. " <>
+              "VERSION is the version of EHOS that runs. ehosctl versions --installation #{n} shows it:",
+            [
+              "ehosctl install --installation #{n} --version VERSION",
+              "ehosctl login --installation #{n}"
+            ]
+          ),
+          Output.commands(remove_said(imported.kept_passphrase), [
+            "rm #{Shell.word(imported.file)}"
+          ])
         ]
-      ),
-      Output.commands(
-        "Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. " <>
-          "VERSION is the version of EHOS that runs. ehosctl versions --installation #{n} shows it:",
-        [
-          "ehosctl install --installation #{n} --version VERSION",
-          "ehosctl login --installation #{n}"
-        ]
-      ),
-      Output.commands("Remove the file that you imported:", [
-        "rm #{Shell.word(imported.file)}"
-      ])
-    ])
+    )
   end
+
+  defp passphrase_value({:ok, where}), do: [{"State passphrase", "Kept in #{where}"}]
+  defp passphrase_value({:error, _why}), do: []
+
+  defp passphrase_warning(%{kept_passphrase: {:ok, _where}}), do: []
+
+  # The person reads the passphrase from the file themself, at their terminal, and keeps it.
+  defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
+    %{tool: tool, version: version} = Tools.age()
+
+    identity =
+      if imported.sealed == :keys,
+        do: " -i #{Ehosctl.ServerAdminKey.path(imported.name)}",
+        else: ""
+
+    [
+      Output.warning(
+        "The state passphrase is not kept on this computer.",
+        "#{why} Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server " <>
+          "commands. Put it in your password manager."
+      ),
+      Output.commands("This prints the manifest of the copy, which holds state_passphrase:", [
+        "mise exec #{tool}@#{version} -- age -d#{identity} #{Shell.word(imported.file)} | " <>
+          "tar -xzOf - #{InstallationCopy.manifest_name()}"
+      ])
+    ]
+  end
+
+  defp remove_said({:ok, _where}), do: "Remove the file that you imported:"
+
+  defp remove_said(_not_kept),
+    do: "Once you keep the passphrase, remove the file that you imported:"
 
   defp kept_value(nil), do: []
   defp kept_value(kept), do: [{"Kept", shown(kept)}]
@@ -365,6 +416,10 @@ defmodule Ehosctl.ServerImport do
       "directory" => Path.join(imported.home, imported.name),
       "kept" => imported.kept,
       "exported_by" => imported.exported_by,
-      "exported_at" => imported.exported_at
+      "exported_at" => imported.exported_at,
+      "state_passphrase_kept_in" => kept_in(imported.kept_passphrase)
     }
+
+  defp kept_in({:ok, where}), do: where
+  defp kept_in(_not_kept), do: nil
 end

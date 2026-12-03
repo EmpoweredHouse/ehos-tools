@@ -81,7 +81,7 @@ defmodule Ehosctl.ServerExport do
     with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <- output(parsed.options.output, name, parsed.flags.force),
-         {:ok, passphrase} <- passphrase(opts),
+         {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, opts),
          {:ok, age} <- age() do
       copy = %{
@@ -175,8 +175,8 @@ defmodule Ehosctl.ServerExport do
 
   defp today, do: Ehosctl.Clock.current().now() |> DateTime.to_date() |> Date.to_iso8601()
 
-  defp passphrase(opts) do
-    passphrase = Ehosctl.Server.passphrase(opts)
+  defp passphrase(name, opts) do
+    passphrase = Ehosctl.Server.passphrase(name, opts)
 
     if EhosPlatform.Server.valid_passphrase?(passphrase),
       do: {:ok, passphrase},

@@ -227,13 +227,17 @@ defmodule Ehosctl.ServerExportTest do
         0
       end)
 
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
       assert ehosctl(["server", "import", file], []) ==
                {0,
                 """
                 ✓ ehosctl imported the installation office.
-                  Directory     ~/.ehos/office
-                  Exported by   jan
-                  Exported      3 December 2026, 10:00 UTC
+                  Directory          ~/.ehos/office
+                  Exported by        jan
+                  Exported           3 December 2026, 10:00 UTC
+                  State passphrase   Kept in macOS's keychain
                 You own the state now. Only the owner of the state runs ehosctl server up and down. Admit your address on SSH, and write a kubeconfig with a certificate of your own. ADDRESS is your public IPv4 address.
                   ehosctl server up --installation office --ssh-key ~/.ssh/ehos_office_admin --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
                   ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
@@ -263,6 +267,30 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(imported, "kubeconfig"))
       refute File.exists?(Path.join(imported, "tunnel.pid"))
       refute File.exists?(Path.join(imported, "tofu"))
+    end
+
+    test "says how to read the passphrase from the file when no keychain keeps it", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               """
+               ! The state passphrase is not kept on this computer.
+                 This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server commands. Put it in your password manager.
+               This prints the manifest of the copy, which holds state_passphrase:
+                 mise exec age@1.3.2 -- age -d -i ~/.ssh/ehos_office_admin #{file} | tar -xzOf - ehos-export.json
+               """
+
+      assert stdout =~ "Once you keep the passphrase, remove the file that you imported:"
+      refute stdout =~ @passphrase
     end
 
     test "refuses an installation that is there, and with --force keeps it under another name", %{
@@ -373,6 +401,79 @@ defmodule Ehosctl.ServerExportTest do
       assert stderr =~ "The copy holds a file outside the directory of the installation office."
       refute File.exists?(Path.join(receiver, ".bashrc"))
       refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+  end
+
+  describe "the state passphrase" do
+    test "is EHOS_STATE_PASSPHRASE, else the one import kept in the keychain" do
+      assert Ehosctl.Server.passphrase("office", []) == @passphrase
+
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => ""})
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" ->
+        {:ok, "kept passphrase!!"}
+      end)
+
+      assert Ehosctl.Server.passphrase("office", []) == "kept passphrase!!"
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:error, "locked"} end)
+      assert Ehosctl.Server.passphrase("office", []) == nil
+    end
+
+    test "is kept in macOS's keychain through security, never on a command line" do
+      Hammox.stub(Ehosctl.OSMock, :type, fn -> {:unix, :darwin} end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/bin/sh", ["-c", script, "sh" | args], opts ->
+        assert script =~ "/usr/bin/security -i"
+        assert args == ["ehosctl-state-passphrase", "office"]
+        assert opts[:env] == [{"EHOSCTL_SECRET", Base.encode16(@passphrase, case: :lower)}]
+        {"", 0}
+      end)
+
+      assert Ehosctl.StatePassphraseImpl.put("office", @passphrase) == :ok
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/bin/sh",
+                                                 ["-c", script, "sh" | args],
+                                                 [env: []] ->
+        assert script =~ "find-generic-password"
+        assert args == ["ehosctl-state-passphrase", "office"]
+        {@passphrase <> "\n", 0}
+      end)
+
+      assert Ehosctl.StatePassphraseImpl.get("office") == {:ok, @passphrase}
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/bin/sh", _args, _opts -> {"", 44} end)
+      assert Ehosctl.StatePassphraseImpl.get("office") == :none
+      assert Ehosctl.StatePassphraseImpl.where() == "macOS's keychain"
+    end
+
+    test "is kept in the Secret Service on Linux, and nowhere without secret-tool" do
+      Hammox.stub(Ehosctl.OSMock, :type, fn -> {:unix, :linux} end)
+
+      Hammox.stub(Ehosctl.OSMock, :find_executable, fn "secret-tool" -> "/usr/bin/secret-tool" end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/bin/sh", ["-c", script, "sh" | args], opts ->
+        assert script =~ "exec secret-tool store"
+
+        assert args == [
+                 "ehosctl-state-passphrase",
+                 "office",
+                 "ehosctl: the state passphrase of office"
+               ]
+
+        assert opts[:env] == [{"EHOSCTL_SECRET", @passphrase}]
+        {"", 0}
+      end)
+
+      assert Ehosctl.StatePassphraseImpl.put("office", @passphrase) == :ok
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/bin/sh", _args, _opts -> {"", 1} end)
+      assert Ehosctl.StatePassphraseImpl.get("office") == :none
+
+      Hammox.stub(Ehosctl.OSMock, :find_executable, fn "secret-tool" -> nil end)
+      assert Ehosctl.StatePassphraseImpl.put("office", @passphrase) == {:error, :none}
+      assert Ehosctl.StatePassphraseImpl.get("office") == :none
+      assert Ehosctl.StatePassphraseImpl.where() == nil
     end
   end
 

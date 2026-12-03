@@ -566,7 +566,7 @@ defmodule Ehosctl.Server do
       # it runs, as one suggested after `--installation` would not otherwise (ehos-tools#194).
       name_in_commands: true
     )
-    |> Keyword.put(:passphrase, passphrase(opts))
+    |> Keyword.put(:passphrase, passphrase(name, opts))
   end
 
   # eh-os D-199: the person who makes a server is its first installation administrator, by their
@@ -658,13 +658,28 @@ defmodule Ehosctl.Server do
   defp pending(_version, false), do: nil
 
   @doc """
-  The passphrase of an installation's state: `opts[:passphrase]`, else `EHOS_STATE_PASSPHRASE`,
-  else `nil`.
+  The passphrase of the state of the installation `name`: `opts[:passphrase]`, else
+  `EHOS_STATE_PASSPHRASE`, else the one `ehosctl server import` kept in the system's keychain
+  (`Ehosctl.StatePassphrase`, T-45), else `nil`. A keychain that does not answer is one that
+  keeps none: `EhosPlatform.Server` then says to set the variable.
   """
-  @spec passphrase(keyword()) :: String.t() | nil
-  def passphrase(opts) do
+  @spec passphrase(String.t(), keyword()) :: String.t() | nil
+  def passphrase(name, opts) do
     env = Ehosctl.SystemEnv.current().all()
-    Keyword.get(opts, :passphrase, env["EHOS_STATE_PASSPHRASE"])
+
+    Keyword.get_lazy(opts, :passphrase, fn ->
+      case env["EHOS_STATE_PASSPHRASE"] do
+        empty when empty in [nil, ""] -> kept_passphrase(name)
+        passphrase -> passphrase
+      end
+    end)
+  end
+
+  defp kept_passphrase(name) do
+    case Ehosctl.StatePassphrase.current().get(name) do
+      {:ok, passphrase} -> passphrase
+      _none -> nil
+    end
   end
 
   # A release `up` downloaded is kept once `up` has applied it, which the state changing shows,

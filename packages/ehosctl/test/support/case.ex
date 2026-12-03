@@ -4,8 +4,9 @@ defmodule Ehosctl.Case do
   test starts with an empty environment (`Ehosctl.SystemEnv`), which one that needs a variable
   gives with `stub_env/1`; this machine's answers to `Ehosctl.OS` and its real `Ehosctl.Clock`,
   which one that must say them stubs or expects; no terminal with nothing typed
-  (`Ehosctl.Terminal`); and `Ehosctl.FakeKeychain` as the system's keychain
-  (`Ehosctl.SystemKeychain`). `Ehosctl.Runner` and `Ehosctl.Browser` have no default: a test that
+  (`Ehosctl.Terminal`); `Ehosctl.FakeKeychain` as the system's keychain
+  (`Ehosctl.SystemKeychain`); and no keychain for a state passphrase (`Ehosctl.StatePassphrase`).
+  `Ehosctl.Runner` and `Ehosctl.Browser` have no default: a test that
   runs a program or opens a page says so. `ehosctl/2` runs a command line and returns its exit
   code, stdout and stderr, and fails when they hold a date or an empty value not in `Ehosctl.Output`'s
   form (`refute_raw_values/3`); a test that is not async gets it.
@@ -43,6 +44,9 @@ defmodule Ehosctl.Case do
     Hammox.stub(Ehosctl.TerminalMock, :output_terminal?, fn -> false end)
     Hammox.stub(Ehosctl.TerminalMock, :error_terminal?, fn -> false end)
     Hammox.stub(Ehosctl.SystemKeychainMock, :backend, fn -> Ehosctl.FakeKeychain end)
+    Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn _name -> :none end)
+    Hammox.stub(Ehosctl.StatePassphraseMock, :put, fn _name, _passphrase -> {:error, :none} end)
+    Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> nil end)
     stub_env(%{})
   end
 
