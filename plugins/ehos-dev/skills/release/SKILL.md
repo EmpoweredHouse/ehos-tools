@@ -140,11 +140,12 @@ tag's release job publishes the release, and a re-run of the release workflow's 
   `RELEASE_BOT_SLUG` must name the App before the first release.
 - **ehos-tools**: the costly checks are `ci.yml`: every package's gate, the binaries, and for
   `ehosctl` `e2e` on four platforms. `release-ehosctl.yml` publishes the binaries of the run the tag
-  names; `release-package.yml` publishes any other package. CI keeps that run's `ehosctl` artifact
-  for 7 days. After that, a re-run of the release job cannot publish the tag: the next version is
-  the release, as for a fault in the tagged commit in step 6, and the tag stays.
-  - `ehosctl`: after its release, `release-ehosctl.yml` opens an issue "Move the template's
-    ehosctl pin to X.Y.Z". The person who released opens the pull request it asks for, and
+  names; `release-package.yml` publishes any other package.
+  - `ehosctl`: CI keeps the release run's `ehosctl` artifact for 7 days from its build. After
+    that, neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the
+    tag, and a new run cannot replace it, since the tag names that run. The next version is the
+    release, as for a fault in the tagged commit in step 6, and the tag stays. After its release,
+    `release-ehosctl.yml` opens an issue "Move the template's ehosctl pin to X.Y.Z". The person who released opens the pull request it asks for, and
     `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests until that pull
     request merges.
   - `ehos_app`: before its release, point `ehos-app plugin` in `packages/ehos_app/priv/pins.json`
