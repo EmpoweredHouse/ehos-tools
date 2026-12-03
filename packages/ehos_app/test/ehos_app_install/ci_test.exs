@@ -6,7 +6,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   @earlier_workflows ~w(0.2.0 0.2.1 0.3.0 0.5.0 0.6.1 0.8.0 0.15.0 0.16.0 0.17.0 0.18.0 0.19.0
                         0.22.0 0.23.0 0.25.0 0.26.0 0.28.0 0.29.0 0.30.0 0.31.0 0.32.0 0.34.0
                         0.35.0 0.36.0 0.37.0 0.38.0 0.39.0 0.40.0 0.41.0
-                        0.42.0)
+                        0.42.0 0.43.0)
 
   @template "priv/templates/ehos_app.install/ci.yml.eex"
 
@@ -1126,6 +1126,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  '''
                ]
 
+      assert igniter |> apply_igniter!() |> content(".github/workflows/ci.yml") == changed
+    end
+
+    # The newest workflow a release wrote, changed by one line: its hash no longer matches, so it
+    # is the developer's, and the upgrade keeps it byte for byte.
+    test "leaves the workflow the last release wrote once the developer changed it" do
+      changed =
+        @earlier_workflows
+        |> List.last()
+        |> fixture()
+        |> File.read!()
+        |> String.replace(
+          "mix deps.get --only test --check-locked",
+          "mix deps.get --only test",
+          global: false
+        )
+
+      igniter =
+        phx_test_project()
+        |> Igniter.create_new_file(".github/workflows/ci.yml", changed)
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", [])
+
+      assert Enum.any?(igniter.notices, &String.starts_with?(&1, ".github/workflows/ci.yml"))
       assert igniter |> apply_igniter!() |> content(".github/workflows/ci.yml") == changed
     end
   end
