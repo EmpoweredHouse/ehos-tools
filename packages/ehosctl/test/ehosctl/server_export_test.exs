@@ -373,7 +373,7 @@ defmodule Ehosctl.ServerExportTest do
                Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
                  ehosctl server admin key --installation office
                Then write a kubeconfig with a certificate of your own:
-                 ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
+                 ehosctl server tunnel --installation office --ssh-key /keys/anna
                """
 
       refute stdout =~ "ehosctl server up --installation"
@@ -399,9 +399,10 @@ defmodule Ehosctl.ServerExportTest do
                ! The state passphrase is not kept on this computer.
                  This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server commands. Put it in your password manager.
                This prints the manifest of the copy, which holds state_passphrase:
-                 mise exec age@1.3.2 -- age -d -i ~/.ssh/ehos_office_admin #{file} | tar -xzOf - ehos-export.json
+                 mise exec age@1.3.2 -- age -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
                """
 
+      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key /keys/anna\n"
       assert stdout =~ "Once you keep the passphrase, remove the file that you imported:"
       refute stdout =~ @passphrase
     end

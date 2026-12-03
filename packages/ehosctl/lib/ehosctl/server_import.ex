@@ -90,6 +90,8 @@ defmodule Ehosctl.ServerImport do
         name: manifest["installation"],
         owner?: owner?,
         sealed: sealed,
+        identities: identities,
+        ssh_key: parsed.options.ssh_key,
         kept_passphrase: manifest |> previous_passphrase(kept) |> kept_passphrase(manifest),
         file: file,
         home: home,
@@ -385,7 +387,7 @@ defmodule Ehosctl.ServerImport do
   @spec text(map()) :: Output.text()
   def text(imported) do
     n = Shell.word(imported.name)
-    key = Ehosctl.ServerAdminKey.path(imported.name)
+    key = ssh_key(imported)
 
     Output.lines(
       [
@@ -447,6 +449,10 @@ defmodule Ehosctl.ServerImport do
       ])
     ]
 
+  # The next commands reach the server with the key that `--ssh-key` gave, when it gave one.
+  defp ssh_key(%{ssh_key: [given]}), do: Shell.word(given)
+  defp ssh_key(imported), do: Ehosctl.ServerAdminKey.path(imported.name)
+
   defp passphrase_value({:ok, where, :none}), do: [{"State passphrase", "Kept in #{where}"}]
 
   defp passphrase_value({:ok, where, {:moved, as}}),
@@ -459,14 +465,11 @@ defmodule Ehosctl.ServerImport do
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 
-  # The person reads the passphrase from the file themself, at their terminal, and keeps it.
+  # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
+  # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`.
   defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
     %{tool: tool, version: version} = Tools.age()
-
-    identity =
-      if imported.sealed == :keys,
-        do: " -i #{Ehosctl.ServerAdminKey.path(imported.name)}",
-        else: ""
+    identity = Enum.map_join(imported.identities, &" -i #{Shell.word(&1)}")
 
     [
       Output.warning(
