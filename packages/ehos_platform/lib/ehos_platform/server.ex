@@ -204,7 +204,6 @@ defmodule EhosPlatform.Server do
          :ok <- port_53_known(server, opts),
          :ok <- administrator_named(opts),
          {:ok, own} <- own_name(server, opts),
-         # Taken over with `:force` once nothing is left that refuses with nothing changed.
          :ok <- owns_state(server, "up", opts),
          {:ok, public_key} <- provisioning(server, opts),
          {:ok, replaced} <- replaced(server, opts, public_key),
@@ -219,7 +218,9 @@ defmodule EhosPlatform.Server do
 
       replace? = Keyword.get(opts, :replace, false)
 
+      # Taken over with `:force` once nothing is left that refuses with nothing changed.
       with :ok <- same_place(server, vars),
+           :ok <- take_over(server, opts),
            {:ok, before, made_now?} <-
              apply_module(server, vars, ssh_from, replace?, {pending_mark(own), replaced}),
            {:ok, address} <- address(server),
@@ -423,7 +424,8 @@ defmodule EhosPlatform.Server do
   def down(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
-         :ok <- owns_state(server, "down", opts) do
+         :ok <- owns_state(server, "down", opts),
+         :ok <- take_over(server, opts) do
       _closed = close(server)
 
       with :ok <- init(server),
@@ -2014,12 +2016,12 @@ defmodule EhosPlatform.Server do
 
   # T-45: a copy that `server import` read, and the giver's folder after a hand-over, do not own
   # the state. Another installation administrator's `up` and `down` change it after them, so one
-  # from here would plan from a stale state. `:force` takes the state over: the marks go, before
-  # anything changes.
+  # from here would plan from a stale state. `:force` lets the command go on, and `take_over/2`
+  # removes the marks before the command changes anything.
   defp owns_state(server, args, opts) do
     case {not_owner(server.place), Keyword.get(opts, :force, false)} do
       {nil, _force} -> :ok
-      {_mark, true} -> take_over(server)
+      {_mark, true} -> :ok
       {mark, false} -> {:error, not_owner_message(server, args, mark)}
     end
   end
@@ -2028,7 +2030,13 @@ defmodule EhosPlatform.Server do
   defp not_owner(%{"owner" => false}), do: :copy
   defp not_owner(_place), do: nil
 
-  defp take_over(server) do
+  defp take_over(server, opts) do
+    if not_owner(server.place) != nil and Keyword.get(opts, :force, false),
+      do: drop_marks(server),
+      else: :ok
+  end
+
+  defp drop_marks(server) do
     case recorded_place(server.dir) do
       {:ok, %{} = place} -> write_place(server, Map.drop(place, ["owner", "handed_over"]))
       _none -> :ok

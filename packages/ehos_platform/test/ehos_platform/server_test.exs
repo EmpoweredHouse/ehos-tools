@@ -3775,6 +3775,23 @@ defmodule EhosPlatform.ServerTest do
       assert drain() == []
     end
 
+    test "keeps the mark when up with :force refuses an option it checks last", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert {:error, _refused} =
+               Server.up(
+                 opts
+                 |> Keyword.put(:force, true)
+                 |> Keyword.put(:ssh_from, ["not an address"])
+               )
+
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
     test "hand_over/3 marks the folder, and keeps the rest of its record", %{opts: opts, dir: dir} do
       installation(dir, "oci")
 
