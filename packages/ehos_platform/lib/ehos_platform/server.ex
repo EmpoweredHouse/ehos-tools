@@ -2147,10 +2147,10 @@ defmodule EhosPlatform.Server do
       prepare = fn -> prepare_apply(server, vars, ssh_from, replace?, plan, next) end
 
       # Taken over with `:force` once the plan has passed every check that refuses with nothing
-      # changed, and before the lift of the protection or the apply changes the server.
+      # changed: before the lift of the protection applies, or after it when there is none.
       with {:ok, planned} <- prepare.(),
-           :ok <- take_over(server, opts),
-           {:ok, lifted} <- unprotected(server, planned.deleted) do
+           {:ok, lifted} <- unprotected(server, planned.deleted, taking_over(server, opts)),
+           :ok <- take_over(server, opts) do
         with {:ok, planned} <- if(lifted, do: prepare.(), else: {:ok, planned}),
              :ok <- applying(server, planned),
              :ok <- announce_resize(server, planned.resized),
@@ -2176,9 +2176,9 @@ defmodule EhosPlatform.Server do
   # A plan `--replace` allowed to remove the server is applied only once the provider's deletion
   # protection is lifted from it, which changes the state the plan was made on: once lifted, it is
   # made again, and whatever stops `up` after the lift says the server is unprotected.
-  defp unprotected(server, removed) do
+  defp unprotected(server, removed, before_lift) do
     if Provider.instance(server.provider) in removed,
-      do: lift_protection(server),
+      do: lift_protection(server, before_lift),
       else: {:ok, false}
   end
 
@@ -2196,7 +2196,7 @@ defmodule EhosPlatform.Server do
   #
   # `{:ok, true}` when it applied a lift, which a later failure then names.
   # sobelow_skip ["Traversal.FileModule"]
-  defp lift_protection(server, before_lift \\ fn -> :ok end) do
+  defp lift_protection(server, before_lift) do
     instance = Provider.instance(server.provider)
     attribute = Provider.protection_attribute(server.provider)
     plan = Path.join(server.dir, "unprotect.tfplan")

@@ -2955,6 +2955,26 @@ defmodule EhosPlatform.ServerTest do
              ]
     end
 
+    test "on GCP, keeps the mark of a copy when up --force refuses the lift", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      File.mkdir_p!(dir)
+      place = %{"provider" => "gcp", "project" => "p", "owner" => false}
+      File.write!(Path.join(dir, "installation.json"), JSON.encode!(place))
+
+      mock_tofu(%{
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(%{"machine_type" => "e2-standard-4"}), 0}
+      })
+
+      assert {:error, "Lifting the deletion protection from ehos-gcpx would also change " <> _} =
+               Server.up(opts |> gcp(replace: true, force: true))
+
+      assert JSON.decode!(File.read!(Path.join(dir, "installation.json"))) == place
+    end
+
     test "on GCP, says the protection is lifted when up stops after the lift", %{opts: opts} do
       mock_tofu(%{
         "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
