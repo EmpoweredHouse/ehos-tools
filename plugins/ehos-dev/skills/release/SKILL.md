@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use when a pull request changes what a user of a package sees, when the user asks to release, tag or publish EHOS, ehosctl, ehos_app, ehos_design, ehos_contract or a Claude Code plugin, when a release job, the release workflow or the Changelog check fails, and after a tag is pushed — the changie fragment, the release through ehos_release's workflow, and the plugin's tag, the same in eh-os, ehos-tools and ehos_contract (eh-os D-91, D-205).
+description: Use when a pull request changes what a user of a package sees, when the user asks to release, tag or publish EHOS, ehosctl, a package of ehos-tools (ehos_app, ehos_design, ehos_bus, …), ehos_contract or a Claude Code plugin, when a release job, the release workflow or the Changelog check fails, and after a tag is pushed — the changie fragment, the release through ehos_release's workflow, and the plugin's tag, the same in eh-os, ehos-tools and ehos_contract (eh-os D-91, D-205).
 ---
 
 # Releasing EHOS and the components around it
@@ -16,9 +16,10 @@ opens from the fragments and tags on its merge, and `main` keeps the last releas
 ([T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)),
 which each repository calls from its own `release-pull-request.yml`.
 
-This skill is how to apply them. When it and the repository's `CONTRIBUTING.md` disagree,
-`CONTRIBUTING.md` is right and this skill is fixed. Read its section on releases first: "Versions
-and releases" in eh-os and ehos-tools, "Changelogs and releases" in ehos_contract.
+This skill is how to apply them. When it and the repository's own rules disagree, the
+repository is right and this skill is fixed. Read them first: in eh-os, `docs/releases.md`, which
+its `CONTRIBUTING.md` points to; in ehos-tools, `CONTRIBUTING.md`, "Versions and releases"; in
+ehos_contract, `CONTRIBUTING.md`, "Changelogs and releases".
 
 ## The components
 
@@ -50,8 +51,10 @@ The component of a release is a key of the repository's `.github/ehos-release.js
    - **eh-os**: the package is `ehos`.
    - **ehos-tools**: a change to `ehos_platform` that `ehosctl` ships names both
      (`--projects ehos_platform,ehosctl`).
-   - **ehos_contract**: one of its four packages. `CONTRIBUTING.md` says which change can move a
-     verdict, and how its fragment says so.
+   - **ehos_contract**: one of its four packages, and every kind asks one more field: add
+     `--custom MovesVerdict=<Yes|No>`, or changie refuses the fragment. `Yes` is a change that can
+     move a verdict, what the conformance report or the dashboard prints; its line starts with
+     `**Moves a verdict:**`, and the release raises the minor.
 3. **Say what changed for the reader, in their words**: "`ehosctl installation` prints where the
    installation runs", not "Add Ehosctl.Installation". Name no internal module unless it is the
    package's public API.
@@ -60,13 +63,16 @@ The component of a release is a key of the repository's `.github/ehos-release.js
 5. **No fragment?** Put `No changelog: <why>` on a line of the pull request's description. The
    Changelog check fails a pull request that changes a package's code with neither.
 6. **Never edit a `CHANGELOG.md`, a file in `.changes/<package>/` or a version.** Only the release's
-   pull request does, and the Changelog check fails any other pull request that does. To correct a
-   line before its release, edit its fragment.
+   pull request does. The Changelog check fails any other pull request that changes released
+   notes, and in eh-os and ehos_contract one that changes a version too. To correct a line before
+   its release, edit its fragment.
 
 ## Releasing a component
 
-The user decides when to release, starts the workflow and merges the pull request. Do not start
-the workflow, merge or tag without being asked to.
+The user decides when to release, starts the workflow and merges the pull request. Each of these
+steps needs the user's go, given for that step: start or re-run the release workflow or a release
+job, close a release's pull request or delete its branch, merge, tag, push a tag. A re-run of a
+tag's release job publishes the release, and a re-run of the release workflow's run tags.
 
 1. **Start it on `main`**: `gh workflow run release-pull-request.yml --ref main -f action=open
    -f component=<component>`. The fragments give the lowest version: one that adds, changes,
@@ -88,34 +94,43 @@ the workflow, merge or tag without being asked to.
 5. **When the workflow does not tag**, it opens an issue that says why; if it failed before it
    decided, read its run for the merge commit. First check whether the tag exists
    (`git ls-remote --tags origin <tag>`): if it does, the workflow tagged before it failed, so
-   re-run the failed jobs of the tag's release job. If it does not:
-   - a check that failed by chance: re-run the failed jobs of the same run;
-   - a reason outside the commit that can change (a runner, a setting, a pin's tag): start the
-     tagging again on `main` with `-f action=tag -f commit=<the whole SHA of the merge commit>`;
+   the failed jobs of the tag's release job are re-run, on the user's go. If it does not:
+   - a check that failed by chance: the failed jobs of the same run are re-run, on the user's go;
+   - a reason outside the commit that can change (a runner, a setting, a pin's tag): the user
+     starts the tagging again on `main` with
+     `-f action=tag -f commit=<the whole SHA of the merge commit>`;
    - a reason in the merge commit itself (its code fails a costly check, or someone who is not an
      administrator merged it): a new run fails the same way. The release used the fragments, so the
      next one needs them again: what the repository's `CONTRIBUTING.md` says, a pull request that
      adds the failed version's lines back as fragments, or a revert of the release's pull request.
-     The failed version keeps no tag and no GitHub release.
+     The failed attempt keeps no tag and no GitHub release.
 
-   Never tag by hand: a tag without the run in its message publishes nothing, or the wrong thing.
+   Never tag a release by hand. In eh-os and for `ehosctl`, the release job refuses a tag whose
+   message does not name the release workflow's run, and publishes nothing; for another package of
+   ehos-tools and in ehos_contract, it publishes a release that the costly checks never ran on. A
+   plugin is the one exception ("Releasing a Claude Code plugin").
 6. **The release job stops**, publishing nothing, when the tag is not of its component's form, its
    commit is not on `main`, `mix.exs` says another version, or the changelog's section is missing
-   or empty. Fix the cause and re-run the job; never move a pushed tag. A published release cannot
-   change: a wrong one is corrected by the next version.
+   or empty. Fix the cause, then ask the user to re-run the job; never move a pushed tag. A
+   published release cannot change: a wrong one is corrected by the next version.
 
 ### Repository specifics
 
 - **eh-os**: the component is `ehos`, and the version files are `mix.exs` and `version` and
   `appVersion` of `deploy/charts/ehos/Chart.yaml`. The costly checks are every tier of the cluster
   tests. The release job also stops when CI on `main` has published no image index for the commit:
-  if the tag came first, re-run the job after CI finishes. It publishes the chart to GHCR and the
-  archive of the OpenTofu modules with the release. The repository variable `RELEASE_BOT_SLUG`
-  must name the App before the first release.
+  if the tag came first, ask the user, then re-run the job after CI finishes. It publishes the
+  chart to GHCR and the archive of the OpenTofu modules with the release. The repository variable
+  `RELEASE_BOT_SLUG` must name the App before the first release.
 - **ehos-tools**: the costly checks are `ci.yml`: every package's gate, the binaries, and for
   `ehosctl` `e2e` on four platforms. `release-ehosctl.yml` publishes the binaries of the run the tag
   names; `release-package.yml` publishes any other package.
-  - `ehos_app`: releasing it is not enough for new applications. `ehosctl` pins it
+  - `ehosctl`: after its release, `release-ehosctl.yml` opens a pull request "Move the template's
+    ehosctl pin to X.Y.Z". The person who released owns it, and `Ehosctl.TemplateTest` fails each
+    pull request that runs `ehosctl`'s tests until it merges.
+  - `ehos_app`: before its release, point `ehos-app plugin` in `packages/ehos_app/priv/pins.json`
+    at the commit the `ehos-app-vX.Y.Z` tag names; the release refuses a commit no protected tag
+    names. Releasing `ehos_app` is not enough for new applications: `ehosctl` pins it
     (`packages/ehosctl/priv/pins.json`), so moving that pin is a release of `ehosctl`.
   - `ehos_design`: `ehos_app` pins it for new applications, so moving that pin is a release of
     `ehos_app`.
@@ -124,18 +139,21 @@ the workflow, merge or tag without being asked to.
 - **ehos_contract**: the component is `ehos_contract`. Each package with fragments moves to its
   own next version, and every release moves the engine, whose version the tag `vX.Y.Z` is: when
   only other packages changed, the engine moves by a patch whose section says so. The costly checks
-  are `ci.yml`. Delete the branch `release/ehos_contract-X.Y.Z` before a new release of the same
-  version.
+  are `ci.yml`. After a revert, the branch `release/ehos_contract-X.Y.Z` is deleted, on the user's
+  go, before a new release of the same version.
 
 ### See a release before starting it
 
-The release job started by hand on a commit of `main` writes into its summary what a release of
-that commit would publish, and publishes nothing:
+Start one of these only when the user asks. The release job started by hand on a commit of
+`main` writes into its summary what a release of that commit would publish, and publishes nothing:
 
 - eh-os: `gh workflow run Release -f ref=main`;
 - ehos_contract: `gh workflow run release.yml -f ref=main`;
-- a package of ehos-tools: `gh workflow run release-package.yml -f package=<package> -f ref=main`;
-- `ehosctl`, whose binaries CI builds from the branch it runs on: `gh workflow run CI --ref main`.
+- a package of ehos-tools: `gh workflow run release-package.yml -f package=<package> -f ref=main`.
+
+`ehosctl` has no such job: CI builds its binaries and `release.json` from the branch it runs on,
+as the run's artifact, and writes no summary (`gh workflow run CI --ref main`). That run starts
+`e2e` on macOS runners, which cost ten times as much as Linux ones.
 
 To read the notes of the next release, read the description of its pull request.
 
@@ -145,13 +163,21 @@ A plugin is the exception: it has no changelog and no release workflow.
 
 1. **Raise `version`** in the plugin's `.claude-plugin/plugin.json`, in the pull request that
    changes the plugin. In ehos-tools, CI's `changelog` check fails a change to a plugin under a
-   version that already has its tag (`mix review.plugins`).
-2. **Tag the merge commit** `<plugin>-vX.Y.Z` once its checks pass, and push that tag alone, when
-   the user asked for the release. It publishes no GitHub release. A project's marketplace `ref`
-   names the tag, so it never moves.
-3. **Each repository takes it** by moving the `ref` of its marketplace in `.claude/settings.json`
-   to the new tag, in a pull request of its own. The repository's `CONTRIBUTING.md` says how a
-   machine that already has the marketplace takes the new tag.
+   version that already has its tag (`mix review.plugins`). A change to `ehos-core` raises
+   `ehos-dev`'s and `ehos-app`'s versions too, and a change to `ehos-app` its version in
+   `packages/ehos_app/priv/pins.json`; ehos-tools' `CONTRIBUTING.md` has the steps.
+2. **Tag the merge commit**, on the user's go for the tag, once the merge's checks pass. Take its
+   SHA from the merged pull request (`gh pr view <n> --json mergeCommit`), check that
+   `git show <sha>:plugins/<plugin>/.claude-plugin/plugin.json` holds `X.Y.Z`, then
+   `git tag <plugin>-vX.Y.Z <sha>` and `git push origin refs/tags/<plugin>-vX.Y.Z`, that tag
+   alone (a change to `ehos-core` puts its three tags on the same commit). It publishes no
+   GitHub release. A project's marketplace `ref` names the tag, so it never moves.
+3. **Who takes it.** `ehos-dev`, and `ehos-core` with it, reach eh-os, ehos-tools and
+   ehos_contract: each moves the `ref` of its marketplace to the new `ehos-dev` tag, in a pull
+   request of its own, in `.claude/settings.json` (in ehos_contract,
+   `.claude/settings.team.json`). `ehos-app` and `ehos-contract` reach applications through the
+   pin of `ehos_app`'s installer. The repository's `CONTRIBUTING.md` says how a machine that
+   already has the marketplace takes the new tag.
 
 ## `release.json`
 
