@@ -432,6 +432,7 @@ defmodule Ehosctl.ServerImport do
       ] ++
         passphrase_warning(imported) ++
         reach(imported, n, key) ++
+        key_said(key, imported) ++
         [
           Output.commands(
             "Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. " <>
@@ -490,7 +491,23 @@ defmodule Ehosctl.ServerImport do
       else: Shell.word(found)
   end
 
+  # Of several keys, age does not say which one opened the file. The installation's own is taken
+  # when `~/.ssh` has it, else the person names theirs.
+  defp ssh_key(%{sealed: :keys, identities: [_, _ | _] = found} = imported) do
+    if Enum.any?(found, &(Path.basename(&1) == "ehos_#{imported.name}_admin")),
+      do: Ehosctl.ServerAdminKey.path(imported.name),
+      else: "KEY"
+  end
+
   defp ssh_key(imported), do: Ehosctl.ServerAdminKey.path(imported.name)
+
+  defp key_said("KEY", imported),
+    do: [
+      "KEY is the private key in ~/.ssh that the server admits: one of " <>
+        "#{Enum.map_join(imported.identities, ", ", &shown/1)}."
+    ]
+
+  defp key_said(_key, _imported), do: []
 
   defp passphrase_value({:ok, where, :none}), do: [{"State passphrase", "Kept in #{where}"}]
 

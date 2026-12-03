@@ -460,6 +460,31 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~ "ehosctl server tunnel --installation office --ssh-key #{key}\n"
     end
 
+    test "asks for the key when ~/.ssh has several and none of the installation", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      ssh = Path.join(receiver, ".ssh")
+      File.mkdir_p!(ssh)
+      File.write!(Path.join(ssh, "ehos_other_admin"), "private")
+      File.write!(Path.join(ssh, "ehos_shop_admin"), "private")
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file], [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key KEY\n"
+
+      assert stdout =~
+               "KEY is the private key in ~/.ssh that the server admits: one of " <>
+                 "~/.ssh/ehos_other_admin, ~/.ssh/ehos_shop_admin.\n"
+    end
+
     test "says how to read the passphrase from the file when no keychain keeps it", %{
       giver: giver,
       receiver: receiver,
