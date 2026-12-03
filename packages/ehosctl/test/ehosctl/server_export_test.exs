@@ -224,6 +224,31 @@ defmodule Ehosctl.ServerExportTest do
       assert File.read!(Path.join(giver, "office.age")) != "mine"
     end
 
+    test "writes over no file that comes while it encrypts, and removes no other file", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      File.write!(Path.join(giver, "office.age.part"), "theirs")
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        File.write!(Path.join(giver, "office.age"), "mine")
+        0
+      end)
+
+      {code, "", stderr} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "office.age is there. ehosctl wrote nothing."
+      assert File.read!(Path.join(giver, "office.age")) == "mine"
+      assert File.read!(Path.join(giver, "office.age.part")) == "theirs"
+      assert giver |> File.ls!() |> Enum.sort() == [".ehos", "office.age", "office.age.part"]
+    end
+
     test "refuses to write without --to or --passphrase, or with both", %{giver: giver} do
       installation(giver)
       {line, _key} = public_key()

@@ -102,6 +102,7 @@ defmodule Ehosctl.ServerExport do
            sealed: sealed,
            output: output,
            hand_over?: parsed.flags.hand_over,
+           force?: parsed.flags.force,
            owns?: owns_state?(place(dir))
          },
          :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
@@ -290,7 +291,7 @@ defmodule Ehosctl.ServerExport do
 
     with :ok <- packed(copy, tar),
          :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
-         do: placed(encrypted, copy.output)
+         do: placed(encrypted, copy.output, copy.force?)
   end
 
   defp packed(copy, tar) do
@@ -358,21 +359,43 @@ defmodule Ehosctl.ServerExport do
   # The file is made empty and readable by its owner alone before the copy goes in, and takes
   # its name only once it is whole. `File.copy/2` copies the bytes alone, not the mode.
   # sobelow_skip ["Traversal.FileModule"]
-  defp placed(encrypted, output) do
-    part = output <> ".part"
-    File.rm(part)
+  # The file is staged beside `output` under a name of its own, so that no other file is removed.
+  # Without `--force`, a hard link publishes it, which fails when a file took `output` after the
+  # check: a rename would replace that file.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp placed(encrypted, output, force?) do
+    part = "#{output}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part"
 
-    with :ok <- File.write(part, "", [:exclusive]),
-         :ok <- File.chmod(part, 0o600),
-         {:ok, _bytes} <- File.copy(encrypted, part),
-         :ok <- File.rename(part, output) do
-      :ok
-    else
-      {:error, reason} ->
-        File.rm(part)
-        {:error, :failed, "ehosctl cannot write #{output}: #{:file.format_error(reason)}."}
+    with :ok <- File.write(part, "", [:exclusive]) do
+      result = filled(part, encrypted, output, force?)
+      _removed = File.rm(part)
+      result
     end
+    |> publication(output)
   end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp filled(part, encrypted, output, force?) do
+    with :ok <- File.chmod(part, 0o600),
+         {:ok, _bytes} <- File.copy(encrypted, part),
+         do: published(part, output, force?)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp published(part, output, true), do: File.rename(part, output)
+  defp published(part, output, false), do: File.ln(part, output)
+
+  defp publication(:ok, _output), do: :ok
+
+  defp publication({:error, :eexist}, output),
+    do:
+      {:error, :invalid,
+       Ehosctl.Failure.new("#{output} is there. ehosctl wrote nothing.",
+         advice: "Give another --output, or --force to write over it."
+       )}
+
+  defp publication({:error, reason}, output),
+    do: {:error, :failed, "ehosctl cannot write #{output}: #{:file.format_error(reason)}."}
 
   @doc """
   The words of the export: the file, who may open it, and what the person runs.
