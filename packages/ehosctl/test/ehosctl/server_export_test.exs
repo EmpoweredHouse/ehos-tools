@@ -686,6 +686,32 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
+    test "marks a copy of an Oracle Cloud installation that has no installation.json", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+
+      vars =
+        JSON.encode!(%{"tenancy_ocid" => "ocid1.tenancy.oc1..aaa", "region" => "eu-frankfurt-1"})
+
+      file =
+        crafted(receiver, age, [
+          {~c"office/terraform.tfstate", "state"},
+          {~c"office/server.tfvars.json", vars}
+        ])
+
+      {0, _stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{
+                 "provider" => "oci",
+                 "tenancy_ocid" => "ocid1.tenancy.oc1..aaa",
+                 "region" => "eu-frankfurt-1",
+                 "owner" => false
+               }
+    end
+
     # A kubeconfig of the sender's would point the receiver's install at their cluster.
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)

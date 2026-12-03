@@ -311,9 +311,29 @@ defmodule Ehosctl.ServerImport do
         List.keyreplace(entries, path, 0, {path, owner_mark(contents, owner?)})
 
       nil ->
-        entries
+        unrecorded(entries, owner?)
     end
   end
+
+  # An installation made before `installation.json` has none: `EhosPlatform.Server` reads it as
+  # Oracle Cloud's from its variables and its state. A copy of it records that place, with the
+  # mark.
+  defp unrecorded(entries, true), do: entries
+
+  defp unrecorded(entries, false) do
+    vars = recorded(entries, "server.tfvars.json")
+
+    if List.keymember?(entries, "terraform.tfstate", 0) and Map.has_key?(vars, "tenancy_ocid"),
+      do: [{"installation.json", oci_copy(vars)} | entries],
+      else: entries
+  end
+
+  defp oci_copy(vars),
+    do:
+      :oci
+      |> EhosPlatform.Server.Provider.place(vars)
+      |> Map.put("owner", false)
+      |> JSON.encode!()
 
   # A record that cannot be read stays as it is: every command refuses it and says to restore it.
   defp owner_mark(contents, owner?) do
