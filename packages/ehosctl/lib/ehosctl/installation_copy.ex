@@ -52,13 +52,30 @@ defmodule Ehosctl.InstallationCopy do
 
       iex> Ehosctl.InstallationCopy.left_out?("terraform.tfstate")
       false
+
+  A command that stopped can leave a plan, the plain state of an `adopt`, or the directory of a
+  write that `EhosPlatform.PrivateFile` had not finished, which may hold the kubeconfig:
+
+      iex> Ehosctl.InstallationCopy.left_out?("adopt.tfstate")
+      true
+
+      iex> Ehosctl.InstallationCopy.left_out?("up.tfplan")
+      true
+
+      iex> Ehosctl.InstallationCopy.left_out?(".kubeconfig.AbCdEfGhIjKl.tmp/kubeconfig")
+      true
   """
   @spec left_out?(Path.t()) :: boolean()
   def left_out?("tofu"), do: true
   def left_out?("tofu/" <> _rest), do: true
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
-  def left_out?(_path), do: false
+  def left_out?("adopt." <> _rest), do: true
+
+  def left_out?("." <> _rest = path),
+    do: path |> String.split("/") |> hd() |> String.ends_with?(".tmp")
+
+  def left_out?(path), do: String.ends_with?(path, ".tfplan")
 
   @doc """
   Writes to `tar` the copy of the installation `name`, whose directory is `dir`, with `manifest`.

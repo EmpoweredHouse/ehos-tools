@@ -398,6 +398,9 @@ defmodule Ehosctl.ServerExportTest do
       assert (File.stat!(Path.join(imported, "release")).mode &&& 0o777) == 0o700
       refute File.exists?(Path.join(imported, "kubeconfig"))
       refute File.exists?(Path.join(imported, "tunnel.pid"))
+      refute File.exists?(Path.join(imported, "adopt.tfstate"))
+      refute File.exists?(Path.join(imported, "up.tfplan"))
+      refute File.exists?(Path.join(imported, ".kubeconfig.AbCdEfGhIjKl.tmp"))
       refute File.exists?(Path.join(imported, "tofu"))
     end
 
@@ -801,6 +804,11 @@ defmodule Ehosctl.ServerExportTest do
     File.write!(Path.join(dir, "tofu/providers/registry.opentofu.org/provider"), "binary")
     File.write!(Path.join(dir, "kubeconfig"), "admin")
     File.write!(Path.join(dir, "tunnel.pid"), "123")
+    # What a command that stopped can leave.
+    File.write!(Path.join(dir, "adopt.tfstate"), "plain state")
+    File.write!(Path.join(dir, "up.tfplan"), "plan")
+    File.mkdir_p!(Path.join(dir, ".kubeconfig.AbCdEfGhIjKl.tmp"))
+    File.write!(Path.join(dir, ".kubeconfig.AbCdEfGhIjKl.tmp/kubeconfig"), "admin")
     dir
   end
 
