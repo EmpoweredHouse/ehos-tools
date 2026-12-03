@@ -78,6 +78,18 @@ the passphrase does not open the state, or the state has no server, the command 
 > **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
 > Send it only to the person, and remove it when they have imported it.
 
+## What the file holds
+
+The file holds the files of `~/.ehos/office/`, the state passphrase, and a manifest: the
+installation, who exported it, when, and whether it is a hand-over. The copy leaves out what the
+next commands of the person write again, and what holds a credential of this computer:
+
+- `tofu/`, the working directory of OpenTofu, with its providers.
+- `kubeconfig`, which holds the certificate of this computer.
+- The files of the tunnel, `tunnel.*`.
+- What a command that stopped can leave: `adopt.tfstate` and `adopt.tfplan`, a plan
+  (`*.tfplan`), and a directory `.<file>.<random>.tmp` of a write that did not finish.
+
 ## Import the file
 
 The person runs this on their computer:
@@ -94,7 +106,18 @@ it from there when `EHOS_STATE_PASSPHRASE` is not set. If the computer has no ke
 `ehosctl` can use, the command says how to read the passphrase from the file.
 
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
-moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy.
+moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. If the copy
+cannot be written, the command puts the installation that was there back.
+
+The command reads the file as a file from another person. It imports nothing when the copy holds:
+
+- a path outside the directory of the installation, or a path with a `.` or an empty segment;
+- a link, or a file that is not a regular file;
+- a file that `export` leaves out, in any case of its letters;
+- `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
+  writes them;
+- more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
+  than 1 MB.
 
 The command then prints the next commands:
 
@@ -102,6 +125,10 @@ The command then prints the next commands:
   writes a kubeconfig with a certificate of their own.
 - For a copy, a `tunnel` alone. The person sends their public IPv4 address to the owner of the
   state, whose next `up` admits it.
+
+The next commands use the key that `--ssh-key` gave, or the one key in `~/.ssh` that opened the
+file. If several keys can open it, and none is `~/.ssh/ehos_office_admin`, the commands say `KEY`,
+and the command lists the keys that it can be.
 
 ## Take the state over
 
