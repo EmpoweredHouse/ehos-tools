@@ -74,11 +74,11 @@ defmodule Ehosctl.CLI do
 
   @doc """
   Every command and every command mounted under one as a subcommand
-  (`c:Ehosctl.Command.mounted/0`), each a module that implements `Ehosctl.Command`.
+  (`c:Ehosctl.Command.mounted/0`), at any depth, each a module that implements `Ehosctl.Command`.
   """
   @spec every_command([module()]) :: [module()]
   def every_command(commands \\ @commands),
-    do: Enum.flat_map(commands, &[&1 | mounted(&1)])
+    do: Enum.flat_map(commands, &[&1 | every_command(mounted(&1))])
 
   defp mounted(command) do
     Code.ensure_loaded!(command)
@@ -90,7 +90,7 @@ defmodule Ehosctl.CLI do
   defp resolved(command, [sub | rest] = path) do
     case Enum.find(mounted(command), &(&1.name() == sub)) do
       nil -> {command, path}
-      mounted -> {mounted, rest}
+      mounted -> resolved(mounted, rest)
     end
   end
 
@@ -370,29 +370,24 @@ defmodule Ehosctl.CLI do
       about: "The command-line tool for EHOS.",
       allow_unknown_args: false,
       parse_double_dash: true,
-      subcommands:
-        Enum.map(commands, fn command ->
-          spec = declared(command)
-
-          # Each mounted command on its own plane, after the governed options were given to
-          # this command's own subcommands.
-          spec =
-            case Enum.map(mounted(command), &{&1.name(), declared(&1)}) do
-              [] -> spec
-              subs -> Keyword.update(spec, :subcommands, subs, &(&1 ++ subs))
-            end
-
-          {command.name(), spec}
-        end)
+      subcommands: Enum.map(commands, &{&1.name(), declared(&1)})
     )
   end
 
+  # Each mounted command on its own plane, after the governed options were given to this
+  # command's own subcommands; a mounted command may mount others (`server admin key`).
   defp declared(command) do
     spec = Keyword.put(command.spec(), :name, Atom.to_string(command.name()))
 
-    if command.plane() == :governed,
-      do: governed(spec, optional?(command, :runs_bare?)),
-      else: spec
+    spec =
+      if command.plane() == :governed,
+        do: governed(spec, optional?(command, :runs_bare?)),
+        else: spec
+
+    case Enum.map(mounted(command), &{&1.name(), declared(&1)}) do
+      [] -> spec
+      subs -> Keyword.update(spec, :subcommands, subs, &(&1 ++ subs))
+    end
   end
 
   defp governed(spec, bare? \\ false) do

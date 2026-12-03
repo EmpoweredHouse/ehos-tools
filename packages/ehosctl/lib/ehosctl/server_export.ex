@@ -1,0 +1,480 @@
+defmodule Ehosctl.ServerExport do
+  @moduledoc """
+  `ehosctl server export --installation NAME (--to KEY… | --passphrase) [--hand-over]`: writes
+  one file that holds a copy of the installation's directory and the state passphrase, for another installation
+  administrator, encrypted with `age` to their SSH public key or with a passphrase that `age` asks
+  for at the terminal (T-45). The copy is `Ehosctl.InstallationCopy`'s.
+
+  It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it checks
+  with OpenTofu that the passphrase opens the state (`Ehosctl.ServerState`), which needs no cloud
+  credential, and contacts no server. It never writes over a file unless `--force` says to. With
+  `--hand-over`, the person who imports the file owns the state, and `up` and `down` refuse in this
+  folder (`EhosPlatform.Server.hand_over/3`); without it, the file is a copy that does not.
+  """
+
+  @behaviour Ehosctl.Command
+
+  alias Ehosctl.InstallationCopy
+  alias Ehosctl.Output
+  alias EhosPlatform.Server.AuthorizedKeys
+  alias EhosPlatform.Shell
+  alias EhosPlatform.TmpDir
+  alias EhosPlatform.Tools
+
+  @impl Ehosctl.Command
+  def name, do: :export
+
+  @impl Ehosctl.Command
+  def plane, do: :local
+
+  @impl Ehosctl.Command
+  def group, do: :installation
+
+  @impl Ehosctl.Command
+  def summary, do: "Write an encrypted copy of the installation for another administrator."
+
+  @impl Ehosctl.Command
+  def spec,
+    do: [
+      about:
+        "Write one file that holds a copy of the installation and its state passphrase, for " <>
+          "another installation administrator. The file is encrypted to their SSH key, or with " <>
+          "a passphrase. They open it with ehosctl server import. ehosctl contacts no server.",
+      options: [
+        installation: [
+          long: "--installation",
+          value_name: "NAME",
+          help:
+            "The installation to export. By default EHOSCTL_INSTALLATION, else the current " <>
+              "installation, else trial."
+        ],
+        to: [
+          long: "--to",
+          value_name: "KEY",
+          multiple: true,
+          help:
+            "The ssh-ed25519 public key of the person, as a .pub file or as its line. Give it " <>
+              "again for each person who may open the file. ehosctl server admin key makes one."
+        ],
+        output: [
+          long: "--output",
+          value_name: "PATH",
+          help: "The file to write. By default ehos-<NAME>-<date>.age in this directory."
+        ]
+      ],
+      flags:
+        [
+          passphrase: [
+            long: "--passphrase",
+            help:
+              "Encrypt with a passphrase instead of a key. age asks for it at the terminal. If " <>
+                "you give none, age makes one and prints it."
+          ],
+          hand_over: [
+            long: "--hand-over",
+            help:
+              "Hand the installation over: the person who imports the file owns the state, and " <>
+                "server up and down refuse on this computer. Without it, the file is a copy, and " <>
+                "you keep the state."
+          ],
+          force: [long: "--force", help: "Write over the file if it is there."]
+        ] ++ Output.json_flag()
+    ]
+
+  @doc """
+  Exports the installation `--installation` names. `opts` are what `Ehosctl.Server` takes.
+  """
+  @impl Ehosctl.Command
+  @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
+  def call([], parsed, opts) do
+    with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
+         {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
+         {:ok, output} <- output(parsed.options.output, name, parsed.flags.force),
+         dir = Path.join(Ehosctl.Server.home(opts), name),
+         :ok <- owns(dir, name, parsed.flags.hand_over),
+         {:ok, passphrase} <- passphrase(name, opts),
+         :ok <- opens(name, parsed, opts),
+         {:ok, age} <- age(),
+         copy = %{
+           name: name,
+           dir: dir,
+           passphrase: passphrase,
+           sealed: sealed,
+           output: output,
+           hand_over?: parsed.flags.hand_over,
+           force?: parsed.flags.force,
+           owns?: owns_state?(place(dir))
+         },
+         :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
+         :ok <- handed_over(copy, opts),
+         do: {:ok, %{text: text(copy), json: json(copy)}}
+  end
+
+  # How the file is sealed: to keys, or with a passphrase; one of the two.
+  defp sealed([], false),
+    do:
+      {:error, :invalid,
+       Ehosctl.Failure.new("Say who may open the file: give --to or --passphrase.",
+         advice:
+           "Ask the person for the public key that this command prints on their computer, and " <>
+             "give it to --to:",
+         to_do: ["ehosctl server admin key --installation NAME"]
+       )}
+
+  defp sealed([_ | _], true),
+    do: {:error, :invalid, "Give --to or --passphrase, not both. age encrypts a file one way."}
+
+  defp sealed([], true), do: {:ok, :passphrase}
+
+  defp sealed(keys, false) do
+    keys
+    |> Enum.reduce_while({:ok, []}, fn given, {:ok, acc} ->
+      case recipient(given) do
+        {:ok, key} -> {:cont, {:ok, acc ++ [key]}}
+        error -> {:halt, error}
+      end
+    end)
+    |> then(fn
+      {:ok, keys} -> {:ok, {:to, Enum.uniq(keys)}}
+      error -> error
+    end)
+  end
+
+  # A `.pub` file, or the key's line itself.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp recipient(given) do
+    path = Path.expand(given)
+
+    contents =
+      if File.regular?(path),
+        do: File.read(path),
+        else: {:ok, given}
+
+    with {:ok, text} <- contents,
+         {:ok, {"ssh-ed25519", _blob} = key} <- AuthorizedKeys.public_key(text) do
+      {:ok, key}
+    else
+      {:ok, {type, _blob}} ->
+        {:error, :invalid,
+         "--to #{given}: the key is of the type #{type}. age encrypts only to an ssh-ed25519 key."}
+
+      {:error, message} when is_binary(message) ->
+        {:error, :invalid, "--to #{given}: #{message}"}
+
+      {:error, reason} ->
+        {:error, :invalid,
+         "--to #{given}: ehosctl cannot read it: #{:file.format_error(reason)}."}
+    end
+  end
+
+  defp output(nil, name, force?), do: output("ehos-#{name}-#{today()}.age", name, force?)
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp output(path, _name, force?) do
+    cond do
+      File.dir?(path) ->
+        {:error, :invalid, "--output #{path} is a directory. Give the path of a file."}
+
+      File.exists?(path) and not force? ->
+        {:error, :invalid,
+         Ehosctl.Failure.new("#{path} is there. ehosctl wrote nothing.",
+           advice: "Give another --output, or --force to write over it."
+         )}
+
+      true ->
+        {:ok, path}
+    end
+  end
+
+  # T-45: only the folder that owns the state hands it over; a copy, or a folder that handed it
+  # over already, would give a state that misses the owner's changes.
+  defp owns(_dir, _name, false), do: :ok
+
+  defp owns(dir, name, true) do
+    case place(dir) do
+      %{"handed_over" => %{}} ->
+        {:error, :invalid,
+         "You handed the installation #{name} over already. Only the person who owns its state " <>
+           "hands it over. Export a copy without --hand-over, or ask them to export it."}
+
+      %{"owner" => false} ->
+        {:error, :invalid,
+         "This computer holds a copy of the installation #{name}, and another installation " <>
+           "administrator owns its state. Only they hand it over. Export a copy without " <>
+           "--hand-over, or ask them to export it."}
+
+      _owner ->
+        :ok
+    end
+  end
+
+  defp owns_state?(%{"handed_over" => %{}}), do: false
+  defp owns_state?(%{"owner" => false}), do: false
+  defp owns_state?(_place), do: true
+
+  defp handed_over(%{hand_over?: false}, _opts), do: :ok
+
+  defp handed_over(copy, opts) do
+    to =
+      case copy.sealed do
+        {:to, keys} -> Enum.map(keys, &AuthorizedKeys.fingerprint/1)
+        :passphrase -> []
+      end
+
+    case EhosPlatform.Server.hand_over(
+           [home: Ehosctl.Server.home(opts), name: copy.name],
+           to,
+           Ehosctl.Clock.current().now()
+         ) do
+      :ok ->
+        :ok
+
+      {:error, message} ->
+        {:error, :failed,
+         "ehosctl wrote #{copy.output}, but it cannot mark the installation as handed over: " <>
+           "#{message}. Do not run server up or down here until the person has imported it."}
+    end
+  end
+
+  defp today, do: Ehosctl.Clock.current().now() |> DateTime.to_date() |> Date.to_iso8601()
+
+  defp passphrase(name, opts) do
+    passphrase = Ehosctl.Server.passphrase(name, opts)
+
+    if EhosPlatform.Server.valid_passphrase?(passphrase),
+      do: {:ok, passphrase},
+      else:
+        {:error, :failed,
+         "Set EHOS_STATE_PASSPHRASE to the passphrase of the state of this installation, at " <>
+           "least 16 characters. The copy holds it. ehosctl wrote nothing."}
+  end
+
+  defp opens(name, parsed, opts) do
+    case Ehosctl.ServerState.current().check(name, parsed, opts) do
+      :ok ->
+        :ok
+
+      {:error, kind, message} ->
+        {:error, kind,
+         Ehosctl.Failure.added(
+           message,
+           stop(message) <>
+             " ehosctl exports a copy only when it reads the server from the state with the " <>
+             "state passphrase. It wrote nothing."
+         )}
+    end
+  end
+
+  # `EhosPlatform.Server`'s messages end with no full stop.
+  defp stop(%Ehosctl.Failure{said: said}), do: stop(said)
+  defp stop(said), do: if(String.ends_with?(said, [".", "!", "?"]), do: "", else: ".")
+
+  defp age do
+    case Ehosctl.PlatformRunner.resolve("age") do
+      {:ok, age} ->
+        {:ok, age}
+
+      {:error, :not_found} ->
+        %{tool: tool, version: version} = Tools.age()
+
+        {:error, :failed,
+         Ehosctl.Failure.new("ehosctl needs age #{version}, through mise, to encrypt the file.",
+           advice: "Install it, then run the command again:",
+           to_do: ["mise install #{tool}@#{version}"]
+         )}
+    end
+  end
+
+  defp written(tmp, age, copy) do
+    tar = Path.join(tmp, "copy.tgz")
+    encrypted = Path.join(tmp, "copy.age")
+
+    with :ok <- packed(copy, tar),
+         :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
+         do: placed(encrypted, copy.output, copy.force?)
+  end
+
+  defp packed(copy, tar) do
+    manifest = %{
+      "format" => InstallationCopy.format(),
+      "installation" => copy.name,
+      "state_passphrase" => copy.passphrase,
+      "exported_at" => DateTime.to_iso8601(Ehosctl.Clock.current().now()),
+      "exported_by" => administrator(copy.dir),
+      "owner" => copy.hand_over?,
+      "ehosctl" => Ehosctl.version()
+    }
+
+    case InstallationCopy.pack(copy.dir, copy.name, manifest, tar) do
+      :ok -> :ok
+      {:error, message} -> {:error, :failed, message <> " ehosctl wrote nothing."}
+    end
+  end
+
+  # The installation administrator this workstation acts as, from `installation.json`, if any.
+  defp administrator(dir) do
+    case place(dir) do
+      %{"administrator" => name} when is_binary(name) -> name
+      _none -> nil
+    end
+  end
+
+  # What `installation.json` records, or an empty map.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp place(dir) do
+    with {:ok, contents} <- File.read(Path.join(dir, "installation.json")),
+         {:ok, %{} = place} <- JSON.decode(contents) do
+      place
+    else
+      _none -> %{}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp encrypted(tmp, age, {:to, keys}, tar, encrypted) do
+    recipients = Path.join(tmp, "recipients")
+    File.write!(recipients, Enum.map_join(keys, "", fn {type, blob} -> "#{type} #{blob}\n" end))
+
+    case Ehosctl.Runner.current().run(age, ["-R", recipients, "-o", encrypted, tar], []) do
+      {_output, 0} -> :ok
+      {output, status} -> age_failed(status, output)
+    end
+  end
+
+  # age reads the passphrase at the terminal itself, which ehosctl cannot.
+  defp encrypted(_tmp, age, :passphrase, tar, encrypted) do
+    case Ehosctl.Runner.current().foreground(age, ["-p", "-o", encrypted, tar], []) do
+      0 -> :ok
+      status -> age_failed(status, "")
+    end
+  end
+
+  defp age_failed(status, output),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new("age stopped with status #{status}. ehosctl wrote nothing.",
+         tool_output: [{"age", output}]
+       )}
+
+  # The file is made empty and readable by its owner alone before the copy goes in, and takes
+  # its name only once it is whole. `File.copy/2` copies the bytes alone, not the mode.
+  # sobelow_skip ["Traversal.FileModule"]
+  # The file is staged beside `output` under a name of its own, so that no other file is removed.
+  # Without `--force`, a hard link publishes it, which fails when a file took `output` after the
+  # check: a rename would replace that file.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp placed(encrypted, output, force?) do
+    part = "#{output}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part"
+
+    with :ok <- File.write(part, "", [:exclusive]) do
+      result = filled(part, encrypted, output, force?)
+      _removed = File.rm(part)
+      result
+    end
+    |> publication(output)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp filled(part, encrypted, output, force?) do
+    with :ok <- File.chmod(part, 0o600),
+         {:ok, _bytes} <- File.copy(encrypted, part),
+         do: published(part, output, force?)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp published(part, output, true), do: File.rename(part, output)
+  defp published(part, output, false), do: File.ln(part, output)
+
+  defp publication(:ok, _output), do: :ok
+
+  defp publication({:error, :eexist}, output),
+    do:
+      {:error, :invalid,
+       Ehosctl.Failure.new("#{output} is there. ehosctl wrote nothing.",
+         advice: "Give another --output, or --force to write over it."
+       )}
+
+  defp publication({:error, reason}, output),
+    do: {:error, :failed, "ehosctl cannot write #{output}: #{:file.format_error(reason)}."}
+
+  @doc """
+  The words of the export: the file, who may open it, and what the person runs.
+  """
+  @spec text(map()) :: Output.text()
+  def text(copy) do
+    Output.lines(
+      [
+        outcome(copy),
+        Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
+        Output.warning(
+          "The file holds the state passphrase.",
+          "Anyone who opens it can change or remove the server. Send it only to the person, " <>
+            "and remove it when they have imported it."
+        )
+      ] ++
+        passphrase_said(copy.sealed) ++
+        [
+          Output.commands("The person imports it on their computer:", [
+            "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
+          ]),
+          current(copy)
+        ]
+    )
+  end
+
+  defp outcome(%{hand_over?: true} = copy),
+    do:
+      Output.outcome(
+        :done,
+        "ehosctl wrote the installation #{copy.name} for the person who takes it over."
+      )
+
+  defp outcome(copy),
+    do: Output.outcome(:done, "ehosctl wrote a copy of the installation #{copy.name}.")
+
+  defp current(%{hand_over?: true}),
+    do:
+      "The person who imports the file owns the state. ehosctl server up and down refuse on " <>
+        "this computer."
+
+  defp current(%{owns?: false}),
+    do:
+      "This computer does not own the state: its owner runs ehosctl server up and down. The " <>
+        "copy is current until their next up."
+
+  defp current(_copy),
+    do:
+      "You keep the state: run ehosctl server up and down here. The copy is current until " <>
+        "the next up. After each up, export the installation again."
+
+  defp opened_by({:to, keys}),
+    do: [
+      {"Opened by", Enum.map_join(keys, "\n", &"#{AuthorizedKeys.fingerprint(&1)} (ssh-ed25519)")}
+    ]
+
+  defp opened_by(:passphrase), do: [{"Opened by", "The passphrase that you gave age"}]
+
+  defp passphrase_said(:passphrase),
+    do: [
+      "Tell the person the passphrase by another channel than the file, such as a call or a " <>
+        "password manager."
+    ]
+
+  defp passphrase_said(_keys), do: []
+
+  @doc "What `--json` prints: the file and who may open it. No secret's value."
+  @spec json(map()) :: map()
+  def json(copy),
+    do: %{
+      "installation" => copy.name,
+      "file" => copy.output,
+      "hand_over" => copy.hand_over?,
+      "opened_by" => opened_by_json(copy.sealed)
+    }
+
+  defp opened_by_json({:to, keys}),
+    do:
+      Enum.map(keys, &%{"type" => "ssh-ed25519", "fingerprint" => AuthorizedKeys.fingerprint(&1)})
+
+  defp opened_by_json(:passphrase), do: "passphrase"
+end

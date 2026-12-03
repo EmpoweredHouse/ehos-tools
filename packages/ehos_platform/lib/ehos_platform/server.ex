@@ -178,6 +178,9 @@ defmodule EhosPlatform.Server do
       name one (`--version` for `ehosctl`). None: they name the release in words.
     * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
       false, and `up` then refuses such a plan without changing anything.
+    * `:force` — let `up` and `down` run from a folder that does not own the state: a copy that
+      `ehosctl server import` read, or one that `hand_over/3` marked (T-45). They take the state
+      over, before anything changes. Defaults to false, and they then refuse.
     * `:command` and `:name_option` — how the operator runs these commands, for the sentences
       that name them: `mix ehos.server` and `--name` unless given (`ehosctl server` and
       `--installation` for `ehosctl`).
@@ -201,6 +204,7 @@ defmodule EhosPlatform.Server do
          :ok <- port_53_known(server, opts),
          :ok <- administrator_named(opts),
          {:ok, own} <- own_name(server, opts),
+         :ok <- owns_state(server, "up", opts),
          {:ok, public_key} <- provisioning(server, opts),
          {:ok, replaced} <- replaced(server, opts, public_key),
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
@@ -216,7 +220,7 @@ defmodule EhosPlatform.Server do
 
       with :ok <- same_place(server, vars),
            {:ok, before, made_now?} <-
-             apply_module(server, vars, ssh_from, replace?, {pending_mark(own), replaced}),
+             apply_module(server, vars, ssh_from, {replace?, opts}, {pending_mark(own), replaced}),
            {:ok, address} <- address(server),
            :ok <- moved(server, before, address),
            :ok <- carry_host_key(server, before, address),
@@ -417,12 +421,16 @@ defmodule EhosPlatform.Server do
   # sobelow_skip ["Traversal.FileModule"]
   def down(opts \\ []) do
     with {:ok, server} <- setup(opts),
-         :ok <- require_vars(server) do
+         :ok <- require_vars(server),
+         :ok <- owns_state(server, "down", opts) do
       _closed = close(server)
 
+      # Taken over with `:force` once nothing is left that refuses with nothing changed: before
+      # the lift of the protection applies, or after it on a provider with no lift.
       with :ok <- init(server),
            :ok <- scope_held(server),
-           {:ok, lifted} <- lift_protection(server),
+           {:ok, lifted} <- lift_protection(server, taking_over(server, opts)),
+           :ok <- taken_over(server, opts, lifted),
            :ok <- removing(server),
            :ok <-
              server
@@ -2006,6 +2014,86 @@ defmodule EhosPlatform.Server do
        else: :ok
   end
 
+  # T-45: a copy that `server import` read, and the giver's folder after a hand-over, do not own
+  # the state. Another installation administrator's `up` and `down` change it after them, so one
+  # from here would plan from a stale state. `:force` lets the command go on, and `take_over/2`
+  # removes the marks before the command changes anything.
+  defp owns_state(server, args, opts) do
+    case {not_owner(server.place), Keyword.get(opts, :force, false)} do
+      {nil, _force} -> :ok
+      {_mark, true} -> :ok
+      {mark, false} -> {:error, not_owner_message(server, args, mark)}
+    end
+  end
+
+  defp not_owner(%{"handed_over" => %{} = handed_over}), do: {:handed_over, handed_over}
+  defp not_owner(%{"owner" => false}), do: :copy
+  defp not_owner(_place), do: nil
+
+  defp taking_over(server, opts), do: fn -> take_over(server, opts) end
+
+  # A lift that applied took the state over before it; a write again could only fail after it.
+  defp taken_over(_server, _opts, true = _lifted), do: :ok
+  defp taken_over(server, opts, false = _lifted), do: take_over(server, opts)
+
+  defp take_over(server, opts) do
+    if not_owner(server.place) != nil and Keyword.get(opts, :force, false),
+      do: drop_marks(server),
+      else: :ok
+  end
+
+  defp drop_marks(server) do
+    case recorded_place(server.dir) do
+      {:ok, %{} = place} -> write_place(server, Map.drop(place, ["owner", "handed_over"]))
+      _none -> :ok
+    end
+  end
+
+  defp not_owner_message(server, args, :copy),
+    do:
+      "This computer holds a copy of the installation #{server.name}, and another installation " <>
+        "administrator owns its state. Ask them to run #{suggested(server, args)}: from a " <>
+        "copy, it plans from a state that misses their changes. If they handed the installation over to you, " <>
+        "or no owner is left, run #{suggested(server, args <> " --force")}: this copy then owns " <>
+        "the state, and every other copy of it is stale"
+
+  defp not_owner_message(server, args, {:handed_over, handed_over}),
+    do:
+      "You handed the installation #{server.name} over#{handed_over_at(handed_over)}, and the " <>
+        "person who imported it owns its state now. Ask them to run #{suggested(server, args)}: " <>
+        "from here, it plans from a state that misses their changes. If they hand it back, import their " <>
+        "export. If no owner is left, run #{suggested(server, args <> " --force")}: this folder " <>
+        "then owns the state, and every other copy of it is stale"
+
+  defp handed_over_at(%{"at" => at}) when is_binary(at), do: " at #{at}"
+  defp handed_over_at(_handed_over), do: ""
+
+  @doc """
+  Marks the folder of the installation in `opts` as handed over to another installation
+  administrator, `to` the fingerprints of their keys, at `at` (T-45). From then on `up/1` and
+  `down/1` refuse here unless `:force` is given: the person who imports the copy owns the state.
+  Every other key of `installation.json` stays.
+  """
+  @spec hand_over(keyword(), [String.t()], DateTime.t()) :: :ok | {:error, Failure.message()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def hand_over(opts, to, at) do
+    server = %{dir: dir(opts)}
+
+    case recorded_place(server.dir) do
+      {:ok, %{} = place} ->
+        place
+        |> Map.delete("owner")
+        |> Map.put("handed_over", %{"at" => DateTime.to_iso8601(at), "to" => to})
+        |> then(&write_place(server, &1))
+
+      {:ok, nil} ->
+        {:error, "No installation in #{server.dir} to hand over"}
+
+      error ->
+        error
+    end
+  end
+
   defp require_provider(%{provider: nil} = server) do
     {:error,
      "Name the cloud to make ehos-#{server.name} in with --provider " <>
@@ -2055,15 +2143,18 @@ defmodule EhosPlatform.Server do
   # interrupt, leaves the recorded variables as they were, so the next `up` without options plans
   # what the server already is, its size included.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, vars, ssh_from, replace?, {mark, replaced}) do
+  defp apply_module(server, vars, ssh_from, {replace?, opts}, {mark, replaced}) do
     plan = Path.join(server.dir, "up.tfplan")
     next = vars_path(server) <> ".next"
 
     try do
       prepare = fn -> prepare_apply(server, vars, ssh_from, replace?, plan, next) end
 
+      # Taken over with `:force` once the plan has passed every check that refuses with nothing
+      # changed: before the lift of the protection applies, or after it when there is none.
       with {:ok, planned} <- prepare.(),
-           {:ok, lifted} <- unprotected(server, planned.deleted) do
+           {:ok, lifted} <- unprotected(server, planned.deleted, taking_over(server, opts)),
+           :ok <- taken_over(server, opts, lifted) do
         with {:ok, planned} <- if(lifted, do: prepare.(), else: {:ok, planned}),
              :ok <- applying(server, planned),
              :ok <- announce_resize(server, planned.resized),
@@ -2089,9 +2180,9 @@ defmodule EhosPlatform.Server do
   # A plan `--replace` allowed to remove the server is applied only once the provider's deletion
   # protection is lifted from it, which changes the state the plan was made on: once lifted, it is
   # made again, and whatever stops `up` after the lift says the server is unprotected.
-  defp unprotected(server, removed) do
+  defp unprotected(server, removed, before_lift) do
     if Provider.instance(server.provider) in removed,
-      do: lift_protection(server),
+      do: lift_protection(server, before_lift),
       else: {:ok, false}
   end
 
@@ -2109,7 +2200,7 @@ defmodule EhosPlatform.Server do
   #
   # `{:ok, true}` when it applied a lift, which a later failure then names.
   # sobelow_skip ["Traversal.FileModule"]
-  defp lift_protection(server) do
+  defp lift_protection(server, before_lift) do
     instance = Provider.instance(server.provider)
     attribute = Provider.protection_attribute(server.provider)
     plan = Path.join(server.dir, "unprotect.tfplan")
@@ -2136,7 +2227,8 @@ defmodule EhosPlatform.Server do
                    "ehos-#{server.name}"}
               )
 
-              with :ok <-
+              with :ok <- before_lift.(),
+                   :ok <-
                      tofu(server, ["apply", "-input=false", "-auto-approve", plan], :unprotected),
                    do: {:ok, true}
 

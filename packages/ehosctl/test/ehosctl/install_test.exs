@@ -309,6 +309,26 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, %{name: "acme", switch_traefik: true, ssh_key: "/keys/acme"})
     end
 
+    # T-45: `server import` keeps the passphrase in the keychain, where install reads it too.
+    test "switches Traefik with the state passphrase from the keychain when it is not set",
+         %{opts: opts} do
+      stub_env(Map.delete(@env, "EHOS_STATE_PASSPHRASE"))
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "acme" ->
+        {:ok, "a kept passphrase of 16+"}
+      end)
+
+      {0, _stdout, ""} =
+        ehosctl(~w(install --installation acme --switch-traefik --ssh-key /keys/acme), opts)
+
+      assert_server(opts, %{
+        name: "acme",
+        switch_traefik: true,
+        ssh_key: "/keys/acme",
+        passphrase: "a kept passphrase of 16+"
+      })
+    end
+
     # eh-os D-158 (eh-os#1236).
     test "installs with public certificates when asked", %{opts: opts} do
       {0, _stdout, ""} =

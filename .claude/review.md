@@ -448,6 +448,18 @@ Look for these on purpose; each one has already happened here.
   request waits behind the polls. Give the polls a pool of their own, and turn the pool's raise into
   an error a new try corrects. Finch's `request_timeout` does not bound the wait for a connection,
   the connection or sending the body: a bound a caller relies on adds those, and `send_timeout`.
+- A command that unpacks a file someone else made into `~/.ehos/` reads it as hostile: it checks
+  each entry's path and type and the total size before it writes, refuses what the sender's copy
+  leaves out (a planted `tofu/` or `kubeconfig` is code or a credential the next command runs),
+  and writes beside the place and renames into it. What `--force` moves aside is put back when
+  the write fails, and whatever it held elsewhere, such as a keychain item kept under its name,
+  goes with it (#1105).
+- A mark that makes a command refuse, and the option that takes it over, are read in the order
+  of the command's checks: `--force` removes the mark only after every check that refuses with
+  nothing changed, or a refused command leaves the folder unmarked (#1105).
+- A secret kept by name in a keychain outlives the folder of that name: a later installation of
+  the same name reads a stale passphrase. A command that moves or removes the folder says what
+  happens to the item (#1105).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

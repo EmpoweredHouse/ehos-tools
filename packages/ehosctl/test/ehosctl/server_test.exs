@@ -222,7 +222,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir)), release("0.5.0", modules(dir))])
 
       argv =
-        ~w(server up --provider oci --ssh-from 192.0.2.1 --ssh-from 198.51.100.0/24 --ocpus 1 --replace --public-certificates)
+        ~w(server up --provider oci --ssh-from 192.0.2.1 --ssh-from 198.51.100.0/24 --ocpus 1 --replace --force --public-certificates)
 
       assert ehosctl(argv, opts) == {0, "✓ up done.\n", ""}
 
@@ -235,6 +235,7 @@ defmodule Ehosctl.ServerTest do
                    ssh_from: ["192.0.2.1", "198.51.100.0/24"],
                    ocpus: 1,
                    replace: true,
+                   force: true,
                    public_certificates: true
                  )
              ]
@@ -1654,6 +1655,7 @@ defmodule Ehosctl.ServerTest do
         home: home,
         ssh_from: [],
         replace: false,
+        force: false,
         public_certificates: false,
         runner: Ehosctl.PlatformRunner,
         command: "ehosctl server",
@@ -1742,6 +1744,14 @@ defmodule Ehosctl.ServerTest do
                         over the installation, and the commands that each of you
                         runs. ehosctl contacts nothing, changes nothing and shows no
                         secret.
+        export          Write one file that holds a copy of the installation and its
+                        state passphrase, for another installation administrator.
+                        The file is encrypted to their SSH key, or with a
+                        passphrase. They open it with ehosctl server import. ehosctl
+                        contacts no server.
+        import          Open a file that ehosctl server export wrote, with your SSH
+                        key or its passphrase, and put the copy of the installation
+                        in ~/.ehos. ehosctl contacts nothing.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 

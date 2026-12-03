@@ -10,7 +10,7 @@ defmodule Ehosctl.MixProject do
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-quota env-template secrets db role-bindings github-actions audit verify
                     status domains versions server install upgrade add-database server-invite
-                    server-admin server-handover)
+                    server-admin server-handover server-export)
 
   def project do
     [
@@ -190,7 +190,13 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Doctor,
           Ehosctl.Server,
           Ehosctl.ServerAdmin,
+          Ehosctl.ServerAdminKey,
           Ehosctl.ServerHandover,
+          Ehosctl.ServerExport,
+          Ehosctl.ServerImport,
+          Ehosctl.InstallationCopy,
+          Ehosctl.ServerState,
+          Ehosctl.StatePassphrase,
           Ehosctl.Install,
           Ehosctl.Upgrade,
           Ehosctl.ResourcesAddDatabase,
@@ -224,6 +230,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.RunnerImpl,
           Ehosctl.ServerAdministrators,
           Ehosctl.ServerAdministratorsImpl,
+          Ehosctl.ServerStateImpl,
+          Ehosctl.StatePassphraseImpl,
           Ehosctl.SignInImpl,
           Ehosctl.SystemEnv,
           Ehosctl.SystemEnvImpl,

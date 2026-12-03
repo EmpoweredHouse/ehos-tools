@@ -1,0 +1,579 @@
+defmodule Ehosctl.ServerImport do
+  @moduledoc """
+  `ehosctl server import FILE`: opens a file that `ehosctl server export` wrote, with the person's
+  SSH key for the installation or with its passphrase, and puts the copy in `~/.ehos/<name>/`
+  (T-45). A copy that `export --hand-over` wrote owns the state; any other is marked as a copy, in
+  which `up` and `down` refuse. `age` opens the file at the person's terminal, so that it can ask for a passphrase. The
+  copy is `Ehosctl.InstallationCopy`'s.
+
+  It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it contacts
+  nothing. It refuses an installation of the same name on this computer unless `--force`, which
+  keeps the one there under another name. The copy is written beside its place and takes its name
+  only once it is whole.
+  """
+
+  @behaviour Ehosctl.Command
+
+  alias Ehosctl.InstallationCopy
+  alias Ehosctl.Output
+  alias EhosPlatform.Shell
+  alias EhosPlatform.TmpDir
+  alias EhosPlatform.Tools
+
+  @header "age-encryption.org/v1\n"
+
+  @impl Ehosctl.Command
+  def name, do: :import
+
+  @impl Ehosctl.Command
+  def plane, do: :local
+
+  @impl Ehosctl.Command
+  def group, do: :installation
+
+  @impl Ehosctl.Command
+  def summary, do: "Put a copy of an installation from another administrator on this computer."
+
+  @impl Ehosctl.Command
+  def spec,
+    do: [
+      about:
+        "Open a file that ehosctl server export wrote, with your SSH key or its passphrase, and " <>
+          "put the copy of the installation in ~/.ehos. ehosctl contacts nothing.",
+      args: [
+        file: [
+          value_name: "FILE",
+          required: true,
+          help: "The file that the other administrator sent."
+        ]
+      ],
+      options: [
+        ssh_key: [
+          long: "--ssh-key",
+          value_name: "PATH",
+          multiple: true,
+          help:
+            "The private key that opens the file. By default each ~/.ssh/ehos_<NAME>_admin " <>
+              "that ehosctl server admin key made."
+        ]
+      ],
+      flags:
+        [
+          force: [
+            long: "--force",
+            help:
+              "Import an installation that this computer has already. ehosctl keeps the one " <>
+                "there under another name."
+          ]
+        ] ++ Output.json_flag()
+    ]
+
+  @doc """
+  Imports the copy in the file `FILE` names. `opts` may name `:home` (`~/.ehos`), as for
+  `Ehosctl.Server`.
+  """
+  @impl Ehosctl.Command
+  @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
+  def call([], parsed, opts) do
+    file = parsed.args.file
+    home = Ehosctl.Server.home(opts)
+
+    with {:ok, sealed} <- sealed(file),
+         {:ok, identities} <- identities(sealed, parsed.options.ssh_key),
+         {:ok, age} <- age(),
+         {:ok, manifest, entries} <-
+           TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
+         {:ok, kept} <- room(home, manifest["installation"], parsed.flags.force),
+         owner? = manifest["owner"] == true,
+         :ok <- placed(home, manifest["installation"], marked(entries, owner?), kept) do
+      imported = %{
+        name: manifest["installation"],
+        owner?: owner?,
+        sealed: sealed,
+        identities: identities,
+        ssh_key: parsed.options.ssh_key,
+        kept_passphrase: manifest |> previous_passphrase(kept) |> kept_passphrase(manifest),
+        file: file,
+        home: home,
+        kept: kept,
+        exported_by: manifest["exported_by"],
+        exported_at: manifest["exported_at"],
+        place: recorded(entries, "installation.json"),
+        ssh_from: ssh_from(recorded(entries, "server.tfvars.json"))
+      }
+
+      {:ok, %{text: text(imported), json: json(imported)}}
+    end
+  end
+
+  # Whether the file opens with a key or with a passphrase: age writes a passphrase's stanza,
+  # `scrypt`, alone in the header.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp sealed(file) do
+    case File.open(file, [:read, :binary], &IO.binread(&1, 4096)) do
+      {:ok, @header <> header} ->
+        if String.contains?(header, "-> scrypt "), do: {:ok, :passphrase}, else: {:ok, :keys}
+
+      {:ok, _other} ->
+        {:error, :invalid,
+         "#{file} is not a file that ehosctl server export wrote: it is not an age file."}
+
+      {:error, reason} ->
+        {:error, :invalid, "ehosctl cannot read #{file}: #{:file.format_error(reason)}."}
+    end
+  end
+
+  defp identities(:passphrase, _given), do: {:ok, []}
+  defp identities(:keys, [_ | _] = given), do: {:ok, Enum.map(given, &Path.expand/1)}
+
+  defp identities(:keys, []) do
+    ssh = Path.join(Ehosctl.OS.current().home(), ".ssh")
+
+    case ssh |> Path.join("ehos_*_admin") |> Path.wildcard() |> Enum.sort() do
+      [] ->
+        {:error, :failed,
+         Ehosctl.Failure.new(
+           "ehosctl finds no key to open the file: ~/.ssh has no ehos_<NAME>_admin.",
+           advice:
+             "Give the key with --ssh-key. If you have none, make one, send its public key to " <>
+               "the other administrator, and ask them to export the installation to it:",
+           to_do: ["ehosctl server admin key --installation NAME"]
+         )}
+
+      keys ->
+        {:ok, keys}
+    end
+  end
+
+  defp age do
+    case Ehosctl.PlatformRunner.resolve("age") do
+      {:ok, age} ->
+        {:ok, age}
+
+      {:error, :not_found} ->
+        %{tool: tool, version: version} = Tools.age()
+
+        {:error, :failed,
+         Ehosctl.Failure.new("ehosctl needs age #{version}, through mise, to open the file.",
+           advice: "Install it, then run the command again:",
+           to_do: ["mise install #{tool}@#{version}"]
+         )}
+    end
+  end
+
+  # age runs at the terminal, so that it can ask for the file's passphrase or the key's own.
+  defp opened(tmp, age, file, identities) do
+    tar = Path.join(tmp, "copy.tgz")
+    args = ["-d", "-o", tar] ++ Enum.flat_map(identities, &["-i", &1]) ++ [file]
+
+    case Ehosctl.Runner.current().foreground(age, args, []) do
+      0 -> unpacked(tar)
+      status -> not_opened(status, identities)
+    end
+  end
+
+  defp unpacked(tar) do
+    case InstallationCopy.unpack(tar) do
+      {:ok, manifest, entries} -> {:ok, manifest, entries}
+      {:error, message} -> {:error, :failed, message <> " ehosctl imported nothing."}
+    end
+  end
+
+  defp not_opened(status, []),
+    do:
+      {:error, :failed,
+       "age stopped with status #{status}: the file did not open. Check the passphrase with the " <>
+         "person who sent it. ehosctl imported nothing."}
+
+  defp not_opened(status, identities),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "age stopped with status #{status}: no key opened the file. ehosctl imported nothing.",
+         reason:
+           "ehosctl tried #{Enum.map_join(identities, ", ", &shown/1)}. The file is encrypted " <>
+             "to the key that the other administrator gave to --to.",
+         advice:
+           "Give the key with --ssh-key, or send the other administrator the public key that this prints:",
+         to_do: ["ehosctl server admin key --installation NAME"]
+       )}
+
+  # An installation of the same name is refused, or with `--force` moved aside, never written over.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp room(home, name, force?) do
+    target = Path.join(home, name)
+
+    cond do
+      not File.exists?(target) ->
+        {:ok, nil}
+
+      force? ->
+        aside(target)
+
+      true ->
+        {:error, :invalid,
+         Ehosctl.Failure.new(
+           "This computer has the installation #{name} already, in #{shown(target)}. ehosctl " <>
+             "imported nothing.",
+           advice:
+             "If the copy in the file replaces it, run the command again with --force. ehosctl " <>
+               "keeps the one there under another name."
+         )}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp aside(target) do
+    stamp = Ehosctl.Clock.current().now() |> DateTime.to_unix() |> Integer.to_string()
+    kept = "#{target}.before-import-#{stamp}"
+
+    case File.rename(target, kept) do
+      :ok ->
+        {:ok, kept}
+
+      {:error, reason} ->
+        {:error, :failed, "ehosctl cannot move #{target}: #{:file.format_error(reason)}."}
+    end
+  end
+
+  # A failure after `--force` moved the installation there aside puts it back.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp placed(home, name, entries, kept) do
+    target = Path.join(home, name)
+    staging = Path.join(home, ".import-#{name}-#{System.unique_integer([:positive])}")
+
+    with :ok <- Ehosctl.PrivateFile.make_dir(home),
+         :ok <- File.mkdir(staging),
+         :ok <- File.chmod(staging, 0o700),
+         :ok <- write_all(staging, entries),
+         :ok <- File.rename(staging, target) do
+      :ok
+    else
+      {:error, reason} ->
+        File.rm_rf(staging)
+
+        {:error, :failed,
+         "ehosctl cannot write #{target}: #{why(reason)}. It imported nothing." <>
+           put_back(kept, target)}
+    end
+  end
+
+  defp put_back(nil, _target), do: ""
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp put_back(kept, target) do
+    case File.rename(kept, target) do
+      :ok -> " The installation that was there is in its place again."
+      {:error, _reason} -> " The installation that was there is in #{shown(kept)}."
+    end
+  end
+
+  # Every directory is the owner's alone, and every file readable by the owner alone.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_all(staging, entries) do
+    Enum.reduce_while(entries, :ok, fn {path, contents}, :ok ->
+      file = Path.join(staging, path)
+
+      with :ok <- private_dirs(staging, Path.dirname(path)),
+           :ok <- File.write(file, contents, [:exclusive]),
+           :ok <- File.chmod(file, 0o600) do
+        {:cont, :ok}
+      else
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp private_dirs(_staging, "."), do: :ok
+
+  defp private_dirs(staging, dir) do
+    with :ok <- private_dirs(staging, Path.dirname(dir)),
+         do: private_dir(Path.join(staging, dir))
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private_dir(path) do
+    case File.mkdir(path) do
+      :ok -> File.chmod(path, 0o700)
+      {:error, :eexist} -> :ok
+      error -> error
+    end
+  end
+
+  defp why(:shared), do: "other users can write to it"
+  defp why(reason), do: to_string(:file.format_error(reason))
+
+  # T-45: a copy does not own the state, so `up` and `down` refuse in it; a copy that a hand-over
+  # wrote owns it. A copy whose manifest does not say is a copy.
+  defp marked(entries, owner?) do
+    case List.keyfind(entries, "installation.json", 0) do
+      {path, contents} ->
+        List.keyreplace(entries, path, 0, {path, owner_mark(contents, owner?)})
+
+      nil ->
+        unrecorded(entries, owner?)
+    end
+  end
+
+  # An installation made before `installation.json` has none: `EhosPlatform.Server` reads it as
+  # Oracle Cloud's from its variables and its state. A copy of it records that place, with the
+  # mark.
+  defp unrecorded(entries, true), do: entries
+
+  defp unrecorded(entries, false) do
+    vars = recorded(entries, "server.tfvars.json")
+
+    if List.keymember?(entries, "terraform.tfstate", 0) and Map.has_key?(vars, "tenancy_ocid"),
+      do: [{"installation.json", oci_copy(vars)} | entries],
+      else: entries
+  end
+
+  defp oci_copy(vars),
+    do:
+      :oci
+      |> EhosPlatform.Server.Provider.place(vars)
+      |> Map.put("owner", false)
+      |> JSON.encode!()
+
+  # A record that cannot be read stays as it is: every command refuses it and says to restore it.
+  defp owner_mark(contents, owner?) do
+    case JSON.decode(contents) do
+      {:ok, %{} = place} ->
+        place = Map.drop(place, ["owner", "handed_over"])
+        JSON.encode!(if owner?, do: place, else: Map.put(place, "owner", false))
+
+      _unread ->
+        contents
+    end
+  end
+
+  defp recorded(entries, file) do
+    with {_path, contents} <- List.keyfind(entries, file, 0),
+         {:ok, %{} = map} <- JSON.decode(contents) do
+      map
+    else
+      _none -> %{}
+    end
+  end
+
+  # The installation that `--force` moved aside may have its passphrase in the keychain alone,
+  # under the name the copy takes: it is kept under the name of the folder it moved to first.
+  defp previous_passphrase(_manifest, nil), do: :none
+
+  defp previous_passphrase(%{"installation" => name, "state_passphrase" => passphrase}, kept) do
+    store = Ehosctl.StatePassphrase.current()
+
+    with {:ok, previous} when previous != passphrase <- store.get(name),
+         :ok <- store.put(Path.basename(kept), previous) do
+      {:moved, Path.basename(kept)}
+    else
+      {:error, :none} -> :none
+      {:error, message} -> {:error, message}
+      _same_or_none -> :none
+    end
+  end
+
+  defp previous_passphrase(_manifest, _kept), do: :none
+
+  # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it.
+  defp kept_passphrase({:error, message}, _manifest),
+    do:
+      {:error,
+       "The keychain keeps the passphrase of the installation that was there, and ehosctl " <>
+         "could not keep it apart: #{message}. ehosctl did not replace it. #{stale()}"}
+
+  defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
+       when is_binary(passphrase) do
+    case Ehosctl.StatePassphrase.current().put(name, passphrase) do
+      :ok -> {:ok, Ehosctl.StatePassphrase.current().where(), previous}
+      {:error, :none} -> {:error, "This computer has no keychain that ehosctl can use."}
+      {:error, message} -> {:error, "ehosctl could not keep it: #{message}.#{stale(previous)}"}
+    end
+  end
+
+  defp kept_passphrase(_previous, _manifest), do: {:error, "The copy holds no state passphrase."}
+
+  # The keychain still holds the passphrase of the installation that `--force` moved aside, under
+  # the name of this copy.
+  defp stale({:moved, _as}), do: " " <> stale()
+  defp stale(_previous), do: ""
+
+  defp stale,
+    do:
+      "The keychain still holds the passphrase of the installation that was there, which does " <>
+        "not open this copy: ehosctl server reads it until you set EHOS_STATE_PASSPHRASE."
+
+  defp ssh_from(vars), do: Enum.filter(List.wrap(vars["ssh_from"]), &is_binary/1)
+
+  defp shown(path) do
+    home = Ehosctl.OS.current().home()
+    EhosPlatform.Server.portable_path(path, home)
+  end
+
+  @doc """
+  The words of the import: where the copy is, and the commands that make this computer able to
+  reach the server.
+  """
+  @spec text(map()) :: Output.text()
+  def text(imported) do
+    n = Shell.word(imported.name)
+    key = ssh_key(imported)
+
+    Output.lines(
+      [
+        Output.outcome(:done, "ehosctl imported the installation #{imported.name}."),
+        Output.values(
+          [
+            {"Directory", shown(Path.join(imported.home, imported.name))},
+            {"Exported by", imported.exported_by || Output.none()},
+            {"Exported", Output.date(imported.exported_at)}
+          ] ++ kept_value(imported.kept) ++ passphrase_value(imported.kept_passphrase)
+        )
+      ] ++
+        passphrase_warning(imported) ++
+        reach(imported, n, key) ++
+        key_said(key, imported) ++
+        [
+          Output.commands(
+            "Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. " <>
+              "VERSION is the version of EHOS that runs. ehosctl versions --installation #{n} shows it:",
+            [
+              "ehosctl install --installation #{n} --version VERSION",
+              "ehosctl login --installation #{n}"
+            ]
+          ),
+          Output.commands(remove_said(imported.kept_passphrase), [
+            "rm #{Shell.word(imported.file)}"
+          ])
+        ]
+    )
+  end
+
+  defp reach(%{owner?: true} = imported, n, key),
+    do: [
+      Output.commands(
+        "You own the state now. Only the owner of the state runs ehosctl server up and down. " <>
+          "Admit your address on SSH, and write a kubeconfig with a certificate of your own. " <>
+          "ADDRESS is your public IPv4 address.#{account_said(imported.place)}",
+        [
+          "ehosctl server up --installation #{n}#{account(imported.place)} --ssh-key #{key}" <>
+            "#{kept_from(imported.ssh_from)} --ssh-from ADDRESS",
+          "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+        ]
+      )
+    ]
+
+  # The owner admits the address of a copy's administrator with their own `up`; this copy runs
+  # neither `up` nor `down`.
+  defp reach(imported, n, key),
+    do: [
+      "This is a copy: #{imported.exported_by || "the person who exported it"} owns the state, " <>
+        "and runs ehosctl server up and down.",
+      Output.commands(
+        "Send them your public IPv4 address, for their up to admit it on SSH. If they have not " <>
+          "added you as an installation administrator, send them the public key that this " <>
+          "prints too:",
+        ["ehosctl server admin key --installation #{n}"]
+      ),
+      Output.commands("Then write a kubeconfig with a certificate of your own:", [
+        "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+      ])
+    ]
+
+  # The next commands reach the server with the first key that `--ssh-key` gave, when it gave one,
+  # as a path that works from any directory.
+  defp ssh_key(%{ssh_key: [given | _more]}), do: given |> Path.expand() |> Shell.word()
+
+  # The one key `~/.ssh` held opened the file: it may be another installation's.
+  defp ssh_key(%{sealed: :keys, identities: [found]} = imported) do
+    if Path.basename(found) == "ehos_#{imported.name}_admin",
+      do: Ehosctl.ServerAdminKey.path(imported.name),
+      else: Shell.word(found)
+  end
+
+  # Of several keys, age does not say which one opened the file. The installation's own is taken
+  # when `~/.ssh` has it, else the person names theirs.
+  defp ssh_key(%{sealed: :keys, identities: [_, _ | _] = found} = imported) do
+    if Enum.any?(found, &(Path.basename(&1) == "ehos_#{imported.name}_admin")),
+      do: Ehosctl.ServerAdminKey.path(imported.name),
+      else: "KEY"
+  end
+
+  defp ssh_key(imported), do: Ehosctl.ServerAdminKey.path(imported.name)
+
+  defp key_said("KEY", imported),
+    do: [
+      "KEY is the private key in ~/.ssh that the server admits: one of " <>
+        "#{Enum.map_join(imported.identities, ", ", &shown/1)}."
+    ]
+
+  defp key_said(_key, _imported), do: []
+
+  defp passphrase_value({:ok, where, :none}), do: [{"State passphrase", "Kept in #{where}"}]
+
+  defp passphrase_value({:ok, where, {:moved, as}}),
+    do: [
+      {"State passphrase", "Kept in #{where}"},
+      {"Its passphrase", "In #{where}, as #{as}"}
+    ]
+
+  defp passphrase_value({:error, _why}), do: []
+
+  defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
+
+  # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
+  # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`.
+  defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
+    %{tool: tool, version: version} = Tools.age()
+    identity = Enum.map_join(imported.identities, &" -i #{Shell.word(&1)}")
+
+    [
+      Output.warning(
+        "The state passphrase is not kept on this computer.",
+        "#{why} Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server " <>
+          "commands. Put it in your password manager."
+      ),
+      Output.commands("This prints the manifest of the copy, which holds state_passphrase:", [
+        "mise exec #{tool}@#{version} -- age -d#{identity} #{Shell.word(imported.file)} | " <>
+          "tar -xzOf - #{InstallationCopy.manifest_name()}"
+      ])
+    ]
+  end
+
+  defp remove_said({:ok, _where, _previous}), do: "Remove the file that you imported:"
+
+  defp remove_said(_not_kept),
+    do: "Once you keep the passphrase, remove the file that you imported:"
+
+  defp kept_value(nil), do: []
+  defp kept_value(kept), do: [{"Kept", shown(kept)}]
+
+  # Each `up` replaces the addresses SSH admits, so the ones the last up gave are given again.
+  defp kept_from(blocks), do: Enum.map_join(blocks, &" --ssh-from #{Shell.word(&1)}")
+
+  # `up` uses the AWS profile or the clouds.yaml entry that the other administrator recorded,
+  # unless it is given another.
+  defp account(%{"provider" => "aws"}), do: " --aws-profile PROFILE"
+  defp account(%{"provider" => "ovh"}), do: " --os-cloud ENTRY"
+  defp account(_place), do: ""
+
+  defp account_said(%{"provider" => "aws"}), do: " PROFILE is your own AWS profile."
+  defp account_said(%{"provider" => "ovh"}), do: " ENTRY is your own entry in clouds.yaml."
+  defp account_said(_place), do: ""
+
+  @doc "What `--json` prints: the installation, where it is, and the directory kept aside."
+  @spec json(map()) :: map()
+  def json(imported),
+    do: %{
+      "installation" => imported.name,
+      "owner" => imported.owner?,
+      "directory" => Path.join(imported.home, imported.name),
+      "kept" => imported.kept,
+      "exported_by" => imported.exported_by,
+      "exported_at" => imported.exported_at,
+      "state_passphrase_kept_in" => kept_in(imported.kept_passphrase)
+    }
+
+  defp kept_in({:ok, where, _previous}), do: where
+  defp kept_in(_not_kept), do: nil
+end

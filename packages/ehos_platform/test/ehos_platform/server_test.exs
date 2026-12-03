@@ -2955,6 +2955,26 @@ defmodule EhosPlatform.ServerTest do
              ]
     end
 
+    test "on GCP, keeps the mark of a copy when up --force refuses the lift", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      File.mkdir_p!(dir)
+      place = %{"provider" => "gcp", "project" => "p", "owner" => false}
+      File.write!(Path.join(dir, "installation.json"), JSON.encode!(place))
+
+      mock_tofu(%{
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(%{"machine_type" => "e2-standard-4"}), 0}
+      })
+
+      assert {:error, "Lifting the deletion protection from ehos-gcpx would also change " <> _} =
+               Server.up(opts |> gcp(replace: true, force: true))
+
+      assert JSON.decode!(File.read!(Path.join(dir, "installation.json"))) == place
+    end
+
     test "on GCP, says the protection is lifted when up stops after the lift", %{opts: opts} do
       mock_tofu(%{
         "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
@@ -3740,6 +3760,135 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 "No installation other in #{tmp_dir}/ehos/other. Make it with " <>
                   "`mix ehos.server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
+    end
+  end
+
+  # T-45: a copy that `ehosctl server import` read, or the giver's folder after a hand-over.
+  describe "a folder that does not own the state" do
+    test "takes the state over with :force, then runs as from the owner's folder", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+      mock_tofu()
+
+      assert Server.down(Keyword.put(opts, :force, true)) == removed(dir)
+      assert place(dir) == %{"provider" => "oci"}
+    end
+
+    test "keeps the mark when down with :force stops before it changes anything", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+      mock_tofu(%{"init" => {"Error: no network\n", 1}})
+
+      assert {:error, _stopped} = Server.down(Keyword.put(opts, :force, true))
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
+    test "keeps the mark when up with :force refuses before anything changes", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert {:error, "\"Bad Name\" cannot name an installation administrator." <> _rest} =
+               Server.up(
+                 opts
+                 |> Keyword.put(:force, true)
+                 |> Keyword.put(:administrator, "Bad Name")
+               )
+
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+      assert drain() == []
+    end
+
+    test "keeps the mark when up with :force refuses an option it checks last", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert {:error, _refused} =
+               Server.up(
+                 opts
+                 |> Keyword.put(:force, true)
+                 |> Keyword.put(:ssh_from, ["not an address"])
+               )
+
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
+    test "keeps the mark when up with :force refuses the plan", %{opts: opts, dir: dir} do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+      mock_tofu(%{"show" => {plan_json(["delete", "create"]), 0}})
+
+      assert Server.up(opts |> Keyword.put(:force, true) |> Keyword.put(:availability_domain, 0)) ==
+               replacing()
+
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
+    test "hand_over/3 marks the folder, and keeps the rest of its record", %{opts: opts, dir: dir} do
+      installation(dir, "oci")
+
+      File.write!(
+        Path.join(dir, "installation.json"),
+        ~s({"provider": "oci", "owner": false, "administrator": "ada"})
+      )
+
+      assert Server.hand_over(opts, ["SHA256:abc"], ~U[2026-12-03 10:00:00Z]) == :ok
+
+      assert place(dir) == %{
+               "provider" => "oci",
+               "administrator" => "ada",
+               "handed_over" => %{"at" => "2026-12-03T10:00:00Z", "to" => ["SHA256:abc"]}
+             }
+    end
+
+    test "up refuses a copy before anything runs", %{opts: opts, dir: dir} do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert Server.up(opts) ==
+               {:error,
+                "This computer holds a copy of the installation trial, and another installation " <>
+                  "administrator owns its state. Ask them to run `mix ehos.server up`: from a " <>
+                  "copy, it plans from a state that misses their changes. If they handed the installation over to " <>
+                  "you, or no owner is left, run `mix ehos.server up --force`: this copy then " <>
+                  "owns the state, and every other copy of it is stale"}
+
+      assert drain() == []
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
+    test "down refuses a folder that was handed over before anything runs", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      assert Server.hand_over(opts, ["SHA256:abc"], ~U[2026-12-03 10:00:00Z]) == :ok
+
+      assert Server.down(opts) ==
+               {:error,
+                "You handed the installation trial over at 2026-12-03T10:00:00Z, and the person " <>
+                  "who imported it owns its state now. Ask them to run `mix ehos.server down`: " <>
+                  "from here, it plans from a state that misses their changes. If they hand it back, import " <>
+                  "their export. If no owner is left, run `mix ehos.server down --force`: this " <>
+                  "folder then owns the state, and every other copy of it is stale"}
+
+      assert drain() == []
+    end
+
+    test "hand_over/3 refuses a folder that holds no installation", %{opts: opts, dir: dir} do
+      assert Server.hand_over(opts, [], ~U[2026-12-03 10:00:00Z]) ==
+               {:error, "No installation in #{dir} to hand over"}
     end
   end
 

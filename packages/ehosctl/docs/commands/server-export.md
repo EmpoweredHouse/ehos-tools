@@ -1,0 +1,170 @@
+# Giving an installation to another installation administrator in a file
+
+`ehosctl server export` writes one file that holds a copy of an installation and its state
+passphrase. `ehosctl server import` puts the copy on the computer of the other installation
+administrator. The file is encrypted to the SSH key of that person, so you can send it by any
+channel. This page is for the two installation administrators. The
+[glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
+defines the words of this page.
+
+```sh
+ehosctl server admin key --installation office
+ehosctl server export --installation office --to ehos_office_admin.pub
+ehosctl server import ehos-office-2026-12-03.age
+```
+
+The three commands contact no server. `export` reads the state with OpenTofu, which needs no
+cloud credential.
+
+## Before you start
+
+- The installation has a server on the computer that exports it.
+- age 1.3.2 is on both computers, through mise: `mise install age@1.3.2`.
+- `EHOS_STATE_PASSPHRASE` is set on the computer that exports, or its keychain holds the state
+  passphrase.
+
+## Make the key of the person
+
+The person who receives the installation runs this on their computer:
+
+```sh
+ehosctl server admin key --installation office
+```
+
+If `~/.ssh/ehos_office_admin` is not there, `ssh-keygen` makes it, and asks for a passphrase of the
+key. The command prints the public key file, its fingerprint, and the commands that you run with
+it. The person sends you `~/.ssh/ehos_office_admin.pub`. The private key stays on their computer.
+
+Add the person to the server with this key, as
+[The installation administrators of a server](server-admin.md) says. Compare the fingerprint that
+`ehosctl server admin add` prints with the one that the person sees.
+
+## Give a copy, or hand the installation over
+
+OpenTofu keeps the state of the server in a file on the computer that ran `ehosctl server up`. Two
+copies of the state diverge. Only the owner of the state runs `ehosctl server up` and
+`ehosctl server down`.
+
+- To keep the state, give a copy:
+
+  ```sh
+  ehosctl server export --installation office --to ehos_office_admin.pub
+  ```
+
+  The person runs `ehosctl server tunnel`, but `ehosctl` refuses `up` and `down` in their copy. A
+  copy is current until the next `up`. After each `up`, export it again.
+
+- To give the state to the person, hand the installation over:
+
+  ```sh
+  ehosctl server export --installation office --to ehos_office_admin.pub --hand-over
+  ```
+
+  After this, `ehosctl` refuses `up` and `down` on your computer. The person owns the state.
+
+The command writes `ehos-office-<date>.age` in this directory, readable by you alone. `--output`
+gives another path. The command does not write over a file unless you give `--force`. Give `--to`
+again for each person who may open the file. `--to` takes a `.pub` file or the line of the key.
+age encrypts only to an `ssh-ed25519` key.
+
+`--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
+terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
+channel than the file. The copy for the recovery kit of the company that owns the installation is
+such a file.
+
+Before it writes the file, `export` reads the server from the state with the state passphrase. If
+the passphrase does not open the state, or the state has no server, the command writes nothing.
+
+> **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
+> Send it only to the person, and remove it when they have imported it.
+
+## What the file holds
+
+The file holds the files of `~/.ehos/office/`, the state passphrase, and a manifest: the
+installation, who exported it, when, and whether it is a hand-over. The copy leaves out what the
+next commands of the person write again, and what holds a credential of this computer:
+
+- `tofu/`, the working directory of OpenTofu, with its providers.
+- `kubeconfig`, which holds the certificate of this computer.
+- The files of the tunnel, `tunnel.*`.
+- What a command that stopped can leave: `adopt.tfstate` and `adopt.tfplan`, a plan
+  (`*.tfplan`), and a directory `.<file>.<random>.tmp` of a write that did not finish.
+
+## Import the file
+
+The person runs this on their computer:
+
+```sh
+ehosctl server import ehos-office-2026-12-03.age
+```
+
+The command opens the file with each `~/.ssh/ehos_<name>_admin`, or with the key that `--ssh-key`
+gives. A file with a passphrase opens with the passphrase that age asks for. The copy goes to
+`~/.ehos/office`, readable by the person alone. The command keeps the state passphrase in macOS's
+keychain, or in the Secret Service on Linux when `secret-tool` is installed. `ehosctl server` reads
+it from there when `EHOS_STATE_PASSPHRASE` is not set. If the computer has no keychain that
+`ehosctl` can use, the command says how to read the passphrase from the file.
+
+If the computer has an installation of that name, the command imports nothing. With `--force`, it
+moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. If the copy
+cannot be written, the command puts the installation that was there back.
+
+The command reads the file as a file from another person. It imports nothing when the copy holds:
+
+- a path outside the directory of the installation, or a path with a `.` or an empty segment;
+- a link, or a file that is not a regular file;
+- a file that `export` leaves out, in any case of its letters;
+- `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
+  writes them;
+- more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
+  than 1 MB.
+
+The command then prints the next commands:
+
+- After a hand-over, an `up` that admits the address of the person on SSH, then a `tunnel` that
+  writes a kubeconfig with a certificate of their own.
+- For a copy, a `tunnel` alone. The person sends their public IPv4 address to the owner of the
+  state, whose next `up` admits it.
+
+The next commands use the key that `--ssh-key` gave, or the one key in `~/.ssh` that opened the
+file. If several keys can open it, and none is `~/.ssh/ehos_office_admin`, the commands say `KEY`,
+and the command lists the keys that it can be.
+
+## Take the state over
+
+If the owner of the state cannot run `up` or `down` any more, a copy can take the state over:
+
+```sh
+ehosctl server up --installation office --force
+```
+
+`--force` removes the mark of the copy before anything changes. This copy then owns the state, and
+every other copy is stale. Do this only when the owner agrees, or when no owner is left.
+
+## Limits
+
+- The file cannot go to standard output. Write it to a file, and put that file in a password
+  manager.
+- A copy does not follow the state. After each `up`, the owner exports it again.
+- The marks protect against a mistake, not against a person: `--force` takes the state over.
+- The file does not prove who sent it. Anyone with your public key can make a file that opens with
+  your key, and its "Exported by" is what that person wrote. Import a file only when you know
+  where it came from.
+
+## JSON
+
+With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
+open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
+directory, whether it owns the state, the directory that it kept aside, who exported it and when,
+and the keychain that keeps the state passphrase. Neither prints a secret.
+
+## Next steps
+
+- [Handing an installation to another installation administrator](server-handover.md)
+- [The installation administrators of a server](server-admin.md)
+- [The server under an installation](server.md)
+
+## Background
+
+- [T-45](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0045-ehosctl-hands-an-installation-over-in-an-age-file-encrypted-to-the-receiver-s-ssh-key-and-a-copy-that-does-not-own-the-state-refuses-up-and-down.md):
+  the file, the keychain, and the copy that does not own the state.

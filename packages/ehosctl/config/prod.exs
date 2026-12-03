@@ -1,6 +1,8 @@
 import Config
 
 config :ehosctl, Ehosctl.ServerAdministrators, impl: Ehosctl.ServerAdministratorsImpl
+config :ehosctl, Ehosctl.ServerState, impl: Ehosctl.ServerStateImpl
+config :ehosctl, Ehosctl.StatePassphrase, impl: Ehosctl.StatePassphraseImpl
 config :ehosctl, Ehosctl.SystemEnv, impl: Ehosctl.SystemEnvImpl
 config :ehosctl, Ehosctl.OS, impl: Ehosctl.OSImpl
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerImpl

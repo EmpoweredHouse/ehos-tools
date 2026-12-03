@@ -1,6 +1,8 @@
 import Config
 
 config :ehosctl, Ehosctl.ServerAdministrators, impl: Ehosctl.ServerAdministratorsMock
+config :ehosctl, Ehosctl.ServerState, impl: Ehosctl.ServerStateMock
+config :ehosctl, Ehosctl.StatePassphrase, impl: Ehosctl.StatePassphraseMock
 config :ehosctl, Ehosctl.SystemEnv, impl: Ehosctl.SystemEnvMock
 config :ehosctl, Ehosctl.OS, impl: Ehosctl.OSMock
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerMock

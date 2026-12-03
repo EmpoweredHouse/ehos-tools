@@ -57,7 +57,10 @@ defmodule Ehosctl.CommandTest do
     [:resources, :"remove-database"] => :platform,
     [:resources, :"prepare-sql"] => :local,
     [:server, :admin] => :platform,
-    [:server, :handover] => :local
+    [:server, :admin, :key] => :local,
+    [:server, :handover] => :local,
+    [:server, :export] => :local,
+    [:server, :import] => :local
   }
 
   # Where `ehosctl --help` lists each command. A new command fails here until it is listed with
@@ -120,10 +123,7 @@ defmodule Ehosctl.CommandTest do
 
   test "lists every mounted command with its plane" do
     mounted =
-      for command <- Ehosctl.CLI.commands(),
-          mounted <- Ehosctl.CLI.every_command([command]) -- [command],
-          into: %{},
-          do: {[command.name(), mounted.name()], mounted.plane()}
+      Ehosctl.CLI.commands() |> Enum.flat_map(&mounted_planes([&1.name()], &1)) |> Map.new()
 
     assert mounted == @mounted_planes
   end
@@ -206,5 +206,15 @@ defmodule Ehosctl.CommandTest do
           do: {command, tool}
 
     assert calling == []
+  end
+
+  defp mounted_planes(path, command) do
+    Code.ensure_loaded!(command)
+    under = if function_exported?(command, :mounted, 0), do: command.mounted(), else: []
+
+    Enum.flat_map(under, fn mounted ->
+      at = path ++ [mounted.name()]
+      [{at, mounted.plane()} | mounted_planes(at, mounted)]
+    end)
   end
 end

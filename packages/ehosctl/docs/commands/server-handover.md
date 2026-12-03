@@ -12,9 +12,10 @@ ehosctl server handover --installation acme --json
 ```
 
 The command reads the files of the installation in `~/.ehos/<name>/` and the configuration of
-`ehosctl`. It contacts nothing, changes nothing and shows no secret. Each command that it prints
-and that writes a secret to a file starts with `umask 077`, so that only you can read the file.
-The commands are for a POSIX shell, such as sh, bash or zsh. fish reads them in another way.
+`ehosctl`. It contacts nothing, changes nothing and shows no secret. The commands are for a POSIX
+shell, such as sh, bash or zsh. fish reads them in another way. The copy of the installation goes
+in a file that `ehosctl server export` encrypts to the key of the person
+([Giving an installation to another installation administrator in a file](server-export.md)).
 
 ## Before you start
 
@@ -35,20 +36,21 @@ The sections come in this order:
    wherever the API server of the cluster answers, on the server and from inside the cluster. A
    developer who deploys applications does not need it. Invite a developer as a person, and
    give them the CA file only.
-2. **What goes in the shared password manager:** the state passphrase, a copy of the
-   installation, and the token of the machine account that the cluster pulls images with. The copy
-   leaves out the files that `ehosctl` writes again. The company that owns the installation gets a
-   copy of each for its recovery kit. You do not hand over an SSH key.
+2. **What goes in the shared password manager:** the state passphrase, and the token of the
+   machine account that the cluster pulls images with. The company that owns the installation gets
+   a copy of each for its recovery kit. You do not hand over an SSH key.
 3. **The company that owns the installation keeps a recovery kit of its own.** The company owns
    the cloud account, and only its people change the roles there. A server in an account that is
    not the company's moves to the company's account only as a new server. The recovery kit is the
    state passphrase, a copy of the installation, the backup of OpenBao's key, and the sign-in and
    token of the machine account that the cluster pulls images with. The company keeps it apart
    from the password manager of the installation administrators, and uses it when no installation
-   administrator is left. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
+   administrator is left. The section gives the `export --passphrase` that writes the copy for the
+   recovery kit. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
    keeps its disk. On AWS and OVHcloud, the section says that a new key makes the server again.
-4. **How to add the person to the server.** The person makes an SSH key of their own, in
-   `~/.ssh/ehos_<installation>_admin`, and sends you its `.pub` file. You run
+4. **How to add the person to the server.** The person makes an SSH key of their own with
+   `ehosctl server admin key`, in `~/.ssh/ehos_<installation>_admin`, and sends you its `.pub`
+   file. You run
    `ehosctl server admin add` with it, and compare the fingerprint with theirs. If this workstation
    has no installation administrator of its own yet, the section first gives the commands that add
    you. It also gives the `admin remove` that the person runs if you leave, and the
@@ -70,31 +72,25 @@ The sections come in this order:
 8. **The certificates.** With certificates from Let's Encrypt, the person signs in with no CA file.
    With the own CA of the installation, the section gives the CA file and its SHA-256 fingerprint,
    which you send over another channel.
-9. **Who owns the state.** Only one installation administrator runs `ehosctl server up` and
-   `down`, until the state is shared and locked. The section gives the addresses that SSH admits now, and the `up` that adds
-   the address of the person.
-10. **What the person runs on their machine:** restore the copy, give the shell the state
-   passphrase, `server up` and `server tunnel` with their own key,
-   `install --version` with the version that runs, and `login`. Their `server tunnel` writes a
-   kubeconfig with a certificate of their own. Their `server up` keeps each address that SSH
-   admitted when `server handover` ran, so run `server handover` again before a later `up`.
-   On AWS and OVHcloud it names their own profile or entry in `clouds.yaml`.
+9. **Hand over the installation, or give a copy.** Only the owner of the state runs
+   `ehosctl server up` and `down`, and `ehosctl` refuses them in a copy. The section first gives
+   the addresses that SSH admits now, and the `up` that adds the address of the person. Run it
+   before you give a copy. Then the section gives the `export --hand-over` that gives the state to
+   the person, and the `export` that gives a copy.
+10. **What the person runs on their machine:** `server import` with the file, then
+   `install --version` with the version that runs, and `login`. `import` prints the `up` and the
+   `tunnel` of a hand-over, or the `tunnel` of a copy. Their `server tunnel` writes a kubeconfig
+   with a certificate of their own.
 11. **The steps in the password manager.** If the 1Password CLI, `op`, is on the path, the section
    gives its commands. The state passphrase goes to `op` through a pipe, from
    `EHOS_STATE_PASSPHRASE`, so it shows on no command line. If the variable is not set or is
-   empty, `op` makes no item. `tar` writes the copy to a temporary
-   file that only you can read, and `op` gets it only if `tar` succeeds. The command removes the
-   file, also when you stop it. A later copy replaces the first in the same document. Without
-   `op`, the section gives the steps in the 1Password app and in Apple Passwords.
+   empty, `op` makes no item. Without `op`, the section gives the steps in the 1Password app and
+   in Apple Passwords.
 
 ## Limits
 
-- Apple Passwords holds no files. Keep the copy of the installation in another place that only the
-  installation administrators can read.
 - `ehosctl` does not know the version of EHOS that runs without the cluster. The command says
   `VERSION`, and `ehosctl versions` shows it.
-- `ehosctl` cannot pack or encrypt the copy of the installation yet. The command prints the `tar`
-  command that makes it.
 
 ## JSON
 
@@ -105,6 +101,7 @@ installation administrator of this workstation, the certificates, the host of th
 
 ## Next steps
 
+- [Giving an installation to another installation administrator in a file](server-export.md)
 - [The server under an installation](server.md)
 - [Inviting a person as the operator](server-invite.md)
 - [The installation administrators of a server](server-admin.md)

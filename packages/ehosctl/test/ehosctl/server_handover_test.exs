@@ -47,27 +47,25 @@ defmodule Ehosctl.ServerHandoverTest do
 
              Put these in the password manager that the installation administrators share
              State passphrase. Without the state passphrase, ehosctl cannot change or remove the server.
-             Encrypted state, in a copy of ~/.ehos/acme. Without a current copy of the state, ehosctl cannot change or remove the server. Make the copy, without the files that ehosctl writes again:
-               (umask 077; rm -f ehos-acme.tgz && tar czf ehos-acme.tgz -C ~/.ehos --exclude acme/tofu/providers --exclude 'acme/tunnel.*' --exclude acme/kubeconfig acme)
-             If tar prints an error, the copy is not whole. Make it again.
-             Put the file in the password manager, and give the company that owns the installation a copy for its recovery kit. Then remove it from the disk. Make a new copy after each ehosctl server up.
-               rm ehos-acme.tgz
              The token of the machine account that the cluster pulls images with, a classic GitHub token with read:packages only. The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token. Give the company that owns the installation a copy for its recovery kit, with the sign-in of the machine account. If the cluster pulls with a token of your own, make a machine account first. The installation guide of EHOS says how, in "A token for the cluster". Then run ehosctl install with its token.
 
              The company that owns the installation keeps a recovery kit of its own
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
              If the server runs in an account that is not the company's, the installation moves to the company's account only as a new server.
              The company keeps a recovery kit in a password manager of its own, apart from the one that the installation administrators share.
-             The recovery kit holds the state passphrase, a copy of ~/.ehos/acme made after each ehosctl server up, the backup of OpenBao's key, and the sign-in and the token of the machine account that the cluster pulls images with.
+             The recovery kit holds the state passphrase, a copy of the installation made after each ehosctl server up, the backup of OpenBao's key, and the sign-in and the token of the machine account that the cluster pulls images with.
+             Write the copy with a passphrase. age asks for it, and the recovery kit keeps it beside the file:
+               ehosctl server export --installation acme --passphrase
+             Give the file to the company that owns the installation for its recovery kit. Then remove it from the disk. Without a current copy of the state, ehosctl cannot change or remove the server. A copy does not own the state: if no installation administrator is left, the company's up and down take the state over with --force.
              With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left".
 
              Add the person to the server
              You have no access of your own to the server yet. Add yourself first, with a new key. YOUR_NAME is your name as an installation administrator:
-               ssh-keygen -t ed25519 -f ~/.ssh/ehos_acme_admin
+               ehosctl server admin key --installation acme
                ehosctl server admin add YOUR_NAME --public-key ~/.ssh/ehos_acme_admin.pub --installation acme
                ehosctl server tunnel --installation acme --ssh-key ~/.ssh/ehos_acme_admin
-             The person makes an SSH key of their own on their machine, and sends you its .pub file. The private key stays on their machine:
-               ssh-keygen -t ed25519 -f ~/.ssh/ehos_acme_admin
+             The person makes an SSH key of their own for the installation on their machine, and sends you the .pub file that ehosctl names. The private key stays on their machine:
+               ehosctl server admin key --installation acme
              Add the person. NAME is their name as an installation administrator: 1 to 31 lowercase letters, digits and hyphens. FILE is their .pub file. Compare the fingerprint that ehosctl prints with the one that ssh-keygen -l -f prints on their machine:
                ehosctl server admin add NAME --public-key FILE --installation acme
              If you leave the installation, the person removes your access after they take it over. On Google Cloud, the metadata of the server can hold your key, which comes back after a removal: the person first puts their own key there. ADDRESS is their public IPv4 address, so that SSH still admits them. Each up replaces the addresses that SSH admits: before this step, the person runs ehosctl server handover again on their machine, and uses the up that it gives:
@@ -106,31 +104,29 @@ defmodule Ehosctl.ServerHandoverTest do
              The person signs in with it:
                EHOSCTL_CA_FILE=ca.crt ehosctl login --installation acme https://ehos.acme.example
 
-             Decide who owns the state
-             OpenTofu keeps the state of the server in a file on the workstation that ran ehosctl server up. Two copies of the state diverge.
-             An up or a down from an old copy can make a second server, or remove resources. Until the state is shared and locked, only its owner runs ehosctl server up and down.
-             SSH admits only the addresses that the last up was given: 203.0.113.4/32. The installation administrator who owns the state gives the address of each administrator to each up. ADDRESS is the public IPv4 address of the person:
+             Hand over the installation, or give a copy
+             OpenTofu keeps the state of the server in a file on the workstation that ran ehosctl server up. Two copies of the state diverge. Only the owner of the state runs ehosctl server up and down: ehosctl refuses them in a copy.
+             SSH admits only the addresses that the last up was given: 203.0.113.4/32. The installation administrator who owns the state gives the address of each administrator to each up. ADDRESS is the public IPv4 address of the person. If you give a copy, run this up before the export: a copy made before it misses its change:
                ehosctl server up --installation acme --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
+             If the person takes the installation over, hand them the state. FILE is the .pub file that they sent. After this, ehosctl refuses up and down on this computer:
+               ehosctl server export --installation acme --to FILE --hand-over
+             If you keep the state, give them a copy. A copy is current until the next up: after each up, export it again:
+               ehosctl server export --installation acme --to FILE
+             Send the file to the person. Only their key opens it. The file holds the state passphrase: remove it once they have imported it.
 
              What the person runs on their machine
-             Restore the copy of the installation. After this, the person owns the state:
-               (umask 077; mkdir -p ~/.ehos && tar xzf FILE -C ~/.ehos) && rm FILE
-             Take the state passphrase from the password manager, and give it to this shell. Paste it after the command, then press Return. The terminal does not show it:
-               stty -echo; IFS= read -r EHOS_STATE_PASSPHRASE; stty echo; export EHOS_STATE_PASSPHRASE
-             Each up replaces the addresses that SSH admits. Run ehosctl server handover again before you use this up later, so that it gives the addresses that SSH admits then.
-             Admit their address on SSH, and write a kubeconfig with a certificate of their own. ADDRESS is their public IPv4 address.
-               ehosctl server up --installation acme --ssh-key ~/.ssh/ehos_acme_admin --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
-               ehosctl server tunnel --installation acme --ssh-key ~/.ssh/ehos_acme_admin
+             Import the file. FILE is the file that you sent. ehosctl keeps the state passphrase in the system's keychain, if it has one. It prints the next commands, for a hand-over or for a copy:
+               ehosctl server import FILE
+             After a hand-over, the person runs the up that ehosctl prints, to admit their address on SSH. A copy runs no up: the owner of the state admits the address.
              Add the installation to ehosctl, with the token of the machine account from the password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ehosctl versions --installation acme shows it to you.
                ehosctl install --installation acme --version VERSION
                ehosctl login --installation acme
              On the server, ehosctl install changes only the token that the cluster pulls images with.
 
              Put the items in the password manager
-             In 1Password, make a vault for the installation and share it with the person. Add the state passphrase and the token of the machine account as Password items, and the copy as a Document.
+             In 1Password, make a vault for the installation and share it with the person. Add the state passphrase and the token of the machine account as Password items.
              If you install the 1Password CLI, op, this command prints the commands.
              In Apple Passwords, make a shared group with the person in it. Add the state passphrase and the token of the machine account to the group as passwords.
-             Apple Passwords holds no files. Keep the copy of ~/.ehos/acme in another place that only the installation administrators can read.
              """
   end
 
@@ -174,16 +170,6 @@ defmodule Ehosctl.ServerHandoverTest do
                ~S{error("EHOS_STATE_PASSPHRASE is not set") else . end)') && [ -n "$item" ] && } <>
                ~S{printf '%s' "$item" | op item create --vault ehos-acme --title 'ehos-acme } <>
                ~S{state passphrase' -)},
-             ~S{(umask 077; f=$(mktemp) && trap 'rm -f "$f"' EXIT && trap 'exit 130' INT } <>
-               ~S{TERM HUP && tar czf "$f" -C ~/.ehos --exclude acme/tofu/providers --exclude } <>
-               ~S{'acme/tunnel.*' --exclude acme/kubeconfig acme && op document create "$f" } <>
-               ~S{--vault ehos-acme --title 'ehos-acme copy of the installation' --file-name } <>
-               ~S{ehos-acme-$(date +%F).tgz)},
-             ~S{(umask 077; f=$(mktemp) && trap 'rm -f "$f"' EXIT && trap 'exit 130' INT } <>
-               ~S{TERM HUP && tar czf "$f" -C ~/.ehos --exclude acme/tofu/providers --exclude } <>
-               ~S{'acme/tunnel.*' --exclude acme/kubeconfig acme && op document edit } <>
-               ~S{'ehos-acme copy of the installation' "$f" --vault ehos-acme --file-name } <>
-               ~S{ehos-acme-$(date +%F).tgz)},
              "op vault user grant --vault ehos-acme --user EMAIL --permissions " <>
                "allow_viewing,allow_editing"
            ]
@@ -195,11 +181,13 @@ defmodule Ehosctl.ServerHandoverTest do
              "commands" => []
            } in section(json, "password_manager")
 
-    assert commands(json, "receiver") |> Enum.take(2) == [
-             "(umask 077; mkdir -p ~/.ehos && op document get 'ehos-acme copy of the " <>
-               "installation' --vault ehos-acme | tar xzf - -C ~/.ehos)",
-             "(umask 077; mkdir -p ~/.ehos && tar xzf FILE -C ~/.ehos) && rm FILE"
-           ]
+    assert commands(json, "receiver") |> hd() == "ehosctl server import FILE"
+
+    # T-45: the copy travels in an age file, not in tar or a 1Password document.
+    for section <- json["sections"], command <- commands(json, section["id"]) do
+      refute command =~ "tar ", command
+      refute command =~ "op document", command
+    end
   end
 
   test "on AWS, hands over no SSH key, and gives the person's own profile and key to their commands",
@@ -232,9 +220,9 @@ defmodule Ehosctl.ServerHandoverTest do
 
     # ada is an installation administrator on this workstation: nothing to add of their own.
     assert sections.add == [
-             {"The person makes an SSH key of their own on their machine, and sends you its " <>
-                ".pub file. The private key stays on their machine:",
-              ["ssh-keygen -t ed25519 -f ~/.ssh/ehos_shop_admin"]},
+             {"The person makes an SSH key of their own for the installation on their " <>
+                "machine, and sends you the .pub file that ehosctl names. The private key stays " <>
+                "on their machine:", ["ehosctl server admin key --installation shop"]},
              {"Add the person. NAME is their name as an installation administrator: 1 to 31 " <>
                 "lowercase letters, digits and hyphens. FILE is their .pub file. Compare the " <>
                 "fingerprint that ehosctl prints with the one that ssh-keygen -l -f prints on " <>
@@ -269,20 +257,19 @@ defmodule Ehosctl.ServerHandoverTest do
                 "the server through the cloud account. On this provider, that makes the server " <>
                 "again, and its databases are lost.", []}
 
-    assert Enum.at(sections.state, 2) ==
+    assert Enum.at(sections.state, 1) ==
              {"SSH admits only the addresses that the last up was given: ehosctl has no record " <>
                 "of them. The installation administrator who owns the state gives the address " <>
                 "of each administrator to each up. ADDRESS is the public IPv4 address of " <>
-                "the person:", ["ehosctl server up --installation shop --ssh-from ADDRESS"]}
+                "the person. If you give a copy, run this up before the export: a copy made " <>
+                "before it misses its change:",
+              ["ehosctl server up --installation shop --ssh-from ADDRESS"]}
 
-    assert Enum.at(sections.receiver, 3) ==
-             {"Admit their address on SSH, and write a kubeconfig with a certificate of their " <>
-                "own. ADDRESS is their public IPv4 address. PROFILE is their own AWS profile.",
-              [
-                "ehosctl server up --installation shop --aws-profile PROFILE --ssh-key " <>
-                  "~/.ssh/ehos_shop_admin --ssh-from ADDRESS",
-                "ehosctl server tunnel --installation shop --ssh-key ~/.ssh/ehos_shop_admin"
-              ]}
+    # T-45: the receiver imports the file; ehosctl server import prints the up of a hand-over,
+    # and a copy runs none.
+    refute Enum.any?(sections.receiver, fn {_sentence, commands} ->
+             Enum.any?(commands, &String.starts_with?(&1, "ehosctl server up"))
+           end)
   end
 
   # ehos-tools#1111: `up` reads the profile that `installation.json` recorded.

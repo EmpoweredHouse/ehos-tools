@@ -66,7 +66,8 @@ defmodule Ehosctl.Server do
   def summary, do: "Make, reach, read and remove the server of an installation."
 
   @impl Ehosctl.Command
-  def mounted, do: [Ehosctl.ServerAdmin, Ehosctl.ServerHandover]
+  def mounted,
+    do: [Ehosctl.ServerAdmin, Ehosctl.ServerHandover, Ehosctl.ServerExport, Ehosctl.ServerImport]
 
   @where [
     installation: [
@@ -181,6 +182,13 @@ defmodule Ehosctl.Server do
           about: "Make the server, or change it to match the modules, and wait until k3s runs.",
           options: @where ++ @up,
           flags: [
+            force: [
+              long: "--force",
+              help:
+                "Run from a copy of the installation that another installation administrator " <>
+                  "owns, or that you handed over. This copy then owns the state, and every " <>
+                  "other copy is stale."
+            ],
             replace: [
               long: "--replace",
               help:
@@ -240,6 +248,13 @@ defmodule Ehosctl.Server do
               help:
                 "Do not ask for the name. ehosctl accepts it only with --installation on the " <>
                   "command line."
+            ],
+            force: [
+              long: "--force",
+              help:
+                "Run from a copy of the installation that another installation administrator " <>
+                  "owns, or that you handed over. This copy then owns the state, and every " <>
+                  "other copy is stale."
             ]
           ]
         ],
@@ -555,6 +570,7 @@ defmodule Ehosctl.Server do
       home: home,
       ssh_from: options[:ssh_from] || [],
       replace: parsed.flags[:replace] == true,
+      force: parsed.flags[:force] == true,
       public_certificates: parsed.flags[:public_certificates] == true,
       runner: Keyword.get(opts, :runner, Ehosctl.PlatformRunner),
       progress: &Ehosctl.PlatformReport.progress/1,
@@ -565,7 +581,7 @@ defmodule Ehosctl.Server do
       # it runs, as one suggested after `--installation` would not otherwise (ehos-tools#194).
       name_in_commands: true
     )
-    |> Keyword.put(:passphrase, passphrase(opts))
+    |> Keyword.put(:passphrase, passphrase(name, opts))
   end
 
   # eh-os D-199: the person who makes a server is its first installation administrator, by their
@@ -656,9 +672,29 @@ defmodule Ehosctl.Server do
   defp pending(version, true), do: version
   defp pending(_version, false), do: nil
 
-  defp passphrase(opts) do
+  @doc """
+  The passphrase of the state of the installation `name`: `opts[:passphrase]`, else
+  `EHOS_STATE_PASSPHRASE`, else the one `ehosctl server import` kept in the system's keychain
+  (`Ehosctl.StatePassphrase`, T-45), else `nil`. A keychain that does not answer is one that
+  keeps none: `EhosPlatform.Server` then says to set the variable.
+  """
+  @spec passphrase(String.t(), keyword()) :: String.t() | nil
+  def passphrase(name, opts) do
     env = Ehosctl.SystemEnv.current().all()
-    Keyword.get(opts, :passphrase, env["EHOS_STATE_PASSPHRASE"])
+
+    Keyword.get_lazy(opts, :passphrase, fn ->
+      case env["EHOS_STATE_PASSPHRASE"] do
+        empty when empty in [nil, ""] -> kept_passphrase(name)
+        passphrase -> passphrase
+      end
+    end)
+  end
+
+  defp kept_passphrase(name) do
+    case Ehosctl.StatePassphrase.current().get(name) do
+      {:ok, passphrase} -> passphrase
+      _none -> nil
+    end
   end
 
   # A release `up` downloaded is kept once `up` has applied it, which the state changing shows,
