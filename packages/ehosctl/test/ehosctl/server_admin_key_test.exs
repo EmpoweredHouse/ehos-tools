@@ -32,6 +32,8 @@ defmodule Ehosctl.ServerAdminKeyTest do
               ✓ You have a new SSH key for the installation office: ~/.ssh/ehos_office_admin.
                 Public key    ~/.ssh/ehos_office_admin.pub
                 Fingerprint   #{fingerprint(line)}
+              The public key, which you can also send as this line:
+                #{line}
               Send the public key to the installation administrator who gives you the installation. Tell them the fingerprint by another channel, such as a call, so that they can compare it.
               They add you to the server and export the installation to you. NAME is your name as an installation administrator:
                 ehosctl server admin add NAME --public-key ehos_office_admin.pub --installation office
