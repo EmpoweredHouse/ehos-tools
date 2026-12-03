@@ -431,6 +431,32 @@ defmodule Ehosctl.ServerExportTest do
                %{"provider" => "gcp", "administrator" => "jan", "owner" => false}
     end
 
+    test "names the one key of ~/.ssh that opened the file in the next commands", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      key = Path.join(receiver, ".ssh/ehos_other_admin")
+      File.mkdir_p!(Path.dirname(key))
+      File.write!(key, "private")
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, args, [] ->
+        assert ["-d", "-o", out, "-i", ^key, ^file] = args
+        File.cp!(file <> ".tgz", out)
+        0
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file], [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key #{key}\n"
+    end
+
     test "says how to read the passphrase from the file when no keychain keeps it", %{
       giver: giver,
       receiver: receiver,

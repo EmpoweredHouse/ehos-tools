@@ -462,6 +462,14 @@ defmodule Ehosctl.ServerImport do
   # The next commands reach the server with the first key that `--ssh-key` gave, when it gave one,
   # as a path that works from any directory.
   defp ssh_key(%{ssh_key: [given | _more]}), do: given |> Path.expand() |> Shell.word()
+
+  # The one key `~/.ssh` held opened the file: it may be another installation's.
+  defp ssh_key(%{sealed: :keys, identities: [found]} = imported) do
+    if Path.basename(found) == "ehos_#{imported.name}_admin",
+      do: Ehosctl.ServerAdminKey.path(imported.name),
+      else: Shell.word(found)
+  end
+
   defp ssh_key(imported), do: Ehosctl.ServerAdminKey.path(imported.name)
 
   defp passphrase_value({:ok, where, :none}), do: [{"State passphrase", "Kept in #{where}"}]
