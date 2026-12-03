@@ -477,6 +477,19 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
+    # The copy is read into memory: a file that inflates to more is refused before.
+    test "refuses a copy larger than an installation's folder", %{receiver: receiver, age: age} do
+      stub_home(receiver)
+      big = :binary.copy(<<0>>, 64 * 1024 * 1024 + 1)
+      file = crafted(receiver, age, [{~c"office/terraform.tfstate", big}])
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "The copy holds more than 64 MiB, more than an installation's folder."
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
     # A kubeconfig of the sender's would point the receiver's install at their cluster.
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)

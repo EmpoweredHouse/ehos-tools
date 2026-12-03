@@ -14,6 +14,9 @@ defmodule Ehosctl.InstallationCopy do
 
   @manifest "ehos-export.json"
   @format 1
+  # An installation's folder holds a state, its records and a release's modules: a few MB. The
+  # copy is read into memory, so a file that inflates past this is refused before it is.
+  @max_bytes 64 * 1024 * 1024
 
   @typedoc """
   What `ehos-export.json` holds: the format of the copy, the installation's name, the state
@@ -133,6 +136,7 @@ defmodule Ehosctl.InstallationCopy do
   def unpack(tar) do
     with {:ok, members} <- members(tar),
          :ok <- regular(members),
+         :ok <- bounded(members),
          {:ok, files} <- extracted(tar),
          {:ok, manifest} <- manifest(files),
          {:ok, name} <- name(manifest) do
@@ -152,6 +156,15 @@ defmodule Ehosctl.InstallationCopy do
       do: :ok,
       else:
         {:error, "The copy holds a link or a special file. ehosctl reads regular files alone."}
+  end
+
+  defp bounded(members) do
+    if Enum.sum_by(members, &elem(&1, 2)) <= @max_bytes,
+      do: :ok,
+      else:
+        {:error,
+         "The copy holds more than #{div(@max_bytes, 1024 * 1024)} MiB, more than an " <>
+           "installation's folder. ehosctl reads none of it."}
   end
 
   defp extracted(tar) do
