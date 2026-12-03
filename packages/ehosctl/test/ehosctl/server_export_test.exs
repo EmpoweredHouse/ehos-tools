@@ -487,6 +487,36 @@ defmodule Ehosctl.ServerExportTest do
                  "  Its passphrase     In macOS's keychain, as #{kept}\n"
     end
 
+    test "with --force, says the keychain holds the earlier passphrase when it keeps no new one",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase ->
+        {:error, "the keychain is locked"}
+      end)
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert stdout =~
+               "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
+                 "the passphrase of the installation that was there, which does not open this " <>
+                 "copy: ehosctl server reads it until you set EHOS_STATE_PASSPHRASE."
+    end
+
     test "puts the installation that was there back when --force cannot write the copy", %{
       giver: giver,
       receiver: receiver,

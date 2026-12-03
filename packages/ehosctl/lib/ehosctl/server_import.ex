@@ -360,16 +360,26 @@ defmodule Ehosctl.ServerImport do
     do:
       {:error,
        "The keychain keeps the passphrase of the installation that was there, and ehosctl " <>
-         "could not keep it apart: #{message}. ehosctl did not replace it."}
+         "could not keep it apart: #{message}. ehosctl did not replace it. #{stale()}"}
 
   defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
        when is_binary(passphrase) do
     case Ehosctl.StatePassphrase.current().put(name, passphrase) do
       :ok -> {:ok, Ehosctl.StatePassphrase.current().where(), previous}
       {:error, :none} -> {:error, "This computer has no keychain that ehosctl can use."}
-      {:error, message} -> {:error, "ehosctl could not keep it: #{message}."}
+      {:error, message} -> {:error, "ehosctl could not keep it: #{message}.#{stale(previous)}"}
     end
   end
+
+  # The keychain still holds the passphrase of the installation that `--force` moved aside, under
+  # the name of this copy.
+  defp stale({:moved, _as}), do: " " <> stale()
+  defp stale(_previous), do: ""
+
+  defp stale,
+    do:
+      "The keychain still holds the passphrase of the installation that was there, which does " <>
+        "not open this copy: ehosctl server reads it until you set EHOS_STATE_PASSPHRASE."
 
   defp kept_passphrase(_previous, _manifest), do: {:error, "The copy holds no state passphrase."}
 
