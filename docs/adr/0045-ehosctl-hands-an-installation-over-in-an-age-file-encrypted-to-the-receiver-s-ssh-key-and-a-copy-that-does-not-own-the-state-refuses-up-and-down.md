@@ -139,10 +139,11 @@ already, so it refuses a copy, with or without `--force`.
 
 ### Confirmation
 
-- A round trip in `packages/ehosctl`'s tests with the real `age`: `export` of an invented
-  installation in one home, `import` in another, gives the same files but the three left out, with
-  modes `0700` and `0600`; a second `import` refuses; a file encrypted to another key does not
-  open.
+- A round trip in `packages/ehosctl`'s tests, with a mock of the runner in place of `age`, since no
+  test runs mise: `export` of an invented installation in one home, `import` in another, gives the
+  same files but the three left out, with modes `0700` and `0600`; a second `import` refuses. The
+  pull request that adds the commands runs the same round trip once with the real `age`, from a
+  built binary, and a file encrypted to another key does not open.
 - `EhosPlatform.Tools`'s doctest lists `age`.
 - `EhosPlatform.Server`'s tests: `up` and `down` refuse a folder marked `owner: false` or
   `handed_over`, and pass it with `force: true`.

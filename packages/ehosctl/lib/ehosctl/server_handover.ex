@@ -6,8 +6,11 @@ defmodule Ehosctl.ServerHandover do
   guide ("Share an installation with another installation administrator") filled in with what
   ehosctl knows of the installation. Nobody hands over an SSH key or a kubeconfig: the person makes
   a key of their own, which the giver adds with `ehosctl server admin add`, and their `tunnel`
-  gets a certificate of their own (eh-os D-199). The company that owns the installation keeps its
-  recovery kit apart from the installation administrators (eh-os D-208).
+  gets a certificate of their own (eh-os D-199). The copy of the installation goes in a file that
+  `ehosctl server export` encrypts to the person's key, which `ehosctl server import` opens, either
+  as a hand-over of the state or as a copy that runs neither `up` nor `down` (T-45). The company
+  that owns the installation keeps its recovery kit apart from the installation administrators
+  (eh-os D-208).
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it reads the
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
@@ -292,13 +295,14 @@ defmodule Ehosctl.ServerHandover do
 
   defp only_ca(_public_or_none), do: "Give them nothing else."
 
-  defp shared(facts) do
+  defp shared(_facts) do
     %{
       id: :shared,
       title: "Put these in the password manager that the installation administrators share",
-      parts:
-        [say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}")] ++
-          copy(facts) ++ [pull_token()]
+      parts: [
+        say("#{Secret.label(:state_passphrase)}. #{Secret.weight(:state_passphrase)}"),
+        pull_token()
+      ]
     }
   end
 
@@ -350,9 +354,20 @@ defmodule Ehosctl.ServerHandover do
             "one that the installation administrators share."
         ),
         say(
-          "The recovery kit holds the state passphrase, a copy of #{facts.home}/#{facts.name} " <>
-            "made after each ehosctl server up, the backup of OpenBao's key, and the sign-in " <>
-            "and the token of the machine account that the cluster pulls images with."
+          "The recovery kit holds the state passphrase, a copy of the installation made after " <>
+            "each ehosctl server up, the backup of OpenBao's key, and the sign-in and the token " <>
+            "of the machine account that the cluster pulls images with."
+        ),
+        run(
+          "Write the copy with a passphrase. age asks for it, and the recovery kit keeps it " <>
+            "beside the file:",
+          ["ehosctl server export --installation #{word(facts.name)} --passphrase"]
+        ),
+        say(
+          "Give the file to the company that owns the installation for its recovery kit. Then " <>
+            "remove it from the disk. #{Secret.weight(:encrypted_state)} A copy does not own the " <>
+            "state: if no installation administrator is left, the company's up and down take " <>
+            "the state over with --force."
         ),
         say(way_in(facts.provider))
       ]
@@ -378,62 +393,6 @@ defmodule Ehosctl.ServerHandover do
         "with the recovery kit, and the server keeps its disk. The installation guide of EHOS " <>
         "says how, in \"Get in when no installation administrator is left\"."
 
-  defp copy(%{op?: true} = facts),
-    do: [
-      say(
-        "#{copy_label(facts)} #{Secret.weight(:encrypted_state)} The section about the " <>
-          "password manager has the commands."
-      )
-    ]
-
-  defp copy(facts),
-    do: [
-      run(
-        "#{copy_label(facts)} #{Secret.weight(:encrypted_state)} Make the copy, without the " <>
-          "files that ehosctl writes again:",
-        ["(umask 077; rm -f #{archive(facts)} && tar czf #{archive(facts)} #{tar_args(facts)})"]
-      ),
-      say(not_whole()),
-      run(
-        "Put the file in the password manager, and give the company that owns the " <>
-          "installation a copy for its recovery kit. Then remove it from the disk. Make a new " <>
-          "copy after each ehosctl server up.",
-        ["rm #{archive(facts)}"]
-      )
-    ]
-
-  defp copy_label(facts),
-    do: "#{Secret.label(:encrypted_state)}, in a copy of #{facts.home}/#{facts.name}."
-
-  # The file on the disk has no date, so the `rm` after it names it on any day; the copy in
-  # 1Password has one.
-  defp archive(facts), do: "ehos-#{facts.name}.tgz"
-  defp dated_archive(facts), do: "ehos-#{facts.name}-$(date +%F).tgz"
-
-  # tar's errors scroll past before the next step, so what one means is said here.
-  defp not_whole, do: "If tar prints an error, the copy is not whole. Make it again."
-
-  # The copy goes to 1Password only once tar has written it whole, from a file of mktemp's,
-  # which only its owner reads, and which the command removes whatever happened.
-  # The traps remove the file on an interrupt too: dash runs an EXIT trap on no signal, so a
-  # signal exits the subshell first.
-  defp staged(facts, op),
-    do:
-      "(umask 077; f=$(mktemp) && trap 'rm -f #{tar_file()}' EXIT && trap 'exit 130' INT TERM " <>
-        "HUP && tar czf #{tar_file()} #{tar_args(facts)} && #{op} --file-name " <>
-        "#{dated_archive(facts)})"
-
-  defp tar_file, do: ~S("$f")
-
-  # The guide's exclusions: the provider's program for this workstation, the tunnel's files and
-  # the kubeconfig, which the next commands write again.
-  defp tar_args(facts) do
-    n = facts.name
-
-    "-C #{shell_path(facts.home)} --exclude #{word(n <> "/tofu/providers")} " <>
-      "--exclude #{word(n <> "/tunnel.*")} --exclude #{word(n <> "/kubeconfig")} #{word(n)}"
-  end
-
   # eh-os D-199: the person gets an SSH key of their own, which the giver adds; nobody hands over
   # a key. A giver with no access of their own yet adds themself first.
   defp add(facts) do
@@ -448,9 +407,10 @@ defmodule Ehosctl.ServerHandover do
         yourself(facts, key) ++
           [
             run(
-              "The person makes an SSH key of their own on their machine, and sends you its " <>
-                ".pub file. The private key stays on their machine:",
-              ["ssh-keygen -t ed25519 -f #{key}"]
+              "The person makes an SSH key of their own for the installation on their machine, " <>
+                "and sends you the .pub file that ehosctl names. The private key stays on their " <>
+                "machine:",
+              ["ehosctl server admin key --installation #{n}"]
             ),
             run(
               "Add the person. NAME is their name as an installation administrator: 1 to 31 " <>
@@ -515,7 +475,7 @@ defmodule Ehosctl.ServerHandover do
         "You have no access of your own to the server yet. Add yourself first, with a new key. " <>
           "YOUR_NAME is your name as an installation administrator:",
         [
-          "ssh-keygen -t ed25519 -f #{key}",
+          "ehosctl server admin key --installation #{n}",
           "ehosctl server admin add YOUR_NAME --public-key #{key}.pub --installation #{n}",
           "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
         ]
@@ -704,18 +664,33 @@ defmodule Ehosctl.ServerHandover do
   defp host_said(%{host: nil}), do: [say("HOST is the host of the console.")]
   defp host_said(_facts), do: []
 
+  # T-45: the file is encrypted to the person's key; a hand-over gives them the state, and a copy
+  # runs neither `up` nor `down`.
   defp state(facts) do
+    n = word(facts.name)
+
     %{
       id: :state,
-      title: "Decide who owns the state",
+      title: "Hand over the installation, or give a copy",
       parts: [
         say(
           "OpenTofu keeps the state of the server in a file on the workstation that ran " <>
-            "ehosctl server up. Two copies of the state diverge."
+            "ehosctl server up. Two copies of the state diverge. Only the owner of the state " <>
+            "runs ehosctl server up and down: ehosctl refuses them in a copy."
+        ),
+        run(
+          "If the person takes the installation over, hand them the state. FILE is the .pub file " <>
+            "that they sent. After this, ehosctl refuses up and down on this computer:",
+          ["ehosctl server export --installation #{n} --to FILE --hand-over"]
+        ),
+        run(
+          "If you keep the state, give them a copy. A copy is current until the next up: after " <>
+            "each up, export it again:",
+          ["ehosctl server export --installation #{n} --to FILE"]
         ),
         say(
-          "An up or a down from an old copy can make a second server, or remove resources. " <>
-            "Until the state is shared and locked, only its owner runs ehosctl server up and down."
+          "Send the file to the person. Only their key opens it. The file holds the state " <>
+            "passphrase: remove it once they have imported it."
         ),
         ssh_from(facts)
       ]
@@ -739,91 +714,36 @@ defmodule Ehosctl.ServerHandover do
 
   defp receiver(facts) do
     n = word(facts.name)
-    key = own_key(facts)
 
     %{
       id: :receiver,
       title: "What the person runs on their machine",
-      parts:
-        [
-          run(
-            "Restore the copy of the installation. After this, the person owns the state:",
-            restore(facts)
-          )
-          | restore_without_op(facts)
-        ] ++
+      parts: [
+        run(
+          "Import the file. FILE is the file that you sent. ehosctl keeps the state passphrase " <>
+            "in the system's keychain, if it has one. It prints the next commands, for a " <>
+            "hand-over or for a copy:",
+          ["ehosctl server import FILE"]
+        ),
+        say(
+          "After a hand-over, the person runs the up that ehosctl prints, to admit their address " <>
+            "on SSH. A copy runs no up: the owner of the state admits the address."
+        ),
+        run(
+          "Add the installation to ehosctl, with the token of the machine account from the " <>
+            "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: " <>
+            "ehosctl versions --installation #{n} shows it to you.",
           [
-            run(
-              "Take the state passphrase from the password manager, and give it to this shell. " <>
-                "Paste it after the command, then press Return. The terminal does not show it:",
-              [
-                "stty -echo; IFS= read -r EHOS_STATE_PASSPHRASE; stty echo; export EHOS_STATE_PASSPHRASE"
-              ]
-            ),
-            say(
-              "Each up replaces the addresses that SSH admits. Run ehosctl server handover again " <>
-                "before you use this up later, so that it gives the addresses that SSH admits then."
-            ),
-            run(
-              "Admit their address on SSH, and write a kubeconfig with a certificate of their " <>
-                "own. ADDRESS is their public IPv4 address.#{account_said(facts)}",
-              [
-                "ehosctl server up --installation #{n}#{account(facts)} --ssh-key #{key}" <>
-                  "#{kept(facts)} --ssh-from ADDRESS",
-                "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
-              ]
-            ),
-            run(
-              "Add the installation to ehosctl, with the token of the machine account from the " <>
-                "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: " <>
-                "ehosctl versions --installation #{n} shows it to you.",
-              [
-                "ehosctl install --installation #{n} --version VERSION",
-                "ehosctl login --installation #{n}"
-              ]
-            ),
-            say(
-              "On the server, ehosctl install changes only the token that the cluster pulls images with."
-            )
+            "ehosctl install --installation #{n} --version VERSION",
+            "ehosctl login --installation #{n}"
           ]
+        ),
+        say(
+          "On the server, ehosctl install changes only the token that the cluster pulls images with."
+        )
+      ]
     }
   end
-
-  defp restore_without_op(%{op?: true}),
-    do: [
-      run(
-        "If the person does not have the 1Password CLI, they save the document from the " <>
-          "1Password app as FILE, and run:",
-        restore_from_file()
-      )
-    ]
-
-  defp restore_without_op(_facts), do: []
-
-  # `up` uses the profile or the entry `installation.json` recorded, the giver's, unless given
-  # another, and records it; `tunnel` reads what `up` recorded, and takes no other.
-  defp account(%{provider: :aws}), do: " --aws-profile PROFILE"
-  defp account(%{provider: :ovh}), do: " --os-cloud ENTRY"
-  defp account(_facts), do: ""
-
-  defp account_said(%{provider: :aws}), do: " PROFILE is their own AWS profile."
-  defp account_said(%{provider: :ovh}), do: " ENTRY is their own entry in clouds.yaml."
-  defp account_said(_facts), do: ""
-
-  # Each `up` replaces the blocks SSH admits, so one that leaves them out shuts the others out.
-  defp kept(facts), do: Enum.map_join(facts.ssh_from, &" --ssh-from #{word(&1)}")
-
-  defp restore(%{op?: true} = facts),
-    do: [
-      "(umask 077; mkdir -p ~/.ehos && op document get #{word(copy_title(facts))} --vault " <>
-        "#{word(vault(facts))} | tar xzf - -C ~/.ehos)"
-    ]
-
-  defp restore(_facts), do: restore_from_file()
-
-  # The file a person saved is theirs to remove once its contents are in `~/.ehos`.
-  defp restore_from_file,
-    do: ["(umask 077; mkdir -p ~/.ehos && tar xzf FILE -C ~/.ehos) && rm FILE"]
 
   defp password_manager(%{op?: true} = facts) do
     vault = word(vault(facts))
@@ -845,25 +765,6 @@ defmodule Ehosctl.ServerHandover do
               "#{vault} --title #{word("ehos-#{facts.name} state passphrase")} -)"
           ]
         ),
-        run(
-          "Put the copy of the installation in it. tar writes it to a temporary file that only " <>
-            "you can read, and op gets it only if tar succeeds. The command removes the file:",
-          [
-            staged(
-              facts,
-              "op document create #{tar_file()} --vault #{vault} --title " <>
-                "#{word(copy_title(facts))}"
-            )
-          ]
-        ),
-        # A second document of the same title would make the person's `op document get` refuse,
-        # or restore an old state. A failed tar leaves the last good copy as it is.
-        run("After each ehosctl server up, replace the copy in the same document:", [
-          staged(
-            facts,
-            "op document edit #{word(copy_title(facts))} #{tar_file()} --vault #{vault}"
-          )
-        ]),
         say(
           "Put the token of the machine account in the vault as a Password item, from the " <>
             "1Password app."
@@ -876,31 +777,28 @@ defmodule Ehosctl.ServerHandover do
     }
   end
 
-  defp password_manager(facts) do
+  defp password_manager(_facts) do
     %{
       id: :password_manager,
       title: "Put the items in the password manager",
       parts: [
         say(
           "In 1Password, make a vault for the installation and share it with the person. Add " <>
-            "the state passphrase and the token of the machine account as Password items, and " <>
-            "the copy as a Document."
+            "the state passphrase and the token of the machine account as Password items."
         ),
         say("If you install the 1Password CLI, op, this command prints the commands."),
         say(
           "In Apple Passwords, make a shared group with the person in it. Add the state " <>
             "passphrase and the token of the machine account to the group as passwords."
-        ),
-        say(
-          "Apple Passwords holds no files. Keep the copy of #{facts.home}/#{facts.name} in " <>
-            "another place that only the installation administrators can read."
         )
       ]
     }
   end
 
   defp vault(facts), do: "ehos-#{facts.name}"
-  defp copy_title(facts), do: "ehos-#{facts.name} copy of the installation"
+
+  # Each `up` replaces the blocks SSH admits, so one that leaves them out shuts the others out.
+  defp kept(facts), do: Enum.map_join(facts.ssh_from, &" --ssh-from #{word(&1)}")
 
   defp say(sentence), do: {sentence, []}
   defp run(sentence, commands), do: {sentence, commands}

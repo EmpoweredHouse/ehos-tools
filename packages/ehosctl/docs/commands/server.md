@@ -140,6 +140,11 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   one cause: then do not use `--replace`. Get a copy made after the last `up` from the
   installation administrator who owns the state. If no installation administrator is left, follow
   [Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left).
+- `--force`: run from a copy of the installation that another installation administrator owns, or
+  that you handed over
+  ([Giving an installation to another installation administrator in a file](server-export.md)).
+  Without it, `up` refuses, and changes nothing. With it, this copy owns the state, and every other
+  copy is stale.
 - `--public-certificates`: opens port 53, over UDP and TCP, for an installation that gets its
   certificates from Let's Encrypt (`ehosctl install --public-certificates`). A later `up` keeps it.
   The modules of an EHOS release before 0.27.0 cannot open port 53. `up` refuses them, and changes
@@ -283,6 +288,9 @@ You cannot undo `down`. EHOS makes no backups yet. `down` removes:
 
 `down` says this, with the provider, the region and the console of the installation. It removes
 nothing until you type the name of the installation. A `y`, another name or no answer exits 1.
+
+In a copy that another installation administrator owns, or that you handed over, `down` refuses,
+and changes nothing. `--force` takes the state over first.
 
 `--yes` asks nothing. `ehosctl` accepts it only with `--installation` on the command line, so a
 script names the server that it removes in its own text. If a script pipes the name in, it also
