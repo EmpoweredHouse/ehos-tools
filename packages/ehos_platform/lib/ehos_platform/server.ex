@@ -429,7 +429,7 @@ defmodule EhosPlatform.Server do
       # the lift of the protection applies, or after it on a provider with no lift.
       with :ok <- init(server),
            :ok <- scope_held(server),
-           {:ok, lifted} <- lift_protection(server, fn -> take_over(server, opts) end),
+           {:ok, lifted} <- lift_protection(server, taking_over(server, opts)),
            :ok <- take_over(server, opts),
            :ok <- removing(server),
            :ok <-
@@ -2029,6 +2029,8 @@ defmodule EhosPlatform.Server do
   defp not_owner(%{"handed_over" => %{} = handed_over}), do: {:handed_over, handed_over}
   defp not_owner(%{"owner" => false}), do: :copy
   defp not_owner(_place), do: nil
+
+  defp taking_over(server, opts), do: fn -> take_over(server, opts) end
 
   defp take_over(server, opts) do
     if not_owner(server.place) != nil and Keyword.get(opts, :force, false),
