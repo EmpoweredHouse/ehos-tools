@@ -371,6 +371,8 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
+  defp kept_passphrase(_previous, _manifest), do: {:error, "The copy holds no state passphrase."}
+
   # The keychain still holds the passphrase of the installation that `--force` moved aside, under
   # the name of this copy.
   defp stale({:moved, _as}), do: " " <> stale()
@@ -380,8 +382,6 @@ defmodule Ehosctl.ServerImport do
     do:
       "The keychain still holds the passphrase of the installation that was there, which does " <>
         "not open this copy: ehosctl server reads it until you set EHOS_STATE_PASSPHRASE."
-
-  defp kept_passphrase(_previous, _manifest), do: {:error, "The copy holds no state passphrase."}
 
   defp ssh_from(vars), do: Enum.filter(List.wrap(vars["ssh_from"]), &is_binary/1)
 
