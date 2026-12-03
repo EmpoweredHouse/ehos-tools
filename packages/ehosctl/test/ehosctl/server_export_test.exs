@@ -388,7 +388,8 @@ defmodule Ehosctl.ServerExportTest do
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
       Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
 
-      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+      {0, stdout, ""} =
+        ehosctl(~w(server import #{file} --ssh-key /keys/../keys/anna --ssh-key /keys/bob), [])
 
       assert stdout =~
                """

@@ -449,8 +449,9 @@ defmodule Ehosctl.ServerImport do
       ])
     ]
 
-  # The next commands reach the server with the key that `--ssh-key` gave, when it gave one.
-  defp ssh_key(%{ssh_key: [given]}), do: Shell.word(given)
+  # The next commands reach the server with the first key that `--ssh-key` gave, when it gave one,
+  # as a path that works from any directory.
+  defp ssh_key(%{ssh_key: [given | _more]}), do: given |> Path.expand() |> Shell.word()
   defp ssh_key(imported), do: Ehosctl.ServerAdminKey.path(imported.name)
 
   defp passphrase_value({:ok, where, :none}), do: [{"State passphrase", "Kept in #{where}"}]
