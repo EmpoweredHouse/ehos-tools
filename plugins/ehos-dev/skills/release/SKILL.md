@@ -82,8 +82,8 @@ tag's release job publishes the release, and a re-run of the release workflow's 
    files, each changelog's new section, `.changes/<package>/X.Y.Z.md`, the fragments removed, and
    nothing else. Its description holds the notes of the release, with each fragment's issue and
    whether it is still open. An open issue may be unfinished work. A wrong version is not fixed in
-   the pull request, which only the App may push to: close it, delete its branch, and start again
-   with `version`.
+   the pull request, which only the App may push to: on the user's go, close it, delete its
+   branch, and start again with `version`.
 3. **An administrator merges it.** The workflow tags only a merge by an administrator. On the push
    of the merge, it checks the merge commit again, then runs the repository's costly checks on it
    once, with no cache. If everything passes, the App tags the merge commit with an annotated tag
@@ -125,9 +125,10 @@ tag's release job publishes the release, and a re-run of the release workflow's 
 - **ehos-tools**: the costly checks are `ci.yml`: every package's gate, the binaries, and for
   `ehosctl` `e2e` on four platforms. `release-ehosctl.yml` publishes the binaries of the run the tag
   names; `release-package.yml` publishes any other package.
-  - `ehosctl`: after its release, `release-ehosctl.yml` opens a pull request "Move the template's
-    ehosctl pin to X.Y.Z". The person who released owns it, and `Ehosctl.TemplateTest` fails each
-    pull request that runs `ehosctl`'s tests until it merges.
+  - `ehosctl`: after its release, `release-ehosctl.yml` opens an issue "Move the template's
+    ehosctl pin to X.Y.Z". The person who released opens the pull request it asks for, and
+    `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests until that pull
+    request merges.
   - `ehos_app`: before its release, point `ehos-app plugin` in `packages/ehos_app/priv/pins.json`
     at the commit the `ehos-app-vX.Y.Z` tag names; the release refuses a commit no protected tag
     names. Releasing `ehos_app` is not enough for new applications: `ehosctl` pins it
@@ -144,16 +145,17 @@ tag's release job publishes the release, and a re-run of the release workflow's 
 
 ### See a release before starting it
 
-Start one of these only when the user asks. The release job started by hand on a commit of
-`main` writes into its summary what a release of that commit would publish, and publishes nothing:
+Start any run of this section only when the user asks. The release job started by hand on a
+commit of `main` writes into its summary what a release of that commit would publish, and
+publishes nothing:
 
 - eh-os: `gh workflow run Release -f ref=main`;
 - ehos_contract: `gh workflow run release.yml -f ref=main`;
 - a package of ehos-tools: `gh workflow run release-package.yml -f package=<package> -f ref=main`.
 
 `ehosctl` has no such job: CI builds its binaries and `release.json` from the branch it runs on,
-as the run's artifact, and writes no summary (`gh workflow run CI --ref main`). That run starts
-`e2e` on macOS runners, which cost ten times as much as Linux ones.
+as the run's artifact, and writes no summary (`gh workflow run CI --ref main`). That run also
+starts `e2e` on four platforms, which takes about 20 minutes on macOS.
 
 To read the notes of the next release, read the description of its pull request.
 
@@ -166,12 +168,15 @@ A plugin is the exception: it has no changelog and no release workflow.
    version that already has its tag (`mix review.plugins`). A change to `ehos-core` raises
    `ehos-dev`'s and `ehos-app`'s versions too, and a change to `ehos-app` its version in
    `packages/ehos_app/priv/pins.json`; ehos-tools' `CONTRIBUTING.md` has the steps.
-2. **Tag the merge commit**, on the user's go for the tag, once the merge's checks pass. Take its
-   SHA from the merged pull request (`gh pr view <n> --json mergeCommit`), check that
-   `git show <sha>:plugins/<plugin>/.claude-plugin/plugin.json` holds `X.Y.Z`, then
-   `git tag <plugin>-vX.Y.Z <sha>` and `git push origin refs/tags/<plugin>-vX.Y.Z`, that tag
-   alone (a change to `ehos-core` puts its three tags on the same commit). It publishes no
-   GitHub release. A project's marketplace `ref` names the tag, so it never moves.
+2. **Tag the merge commit**, on the user's go for the tag. `<tag>` is the plugin's tag from the
+   table: `<plugin>-vX.Y.Z`, and `ehos-contract-plugin-vX.Y.Z` in ehos_contract. Take the SHA from
+   the merged pull request (`gh pr view <n> --json mergeCommit`), check that
+   `git merge-base --is-ancestor <sha> origin/main` succeeds after a `git fetch`, and that
+   `git show <sha>:plugins/<plugin>/.claude-plugin/plugin.json` holds `X.Y.Z`. Then
+   `git tag <tag> <sha>` and `git push origin refs/tags/<tag>`. Push only the plugin's tags: a
+   change to `ehos-core` puts three on the same commit, each checked against its own
+   `plugin.json`. A tag publishes no GitHub release. A project's marketplace `ref` names the tag,
+   so it never moves.
 3. **Who takes it.** `ehos-dev`, and `ehos-core` with it, reach eh-os, ehos-tools and
    ehos_contract: each moves the `ref` of its marketplace to the new `ehos-dev` tag, in a pull
    request of its own, in `.claude/settings.json` (in ehos_contract,
