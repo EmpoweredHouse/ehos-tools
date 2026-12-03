@@ -30,6 +30,9 @@ defmodule Ehosctl.ServerAdmin do
   @impl Ehosctl.Command
   def summary, do: "Add, remove and list the installation administrators of the server."
 
+  @impl Ehosctl.Command
+  def mounted, do: [Ehosctl.ServerAdminKey]
+
   @where [
     installation: [
       long: "--installation",

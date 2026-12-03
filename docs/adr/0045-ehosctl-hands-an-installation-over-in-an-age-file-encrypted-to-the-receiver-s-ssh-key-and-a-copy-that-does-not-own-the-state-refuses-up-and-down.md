@@ -116,8 +116,8 @@ and say who owns the state.
   make a second server.
 - Bad, because `ehosctl` runs one more program. Mitigation: mise installs it, as it installs `tofu`
   ([T-13](0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)),
-  pinned in `EhosPlatform.Tools`, and Renovate moves the pin
-  ([T-41](0041-renovate-moves-every-third-party-pin-of-ehos-tools-but-mix-whose-manager-waits-until-main-requires-an-approving-review.md)).
+  pinned in `EhosPlatform.Tools` apart from the tools `server up` needs, so `ehosctl doctor`
+  does not ask for it. The pin is moved by hand, as OpenTofu's is.
 - Bad, because a key on a hardware token (`sk-ssh-ed25519`) is not an age recipient. Mitigation:
   `--passphrase`, and `admin key` makes a plain ed25519 key.
 - Bad, because `--output -` cannot follow `--passphrase`: `age` then runs under `script`, which

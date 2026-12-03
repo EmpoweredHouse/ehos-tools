@@ -190,6 +190,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Doctor,
           Ehosctl.Server,
           Ehosctl.ServerAdmin,
+          Ehosctl.ServerAdminKey,
           Ehosctl.ServerHandover,
           Ehosctl.Install,
           Ehosctl.Upgrade,
