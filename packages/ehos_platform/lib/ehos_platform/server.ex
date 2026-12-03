@@ -178,6 +178,9 @@ defmodule EhosPlatform.Server do
       name one (`--version` for `ehosctl`). None: they name the release in words.
     * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
       false, and `up` then refuses such a plan without changing anything.
+    * `:force` — let `up` and `down` run from a folder that does not own the state: a copy that
+      `ehosctl server import` read, or one that `hand_over/3` marked (T-45). They take the state
+      over, before anything changes. Defaults to false, and they then refuse.
     * `:command` and `:name_option` — how the operator runs these commands, for the sentences
       that name them: `mix ehos.server` and `--name` unless given (`ehosctl server` and
       `--installation` for `ehosctl`).
@@ -197,6 +200,7 @@ defmodule EhosPlatform.Server do
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- record_kept(server.dir),
+         :ok <- owns_state(server, "up", opts),
          :ok <- require_provider(server),
          :ok <- port_53_known(server, opts),
          :ok <- administrator_named(opts),
@@ -417,7 +421,8 @@ defmodule EhosPlatform.Server do
   # sobelow_skip ["Traversal.FileModule"]
   def down(opts \\ []) do
     with {:ok, server} <- setup(opts),
-         :ok <- require_vars(server) do
+         :ok <- require_vars(server),
+         :ok <- owns_state(server, "down", opts) do
       _closed = close(server)
 
       with :ok <- init(server),
@@ -2004,6 +2009,74 @@ defmodule EhosPlatform.Server do
             "region the server is in. Running `up` without it could make a server in another " <>
             "place than the first's"},
        else: :ok
+  end
+
+  # T-45: a copy that `server import` read, and the giver's folder after a hand-over, do not own
+  # the state. Another installation administrator's `up` and `down` change it after them, so one
+  # from here would plan from a stale state. `:force` takes the state over: the marks go, before
+  # anything changes.
+  defp owns_state(server, args, opts) do
+    case {not_owner(server.place), Keyword.get(opts, :force, false)} do
+      {nil, _force} -> :ok
+      {_mark, true} -> take_over(server)
+      {mark, false} -> {:error, not_owner_message(server, args, mark)}
+    end
+  end
+
+  defp not_owner(%{"handed_over" => %{} = handed_over}), do: {:handed_over, handed_over}
+  defp not_owner(%{"owner" => false}), do: :copy
+  defp not_owner(_place), do: nil
+
+  defp take_over(server) do
+    case recorded_place(server.dir) do
+      {:ok, %{} = place} -> write_place(server, Map.drop(place, ["owner", "handed_over"]))
+      _none -> :ok
+    end
+  end
+
+  defp not_owner_message(server, args, :copy),
+    do:
+      "This computer holds a copy of the installation #{server.name}, and another installation " <>
+        "administrator owns its state. Ask them to run #{suggested(server, args)}: from a " <>
+        "copy, it plans from a state that misses their changes. If they handed the installation over to you, " <>
+        "or no owner is left, run #{suggested(server, args <> " --force")}: this copy then owns " <>
+        "the state, and every other copy of it is stale"
+
+  defp not_owner_message(server, args, {:handed_over, handed_over}),
+    do:
+      "You handed the installation #{server.name} over#{handed_over_at(handed_over)}, and the " <>
+        "person who imported it owns its state now. Ask them to run #{suggested(server, args)}: " <>
+        "from here, it plans from a state that misses their changes. If they hand it back, import their " <>
+        "export. If no owner is left, run #{suggested(server, args <> " --force")}: this folder " <>
+        "then owns the state, and every other copy of it is stale"
+
+  defp handed_over_at(%{"at" => at}) when is_binary(at), do: " at #{at}"
+  defp handed_over_at(_handed_over), do: ""
+
+  @doc """
+  Marks the folder of the installation in `opts` as handed over to another installation
+  administrator, `to` the fingerprints of their keys, at `at` (T-45). From then on `up/1` and
+  `down/1` refuse here unless `:force` is given: the person who imports the copy owns the state.
+  Every other key of `installation.json` stays.
+  """
+  @spec hand_over(keyword(), [String.t()], DateTime.t()) :: :ok | {:error, Failure.message()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def hand_over(opts, to, at) do
+    server = %{dir: dir(opts)}
+
+    case recorded_place(server.dir) do
+      {:ok, %{} = place} ->
+        place
+        |> Map.delete("owner")
+        |> Map.put("handed_over", %{"at" => DateTime.to_iso8601(at), "to" => to})
+        |> then(&write_place(server, &1))
+
+      {:ok, nil} ->
+        {:error, "No installation in #{server.dir} to hand over"}
+
+      error ->
+        error
+    end
   end
 
   defp require_provider(%{provider: nil} = server) do

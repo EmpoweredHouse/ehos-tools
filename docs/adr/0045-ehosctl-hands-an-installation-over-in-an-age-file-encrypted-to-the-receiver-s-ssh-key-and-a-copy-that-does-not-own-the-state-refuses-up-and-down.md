@@ -100,8 +100,9 @@ cluster, and the copy outside the server belongs to the recovery kit.
 
 `installation.json`, `EhosPlatform.Server`'s record, takes the mark: `"owner": false` on a copy,
 and `"handed_over": {"at": …, "to": [fingerprints]}` on the giver's copy after `--hand-over`.
-`EhosPlatform.Server.up/1`, `down/1` and `adopt/1` refuse either mark unless given `force: true`,
-and say who owns the state.
+`EhosPlatform.Server.up/1` and `down/1` refuse either mark unless given `force: true`, which
+takes the state over, and say who owns the state. `adopt/1` refuses any folder that holds a record
+already, so it refuses a copy, with or without `--force`.
 
 ### Consequences
 
@@ -143,7 +144,7 @@ and say who owns the state.
   modes `0700` and `0600`; a second `import` refuses; a file encrypted to another key does not
   open.
 - `EhosPlatform.Tools`'s doctest lists `age`.
-- `EhosPlatform.Server`'s tests: `up`, `down` and `adopt` refuse a folder marked `owner: false` or
+- `EhosPlatform.Server`'s tests: `up` and `down` refuse a folder marked `owner: false` or
   `handed_over`, and pass it with `force: true`.
 - `Ehosctl.ServerHandover`'s tests: no command in its sections holds `tar` or `op document`, and a
   receiver of a copy is not told to run `up`.

@@ -1,13 +1,15 @@
 defmodule Ehosctl.ServerExport do
   @moduledoc """
-  `ehosctl server export --installation NAME (--to KEY… | --passphrase)`: writes one file that
-  holds a copy of the installation's directory and the state passphrase, for another installation
+  `ehosctl server export --installation NAME (--to KEY… | --passphrase) [--hand-over]`: writes
+  one file that holds a copy of the installation's directory and the state passphrase, for another installation
   administrator, encrypted with `age` to their SSH public key or with a passphrase that `age` asks
   for at the terminal (T-45). The copy is `Ehosctl.InstallationCopy`'s.
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it checks
   with OpenTofu that the passphrase opens the state (`Ehosctl.ServerState`), which needs no cloud
-  credential, and contacts no server. It never writes over a file unless `--force` says to.
+  credential, and contacts no server. It never writes over a file unless `--force` says to. With
+  `--hand-over`, the person who imports the file owns the state, and `up` and `down` refuse in this
+  folder (`EhosPlatform.Server.hand_over/3`); without it, the file is a copy that does not.
   """
 
   @behaviour Ehosctl.Command
@@ -68,6 +70,13 @@ defmodule Ehosctl.ServerExport do
               "Encrypt with a passphrase instead of a key. age asks for it at the terminal. If " <>
                 "you give none, age makes one and prints it."
           ],
+          hand_over: [
+            long: "--hand-over",
+            help:
+              "Hand the installation over: the person who imports the file owns the state, and " <>
+                "server up and down refuse on this computer. Without it, the file is a copy, and " <>
+                "you keep the state."
+          ],
           force: [long: "--force", help: "Write over the file if it is there."]
         ] ++ Output.json_flag()
     ]
@@ -81,18 +90,22 @@ defmodule Ehosctl.ServerExport do
     with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <- output(parsed.options.output, name, parsed.flags.force),
+         dir = Path.join(Ehosctl.Server.home(opts), name),
+         :ok <- owns(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, opts),
          {:ok, age} <- age() do
       copy = %{
         name: name,
-        dir: Path.join(Ehosctl.Server.home(opts), name),
+        dir: dir,
         passphrase: passphrase,
         sealed: sealed,
-        output: output
+        output: output,
+        hand_over?: parsed.flags.hand_over
       }
 
       with :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
+           :ok <- handed_over(copy, opts),
            do: {:ok, %{text: text(copy), json: json(copy)}}
     end
   end
@@ -173,6 +186,52 @@ defmodule Ehosctl.ServerExport do
     end
   end
 
+  # T-45: only the folder that owns the state hands it over; a copy, or a folder that handed it
+  # over already, would give a state that misses the owner's changes.
+  defp owns(_dir, _name, false), do: :ok
+
+  defp owns(dir, name, true) do
+    case place(dir) do
+      %{"handed_over" => %{}} ->
+        {:error, :invalid,
+         "You handed the installation #{name} over already. Only the person who owns its state " <>
+           "hands it over. Export a copy without --hand-over, or ask them to export it."}
+
+      %{"owner" => false} ->
+        {:error, :invalid,
+         "This computer holds a copy of the installation #{name}, and another installation " <>
+           "administrator owns its state. Only they hand it over. Export a copy without " <>
+           "--hand-over, or ask them to export it."}
+
+      _owner ->
+        :ok
+    end
+  end
+
+  defp handed_over(%{hand_over?: false}, _opts), do: :ok
+
+  defp handed_over(copy, opts) do
+    to =
+      case copy.sealed do
+        {:to, keys} -> Enum.map(keys, &AuthorizedKeys.fingerprint/1)
+        :passphrase -> []
+      end
+
+    case EhosPlatform.Server.hand_over(
+           [home: Ehosctl.Server.home(opts), name: copy.name],
+           to,
+           Ehosctl.Clock.current().now()
+         ) do
+      :ok ->
+        :ok
+
+      {:error, message} ->
+        {:error, :failed,
+         "ehosctl wrote #{copy.output}, but it cannot mark the installation as handed over: " <>
+           "#{message}. Do not run server up or down here until the person has imported it."}
+    end
+  end
+
   defp today, do: Ehosctl.Clock.current().now() |> DateTime.to_date() |> Date.to_iso8601()
 
   defp passphrase(name, opts) do
@@ -232,6 +291,7 @@ defmodule Ehosctl.ServerExport do
       "state_passphrase" => copy.passphrase,
       "exported_at" => DateTime.to_iso8601(Ehosctl.Clock.current().now()),
       "exported_by" => administrator(copy.dir),
+      "owner" => copy.hand_over?,
       "ehosctl" => Ehosctl.version()
     }
 
@@ -242,13 +302,21 @@ defmodule Ehosctl.ServerExport do
   end
 
   # The installation administrator this workstation acts as, from `installation.json`, if any.
-  # sobelow_skip ["Traversal.FileModule"]
   defp administrator(dir) do
-    with {:ok, contents} <- File.read(Path.join(dir, "installation.json")),
-         {:ok, %{"administrator" => name}} when is_binary(name) <- JSON.decode(contents) do
-      name
-    else
+    case place(dir) do
+      %{"administrator" => name} when is_binary(name) -> name
       _none -> nil
+    end
+  end
+
+  # What `installation.json` records, or an empty map.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp place(dir) do
+    with {:ok, contents} <- File.read(Path.join(dir, "installation.json")),
+         {:ok, %{} = place} <- JSON.decode(contents) do
+      place
+    else
+      _none -> %{}
     end
   end
 
@@ -304,7 +372,7 @@ defmodule Ehosctl.ServerExport do
   def text(copy) do
     Output.lines(
       [
-        Output.outcome(:done, "ehosctl wrote a copy of the installation #{copy.name}."),
+        outcome(copy),
         Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
         Output.warning(
           "The file holds the state passphrase.",
@@ -317,11 +385,30 @@ defmodule Ehosctl.ServerExport do
           Output.commands("The person imports it on their computer:", [
             "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
           ]),
-          "The copy is current until the next ehosctl server up. After each up, export the " <>
-            "installation again."
+          current(copy)
         ]
     )
   end
+
+  defp outcome(%{hand_over?: true} = copy),
+    do:
+      Output.outcome(
+        :done,
+        "ehosctl wrote the installation #{copy.name} for the person who takes it over."
+      )
+
+  defp outcome(copy),
+    do: Output.outcome(:done, "ehosctl wrote a copy of the installation #{copy.name}.")
+
+  defp current(%{hand_over?: true}),
+    do:
+      "The person who imports the file owns the state. ehosctl server up and down refuse on " <>
+        "this computer."
+
+  defp current(_copy),
+    do:
+      "You keep the state: run ehosctl server up and down here. The copy is current until " <>
+        "the next up. After each up, export the installation again."
 
   defp opened_by({:to, keys}),
     do: [
@@ -344,6 +431,7 @@ defmodule Ehosctl.ServerExport do
     do: %{
       "installation" => copy.name,
       "file" => copy.output,
+      "hand_over" => copy.hand_over?,
       "opened_by" => opened_by_json(copy.sealed)
     }
 

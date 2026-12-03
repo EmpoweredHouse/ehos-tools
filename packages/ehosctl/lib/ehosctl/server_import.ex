@@ -2,7 +2,8 @@ defmodule Ehosctl.ServerImport do
   @moduledoc """
   `ehosctl server import FILE`: opens a file that `ehosctl server export` wrote, with the person's
   SSH key for the installation or with its passphrase, and puts the copy in `~/.ehos/<name>/`
-  (T-45). `age` opens the file at the person's terminal, so that it can ask for a passphrase. The
+  (T-45). A copy that `export --hand-over` wrote owns the state; any other is marked as a copy, in
+  which `up` and `down` refuse. `age` opens the file at the person's terminal, so that it can ask for a passphrase. The
   copy is `Ehosctl.InstallationCopy`'s.
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it contacts
@@ -83,9 +84,11 @@ defmodule Ehosctl.ServerImport do
          {:ok, manifest, entries} <-
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept} <- room(home, manifest["installation"], parsed.flags.force),
-         :ok <- placed(home, manifest["installation"], entries) do
+         owner? = manifest["owner"] == true,
+         :ok <- placed(home, manifest["installation"], marked(entries, owner?)) do
       imported = %{
         name: manifest["installation"],
+        owner?: owner?,
         sealed: sealed,
         kept_passphrase: kept_passphrase(manifest),
         file: file,
@@ -285,6 +288,30 @@ defmodule Ehosctl.ServerImport do
   defp why(:shared), do: "other users can write to it"
   defp why(reason), do: to_string(:file.format_error(reason))
 
+  # T-45: a copy does not own the state, so `up` and `down` refuse in it; a copy that a hand-over
+  # wrote owns it. A copy whose manifest does not say is a copy.
+  defp marked(entries, owner?) do
+    case List.keyfind(entries, "installation.json", 0) do
+      {path, contents} ->
+        List.keyreplace(entries, path, 0, {path, owner_mark(contents, owner?)})
+
+      nil ->
+        entries
+    end
+  end
+
+  # A record that cannot be read stays as it is: every command refuses it and says to restore it.
+  defp owner_mark(contents, owner?) do
+    case JSON.decode(contents) do
+      {:ok, %{} = place} ->
+        place = Map.drop(place, ["owner", "handed_over"])
+        JSON.encode!(if owner?, do: place, else: Map.put(place, "owner", false))
+
+      _unread ->
+        contents
+    end
+  end
+
   defp recorded(entries, file) do
     with {_path, contents} <- List.keyfind(entries, file, 0),
          {:ok, %{} = map} <- JSON.decode(contents) do
@@ -334,17 +361,8 @@ defmodule Ehosctl.ServerImport do
         )
       ] ++
         passphrase_warning(imported) ++
+        reach(imported, n, key) ++
         [
-          Output.commands(
-            "You own the state now. Only the owner of the state runs ehosctl server up and down. " <>
-              "Admit your address on SSH, and write a kubeconfig with a certificate of your own. " <>
-              "ADDRESS is your public IPv4 address.#{account_said(imported.place)}",
-            [
-              "ehosctl server up --installation #{n}#{account(imported.place)} --ssh-key #{key}" <>
-                "#{kept_from(imported.ssh_from)} --ssh-from ADDRESS",
-              "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
-            ]
-          ),
           Output.commands(
             "Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. " <>
               "VERSION is the version of EHOS that runs. ehosctl versions --installation #{n} shows it:",
@@ -359,6 +377,37 @@ defmodule Ehosctl.ServerImport do
         ]
     )
   end
+
+  defp reach(%{owner?: true} = imported, n, key),
+    do: [
+      Output.commands(
+        "You own the state now. Only the owner of the state runs ehosctl server up and down. " <>
+          "Admit your address on SSH, and write a kubeconfig with a certificate of your own. " <>
+          "ADDRESS is your public IPv4 address.#{account_said(imported.place)}",
+        [
+          "ehosctl server up --installation #{n}#{account(imported.place)} --ssh-key #{key}" <>
+            "#{kept_from(imported.ssh_from)} --ssh-from ADDRESS",
+          "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+        ]
+      )
+    ]
+
+  # The owner admits the address of a copy's administrator with their own `up`; this copy runs
+  # neither `up` nor `down`.
+  defp reach(imported, n, key),
+    do: [
+      "This is a copy: #{imported.exported_by || "the person who exported it"} owns the state, " <>
+        "and runs ehosctl server up and down.",
+      Output.commands(
+        "Send them your public IPv4 address, for their up to admit it on SSH. If they have not " <>
+          "added you as an installation administrator, send them the public key that this " <>
+          "prints too:",
+        ["ehosctl server admin key --installation #{n}"]
+      ),
+      Output.commands("Then write a kubeconfig with a certificate of your own:", [
+        "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+      ])
+    ]
 
   defp passphrase_value({:ok, where}), do: [{"State passphrase", "Kept in #{where}"}]
   defp passphrase_value({:error, _why}), do: []
@@ -413,6 +462,7 @@ defmodule Ehosctl.ServerImport do
   def json(imported),
     do: %{
       "installation" => imported.name,
+      "owner" => imported.owner?,
       "directory" => Path.join(imported.home, imported.name),
       "kept" => imported.kept,
       "exported_by" => imported.exported_by,

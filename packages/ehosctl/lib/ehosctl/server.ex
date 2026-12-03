@@ -182,6 +182,13 @@ defmodule Ehosctl.Server do
           about: "Make the server, or change it to match the modules, and wait until k3s runs.",
           options: @where ++ @up,
           flags: [
+            force: [
+              long: "--force",
+              help:
+                "Run from a copy of the installation that another installation administrator " <>
+                  "owns, or that you handed over. This copy then owns the state, and every " <>
+                  "other copy is stale."
+            ],
             replace: [
               long: "--replace",
               help:
@@ -241,6 +248,13 @@ defmodule Ehosctl.Server do
               help:
                 "Do not ask for the name. ehosctl accepts it only with --installation on the " <>
                   "command line."
+            ],
+            force: [
+              long: "--force",
+              help:
+                "Run from a copy of the installation that another installation administrator " <>
+                  "owns, or that you handed over. This copy then owns the state, and every " <>
+                  "other copy is stale."
             ]
           ]
         ],
@@ -556,6 +570,7 @@ defmodule Ehosctl.Server do
       home: home,
       ssh_from: options[:ssh_from] || [],
       replace: parsed.flags[:replace] == true,
+      force: parsed.flags[:force] == true,
       public_certificates: parsed.flags[:public_certificates] == true,
       runner: Keyword.get(opts, :runner, Ehosctl.PlatformRunner),
       progress: &Ehosctl.PlatformReport.progress/1,

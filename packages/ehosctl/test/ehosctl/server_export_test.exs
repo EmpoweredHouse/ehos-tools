@@ -66,7 +66,7 @@ defmodule Ehosctl.ServerExportTest do
                   Anyone who opens it can change or remove the server. Send it only to the person, and remove it when they have imported it.
                 The person imports it on their computer:
                   ehosctl server import ehos-office-2026-12-03.age
-                The copy is current until the next ehosctl server up. After each up, export the installation again.
+                You keep the state: run ehosctl server up and down here. The copy is current until the next up. After each up, export the installation again.
                 """, ""}
 
       file = Path.join(giver, "ehos-office-2026-12-03.age")
@@ -81,6 +81,7 @@ defmodule Ehosctl.ServerExportTest do
                "state_passphrase" => @passphrase,
                "exported_at" => "2026-12-03T10:00:00Z",
                "exported_by" => "jan",
+               "owner" => false,
                "ehosctl" => Ehosctl.version()
              }
 
@@ -91,6 +92,65 @@ defmodule Ehosctl.ServerExportTest do
                  "server.tfvars.json",
                  "terraform.tfstate"
                ]
+    end
+
+    test "with --hand-over, gives the state to the person and marks this folder as handed over",
+         %{giver: giver, age: age} do
+      dir = installation(giver)
+      {line, key} = public_key()
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn ^age, ["-R", _recipients, "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        {"", 0}
+      end)
+
+      {0, stdout, ""} =
+        ehosctl(["server", "export", "--installation", "office", "--to", line, "--hand-over"], [])
+
+      assert stdout =~
+               "✓ ehosctl wrote the installation office for the person who takes it over.\n"
+
+      assert stdout =~
+               "The person who imports the file owns the state. ehosctl server up and down " <>
+                 "refuse on this computer.\n"
+
+      {:ok, manifest, _entries} =
+        Ehosctl.InstallationCopy.unpack(Path.join(giver, "ehos-office-2026-12-03.age"))
+
+      assert manifest["owner"] == true
+
+      assert JSON.decode!(File.read!(Path.join(dir, "installation.json"))) == %{
+               "provider" => "gcp",
+               "administrator" => "jan",
+               "handed_over" => %{
+                 "at" => "2026-12-03T10:00:00Z",
+                 "to" => [AuthorizedKeys.fingerprint(key)]
+               }
+             }
+
+      # Only the owner hands it over again.
+      {2, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output again.age),
+          []
+        )
+
+      assert stderr =~ "You handed the installation office over already."
+      refute File.exists?(Path.join(giver, "again.age"))
+    end
+
+    test "refuses --hand-over from a copy", %{giver: giver} do
+      dir = installation(giver)
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider":"gcp","owner":false}))
+
+      {2, "", stderr} =
+        ehosctl(~w(server export --installation office --passphrase --hand-over), [])
+
+      assert stderr =~
+               "This computer holds a copy of the installation office, and another installation " <>
+                 "administrator owns its state. Only they hand it over."
     end
 
     test "lets age ask for a passphrase at the terminal, and writes where --output says", %{
@@ -208,12 +268,12 @@ defmodule Ehosctl.ServerExportTest do
   end
 
   describe "server import" do
-    test "puts the copy in ~/.ehos, readable by its owner alone, and says what to run", %{
+    test "puts a hand-over in ~/.ehos, readable by its owner alone, and says what to run", %{
       giver: giver,
       receiver: receiver,
       age: age
     } do
-      file = exported(giver, age)
+      file = exported(giver, age, ["--hand-over"])
       stub_home(receiver)
       key = Path.join(receiver, ".ssh/ehos_office_admin")
       File.mkdir_p!(Path.dirname(key))
@@ -250,8 +310,12 @@ defmodule Ehosctl.ServerExportTest do
 
       imported = Path.join(receiver, ".ehos/office")
 
+      assert JSON.decode!(File.read!(Path.join(imported, "installation.json"))) == %{
+               "provider" => "gcp",
+               "administrator" => "jan"
+             }
+
       for path <- [
-            "installation.json",
             "server.tfvars.json",
             "terraform.tfstate",
             "release/release.json"
@@ -267,6 +331,35 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(imported, "kubeconfig"))
       refute File.exists?(Path.join(imported, "tunnel.pid"))
       refute File.exists?(Path.join(imported, "tofu"))
+    end
+
+    test "marks a copy, in which up and down refuse, and says to ask the owner for SSH", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               """
+               This is a copy: jan owns the state, and runs ehosctl server up and down.
+               Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
+                 ehosctl server admin key --installation office
+               Then write a kubeconfig with a certificate of your own:
+                 ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
+               """
+
+      refute stdout =~ "ehosctl server up --installation"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "administrator" => "jan", "owner" => false}
     end
 
     test "says how to read the passphrase from the file when no keychain keeps it", %{
@@ -493,7 +586,7 @@ defmodule Ehosctl.ServerExportTest do
   end
 
   # A copy exported with a passphrase, as the file age would write but not encrypted.
-  defp exported(giver, age) do
+  defp exported(giver, age, flags \\ []) do
     installation(giver)
     mock_check()
     mock_age_found(age)
@@ -503,7 +596,9 @@ defmodule Ehosctl.ServerExportTest do
       0
     end)
 
-    {0, _stdout, ""} = ehosctl(~w(server export --installation office --passphrase), [])
+    {0, _stdout, ""} =
+      ehosctl(~w(server export --installation office --passphrase) ++ flags, [])
+
     file = Path.join(giver, "ehos-office-2026-12-03.age")
     tar = File.read!(file)
     # The header import reads to choose keys or a passphrase; the rest is what age opens.

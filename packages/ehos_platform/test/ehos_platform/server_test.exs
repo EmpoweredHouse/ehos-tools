@@ -3743,6 +3743,77 @@ defmodule EhosPlatform.ServerTest do
     end
   end
 
+  # T-45: a copy that `ehosctl server import` read, or the giver's folder after a hand-over.
+  describe "a folder that does not own the state" do
+    test "takes the state over with :force, then runs as from the owner's folder", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+      mock_tofu()
+
+      assert Server.down(Keyword.put(opts, :force, true)) == removed(dir)
+      assert place(dir) == %{"provider" => "oci"}
+    end
+
+    test "hand_over/3 marks the folder, and keeps the rest of its record", %{opts: opts, dir: dir} do
+      installation(dir, "oci")
+
+      File.write!(
+        Path.join(dir, "installation.json"),
+        ~s({"provider": "oci", "owner": false, "administrator": "ada"})
+      )
+
+      assert Server.hand_over(opts, ["SHA256:abc"], ~U[2026-12-03 10:00:00Z]) == :ok
+
+      assert place(dir) == %{
+               "provider" => "oci",
+               "administrator" => "ada",
+               "handed_over" => %{"at" => "2026-12-03T10:00:00Z", "to" => ["SHA256:abc"]}
+             }
+    end
+
+    test "up refuses a copy before anything runs", %{opts: opts, dir: dir} do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert Server.up(opts) ==
+               {:error,
+                "This computer holds a copy of the installation trial, and another installation " <>
+                  "administrator owns its state. Ask them to run `mix ehos.server up`: from a " <>
+                  "copy, it plans from a state that misses their changes. If they handed the installation over to " <>
+                  "you, or no owner is left, run `mix ehos.server up --force`: this copy then " <>
+                  "owns the state, and every other copy of it is stale"}
+
+      assert drain() == []
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
+    test "down refuses a folder that was handed over before anything runs", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      assert Server.hand_over(opts, ["SHA256:abc"], ~U[2026-12-03 10:00:00Z]) == :ok
+
+      assert Server.down(opts) ==
+               {:error,
+                "You handed the installation trial over at 2026-12-03T10:00:00Z, and the person " <>
+                  "who imported it owns its state now. Ask them to run `mix ehos.server down`: " <>
+                  "from here, it plans from a state that misses their changes. If they hand it back, import " <>
+                  "their export. If no owner is left, run `mix ehos.server down --force`: this " <>
+                  "folder then owns the state, and every other copy of it is stale"}
+
+      assert drain() == []
+    end
+
+    test "hand_over/3 refuses a folder that holds no installation", %{opts: opts, dir: dir} do
+      assert Server.hand_over(opts, [], ~U[2026-12-03 10:00:00Z]) ==
+               {:error, "No installation in #{dir} to hand over"}
+    end
+  end
+
   describe "down/1" do
     test "closes the tunnel, destroys what the module made, and forgets the host key and kubeconfig",
          %{opts: opts, dir: dir} do
