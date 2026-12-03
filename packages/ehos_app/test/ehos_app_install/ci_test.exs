@@ -6,7 +6,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   @earlier_workflows ~w(0.2.0 0.2.1 0.3.0 0.5.0 0.6.1 0.8.0 0.15.0 0.16.0 0.17.0 0.18.0 0.19.0
                         0.22.0 0.23.0 0.25.0 0.26.0 0.28.0 0.29.0 0.30.0 0.31.0 0.32.0 0.34.0
                         0.35.0 0.36.0 0.37.0 0.38.0 0.39.0 0.40.0 0.41.0
-                        0.42.0 0.43.0)
+                        0.42.0 0.43.0 0.44.0)
 
   @template "priv/templates/ehos_app.install/ci.yml.eex"
 
@@ -1045,9 +1045,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
     # A change to `ci.yml.eex` leaves the workflow the last release wrote in projects that were
     # never upgraded, and nothing else lists it: this fails in the pull request that makes the
     # change until that workflow has its fixture above, and its hash in `@earlier_ci_workflows`,
-    # which the tests above hold. Every release below this version counts, since a project it
-    # made is upgraded by this version too; a later version, a pre-release or a tag that is no
-    # version does not. A patch to an older minor, released from a branch of its own, is held
+    # which the tests above hold. Every release up to this version counts, since a project it
+    # made is upgraded by this version too, and `main` keeps the version last released, whose tag
+    # this branch's change to the workflow must also list; a later version, a pre-release or a
+    # tag that is no version does not. A patch to an older minor, released from a branch of its own, is held
     # here once its tag is pushed: a change it made to the workflow fails every later branch's
     # check until its fixture is brought there.
     test "every workflow an earlier version wrote is one it replaces, or this version's" do
@@ -1060,7 +1061,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       earlier =
         for "ehos_app-v" <> tag <- String.split(tags),
             {:ok, %Version{pre: []} = version} <- [Version.parse(tag)],
-            Version.compare(version, current) == :lt,
+            Version.compare(version, current) != :gt,
             do: tag
 
       assert earlier != [], "no ehos_app-v* tag here (not a full git checkout of ehos-tools?)"
