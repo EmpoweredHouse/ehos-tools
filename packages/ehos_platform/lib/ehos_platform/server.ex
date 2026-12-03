@@ -430,7 +430,7 @@ defmodule EhosPlatform.Server do
       with :ok <- init(server),
            :ok <- scope_held(server),
            {:ok, lifted} <- lift_protection(server, taking_over(server, opts)),
-           :ok <- take_over(server, opts),
+           :ok <- taken_over(server, opts, lifted),
            :ok <- removing(server),
            :ok <-
              server
@@ -2032,6 +2032,10 @@ defmodule EhosPlatform.Server do
 
   defp taking_over(server, opts), do: fn -> take_over(server, opts) end
 
+  # A lift that applied took the state over before it; a write again could only fail after it.
+  defp taken_over(_server, _opts, true = _lifted), do: :ok
+  defp taken_over(server, opts, false = _lifted), do: take_over(server, opts)
+
   defp take_over(server, opts) do
     if not_owner(server.place) != nil and Keyword.get(opts, :force, false),
       do: drop_marks(server),
@@ -2150,7 +2154,7 @@ defmodule EhosPlatform.Server do
       # changed: before the lift of the protection applies, or after it when there is none.
       with {:ok, planned} <- prepare.(),
            {:ok, lifted} <- unprotected(server, planned.deleted, taking_over(server, opts)),
-           :ok <- take_over(server, opts) do
+           :ok <- taken_over(server, opts, lifted) do
         with {:ok, planned} <- if(lifted, do: prepare.(), else: {:ok, planned}),
              :ok <- applying(server, planned),
              :ok <- announce_resize(server, planned.resized),
