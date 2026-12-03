@@ -126,7 +126,7 @@ tag's release job publishes the release, and a re-run of the release workflow's 
    - If the cause is in the tag itself, its form or a commit that is not on `main`, a re-run fails
      again. Leave the tag, and tell the user. The next release must be of a higher version than
      that tag, with `-f version`; if a release's pull request used the fragments, add them back as
-     in the case above.
+     in the case above; for `ehosctl`, see `@unpublished` in "Repository specifics".
 
    Never move or delete a pushed tag. A published release cannot change: a wrong one is corrected
    by the next version.
@@ -142,19 +142,20 @@ tag's release job publishes the release, and a re-run of the release workflow's 
 - **ehos-tools**: the costly checks are `ci.yml`: every package's gate, the binaries, and for
   `ehosctl` `e2e` on four platforms. `release-ehosctl.yml` publishes the binaries of the run the tag
   names; `release-package.yml` publishes any other package.
-  - `ehosctl`: CI keeps the release run's `ehosctl` artifact for 7 days from its build. After
-    that, neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the
-    tag, and a new run cannot replace it, since the tag names that run. The next version is the
-    release, as for a fault in the tagged commit in step 6, and the tag stays.
-  - `ehosctl`: a `vX.Y.Z` tag on `main` that can no longer publish, after its artifact expired or
-    a fault in its commit, goes into `@unpublished` of `Ehosctl.TemplateTest`, in a pull request
-    as soon as that is known. Until then, each pull request that runs `ehosctl`'s tests fails, and
-    asks the template to pin a version that has no binary. Never add a tag whose `publish` still
-    waits for approval: once it publishes, the test would no longer ask for its pin.
-  - `ehosctl`: after its release, `release-ehosctl.yml` opens an issue "Move the template's
-    ehosctl pin to X.Y.Z". The person who released opens the pull request it asks for, and
-    `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests until that pull
-    request merges.
+  - `ehosctl`:
+    - From the push of its tag until the template's pin moves, `Ehosctl.TemplateTest` fails each
+      pull request that runs `ehosctl`'s tests: the test asks for the pin of the newest `v*` tag
+      on `main`. After the release, `release-ehosctl.yml` opens an issue "Move the template's
+      ehosctl pin to X.Y.Z", and the person who released opens the pull request it asks for.
+    - CI keeps the release run's `ehosctl` artifact for 7 days from its build. After that,
+      neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the tag,
+      and a new run cannot replace it, since the tag names that run. The next version is the
+      release, as for a fault in the tagged commit in step 6, and the tag stays.
+    - A `vX.Y.Z` tag on `main` that can no longer publish goes into `@unpublished` of
+      `Ehosctl.TemplateTest`, in a pull request as soon as that is known: after its artifact
+      expired, a fault in its commit that stops its release job, or a fault in the tag itself,
+      such as a tag made by hand. Never add a tag whose `publish` waits for approval while its
+      artifact is kept: once it publishes, the test would no longer ask for its pin.
   - `ehos_app`: before its release, point `ehos-app plugin` in `packages/ehos_app/priv/pins.json`
     at the commit the `ehos-app-vX.Y.Z` tag names; the release refuses a commit no protected tag
     names. Releasing `ehos_app` is not enough for new applications: `ehosctl` pins it
