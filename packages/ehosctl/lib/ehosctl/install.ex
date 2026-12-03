@@ -1076,7 +1076,8 @@ defmodule Ehosctl.Install do
                    token: env["GHCR_TOKEN"],
                    username: env["GHCR_USERNAME"],
                    # eh-os#823: a server running k3s's Traefik is switched over SSH first.
-                   passphrase: env["EHOS_STATE_PASSPHRASE"],
+                   # T-45: from the keychain, where `server import` kept it, when not set.
+                   passphrase: Ehosctl.Server.passphrase(name, opts),
                    switch_traefik: Keyword.get(opts, :switch_traefik, false),
                    # eh-os D-158: an installation that has them keeps them without the flag.
                    public_certificates: Keyword.get(opts, :public_certificates, false),
