@@ -218,11 +218,9 @@ defmodule EhosPlatform.Server do
 
       replace? = Keyword.get(opts, :replace, false)
 
-      # Taken over with `:force` once nothing is left that refuses with nothing changed.
       with :ok <- same_place(server, vars),
-           :ok <- take_over(server, opts),
            {:ok, before, made_now?} <-
-             apply_module(server, vars, ssh_from, replace?, {pending_mark(own), replaced}),
+             apply_module(server, vars, ssh_from, {replace?, opts}, {pending_mark(own), replaced}),
            {:ok, address} <- address(server),
            :ok <- moved(server, before, address),
            :ok <- carry_host_key(server, before, address),
@@ -2137,14 +2135,17 @@ defmodule EhosPlatform.Server do
   # interrupt, leaves the recorded variables as they were, so the next `up` without options plans
   # what the server already is, its size included.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, vars, ssh_from, replace?, {mark, replaced}) do
+  defp apply_module(server, vars, ssh_from, {replace?, opts}, {mark, replaced}) do
     plan = Path.join(server.dir, "up.tfplan")
     next = vars_path(server) <> ".next"
 
     try do
       prepare = fn -> prepare_apply(server, vars, ssh_from, replace?, plan, next) end
 
+      # Taken over with `:force` once the plan has passed every check that refuses with nothing
+      # changed, and before the lift of the protection or the apply changes the server.
       with {:ok, planned} <- prepare.(),
+           :ok <- take_over(server, opts),
            {:ok, lifted} <- unprotected(server, planned.deleted) do
         with {:ok, planned} <- if(lifted, do: prepare.(), else: {:ok, planned}),
              :ok <- applying(server, planned),

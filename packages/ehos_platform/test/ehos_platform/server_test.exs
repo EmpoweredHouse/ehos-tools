@@ -3792,6 +3792,17 @@ defmodule EhosPlatform.ServerTest do
       assert place(dir) == %{"provider" => "oci", "owner" => false}
     end
 
+    test "keeps the mark when up with :force refuses the plan", %{opts: opts, dir: dir} do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+      mock_tofu(%{"show" => {plan_json(["delete", "create"]), 0}})
+
+      assert Server.up(opts |> Keyword.put(:force, true) |> Keyword.put(:availability_domain, 0)) ==
+               replacing()
+
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
     test "hand_over/3 marks the folder, and keeps the rest of its record", %{opts: opts, dir: dir} do
       installation(dir, "oci")
 
