@@ -3757,6 +3757,18 @@ defmodule EhosPlatform.ServerTest do
       assert place(dir) == %{"provider" => "oci"}
     end
 
+    test "keeps the mark when down with :force stops before it changes anything", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+      mock_tofu(%{"init" => {"Error: no network\n", 1}})
+
+      assert {:error, _stopped} = Server.down(Keyword.put(opts, :force, true))
+      assert place(dir) == %{"provider" => "oci", "owner" => false}
+    end
+
     test "keeps the mark when up with :force refuses before anything changes", %{
       opts: opts,
       dir: dir

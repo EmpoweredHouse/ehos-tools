@@ -422,13 +422,15 @@ defmodule EhosPlatform.Server do
   def down(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
-         :ok <- owns_state(server, "down", opts),
-         :ok <- take_over(server, opts) do
+         :ok <- owns_state(server, "down", opts) do
       _closed = close(server)
 
+      # Taken over with `:force` once nothing is left that refuses with nothing changed: before
+      # the lift of the protection applies, or after it on a provider with no lift.
       with :ok <- init(server),
            :ok <- scope_held(server),
-           {:ok, lifted} <- lift_protection(server),
+           {:ok, lifted} <- lift_protection(server, fn -> take_over(server, opts) end),
+           :ok <- take_over(server, opts),
            :ok <- removing(server),
            :ok <-
              server
@@ -2192,7 +2194,7 @@ defmodule EhosPlatform.Server do
   #
   # `{:ok, true}` when it applied a lift, which a later failure then names.
   # sobelow_skip ["Traversal.FileModule"]
-  defp lift_protection(server) do
+  defp lift_protection(server, before_lift \\ fn -> :ok end) do
     instance = Provider.instance(server.provider)
     attribute = Provider.protection_attribute(server.provider)
     plan = Path.join(server.dir, "unprotect.tfplan")
@@ -2219,7 +2221,8 @@ defmodule EhosPlatform.Server do
                    "ehos-#{server.name}"}
               )
 
-              with :ok <-
+              with :ok <- before_lift.(),
+                   :ok <-
                      tofu(server, ["apply", "-input=false", "-auto-approve", plan], :unprotected),
                    do: {:ok, true}
 
