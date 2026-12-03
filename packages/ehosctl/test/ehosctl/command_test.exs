@@ -58,7 +58,9 @@ defmodule Ehosctl.CommandTest do
     [:resources, :"prepare-sql"] => :local,
     [:server, :admin] => :platform,
     [:server, :admin, :key] => :local,
-    [:server, :handover] => :local
+    [:server, :handover] => :local,
+    [:server, :export] => :local,
+    [:server, :import] => :local
   }
 
   # Where `ehosctl --help` lists each command. A new command fails here until it is listed with

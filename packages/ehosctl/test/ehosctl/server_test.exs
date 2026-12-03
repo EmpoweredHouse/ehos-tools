@@ -1742,6 +1742,14 @@ defmodule Ehosctl.ServerTest do
                         over the installation, and the commands that each of you
                         runs. ehosctl contacts nothing, changes nothing and shows no
                         secret.
+        export          Write one file that holds a copy of the installation and its
+                        state passphrase, for another installation administrator.
+                        The file is encrypted to their SSH key, or with a
+                        passphrase. They open it with ehosctl server import. ehosctl
+                        contacts no server.
+        import          Open a file that ehosctl server export wrote, with your SSH
+                        key or its passphrase, and put the copy of the installation
+                        in ~/.ehos. ehosctl contacts nothing.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 

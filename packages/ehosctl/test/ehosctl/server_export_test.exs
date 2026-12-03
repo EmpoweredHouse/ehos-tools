@@ -1,0 +1,438 @@
+defmodule Ehosctl.ServerExportTest do
+  # `ehosctl server export` and `import` (T-45): one installation administrator writes a copy of
+  # an installation, another puts it on their computer. No test runs age: the mock of the runner
+  # stands in for it, and copies the file as it would encrypt or open it. Not async:
+  # capture_io(:stderr) captures stderr for every process.
+  use Ehosctl.Case, async: false
+
+  import Bitwise
+
+  alias EhosPlatform.Server.AuthorizedKeys
+
+  doctest Ehosctl.InstallationCopy
+
+  @moduletag :tmp_dir
+
+  @passphrase "correct horse battery staple"
+  @now ~U[2026-12-03 10:00:00Z]
+
+  setup %{tmp_dir: dir} do
+    giver = Path.join(dir, "giver")
+    receiver = Path.join(dir, "receiver")
+    File.mkdir_p!(giver)
+    File.mkdir_p!(receiver)
+    age = Path.join(dir, "age")
+    File.write!(age, "")
+
+    stub_home(giver)
+    stub_now(@now)
+    stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+    cwd = File.cwd!()
+    File.cd!(giver)
+    on_exit(fn -> File.cd!(cwd) end)
+
+    Hammox.stub(Ehosctl.OSMock, :find_executable, fn
+      "mise" -> "/mise"
+      _other -> nil
+    end)
+
+    %{giver: giver, receiver: receiver, age: age, dir: dir}
+  end
+
+  describe "server export" do
+    test "writes the copy, encrypted to the person's key, readable by its owner alone", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      {line, key} = public_key()
+      File.write!(Path.join(giver, "anna.pub"), line)
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn ^age, ["-R", recipients, "-o", out, tar], [] ->
+        assert File.read!(recipients) == "ssh-ed25519 #{elem(key, 1)}\n"
+        File.cp!(tar, out)
+        {"", 0}
+      end)
+
+      assert ehosctl(~w(server export --installation office --to anna.pub), []) ==
+               {0,
+                """
+                ✓ ehosctl wrote a copy of the installation office.
+                  File        ehos-office-2026-12-03.age
+                  Opened by   #{AuthorizedKeys.fingerprint(key)} (ssh-ed25519)
+                ! The file holds the state passphrase.
+                  Anyone who opens it can change or remove the server. Send it only to the person, and remove it when they have imported it.
+                The person imports it on their computer:
+                  ehosctl server import ehos-office-2026-12-03.age
+                The copy is current until the next ehosctl server up. After each up, export the installation again.
+                """, ""}
+
+      file = Path.join(giver, "ehos-office-2026-12-03.age")
+      assert (File.stat!(file).mode &&& 0o777) == 0o600
+      refute File.exists?(file <> ".part")
+
+      {:ok, manifest, entries} = Ehosctl.InstallationCopy.unpack(file)
+
+      assert manifest == %{
+               "format" => 1,
+               "installation" => "office",
+               "state_passphrase" => @passphrase,
+               "exported_at" => "2026-12-03T10:00:00Z",
+               "exported_by" => "jan",
+               "ehosctl" => Ehosctl.version()
+             }
+
+      assert Enum.map(entries, &elem(&1, 0)) |> Enum.sort() ==
+               [
+                 "installation.json",
+                 "release/release.json",
+                 "server.tfvars.json",
+                 "terraform.tfstate"
+               ]
+    end
+
+    test "lets age ask for a passphrase at the terminal, and writes where --output says", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      {0, stdout, ""} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert stdout =~
+               "  File        office.age\n  Opened by   The passphrase that you gave age\n"
+
+      assert stdout =~ "Tell the person the passphrase by another channel than the file"
+      assert File.exists?(Path.join(giver, "office.age"))
+    end
+
+    test "does not write over a file, unless --force", %{giver: giver, age: age} do
+      installation(giver)
+      File.write!(Path.join(giver, "office.age"), "mine")
+
+      {code, "", stderr} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "office.age is there. ehosctl wrote nothing."
+      assert File.read!(Path.join(giver, "office.age")) == "mine"
+
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      {0, _stdout, ""} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --output office.age --force),
+          []
+        )
+
+      assert File.read!(Path.join(giver, "office.age")) != "mine"
+    end
+
+    test "refuses to write without --to or --passphrase, or with both", %{giver: giver} do
+      installation(giver)
+      {line, _key} = public_key()
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office), [])
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "Say who may open the file: give --to or --passphrase."
+      assert stderr =~ "ehosctl server admin key --installation NAME"
+
+      {code, "", stderr} =
+        ehosctl(
+          ["server", "export", "--installation", "office", "--passphrase", "--to", line],
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "Give --to or --passphrase, not both."
+    end
+
+    test "refuses a key that age cannot encrypt to", %{giver: giver} do
+      installation(giver)
+      {point, _private} = :crypto.generate_key(:ecdh, :prime256v1)
+      blob = <<19::32, "ecdsa-sha2-nistp256", 8::32, "nistp256", 65::32, point::binary>>
+      line = "ecdsa-sha2-nistp256 #{Base.encode64(blob)}"
+
+      {code, "", stderr} =
+        ehosctl(["server", "export", "--installation", "office", "--to", line], [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "age encrypts only to an ssh-ed25519 key."
+    end
+
+    test "writes nothing when the passphrase does not open the state", %{giver: giver} do
+      installation(giver)
+
+      Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts ->
+        {:error, :failed, "tofu output failed: the state cannot be decrypted."}
+      end)
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "the state cannot be decrypted. ehosctl exports a copy only when the state " <>
+                 "passphrase opens the state. It wrote nothing."
+
+      assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
+    end
+
+    test "says how to install age when mise has none", %{giver: giver} do
+      installation(giver)
+      mock_check()
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", _args, _opts -> {"", 1} end)
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "ehosctl needs age 1.3.2, through mise, to encrypt the file."
+      assert stderr =~ "mise install age@1.3.2"
+    end
+  end
+
+  describe "server import" do
+    test "puts the copy in ~/.ehos, readable by its owner alone, and says what to run", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      key = Path.join(receiver, ".ssh/ehos_office_admin")
+      File.mkdir_p!(Path.dirname(key))
+      File.write!(key, "private")
+      File.write!(key <> ".pub", "public")
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, args, [] ->
+        assert ["-d", "-o", out, "-i", ^key, ^file] = args
+        File.cp!(file <> ".tgz", out)
+        0
+      end)
+
+      assert ehosctl(["server", "import", file], []) ==
+               {0,
+                """
+                ✓ ehosctl imported the installation office.
+                  Directory     ~/.ehos/office
+                  Exported by   jan
+                  Exported      3 December 2026, 10:00 UTC
+                You own the state now. Only the owner of the state runs ehosctl server up and down. Admit your address on SSH, and write a kubeconfig with a certificate of your own. ADDRESS is your public IPv4 address.
+                  ehosctl server up --installation office --ssh-key ~/.ssh/ehos_office_admin --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
+                  ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
+                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
+                  ehosctl install --installation office --version VERSION
+                  ehosctl login --installation office
+                Remove the file that you imported:
+                  rm #{file}
+                """, ""}
+
+      imported = Path.join(receiver, ".ehos/office")
+
+      for path <- [
+            "installation.json",
+            "server.tfvars.json",
+            "terraform.tfstate",
+            "release/release.json"
+          ] do
+        assert File.read!(Path.join(imported, path)) ==
+                 File.read!(Path.join(giver, ".ehos/office/" <> path))
+
+        assert (File.stat!(Path.join(imported, path)).mode &&& 0o777) == 0o600
+      end
+
+      assert (File.stat!(imported).mode &&& 0o777) == 0o700
+      assert (File.stat!(Path.join(imported, "release")).mode &&& 0o777) == 0o700
+      refute File.exists?(Path.join(imported, "kubeconfig"))
+      refute File.exists?(Path.join(imported, "tunnel.pid"))
+      refute File.exists?(Path.join(imported, "tofu"))
+    end
+
+    test "refuses an installation that is there, and with --force keeps it under another name", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "This computer has the installation office already, in ~/.ehos/office."
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      kept = Path.join(receiver, ".ehos/office.before-import-#{DateTime.to_unix(@now)}")
+      assert stdout =~ "  Kept          ~/.ehos/office.before-import-#{DateTime.to_unix(@now)}\n"
+      assert File.read!(Path.join(kept, "terraform.tfstate")) == "theirs"
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
+    end
+
+    test "says which keys it tried when none opens the file", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, _args, [] -> 1 end)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "age stopped with status 1: no key opened the file. ehosctl imported nothing."
+
+      assert stderr =~ "ehosctl tried /keys/anna."
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
+    test "says to make a key when ~/.ssh has none for an installation", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+
+      {code, "", stderr} = ehosctl(["server", "import", file], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "ehosctl finds no key to open the file"
+      assert stderr =~ "ehosctl server admin key --installation NAME"
+    end
+
+    test "refuses a file that is not an age file", %{receiver: receiver} do
+      file = Path.join(receiver, "notes.txt")
+      File.write!(file, "not a copy")
+
+      {code, "", stderr} = ehosctl(["server", "import", file], [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "is not a file that ehosctl server export wrote: it is not an age file."
+    end
+
+    test "refuses a copy with a file outside the installation's directory", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+      tar = Path.join(receiver, "evil.tgz")
+
+      :ok =
+        :erl_tar.create(
+          String.to_charlist(tar),
+          [
+            {~c"ehos-export.json", JSON.encode!(%{"format" => 1, "installation" => "office"})},
+            {~c"office/../../.bashrc", "echo"}
+          ],
+          [:compressed]
+        )
+
+      file = Path.join(receiver, "evil.age")
+      File.write!(file, "age-encryption.org/v1\n-> X25519 abc\n")
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-d", "-o", out | _rest], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "The copy holds a file outside the directory of the installation office."
+      refute File.exists?(Path.join(receiver, ".bashrc"))
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+  end
+
+  # The installation `office` on the giver's computer, with the files the copy leaves out.
+  defp installation(giver) do
+    dir = Path.join(giver, ".ehos/office")
+    File.mkdir_p!(Path.join(dir, "release"))
+    File.mkdir_p!(Path.join(dir, "tofu/providers/registry.opentofu.org"))
+    File.write!(Path.join(dir, "installation.json"), ~s({"provider":"gcp","administrator":"jan"}))
+    File.write!(Path.join(dir, "server.tfvars.json"), ~s({"ssh_from":["203.0.113.4/32"]}))
+    File.write!(Path.join(dir, "terraform.tfstate"), "state")
+    File.write!(Path.join(dir, "release/release.json"), "{}")
+    File.write!(Path.join(dir, "tofu/providers/registry.opentofu.org/provider"), "binary")
+    File.write!(Path.join(dir, "kubeconfig"), "admin")
+    File.write!(Path.join(dir, "tunnel.pid"), "123")
+    dir
+  end
+
+  # A copy exported with a passphrase, as the file age would write but not encrypted.
+  defp exported(giver, age) do
+    installation(giver)
+    mock_check()
+    mock_age_found(age)
+
+    Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+      File.write!(out, File.read!(tar))
+      0
+    end)
+
+    {0, _stdout, ""} = ehosctl(~w(server export --installation office --passphrase), [])
+    file = Path.join(giver, "ehos-office-2026-12-03.age")
+    tar = File.read!(file)
+    # The header import reads to choose keys or a passphrase; the rest is what age opens.
+    File.write!(file, "age-encryption.org/v1\n-> X25519 abc\n" <> tar)
+    File.write!(file <> ".tgz", tar)
+    file
+  end
+
+  defp public_key do
+    {public, _private} = :crypto.generate_key(:eddsa, :ed25519)
+    blob = Base.encode64(<<11::32, "ssh-ed25519", 32::32, public::binary>>)
+    {"ssh-ed25519 #{blob} anna", {"ssh-ed25519", blob}}
+  end
+
+  defp mock_check,
+    do: Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts -> :ok end)
+
+  defp mock_age_found(age) do
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               ["which", "age", "--tool", "age@1.3.2"],
+                                               _opts ->
+      {age <> "\n", 0}
+    end)
+  end
+
+  # age opens the file: the copy without the header that `exported/2` put before it.
+  defp mock_open(age, file) do
+    Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-d", "-o", out | _rest], [] ->
+      File.cp!(file <> ".tgz", out)
+      0
+    end)
+  end
+end

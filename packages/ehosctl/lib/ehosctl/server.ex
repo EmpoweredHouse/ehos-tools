@@ -66,7 +66,8 @@ defmodule Ehosctl.Server do
   def summary, do: "Make, reach, read and remove the server of an installation."
 
   @impl Ehosctl.Command
-  def mounted, do: [Ehosctl.ServerAdmin, Ehosctl.ServerHandover]
+  def mounted,
+    do: [Ehosctl.ServerAdmin, Ehosctl.ServerHandover, Ehosctl.ServerExport, Ehosctl.ServerImport]
 
   @where [
     installation: [
@@ -656,7 +657,12 @@ defmodule Ehosctl.Server do
   defp pending(version, true), do: version
   defp pending(_version, false), do: nil
 
-  defp passphrase(opts) do
+  @doc """
+  The passphrase of an installation's state: `opts[:passphrase]`, else `EHOS_STATE_PASSPHRASE`,
+  else `nil`.
+  """
+  @spec passphrase(keyword()) :: String.t() | nil
+  def passphrase(opts) do
     env = Ehosctl.SystemEnv.current().all()
     Keyword.get(opts, :passphrase, env["EHOS_STATE_PASSPHRASE"])
   end

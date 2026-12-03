@@ -82,7 +82,7 @@ The commands, each on one plane:
   and its fingerprint to send.
 - `ehosctl server export --installation NAME (--to KEY… | --passphrase) [--hand-over]
   [--output PATH] [--force]` (local) checks that the passphrase opens the state (`tofu output`),
-  and writes `./ehos-<name>-<date>.age`, or `PATH`, or standard output for `-`, readable by its
+  and writes `./ehos-<name>-<date>.age`, or `PATH`, readable by its
   owner alone. It never writes over a file without `--force`. `--to` takes a `.pub` file or a key
   line, and may be given more than once; `--passphrase` gives `age -p` the terminal, where an empty
   answer makes `age` generate a passphrase and print it.
@@ -120,8 +120,10 @@ and say who owns the state.
   does not ask for it. The pin is moved by hand, as OpenTofu's is.
 - Bad, because a key on a hardware token (`sk-ssh-ed25519`) is not an age recipient. Mitigation:
   `--passphrase`, and `admin key` makes a plain ed25519 key.
-- Bad, because `--output -` cannot follow `--passphrase`: `age` then runs under `script`, which
-  writes the program's output to the terminal. `export` refuses the pair.
+- Bad, because the file cannot go to standard output, to a pipe into `op document create -`:
+  `ehosctl` writes its standard output as text, which would change the bytes of the file, and
+  under `--passphrase` `age` runs under `script`, whose output is the terminal. The person writes
+  a file, and gives its path to `op`.
 - Bad, because `age -o` writes over a file without asking. Mitigation: `export` writes to a new
   file of its own and renames it only when `age` succeeded and `--force` allows it.
 - Bad, because the keychain is new for the state passphrase: `up`, `down`, `tunnel` and the others
