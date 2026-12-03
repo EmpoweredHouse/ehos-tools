@@ -737,6 +737,28 @@ defmodule Ehosctl.ServerExportTest do
                }
     end
 
+    # A PAX header names a member as it is written: `:erl_tar` does not normalize that name.
+    test "refuses a copy whose PAX header names a path with a . segment", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+      manifest = JSON.encode!(%{"format" => 1, "installation" => "office"})
+
+      tar =
+        tar_member("ehos-export.json", manifest) <>
+          pax_path("office/./kubeconfig") <>
+          tar_member("office/placeholder", "admin") <> :binary.copy(<<0>>, 1024)
+
+      file = crafted_from(receiver, age, :zlib.gzip(tar))
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "ehosctl imports nothing from it."
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
     # A kubeconfig of the sender's would point the receiver's install at their cluster.
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)
@@ -891,6 +913,16 @@ defmodule Ehosctl.ServerExportTest do
     tar = Path.join(receiver, "crafted.tgz")
     manifest = {~c"ehos-export.json", JSON.encode!(%{"format" => 1, "installation" => "office"})}
     :ok = :erl_tar.create(String.to_charlist(tar), [manifest | entries], [:compressed])
+    crafted_tgz(receiver, age, tar)
+  end
+
+  defp crafted_from(receiver, age, tgz) do
+    tar = Path.join(receiver, "crafted.tgz")
+    File.write!(tar, tgz)
+    crafted_tgz(receiver, age, tar)
+  end
+
+  defp crafted_tgz(receiver, age, tar) do
     file = Path.join(receiver, "crafted.age")
     File.write!(file, "age-encryption.org/v1\n-> X25519 abc\n")
     mock_age_found(age)
@@ -927,4 +959,36 @@ defmodule Ehosctl.ServerExportTest do
       0
     end)
   end
+
+  # A ustar member, as a tar writes one, with its contents padded to a whole block.
+  defp tar_member(name, contents, type \\ "0") do
+    size = byte_size(contents)
+
+    fields = fn checksum ->
+      padded(name, 100) <>
+        octal(0o600, 8) <>
+        octal(0, 8) <>
+        octal(0, 8) <>
+        octal(size, 12) <>
+        octal(0, 12) <>
+        checksum <>
+        type <> padded("", 100) <> "ustar\0" <> "00" <> padded("", 247)
+    end
+
+    sum = fields.("        ") |> :binary.bin_to_list() |> Enum.sum()
+    checksum = String.pad_leading(Integer.to_string(sum, 8), 6, "0") <> <<0, ?\s>>
+    fields.(checksum) <> contents <> :binary.copy(<<0>>, rem(512 - rem(size, 512), 512))
+  end
+
+  # A PAX extended header whose `path` names the member after it.
+  defp pax_path(path) do
+    record = " path=#{path}\n"
+    length = byte_size(record) + 2
+    tar_member("PaxHeader", "#{length}#{record}", "x")
+  end
+
+  defp padded(value, size), do: value <> :binary.copy(<<0>>, size - byte_size(value))
+
+  defp octal(value, size),
+    do: String.pad_leading(Integer.to_string(value, 8), size - 1, "0") <> <<0>>
 end
