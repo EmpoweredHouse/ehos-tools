@@ -1,0 +1,12 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl env show` shows how each application in the environment takes the events that it
+      subscribes to: the messages that wait, that wait for an acknowledgement and that the server
+      delivered again, since when the oldest waits, and a problem such as a stuck consumer or a
+      missed message, with what to do. It needs an EHOS that says this; `--json` gives it as
+      `events_taken`.
+time: 2026-12-04T11:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2107
