@@ -152,7 +152,7 @@ moves the folder, it keeps the state passphrase of that installation in the keyc
 name of the new folder. If the command cannot read the keychain, the keychain cannot keep the
 passphrase, or that folder exists, the command moves nothing. The command
 prints how to read that passphrase with the tool of the system, and how to remove it. Remove it
-when you remove the moved folder: no other command removes it. If the copy cannot be written, the
+when you remove the moved folder: no ehosctl command removes it. If the copy cannot be written, the
 command puts the installation that was there back. Do not run two imports of one installation at the same
 time: each keeps the passphrase that it reads, which the other can change.
 

@@ -612,7 +612,6 @@ defmodule Ehosctl.ServerImport do
 
   defp moved_said(_imported), do: []
 
-  # Each command is left out when it is not pastable, as `Output.commands/2` leaves it out.
   defp kept_apart_said(%{read: read, remove: remove}),
     do: [
       Output.commands(
@@ -620,9 +619,10 @@ defmodule Ehosctl.ServerImport do
           "EHOS_STATE_PASSPHRASE to the passphrase that this prints:",
         [read]
       ),
-      Output.commands("If you remove the folder that was moved, remove its passphrase too:", [
-        remove
-      ])
+      Output.commands(
+        "If you remove the folder that was moved, remove the passphrase of that installation too:",
+        [remove]
+      )
     ]
 
   defp kept_apart_said(nil), do: []

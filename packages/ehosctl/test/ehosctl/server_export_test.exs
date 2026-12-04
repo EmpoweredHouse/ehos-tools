@@ -915,7 +915,7 @@ defmodule Ehosctl.ServerExportTest do
                   Its passphrase     In macOS's keychain, as #{kept}
                 If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
-                If you remove the folder that was moved, remove its passphrase too:
+                If you remove the folder that was moved, remove the passphrase of that installation too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
                 This is a copy: jan owns the state, and runs ehosctl server up and down.
                 Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
