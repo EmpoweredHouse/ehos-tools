@@ -454,11 +454,11 @@ defmodule Ehosctl.DoctorTest do
     mock_run(home, ["tofu", "helm", "kubectl", "age"])
     report = report(with_oci(home))
 
-    assert Enum.map([report.age | report.tools], & &1.install) == [
-             "mise install aqua:FiloSottile/age@1.3.2",
-             "mise install aqua:opentofu/opentofu@1.13.1",
-             "mise install aqua:helm/helm@4.3.0",
-             "mise install aqua:kubernetes/kubernetes/kubectl@1.37.1"
+    assert [report.age | report.tools] == [
+             tool("age", "missing", "mise install aqua:FiloSottile/age@1.3.2"),
+             tool("opentofu", "missing", "mise install aqua:opentofu/opentofu@1.13.1"),
+             tool("helm", "missing", "mise install aqua:helm/helm@4.3.0"),
+             tool("kubectl", "missing", "mise install aqua:kubernetes/kubernetes/kubectl@1.37.1")
            ]
   end
 

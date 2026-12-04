@@ -4,8 +4,9 @@ defmodule Ehosctl.PlatformRunner do
   `EhosPlatform.CommandRunner`.
 
   A program `EhosPlatform.Tools` pins, `tofu`, `helm`, `kubectl` or `age`, runs as the binary mise
-  installed for its pin, found with `mise which <program> --tool <tool>@<version>`, else by the
-  tool's backend, named in full (`backend/1`), and then run directly. mise is asked from a private, empty directory, `MISE_CEILING_PATHS` stops it there, and
+  installed for its pin, found with `mise which <program> --tool <backend>@<version>`, by the
+  tool's backend named in full (`backend/1`), else by its short name, and then run directly.
+  mise is asked from a private, empty directory, `MISE_CEILING_PATHS` stops it there, and
   `MISE_PARANOID` refuses any configuration it was not told to trust, so a `mise.toml` or
   `.tool-versions` where the operator stands, or above it, chooses no binary, sets no variable and
   runs no hook of its own. The tool's process gets no environment from mise at all. A pin not
@@ -43,8 +44,8 @@ defmodule Ehosctl.PlatformRunner do
 
   @doc """
   The executable `program` runs as: the binary of its pin for a pinned one, found through mise by
-  its short name or by its backend, else the program's own name. A pin the person installed by its
-  short name is used too. `opts[:mise]` is mise's path, when the caller has found it; else
+  its backend, else by its short name, else the program's own name. The backend comes first: a pin
+  installed by its short name may be another author's, from an older mise's registry. `opts[:mise]` is mise's path, when the caller has found it; else
   the one on the `PATH`.
   """
   @spec resolve(String.t(), keyword()) :: {:ok, String.t()} | {:error, :not_found}
@@ -64,9 +65,9 @@ defmodule Ehosctl.PlatformRunner do
   defp pinned(_tool, nil), do: {:error, :not_found}
 
   defp pinned(%{tool: tool, program: program, version: version} = pin, mise) do
-    case which(program, "#{tool}@#{version}", mise) do
+    case which(program, backend(pin), mise) do
       {:ok, path} -> {:ok, path}
-      {:error, :not_found} -> which(program, backend(pin), mise)
+      {:error, :not_found} -> which(program, "#{tool}@#{version}", mise)
     end
   end
 

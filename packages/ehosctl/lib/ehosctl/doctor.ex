@@ -270,7 +270,7 @@ defmodule Ehosctl.Doctor do
   defp tool(tool, nil),
     do: Map.merge(described(tool), %{state: "missing", install: "install mise: #{@mise_install}"})
 
-  # Found by its short name or by its backend, and installed from its backend, named in full, so
+  # Found by its backend or by its short name, and installed from its backend, named in full, so
   # that the mise the person has cannot choose another one (`PlatformRunner.backend/1`).
   defp tool(tool, mise) do
     case PlatformRunner.resolve(tool.program, mise: mise) do
