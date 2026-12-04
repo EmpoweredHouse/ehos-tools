@@ -324,8 +324,10 @@ defmodule Ehosctl.ServerImport do
     store = Ehosctl.StatePassphrase.current()
 
     to_do(
-      said <> " Its state passphrase is in #{store.where()} as #{as} too.",
-      "Keep it until ehosctl server opens the installation in its place again. This prints it:",
+      said <>
+        " Its state passphrase is in #{store.where()} as #{as} too. Keep it until ehosctl " <>
+        "server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.",
+      "This prints it:",
       store.commands(as),
       :read
     )
