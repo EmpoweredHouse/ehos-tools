@@ -169,7 +169,8 @@ means and what to do.
 - `at risk`: the stream will soon drop a message that the application did not acknowledge.
 - `stuck`: the oldest message waits for an acknowledgement for 5 minutes or more.
 
-If EHOS could not read this, `ehosctl` says so, and `--json` gives `events_taken` as null. An older
+If EHOS could not read this, or its answer has a shape that `ehosctl` cannot read, `ehosctl` says
+that EHOS could not read it, and `--json` gives `events_taken` as null. An older
 version of EHOS does not give `events_taken`, and `ehosctl` then shows no section.
 
 ## Remove an environment

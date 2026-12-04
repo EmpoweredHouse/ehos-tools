@@ -181,7 +181,7 @@ defmodule Ehosctl.EnvResourcesTest do
         "redelivered" => 7,
         "since" => "2026-12-04T10:00:00Z",
         "missed_at" => nil,
-        "problems" => ["stuck"]
+        "problems" => ["stuck", "stuck"]
       }
 
       taking = %{
@@ -1250,7 +1250,16 @@ defmodule Ehosctl.EnvResourcesTest do
         |> Map.put("provider", "external")
         |> Map.put("data_ready_at", "2026-11-18T10:00:00Z")
 
-      mock_production(provider, [@binding, ready])
+      # How the applications take their events, in a shape ehosctl cannot read: it does not stop
+      # this command, which never shows it.
+      api(provider, "GET", "/api/v1/environments/production", 200, %{
+        "environment" => %{
+          "name" => "production",
+          "type" => "production",
+          "bindings" => [@binding, ready],
+          "events_taken" => [%{"application" => "ledger", "waiting" => "3"}]
+        }
+      })
 
       api(provider, "DELETE", @forget, 200, %{
         "binding" => Map.merge(ready, %{"data_ready_at" => nil, "unread" => "dropped"})
