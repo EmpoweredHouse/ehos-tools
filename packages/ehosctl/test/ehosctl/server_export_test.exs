@@ -255,8 +255,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert code == Ehosctl.Output.code(:failed)
 
-      assert stderr =~
-               "OpenTofu is changing the state of the installation office. ehosctl wrote nothing."
+      assert stderr == applying(dir)
 
       assert File.ls!(giver) |> Enum.filter(&String.contains?(&1, "office.age")) == []
       refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]
@@ -275,14 +274,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert code == Ehosctl.Output.code(:failed)
 
-      assert stderr =~
-               "OpenTofu is changing the state of the installation office. ehosctl wrote nothing."
-
-      # A lock that a stopped command left is ended by up, which applies or fails, not removed by
-      # hand, which would hand over a state that no apply finished.
-      assert stderr =~
-               "If no such command runs, run ehosctl server up --installation office to end " <>
-                 "what stopped, and then this command again."
+      assert stderr == applying(dir)
 
       refute File.exists?(Path.join(giver, "office.age"))
       refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]
@@ -1787,4 +1779,17 @@ defmodule Ehosctl.ServerExportTest do
 
   defp octal(value, size),
     do: String.pad_leading(Integer.to_string(value, 8), size - 1, "0") <> <<0>>
+
+  defp applying(dir),
+    do:
+      "ehosctl: OpenTofu is changing the state of the installation office. ehosctl wrote " <>
+        "nothing.\n  An ehosctl server command (up, down or adopt) runs for this installation, " <>
+        "or stopped before it ended.\nWhat to do:\n  When it has finished, run this command " <>
+        "again. If no such command runs, end the command that stopped, and then run this " <>
+        "command again. If up stopped, run the same ehosctl server up again, with its " <>
+        "options. Other options can change the addresses that the server admits on SSH. If " <>
+        "down stopped, run ehosctl server down --installation office again. Then the " <>
+        "installation has no server, and this command writes nothing. If adopt stopped, " <>
+        "delete #{dir}/adopt.tfstate, if it is there: it holds the state in plain text. Then " <>
+        "move #{dir} aside, and run the same ehosctl server adopt again.\n"
 end

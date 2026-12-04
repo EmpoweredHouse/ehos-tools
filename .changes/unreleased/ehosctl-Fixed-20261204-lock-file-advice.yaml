@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server export --hand-over` refuses while the lock file of OpenTofu is in the folder of the installation. Its advice now gives a step for a stopped `up`, `down` and `adopt`. Before, it told you to run `ehosctl server up` after each of them.
+time: 2026-12-04T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1450
