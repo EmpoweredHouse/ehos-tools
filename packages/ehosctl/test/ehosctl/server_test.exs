@@ -360,11 +360,13 @@ defmodule Ehosctl.ServerTest do
       assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
                {1, "", "ehosctl: the plan would replace the server\n"}
 
+      # The modules kept, which made the server, lift GCP's deletion protection.
       assert platform_calls() == [
                up:
                  up_opts(home, "trial",
                    source: source(home, "trial", "release.next"),
-                   provider: "oci"
+                   provider: "oci",
+                   lift_source: source(home, "trial", "release")
                  )
              ]
 
