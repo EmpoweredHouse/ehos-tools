@@ -287,7 +287,11 @@ defmodule Ehosctl.ServerImport do
   defp put_back({kept, previous}, target, said) do
     case Ehosctl.FileSystem.current().rename(kept, target) do
       :ok ->
-        back_said(previous, said <> " The installation that was there is in its place again.")
+        back_said(
+          previous,
+          Path.basename(target),
+          said <> " The installation that was there is in its place again."
+        )
 
       {:error, _reason} ->
         not_back_said(
@@ -299,10 +303,22 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
-  # The passphrase kept apart is a copy: the keychain still keeps it under the installation's own
-  # name, which the copy did not reach. Nothing reads the copy, and no ehosctl command removes it
+  # The passphrase kept apart is a copy while the keychain keeps the same one under the
+  # installation's own name, which this import did not reach. Other imports of the name can have
+  # written there meanwhile, so the two are read again: only a true copy is offered to remove
   # (ehos-tools#1454).
-  defp back_said({:moved, as}, said) do
+  defp back_said({:moved, as}, name, said) do
+    store = Ehosctl.StatePassphrase.current()
+    copy_said({:moved, as}, said, same?(store.get(as), store.get(name)))
+  end
+
+  defp back_said(:none, _name, said), do: said
+
+  defp same?({:ok, passphrase}, {:ok, passphrase}), do: true
+  defp same?(_kept, _named), do: false
+
+  # Nothing reads the copy, and no ehosctl command removes it.
+  defp copy_said({:moved, as}, said, true) do
     store = Ehosctl.StatePassphrase.current()
 
     to_do(
@@ -314,10 +330,10 @@ defmodule Ehosctl.ServerImport do
     )
   end
 
-  defp back_said(:none, said), do: said
+  defp copy_said(previous, said, false), do: not_back_said(previous, said)
 
-  # The rename back fails when something took the name, such as another import, which then writes
-  # its own passphrase under that name: the item kept apart may be the only copy left.
+  # The item kept apart may be the only copy left: the rename back failed because something took
+  # the name, or the name holds another passphrase, as when another import wrote its own there.
   defp not_back_said({:moved, as}, said) do
     store = Ehosctl.StatePassphrase.current()
 
