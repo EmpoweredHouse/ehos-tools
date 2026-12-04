@@ -120,6 +120,9 @@ the same parts as the review in the console, in this order:
 4. What it changes in production: the version in force, a link to the changes of the code on
    GitHub, and the changes of authority. For a utility service, which has no capability or role,
    it lists the hosts outside the installation that it adds or removes.
+   While the promotion waits, it also lists each capability whose exposure to AI assistants,
+   confirmation or guidance differs from production. For each one, it shows the guidance before
+   and after, and if the contract or the domain opens the capability.
 
 EHOS shows the part about production only to a person who can deploy, register or approve in that
 production environment. For anyone else, the review says so.
