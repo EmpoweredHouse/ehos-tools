@@ -610,7 +610,7 @@ defmodule EhosPlatform.Server do
   defp entry_name(server, opts) do
     case {opts[:entry], opts[:default_administrator]} do
       {name, _user} when is_binary(name) ->
-        with(:ok <- SshEntries.check_name(name), do: {:ok, name})
+        named_entry(SshEntries.check_name(name), name)
 
       {nil, user} when is_binary(user) ->
         default_entry_name(server, user)
@@ -619,6 +619,9 @@ defmodule EhosPlatform.Server do
         {:error, no_entry_name(server)}
     end
   end
+
+  defp named_entry(:ok, name), do: {:ok, name}
+  defp named_entry(refused, _name), do: refused
 
   defp default_entry_name(server, user) do
     case Administrators.default_name(user) do
@@ -692,13 +695,28 @@ defmodule EhosPlatform.Server do
            {:ok, resources} <- resource_changes(server, plan),
            :ok <- only_ssh(server, resources, {before, entries}, doing),
            :ok <- run_apply(server, plan, []) do
-        applied(with(:ok <- SshEntries.write(server.dir, entries), do: keep_vars(server, next)))
+        server |> keep_entries(entries, next) |> undone_by_up() |> applied()
       end
     after
       _removed = File.rm(plan)
       _removed = File.rm(next)
     end
   end
+
+  defp keep_entries(server, entries, next) do
+    with :ok <- SshEntries.write(server.dir, entries), do: keep_vars(server, next)
+  end
+
+  # The plan's order: the entries are written once the apply is done, so a write that fails after
+  # it leaves the entries of before, from which the next `up` plans.
+  defp undone_by_up(:ok), do: :ok
+
+  defp undone_by_up({:error, message}),
+    do:
+      {:error,
+       message <>
+         ". The firewall of the server has the change already: run this again, or the next up " <>
+         "undoes it"}
 
   defp only_ssh(server, resources, {before, entries}, doing) do
     case SshRule.changed(

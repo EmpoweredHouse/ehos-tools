@@ -3082,6 +3082,27 @@ defmodule EhosPlatform.ServerTest do
       assert vars(dir)["ssh_from"] == ["203.0.113.9/32", "192.0.2.0/24"]
     end
 
+    test "allow says that the next up undoes what it applied when it cannot keep the entries",
+         %{opts: opts, dir: dir} do
+      on_exit(fn -> File.chmod(dir, 0o700) end)
+
+      mock_tofu(%{
+        "show" => {allow_plan([], []), 0},
+        "apply" => fn ->
+          File.chmod!(dir, 0o500)
+          {"", 0}
+        end
+      })
+
+      assert {:error, %Failure{applied: true} = failure} =
+               Server.allow(Keyword.merge(opts, entry: "ana"))
+
+      assert failure.said ==
+               "#{Path.join(dir, "ssh_from.json")} cannot be written: permission denied. The " <>
+                 "firewall of the server has the change already: run this again, or the next " <>
+                 "up undoes it"
+    end
+
     test "allow --remove removes an entry by its name, or one without a name by its block", %{
       opts: opts,
       dir: dir
