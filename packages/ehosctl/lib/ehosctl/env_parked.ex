@@ -9,7 +9,8 @@ defmodule Ehosctl.EnvParked do
   not acknowledge it, the operator parks the message, so that the application takes the next
   ones. `list` names each parked message of the applications the person may see there, never its
   content. `deliver` asks the operator to deliver one again to that durable consumer alone, or
-  each one of the consumer with `--all`; `drop` asks it to drop them, which cannot be undone. The
+  each one of the consumer with `--all`; `drop` asks it to drop them, which cannot be undone, so
+  it asks first unless `--yes`, and sends nothing where nobody can answer. The
   operator does a request on its next pass. Both need `ehos.application.deploy` on the
   application in the environment, and EHOS records each request.
   """
@@ -62,12 +63,17 @@ defmodule Ehosctl.EnvParked do
               "Ask the operator to deliver a parked message again to its durable consumer alone.",
             args: [environment: env, consumer: consumer]
           ] ++ which,
-        drop:
-          [
-            name: "drop",
-            about: "Ask the operator to drop a parked message. You cannot undo this.",
-            args: [environment: env, consumer: consumer]
-          ] ++ which
+        drop: [
+          name: "drop",
+          about: "Ask the operator to drop a parked message. You cannot undo this.",
+          args: [environment: env, consumer: consumer],
+          options: which[:options],
+          flags:
+            [
+              all: [long: "--all", help: "Each parked message of the durable consumer."],
+              yes: [long: "--yes", help: "Drop without a question."]
+            ] ++ Output.json_flag()
+        ]
       ]
     ]
   end
@@ -83,8 +89,8 @@ defmodule Ehosctl.EnvParked do
 
     with {:ok, %{"environment" => %{"name" => name} = env}} <- Api.read(installation, path, opts),
          true <- name == parsed.args.environment || Api.unexpected(installation),
-         true <- parked?(env["events_parked"]) || Api.unexpected(installation) do
-      parked = only_parked(env["events_parked"])
+         true <- readable?(env) || Api.unexpected(installation) do
+      parked = env["events_parked"] && only_parked(env["events_parked"])
       {:ok, %{text: shown(name, parked), json: %{environment: name, events_parked: parked}}}
     else
       {:ok, _body} -> Api.unexpected(installation)
@@ -93,8 +99,40 @@ defmodule Ehosctl.EnvParked do
   end
 
   def call(action, parsed, opts) when action in [:deliver, :drop] do
-    with {:ok, sequence} <- which(parsed) do
+    with {:ok, sequence} <- which(parsed),
+         :ok <- confirmed(action, parsed, sequence) do
       write(action, parsed, sequence, opts)
+    end
+  end
+
+  # A drop cannot be undone, so it asks first, unless --yes; where nobody can answer, as in a job
+  # or a pipe, it sends nothing.
+  defp confirmed(:deliver, _parsed, _sequence), do: :ok
+  defp confirmed(:drop, %{flags: %{yes: true}}, _sequence), do: :ok
+
+  defp confirmed(:drop, parsed, sequence) do
+    %{environment: env, consumer: consumer} = parsed.args
+
+    which =
+      if sequence,
+        do: "message #{sequence}",
+        else: "each parked message"
+
+    question =
+      "Drop #{which} of #{Refusal.shown(consumer)} in #{Refusal.shown(env)}? The application " <>
+        "does not get it. You cannot undo this."
+
+    case Ehosctl.Terminal.confirm_at_terminal(question) do
+      true ->
+        :ok
+
+      false ->
+        {:error, :invalid, "You did not confirm, so nothing was dropped."}
+
+      nil ->
+        {:error, :invalid,
+         "Nothing was dropped: ehosctl asks before it drops a parked message, and nobody can " <>
+           "answer here. Answer on a terminal, or give --yes."}
     end
   end
 
@@ -154,81 +192,115 @@ defmodule Ehosctl.EnvParked do
 
   @message_keys ~w(sequence consumer application event engine_consumer id published_at parked_at deliveries reason)
 
-  defp parked?(%{"count" => count, "messages" => messages, "lost" => lost} = parked)
-       when is_integer(count) and is_list(messages) and is_list(lost),
-       do: Enum.all?(messages ++ lost, &is_map/1) and is_list(parked["requested"] || [])
+  # `events_parked` is null when EHOS cannot read the environment's status.
+  defp readable?(%{"events_parked" => nil}), do: true
+  defp readable?(%{"events_parked" => parked}), do: parked?(parked)
+  defp readable?(_env), do: false
+
+  defp parked?(%{
+         "count" => count,
+         "full" => full,
+         "unseen" => unseen,
+         "messages" => messages,
+         "lost" => lost,
+         "requested" => requested
+       })
+       when is_integer(count) and is_boolean(full) and is_integer(unseen) and is_list(messages) and
+              is_list(lost) and is_list(requested),
+       do:
+         Enum.all?(messages, &(is_map(&1) and is_integer(&1["sequence"]))) and
+           Enum.all?(lost ++ requested, &is_map/1)
 
   defp parked?(_parked), do: false
 
   defp only_parked(parked) do
     %{
       "count" => parked["count"],
-      "full" => parked["full"] == true,
-      "unseen" => parked["unseen"] || 0,
+      "full" => parked["full"],
+      "unseen" => parked["unseen"],
       "messages" => Enum.map(parked["messages"], &Map.take(&1, @message_keys)),
       "lost" => Enum.map(parked["lost"], &Map.take(&1, @message_keys)),
-      "requested" =>
-        Enum.map(parked["requested"] || [], &Map.take(&1, ~w(id action consumer sequence)))
+      "requested" => Enum.map(parked["requested"], &Map.take(&1, ~w(id action consumer sequence)))
     }
   end
+
+  defp shown(name, nil),
+    do: "EHOS could not read the messages parked in #{Refusal.shown(name)}. Try again later."
 
   defp shown(name, parked) do
     Output.lines(
       [
-        "#{Refusal.shown(name)}: #{parked["count"]} parked messages",
+        "#{Refusal.shown(name)}: #{parked["count"]} messages parked, of all applications there",
         parked["full"] &&
           Output.warning(
             "The store of parked messages is full.",
             "The operator parks no more messages until a person delivers again or drops some."
           ),
-        messages(parked["messages"], parked["requested"]),
+        parked["unseen"] > 0 &&
+          Output.warning(
+            "The operator did not see #{parked["unseen"]} messages in time to park them.",
+            "Reset the relay of each publisher, so that it publishes its log again."
+          ),
+        "",
+        messages(parked["messages"]),
+        requested(parked["requested"]),
         lost(parked["lost"])
       ]
-      |> Enum.filter(& &1)
+      |> Enum.reject(&(&1 in [false, nil]))
     )
   end
 
-  defp messages([], _requested), do: "No parked messages of the applications that you can see."
+  defp messages([]), do: "No parked messages of the applications that you can see."
 
-  defp messages(messages, requested) do
+  defp messages(messages) do
     messages
     |> Enum.map(
       &%{
-        "SEQUENCE" => to_string(&1["sequence"]),
-        "APPLICATION" => Refusal.shown(&1["application"]),
-        "EVENT" => Refusal.shown(&1["event"]),
-        "CONSUMER" => Refusal.shown(&1["consumer"]),
+        "SEQUENCE" => Integer.to_string(&1["sequence"]),
+        "APPLICATION" => Refusal.named(&1["application"]),
+        "EVENT" => Refusal.named(&1["event"]),
+        "CONSUMER" => Refusal.named(&1["consumer"]),
         "ID" => Refusal.named(&1["id"]),
-        "PARKED" => Output.date(&1["parked_at"]),
-        "REQUESTED" => requested_cell(&1, requested)
+        "PARKED" => Output.date(&1["parked_at"])
       }
     )
-    |> Output.table(~w(SEQUENCE APPLICATION EVENT CONSUMER ID PARKED REQUESTED))
+    |> Output.table(~w(SEQUENCE APPLICATION EVENT CONSUMER ID PARKED))
   end
 
-  defp requested_cell(message, requested) do
-    case Enum.find(
-           requested,
-           &(&1["consumer"] == message["consumer"] and
-               &1["sequence"] in [nil, message["sequence"]])
-         ) do
-      %{"action" => action} -> Refusal.shown(action)
-      nil -> ""
-    end
-  end
+  defp requested([]), do: nil
+
+  defp requested(requested),
+    do:
+      Output.lines([
+        "",
+        "Requests that the operator has not done yet:",
+        requested
+        |> Enum.map(
+          &%{
+            "ACTION" => Refusal.named(&1["action"]),
+            "CONSUMER" => Refusal.named(&1["consumer"]),
+            "SEQUENCE" => sequence_cell(&1["sequence"])
+          }
+        )
+        |> Output.table(~w(ACTION CONSUMER SEQUENCE))
+      ])
+
+  defp sequence_cell(sequence) when is_integer(sequence), do: Integer.to_string(sequence)
+  defp sequence_cell(_each), do: "each one"
 
   defp lost([]), do: nil
 
   defp lost(lost),
     do:
       Output.lines([
+        "",
         "Lost: the stream dropped these messages before the operator could park them. " <>
           "Reset the relay of the publisher, so that it publishes its log again.",
         lost
         |> Enum.map(
           &%{
-            "APPLICATION" => Refusal.shown(&1["application"]),
-            "EVENT" => Refusal.shown(&1["event"]),
+            "APPLICATION" => Refusal.named(&1["application"]),
+            "EVENT" => Refusal.named(&1["event"]),
             "FOUND" => Output.date(&1["parked_at"])
           }
         )
