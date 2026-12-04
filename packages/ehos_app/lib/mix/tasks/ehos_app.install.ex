@@ -110,8 +110,9 @@ if Code.ensure_loaded?(Igniter) do
     # (https://github.com/EmpoweredHouse/ehos_contract/issues/78), under the old name: what a
     # project on a commit of its own needs at least.
     @ehos_contract_minimum "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
-    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.20.0, which `main`
-    # pinned before 0.43.0's release; its release 0.19.0, which 0.42.0 pinned; its release 0.18.0,
+    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.21.0, which 0.43.0
+    # to 0.45.0 pinned; its release 0.20.0, which `main` pinned before 0.43.0's release; its
+    # release 0.19.0, which 0.42.0 pinned; its release 0.18.0,
     # which 0.40.0 and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0,
     # which 0.38.0 pinned; and, of `eh_os_contract`, the old name, its release 0.15.1, which 0.37.1
     # pinned; its release 0.15.0, which 0.37.0 pinned; its release 0.14.3, which 0.35.0 and 0.36.0
@@ -125,6 +126,7 @@ if Code.ensure_loaded?(Igniter) do
     # (T-05), is moved to the release; a project on any other commit or branch chose it, and keeps
     # it.
     @earlier_ehos_contract_refs [
+      "49fc60a048cbb48779c08ce61452a46178d03161",
       "cb7d90d9cac62209848a1c4b98166e789e415a17",
       "3b6bf859106c456a737840b2a5e1cb02b868e2ae",
       "aa9f396472f1208c5d6009c1818d135339a9c694",
@@ -1682,25 +1684,28 @@ if Code.ensure_loaded?(Igniter) do
       found?
     end
 
-    # The verifier's tables at version 4, which renames them from `eh_os_contract_auth_*`
-    # (ehos_contract_auth 0.17.0). A new project's migration names it, so a later version of the
-    # package adds a migration of its own, as the package prescribes. A project whose migration
-    # went to an earlier version, or to whichever was current when it ran (`up()`, as 0.2 wrote
-    # it), adds one for version 4.
-    @verifier_version 4
+    # The verifier's tables at version 5, which records the client of each decision and who acted
+    # for its subject (ehos_contract_auth 0.22.0); version 4 renamed them from
+    # `eh_os_contract_auth_*` (0.17.0). A new project's migration names it, so a later version of
+    # the package adds a migration of its own, as the package prescribes. A project whose
+    # migration went to an earlier version, or to whichever was current when it ran (`up()`, as
+    # 0.2 wrote it), adds one for version 5.
+    @verifier_version 5
 
-    # The engine's tables at version 7, which renames them from `eh_os_contract_*` and rewrites
-    # the engine's own events and Oban's jobs to the new name (ehos_contract 0.16.0). Version 6
+    # The engine's tables at version 8, which records on each command's row the client of the call
+    # and who acted for its subject (ehos_contract 0.22.0). Version 7 renamed them from
+    # `eh_os_contract_*` and rewrote the engine's own events and Oban's jobs to the new name
+    # (ehos_contract 0.16.0). Version 6
     # brought the trigger that wakes the subscription runners when an append commits
     # (https://github.com/EmpoweredHouse/ehos_contract/issues/635). A new project's migration
-    # names version 7, as the verifier's does; one that migrated them before, to an earlier
+    # names version 8, as the verifier's names its own; one that migrated them before, to an earlier
     # version or with `up()` as earlier versions wrote it, adds a migration for version 7, as the
     # package prescribes. The trigger notifies through Oban's Postgres notifier on the channel of
     # the log's schema, which is Oban's prefix here: the schema EHOS gives the application in
     # production (`runtime.exs`), and `public` in development and tests.
-    @engine_version 7
-    # The release that brought version 7: an engine on a commit before it refuses those tables.
-    @engine_version_release "v0.16.0"
+    @engine_version 8
+    # The release that brought version 8: an engine on a commit before it refuses those tables.
+    @engine_version_release "v0.22.0"
 
     defp migrations(igniter, repo, upgrade?, engine_behind?) do
       igniter
@@ -3953,9 +3958,9 @@ if Code.ensure_loaded?(Igniter) do
       ehos_contract.lock holds every event's fields, recorded before any event changes.
 
       ehos_contract's 0.14.0, 0.15.0 and 0.16.0 change what a project must do; their release
-      notes list each change. Among them: the engine's tables move to version #{@engine_version}, through a
+      notes list each change. Among them: the engine's tables move to version 7, through a
       migration this run adds where none goes there yet, and the engine does not start before it
-      runs; a release on an earlier ehos_contract does not start on version #{@engine_version}
+      runs; a release on an earlier ehos_contract does not start on version 7
       either, so stop it before the migration runs, and to go back to it, roll the migration back
       with the new release first; an append wakes the subscriptions when it commits, through
       Oban's Postgres notifier on Oban's prefix, and otherwise waits for their poll, now every 30
@@ -3995,6 +4000,14 @@ if Code.ensure_loaded?(Igniter) do
       ehos_app installs one that does. If this run left your workflow as it is, move its
       `ehosctl` to 0.61.0 or later. An EHOS that does not read `ehos.bundle/v3` gets the build
       without the document. Code that calls `EhosContract.Auth.Bundle.index/3` calls `index/4` now.
+
+      ehos_contract's 0.22.0 records the client of each call, and who acted for its subject, in
+      the metadata of each event the call appends and on its command's row. The engine's tables
+      move to version #{@engine_version} and the verifier's to version #{@verifier_version}, through the migrations this run adds:
+      run them before the release starts, which it refuses to do on older tables. A release on an
+      earlier ehos_contract does not start on version #{@engine_version} either, so stop it before the migrations
+      run. `EhosContract.Actor.credential/4` raises on a subject that is not UTF-8, holds a NUL
+      or is longer than 255 bytes, and `EhosContract.Auth.verify/2` refuses such a credential.
       """)
       |> contracts_before_processes()
       |> self_named_publications()
