@@ -289,19 +289,14 @@ defmodule Ehosctl.ServerImport do
   defp put_back({kept, previous}, target, said) do
     case File.rename(kept, target) do
       :ok ->
-        copy_said(
-          previous,
-          said <> " The installation that was there is in its place again.",
-          "Remove that copy:"
-        )
+        back_said(previous, said <> " The installation that was there is in its place again.")
 
       {:error, _reason} ->
-        copy_said(
+        not_back_said(
           previous,
           said <>
-            " The installation that was there is in #{shown(kept)}. ehosctl server reads its " <>
-            "state passphrase when it is in its place again.",
-          "When it is in its place again, remove that copy:"
+            " The installation that was there is in #{shown(kept)}. Move it back to " <>
+            "#{shown(target)}."
         )
     end
   end
@@ -309,24 +304,40 @@ defmodule Ehosctl.ServerImport do
   # The passphrase kept apart is a copy: the keychain still keeps it under the installation's own
   # name, which the copy did not reach. Nothing reads the copy, and no ehosctl command removes it
   # (ehos-tools#1454).
-  defp copy_said({:moved, as}, said, advice) do
+  defp back_said({:moved, as}, said) do
     store = Ehosctl.StatePassphrase.current()
 
-    removed(
+    to_do(
       said <>
         " A copy of its state passphrase stays in #{store.where()} as #{as}, which nothing reads.",
-      advice,
-      store.commands(as)
+      "Remove that copy:",
+      store.commands(as),
+      :remove
     )
   end
 
-  defp copy_said(:none, said, _advice), do: said
+  defp back_said(:none, said), do: said
+
+  # The rename back fails when something took the name, such as another import, which then writes
+  # its own passphrase under that name: the item kept apart may be the only copy left.
+  defp not_back_said({:moved, as}, said) do
+    store = Ehosctl.StatePassphrase.current()
+
+    to_do(
+      said <> " Its state passphrase is in #{store.where()} as #{as} too.",
+      "Keep it until ehosctl server opens the installation in its place again. This prints it:",
+      store.commands(as),
+      :read
+    )
+  end
+
+  defp not_back_said(:none, said), do: said
 
   # `Ehosctl.Failure` leaves out a command that is not pastable, with the advice that introduced it.
-  defp removed(said, advice, %{remove: remove}),
-    do: Ehosctl.Failure.with_to_do(said, advice, [remove])
+  defp to_do(said, advice, %{} = commands, command),
+    do: Ehosctl.Failure.with_to_do(said, advice, [Map.fetch!(commands, command)])
 
-  defp removed(said, _advice, nil), do: said
+  defp to_do(said, _advice, nil, _command), do: said
 
   # Every directory is the owner's alone, and every file readable by the owner alone.
   # sobelow_skip ["Traversal.FileModule"]
