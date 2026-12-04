@@ -795,14 +795,15 @@ defmodule Ehosctl.Server do
 
   # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
   # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
-  # copy in plain text that an `adopt` that stopped leaves); else nothing.
+  # copy in plain text that an `adopt` that stopped leaves), or a folder that cannot be looked
+  # into; else nothing.
   # sobelow_skip ["Traversal.FileModule"]
   defp folder(dir) do
     cond do
       File.exists?(Path.join(dir, "terraform.tfstate")) ->
         :state
 
-      Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &file?(dir, &1)) ->
+      Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &maybe?(dir, &1)) ->
         :leftover
 
       true ->
@@ -812,6 +813,10 @@ defmodule Ehosctl.Server do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp file?(dir, file), do: match?({:ok, _stat}, File.lstat(Path.join(dir, file)))
+
+  # Only a file known not to be there is absent: one that cannot be looked for may be a state.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp maybe?(dir, file), do: File.lstat(Path.join(dir, file)) != {:error, :enoent}
 
   defp stale_refusal(name, :leftover) do
     where = Ehosctl.StatePassphrase.current().where()

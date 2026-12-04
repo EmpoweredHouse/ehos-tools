@@ -801,6 +801,25 @@ defmodule Ehosctl.ServerTest do
 
       assert [up: up] = platform_calls()
       assert up[:passphrase] == @passphrase
+
+      # A folder that cannot be looked into may hold a state too: the warning, which comes before
+      # anything reads the folder, does not say to remove the passphrase.
+      File.rm!(Path.join([home, "office", "terraform.tfstate.backup"]))
+      File.write!(Path.join([home, "office", "terraform.tfstate"]), "{}")
+      File.chmod!(Path.join(home, "office"), 0o000)
+
+      try do
+        assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+                 assert Ehosctl.Server.passphrase("office", home: home) == @passphrase
+               end) ==
+                 "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                   "Service keeps for the installation office.\n" <>
+                   "  The folder of the installation holds a backup or a copy of a state, but " <>
+                   "no state. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+                   "while those files need it.\n"
+      after
+        File.chmod!(Path.join(home, "office"), 0o755)
+      end
     end
   end
 
