@@ -3155,6 +3155,33 @@ defmodule EhosPlatform.ServerTest do
                   "another first"}
     end
 
+    test "allow --remove warns when another entry still admits addresses of the removed one", %{
+      opts: opts,
+      dir: dir
+    } do
+      write_entries(dir, [
+        %{"name" => "ana", "blocks" => ["192.0.2.4/32"], "changed_at" => "2026-11-02T08:00:00Z"},
+        %{
+          "name" => "office",
+          "blocks" => ["192.0.2.0/24"],
+          "changed_at" => "2026-11-02T08:00:00Z"
+        }
+      ])
+
+      mock_tofu(%{"show" => {allow_plan([], []), 0}})
+
+      assert Server.remove_entry(Keyword.put(opts, :entry, "ana")) ==
+               {:ok,
+                %Report{
+                  outcome: "SSH to ehos-trial is no longer admitted from 192.0.2.4/32.",
+                  values: [{"office", "192.0.2.0/24"}],
+                  warnings: [
+                    {"SSH still admits addresses of 192.0.2.4/32.",
+                     "The entry office holds 192.0.2.0/24, which overlaps it."}
+                  ]
+                }}
+    end
+
     test "remove_entry/1 refuses with no entry to remove, and prints none of its options", %{
       opts: opts
     } do
