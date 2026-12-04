@@ -139,7 +139,8 @@ defmodule EhosPlatform.Server do
     * `:lift_source` — the `EhosPlatform.Source` of the modules last applied to the server, which
       lift the provider's deletion protection before a plan that replaces it. Defaults to
       `:source`. When `up` brings newer modules, give the older ones: a refusal after the lift
-      then leaves a state that their provider reads.
+      then leaves a state that their provider reads. If they cannot initialise or plan the lift,
+      as when a newer provider already wrote the state, `:source` plans it, with a warning.
     * `:ssh_key` — the private key the operator logs in with; `up` records its path in
       `installation.json`. Defaults to the key recorded there, else `~/.ssh/ehos_oci`. On a
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
@@ -2280,8 +2281,7 @@ defmodule EhosPlatform.Server do
 
     if Provider.lifted_before_removal?(server.provider) do
       try do
-        with {:ok, server} <- lifting(server, source),
-             :ok <- tofu(server, planning, :unprotected),
+        with {:ok, server} <- lift_planned_with(server, planning, source),
              {:ok, resources} <- resource_changes(server, plan) do
           case lift_planned(resources, instance, attribute) do
             :none ->
@@ -2324,6 +2324,42 @@ defmodule EhosPlatform.Server do
   defp lifting(server, source) do
     server = %{server | source: source}
     with :ok <- init(server), do: {:ok, server}
+  end
+
+  # The lift's plan, with the server it ran with. ehos-tools#1460: a run stopped after the apply
+  # and before its release was kept leaves a state the new modules' provider wrote, which the
+  # modules last applied may not read. When they cannot initialise or plan, the new modules plan
+  # the lift, and the operator is told why.
+  defp lift_planned_with(server, planning, source) do
+    server
+    |> lift_plan(planning, source)
+    |> fallen_back(server, planning, source)
+  end
+
+  defp lift_plan(server, planning, source) do
+    with {:ok, server} <- lifting(server, source),
+         :ok <- tofu(server, planning, :unprotected),
+         do: {:ok, server}
+  end
+
+  defp fallen_back({:ok, _lifting} = planned, _server, _planning, _source), do: planned
+  defp fallen_back(error, _server, _planning, nil), do: error
+  defp fallen_back(error, %{source: source}, _planning, source), do: error
+
+  defp fallen_back({:error, message}, server, planning, _source) do
+    {said, printed} = Failure.parts(message)
+
+    server.progress.(
+      {:warning,
+       "The modules that made ehos-#{server.name} cannot plan the lift of its deletion " <>
+         "protection.", "The modules of this release plan it instead. #{said}"}
+    )
+
+    Enum.each(printed, fn {tool, output} -> server.progress.({:tool_output, tool, output}) end)
+
+    with :ok <- init(server),
+         :ok <- tofu(server, planning, :unprotected),
+         do: {:ok, server}
   end
 
   # What a lift's plan does: nothing to lift, the lift alone, or more, named. The server's change is
