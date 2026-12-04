@@ -1,9 +1,0 @@
-project: ehos_platform
-kind: Security
-body: |-
-    On Oracle Cloud, `EhosPlatform.Server.adopt/1` lists each compartment under the root
-      compartment too, 8 at a time.
-time: 2026-11-30T18:00:03.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1283
