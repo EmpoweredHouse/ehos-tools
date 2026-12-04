@@ -2359,7 +2359,7 @@ defmodule EhosPlatform.Server do
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),
          :ok <- address_kept(server, planned.taken),
-         :ok <- allow_move(server, planned.moved, Keyword.fetch!(allowed, :move_address)),
+         :ok <- allow_move(server, planned, Keyword.fetch!(allowed, :move_address)),
          :ok <- own_key_on_new_server(server, vars, planned),
          :ok <- key_in_place(server, vars, planned),
          :ok <- record_place(server, vars) do
@@ -2875,13 +2875,13 @@ defmodule EhosPlatform.Server do
        "#{server.dir} aside, then run #{suggested(server, "adopt --provider oci")} again"}
   end
 
-  defp allow_move(_server, nil, _move?), do: :ok
-  defp allow_move(_server, _moved, true), do: :ok
+  defp allow_move(_server, %{moved: nil}, _move?), do: :ok
+  defp allow_move(_server, _planned, true), do: :ok
 
   # eh-os D-124: said after the apply too (`moved/3`), but by then the old address is released,
   # and the console and every application stop answering at once. Asked for before, as a removal
   # is, so the operator chooses the time (ehos-tools#1378).
-  defp allow_move(server, moved, false) do
+  defp allow_move(server, %{moved: moved} = planned, false) do
     {:error,
      "ehosctl changed nothing. Applying this moves ehos-#{server.name} from #{moved} to a new " <>
        "address, which outlives the server. #{Provider.title(server.provider)} releases " <>
@@ -2892,10 +2892,24 @@ defmodule EhosPlatform.Server do
        "  - each rule that admits #{moved}, such as a mail relay's rule, and each pipeline " <>
        "that names the console.\n" <>
        "Choose a time, then run #{suggested(server, "up")} again, with the same options and " <>
-       "--move-address. ehosctl says the new address when the apply is done. A change that " <>
-       "cannot wait, such as the addresses SSH admits, can use the modules of the release that " <>
-       "made the server: they keep its address"}
+       "--move-address. ehosctl says the new address when the apply is done" <>
+       kept_by_older_modules(server, planned)}
   end
+
+  # Oracle's module before EHOS 0.34.0 gives the server an ephemeral address, which an apply that
+  # keeps the instance keeps: the modules last applied serve a change that cannot wait. A server
+  # made again loses that address with any module, and on another provider the address that moves
+  # is the one every release reserves.
+  defp kept_by_older_modules(%{provider: :oci} = server, planned) do
+    if Provider.instance(:oci) in planned.deleted,
+      do: "",
+      else:
+        ". If a change cannot wait, such as the addresses that SSH admits, run " <>
+          "#{suggested(server, "up")} with the modules last applied to the server, from a " <>
+          "release before EHOS 0.34.0: they keep its address"
+  end
+
+  defp kept_by_older_modules(_server, _planned), do: ""
 
   defp allow_removal(_server, [], _replace?), do: :ok
   defp allow_removal(_server, _removed, true), do: :ok

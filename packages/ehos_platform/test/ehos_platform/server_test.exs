@@ -861,12 +861,13 @@ defmodule EhosPlatform.ServerTest do
       assert progress() == [planning(), updating(), address_changed()]
     end
 
-    test "makes the server again at a new address only with both --replace and :move_address",
+    test "refuses a server made again at a new address unless both --replace and :move_address are given",
          %{opts: opts} do
       mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["delete", "create"]), 0}})
 
       assert Server.up(opts) == replacing()
-      assert Server.up(Keyword.put(opts, :replace, true)) == moving("192.0.2.1")
+      # No way out through older modules: a server made again loses its address with any.
+      assert Server.up(Keyword.put(opts, :replace, true)) == moving("192.0.2.1", false)
     end
 
     test "makes the address of a first server without asking", %{opts: opts} do
@@ -5908,8 +5909,17 @@ defmodule EhosPlatform.ServerTest do
     |> Jason.encode!()
   end
 
-  # What `up` answers to a plan that moves ehos-trial from `before` to a new address.
-  defp moving(before) do
+  # What `up` answers to a plan that moves ehos-trial from `before` to a new address; one that
+  # keeps the server offers the modules last applied, which keep its ephemeral address.
+  defp moving(before, kept_server? \\ true) do
+    way_out =
+      if kept_server?,
+        do:
+          ". If a change cannot wait, such as the addresses that SSH admits, run " <>
+            "`mix ehos.server up` with the modules last applied to the server, from a release " <>
+            "before EHOS 0.34.0: they keep its address",
+        else: ""
+
     {:error,
      "ehosctl changed nothing. Applying this moves ehos-trial from #{before} to a new address, " <>
        "which outlives the server. Oracle Cloud releases #{before} and can give it to someone " <>
@@ -5920,9 +5930,7 @@ defmodule EhosPlatform.ServerTest do
        "  - each rule that admits #{before}, such as a mail relay's rule, and each pipeline " <>
        "that names the console.\n" <>
        "Choose a time, then run `mix ehos.server up` again, with the same options and " <>
-       "--move-address. ehosctl says the new address when the apply is done. A change that " <>
-       "cannot wait, such as the addresses SSH admits, can use the modules of the release that " <>
-       "made the server: they keep its address"}
+       "--move-address. ehosctl says the new address when the apply is done" <> way_out}
   end
 
   # A plan that updates the server, made on a state whose address was `before`, if any.
