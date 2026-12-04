@@ -154,6 +154,25 @@ defmodule EhosPlatform.Server.SshEntries do
   end
 
   @doc """
+  `:ok` when `block` is a block as `EhosPlatform.Server.ssh_cidr/1` writes one, so the module is
+  given what `up --ssh-from` would take; else why not.
+
+      iex> EhosPlatform.Server.SshEntries.check_block("192.0.2.0/24")
+      :ok
+
+      iex> EhosPlatform.Server.SshEntries.check_block("192.0.2.4")
+      {:error, "192.0.2.4 is written as 192.0.2.4/32 in an entry"}
+  """
+  @spec check_block(String.t()) :: :ok | {:error, String.t()}
+  def check_block(block) do
+    case Server.ssh_cidr(block) do
+      {:ok, ^block} -> :ok
+      {:ok, cidr} -> {:error, "#{block} is written as #{cidr} in an entry"}
+      {:error, message} -> {:error, String.replace_prefix(message, "--ssh-from ", "")}
+    end
+  end
+
+  @doc """
   The module's `ssh_from`: the blocks of each entry, in the entries' order.
   """
   @spec blocks([entry()]) :: [String.t()]
@@ -286,15 +305,13 @@ defmodule EhosPlatform.Server.SshEntries do
     end
   end
 
-  # As `up --ssh-from` writes a block, so the module is given what `up` would accept.
   defp each_block_written(entries) do
     entries
     |> blocks()
     |> Enum.find_value(:ok, fn block ->
-      case Server.ssh_cidr(block) do
-        {:ok, ^block} -> nil
-        {:ok, cidr} -> {:error, "#{block} is written as #{cidr} in an entry"}
-        {:error, message} -> {:error, String.replace_prefix(message, "--ssh-from ", "")}
+      case check_block(block) do
+        :ok -> nil
+        refused -> refused
       end
     end)
   end

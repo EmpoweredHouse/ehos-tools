@@ -661,7 +661,7 @@ defmodule EhosPlatform.Server do
 
   defp listed_entries(server) do
     case SshEntries.read(server.dir) do
-      :none -> {:ok, SshEntries.unnamed(recorded_ssh_from(server), nil)}
+      :none -> recorded_entries(server, [], nil)
       read -> read
     end
   end
@@ -1926,15 +1926,42 @@ defmodule EhosPlatform.Server do
   # addresses, and `--ssh-from` replaces the entries without a name alone, so that a script that
   # gives it to each `up` admits what it gives, as before.
   defp ssh_entries(server, opts, own) do
-    with {:ok, entries} <- kept_entries(server) do
-      entries_for_up(server, entries, Keyword.get(opts, :ssh_from, []), {opts, own})
+    given = Keyword.get(opts, :ssh_from, [])
+
+    with {:ok, entries} <- kept_entries(server, given) do
+      entries_for_up(server, entries, given, {opts, own})
     end
   end
 
-  defp kept_entries(server) do
+  defp kept_entries(server, given \\ []) do
     case SshEntries.read(server.dir) do
-      :none -> {:ok, SshEntries.unnamed(recorded_ssh_from(server), now(server))}
+      :none -> recorded_entries(server, given, now(server))
       read -> read
+    end
+  end
+
+  # The entries without a name of an installation from before T-48, which `--ssh-from` replaces
+  # whole. Its last `up` may have taken a block `ssh_from.json` refuses, before eh-os#1487.
+  defp recorded_entries(_server, [_ | _] = _given, _at), do: {:ok, []}
+
+  defp recorded_entries(server, [], at) do
+    blocks = recorded_ssh_from(server)
+
+    case Enum.find_value(blocks, &refused_block/1) do
+      nil ->
+        {:ok, SshEntries.unnamed(blocks, at)}
+
+      {block, reason} ->
+        {:error,
+         "SSH is admitted from #{block}, which up does not take now: #{reason}. Give the " <>
+           "blocks that SSH admits with #{suggested(server, "up --ssh-from BLOCK")}"}
+    end
+  end
+
+  defp refused_block(block) do
+    case SshEntries.check_block(block) do
+      :ok -> nil
+      {:error, reason} -> {block, reason}
     end
   end
 

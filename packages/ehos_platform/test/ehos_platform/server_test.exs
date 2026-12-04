@@ -923,6 +923,36 @@ defmodule EhosPlatform.ServerTest do
       assert vars(dir) == oci_vars(%{"ssh_from" => ["198.51.100.4/32", "192.0.2.0/24"]})
     end
 
+    # An `up` before eh-os#1487's floor took a block wider than /16, which ssh_from.json refuses.
+    test "refuses a recorded ssh_from that --ssh-from would refuse, until --ssh-from replaces it",
+         %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        Jason.encode!(oci_vars(%{"ssh_from" => ["198.51.100.4/32", "10.0.0.0/8"]}))
+      )
+
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+
+      assert Server.up(opts) ==
+               {:error,
+                "SSH is admitted from 10.0.0.0/8, which up does not take now: 10.0.0.0/8 is " <>
+                  "wider than /16, 65,536 addresses; give the block your network leaves " <>
+                  "through, /16 or narrower. Give the blocks that SSH admits with " <>
+                  "`mix ehos.server up --ssh-from BLOCK`"}
+
+      refute File.exists?(Path.join(dir, "ssh_from.json"))
+
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      assert Server.up(Keyword.put(opts, :ssh_from, ["198.51.100.4"])) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["198.51.100.4/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+    end
+
     test "--ssh-from replaces the entries without a name and keeps the named ones", %{
       opts: opts,
       dir: dir
