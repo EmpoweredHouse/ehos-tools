@@ -43,9 +43,9 @@ defmodule Ehosctl.Env do
     "EVENT",
     "CONSUMER",
     "WAITING",
-    "UNACKNOWLEDGED",
-    "REDELIVERED",
-    "WAITS SINCE",
+    "NOT ACKNOWLEDGED",
+    "DELIVERED AGAIN",
+    "OLDEST WAITS SINCE",
     "STATE"
   ]
   # How each problem of a durable consumer reads, and what to do, the gravest first, as eh-os's
@@ -57,16 +57,17 @@ defmodule Ehosctl.Env do
         "of the publisher, so that it publishes its log again."}},
     {"blocked",
      {"blocked",
-      "the server delivers no more messages until the application acknowledges one. Read the " <>
-        "logs of the application."}},
+      "the application did not acknowledge as many messages as the server hands out. The " <>
+        "server delivers no more until the application acknowledges one. Read the logs of the " <>
+        "application."}},
     {"atRisk",
      {"at risk",
       "the stream will soon drop a message that the application did not acknowledge. Read the " <>
         "logs of the application."}},
     {"stuck",
      {"stuck",
-      "the application acknowledged no message for 5 minutes or more. Read the logs of the " <>
-        "application."}}
+      "the oldest message waits for an acknowledgement for 5 minutes or more. Read the logs of " <>
+        "the application."}}
   ]
 
   alias Ehosctl.Api
@@ -879,8 +880,7 @@ defmodule Ehosctl.Env do
   defp shown?(%{"bindings" => bindings} = env) when is_list(bindings),
     do:
       environment?(env) and Enum.all?(bindings, &binding?/1) and
-        EnvTemplates.quota?(env["quota"]) and EnvTemplates.limits?(env["limits"]) and
-        events_taken?(env["events_taken"])
+        EnvTemplates.quota?(env["quota"]) and EnvTemplates.limits?(env["limits"])
 
   defp shown?(_env), do: false
 
@@ -893,10 +893,9 @@ defmodule Ehosctl.Env do
   end
 
   # eh-os#2107: how each application there takes the events it subscribes to; null when EHOS could
-  # not read it, and absent from an EHOS that does not say it.
-  defp events_taken?(nil), do: true
-  defp events_taken?(taken) when is_list(taken), do: Enum.all?(taken, &taken?/1)
-  defp events_taken?(_taken), do: false
+  # not read it, and absent from an EHOS that does not say it. A list of another shape reads as
+  # null: this optional part never refuses the rest of the environment.
+  defp events_taken?(taken), do: Enum.all?(taken, &taken?/1)
 
   defp taken?(%{"application" => application, "event" => event, "problems" => problems} = taken)
        when is_binary(application) and is_binary(event) and is_list(problems),
@@ -909,8 +908,11 @@ defmodule Ehosctl.Env do
 
   defp count?(value), do: is_integer(value) and value >= 0
 
-  defp only_events_taken(shown, %{"events_taken" => taken}) when is_list(taken),
-    do: Map.put(shown, "events_taken", Enum.map(taken, &Map.take(&1, @taken_keys)))
+  defp only_events_taken(shown, %{"events_taken" => taken}) when is_list(taken) do
+    if events_taken?(taken),
+      do: Map.put(shown, "events_taken", Enum.map(taken, &Map.take(&1, @taken_keys))),
+      else: Map.put(shown, "events_taken", nil)
+  end
 
   defp only_events_taken(shown, env) when is_map_key(env, "events_taken"),
     do: Map.put(shown, "events_taken", nil)
@@ -967,21 +969,21 @@ defmodule Ehosctl.Env do
     head =
       Output.lines([Refusal.shown(env["name"]), Output.values(values)] ++ left_out_lines(env))
 
-    Output.lines([bindings_text(head, env, installation)] ++ events_taken_lines(env))
+    # The command offered stays the last thing printed.
+    {bindings, next} = bindings_text(env, installation)
+    Output.lines([head, "", bindings] ++ events_taken_lines(env) ++ next)
   end
 
-  defp bindings_text(head, env, installation) do
+  defp bindings_text(env, installation) do
     case env["bindings"] do
       [] ->
-        Output.lines([
-          head,
-          "",
-          "No resource bindings.",
-          "",
-          Output.next([
-            Config.command("ehosctl env bind #{Shell.word(env["name"])} RESOURCE", installation)
-          ])
-        ])
+        {"No resource bindings.",
+         [
+           "",
+           Output.next([
+             Config.command("ehosctl env bind #{Shell.word(env["name"])} RESOURCE", installation)
+           ])
+         ]}
 
       bindings ->
         rows =
@@ -1004,7 +1006,7 @@ defmodule Ehosctl.Env do
           end)
           |> Output.table(["KIND", "RESOURCE", "FOR", "SCHEMA", "USED", "ID"])
 
-        Output.lines([head, "", rows])
+        {rows, []}
     end
   end
 
@@ -1021,10 +1023,10 @@ defmodule Ehosctl.Env do
           "EVENT" => Refusal.shown(row["event"]),
           "CONSUMER" => Refusal.named(row["engine_consumer"]),
           "WAITING" => Integer.to_string(row["waiting"]),
-          "UNACKNOWLEDGED" => Integer.to_string(row["unacknowledged"]),
-          "REDELIVERED" => Integer.to_string(row["redelivered"]),
-          "WAITS SINCE" => Output.date(row["since"]),
-          "STATE" => state_cell(row["problems"])
+          "NOT ACKNOWLEDGED" => Integer.to_string(row["unacknowledged"]),
+          "DELIVERED AGAIN" => Integer.to_string(row["redelivered"]),
+          "OLDEST WAITS SINCE" => Output.date(row["since"]),
+          "STATE" => state_cell(row)
         }
       end)
 
@@ -1039,16 +1041,23 @@ defmodule Ehosctl.Env do
 
   defp events_taken_lines(_env), do: []
 
-  defp state_cell([]), do: "taking"
+  defp state_cell(%{"problems" => []}), do: "taking"
 
-  defp state_cell(problems) do
-    Enum.map_join(problems, ", ", fn problem ->
+  defp state_cell(%{"problems" => problems} = row) do
+    problems
+    |> Enum.uniq()
+    |> Enum.map_join(", ", fn problem ->
       case List.keyfind(@problems, problem, 0) do
+        {"missed", {label, _means}} -> label <> missed_at(row["missed_at"])
         {_problem, {label, _means}} -> label
         nil -> Refusal.shown(problem)
       end
     end)
   end
+
+  # When EHOS first found that the stream dropped a message, as eh-os's environment page says it.
+  defp missed_at(at) when is_binary(at), do: " by " <> Output.date(at)
+  defp missed_at(_none), do: ""
 
   # An ephemeral environment's quota and limits, as it was given them, and another's own (D-143),
   # null for the installation's; nothing from an EHOS that does not say them.
