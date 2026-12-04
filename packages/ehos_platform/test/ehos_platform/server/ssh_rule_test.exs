@@ -110,6 +110,22 @@ defmodule EhosPlatform.Server.SshRuleTest do
       assert SshRule.changed(:oci, [change], [], ["192.0.2.0/24"]) == []
     end
 
+    test "names the rules of ingress when OpenTofu knows them only after the apply" do
+      change = %{
+        "address" => @list,
+        "change" => %{
+          "actions" => ["update"],
+          "before" => %{"ingress_security_rules" => [ssh("192.0.2.0/24")]},
+          "after" => %{},
+          "after_unknown" => %{"ingress_security_rules" => true}
+        }
+      }
+
+      assert SshRule.changed(:oci, [change], ["192.0.2.0/24"], ["192.0.2.0/24"]) == [
+               "#{@list}: ingress_security_rules"
+             ]
+    end
+
     test "names the rules of egress when OpenTofu knows them only after the apply" do
       change = %{
         "address" => @list,

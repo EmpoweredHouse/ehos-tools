@@ -7,7 +7,7 @@ defmodule EhosPlatform.Server.SshRule do
 
   An SSH rule admits TCP to port 22 alone, from one block. On Oracle Cloud the rules a plan removes
   must be SSH rules of the entries before, and the rules it adds SSH rules of the entries after.
-  A rule is compared by what it admits: its protocol, ports, ICMP type and source. A change of a
+  An ingress rule is compared by what it admits: its protocol, ports, ICMP type and source. A change of a
   rule's `stateless`, `source_type` or `description` alone, which Oracle Cloud fills in, admits
   nothing new, and is applied.
   """
@@ -49,9 +49,15 @@ defmodule EhosPlatform.Server.SshRule do
       Enum.reject(rules_before -- rules_after, &ssh_of?(&1, before)) ++
         Enum.reject(rules_after -- rules_before, &ssh_of?(&1, after_))
 
-    Enum.map(other_attributes(change), &"#{address}: #{&1}") ++
+    Enum.map(other_attributes(change) ++ unknown_ingress(change), &"#{address}: #{&1}") ++
       Enum.map(refused, &"#{address}: #{described(&1)}")
   end
+
+  # Rules OpenTofu knows only after the apply are rules nobody read.
+  defp unknown_ingress(%{"after_unknown" => %{"ingress_security_rules" => true}}),
+    do: ["ingress_security_rules"]
+
+  defp unknown_ingress(_change), do: []
 
   defp rules(%{"ingress_security_rules" => rules}) when is_list(rules),
     do: Enum.map(rules, &rule/1)
@@ -81,8 +87,9 @@ defmodule EhosPlatform.Server.SshRule do
   defp ssh_of?(_rule, _blocks), do: false
 
   # A value OpenTofu knows only after the apply is no change the plan shows, unless it is what the
-  # security list admits or sends: rules unknown until the apply are rules nobody read.
-  @rules ["egress_security_rules", "ingress_security_rules"]
+  # security list sends: rules unknown until the apply are rules nobody read. The rules of ingress
+  # are read apart (`unknown_ingress/1`).
+  @rules ["egress_security_rules"]
 
   defp other_attributes(change) do
     before = Map.delete(change["before"] || %{}, "ingress_security_rules")
