@@ -15,7 +15,8 @@ defmodule Ehosctl.Doctor do
       version, as PostgreSQL's packages ship them). It is reported, and the verdict on the
       platform commands does not count it;
     * **`age`**, at the version `EhosPlatform.Tools.age/0` pins, which `ehosctl server export` and
-      `import` run, and install with mise when it is missing (`Ehosctl.Age`). It is reported, and
+      `import` run, and install with mise when it is missing (`Ehosctl.Age`), found and installed as
+      they do. It is reported, and
       the verdict on the platform commands does not count it;
     * **the cloud accounts it can see**, as `ehosctl server up` will use them: the `DEFAULT`
       profile of `~/.oci/config` (or the one `--oci-profile` names), the AWS profile `AWS_PROFILE`
@@ -267,7 +268,22 @@ defmodule Ehosctl.Doctor do
 
   defp tools(mise), do: Enum.map(Tools.all(), &tool(&1, mise))
 
-  defp age(mise), do: tool(Tools.age(), mise)
+  # Found by its name or by its backend, as `server export` and `import` find it, and installed
+  # from its backend, as they install it (`Ehosctl.Age`).
+  defp age(nil), do: tool(Tools.age(), nil)
+
+  defp age(mise) do
+    case Ehosctl.Age.find(mise) do
+      {:ok, _path} ->
+        Map.merge(described(Tools.age()), %{state: "installed", install: nil})
+
+      {:error, :not_found} ->
+        Map.merge(described(Tools.age()), %{
+          state: "missing",
+          install: "mise install #{Ehosctl.Age.tool()}"
+        })
+    end
+  end
 
   defp tool(tool, nil),
     do: Map.merge(described(tool), %{state: "missing", install: "install mise: #{@mise_install}"})

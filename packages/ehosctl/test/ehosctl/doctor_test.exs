@@ -455,7 +455,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
-             age: tool("age", "missing", "mise install age@1.3.2"),
+             age: tool("age", "missing", "mise install aqua:FiloSottile/age@1.3.2"),
              accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "set",

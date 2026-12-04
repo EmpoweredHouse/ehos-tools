@@ -18,7 +18,6 @@ defmodule Ehosctl.ServerImport do
   alias Ehosctl.Output
   alias EhosPlatform.Shell
   alias EhosPlatform.TmpDir
-  alias EhosPlatform.Tools
 
   @header "age-encryption.org/v1\n"
 
@@ -508,7 +507,6 @@ defmodule Ehosctl.ServerImport do
   # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
   # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`.
   defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
-    %{tool: tool, version: version} = Tools.age()
     identity = Enum.map_join(imported.identities, &" -i #{Shell.word(&1)}")
 
     [
@@ -518,7 +516,7 @@ defmodule Ehosctl.ServerImport do
           "commands. Put it in your password manager."
       ),
       Output.commands("This prints the manifest of the copy, which holds state_passphrase:", [
-        "mise exec #{tool}@#{version} -- age -d#{identity} #{Shell.word(imported.file)} | " <>
+        "mise exec #{Ehosctl.Age.tool()} -- age -d#{identity} #{Shell.word(imported.file)} | " <>
           "tar -xzOf - #{InstallationCopy.manifest_name()}"
       ])
     ]

@@ -331,7 +331,11 @@ defmodule Ehosctl.ServerExportTest do
       mock_age_missing()
 
       Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
-                                                 ["install", "--quiet", "age@1.3.2"],
+                                                 [
+                                                   "install",
+                                                   "--quiet",
+                                                   "aqua:FiloSottile/age@1.3.2"
+                                                 ],
                                                  _opts ->
         {"", 0}
       end)
@@ -374,6 +378,60 @@ defmodule Ehosctl.ServerExportTest do
       assert stderr =~ "try again from another network. If mise is old, update it."
       refute stderr =~ "ATTESTATIONS"
       assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
+    end
+
+    test "uses an age that mise has by its backend, and installs nothing", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      mock_check()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 ["which", "age", "--tool", "age@1.3.2"],
+                                                 _ ->
+        {"", 1}
+      end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 [
+                                                   "which",
+                                                   "age",
+                                                   "--tool",
+                                                   "aqua:FiloSottile/age@1.3.2"
+                                                 ],
+                                                 _opts ->
+        {age <> "\n", 0}
+      end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      assert {0, _stdout, ""} =
+               ehosctl(
+                 ~w(server export --installation office --passphrase --output office.age),
+                 []
+               )
+    end
+
+    test "says how to check age when mise installed it and does not find it", %{giver: giver} do
+      installation(giver)
+      mock_check()
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["install" | _args], _opts ->
+        {"", 0}
+      end)
+
+      mock_age_missing()
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "mise installed it, but `mise which` does not find it."
+      assert stderr =~ "mise which age --tool aqua:FiloSottile/age@1.3.2"
     end
 
     test "says to install mise when it has no mise to install age with", %{giver: giver} do
@@ -557,7 +615,7 @@ defmodule Ehosctl.ServerExportTest do
                ! The state passphrase is not kept on this computer.
                  This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server commands. Put it in your password manager.
                This prints the manifest of the copy, which holds state_passphrase:
-                 mise exec age@1.3.2 -- age -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
+                 mise exec aqua:FiloSottile/age@1.3.2 -- age -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
                """
 
       assert stdout =~ "ehosctl server tunnel --installation office --ssh-key /keys/anna\n"
@@ -713,7 +771,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stderr =~ "ehosctl server admin key --installation NAME"
     end
 
-    test "installs age with mise to open the file, and stops with what mise printed", %{
+    test "stops with what mise printed when it cannot install age to open the file", %{
       giver: giver,
       receiver: receiver,
       age: age
@@ -723,7 +781,11 @@ defmodule Ehosctl.ServerExportTest do
       mock_age_missing()
 
       Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
-                                                 ["install", "--quiet", "age@1.3.2"],
+                                                 [
+                                                   "install",
+                                                   "--quiet",
+                                                   "aqua:FiloSottile/age@1.3.2"
+                                                 ],
                                                  _ ->
         {"mise ERROR no route to host\n", 1}
       end)
@@ -1041,8 +1103,22 @@ defmodule Ehosctl.ServerExportTest do
   defp mock_check,
     do: Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts -> :ok end)
 
+  # mise has age neither by its name nor by its backend.
   defp mock_age_missing do
-    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["which", "age" | _tool], _opts ->
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               ["which", "age", "--tool", "age@1.3.2"],
+                                               _opts ->
+      {"", 1}
+    end)
+
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               [
+                                                 "which",
+                                                 "age",
+                                                 "--tool",
+                                                 "aqua:FiloSottile/age@1.3.2"
+                                               ],
+                                               _opts ->
       {"", 1}
     end)
   end

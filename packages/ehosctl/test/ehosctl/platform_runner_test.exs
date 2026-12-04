@@ -45,16 +45,16 @@ defmodule Ehosctl.PlatformRunnerTest do
   } do
     {mise, log} = fake_mise(dir, "true")
 
-    assert PlatformRunner.install(EhosPlatform.Tools.age(), mise) == :ok
+    assert PlatformRunner.install("aqua:FiloSottile/age@1.3.2", mise) == :ok
 
-    assert [cwd, cwd, "1", "install --quiet age@1.3.2"] =
+    assert [cwd, cwd, "1", "install --quiet aqua:FiloSottile/age@1.3.2"] =
              log |> File.read!() |> String.trim() |> String.split("|")
 
     assert cwd != File.cwd!()
 
     {mise, _log} = fake_mise(dir, "echo 'mise ERROR TUF repository load failed' >&2; exit 1")
 
-    assert PlatformRunner.install(EhosPlatform.Tools.age(), mise) ==
+    assert PlatformRunner.install("aqua:FiloSottile/age@1.3.2", mise) ==
              {:error, "mise ERROR TUF repository load failed\n"}
   end
 

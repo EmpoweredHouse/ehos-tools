@@ -45,22 +45,31 @@ defmodule Ehosctl.PlatformRunner do
 
   defp pinned(_tool, nil), do: {:error, :not_found}
 
-  defp pinned(%{tool: tool, program: program, version: version}, mise) do
-    case mise_run(mise, ["which", program, "--tool", "#{tool}@#{version}"]) do
+  defp pinned(%{tool: tool, program: program, version: version}, mise),
+    do: which(program, "#{tool}@#{version}", mise)
+
+  @doc """
+  The binary of `program` that mise installed for `tool`, such as `age@1.3.2` or
+  `aqua:FiloSottile/age@1.3.2`, found from the private directory `resolve/2` asks from, or
+  `{:error, :not_found}`.
+  """
+  @spec which(String.t(), String.t(), Path.t()) :: {:ok, Path.t()} | {:error, :not_found}
+  def which(program, tool, mise) do
+    case mise_run(mise, ["which", program, "--tool", tool]) do
       {output, 0} -> executable(output)
       _not_installed -> {:error, :not_found}
     end
   end
 
   @doc """
-  Installs the pin of `tool`, one of `EhosPlatform.Tools`', with `mise install --quiet`, asked from
-  the same private directory as `resolve/2`, so that no configuration where the operator stands
+  Installs `tool`, such as `aqua:FiloSottile/age@1.3.2`, with `mise install --quiet`, asked from
+  the private directory `resolve/2` asks from, so that no configuration where the operator stands
   chooses or runs anything. `--quiet` drops mise's advice to `mise use` the tool, which would
   write a pin into the operator's configuration. `{:error, printed}` gives what mise printed.
   """
-  @spec install(EhosPlatform.Tools.t(), Path.t()) :: :ok | {:error, String.t()}
-  def install(%{tool: tool, version: version}, mise) do
-    case mise_run(mise, ["install", "--quiet", "#{tool}@#{version}"]) do
+  @spec install(String.t(), Path.t()) :: :ok | {:error, String.t()}
+  def install(tool, mise) do
+    case mise_run(mise, ["install", "--quiet", tool]) do
       {_output, 0} -> :ok
       {output, _status} -> {:error, output}
     end
