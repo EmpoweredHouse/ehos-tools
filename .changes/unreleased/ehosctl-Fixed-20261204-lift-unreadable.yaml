@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    On GCP, `ehosctl server up --replace --version` can stop after it lifts the deletion protection. If ehosctl cannot
+      read the release that it keeps, or its modules, `up` then says to run the same `up` again. A plain `up` with that
+      release may not read the state.
+time: 2026-12-04T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1467

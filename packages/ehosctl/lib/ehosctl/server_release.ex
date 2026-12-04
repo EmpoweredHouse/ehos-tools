@@ -87,21 +87,29 @@ defmodule Ehosctl.ServerRelease do
   end
 
   @doc """
-  The modules of the release kept in `dir` (`~/.ehos/<name>`), which made the server, or `nil`
-  when none is kept or its modules cannot be read. `up` lifts the provider's deletion protection
-  with them when it brings another release (`EhosPlatform.Server.up/1`'s `:lift_source`).
+  The modules of the release kept in `dir` (`~/.ehos/<name>`), which made the server. When `up`
+  brings another release, `version`, it lifts the provider's deletion protection with them
+  (`EhosPlatform.Server.up/1`'s `:lift_source`). `:unreadable` when a release is kept but
+  ehosctl cannot read it or its modules. `nil` when none is kept, or when it is `version`, whose
+  modules `up` already has.
   """
-  @spec applied(Path.t()) :: Source.t() | nil
-  def applied(dir) do
+  @spec applied(Path.t(), String.t()) :: Source.t() | :unreadable | nil
+  def applied(dir, version) do
     release_dir = Path.join(dir, "release")
+    release_dir |> read_release_json() |> applied_modules(release_dir, version)
+  end
 
-    with {:ok, described} <- read_release_json(release_dir),
-         {:ok, source} <- unpacked(release_dir, described) do
-      source
-    else
-      _none -> nil
+  defp applied_modules({:ok, %{"version" => version}}, _release_dir, version), do: nil
+
+  defp applied_modules({:ok, described}, release_dir, _version) do
+    case unpacked(release_dir, described) do
+      {:ok, source} -> source
+      {:error, _kind, _message} -> :unreadable
     end
   end
+
+  defp applied_modules({:error, _kind, _message}, release_dir, _version),
+    do: if(File.exists?(release_dir), do: :unreadable)
 
   @doc "Keeps the release `source/4` downloaded for `up`, in place of the one kept before."
   @spec keep(Path.t()) :: :ok | error()
