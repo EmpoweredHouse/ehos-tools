@@ -28,7 +28,7 @@ the document when a person signs in, and refuses the sign-in when the document i
 
 ## Add a client
 
-Run `ehosctl assistant-clients add <url>`. The URL must use `https` and port 443, and have a path.
+Run `ehosctl assistant-clients add URL`. The URL must use `https` and port 443, and have a path.
 
 If the AI assistant is a program on the person's computer, such as Claude Code, give
 `--on-computer`. Such a program receives the sign-in on a port of the computer, so EHOS accepts any
@@ -45,7 +45,7 @@ when. `--json` gives the fields that `ehosctl` knows, as EHOS gives them.
 
 ## Remove a client
 
-Run `ehosctl assistant-clients remove <url>`. People can no longer sign in from the client, and
+Run `ehosctl assistant-clients remove URL`. People can no longer sign in from the client, and
 EHOS ends each sign-in from it within 10 minutes. `ehosctl` asks first. `--yes` removes without a
 question. You can add the client again later. A person must then sign in again.
 

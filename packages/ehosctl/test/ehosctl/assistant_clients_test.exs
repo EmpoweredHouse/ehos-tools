@@ -5,6 +5,12 @@ defmodule Ehosctl.AssistantClientsTest do
 
   @url "https://claude.ai/oauth/mcp-oauth-client-metadata"
 
+  # EHOS's own sentences (eh-os `EhosWeb.AssistantClientsLive.refusal/1`).
+  @forbidden "Listing an AI assistant client needs ehos.assistant_client.manage. Ask an " <>
+               "administrator of EHOS for the role ehos.administrator."
+  @host_not_named "The installation does not name this host for AI assistant clients. Add the " <>
+                    "host to the chart value governance.assistants.clientHosts, then list the URL."
+
   # A client as eh-os's `docs/installation-api.md` gives it.
   @web %{
     "id" => "0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
@@ -60,12 +66,11 @@ defmodule Ehosctl.AssistantClientsTest do
     } do
       api(provider, "GET", "/api/v1/assistant-clients", 403, %{
         "error" => "forbidden",
-        "message" => "Listing an AI assistant client needs ehos.assistant_client.manage."
+        "message" => @forbidden
       })
 
       assert ehosctl(~w(assistant-clients), opts) ==
-               {3, "",
-                "ehosctl: Listing an AI assistant client needs ehos.assistant_client.manage.\n"}
+               {3, "", "ehosctl: #{@forbidden}\n"}
 
       api(provider, "GET", "/api/v1/assistant-clients", 200, %{
         "assistant_clients" => [%{@web | "on_computer" => "yes"}]
@@ -108,13 +113,25 @@ defmodule Ehosctl.AssistantClientsTest do
     test "says EHOS's refusal", %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/assistant-clients", 422, %{
         "error" => "host_not_named",
-        "message" => "The installation does not name this host for AI assistant clients."
+        "message" => @host_not_named
       })
 
       assert ehosctl(["assistant-clients", "add", "https://other.example/c.json"], opts) ==
-               {2, "",
-                "ehosctl: The installation does not name this host for AI assistant clients.\n"}
+               {2, "", "ehosctl: #{@host_not_named}\n"}
     end
+  end
+
+  test "assistant-clients add says EHOS's refusal of a URL listed already, and exits 1", %{
+    provider: provider,
+    opts: opts
+  } do
+    api(provider, "POST", "/api/v1/assistant-clients", 409, %{
+      "error" => "taken",
+      "message" => "This URL is listed already."
+    })
+
+    assert ehosctl(["assistant-clients", "add", @url], opts) ==
+             {1, "", "ehosctl: This URL is listed already.\n"}
   end
 
   describe "assistant-clients remove" do
@@ -137,12 +154,27 @@ defmodule Ehosctl.AssistantClientsTest do
       api(provider, "GET", "/api/v1/assistant-clients", 200, %{"assistant_clients" => [@computer]})
 
       assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
-               {2, "",
-                "ehosctl: EHOS lists no AI assistant client at #{@url}. Run ehosctl " <>
-                  "assistant-clients --installation local to see the clients.\n"}
+               {1, "",
+                "ehosctl: EHOS lists no AI assistant client at #{@url}.\nWhat to do:\n" <>
+                  "  See the clients:\n  ehosctl assistant-clients --installation local\n"}
 
       assert FakeProvider.requests(provider, "DELETE /api/v1/assistant-clients/#{@web["id"]}") ==
                []
+    end
+
+    test "says EHOS's refusal when the client went meanwhile", %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/assistant-clients", 200, %{"assistant_clients" => [@web]})
+
+      api(provider, "DELETE", "/api/v1/assistant-clients/#{@web["id"]}", 404, %{
+        "error" => "not_found",
+        "message" =>
+          "EHOS has no listed client of this id. Run ehosctl assistant-clients to see the clients."
+      })
+
+      assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
+               {1, "",
+                "ehosctl: EHOS has no listed client of this id. Run ehosctl assistant-clients " <>
+                  "to see the clients.\n"}
     end
 
     test "asks first on a terminal, and removes nothing without a yes", %{
@@ -158,7 +190,7 @@ defmodule Ehosctl.AssistantClientsTest do
 
       assert stderr =~
                "Remove #{@url}? People can no longer sign in from it, and EHOS ends each " <>
-                 "sign-in from it. [y/N] "
+                 "sign-in from it within 10 minutes. You can add it again later. [y/N] "
 
       assert stderr =~ "You did not confirm, so nothing was removed.\n"
 

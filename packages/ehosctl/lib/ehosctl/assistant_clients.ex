@@ -8,13 +8,16 @@ defmodule Ehosctl.AssistantClients do
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
   `remove` names a client by its URL: `ehosctl` reads the list, finds the client of that URL, asks
-  before it removes it, and removes it by its id. `--json` prints EHOS's answer, kept to the five
+  before it removes it, and removes it by its id. The id names that client alone: one removed and
+  listed again meanwhile has another, and EHOS answers 404. `--json` prints EHOS's answer, kept to the five
   fields read.
   """
 
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
+  alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.Refusal
   alias Ehosctl.Terminal
@@ -35,7 +38,7 @@ defmodule Ehosctl.AssistantClients do
   def group, do: :access
 
   @impl Ehosctl.Command
-  def summary, do: "List and change the AI assistants people sign in from."
+  def summary, do: "List, add and remove AI assistant clients."
 
   @impl Ehosctl.Command
   def runs_bare?, do: true
@@ -144,13 +147,15 @@ defmodule Ehosctl.AssistantClients do
     end
   end
 
+  # As EHOS's own 404 for an id it does not know: exit 1, with the list to look at.
   defp found(clients, url, opts) do
     case Enum.find(clients, &(&1["url"] == url)) do
       nil ->
-        {:error, :invalid,
-         "EHOS lists no AI assistant client at #{Refusal.shown(url)}. Run " <>
-           "#{Ehosctl.Config.command(@look, Keyword.fetch!(opts, :installation))} to see the " <>
-           "clients."}
+        {:error, :failed,
+         Failure.new("EHOS lists no AI assistant client at #{Refusal.shown(url)}.",
+           advice: "See the clients:",
+           to_do: [Config.command(@look, Keyword.fetch!(opts, :installation))]
+         )}
 
       client ->
         {:ok, client}
@@ -162,7 +167,7 @@ defmodule Ehosctl.AssistantClients do
   defp confirmed(url, false) do
     question =
       "Remove #{Refusal.shown(url)}? People can no longer sign in from it, and EHOS ends each " <>
-        "sign-in from it."
+        "sign-in from it within 10 minutes. You can add it again later."
 
     case Terminal.confirm_at_terminal(question) do
       true ->
