@@ -726,10 +726,24 @@ defmodule Ehosctl.Server do
         command = if subcommand in [:up, :adopt], do: :up, else: :other
 
         with {:ok, source, version, pending?} <-
-               ServerRelease.source(dir, parsed.options[:version], command, opts),
-             do: {:ok, Keyword.put(base, :source, source), pending(version, pending?)}
+               ServerRelease.source(dir, parsed.options[:version], command, opts) do
+          base = Keyword.put(base, :source, source)
+          {:ok, lift_source(base, subcommand, dir, pending?), pending(version, pending?)}
+        end
     end
   end
+
+  # An `up` that brings another release lifts GCP's deletion protection with the modules that
+  # made the server, whose provider reads the state again if the plan is then refused
+  # (ehos-tools#1444).
+  defp lift_source(base, :up, dir, true) do
+    case ServerRelease.applied(dir) do
+      nil -> base
+      applied -> Keyword.put(base, :lift_source, applied)
+    end
+  end
+
+  defp lift_source(base, _subcommand, _dir, _pending?), do: base
 
   defp pending(version, true), do: version
   defp pending(_version, false), do: nil
@@ -918,8 +932,8 @@ defmodule Ehosctl.Server do
   # its error's mark shows, whether or not what came after the apply succeeded. A plan refused or
   # failed before the apply leaves the release kept before, also after the lift of the deletion
   # protection on GCP, which changes the state but applies nothing of the modules (ehos-tools#1435).
-  # The lift runs with the provider of the release downloaded, which the state may need from then
-  # on when it is newer (ehos-tools#1444).
+  # The lift runs with the modules kept, so a refused plan leaves a state that they read
+  # (`lift_source/4`).
   defp run(:up, server, _parsed, platform_opts, pending, _opts) do
     dir = Platform.dir(platform_opts)
     up = server.up(platform_opts)

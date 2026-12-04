@@ -86,6 +86,23 @@ defmodule Ehosctl.ServerRelease do
          do: {:ok, source, described["version"], false}
   end
 
+  @doc """
+  The modules of the release kept in `dir` (`~/.ehos/<name>`), which made the server, or `nil`
+  when none is kept or its modules cannot be read. `up` lifts the provider's deletion protection
+  with them when it brings another release (`EhosPlatform.Server.up/1`'s `:lift_source`).
+  """
+  @spec applied(Path.t()) :: Source.t() | nil
+  def applied(dir) do
+    release_dir = Path.join(dir, "release")
+
+    with {:ok, described} <- read_release_json(release_dir),
+         {:ok, source} <- unpacked(release_dir, described) do
+      source
+    else
+      _none -> nil
+    end
+  end
+
   @doc "Keeps the release `source/4` downloaded for `up`, in place of the one kept before."
   @spec keep(Path.t()) :: :ok | error()
   # sobelow_skip ["Traversal.FileModule"]

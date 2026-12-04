@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server up --version` on GCP lifts the deletion protection with the modules of the release kept, which made
+      the server. If the plan is then refused, `tunnel`, `status`, `down` and a later `up` read the state with that
+      release's provider.
+time: 2026-12-04T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1444

@@ -1666,8 +1666,16 @@ defmodule EhosPlatform.ServerTest do
           administrator: "me"
         )
 
-      assert {:error, %Failure{said: refused, applied: true}} = Server.up(opts)
-      assert refused =~ "has installation administrators already: ada"
+      assert Server.up(opts) ==
+               {:error,
+                Failure.applied(
+                  "ehos-trial has installation administrators already: ada. Ask one of them to " <>
+                    "add you with `admin add`. If none of them is left, the company that owns " <>
+                    "the installation names itself with `up --provisioning-key FILE " <>
+                    "--administrator NAME`, where FILE is the public key of the key it logs in " <>
+                    "with, a key that no line on the server holds."
+                )}
+
       refute Map.has_key?(place(dir), "administrator")
     end
 
@@ -2679,7 +2687,14 @@ defmodule EhosPlatform.ServerTest do
     } do
       mock_tofu(%{"show" => {plan_json(["delete", "create"], "aws_instance.server"), 0}})
 
-      assert Server.up(Keyword.merge(opts, provider: "aws", replace: true)) == server_up()
+      # The modules last applied lift nothing on AWS, and initialise nothing.
+      assert Server.up(
+               Keyword.merge(opts,
+                 provider: "aws",
+                 replace: true,
+                 lift_source: Source.checkout("/src/applied")
+               )
+             ) == server_up()
 
       assert tofu_runs() == [
                tofu_init(dir, "aws"),
@@ -2721,6 +2736,72 @@ defmodule EhosPlatform.ServerTest do
                {:tofu, tofu_show(dir, "gcp"), env},
                {:tofu, tofu_apply(dir, "gcp"), env},
                {:tofu, tofu_output("gcp"), env}
+             ]
+    end
+
+    # ehos-tools#1444: the lift runs with the modules last applied, whose provider then reads the
+    # state after a refusal; the plan made again after the lift is the new modules'.
+    test "on GCP, lifts the deletion protection with the modules last applied", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      mock_tofu(%{
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) == server_up("gcpx")
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      env = tofu_env(dir)
+      lifting = tofu_env(dir, [], "false")
+      replacing = ["-replace=#{@gcp_instance}"]
+      with_applied = &["-chdir=/src/applied/deploy/tofu/gcp" | tl(&1)]
+
+      assert drain() == [
+               {:tofu, tofu_init(dir, "gcp"), env},
+               {:tofu, tofu_plan(dir, "gcp", replacing), env},
+               {:tofu, tofu_show(dir, "gcp"), env},
+               {:tofu, with_applied.(tofu_init(dir, "gcp")), env},
+               {:tofu, with_applied.(tofu_lift(dir)), lifting},
+               {:tofu, with_applied.(tofu_show(dir, "gcp", "unprotect.tfplan")), env},
+               {:tofu, with_applied.(tofu_apply(dir, "gcp", "unprotect.tfplan")), lifting},
+               {:tofu, tofu_init(dir, "gcp"), env},
+               {:tofu, tofu_plan(dir, "gcp", replacing), env},
+               {:tofu, tofu_show(dir, "gcp"), env},
+               {:tofu, tofu_apply(dir, "gcp"), env},
+               {:tofu, tofu_output("gcp"), env}
+             ]
+    end
+
+    # ehos-tools#1444: with nothing to lift, as after an earlier lift whose plan was refused, the
+    # plan made before is applied, with the new modules initialised again.
+    test "on GCP, initialises the new modules again when the modules last applied lift nothing",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      mock_tofu(%{
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(%{}, false), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) == server_up("gcpx")
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      with_applied = &["-chdir=/src/applied/deploy/tofu/gcp" | tl(&1)]
+
+      assert tofu_runs() == [
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               with_applied.(tofu_init(dir, "gcp")),
+               with_applied.(tofu_lift(dir)),
+               with_applied.(tofu_show(dir, "gcp", "unprotect.tfplan")),
+               tofu_init(dir, "gcp"),
+               tofu_apply(dir, "gcp"),
+               tofu_output("gcp")
              ]
     end
 
