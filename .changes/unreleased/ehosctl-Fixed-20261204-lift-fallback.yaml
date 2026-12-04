@@ -3,7 +3,7 @@ kind: Fixed
 body: |-
     `ehosctl server up --replace --version` on GCP lifts the deletion protection after a run that stopped before it kept
       its release. When the modules of the kept release cannot plan the lift, the release that `up` brings plans it, and
-      `up` says so.
+      `up` says so. If `up` then stops before it applies the modules, it says to run the same `up` again.
 time: 2026-12-04T20:00:00.000000+01:00
 custom:
     Breaking: "No"

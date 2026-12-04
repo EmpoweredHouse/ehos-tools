@@ -2223,7 +2223,7 @@ defmodule EhosPlatform.Server do
              :ok <- applied(made(server, planned.created?, mark)) do
           {:ok, before, planned.created?}
         end
-        |> said_unprotected(server, lifted)
+        |> said_unprotected(server, lifted, after_lift(server, opts))
       end
     after
       _removed = File.rm(plan)
@@ -2354,9 +2354,8 @@ defmodule EhosPlatform.Server do
       {:warning,
        "The modules last applied to ehos-#{server.name} cannot initialise or plan the lift " <>
          "of its deletion protection.",
-       "The modules that `up` applies plan it instead. The state may then need their " <>
-         "provider. If `up` stops after the lift, run it again with the same `--version`. " <>
-         said}
+       "The modules that `up` applies plan it instead, and the modules last applied may not " <>
+         "read the state after it. #{said}"}
     )
 
     Enum.each(printed, fn {tool, output} -> server.progress.({:tool_output, tool, output}) end)
@@ -2417,27 +2416,48 @@ defmodule EhosPlatform.Server do
 
   # A failure after the protection was lifted says so, and what to run next: `down` again to finish
   # removing the server, or `up` to keep it, which turns the protection back on.
-  defp said_unprotected(result, server, lifted, next \\ :up)
+  defp said_unprotected(result, server, lifted, next)
 
   defp said_unprotected({:error, message}, server, true, next) do
-    said =
-      case next do
-        :down ->
-          "run #{suggested(server, "down")} again to finish removing it, or " <>
-            "#{suggested(server, "up")} to keep it, which turns the protection back on"
-
-        :up ->
-          "#{suggested(server, "up")} turns it back on for a server still there"
-      end
-
     {:error,
      Failure.added(
        message,
-       "\nThe deletion protection is lifted from ehos-#{server.name}; " <> said
+       "\nThe deletion protection is lifted from ehos-#{server.name}; " <>
+         lifted_next(server, next, message)
      )}
   end
 
   defp said_unprotected(result, _server, _lifted, _next), do: result
+
+  # What `up` says to run after it stopped past the lift. ehos-tools#1460: when other modules
+  # lifted it, the caller keeps them unless the apply ran, and they may not read the state that a
+  # lift with the new modules wrote, so the same `up` runs again, which replaces the server.
+  defp after_lift(server, opts) do
+    lift_source = opts[:lift_source]
+
+    if lift_source in [nil, server.source],
+      do: :up,
+      else: {:up_again, Keyword.get(opts, :release_option)}
+  end
+
+  defp lifted_next(server, :down, _message),
+    do:
+      "run #{suggested(server, "down")} again to finish removing it, or " <>
+        "#{suggested(server, "up")} to keep it, which turns the protection back on"
+
+  defp lifted_next(server, :up, _message),
+    do: "#{suggested(server, "up")} turns it back on for a server still there"
+
+  defp lifted_next(server, {:up_again, option}, message) do
+    if Failure.applied?(message),
+      do: lifted_next(server, :up, message),
+      else: "#{same_up(server, option)} replaces it and turns the protection back on"
+  end
+
+  defp same_up(server, nil), do: "#{suggested(server, "up --replace")} with the same release"
+
+  defp same_up(server, option),
+    do: suggested(server, "up --replace #{option} <the same version>")
 
   defp resource_changes(server, plan) do
     case tofu_result(server, ["show", "-json", plan]) do

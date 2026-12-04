@@ -2853,9 +2853,8 @@ defmodule EhosPlatform.ServerTest do
                {:warning,
                 "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
                   "its deletion protection.",
-                "The modules that `up` applies plan it instead. The state may then need " <>
-                  "their provider. If `up` stops after the lift, run it again with the same " <>
-                  "`--version`. `tofu plan` failed with exit status 1."},
+                "The modules that `up` applies plan it instead, and the modules last applied " <>
+                  "may not read the state after it. `tofu plan` failed with exit status 1."},
                {:tool_output, "tofu plan", newer}
              ]
     end
@@ -2902,9 +2901,8 @@ defmodule EhosPlatform.ServerTest do
                {:warning,
                 "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
                   "its deletion protection.",
-                "The modules that `up` applies plan it instead. The state may then need " <>
-                  "their provider. If `up` stops after the lift, run it again with the same " <>
-                  "`--version`. `tofu init` failed with exit status 1."}
+                "The modules that `up` applies plan it instead, and the modules last applied " <>
+                  "may not read the state after it. `tofu init` failed with exit status 1."}
              ]
     end
 
@@ -3330,6 +3328,84 @@ defmodule EhosPlatform.ServerTest do
       })
 
       assert Server.up(gcp(opts, replace: true)) ==
+               {:error,
+                applied_failed(
+                  "tofu apply",
+                  "Error: quota",
+                  "\nThe deletion protection is lifted from ehos-gcpx; `mix ehos.server up` " <>
+                    "turns it back on for a server still there"
+                )}
+    end
+
+    # ehos-tools#1460: a caller keeps the modules last applied when nothing applied, and they may
+    # not read the state after the lift, so the same `up` runs again.
+    test "on GCP, says to run the same up again when it stops after a lift with other modules",
+         %{opts: opts} do
+      Process.put(:plans, [{"", 0}, {"", 0}, {"Error: quota\n", 1}])
+
+      mock_tofu(%{
+        "plan" => fn args ->
+          [answer | rest] = Process.get(:plans)
+          Process.put(:plans, rest)
+          if answer == {"", 0}, do: tofu(args), else: answer
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+      opts = gcp(opts, replace: true, lift_source: applied, release_option: "--version")
+
+      assert Server.up(opts) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
+                    "from ehos-gcpx; `mix ehos.server up --replace --version <the same version>` " <>
+                    "replaces it and turns the protection back on",
+                  "tofu plan",
+                  "Error: quota\n"
+                )}
+    end
+
+    test "on GCP, says to run the same up again with the same release when no option names one",
+         %{opts: opts} do
+      Process.put(:plans, [{"", 0}, {"", 0}, {"Error: quota\n", 1}])
+
+      mock_tofu(%{
+        "plan" => fn args ->
+          [answer | rest] = Process.get(:plans)
+          Process.put(:plans, rest)
+          if answer == {"", 0}, do: tofu(args), else: answer
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
+                    "from ehos-gcpx; `mix ehos.server up --replace` with the same release " <>
+                    "replaces it and turns the protection back on",
+                  "tofu plan",
+                  "Error: quota\n"
+                )}
+    end
+
+    test "on GCP, says up turns the protection back on when the apply ran after a lift with " <>
+           "other modules",
+         %{opts: opts} do
+      mock_tofu(%{
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        "apply" => {"Error: quota", 1},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) ==
                {:error,
                 applied_failed(
                   "tofu apply",
