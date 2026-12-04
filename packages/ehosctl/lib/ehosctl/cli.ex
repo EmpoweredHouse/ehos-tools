@@ -24,6 +24,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.Whoami,
     Ehosctl.Terminals,
     Ehosctl.Assistants,
+    Ehosctl.AssistantClients,
     Ehosctl.Installations,
     Ehosctl.Credential,
     Ehosctl.Apps,
@@ -65,8 +66,9 @@ defmodule Ehosctl.CLI do
   # read on a terminal, and :io.columns/0 asks the one we write to.
   @default_width 80
 
-  # The column the summaries start at in `ehosctl --help`, after the longest name,
-  # `role-bindings`.
+  # The column the summaries start at in `ehosctl --help`, after `role-bindings`. A longer name,
+  # `assistant-clients`, takes two spaces after it instead: a wider column would push other
+  # summaries past 80 characters.
   @name_width 16
 
   @doc "Every command, as the modules that implement `Ehosctl.Command`."
@@ -423,7 +425,8 @@ defmodule Ehosctl.CLI do
         lines =
           Enum.map(members, fn command ->
             name = Atom.to_string(command.name())
-            "    #{String.pad_trailing(name, @name_width)}#{command.summary()}"
+            width = max(@name_width, String.length(name) + 2)
+            "    #{String.pad_trailing(name, width)}#{command.summary()}"
           end)
 
         ["", "#{heading}:" | lines]

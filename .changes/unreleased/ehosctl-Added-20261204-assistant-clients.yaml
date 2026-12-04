@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl assistant-clients` lists the AI assistant clients that people may sign in to EHOS
+      from. `add URL` lists one, and `--on-computer` marks a program on the person's computer.
+      `remove URL` removes one, and EHOS ends each sign-in from it. This needs EHOS with listed
+      AI assistant clients.
+time: 2026-12-04T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2159
