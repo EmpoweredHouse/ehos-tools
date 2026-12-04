@@ -111,6 +111,7 @@ defmodule Ehosctl.ServerExport do
            state: Ehosctl.Server.state(dir)
          },
          :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
+         :ok <- still_unchanged(copy),
          :ok <- handed_over(copy, opts),
          do: {:ok, %{text: text(copy), json: json(copy)}}
   end
@@ -249,20 +250,30 @@ defmodule Ehosctl.ServerExport do
              "An ehosctl server command (up, down or adopt) runs for this installation, or " <>
                "stopped before it ended.",
            advice:
-             "When it has finished, run this command again. If no such command runs, remove " <>
-               "#{Path.join(dir, @applying)}, which the one that stopped left."
+             "When it has finished, run this command again. If no such command runs, run " <>
+               "ehosctl server up --installation #{name} to end what stopped, and then this " <>
+               "command again."
          )},
       else: :ok
   end
 
   defp idle(_dir, _name, false), do: :ok
 
-  # Checked before the file takes its name, so that a file with an older state is never written.
   defp unchanged(%{hand_over?: false}), do: :ok
 
   defp unchanged(copy) do
     with :ok <- idle(copy.dir, copy.name, true),
          do: same_state(copy, Ehosctl.Server.state(copy.dir))
+  end
+
+  # Checked once the file has its name, right before the folder is marked, so that an apply that
+  # ended at any time during the copy is seen: the file, which holds an older state, is removed.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp still_unchanged(copy) do
+    with {:error, kind, message} <- unchanged(copy) do
+      _removed = File.rm(copy.output)
+      {:error, kind, message}
+    end
   end
 
   defp same_state(%{state: state}, state), do: :ok
@@ -357,7 +368,6 @@ defmodule Ehosctl.ServerExport do
 
     with :ok <- packed(copy, tar),
          :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
-         :ok <- unchanged(copy),
          do: placed(encrypted, copy.output, copy.force?)
   end
 
@@ -515,7 +525,8 @@ defmodule Ehosctl.ServerExport do
   # Who opens the file, and so what the person who holds it can do (ehos-tools#1410).
   defp risk({:to, _keys}),
     do:
-      "Only the private key of each person given to --to opens it. If one of those keys " <>
+      "Anyone who opens it can change or remove the server. Only the private key of each " <>
+        "person given to --to opens it. If one of those keys " <>
         "leaks, the file opens for whoever has it. Remove the file from this computer, and " <>
         "from the channel that it went by, when they have imported it."
 

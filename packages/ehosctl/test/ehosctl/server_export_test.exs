@@ -63,7 +63,7 @@ defmodule Ehosctl.ServerExportTest do
                   File        ehos-office-2026-12-03.age
                   Opened by   #{AuthorizedKeys.fingerprint(key)} (ssh-ed25519)
                 ! The file holds the state passphrase.
-                  Only the private key of each person given to --to opens it. If one of those keys leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
+                  Anyone who opens it can change or remove the server. Only the private key of each person given to --to opens it. If one of those keys leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
                 The person imports it on their computer:
                   ehosctl server import ehos-office-2026-12-03.age
                 You keep the state: run ehosctl server up and down here. The copy is current until the next up. After each up, export the installation again.
@@ -218,6 +218,12 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr =~
                "OpenTofu is changing the state of the installation office. ehosctl wrote nothing."
+
+      # A lock that a stopped command left is ended by up, which applies or fails, not removed by
+      # hand, which would hand over a state that no apply finished.
+      assert stderr =~
+               "If no such command runs, run ehosctl server up --installation office to end " <>
+                 "what stopped, and then this command again."
 
       refute File.exists?(Path.join(giver, "office.age"))
       refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]

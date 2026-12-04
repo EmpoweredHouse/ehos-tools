@@ -78,16 +78,18 @@ the passphrase does not open the state, or the state has no server, the command 
 
 Do not run `export --hand-over` while a `server up`, `down` or `adopt` of the installation runs.
 `export` sees such a command only while OpenTofu plans or applies a change: then it refuses. It
-also writes nothing if the state changed while it made the copy. A command that started before
-the export and applies after it is not seen.
+also writes nothing if the state changed while it made the copy, or before it marks the folder.
+A command that started before the export and applies after it is not seen. If a command stopped
+before it ended, run `ehosctl server up` for the installation to end it, and then the export
+again.
 
-> **The file holds the state passphrase.** With `--to`, only the private key of each person that
+> **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
+> With `--to`, only the private key of each person that
 > `--to` gives opens the file. If one of those keys leaks, the file opens for whoever has it.
 > Remove the file from this computer, and from the channel that it went by, when the person has
 > imported it.
 >
-> With `--passphrase`, anyone who knows the passphrase opens the file, and can change or remove
-> the server. Send the file only to the person, and remove it when they have imported it. Tell the
+> With `--passphrase`, anyone who knows the passphrase opens the file. Send the file only to the person, and remove it when they have imported it. Tell the
 > passphrase by another channel than the file.
 
 ## What the file holds
