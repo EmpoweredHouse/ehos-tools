@@ -2805,6 +2805,179 @@ defmodule EhosPlatform.ServerTest do
              ]
     end
 
+    # ehos-tools#1460: a run stopped after its apply, before its release was kept, leaves a state
+    # that the modules last applied may not read.
+    test "on GCP, lifts with the new modules when the modules last applied cannot plan the lift",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      newer = "Error: Resource instance managed by newer provider version\n"
+
+      mock_tofu(%{
+        "plan" => fn
+          ["-chdir=/src/applied/deploy/tofu/gcp" | _] -> {newer, 1}
+          args -> tofu(args)
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+      opts = with_progress(opts)
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) == server_up("gcpx")
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      with_applied = &["-chdir=/src/applied/deploy/tofu/gcp" | tl(&1)]
+      runs = drain()
+
+      assert for({:tofu, args, _env} <- runs, do: args) == [
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               with_applied.(tofu_init(dir, "gcp")),
+               with_applied.(tofu_lift(dir)),
+               tofu_init(dir, "gcp"),
+               tofu_lift(dir),
+               tofu_show(dir, "gcp", "unprotect.tfplan"),
+               tofu_apply(dir, "gcp", "unprotect.tfplan"),
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               tofu_apply(dir, "gcp"),
+               tofu_output("gcp")
+             ]
+
+      assert Enum.filter(
+               for({:progress, line} <- runs, do: line),
+               &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
+             ) == [
+               {:warning,
+                "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
+                  "its deletion protection.",
+                "The modules that `up` applies plan the lift instead. The modules last " <>
+                  "applied may not read the state after the lift. `tofu plan` failed with exit " <>
+                  "status 1."},
+               {:tool_output, "tofu plan", newer}
+             ]
+    end
+
+    test "on GCP, lifts with the new modules when the modules last applied cannot initialise",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      mock_tofu(%{
+        "init" => fn
+          ["-chdir=/src/applied/deploy/tofu/gcp" | _] -> {"", 1}
+          args -> tofu(args)
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+      opts = with_progress(opts)
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) == server_up("gcpx")
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      runs = drain()
+
+      assert for({:tofu, args, _env} <- runs, do: args) == [
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               ["-chdir=/src/applied/deploy/tofu/gcp" | tl(tofu_init(dir, "gcp"))],
+               tofu_init(dir, "gcp"),
+               tofu_lift(dir),
+               tofu_show(dir, "gcp", "unprotect.tfplan"),
+               tofu_apply(dir, "gcp", "unprotect.tfplan"),
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               tofu_apply(dir, "gcp"),
+               tofu_output("gcp")
+             ]
+
+      assert Enum.filter(
+               for({:progress, line} <- runs, do: line),
+               &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
+             ) == [
+               {:warning,
+                "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
+                  "its deletion protection.",
+                "The modules that `up` applies plan the lift instead. The modules last " <>
+                  "applied may not read the state after the lift. `tofu init` failed with exit " <>
+                  "status 1."}
+             ]
+    end
+
+    test "on GCP, says the new modules cannot plan the lift, with no second try",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      mock_tofu(%{
+        "plan" => fn
+          ["-chdir=/src/eh-os/deploy/tofu/gcp", "plan", _input, "-out=" <> out | _] = args ->
+            if String.ends_with?(out, "unprotect.tfplan"),
+              do: {"Error: denied\n", 1},
+              else: tofu(args)
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0}
+      })
+
+      assert Server.up(gcp(opts, replace: true)) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.",
+                  "tofu plan",
+                  "Error: denied\n"
+                )}
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+
+      assert tofu_runs() == [
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               tofu_lift(dir)
+             ]
+    end
+
+    test "on GCP, gives the lift's error with no warning or second try when the modules last " <>
+           "applied are the new ones",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      mock_tofu(%{
+        "plan" => fn
+          ["-chdir=/src/eh-os/deploy/tofu/gcp", "plan", _input, "-out=" <> out | _] = args ->
+            if String.ends_with?(out, "unprotect.tfplan"),
+              do: {"Error: denied\n", 1},
+              else: tofu(args)
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0}
+      })
+
+      opts = with_progress(opts)
+
+      assert Server.up(gcp(opts, replace: true, lift_source: opts[:source])) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.",
+                  "tofu plan",
+                  "Error: denied\n"
+                )}
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+
+      runs = drain()
+
+      assert for({:tofu, args, _env} <- runs, do: args) == [
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               tofu_lift(dir)
+             ]
+
+      assert Enum.filter(
+               for({:progress, line} <- runs, do: line),
+               &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
+             ) == []
+    end
+
     test "lifts no protection for a plan that keeps the server, and takes the operator's " <>
            "TF_VAR_deletion_protection out of OpenTofu's environment",
          %{opts: opts, tmp_dir: tmp_dir} do
@@ -3157,6 +3330,114 @@ defmodule EhosPlatform.ServerTest do
       })
 
       assert Server.up(gcp(opts, replace: true)) ==
+               {:error,
+                applied_failed(
+                  "tofu apply",
+                  "Error: quota",
+                  "\nThe deletion protection is lifted from ehos-gcpx; `mix ehos.server up` " <>
+                    "turns it back on for a server still there"
+                )}
+    end
+
+    # ehos-tools#1460: a caller keeps the modules last applied when nothing applied, and they may
+    # not read the state after the lift, so the same `up` runs again.
+    test "on GCP, says to run the same up again when it stops after a lift that fell back to " <>
+           "the new modules",
+         %{opts: opts} do
+      Process.put(:plans, [{"", 0}, {"Error: newer\n", 1}, {"", 0}, {"Error: quota\n", 1}])
+
+      mock_tofu(%{
+        "plan" => fn args ->
+          [answer | rest] = Process.get(:plans)
+          Process.put(:plans, rest)
+          if answer == {"", 0}, do: tofu(args), else: answer
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
+                    "from ehos-gcpx; run `mix ehos.server up` again, with the same options, " <>
+                    "which replaces ehos-gcpx and turns the protection back on",
+                  "tofu plan",
+                  "Error: quota\n"
+                )}
+    end
+
+    test "on GCP, says up turns the protection back on when the modules last applied lifted it",
+         %{opts: opts} do
+      Process.put(:plans, [{"", 0}, {"", 0}, {"Error: quota\n", 1}])
+
+      mock_tofu(%{
+        "plan" => fn args ->
+          [answer | rest] = Process.get(:plans)
+          Process.put(:plans, rest)
+          if answer == {"", 0}, do: tofu(args), else: answer
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
+                    "from ehos-gcpx; `mix ehos.server up` turns it back on for a server still " <>
+                    "there",
+                  "tofu plan",
+                  "Error: quota\n"
+                )}
+    end
+
+    test "on GCP, says up turns the protection back on when it stops after a lift with the " <>
+           "modules it applies",
+         %{opts: opts} do
+      Process.put(:plans, [{"", 0}, {"", 0}, {"Error: quota\n", 1}])
+
+      mock_tofu(%{
+        "plan" => fn args ->
+          [answer | rest] = Process.get(:plans)
+          Process.put(:plans, rest)
+          if answer == {"", 0}, do: tofu(args), else: answer
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      assert Server.up(gcp(opts, replace: true, lift_source: opts[:source])) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
+                    "from ehos-gcpx; `mix ehos.server up` turns it back on for a server still " <>
+                    "there",
+                  "tofu plan",
+                  "Error: quota\n"
+                )}
+    end
+
+    test "on GCP, says up turns the protection back on when the apply ran after a lift that fell " <>
+           "back to the new modules",
+         %{opts: opts} do
+      mock_tofu(%{
+        "plan" => fn
+          ["-chdir=/src/applied/deploy/tofu/gcp" | _] -> {"Error: newer\n", 1}
+          args -> tofu(args)
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        "apply" => {"Error: quota", 1},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) ==
                {:error,
                 applied_failed(
                   "tofu apply",
@@ -5579,8 +5860,8 @@ defmodule EhosPlatform.ServerTest do
   end
 
   # OpenTofu, each run recorded as `{:tofu, args, env}`. A command in `answers` answers as given
-  # there, or by calling what is given, with :lift for the lift's `show` and :unprotect for its
-  # `apply`; every other answers as `tofu/1`.
+  # there, or by calling what is given, with the run's arguments if it takes one; :lift answers
+  # the lift's `show` and :unprotect its `apply`. Every other answers as `tofu/1`.
   defp mock_tofu(answers \\ %{}) do
     test = self()
 
@@ -5589,6 +5870,7 @@ defmodule EhosPlatform.ServerTest do
 
       case Map.fetch(answers, answer_key(command, args)) do
         {:ok, answer} when is_function(answer, 0) -> answer.()
+        {:ok, answer} when is_function(answer, 1) -> answer.(args)
         {:ok, answer} -> answer
         :error -> tofu(args)
       end
