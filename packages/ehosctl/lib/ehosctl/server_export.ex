@@ -235,8 +235,9 @@ defmodule Ehosctl.ServerExport do
 
   # A hand-over gives the state as it is when the copy is made. An `up` or `down` that applies a
   # change meanwhile would leave the person an older state, and this folder would refuse the `up`
-  # that brings the change to them (ehos-tools#1393). No lock is shared with them: the mark comes
-  # right after the last check, and the window between the two stays open.
+  # that brings the change to them (ehos-tools#1393). OpenTofu's lock file shows only a plan or
+  # an apply that runs: an `up` that started before the export and applies after it is not seen,
+  # since `up` keeps no mark of its own while it runs. The page says not to run the two at once.
   # sobelow_skip ["Traversal.FileModule"]
   defp idle(dir, name, true) do
     if File.exists?(Path.join(dir, @applying)),
@@ -244,9 +245,11 @@ defmodule Ehosctl.ServerExport do
         {:error, :failed,
          Ehosctl.Failure.new(
            "OpenTofu is changing the state of the installation #{name}. ehosctl wrote nothing.",
-           reason: "A server up or down runs for this installation, or stopped before it ended.",
+           reason:
+             "An ehosctl server command (up, down or adopt) runs for this installation, or " <>
+               "stopped before it ended.",
            advice:
-             "When it has finished, run this command again. If no up or down runs, remove " <>
+             "When it has finished, run this command again. If no such command runs, remove " <>
                "#{Path.join(dir, @applying)}, which the one that stopped left."
          )},
       else: :ok
@@ -270,7 +273,8 @@ defmodule Ehosctl.ServerExport do
        Ehosctl.Failure.new(
          "The state of the installation #{copy.name} changed while ehosctl made the copy. " <>
            "ehosctl wrote nothing, and did not hand the installation over.",
-         reason: "A server up or down changed the state after ehosctl read it.",
+         reason:
+           "An ehosctl server command (up, down or adopt) changed the state after ehosctl read it.",
          advice: "When it has finished, run this command again."
        )}
 

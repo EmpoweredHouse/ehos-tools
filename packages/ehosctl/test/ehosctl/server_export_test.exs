@@ -175,6 +175,34 @@ defmodule Ehosctl.ServerExportTest do
              }
     end
 
+    test "with --hand-over, writes nothing when OpenTofu starts to change the state meanwhile",
+         %{giver: giver, age: age} do
+      dir = installation(giver)
+      mock_check()
+      mock_age_found(age)
+
+      # An `up` starts to apply while age waits for the passphrase.
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        File.write!(Path.join(dir, ".terraform.tfstate.lock.info"), "{}")
+        0
+      end)
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "OpenTofu is changing the state of the installation office. ehosctl wrote nothing."
+
+      assert File.ls!(giver) |> Enum.filter(&String.contains?(&1, "office.age")) == []
+      refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]
+    end
+
     test "with --hand-over, refuses while OpenTofu changes the state, before anything runs",
          %{giver: giver} do
       dir = installation(giver)

@@ -64,6 +64,12 @@ defmodule Ehosctl.InstallationCopy do
 
       iex> Ehosctl.InstallationCopy.left_out?(".kubeconfig.AbCdEfGhIjKl.tmp/kubeconfig")
       true
+
+  OpenTofu's lock file says that a plan or an apply runs on this computer, which is not true of
+  the copy (`ehosctl server export --hand-over` refuses while it is there):
+
+      iex> Ehosctl.InstallationCopy.left_out?(".terraform.tfstate.lock.info")
+      true
   """
   @spec left_out?(Path.t()) :: boolean()
   def left_out?("tofu"), do: true
@@ -71,6 +77,7 @@ defmodule Ehosctl.InstallationCopy do
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
   def left_out?("adopt." <> _rest), do: true
+  def left_out?(".terraform.tfstate.lock.info"), do: true
 
   def left_out?("." <> _rest = path),
     do: path |> String.split("/") |> hd() |> String.ends_with?(".tmp")

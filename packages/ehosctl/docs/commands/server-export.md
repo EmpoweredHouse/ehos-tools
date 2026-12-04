@@ -76,9 +76,10 @@ such a file.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-With `--hand-over`, `export` refuses while a `server up` or `server down` changes the state. It
-also writes nothing if the state changed while it made the copy. Run it again when the other
-command has finished. `export` and `up` share no lock: do not start an `up` while the export runs.
+Do not run `export --hand-over` while a `server up`, `down` or `adopt` of the installation runs.
+`export` sees such a command only while OpenTofu plans or applies a change: then it refuses. It
+also writes nothing if the state changed while it made the copy. A command that started before
+the export and applies after it is not seen.
 
 > **The file holds the state passphrase.** With `--to`, only the private key of each person that
 > `--to` gives opens the file. If one of those keys leaks, the file opens for whoever has it.
@@ -99,7 +100,8 @@ next commands of the person write again, and what holds a credential of this com
 - `kubeconfig`, which holds the certificate of this computer.
 - The files of the tunnel, `tunnel.*`.
 - What a command that stopped can leave: `adopt.tfstate` and `adopt.tfplan`, a plan
-  (`*.tfplan`), and a directory `.<file>.<random>.tmp` of a write that did not finish.
+  (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
+  `.<file>.<random>.tmp` of a write that did not finish.
 
 ## Import the file
 
