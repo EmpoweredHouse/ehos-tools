@@ -1339,6 +1339,8 @@ defmodule Ehosctl.ServerExportTest do
                "ehosctl cannot write #{target}: other users can write to it. It imported " <>
                  "nothing. The installation that was there is in ~/.ehos/#{kept}. Move it back " <>
                  "to ~/.ehos/office.\n"
+
+      assert File.dir?(Path.join(receiver, ".ehos/#{kept}"))
     end
 
     test "says which keys it tried when none opens the file", %{

@@ -1,9 +1,12 @@
 defmodule Ehosctl.FileSystem do
   @moduledoc """
-  Renames on this computer's disk, as a way out (T-20), where a test must make one fail that no
-  setup of the disk can: `ehosctl server import --force` puts the installation it moved aside back
-  by a rename in the directory it moved it from, which works whenever the move did. `Ehosctl.Case`
-  gives every test the real disk.
+  Renames on this computer's disk, as a way out, where a test must make one fail that no setup of
+  the disk can. This is an exception to T-20, which keeps the file system a parameter.
+
+  `ehosctl server import --force` moves the installation there aside, and puts it back with a
+  rename in the same directory if the copy cannot be written. No permission refuses that rename
+  once the move worked: it fails when something took the name in between. `Ehosctl.Case` gives
+  every test the real disk.
   """
 
   @doc "Renames `source` to `destination`, as `File.rename/2` does."

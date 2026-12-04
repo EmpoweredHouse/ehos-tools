@@ -2,8 +2,8 @@ defmodule Ehosctl.Case do
   @moduledoc """
   `ExUnit.Case` with the mocks of ehosctl's ways out (T-20) imported and verified on exit. Each
   test starts with an empty environment (`Ehosctl.SystemEnv`), which one that needs a variable
-  gives with `stub_env/1`; this machine's answers to `Ehosctl.OS` and its real `Ehosctl.Clock`,
-  which one that must say them stubs or expects; no terminal with nothing typed
+  gives with `stub_env/1`; this machine's answers to `Ehosctl.OS`, its real `Ehosctl.Clock` and
+  its real disk (`Ehosctl.FileSystem`), which one that must say them stubs or expects; no terminal with nothing typed
   (`Ehosctl.Terminal`); `Ehosctl.FakeKeychain` as the system's keychain
   (`Ehosctl.SystemKeychain`); and no keychain for a state passphrase (`Ehosctl.StatePassphrase`).
   `Ehosctl.Runner` and `Ehosctl.Browser` have no default: a test that
