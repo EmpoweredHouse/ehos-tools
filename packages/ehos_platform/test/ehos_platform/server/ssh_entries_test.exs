@@ -212,6 +212,20 @@ defmodule EhosPlatform.Server.SshEntriesTest do
     end
   end
 
+  test "overlapping/2 names each kept block that holds addresses of a removed one" do
+    wide = %{name: "office-vpn", blocks: ["198.51.100.0/24"], changed_at: @before}
+
+    assert SshEntries.overlapping(["198.51.100.77/32", "192.0.2.0/24"], [@ana, wide]) == [
+             {"198.51.100.77/32", "office-vpn", "198.51.100.0/24"}
+           ]
+
+    assert SshEntries.overlapping(["198.51.100.0/24"], [@ana, @office]) == [
+             {"198.51.100.0/24", "ana", "198.51.100.4/32"}
+           ]
+
+    assert SshEntries.overlapping(["192.0.2.0/25"], [@ana, @unnamed]) == []
+  end
+
   test "blocks/1 is the module's ssh_from: each entry's blocks, in order" do
     assert SshEntries.blocks([@ana, @office, @unnamed]) == [
              "198.51.100.4/32",

@@ -173,6 +173,35 @@ defmodule EhosPlatform.Server.SshEntries do
   end
 
   @doc """
+  Each block of `entries` that shares an address with one of `removed`, as
+  `{removed block, entry name or nil, block}`: SSH still admits those addresses once the removed
+  blocks are gone. Blocks are as `EhosPlatform.Server.ssh_cidr/1` writes them.
+  """
+  @spec overlapping([String.t()], [entry()]) :: [{String.t(), String.t() | nil, String.t()}]
+  def overlapping(removed, entries) do
+    for gone <- removed,
+        entry <- entries,
+        block <- entry.blocks,
+        overlap?(gone, block),
+        do: {gone, entry.name, block}
+  end
+
+  # Two blocks share an address when the wider one holds the network address of the other.
+  defp overlap?(one, other) do
+    {address, bits} = parsed(one)
+    {other_address, other_bits} = parsed(other)
+    shift = 32 - min(bits, other_bits)
+    Bitwise.bsr(address, shift) == Bitwise.bsr(other_address, shift)
+  end
+
+  defp parsed(block) do
+    [address, bits] = String.split(block, "/")
+    {:ok, {a, b, c, d}} = :inet.parse_ipv4strict_address(String.to_charlist(address))
+    <<number::32>> = <<a, b, c, d>>
+    {number, String.to_integer(bits)}
+  end
+
+  @doc """
   The module's `ssh_from`: the blocks of each entry, in the entries' order.
   """
   @spec blocks([entry()]) :: [String.t()]

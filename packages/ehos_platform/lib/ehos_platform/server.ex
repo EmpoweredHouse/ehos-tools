@@ -563,7 +563,9 @@ defmodule EhosPlatform.Server do
   @doc """
   Removes one entry of `ssh_from.json`, `:entry`, a name or the block of an entry without a name,
   and stops admitting SSH from its blocks, as `allow/1` changes them (ehos-tools T-48). The last
-  entry is refused: SSH would be admitted from nowhere. Takes the options of `allow/1`.
+  entry is refused: SSH would be admitted from nowhere. A warning names each block of another
+  entry that shares addresses with a removed one, since SSH still admits those. Takes the options
+  of `allow/1`.
   """
   @spec remove_entry(keyword()) :: result()
   def remove_entry(opts) do
@@ -580,7 +582,8 @@ defmodule EhosPlatform.Server do
        %Report{
          outcome:
            "SSH to ehos-#{server.name} is no longer admitted from #{Enum.join(removed, ", ")}.",
-         values: entry_values(kept)
+         values: entry_values(kept),
+         warnings: removed |> SshEntries.overlapping(kept) |> Enum.map(&still_admitted/1)
        }}
     end
   end
@@ -601,6 +604,15 @@ defmodule EhosPlatform.Server do
       {:ok, %{entries: entries, copy?: not_owner(server.place) != nil}}
     end
   end
+
+  # Another entry's block that shares addresses with a removed one still admits them.
+  defp still_admitted({removed, name, block}),
+    do:
+      {"SSH still admits addresses of #{removed}.",
+       "#{holder(name)} holds #{block}, which overlaps it."}
+
+  defp holder(nil), do: "An entry without a name"
+  defp holder(name), do: "The entry #{name}"
 
   # A `KeyError` would print `opts`, which can hold the state's passphrase.
   defp selector(entry) when is_binary(entry), do: {:ok, entry}
