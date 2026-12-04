@@ -9,7 +9,10 @@ defmodule Ehosctl.ServerExport do
   with OpenTofu that the passphrase opens the state (`Ehosctl.ServerState`), which needs no cloud
   credential, and contacts no server. It never writes over a file unless `--force` says to. With
   `--hand-over`, the person who imports the file owns the state, and `up` and `down` refuse in this
-  folder (`EhosPlatform.Server.hand_over/3`); without it, the file is a copy that does not.
+  folder (`EhosPlatform.Server.hand_over/3`); without it, the file is a copy that does not. A
+  hand-over holds the installation's lock, as `up`, `down` and `adopt` do, until the folder is
+  marked (`Ehosctl.Server.with_lock/3`, T-47): it refuses while one of them runs, and none starts
+  until it has finished.
   """
 
   @behaviour Ehosctl.Command
@@ -91,15 +94,30 @@ defmodule Ehosctl.ServerExport do
   def call([], parsed, opts) do
     with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
-         {:ok, output} <- output(parsed.options.output, name, parsed.flags.force),
-         dir = Path.join(Ehosctl.Server.home(opts), name),
-         :ok <- owns(dir, name, parsed.flags.hand_over),
+         {:ok, output} <- output(parsed.options.output, name, parsed.flags.force) do
+      held(parsed.flags.hand_over, Ehosctl.Server.home(opts), name, fn ->
+        exported(name, sealed, output, parsed, opts)
+      end)
+    end
+  end
+
+  # T-47: a hand-over holds the installation's lock until the folder is marked, so no `up`,
+  # `down` or `adopt` runs from before the copy is read to after the mark. A copy holds none: it
+  # does not give the state away.
+  defp held(false = _hand_over?, _home, _name, fun), do: fun.()
+  defp held(true = _hand_over?, home, name, fun), do: Ehosctl.Server.with_lock(home, name, fun)
+
+  defp exported(name, sealed, output, parsed, opts) do
+    dir = Path.join(Ehosctl.Server.home(opts), name)
+
+    with :ok <- owns(dir, name, parsed.flags.hand_over),
          :ok <- idle(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, Keyword.put(opts, :passphrase, passphrase)),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
-         # Again: an install of age can take minutes, in which another export can hand the
-         # installation over, and the copy would then say that its receiver owns the state.
+         # Again: an install of age can take minutes, in which an export of an ehosctl that
+         # holds no lock can hand the installation over, and the copy would then say that its
+         # receiver owns the state.
          :ok <- owns(dir, name, parsed.flags.hand_over),
          copy = %{
            name: name,
@@ -237,9 +255,9 @@ defmodule Ehosctl.ServerExport do
 
   # A hand-over gives the state as it is when the copy is made. An `up` or `down` that applies a
   # change meanwhile would leave the person an older state, and this folder would refuse the `up`
-  # that brings the change to them (ehos-tools#1393). OpenTofu's lock file shows only a plan or
-  # an apply that runs: an `up` that started before the export and applies after it is not seen,
-  # since `up` keeps no mark of its own while it runs. The page says not to run the two at once.
+  # that brings the change to them (ehos-tools#1393). The installation's lock keeps out every one
+  # of this ehosctl (T-47); OpenTofu's lock file shows one that stopped while it applied, or one
+  # of an ehosctl that holds no lock.
   # sobelow_skip ["Traversal.FileModule"]
   defp idle(dir, name, true) do
     if File.exists?(Path.join(dir, @applying)),

@@ -1872,6 +1872,120 @@ defmodule Ehosctl.ServerTest do
     """
   end
 
+  # T-47: the commands that change the state hold the installation's lock from their start to
+  # their end, and `export --hand-over` takes it too, so it never hands over a state that one of
+  # them changes after it.
+  describe "the installation's lock" do
+    test "is held by up, down and adopt while they run: export --hand-over refuses meanwhile", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir, "gcp"))])
+      made(home, "acme")
+
+      for {command, name, argv} <- [
+            {:up, "trial",
+             ~w(server up --installation trial --provider gcp --gcp-project trial-project)},
+            {:down, "acme", ~w(server down --installation acme --yes)},
+            {:adopt, "office",
+             ~w(server adopt --installation office --provider gcp --gcp-project office-project --ssh-key /keys/owner --ssh-from 192.0.2.1)}
+          ] do
+        # The export runs while the platform changes the state, once the folder is there.
+        answer_platform(command, fn _opts ->
+          made(home, name)
+          send(self(), {:export, hand_over(name, Path.join(dir, "#{name}.age"), opts)})
+          {:ok, %EhosPlatform.Report{outcome: "#{command} done."}}
+        end)
+
+        assert ehosctl(argv, opts) == {0, "✓ #{command} done.\n", ""}
+        assert_received {:export, export}
+        assert export == {:error, :failed, busy(home, name)}
+        refute File.exists?(Path.join(dir, "#{name}.age"))
+        refute File.exists?(Path.join(home, "#{name}.lock"))
+      end
+    end
+
+    test "refuses up, down and adopt at once while another command holds it, before they ask " <>
+           "or download anything",
+         %{opts: opts, home: home} do
+      made(home, "acme")
+      mock_no_question()
+      stub_virtual_clock()
+
+      for {name, argv} <- [
+            {"trial",
+             ~w(server up --installation trial --provider gcp --gcp-project trial-project)},
+            {"acme", ~w(server down --installation acme)},
+            {"office",
+             ~w(server adopt --installation office --provider gcp --gcp-project office-project)}
+          ] do
+        held = Ehosctl.Server.with_lock(home, name, fn -> ehosctl(argv, opts) end)
+
+        assert held == {1, "", "ehosctl: #{busy(home, name)}\n"}
+        refute File.exists?(Path.join(home, "#{name}.lock"))
+      end
+
+      assert platform_calls() == []
+      assert Ehosctl.Clock.current().monotonic() == 0
+    end
+
+    # The lock takes its name by a hard link to a file written first, which is gone once the lock
+    # has its name. No test can stop a command between two writes to see that it is never empty.
+    test "holds the holder's id while it runs, and leaves no other file", %{
+      home: home
+    } do
+      File.mkdir_p!(home)
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          {File.ls!(home), File.read!(Path.join(home, "acme.lock"))}
+        end)
+
+      assert {["acme.lock"], contents} = held
+      assert contents =~ ~r/\A#{System.pid()} \S+\z/
+      assert File.ls!(home) == []
+    end
+
+    test "is taken from a command that stopped, once its process no longer runs", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      File.mkdir_p!(home)
+      File.write!(Path.join(home, "trial.lock"), dead_pid() <> " tag")
+
+      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      refute File.exists?(Path.join(home, "trial.lock"))
+    end
+  end
+
+  # `server export --installation NAME --passphrase --hand-over --output OUTPUT`, as the CLI
+  # parses it: run in the platform's place, it cannot print beside the command that runs it.
+  defp hand_over(name, output, opts) do
+    parsed = %Optimus.ParseResult{
+      options: %{installation: name, to: [], output: output},
+      flags: %{passphrase: true, hand_over: true, force: false}
+    }
+
+    Ehosctl.ServerExport.call([], parsed, opts)
+  end
+
+  defp busy(home, name),
+    do:
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt or " <>
+        "export --hand-over. When it has finished, run this command again. If no other ehosctl " <>
+        "runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
+
+  # The id of a process that has exited.
+  defp dead_pid do
+    {pid, 0} = System.cmd("sh", ["-c", "echo $$"])
+    String.trim(pid)
+  end
+
   describe "server" do
     test "says in its help that it is on the platform plane", %{opts: opts} do
       assert ehosctl(~w(server --help), opts) == {0, server_help(), ""}

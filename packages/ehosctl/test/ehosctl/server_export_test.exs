@@ -141,6 +141,62 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(giver, "again.age"))
     end
 
+    # T-47: `up`, `down` and `adopt` take the same lock, and refuse while the export holds it.
+    test "with --hand-over, holds the installation's lock until it has marked the folder", %{
+      giver: giver,
+      age: age
+    } do
+      dir = installation(giver)
+      home = Path.join(giver, ".ehos")
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        send(self(), {:while_age, Ehosctl.Server.with_lock(home, "office", fn -> :ran end)})
+        0
+      end)
+
+      {0, _stdout, ""} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert_received {:while_age, {:error, :failed, busy}}
+
+      assert busy ==
+               "Another ehosctl command runs for the installation office: server up, down, " <>
+                 "adopt or export --hand-over. When it has finished, run this command again. " <>
+                 "If no other ehosctl runs, remove #{home}/office.lock and " <>
+                 "#{home}/office.lock.break."
+
+      assert %{"handed_over" => _} = JSON.decode!(File.read!(Path.join(dir, "installation.json")))
+      refute File.exists?(Path.join(home, "office.lock"))
+      assert Ehosctl.Server.with_lock(home, "office", fn -> :ran end) == :ran
+    end
+
+    test "without --hand-over, holds no lock: a copy gives the state away to nobody", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      home = Path.join(giver, ".ehos")
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        send(self(), {:while_age, Ehosctl.Server.with_lock(home, "office", fn -> :ran end)})
+        0
+      end)
+
+      {0, _stdout, ""} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert_received {:while_age, :ran}
+    end
+
     test "with --hand-over, writes nothing and marks nothing when the state changed meanwhile",
          %{giver: giver, age: age} do
       dir = installation(giver)
