@@ -27,6 +27,11 @@ cloud credential.
 If mise cannot install age, the command stops and shows what mise printed. If mise could not
 reach a server, try again from another network. If mise is old, update it.
 
+Before you hand an installation over, run `ehosctl doctor` on the computer that imports it. It
+shows whether age is installed there. If it is not, run
+`mise install aqua:FiloSottile/age@1.3.2` there first. Else the import can stop on that computer
+after this one has handed the installation over.
+
 ## Make the key of the person
 
 The person who receives the installation runs this on their computer:

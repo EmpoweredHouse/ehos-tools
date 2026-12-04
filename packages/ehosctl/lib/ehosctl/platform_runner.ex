@@ -55,9 +55,21 @@ defmodule Ehosctl.PlatformRunner do
   """
   @spec which(String.t(), String.t(), Path.t()) :: {:ok, Path.t()} | {:error, :not_found}
   def which(program, tool, mise) do
+    case located(program, tool, mise) do
+      {:ok, path} -> {:ok, path}
+      {:error, _printed} -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  As `which/3`, with what mise printed when it does not find the binary, for a message that
+  shows it.
+  """
+  @spec located(String.t(), String.t(), Path.t()) :: {:ok, Path.t()} | {:error, String.t()}
+  def located(program, tool, mise) do
     case mise_run(mise, ["which", program, "--tool", tool]) do
-      {output, 0} -> executable(output)
-      _not_installed -> {:error, :not_found}
+      {output, 0} -> with {:error, :not_found} <- executable(output), do: {:error, output}
+      {output, _status} -> {:error, output}
     end
   end
 

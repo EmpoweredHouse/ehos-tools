@@ -64,7 +64,7 @@ defmodule Ehosctl.Age do
 
     # The age just installed, by its backend: an `age@1.3.2` that appeared meanwhile is not it.
     with :ok <- mise_installed(PlatformRunner.install(tool(), mise), purpose),
-         do: found(PlatformRunner.which("age", tool(), mise), purpose)
+         do: found(PlatformRunner.located("age", tool(), mise), purpose)
   end
 
   # What to do is the person's own choice: mise's variable that turns its check of the download
@@ -84,11 +84,12 @@ defmodule Ehosctl.Age do
 
   defp found({:ok, age}, _purpose), do: {:ok, age}
 
-  defp found({:error, :not_found}, purpose),
+  defp found({:error, printed}, purpose),
     do:
       {:error, :failed,
        Failure.new(needs(purpose),
          reason: "mise installed it, but `mise which` does not find it.",
+         tool_output: [{"mise", printed}],
          advice: "Check it with this command, then run the command again:",
          to_do: ["mise which age --tool #{tool()}"]
        )}

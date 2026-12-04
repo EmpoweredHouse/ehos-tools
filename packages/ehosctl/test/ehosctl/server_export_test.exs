@@ -458,12 +458,13 @@ defmodule Ehosctl.ServerExportTest do
         {"", 0}
       end)
 
-      mock_installed_age({"", 1})
+      mock_installed_age({"mise ERROR age is not installed\n", 1})
 
       {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
 
       assert code == Ehosctl.Output.code(:failed)
       assert stderr =~ "mise installed it, but `mise which` does not find it."
+      assert stderr =~ "mise ERROR age is not installed"
       assert stderr =~ "mise which age --tool aqua:FiloSottile/age@1.3.2"
     end
 
