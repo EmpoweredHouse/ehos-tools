@@ -465,6 +465,20 @@ defmodule Ehosctl.DoctorTest do
            }
   end
 
+  test "reports age as installed when mise has it by its backend alone", %{tmp_dir: home} do
+    stub(Ehosctl.RunnerMock, :run, fn
+      "/usr/local/bin/mise", ["which", "age", "--tool", "age@1.3.2"], _opts ->
+        {"mise ERROR age@1.3.2 is not installed\n", 1}
+
+      "/usr/local/bin/mise", ["which", program | _], _opts ->
+        path = Path.join(home, program)
+        File.write!(path, "")
+        {path <> "\n", 0}
+    end)
+
+    assert report(with_oci(home)).age == tool("age", "installed")
+  end
+
   test "without mise, every tool is missing and the way to install mise is named",
        %{tmp_dir: home} do
     mock_find_executable(%{"ssh" => "/usr/bin/ssh"})

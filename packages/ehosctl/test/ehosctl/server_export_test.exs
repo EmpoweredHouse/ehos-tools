@@ -615,7 +615,7 @@ defmodule Ehosctl.ServerExportTest do
                ! The state passphrase is not kept on this computer.
                  This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server commands. Put it in your password manager.
                This prints the manifest of the copy, which holds state_passphrase:
-                 mise exec aqua:FiloSottile/age@1.3.2 -- age -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
+                 #{age} -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
                """
 
       assert stdout =~ "ehosctl server tunnel --installation office --ssh-key /keys/anna\n"

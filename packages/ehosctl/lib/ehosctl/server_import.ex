@@ -93,6 +93,7 @@ defmodule Ehosctl.ServerImport do
         ssh_key: parsed.options.ssh_key,
         kept_passphrase: manifest |> previous_passphrase(kept) |> kept_passphrase(manifest),
         file: file,
+        age: age,
         home: home,
         kept: kept,
         exported_by: manifest["exported_by"],
@@ -505,7 +506,8 @@ defmodule Ehosctl.ServerImport do
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 
   # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
-  # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`.
+  # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`,
+  # and the age that opened it, which needs neither mise nor the network again.
   defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
     identity = Enum.map_join(imported.identities, &" -i #{Shell.word(&1)}")
 
@@ -516,7 +518,7 @@ defmodule Ehosctl.ServerImport do
           "commands. Put it in your password manager."
       ),
       Output.commands("This prints the manifest of the copy, which holds state_passphrase:", [
-        "mise exec #{Ehosctl.Age.tool()} -- age -d#{identity} #{Shell.word(imported.file)} | " <>
+        "#{Shell.word(imported.age)} -d#{identity} #{Shell.word(imported.file)} | " <>
           "tar -xzOf - #{InstallationCopy.manifest_name()}"
       ])
     ]
