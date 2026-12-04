@@ -1786,9 +1786,10 @@ defmodule Ehosctl.ServerExportTest do
         "nothing.\n  An ehosctl server command (up, down or adopt) runs for this installation, " <>
         "or stopped before it ended.\nWhat to do:\n  When it has finished, run this command " <>
         "again. If no such command runs, end the command that stopped, and then run this " <>
-        "command again. If up stopped, run the same ehosctl server up again. If down stopped, " <>
-        "run ehosctl server down --installation office again. Then the installation has no " <>
-        "server, and this command writes nothing. If adopt stopped, delete " <>
-        "#{dir}/adopt.tfstate, if it is there. Then move #{dir} aside, and run the same " <>
-        "ehosctl server adopt again.\n"
+        "command again. If up stopped, run the same ehosctl server up again, with its " <>
+        "options. Other options can change the addresses that the server admits on SSH. If " <>
+        "down stopped, run ehosctl server down --installation office again. Then the " <>
+        "installation has no server, and this command writes nothing. If adopt stopped, " <>
+        "delete #{dir}/adopt.tfstate, if it is there: it holds the state in plain text. Then " <>
+        "move #{dir} aside, and run the same ehosctl server adopt again.\n"
 end
