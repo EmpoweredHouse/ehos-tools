@@ -74,6 +74,55 @@ defmodule EhosPlatform.Server.SshRuleTest do
              ]
     end
 
+    test "names a rule whose source ports or connection tracking the plan changes" do
+      limited = rule("6", "0.0.0.0/0", tcp: [443, 443], source_ports: [1024, 65_535])
+      untracked = Map.put(web(443), "stateless", true)
+
+      assert SshRule.changed(:oci, [list_change([limited], [web(443)])], [], []) == [
+               "#{@list}: the rule that admits TCP to port 443 from 0.0.0.0/0, from source " <>
+                 "ports 1024-65535",
+               "#{@list}: the rule that admits TCP to port 443 from 0.0.0.0/0"
+             ]
+
+      assert SshRule.changed(:oci, [list_change([web(443)], [untracked])], [], []) == [
+               "#{@list}: the rule that admits TCP to port 443 from 0.0.0.0/0",
+               "#{@list}: the rule that admits TCP to port 443 from 0.0.0.0/0, stateless"
+             ]
+    end
+
+    test "reads an omitted stateless as false, and an empty range of source ports as any" do
+      before = [Map.delete(web(443), "stateless"), ssh("192.0.2.0/24")]
+
+      after_ = [
+        rule("6", "0.0.0.0/0", tcp: [443, 443], source_ports: :empty),
+        ssh("192.0.2.0/24"),
+        ssh("203.0.113.9/32")
+      ]
+
+      assert SshRule.changed(
+               :oci,
+               [list_change(before, after_)],
+               ["192.0.2.0/24"],
+               ["192.0.2.0/24", "203.0.113.9/32"]
+             ) == []
+    end
+
+    test "names an SSH rule that limits its source ports, or tracks no connection" do
+      limited = rule("6", "203.0.113.9/32", tcp: [22, 22], source_ports: [1024, 65_535])
+      untracked = Map.put(ssh("198.51.100.4/32"), "stateless", true)
+
+      assert SshRule.changed(
+               :oci,
+               [list_change([], [limited, untracked])],
+               [],
+               ["203.0.113.9/32", "198.51.100.4/32"]
+             ) == [
+               "#{@list}: the rule that admits TCP to port 22 from 203.0.113.9/32, from source " <>
+                 "ports 1024-65535",
+               "#{@list}: the rule that admits TCP to port 22 from 198.51.100.4/32, stateless"
+             ]
+    end
+
     test "names another change of the security list, and a security list made again" do
       changed = %{
         "address" => @list,
@@ -169,14 +218,21 @@ defmodule EhosPlatform.Server.SshRuleTest do
       "source" => source,
       "source_type" => "CIDR_BLOCK",
       "stateless" => false,
-      "tcp_options" => ranges(opts[:tcp]),
-      "udp_options" => ranges(opts[:udp]),
+      "tcp_options" => ranges(opts[:tcp], opts[:source_ports]),
+      "udp_options" => ranges(opts[:udp], opts[:source_ports]),
       "icmp_options" => icmp_options(opts[:icmp])
     }
   end
 
-  defp ranges(nil), do: []
-  defp ranges([min, max]), do: [%{"min" => min, "max" => max, "source_port_range" => []}]
+  defp ranges(nil, _source_ports), do: []
+
+  defp ranges([min, max], source_ports),
+    do: [%{"min" => min, "max" => max, "source_port_range" => source_ports(source_ports)}]
+
+  # As OpenTofu shows a rule with no range of source ports: an empty list, or one empty range.
+  defp source_ports(nil), do: []
+  defp source_ports(:empty), do: [%{"min" => nil, "max" => nil}]
+  defp source_ports([min, max]), do: [%{"min" => min, "max" => max}]
 
   defp icmp_options(nil), do: []
   defp icmp_options([type, code]), do: [%{"type" => type, "code" => code}]

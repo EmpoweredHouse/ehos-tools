@@ -5,11 +5,12 @@ defmodule EhosPlatform.Server.SshRule do
   too, and on Oracle Cloud the target is the security list that also holds the rules for the web
   and DNS: a plan that restores one of them, drifted in the cloud, is left to `up`.
 
-  An SSH rule admits TCP to port 22 alone, from one block. On Oracle Cloud the rules a plan removes
-  must be SSH rules of the entries before, and the rules it adds SSH rules of the entries after.
-  An ingress rule is compared by what it admits: its protocol, ports, ICMP type and source. A change of a
-  rule's `stateless`, `source_type` or `description` alone, which Oracle Cloud fills in, admits
-  nothing new, and is applied.
+  An SSH rule admits TCP to port 22 alone, from one block and any source port, and tracks its
+  connections. On Oracle Cloud the rules a plan removes must be SSH rules of the entries before,
+  and the rules it adds SSH rules of the entries after. An ingress rule is compared by what it
+  admits: its protocol, its ports and source ports, its ICMP type, its source, and whether it
+  tracks connections (`stateless`, false when omitted). A change of a rule's `source_type` or
+  `description` alone admits nothing new, and is applied.
   """
 
   alias EhosPlatform.Server.Provider
@@ -64,25 +65,42 @@ defmodule EhosPlatform.Server.SshRule do
 
   defp rules(_none), do: []
 
-  # What admits a packet, without what OCI fills in, such as `source_type` and `stateless`.
+  # What admits a packet, without what does not, such as `source_type` and `description`.
   defp rule(rule) do
     %{
       protocol: rule["protocol"],
       source: rule["source"],
-      tcp: range(rule["tcp_options"]),
-      udp: range(rule["udp_options"]),
+      stateless: rule["stateless"] == true,
+      tcp: ports(rule["tcp_options"]),
+      udp: ports(rule["udp_options"]),
       icmp: icmp(rule["icmp_options"])
     }
   end
 
-  defp range([%{"min" => min, "max" => max} | _rest]), do: {min, max}
+  # The destination ports and the source ports; `nil` for any port from any source port, however
+  # OpenTofu shows it.
+  defp ports([options | _rest]) when is_map(options) do
+    case {range(options), range(List.first(List.wrap(options["source_port_range"])))} do
+      {nil, nil} -> nil
+      ranges -> ranges
+    end
+  end
+
+  defp ports(_any_port), do: nil
+
+  defp range(%{"min" => min, "max" => max}) when is_integer(min) and is_integer(max),
+    do: {min, max}
+
   defp range(_any_port), do: nil
 
   defp icmp([%{"type" => type} = options | _rest]), do: {type, options["code"]}
   defp icmp(_any_type), do: nil
 
-  defp ssh_of?(%{protocol: "6", tcp: {22, 22}, udp: nil, icmp: nil, source: source}, blocks),
-    do: source in blocks
+  defp ssh_of?(
+         %{protocol: "6", tcp: {{22, 22}, nil}, udp: nil, icmp: nil, stateless: false} = rule,
+         blocks
+       ),
+       do: rule.source in blocks
 
   defp ssh_of?(_rule, _blocks), do: false
 
@@ -103,7 +121,9 @@ defmodule EhosPlatform.Server.SshRule do
   end
 
   defp described(rule),
-    do: "the rule that admits #{protocol(rule)}#{ports(rule)} from #{rule.source}"
+    do:
+      "the rule that admits #{protocol(rule)}#{ports_said(rule)} from #{rule.source}" <>
+        source_ports(rule) <> if(rule.stateless, do: ", stateless", else: "")
 
   defp protocol(%{protocol: "6"}), do: "TCP"
   defp protocol(%{protocol: "17"}), do: "UDP"
@@ -111,12 +131,24 @@ defmodule EhosPlatform.Server.SshRule do
   defp protocol(%{protocol: "all"}), do: "every protocol"
   defp protocol(%{protocol: protocol}), do: "protocol #{protocol}"
 
-  defp ports(%{protocol: "1", icmp: {type, code}}), do: " of type #{type}, code #{code}"
-  defp ports(%{protocol: protocol}) when protocol not in ["6", "17"], do: ""
-  defp ports(%{tcp: nil, udp: nil}), do: " to every port"
-  defp ports(%{tcp: range, udp: nil}), do: port_range(range)
-  defp ports(%{udp: range}), do: port_range(range)
+  defp ports_said(%{protocol: "1", icmp: {type, code}}), do: " of type #{type}, code #{code}"
+  defp ports_said(%{protocol: protocol}) when protocol not in ["6", "17"], do: ""
+  defp ports_said(rule), do: rule |> transport() |> destination()
 
-  defp port_range({port, port}), do: " to port #{port}"
-  defp port_range({min, max}), do: " to ports #{min}-#{max}"
+  defp source_ports(%{protocol: protocol}) when protocol not in ["6", "17"], do: ""
+
+  defp source_ports(rule) do
+    case transport(rule) do
+      {_destination, {port, port}} -> ", from source port #{port}"
+      {_destination, {min, max}} -> ", from source ports #{min}-#{max}"
+      _any -> ""
+    end
+  end
+
+  defp transport(%{tcp: nil, udp: udp}), do: udp
+  defp transport(%{tcp: tcp}), do: tcp
+
+  defp destination({{port, port}, _source}), do: " to port #{port}"
+  defp destination({{min, max}, _source}), do: " to ports #{min}-#{max}"
+  defp destination(_any), do: " to every port"
 end
