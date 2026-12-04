@@ -140,9 +140,20 @@ defmodule Ehosctl.ServerAllow do
   defp held(:list, _home, _name, fun), do: fun.()
   defp held(_change, home, name, fun), do: Ehosctl.Server.with_lock(home, name, fun)
 
-  defp run(action, server, name, parsed, opts) do
-    with {:ok, platform_opts} <- Ehosctl.Server.platform_opts(name, parsed, opts),
-         do: ran(action, server, platform_opts, parsed)
+  # A list reads the folder alone, and so does the refusal of a change from a copy: neither
+  # downloads the modules of a release (#1391).
+  defp run(:list, server, name, parsed, opts),
+    do: ran(:list, server, Ehosctl.Server.local_opts(name, parsed, opts), parsed)
+
+  defp run(change, server, name, parsed, opts) do
+    local = Ehosctl.Server.local_opts(name, parsed, opts)
+
+    if match?({:ok, %{copy?: true}}, server.entries(local)) do
+      ran(change, server, local, parsed)
+    else
+      with {:ok, platform_opts} <- Ehosctl.Server.platform_opts(name, parsed, opts),
+           do: ran(change, server, platform_opts, parsed)
+    end
   end
 
   defp ran(:list, server, platform_opts, _parsed),

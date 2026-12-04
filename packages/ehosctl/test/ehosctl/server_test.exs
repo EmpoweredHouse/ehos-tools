@@ -2040,13 +2040,16 @@ defmodule Ehosctl.ServerTest do
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
 
+      # It asks whether the folder is a copy before it reads the release.
       assert platform_calls() == [
+               entries: platform_opts(home, "trial", []),
                allow:
                  Map.merge(kept, %{
                    entry: "office",
                    addresses: ["192.0.2.0/24", "198.51.100.4"],
                    default_administrator: "ana"
                  }),
+               entries: platform_opts(home, "trial", aws_profile: "ana"),
                allow:
                  Map.merge(kept, %{
                    entry: nil,
@@ -2062,12 +2065,21 @@ defmodule Ehosctl.ServerTest do
                {0, "✓ remove_entry done.\n", ""}
 
       assert platform_calls() == [
+               entries: platform_opts(home, "trial", []),
                remove_entry:
                  platform_opts(home, "trial",
                    source: source(home, "trial", "release"),
                    entry: "192.0.2.0/24"
                  )
              ]
+    end
+
+    test "--list reads the folder alone: it takes no release", %{opts: opts, home: home} do
+      File.rm_rf!(Path.join([home, "trial", "release"]))
+
+      assert {0, _listed, ""} = ehosctl(~w(server allow --list), opts)
+      assert [entries: listed] = platform_calls()
+      refute Map.has_key?(listed, :source)
     end
 
     test "--list shows each entry with its blocks and when it changed", %{opts: opts} do
@@ -2194,6 +2206,8 @@ defmodule Ehosctl.ServerTest do
         ~s({"ssh_from":["198.51.100.4/32"]})
       )
 
+      # ehos-tools#1391: GitHub is down and no release is kept, so a download would fail.
+      File.rm_rf!(Path.join([home, "trial", "release"]))
       opts = Keyword.put(opts, :server, EhosPlatform.Server)
 
       assert ehosctl(~w(server allow --name ana --address 203.0.113.9), opts) ==

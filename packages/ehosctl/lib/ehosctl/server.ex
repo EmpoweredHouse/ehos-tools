@@ -711,6 +711,14 @@ defmodule Ehosctl.Server do
   defp confirmed(_subcommand, _name, _parsed, _opts), do: :ok
 
   @doc """
+  What `EhosPlatform.Server` takes to read the folder of the installation `name` alone, from the
+  options in `parsed`: `platform_opts/3` without the modules of a release, so nothing is
+  downloaded. For `allow --list`, and for a refusal from a copy before a download (#1391).
+  """
+  @spec local_opts(String.t(), Optimus.ParseResult.t(), keyword()) :: keyword()
+  def local_opts(name, parsed, opts), do: base_opts(name, parsed, opts)
+
+  @doc """
   What `EhosPlatform.Server` and `EhosPlatform.Server.Administrators` take to reach the server of
   the installation `name`, from the options in `parsed`: the passphrase, the key and the modules
   of the release that `up` kept (`Ehosctl.ServerRelease`). For a command that changes nothing
