@@ -23,6 +23,7 @@ defmodule Ehosctl.Assistants do
 
   @times ~w(signed_in_at last_used_at ends_at)
   @fields ~w(id client_id scopes environment) ++ @times
+  @read "ehos.mcp.read"
   @write "ehos.mcp.write"
 
   @impl Ehosctl.Command
@@ -111,11 +112,12 @@ defmodule Ehosctl.Assistants do
     )
   end
 
+  # EHOS says `environment` always, `null` once that environment is removed.
   defp sign_in?(%{"id" => id, "client_id" => client_id, "scopes" => scopes} = sign_in),
     do:
       is_binary(id) and not Api.is_nameless(id) and is_binary(client_id) and is_list(scopes) and
-        Enum.all?(scopes, &is_binary/1) and environment?(sign_in["environment"]) and
-        Enum.all?(@times, &time?(sign_in[&1]))
+        Enum.all?(scopes, &is_binary/1) and Map.has_key?(sign_in, "environment") and
+        environment?(sign_in["environment"]) and Enum.all?(@times, &time?(sign_in[&1]))
 
   defp sign_in?(_sign_in), do: false
 
@@ -126,7 +128,7 @@ defmodule Ehosctl.Assistants do
 
   defp time?(_at), do: false
 
-  @columns ["CLIENT", "ENVIRONMENT", "MAY", "LAST USED", "ENDS BY", "ID"]
+  @columns ["CLIENT", "ENVIRONMENT", "MAY", "SIGNED IN", "LAST USED", "ENDS BY", "ID"]
 
   defp table([]),
     do:
@@ -140,6 +142,7 @@ defmodule Ehosctl.Assistants do
         "CLIENT" => Refusal.shown(sign_in["client_id"]),
         "ENVIRONMENT" => environment(sign_in["environment"]),
         "MAY" => may(sign_in["scopes"]),
+        "SIGNED IN" => Output.date(sign_in["signed_in_at"]),
         "LAST USED" => Output.date(sign_in["last_used_at"]),
         "ENDS BY" => Output.date(sign_in["ends_at"]),
         "ID" => Refusal.shown(sign_in["id"])
@@ -148,8 +151,11 @@ defmodule Ehosctl.Assistants do
     |> Output.table(@columns)
   end
 
-  defp environment(nil), do: "(removed)"
+  defp environment(nil), do: "removed"
   defp environment(name), do: Refusal.shown(name)
 
-  defp may(scopes), do: if(@write in scopes, do: "read and change", else: "read")
+  # The two scopes EHOS grants an AI assistant in words; any other set as EHOS names it.
+  defp may([@read]), do: "read"
+  defp may([@read, @write]), do: "read and change"
+  defp may(scopes), do: scopes |> Enum.map_join(" ", &Refusal.shown/1)
 end

@@ -30,17 +30,25 @@ defmodule Ehosctl.AssistantsTest do
   end
 
   describe "assistants" do
-    test "lists one's sign-ins as EHOS orders them, with the client, the environment and what each may do",
+    test "lists one's sign-ins in EHOS's order, with the client, the environment and what each may do",
          %{provider: provider, opts: opts} do
-      serve(provider, [@read_write, @read])
+      # Not in an order a sort would give: ehosctl keeps EHOS's.
+      serve(provider, [@read, @read_write])
 
       {0, stdout, ""} = ehosctl(["assistants"], opts)
 
       assert stdout == """
-              CLIENT                                 ENVIRONMENT  MAY              LAST USED                   ENDS BY                     ID
-              mcp-inspector                          staging      read and change  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
-              https://assistant.example/client.json  (removed)    read             2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
+              CLIENT                                 ENVIRONMENT  MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
+              https://assistant.example/client.json  removed      read             1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
+              mcp-inspector                          staging      read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
              """
+    end
+
+    test "names any other set of scopes as EHOS does", %{provider: provider, opts: opts} do
+      serve(provider, [%{@read | "scopes" => ["ehos.mcp.write", "ehos.mcp.admin"]}])
+
+      {0, stdout, ""} = ehosctl(["assistants"], opts)
+      assert stdout =~ "  ehos.mcp.write ehos.mcp.admin  "
     end
 
     test "--json prints EHOS's answer, kept to the fields read",
@@ -74,6 +82,7 @@ defmodule Ehosctl.AssistantsTest do
             %{"assistant_sign_ins" => [Map.delete(@read, "client_id")]},
             %{"assistant_sign_ins" => [%{@read | "scopes" => "ehos.mcp.read"}]},
             %{"assistant_sign_ins" => [%{@read | "environment" => 7}]},
+            %{"assistant_sign_ins" => [Map.delete(@read, "environment")]},
             %{"assistant_sign_ins" => [%{@read | "last_used_at" => "yesterday"}]},
             %{"assistant_sign_ins" => [%{@read | "id" => ".."}]},
             %{"assistant_sign_ins" => ["fam-older"]}
