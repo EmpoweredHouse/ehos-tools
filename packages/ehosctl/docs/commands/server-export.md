@@ -96,9 +96,10 @@ occur after a restart of the computer. Remove the files, and then run the comman
 An earlier version of `ehosctl` does not hold this lock. Do not run `up`, `down` or `adopt` of an
 earlier version while the export runs.
 
-`export --hand-over` also refuses while the lock file of OpenTofu is in the folder. If a command
-stopped while OpenTofu applied a change, run `ehosctl server up` for the installation to end the
-change. Then run the export again.
+If an `up`, `down` or `adopt` stopped before it ended, run `ehosctl server up` for the
+installation. Then run the export again.
+`export --hand-over` refuses while the lock file of OpenTofu is in the folder, which a command
+that stopped while OpenTofu applied a change leaves.
 
 > **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
 > With `--to`, only the private key of each person that
