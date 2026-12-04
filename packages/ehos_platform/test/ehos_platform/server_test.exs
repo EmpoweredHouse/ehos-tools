@@ -983,6 +983,39 @@ defmodule EhosPlatform.ServerTest do
       assert vars(dir) == oci_vars(%{"ssh_from" => ["198.51.100.4/32", "203.0.113.9/32"]})
     end
 
+    # The entries and the variables change together: a later up must not apply entries that this
+    # one wrote but never applied.
+    test "puts the entries back when it cannot write the variables, and applies nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      write_entries(dir, [
+        %{
+          "name" => "ana",
+          "blocks" => ["198.51.100.4/32"],
+          "changed_at" => "2026-11-01T08:00:00Z"
+        }
+      ])
+
+      before = File.read!(Path.join(dir, "ssh_from.json"))
+      vars = Path.join(dir, "server.tfvars.json")
+
+      mock_tofu(%{
+        "show" => fn ->
+          _absent = File.rm(vars)
+          File.mkdir_p!(Path.join(vars, "held"))
+          {plan_json(["update"]), 0}
+        end
+      })
+
+      mock_no_address_asked()
+
+      assert {:error, said} = Server.up(Keyword.put(opts, :ssh_from, ["203.0.113.9"]))
+      assert said =~ ~r/\A#{Regex.escape(vars)} cannot be written: /
+      assert File.read!(Path.join(dir, "ssh_from.json")) == before
+      refute Enum.any?(tofu_runs(), &("apply" in &1))
+    end
+
     test "a first up --ssh-from A and a later up --ssh-from B leave B alone admitted", %{
       opts: opts,
       dir: dir

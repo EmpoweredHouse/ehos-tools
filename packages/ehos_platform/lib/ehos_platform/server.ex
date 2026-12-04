@@ -2559,8 +2559,7 @@ defmodule EhosPlatform.Server do
              :ok <- secrets_untold(server, planned.changed?),
              :ok <- first_pending(server, made_fresh?(server, planned), mark),
              :ok <- mark_replaced(server, replaced),
-             :ok <- SshEntries.write(server.dir, entries),
-             :ok <- keep_vars(server, next),
+             :ok <- keep_entries_and_vars(server, entries, next),
              :ok <- run_apply(server, plan, planned.deleted),
              :ok <- applied(made(server, planned.created?, mark)) do
           {:ok, before, planned.created?}
@@ -2842,6 +2841,30 @@ defmodule EhosPlatform.Server do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
+  # The entries and the variables change together: when the variables cannot be written, the
+  # entries of before are put back, so the next `up` does not apply entries this one never did.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp keep_entries_and_vars(server, entries, next) do
+    path = SshEntries.path(server.dir)
+    previous = File.read(path)
+
+    with :ok <- SshEntries.write(server.dir, entries),
+         do: server |> keep_vars(next) |> entries_restored(path, previous)
+  end
+
+  defp entries_restored(:ok, _path, _previous), do: :ok
+
+  defp entries_restored(failed, path, {:ok, previous}) do
+    _restored = PrivateFile.write(path, previous)
+    failed
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp entries_restored(failed, path, {:error, _none}) do
+    _removed = File.rm(path)
+    failed
+  end
+
   defp keep_vars(server, next) do
     case File.rename(next, vars_path(server)) do
       :ok ->
