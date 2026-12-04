@@ -21,6 +21,12 @@ defmodule Ehosctl.StatePassphrase do
   @doc "The keychain, as a person reads its name, or `nil` when this system has none."
   @callback where() :: String.t() | nil
 
+  @doc """
+  The commands of the system's own tool that print and that remove the item of the installation
+  `name`, for a person to run, or `nil` when this system has no keychain that ehosctl can use.
+  """
+  @callback commands(name :: String.t()) :: %{read: String.t(), remove: String.t()} | nil
+
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
 
   @doc "The implementation the configuration chose."
@@ -101,6 +107,23 @@ defmodule Ehosctl.StatePassphraseImpl do
         {:error, "#{where()} did not keep it: " <> String.trim(output)}
     end
   end
+
+  @impl true
+  def commands(name), do: commands(tool(), EhosPlatform.Shell.word(name))
+
+  defp commands(:security, name),
+    do: %{
+      read: "security find-generic-password -s #{@service} -a #{name} -w",
+      remove: "security delete-generic-password -s #{@service} -a #{name}"
+    }
+
+  defp commands(:secret_tool, name),
+    do: %{
+      read: "secret-tool lookup service #{@service} account #{name}",
+      remove: "secret-tool clear service #{@service} account #{name}"
+    }
+
+  defp commands(nil, _name), do: nil
 
   defp tool do
     case Ehosctl.OS.current().type() do

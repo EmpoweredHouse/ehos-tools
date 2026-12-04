@@ -306,7 +306,12 @@ defmodule Ehosctl.InstallTest do
       {0, _stdout, ""} =
         ehosctl(~w(install --installation acme --switch-traefik --ssh-key /keys/acme), opts)
 
-      assert_server(opts, %{name: "acme", switch_traefik: true, ssh_key: "/keys/acme"})
+      assert_server(opts, %{
+        name: "acme",
+        switch_traefik: true,
+        ssh_key: "/keys/acme",
+        passphrase: "a passphrase of 16+"
+      })
     end
 
     # T-45: `server import` keeps the passphrase in the keychain, where install reads it too.
@@ -1504,7 +1509,7 @@ defmodule Ehosctl.InstallTest do
         smtp_password: nil,
         token: "ghp_token",
         username: nil,
-        passphrase: "a passphrase of 16+",
+        passphrase: nil,
         switch_traefik: false,
         public_certificates: false,
         skip_port_53_check: false,

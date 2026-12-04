@@ -96,7 +96,7 @@ defmodule Ehosctl.ServerExport do
          :ok <- owns(dir, name, parsed.flags.hand_over),
          :ok <- idle(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
-         :ok <- opens(name, parsed, opts),
+         :ok <- opens(name, parsed, Keyword.put(opts, :passphrase, passphrase)),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          # Again: an install of age can take minutes, in which another export can hand the
          # installation over, and the copy would then say that its receiver owns the state.
