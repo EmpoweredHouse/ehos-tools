@@ -34,4 +34,15 @@ defmodule EhosPlatform.FailureTest do
     assert Failure.within("`helm` failed.", "It stopped: ", " Run it again.") ==
              "It stopped: `helm` failed. Run it again."
   end
+
+  test "keeps that an apply had started through what is added, put around and joined" do
+    applied = Failure.applied("`tofu apply` failed.")
+
+    assert applied |> Failure.added(" Run it again.") |> Failure.applied?()
+    assert applied |> Failure.within("It stopped: ", ".") |> Failure.applied?()
+    assert applied |> Failure.map_text(&String.upcase/1) |> Failure.applied?()
+    assert Failure.joined("It stopped.", " Also: ", applied).applied
+    assert Failure.joined(applied, " Also: ", "it stopped.").applied
+    refute Failure.applied?(Failure.joined("It stopped.", " Also: ", "it failed."))
+  end
 end

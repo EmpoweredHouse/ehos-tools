@@ -8,6 +8,10 @@ defmodule EhosPlatform.Failure do
   no program's output stays a string: both are `t:message/0`, and a function that takes a message
   takes both.
 
+  `applied` is true for an error of `EhosPlatform.Server.up/1` that came once the apply of the
+  server's modules had started (`applied/1`): what the state holds may then be what the modules
+  made, whether or not the apply finished.
+
   As a string, by `to_string/1` or in an interpolation, it is `said` and then each output on the
   lines after it: what a log, or another message that quotes it, holds.
 
@@ -18,9 +22,13 @@ defmodule EhosPlatform.Failure do
   """
 
   @enforce_keys [:said]
-  defstruct said: "", tool_output: []
+  defstruct said: "", tool_output: [], applied: false
 
-  @type t :: %__MODULE__{said: String.t(), tool_output: [{String.t(), String.t()}]}
+  @type t :: %__MODULE__{
+          said: String.t(),
+          tool_output: [{String.t(), String.t()}],
+          applied: boolean()
+        }
 
   @typedoc "An error's message: a string when no program's output is in it, else a `t:t/0`."
   @type message :: String.t() | t()
@@ -105,7 +113,8 @@ defmodule EhosPlatform.Failure do
   def joined(first, between, second),
     do: %__MODULE__{
       said: said(first) <> between <> said(second),
-      tool_output: outputs(first) ++ outputs(second)
+      tool_output: outputs(first) ++ outputs(second),
+      applied: applied?(first) or applied?(second)
     }
 
   defp said(message) when is_binary(message), do: message
@@ -113,6 +122,32 @@ defmodule EhosPlatform.Failure do
 
   defp outputs(message) when is_binary(message), do: []
   defp outputs(%__MODULE__{tool_output: tool_output}), do: tool_output
+
+  @doc """
+  `message` as the error of a command whose apply had started: a `t:t/0` whose `applied` is true,
+  so that its caller knows the state may hold what the apply made.
+
+      iex> EhosPlatform.Failure.applied("The first boot did not finish.")
+      %EhosPlatform.Failure{said: "The first boot did not finish.", applied: true}
+
+      iex> EhosPlatform.Failure.new("`tofu apply` failed.", "tofu apply", "Error: quota")
+      ...> |> EhosPlatform.Failure.applied()
+      ...> |> EhosPlatform.Failure.applied?()
+      true
+  """
+  @spec applied(message()) :: t()
+  def applied(message) when is_binary(message), do: %__MODULE__{said: message, applied: true}
+  def applied(%__MODULE__{} = failure), do: %{failure | applied: true}
+
+  @doc """
+  Whether `message` came once an apply had started (`applied/1`).
+
+      iex> EhosPlatform.Failure.applied?("The plan was refused.")
+      false
+  """
+  @spec applied?(message()) :: boolean()
+  def applied?(message) when is_binary(message), do: false
+  def applied?(%__MODULE__{applied: applied}), do: applied
 
   @doc """
   What `message` says, and what each program printed, apart: for a step or a warning that says
