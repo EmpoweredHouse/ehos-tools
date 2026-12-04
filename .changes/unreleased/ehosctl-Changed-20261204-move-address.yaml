@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server up` refuses a plan that moves the server to a new public address, and
+      changes nothing. The refusal names the old address and what stops working. Run `up` again
+      with `--move-address` to move it. On Oracle Cloud, a server that a release before EHOS 0.34.0
+      made moves one time.
+time: 2026-12-04T13:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1378
