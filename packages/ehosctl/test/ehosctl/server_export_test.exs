@@ -63,7 +63,7 @@ defmodule Ehosctl.ServerExportTest do
                   File        ehos-office-2026-12-03.age
                   Opened by   #{AuthorizedKeys.fingerprint(key)} (ssh-ed25519)
                 ! The file holds the state passphrase.
-                  Anyone who opens it can change or remove the server. Send it only to the person, and remove it when they have imported it.
+                  Only the private key of the person opens it. If that key leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
                 The person imports it on their computer:
                   ehosctl server import ehos-office-2026-12-03.age
                 You keep the state: run ehosctl server up and down here. The copy is current until the next up. After each up, export the installation again.
@@ -141,6 +141,39 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(giver, "again.age"))
     end
 
+    test "with --hand-over, removes the file and marks nothing when the state changed meanwhile",
+         %{giver: giver, age: age} do
+      dir = installation(giver)
+      mock_check()
+      mock_age_found(age)
+
+      # An `up` writes the state while age waits for the passphrase.
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        File.write!(Path.join(dir, "terraform.tfstate"), "state after an up")
+        0
+      end)
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "The state of the installation office changed while ehosctl wrote the file. " <>
+                 "ehosctl removed office.age, and did not hand the installation over."
+
+      refute File.exists?(Path.join(giver, "office.age"))
+
+      assert JSON.decode!(File.read!(Path.join(dir, "installation.json"))) == %{
+               "provider" => "gcp",
+               "administrator" => "jan"
+             }
+    end
+
     test "from a copy, says that its owner runs up and down", %{giver: giver, age: age} do
       dir = installation(giver)
       File.write!(Path.join(dir, "installation.json"), ~s({"provider":"gcp","owner":false}))
@@ -192,7 +225,12 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "  File        office.age\n  Opened by   The passphrase that you gave age\n"
 
-      assert stdout =~ "Tell the person the passphrase by another channel than the file"
+      assert stdout =~
+               "! The file holds the state passphrase.\n" <>
+                 "  Anyone who opens it can change or remove the server. Send it only to the " <>
+                 "person, and remove it when they have imported it. Tell the passphrase by " <>
+                 "another channel than the file, such as a call or a password manager.\n"
+
       assert File.exists?(Path.join(giver, "office.age"))
     end
 
@@ -266,6 +304,24 @@ defmodule Ehosctl.ServerExportTest do
 
       assert code == Ehosctl.Output.code(:invalid)
       assert stderr =~ "Give --to or --passphrase, not both."
+    end
+
+    test "says that it cannot find a --to file that is not there, and writes nothing", %{
+      giver: giver
+    } do
+      installation(giver)
+
+      {code, "", stderr} =
+        ehosctl(~w(server export --installation office --to colleague.pub), [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+
+      assert stderr =~
+               "--to colleague.pub: ehosctl cannot find the file " <>
+                 "#{Path.join(File.cwd!(), "colleague.pub")}."
+
+      refute stderr =~ "does not start with"
+      assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
     end
 
     test "refuses a key that age cannot encrypt to", %{giver: giver} do
@@ -656,6 +712,61 @@ defmodule Ehosctl.ServerExportTest do
       assert code == Ehosctl.Output.code(:failed)
       assert stderr =~ "ehosctl finds no key to open the file"
       assert stderr =~ "ehosctl server admin key --installation NAME"
+    end
+
+    test "says that a name or a time of the manifest with a control character is not known", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+
+      manifest =
+        JSON.encode!(%{
+          "format" => 1,
+          "installation" => "office",
+          "state_passphrase" => @passphrase,
+          "exported_by" => "jan\e[2J\e[Hehosctl server up --force",
+          "exported_at" => "2026-12-03T10:00:00Z\e]52;c;cm0gLXJmIH4=\a"
+        })
+
+      tar = Path.join(receiver, "crafted.tgz")
+
+      :ok =
+        :erl_tar.create(
+          String.to_charlist(tar),
+          [
+            {~c"ehos-export.json", manifest},
+            {~c"office/installation.json", ~s({"provider":"gcp"})},
+            {~c"office/terraform.tfstate", "state"}
+          ],
+          [:compressed]
+        )
+
+      file = crafted_tgz(receiver, age, tar)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~ "  Exported by        not known\n  Exported           not known\n"
+      assert stdout =~ "This is a copy: the person who exported it owns the state"
+      refute stdout =~ "\e"
+
+      stub_home(Path.join(receiver, "another"))
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-d", "-o", out | _rest], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, json, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--json"], [])
+
+      assert %{"exported_by" => nil, "exported_at" => nil} = JSON.decode!(json)
     end
 
     test "refuses a file that is not an age file", %{receiver: receiver} do

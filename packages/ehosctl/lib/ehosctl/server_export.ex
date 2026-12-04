@@ -103,7 +103,8 @@ defmodule Ehosctl.ServerExport do
            output: output,
            hand_over?: parsed.flags.hand_over,
            force?: parsed.flags.force,
-           owns?: owns_state?(place(dir))
+           owns?: owns_state?(place(dir)),
+           state: state(dir)
          },
          :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
          :ok <- handed_over(copy, opts),
@@ -140,23 +141,22 @@ defmodule Ehosctl.ServerExport do
     end)
   end
 
-  # A `.pub` file, or the key's line itself.
+  # A `.pub` file, or the key's line itself. A value that does not start with a key's type is a
+  # file, and one that is not there is said to be missing (ehos-tools#1410).
   # sobelow_skip ["Traversal.FileModule"]
   defp recipient(given) do
     path = Path.expand(given)
 
-    contents =
-      if File.regular?(path),
-        do: File.read(path),
-        else: {:ok, given}
-
-    with {:ok, text} <- contents,
+    with {:ok, text} <- key_text(given, path),
          {:ok, {"ssh-ed25519", _blob} = key} <- AuthorizedKeys.public_key(text) do
       {:ok, key}
     else
       {:ok, {type, _blob}} ->
         {:error, :invalid,
          "--to #{given}: the key is of the type #{type}. age encrypts only to an ssh-ed25519 key."}
+
+      {:error, :enoent} ->
+        {:error, :invalid, "--to #{given}: ehosctl cannot find the file #{path}."}
 
       {:error, message} when is_binary(message) ->
         {:error, :invalid, "--to #{given}: #{message}"}
@@ -166,6 +166,17 @@ defmodule Ehosctl.ServerExport do
          "--to #{given}: ehosctl cannot read it: #{:file.format_error(reason)}."}
     end
   end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp key_text(given, path) do
+    if key_line?(given) and not File.regular?(path),
+      do: {:ok, given},
+      else: File.read(path)
+  end
+
+  # The line of a key starts with its type, such as ssh-ed25519 or ecdsa-sha2-nistp256.
+  defp key_line?(given),
+    do: given |> String.trim_leading() |> String.match?(~r/^(ssh|ecdsa|sk)-\S+\s/)
 
   defp output(nil, name, force?), do: output("ehos-#{name}-#{today()}.age", name, force?)
 
@@ -215,6 +226,30 @@ defmodule Ehosctl.ServerExport do
   defp handed_over(%{hand_over?: false}, _opts), do: :ok
 
   defp handed_over(copy, opts) do
+    with :ok <- unchanged(copy), do: marked(copy, opts)
+  end
+
+  # An `up` or `down` that changed the state while the copy was packed and encrypted would leave
+  # the person a state older than the one this folder holds, and this folder would refuse the `up`
+  # that brings the change to them (ehos-tools#1393). The file goes, and nothing is marked.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp unchanged(copy) do
+    if state(copy.dir) == copy.state do
+      :ok
+    else
+      _removed = File.rm(copy.output)
+
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "The state of the installation #{copy.name} changed while ehosctl wrote the file. " <>
+           "ehosctl removed #{copy.output}, and did not hand the installation over.",
+         reason: "A server up or down changed the state after ehosctl copied it.",
+         advice: "When the other command has finished, run this command again."
+       )}
+    end
+  end
+
+  defp marked(copy, opts) do
     to =
       case copy.sealed do
         {:to, keys} -> Enum.map(keys, &AuthorizedKeys.fingerprint/1)
@@ -233,6 +268,15 @@ defmodule Ehosctl.ServerExport do
         {:error, :failed,
          "ehosctl wrote #{copy.output}, but it cannot mark the installation as handed over: " <>
            "#{message}. Do not run server up or down here until the person has imported it."}
+    end
+  end
+
+  # What OpenTofu's state is, as `Ehosctl.Server` reads it to see whether an apply wrote it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp state(dir) do
+    case File.read(Path.join(dir, "terraform.tfstate")) do
+      {:ok, bytes} -> :crypto.hash(:sha256, bytes)
+      {:error, _reason} -> :none
     end
   end
 
@@ -402,24 +446,15 @@ defmodule Ehosctl.ServerExport do
   """
   @spec text(map()) :: Output.text()
   def text(copy) do
-    Output.lines(
-      [
-        outcome(copy),
-        Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
-        Output.warning(
-          "The file holds the state passphrase.",
-          "Anyone who opens it can change or remove the server. Send it only to the person, " <>
-            "and remove it when they have imported it."
-        )
-      ] ++
-        passphrase_said(copy.sealed) ++
-        [
-          Output.commands("The person imports it on their computer:", [
-            "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
-          ]),
-          current(copy)
-        ]
-    )
+    Output.lines([
+      outcome(copy),
+      Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
+      Output.warning("The file holds the state passphrase.", risk(copy.sealed)),
+      Output.commands("The person imports it on their computer:", [
+        "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
+      ]),
+      current(copy)
+    ])
   end
 
   defp outcome(%{hand_over?: true} = copy),
@@ -454,13 +489,18 @@ defmodule Ehosctl.ServerExport do
 
   defp opened_by(:passphrase), do: [{"Opened by", "The passphrase that you gave age"}]
 
-  defp passphrase_said(:passphrase),
-    do: [
-      "Tell the person the passphrase by another channel than the file, such as a call or a " <>
-        "password manager."
-    ]
+  # Who opens the file, and so what the person who holds it can do (ehos-tools#1410).
+  defp risk({:to, _keys}),
+    do:
+      "Only the private key of the person opens it. If that key leaks, the file opens for " <>
+        "whoever has it. Remove the file from this computer, and from the channel that it went " <>
+        "by, when they have imported it."
 
-  defp passphrase_said(_keys), do: []
+  defp risk(:passphrase),
+    do:
+      "Anyone who opens it can change or remove the server. Send it only to the person, and " <>
+        "remove it when they have imported it. Tell the passphrase by another channel than the " <>
+        "file, such as a call or a password manager."
 
   @doc "What `--json` prints: the file and who may open it. No secret's value."
   @spec json(map()) :: map()

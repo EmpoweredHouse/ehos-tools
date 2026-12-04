@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl server import` shows "not known" in place of who exported the file and when, if the
+      file gives a value with a character that a terminal acts on, such as an escape sequence.
+      `--json` gives `null` for such a value.
+time: 2026-12-04T13:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1392

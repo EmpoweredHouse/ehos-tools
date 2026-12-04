@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server export --hand-over` removes the file and does not mark the computer as handed
+      over if a `server up` or `server down` changed the state while it wrote the file. Before, the
+      person received the older state, and this computer refused the `up` that would carry the
+      change to them.
+time: 2026-12-04T13:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1393

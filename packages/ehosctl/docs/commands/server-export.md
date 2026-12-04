@@ -65,7 +65,8 @@ copies of the state diverge. Only the owner of the state runs `ehosctl server up
 The command writes `ehos-office-<date>.age` in this directory, readable by you alone. `--output`
 gives another path. The command does not write over a file unless you give `--force`. Give `--to`
 again for each person who may open the file. `--to` takes a `.pub` file or the line of the key.
-age encrypts only to an `ssh-ed25519` key.
+A value that does not start with the type of a key, such as `ssh-ed25519`, is a file. If the
+file is not there, the command says so. age encrypts only to an `ssh-ed25519` key.
 
 `--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
 terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
@@ -75,8 +76,17 @@ such a file.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-> **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
-> Send it only to the person, and remove it when they have imported it.
+With `--hand-over`, `export` marks this computer as handed over only if the state did not change
+while it wrote the file. If a `server up` or `server down` changed the state in that time, the
+command removes the file and marks nothing. Run it again when the other command has finished.
+
+> **The file holds the state passphrase.** With `--to`, only the private key of the person opens
+> the file. If that key leaks, the file opens for whoever has it. Remove the file from this
+> computer, and from the channel that it went by, when the person has imported it.
+>
+> With `--passphrase`, anyone who knows the passphrase opens the file, and can change or remove
+> the server. Send the file only to the person, and remove it when they have imported it. Tell the
+> passphrase by another channel than the file.
 
 ## What the file holds
 
@@ -148,8 +158,9 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 - A copy does not follow the state. After each `up`, the owner exports it again.
 - The marks protect against a mistake, not against a person: `--force` takes the state over.
 - The file does not prove who sent it. Anyone with your public key can make a file that opens with
-  your key, and its "Exported by" is what that person wrote. Import a file only when you know
-  where it came from.
+  your key, and its "Exported by" is what that person wrote. If that value or the time of the
+  export holds a character that a terminal acts on, the command shows it as "not known". Import a
+  file only when you know where it came from.
 
 ## JSON
 
