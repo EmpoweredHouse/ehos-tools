@@ -45,6 +45,7 @@ defmodule Ehosctl.Server do
 
   alias Ehosctl.Config
   alias Ehosctl.Failure
+  alias Ehosctl.FileLock
   alias Ehosctl.Output
   alias Ehosctl.ServerRelease
   alias EhosPlatform.Install
@@ -365,13 +366,64 @@ defmodule Ehosctl.Server do
       end
 
     with {:ok, name} <- installation(options[:installation], opts, need),
-         base = name |> base_opts(parsed, opts) |> default_administrator(subcommand),
-         :ok <- provider_named(subcommand, base),
+         {:ok, message} <-
+           locked(subcommand, home(opts), name, fn ->
+             ran(subcommand, name, server, parsed, opts)
+           end) do
+      {:ok, %{text: message, json: nil}}
+    end
+  end
+
+  defp ran(subcommand, name, server, parsed, opts) do
+    base = name |> base_opts(parsed, opts) |> default_administrator(subcommand)
+
+    with :ok <- provider_named(subcommand, base),
          :ok <- owns_state(subcommand, base),
          :ok <- confirmed(subcommand, name, parsed, opts),
          {:ok, platform_opts, pending} <- with_source(subcommand, parsed, base, opts),
-         {:ok, message} <- run(subcommand, server, parsed, platform_opts, pending, opts) do
-      {:ok, %{text: message, json: nil}}
+         do: run(subcommand, server, parsed, platform_opts, pending, opts)
+  end
+
+  # T-47: the commands that change the state hold the installation's lock from before their first
+  # question or download to their end, so `export --hand-over` never hands over a state that one
+  # of them changes after it.
+  defp locked(subcommand, home, name, fun) when subcommand in [:up, :down, :adopt],
+    do: with_lock(home, name, fun)
+
+  defp locked(_subcommand, _home, _name, fun), do: fun.()
+
+  @doc """
+  Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
+  returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, and
+  `export --hand-over` until it has marked the folder as handed over. A command that finds it
+  refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
+  stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
+
+  The file is beside the installation's folder, not in it: an export never copies it, and it is
+  there before `adopt` makes the folder and after `down`.
+  """
+  @spec with_lock(Path.t(), String.t(), (-> result)) ::
+          result | {:error, :failed, Failure.message()}
+        when result: term()
+  # sobelow_skip ["Traversal.FileModule"]
+  def with_lock(home, name, fun) do
+    busy =
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt or " <>
+        "export --hand-over. When it has finished, run this command again."
+
+    with :ok <- home_made(home),
+         do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
+  end
+
+  # As `EhosPlatform.Server` makes it: the folder of every installation's state, the user's alone.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp home_made(home) do
+    with :ok <- File.mkdir_p(home),
+         :ok <- File.chmod(home, 0o700) do
+      :ok
+    else
+      {:error, reason} ->
+        {:error, :failed, "#{home} cannot be written: #{:file.format_error(reason)}."}
     end
   end
 

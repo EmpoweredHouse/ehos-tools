@@ -5,7 +5,9 @@ defmodule Ehosctl.FileLock do
   while it is read and written again (`Ehosctl.Config.update/2`).
 
   A command that holds both takes the sign-in's first, and none takes a sign-in's while it holds
-  `config.json`'s, so no two commands each wait for the other.
+  `config.json`'s, so no two commands each wait for the other. An installation's lock, which
+  `ehosctl server up`, `down`, `adopt` and `export --hand-over` hold for their whole run (T-47), is
+  not waited for: a command that finds it refuses at once.
   """
 
   # How long a command waits for another, and how often it looks: longer than one renewal can
@@ -22,7 +24,8 @@ defmodule Ehosctl.FileLock do
   The lock is created exclusively with the process's id and a random tag in it, and removed when
   `fun` returns or raises, but only while it is still this one's. A command that finds it waits
   for up to two minutes, by `Ehosctl.Clock`, and then fails with `busy`, which says who holds it,
-  and which files to remove if nobody does.
+  and which files to remove if nobody does. With `wait: false` in `opts`, it fails at once, once it
+  has seen whether the lock is stale.
 
   A lock whose process no longer runs is broken, one breaker at a time: under `<lock>.break`,
   itself created exclusively, the lock is read again and removed only if it is still the dead
@@ -31,11 +34,12 @@ defmodule Ehosctl.FileLock do
   broken, and the wait for it ends with `busy`. A lock that names an id of 0 or below is broken
   as one left empty, ten seconds after it was written.
   """
-  @spec with_lock(Path.t(), String.t(), (-> result)) ::
+  @spec with_lock(Path.t(), String.t(), (-> result), keyword()) ::
           result | {:error, :failed, Ehosctl.Failure.message()}
         when result: term()
-  def with_lock(lock, busy, fun) do
-    deadline = Ehosctl.Clock.current().monotonic() + @timeout_ms
+  def with_lock(lock, busy, fun, opts \\ []) do
+    timeout = if Keyword.get(opts, :wait, true), do: @timeout_ms, else: 0
+    deadline = Ehosctl.Clock.current().monotonic() + timeout
     own = "#{System.pid()} #{Base.url_encode64(:crypto.strong_rand_bytes(9))}"
 
     with :ok <- acquire(lock, own, busy, deadline, 0) do
@@ -70,17 +74,22 @@ defmodule Ehosctl.FileLock do
 
       {:error, :eexist} ->
         # Whether its process runs is asked once a second, not on every poll: it forks `kill`.
-        if rem(polls, @check_every) == 0, do: break_if_stale(lock)
-
-        if Ehosctl.Clock.current().monotonic() >= deadline do
-          {:error, :failed, "#{busy} If no other ehosctl runs, remove #{lock} and #{lock}.break."}
-        else
-          Ehosctl.Clock.current().sleep(@poll_ms)
-          acquire(lock, own, busy, deadline, polls + 1)
-        end
+        # A lock just broken is taken at once, so a command that does not wait takes it too.
+        if rem(polls, @check_every) == 0 and break_if_stale(lock) == :broken,
+          do: acquire(lock, own, busy, deadline, polls + 1),
+          else: waited(lock, own, busy, deadline, polls)
 
       {:error, reason} ->
         {:error, :failed, "#{lock}: ehosctl cannot create it (#{:file.format_error(reason)})."}
+    end
+  end
+
+  defp waited(lock, own, busy, deadline, polls) do
+    if Ehosctl.Clock.current().monotonic() >= deadline do
+      {:error, :failed, "#{busy} If no other ehosctl runs, remove #{lock} and #{lock}.break."}
+    else
+      Ehosctl.Clock.current().sleep(@poll_ms)
+      acquire(lock, own, busy, deadline, polls + 1)
     end
   end
 
@@ -106,7 +115,9 @@ defmodule Ehosctl.FileLock do
     written = with :ok <- :file.write(device, own), do: File.close(device)
 
     try do
-      if written == :ok and File.read(lock) == {:ok, contents}, do: File.rm(lock)
+      if written == :ok and File.read(lock) == {:ok, contents} and File.rm(lock) == :ok,
+        do: :broken,
+        else: :kept
     after
       # Removed as its own, or, when it could not be written whole, for nobody else would.
       if written == :ok, do: release(breaker, own), else: File.rm(breaker)

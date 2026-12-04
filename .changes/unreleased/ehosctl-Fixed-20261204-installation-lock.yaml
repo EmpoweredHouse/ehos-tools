@@ -1,0 +1,12 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server export --hand-over` refuses while a `server up`, `down` or `adopt` of the
+      installation runs on this computer, from the start of that command to its end. While the
+      export runs, those commands refuse. Each holds the file `~/.ehos/<installation>.lock`. If a
+      command stopped, the next one removes its lock file; if the refusal names lock files but no
+      `ehosctl` runs, remove them.
+time: 2026-12-04T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1422

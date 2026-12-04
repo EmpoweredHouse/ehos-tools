@@ -202,8 +202,8 @@ defmodule Ehosctl.TokenStoreTest do
       File.touch!(lock, DateTime.to_unix(Ehosctl.Clock.current().now()))
 
       assert TokenStore.with_lock(dir, "staging", fn -> :ran end) == :ran
-      # Older than ten seconds first at the check of second eleven, and taken a poll later.
-      assert Ehosctl.Clock.current().monotonic() == 11_100
+      # Older than ten seconds first at the check of second eleven, and taken at once.
+      assert Ehosctl.Clock.current().monotonic() == 11_000
     end
 
     test "removes a lock naming no process for ten seconds, as one left empty", %{tmp_dir: dir} do
@@ -215,7 +215,7 @@ defmodule Ehosctl.TokenStoreTest do
         File.touch!(lock, DateTime.to_unix(Ehosctl.Clock.current().now()))
 
         assert TokenStore.with_lock(dir, "staging", fn -> :ran end) == :ran
-        assert Ehosctl.Clock.current().monotonic() == 11_100
+        assert Ehosctl.Clock.current().monotonic() == 11_000
       end
     end
 

@@ -85,12 +85,17 @@ such a file.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-Do not run `export --hand-over` while a `server up`, `down` or `adopt` of the installation runs.
-`export` sees such a command only while OpenTofu plans or applies a change: then it refuses. It
-also writes nothing if the state changed before the file takes its name.
-A command that started before the export and applies after it is not seen. If a command stopped
-before it ended, run `ehosctl server up` for the installation to end it, and then the export
-again.
+`export --hand-over` refuses while a `server up`, `down` or `adopt` of the installation runs on
+this computer. While the export runs, those commands refuse. When the other command has finished,
+run your command again. Each of these commands holds the file `~/.ehos/<installation>.lock`
+while it runs. If a command stopped, the next command removes its lock file.
+
+If the lock file stays but no `ehosctl` runs, the refusal names the files to remove. This can
+occur after a restart of the computer. Remove the files, and then run the command again.
+
+`export --hand-over` also refuses while the lock file of OpenTofu is in the folder. If a command
+stopped while OpenTofu applied a change, run `ehosctl server up` for the installation to end the
+change. Then run the export again.
 
 > **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
 > With `--to`, only the private key of each person that
@@ -205,3 +210,5 @@ and the keychain that keeps the state passphrase. Neither prints a secret.
 
 - [T-45](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0045-ehosctl-hands-an-installation-over-in-an-age-file-encrypted-to-the-receiver-s-ssh-key-and-a-copy-that-does-not-own-the-state-refuses-up-and-down.md):
   the file, the keychain, and the copy that does not own the state.
+- [T-47](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0047-ehosctl-server-up-down-adopt-and-export-hand-over-hold-a-lock-of-the-installation-and-refuse-while-another-holds-it.md):
+  the lock of the installation.

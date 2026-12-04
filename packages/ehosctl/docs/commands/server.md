@@ -112,6 +112,11 @@ these commands runs, it takes the newest release, or the release that `--version
 it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are private, as
 `ehosctl versions` does.
 
+`up`, `down` and `adopt` run one at a time for an installation on this computer. Each holds the
+file `~/.ehos/<name>.lock` while it runs, as `export --hand-over` does. If another of these
+commands runs, the command refuses at once and changes nothing. If the refusal names lock files
+but no `ehosctl` runs, remove those files, and then run the command again.
+
 ### The options of up
 
 `up` takes the options of `mix ehos.server`:
