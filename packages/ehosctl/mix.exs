@@ -225,6 +225,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.BrowserImpl,
           Ehosctl.Clock,
           Ehosctl.ClockImpl,
+          Ehosctl.FileSystem,
+          Ehosctl.FileSystemImpl,
           Ehosctl.HTTP,
           Ehosctl.HTTPImpl,
           Ehosctl.OS,

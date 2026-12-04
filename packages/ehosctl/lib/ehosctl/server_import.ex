@@ -247,9 +247,8 @@ defmodule Ehosctl.ServerImport do
     refused
   end
 
-  # sobelow_skip ["Traversal.FileModule"]
   defp moved(target, kept) do
-    case File.rename(target, kept) do
+    case Ehosctl.FileSystem.current().rename(target, kept) do
       :ok ->
         :ok
 
@@ -285,9 +284,8 @@ defmodule Ehosctl.ServerImport do
 
   defp put_back({nil, _previous}, _target, said), do: said
 
-  # sobelow_skip ["Traversal.FileModule"]
   defp put_back({kept, previous}, target, said) do
-    case File.rename(kept, target) do
+    case Ehosctl.FileSystem.current().rename(kept, target) do
       :ok ->
         back_said(previous, said <> " The installation that was there is in its place again.")
 

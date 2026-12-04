@@ -1269,6 +1269,78 @@ defmodule Ehosctl.ServerExportTest do
       assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
     end
 
+    test "says to keep the passphrase kept apart when --force cannot put the installation back",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      # Others may write to ~/.ehos, so ehosctl writes nothing there.
+      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      target = Path.join(receiver, ".ehos/office")
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        ^kept -> :none
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{kept}"
+        }
+      end)
+
+      mock_rename_back_refused(target)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      # Something took the name, such as another import, which writes its own passphrase under
+      # it: the item kept apart may be the only copy, so no command removes it.
+      assert stderr ==
+               """
+               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. Move it back to ~/.ehos/office. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.
+               What to do:
+                 This prints it:
+                 security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
+               """
+
+      assert File.read!(Path.join(receiver, ".ehos/#{kept}/terraform.tfstate")) == "theirs"
+    end
+
+    test "says where the installation is when --force cannot put back one with no kept passphrase",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      target = Path.join(receiver, ".ehos/office")
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> :none end)
+      mock_rename_back_refused(target)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr ==
+               "ehosctl cannot write #{target}: other users can write to it. It imported " <>
+                 "nothing. The installation that was there is in ~/.ehos/#{kept}. Move it back " <>
+                 "to ~/.ehos/office.\n"
+    end
+
     test "says which keys it tried when none opens the file", %{
       giver: giver,
       receiver: receiver,
@@ -1903,4 +1975,14 @@ defmodule Ehosctl.ServerExportTest do
         "installation has no server, and this command writes nothing. If adopt stopped, " <>
         "delete #{dir}/adopt.tfstate, if it is there: it holds the state in plain text. Then " <>
         "move #{dir} aside, and run the same ehosctl server adopt again.\n"
+
+  # The move aside works on the disk, and the rename back fails as it does when something has
+  # taken the name since: no setup of one directory lets one rename through and stops the other.
+  defp mock_rename_back_refused(target) do
+    Hammox.expect(Ehosctl.FileSystemMock, :rename, fn ^target, kept ->
+      Ehosctl.FileSystemImpl.rename(target, kept)
+    end)
+
+    Hammox.expect(Ehosctl.FileSystemMock, :rename, fn _kept, ^target -> {:error, :eexist} end)
+  end
 end

@@ -38,6 +38,7 @@ defmodule Ehosctl.Case do
   setup do
     Hammox.stub_with(Ehosctl.OSMock, Ehosctl.OSImpl)
     Hammox.stub_with(Ehosctl.ClockMock, Ehosctl.ClockImpl)
+    Hammox.stub_with(Ehosctl.FileSystemMock, Ehosctl.FileSystemImpl)
     Hammox.stub(Ehosctl.TerminalMock, :gets, fn _prompt -> nil end)
     Hammox.stub(Ehosctl.TerminalMock, :read_input, fn _count -> :eof end)
     Hammox.stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
