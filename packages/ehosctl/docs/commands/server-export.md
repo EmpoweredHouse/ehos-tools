@@ -159,7 +159,8 @@ prints how to read that passphrase with the tool of the system, and how to remov
 when you remove the moved folder: no ehosctl command removes it. If the copy cannot be written, the
 command puts the installation that was there back. If the keychain keeps the same passphrase
 under the name of the installation, the command prints how to remove the copy that it kept.
-Otherwise, as when another import wrote there, it prints how to read the copy. If the command
+Otherwise, as when another import wrote there, it prints how to read the copy. Keep the copy. If
+`ehosctl server` cannot open the installation, set `EHOS_STATE_PASSPHRASE` to it. If the command
 cannot put the installation back, it prints where the installation is, and how to read its
 passphrase. Move the folder back to `~/.ehos/office`. Keep the passphrase
 until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE` not set. Another

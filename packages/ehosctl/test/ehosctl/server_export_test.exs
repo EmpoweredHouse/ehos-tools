@@ -1302,9 +1302,53 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it.
                What to do:
-                 This prints it:
+                 If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
+                 security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
+               """
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
+    end
+
+    test "says to keep the passphrase kept apart when --force puts the installation back where the keychain does not answer",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      # Others may write to ~/.ehos, so ehosctl writes nothing there.
+      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      mock_kept_apart(kept, "the earlier one")
+      # A keychain that does not answer is not the same passphrase.
+      mock_get(kept, {:ok, "the earlier one"})
+      mock_get("office", {:error, "macOS's keychain did not answer (status 1)"})
+
+      # The copy is never written, so the item under office is never written over.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{kept}"
+        }
+      end)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr ==
+               """
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it.
+               What to do:
+                 If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
                """
 
@@ -1325,12 +1369,7 @@ defmodule Ehosctl.ServerExportTest do
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
       target = Path.join(receiver, ".ehos/office")
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
-        "office" -> {:ok, "the earlier one"}
-        ^kept -> :none
-      end)
-
-      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
+      mock_kept_apart(kept, "the earlier one")
       Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
 
       Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept ->

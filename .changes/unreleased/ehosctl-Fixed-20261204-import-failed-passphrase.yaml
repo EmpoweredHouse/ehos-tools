@@ -4,9 +4,8 @@ body: |-
     If `ehosctl server import --force` cannot write the copy, it says what happened to the state
       passphrase that it kept for the installation that was there. If it put that installation
       back, and the keychain keeps the same passphrase under its name, it prints how to remove the
-      copy of the passphrase. If it could not, it prints how to
-      read the passphrase, and to keep it until `ehosctl server` opens the installation in its place
-      again with `EHOS_STATE_PASSPHRASE` not set.
+      copy of the passphrase. Otherwise, or if it could not put the installation back, it prints how
+      to read the copy, and says to keep it.
 time: 2026-12-04T15:00:00.000000+01:00
 custom:
     Breaking: "No"
