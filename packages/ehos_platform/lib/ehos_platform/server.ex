@@ -51,6 +51,7 @@ defmodule EhosPlatform.Server do
   alias EhosPlatform.Server.ClientCertificate
   alias EhosPlatform.Server.Provider
   alias EhosPlatform.Server.SshEntries
+  alias EhosPlatform.Server.SshRule
   alias EhosPlatform.Shell
   alias EhosPlatform.Source
   alias EhosPlatform.TmpDir
@@ -517,6 +518,198 @@ defmodule EhosPlatform.Server do
        "If no other installation pulls with the machine account, revoke each of its tokens. " <>
        "Remove the account, or its access to the packages. Then remove its sign-in and its " <>
        "token from the shared password manager and from the recovery kit."}
+  end
+
+  @doc """
+  Admits SSH to the server of the installation in `opts` from the blocks of one entry of
+  `ssh_from.json`, and changes nothing else (ehos-tools T-48): it gives the entry `:entry` the
+  blocks `:addresses` (`EhosPlatform.Server.SshEntries.put/4`), plans the module with `-target`
+  on its SSH rule (`EhosPlatform.Server.Provider.ssh_rule/1`), refuses a plan that would change
+  anything else (`EhosPlatform.Server.SshRule.changed/4`), and applies it. The entries and the
+  variables are written once the apply is done; a refusal or a failure before leaves them as they
+  were.
+
+  Only the folder that owns the state changes the entries: from a copy, or after a hand-over,
+  `allow` refuses before anything runs, and names the command the owner runs, with the blocks it
+  found. `:force` does not change that.
+
+  Takes the options of `up/1` that name the installation, its folder, its modules (`:source`) and
+  the provider's account, and:
+
+    * `:entry` — the entry's name, an installation administrator's or another holder's of a range,
+      such as `office-vpn`. Defaults to the name `EhosPlatform.Server.Administrators.default_name/1`
+      makes of `:default_administrator`.
+    * `:addresses` — the entry's IPv4 addresses or CIDR blocks, each read by `ssh_cidr/1`.
+      Defaults to this machine's public addresses, asked of `:public_address`.
+  """
+  @spec allow(keyword()) :: result()
+  def allow(opts \\ []) do
+    with {:ok, server} <- setup(opts),
+         :ok <- require_vars(server),
+         {:ok, name} <- entry_name(server, opts),
+         {:ok, blocks} <- allowed_blocks(opts),
+         :ok <- owns_entries(server, allow_args(name, blocks)),
+         {:ok, entries} <- kept_entries(server),
+         {:ok, changed} <- SshEntries.put(entries, name, blocks, now(server)),
+         :ok <- change_entries(server, {entries, changed}, "Admitting SSH from the entry #{name}") do
+      {:ok,
+       %Report{
+         outcome: "SSH to ehos-#{server.name} is admitted from the entry #{name}.",
+         values: entry_values(changed)
+       }}
+    end
+  end
+
+  @doc """
+  Removes one entry of `ssh_from.json`, `:entry`, a name or the block of an entry without a name,
+  and stops admitting SSH from its blocks, as `allow/1` changes them (ehos-tools T-48). The last
+  entry is refused: SSH would be admitted from nowhere. Takes the options of `allow/1`.
+  """
+  @spec remove_entry(keyword()) :: result()
+  def remove_entry(opts) do
+    selector = Keyword.fetch!(opts, :entry)
+
+    with {:ok, server} <- setup(opts),
+         :ok <- require_vars(server),
+         :ok <- owns_entries(server, "allow --remove #{Shell.word(selector)}"),
+         {:ok, entries} <- kept_entries(server),
+         {:ok, kept} <- SshEntries.remove(entries, selector),
+         :ok <- change_entries(server, {entries, kept}, "Removing the entry #{selector}") do
+      removed = SshEntries.blocks(entries) -- SshEntries.blocks(kept)
+
+      {:ok,
+       %Report{
+         outcome:
+           "SSH to ehos-#{server.name} is no longer admitted from #{Enum.join(removed, ", ")}.",
+         values: entry_values(kept)
+       }}
+    end
+  end
+
+  @doc """
+  The entries of `ssh_from.json` of the installation in `opts`, and whether this folder is a copy
+  that does not own the state, whose entries are as they were when it was made (ehos-tools T-48).
+  An installation from before T-48 has its last `ssh_from` as entries without a name, whose time
+  is not known. Takes the options of `allow/1`.
+  """
+  @spec entries(keyword()) ::
+          {:ok, %{entries: [SshEntries.entry()], copy?: boolean()}} | {:error, Failure.message()}
+  def entries(opts) do
+    with {:ok, server} <- setup(opts),
+         :ok <- require_vars(server),
+         {:ok, entries} <- listed_entries(server) do
+      {:ok, %{entries: entries, copy?: not_owner(server.place) != nil}}
+    end
+  end
+
+  defp entry_name(server, opts) do
+    case {opts[:entry], opts[:default_administrator]} do
+      {name, _user} when is_binary(name) ->
+        with(:ok <- SshEntries.check_name(name), do: {:ok, name})
+
+      {nil, user} when is_binary(user) ->
+        default_entry_name(server, user)
+
+      {nil, nil} ->
+        {:error, no_entry_name(server)}
+    end
+  end
+
+  defp default_entry_name(server, user) do
+    case Administrators.default_name(user) do
+      {:ok, name} -> {:ok, name}
+      :error -> {:error, no_entry_name(server)}
+    end
+  end
+
+  defp no_entry_name(server),
+    do:
+      "Give the name of the entry with #{suggested(server, "allow --name NAME")}: ehosctl " <>
+        "cannot make one from your user name on this computer"
+
+  defp allowed_blocks(opts) do
+    case Keyword.get(opts, :addresses, []) do
+      [] -> this_machine(opts, "--address")
+      given -> ssh_cidrs(given, [])
+    end
+  end
+
+  defp allow_args(name, blocks),
+    do: "allow --name #{name}" <> Enum.map_join(blocks, &" --address #{&1}")
+
+  # T-48: until the state is shared and locked (eh-os#251), what a copy changes in the cloud the
+  # owner's next `up` undoes, so `:force` does not take the state over here.
+  defp owns_entries(server, args) do
+    case not_owner(server.place) do
+      nil -> :ok
+      :copy -> {:error, copy_refused(server, args)}
+      {:handed_over, handed_over} -> {:error, handed_over_refused(server, args, handed_over)}
+    end
+  end
+
+  defp copy_refused(server, args),
+    do:
+      "This computer holds a copy of the installation #{server.name}, and another installation " <>
+        "administrator owns its state. Ask them to run #{suggested(server, args)}: their next " <>
+        "up would undo a change from a copy"
+
+  defp handed_over_refused(server, args, handed_over),
+    do:
+      "You handed the installation #{server.name} over#{handed_over_at(handed_over)}, and the " <>
+        "person who imported it owns its state now. Ask them to run #{suggested(server, args)}: " <>
+        "their next up would undo a change from here"
+
+  defp listed_entries(server) do
+    case SshEntries.read(server.dir) do
+      :none -> {:ok, SshEntries.unnamed(recorded_ssh_from(server), nil)}
+      read -> read
+    end
+  end
+
+  defp entry_values(entries),
+    do: Enum.map(entries, &{&1.name || "No name", Enum.join(&1.blocks, ", ")})
+
+  # The plan of the SSH rule alone, from the recorded variables with the new entries' `ssh_from`,
+  # read before it is applied; the entries and the variables are kept once it is.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp change_entries(server, {before, entries}, doing) do
+    plan = Path.join(server.dir, "allow.tfplan")
+    next = vars_path(server) <> ".next"
+    vars = Map.put(recorded_vars(server), "ssh_from", SshEntries.blocks(entries))
+    target = "-target=#{Provider.ssh_rule(server.provider)}"
+    planning = ["plan", "-input=false", "-out=#{plan}", "-var-file=#{next}", target]
+
+    try do
+      with :ok <- write_vars(server, vars, next),
+           :ok <- init(server),
+           :ok <- planning(server, vars["ssh_from"]),
+           :ok <- tofu(server, planning),
+           {:ok, resources} <- resource_changes(server, plan),
+           :ok <- only_ssh(server, resources, {before, entries}, doing),
+           :ok <- run_apply(server, plan, []) do
+        applied(with(:ok <- SshEntries.write(server.dir, entries), do: keep_vars(server, next)))
+      end
+    after
+      _removed = File.rm(plan)
+      _removed = File.rm(next)
+    end
+  end
+
+  defp only_ssh(server, resources, {before, entries}, doing) do
+    case SshRule.changed(
+           server.provider,
+           resources,
+           SshEntries.blocks(before),
+           SshEntries.blocks(entries)
+         ) do
+      [] ->
+        :ok
+
+      changed ->
+        {:error,
+         "#{doing} would also change #{Enum.join(changed, ", ")}. Nothing was changed. Run " <>
+           "#{suggested(server, "up")}, which plans the whole server, then run this again"}
+    end
   end
 
   @doc """
@@ -1745,7 +1938,7 @@ defmodule EhosPlatform.Server do
   end
 
   defp entries_for_up(server, [], [], {opts, own}) do
-    with {:ok, blocks} <- this_machine(opts),
+    with {:ok, blocks} <- this_machine(opts, "--ssh-from"),
          do: {:ok, SshEntries.first(first_name(opts[:administrator], own), blocks, now(server))}
   end
 
@@ -1756,11 +1949,11 @@ defmodule EhosPlatform.Server do
          do: {:ok, SshEntries.replace_unnamed(entries, blocks, now(server))}
   end
 
-  defp this_machine(opts) do
+  defp this_machine(opts, option) do
     opts
     |> Keyword.get(:public_address, PublicAddressImpl)
     |> detect_addresses()
-    |> detected()
+    |> detected(option)
   end
 
   # The name `up` gives the first installation administrator: `:administrator`, else this
@@ -1772,10 +1965,10 @@ defmodule EhosPlatform.Server do
   # An entry's time, to the second, as `ssh_from.json` writes it.
   defp now(server), do: DateTime.truncate(server.clock.utc_now(), :second)
 
-  defp detected({:ok, addresses}), do: {:ok, Enum.map(addresses, &(&1 <> "/32"))}
+  defp detected({:ok, addresses}, _option), do: {:ok, Enum.map(addresses, &(&1 <> "/32"))}
 
-  defp detected({:error, reason}),
-    do: {:error, "This machine's public address is unknown (#{reason}); give it with --ssh-from"}
+  defp detected({:error, reason}, option),
+    do: {:error, "This machine's public address is unknown (#{reason}); give it with #{option}"}
 
   # The same block given twice, as `192.0.2.1` and `192.0.2.1/32`, is admitted once, rather than
   # left to each module to collapse.
@@ -3592,11 +3785,12 @@ defmodule EhosPlatform.Server do
   defp address_hint(server) do
     "\n" <>
       admitted(server) <>
-      "If this machine's public address changed since the server was last brought up, run " <>
-      "#{suggested(server, "up")} again: it " <>
-      "admits the current ones in place of those admitted before. A network can also reach the " <>
-      "internet through more than one address, and SSH may leave through one that was not seen: " <>
-      "give `--ssh-from` each of them, as `<address>/32`, or the range your provider assigns from, /16 or narrower"
+      "If this machine's public address changed since SSH admitted it, run " <>
+      "#{suggested(server, "allow")}. It admits the current addresses of this machine for your " <>
+      "name, and changes nothing else. A network can also reach the internet through more than " <>
+      "one address, and SSH may leave through one that was not seen: give each of them to " <>
+      "`allow` with `--address`, as `<address>/32`, or the range your provider assigns from, " <>
+      "/16 or narrower"
   end
 
   defp admitted(server) do

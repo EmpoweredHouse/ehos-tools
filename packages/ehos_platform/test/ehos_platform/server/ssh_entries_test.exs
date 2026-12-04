@@ -140,6 +140,67 @@ defmodule EhosPlatform.Server.SshEntriesTest do
     end
   end
 
+  describe "put/4" do
+    test "adds an entry of a new name after the others" do
+      assert SshEntries.put([@ana], "bob", ["203.0.113.40/32"], @now) ==
+               {:ok, [@ana, %{name: "bob", blocks: ["203.0.113.40/32"], changed_at: @now}]}
+    end
+
+    test "replaces the blocks of the entry of that name, in its place" do
+      assert SshEntries.put([@ana, @office], "ana", ["203.0.113.40/32"], @now) ==
+               {:ok, [%{name: "ana", blocks: ["203.0.113.40/32"], changed_at: @now}, @office]}
+    end
+
+    test "keeps the time of an entry whose blocks it gives again" do
+      assert SshEntries.put([@ana], "ana", Enum.reverse(@ana.blocks), @now) == {:ok, [@ana]}
+    end
+
+    test "takes a block from the entry without a name that holds it" do
+      assert SshEntries.put([@unnamed, @office], "ana", ["198.51.100.77/32"], @now) ==
+               {:ok, [@office, %{name: "ana", blocks: ["198.51.100.77/32"], changed_at: @now}]}
+    end
+
+    test "refuses a block another named entry holds, and a name that cannot name an entry" do
+      assert SshEntries.put([@ana, @office], "bob", ["192.0.2.0/24"], @now) ==
+               {:error,
+                "192.0.2.0/24 is in the entry office-vpn. Give office-vpn its other blocks, or " <>
+                  "remove it, first"}
+
+      for name <- ["Ana", "shared", "", "1ana"] do
+        assert SshEntries.put([], name, ["192.0.2.0/24"], @now) ==
+                 {:error,
+                  "#{inspect(name)} cannot name an entry. A name has 1 to 31 lowercase " <>
+                    "letters, digits and hyphens, starts with a letter, and is not shared"}
+      end
+    end
+  end
+
+  describe "remove/2" do
+    test "removes the entry of a name, and the entry without a name of a block" do
+      assert SshEntries.remove([@ana, @office, @unnamed], "office-vpn") ==
+               {:ok, [@ana, @unnamed]}
+
+      assert SshEntries.remove([@ana, @unnamed], "198.51.100.77") == {:ok, [@ana]}
+    end
+
+    test "refuses a block a named entry holds, and what no entry holds" do
+      assert SshEntries.remove([@ana, @office], "192.0.2.0/24") ==
+               {:error,
+                "192.0.2.0/24 is in the entry office-vpn. Remove office-vpn, or give it its " <>
+                  "other blocks"}
+
+      assert SshEntries.remove([@ana, @office], "bob") ==
+               {:error, "No entry is named bob or holds it"}
+    end
+
+    test "refuses to remove the last entry, which would admit SSH from nowhere" do
+      assert SshEntries.remove([@office], "office-vpn") ==
+               {:error,
+                "office-vpn is the last entry: without it, SSH would be admitted from nowhere. " <>
+                  "Add another first"}
+    end
+  end
+
   test "blocks/1 is the module's ssh_from: each entry's blocks, in order" do
     assert SshEntries.blocks([@ana, @office, @unnamed]) == [
              "198.51.100.4/32",

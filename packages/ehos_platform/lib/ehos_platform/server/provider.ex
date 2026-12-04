@@ -70,6 +70,20 @@ defmodule EhosPlatform.Server.Provider do
   def instance(:ovh), do: "openstack_compute_instance_v2.server"
 
   @doc """
+  The address of the module's SSH rule, which `EhosPlatform.Server.allow/1` plans alone with
+  `-target` (ehos-tools T-48): one rule per block on AWS and OVHcloud, one firewall of every block
+  on GCP, and on Oracle Cloud the security list that also holds the rules for the web and DNS.
+
+      iex> EhosPlatform.Server.Provider.ssh_rule(:aws)
+      "aws_vpc_security_group_ingress_rule.ssh"
+  """
+  @spec ssh_rule(t()) :: String.t()
+  def ssh_rule(:oci), do: "oci_core_security_list.this"
+  def ssh_rule(:aws), do: "aws_vpc_security_group_ingress_rule.ssh"
+  def ssh_rule(:gcp), do: "google_compute_firewall.ssh"
+  def ssh_rule(:ovh), do: "openstack_networking_secgroup_rule_v2.ssh"
+
+  @doc """
   The address in the provider's module of the server's public address that outlives the server
   (eh-os D-124): a reserved address on Oracle Cloud, an Elastic IP on AWS, a static address on GCP,
   a floating IP on OVHcloud. A plan that makes it, for a server that had an address, moves the

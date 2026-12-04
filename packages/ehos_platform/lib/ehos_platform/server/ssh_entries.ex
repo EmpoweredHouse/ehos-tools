@@ -21,12 +21,17 @@ defmodule EhosPlatform.Server.SshEntries do
 
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.Server
+  alias EhosPlatform.Server.Administrators
 
-  @typedoc "One entry: a name or none, its blocks, and the time it changed."
+  @typedoc """
+  One entry: a name or none, its blocks, and the time it changed: `nil` when it is not known, as
+  for the entries `EhosPlatform.Server.entries/1` reads from the `ssh_from` of an installation from
+  before T-48. Such entries are written with the time of the command that writes them.
+  """
   @type entry :: %{
           name: String.t() | nil,
           blocks: [String.t(), ...],
-          changed_at: DateTime.t()
+          changed_at: DateTime.t() | nil
         }
 
   @file_name "ssh_from.json"
@@ -87,7 +92,7 @@ defmodule EhosPlatform.Server.SshEntries do
   An entry without a name of each block, as `up` makes of `--ssh-from`, and of the `ssh_from` an
   installation from before T-48 recorded.
   """
-  @spec unnamed([String.t()], DateTime.t()) :: [entry()]
+  @spec unnamed([String.t()], DateTime.t() | nil) :: [entry()]
   def unnamed(blocks, at), do: Enum.map(blocks, &%{name: nil, blocks: [&1], changed_at: at})
 
   @doc """
@@ -110,10 +115,119 @@ defmodule EhosPlatform.Server.SshEntries do
   end
 
   @doc """
+  Gives the entry `name` the blocks `blocks`, as `EhosPlatform.Server.allow/1` does: it replaces
+  the entry's blocks in its place, or adds the entry after the others. An entry whose blocks are
+  the same keeps its time. A block that an entry without a name holds moves to `name`'s entry,
+  which is how an owner names it; one that another named entry holds is refused.
+
+  `name` is an installation administrator's, as `EhosPlatform.Server.Administrators.valid_name?/1`
+  takes it, or another holder's of a range, such as `office-vpn`, by the same rule.
+  """
+  @spec put([entry()], String.t(), [String.t(), ...], DateTime.t()) ::
+          {:ok, [entry()]} | {:error, String.t()}
+  def put(entries, name, blocks, at) do
+    with :ok <- check_name(name),
+         :ok <- not_held(entries, name, blocks) do
+      others =
+        Enum.reject(entries, fn entry ->
+          is_nil(entry.name) and hd(entry.blocks) in blocks
+        end)
+
+      {:ok, put_named(others, %{name: name, blocks: blocks, changed_at: at})}
+    end
+  end
+
+  @doc """
+  Removes the entry that `name_or_block` names, or the entry without a name that holds that
+  block, as `allow --remove` does. A block that a named entry holds is refused, so is a selector
+  no entry answers to, and so is the last entry, which would leave SSH admitted from nowhere.
+  """
+  @spec remove([entry()], String.t()) :: {:ok, [entry()]} | {:error, String.t()}
+  def remove(entries, name_or_block) do
+    block = block(name_or_block)
+
+    case Enum.split_with(entries, &selected?(&1, name_or_block, block)) do
+      {[], _entries} -> not_removed(entries, name_or_block, block)
+      {_removed, []} -> {:error, last(name_or_block)}
+      {_removed, kept} -> {:ok, kept}
+    end
+  end
+
+  @doc """
   The module's `ssh_from`: the blocks of each entry, in the entries' order.
   """
   @spec blocks([entry()]) :: [String.t()]
   def blocks(entries), do: Enum.flat_map(entries, & &1.blocks)
+
+  @doc """
+  `:ok` when `name` may name an entry: an installation administrator's name, by
+  `EhosPlatform.Server.Administrators.valid_name?/1`, or another holder's of a range by the same
+  rule, such as `office-vpn`.
+  """
+  @spec check_name(term()) :: :ok | {:error, String.t()}
+  def check_name(name) do
+    if Administrators.valid_name?(name),
+      do: :ok,
+      else:
+        {:error,
+         "#{inspect(name)} cannot name an entry. A name has 1 to 31 lowercase letters, digits " <>
+           "and hyphens, starts with a letter, and is not shared"}
+  end
+
+  defp not_held(entries, name, blocks) do
+    case Enum.find_value(blocks, &holder(entries, name, &1)) do
+      nil ->
+        :ok
+
+      {block, holder} ->
+        {:error,
+         "#{block} is in the entry #{holder}. Give #{holder} its other blocks, or remove it, first"}
+    end
+  end
+
+  defp holder(entries, name, block) do
+    Enum.find_value(entries, fn entry ->
+      if entry.name not in [nil, name] and block in entry.blocks, do: {block, entry.name}
+    end)
+  end
+
+  defp put_named(entries, entry) do
+    case Enum.find_index(entries, &(&1.name == entry.name)) do
+      nil -> entries ++ [entry]
+      index -> List.update_at(entries, index, &same_or(&1, entry))
+    end
+  end
+
+  defp same_or(before, entry) do
+    if Enum.sort(before.blocks) == Enum.sort(entry.blocks), do: before, else: entry
+  end
+
+  # `192.0.2.4` selects the entry of `192.0.2.4/32`, as `--ssh-from` reads it.
+  defp block(value) do
+    case Server.ssh_cidr(value) do
+      {:ok, block} -> block
+      {:error, _not_a_block} -> nil
+    end
+  end
+
+  defp selected?(%{name: nil, blocks: blocks}, _name, block), do: blocks == [block]
+  defp selected?(%{name: name}, selector, _block), do: name == selector
+
+  defp not_removed(entries, name_or_block, block) do
+    case Enum.find(entries, &(block in &1.blocks)) do
+      %{name: holder} ->
+        {:error,
+         "#{block} is in the entry #{holder}. Remove #{holder}, or give it its other blocks"}
+
+      nil ->
+        {:error, "No entry is named #{name_or_block} or holds it"}
+    end
+  end
+
+  defp last(name_or_block),
+    do:
+      "#{name_or_block} is the last entry: without it, SSH would be admitted from nowhere. Add " <>
+        "another first"
 
   defp encoded(%{name: name, blocks: blocks, changed_at: at}) do
     %{"blocks" => blocks, "changed_at" => DateTime.to_iso8601(at)}
