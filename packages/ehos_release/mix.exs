@@ -26,7 +26,7 @@ defmodule EhosRelease.MixProject do
   defp deps do
     [
       {:req, "~> 0.5"},
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
       {:dialyxir, "~> 1.4", only: :test, runtime: false},
