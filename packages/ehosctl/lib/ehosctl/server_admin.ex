@@ -195,10 +195,11 @@ defmodule Ehosctl.ServerAdmin do
 
   defp entry({:error, _message}, _person), do: :none
 
-  # The platform refuses to remove the last entry, from any folder (T-48).
+  # A copy's entries may be old, so only its owner knows whether the entry is the last one. The
+  # platform refuses to remove the last entry (T-48).
   defp entry(false, _entries, _copy?), do: :none
-  defp entry(true, [_last], _copy?), do: :last
   defp entry(true, _entries, true), do: :copy
+  defp entry(true, [_last], false), do: :last
   defp entry(true, _entries, false), do: :owner
 
   defp entry_removed({:ok, report}, server, person, platform_opts),
@@ -230,13 +231,20 @@ defmodule Ehosctl.ServerAdmin do
   end
 
   defp entry_failed(false, person, platform_opts, said),
-    do: entry_kept(person, platform_opts, "#{said}\nTo remove it later, run:")
+    do: entry_kept(person, platform_opts, "#{sentence(said)} To remove it later, run:")
 
-  defp entry_failed(true, person, platform_opts, said) do
-    {_kept, advice} = entry_kept(person, platform_opts, "#{said}\nTo finish, run:")
+  # The entries may already be written without the person's, so a removal again can be refused:
+  # the list says what is left.
+  defp entry_failed(true, person, platform_opts, said),
+    do:
+      {"The firewall may already have stopped admitting the addresses of the entry #{person}.",
+       "#{sentence(said)} To see the entries that are left, run:\n  " <>
+         "ehosctl server allow --installation #{EhosPlatform.Shell.word(platform_opts[:name])} " <>
+         "--list"}
 
-    {"The firewall may already have stopped admitting the addresses of the entry #{person}.",
-     advice}
+  defp sentence(said) do
+    said = String.trim_trailing(said)
+    if String.ends_with?(said, [".", "!", "?"]), do: said, else: said <> "."
   end
 
   defp entry_kept(person, platform_opts, advice) do

@@ -1061,8 +1061,7 @@ defmodule Ehosctl.ServerTest do
                 ✓ Done.
 
                 ! SSH to the server still admits the addresses of the entry ana.
-                  The plan failed.
-                  To remove it later, run:
+                  The plan failed. To remove it later, run:
                     ehosctl server allow --installation trial --remove ana
 
                 tofu printed:
@@ -1081,7 +1080,7 @@ defmodule Ehosctl.ServerTest do
 
       answer_platform(
         :remove_entry,
-        {:error, EhosPlatform.Failure.applied("The entries were not written.")}
+        {:error, EhosPlatform.Failure.applied("The entries were not written")}
       )
 
       assert ehosctl(~w(server admin remove ana), opts) ==
@@ -1090,10 +1089,28 @@ defmodule Ehosctl.ServerTest do
                 ✓ Done.
 
                 ! The firewall may already have stopped admitting the addresses of the entry ana.
-                  The entries were not written.
-                  To finish, run:
+                  The entries were not written. To see the entries that are left, run:
+                    ehosctl server allow --installation trial --list
+                """, ""}
+    end
+
+    test "remove from a copy that holds only the person's entry asks the owner, whose entries " <>
+           "may differ",
+         %{opts: opts} do
+      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], true)
+
+      assert ehosctl(~w(server admin remove ana --aws-profile ops), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! SSH to the server still admits the addresses of the entry ana.
+                  Ask the owner of the state to run:
                     ehosctl server allow --installation trial --remove ana
                 """, ""}
+
+      assert [entries: listed] = platform_calls()
+      assert listed[:aws_profile] == "ops"
     end
 
     test "remove keeps the last entry, and says to admit another first", %{

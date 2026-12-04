@@ -14,8 +14,9 @@ ehosctl server admin remove bob                        # take the access of bob 
 ```
 
 These are platform commands. They change the server over SSH, with the key that you log in with.
-They read the address of the server from the state, so they need the state passphrase. They need
-no cloud account.
+They read the address of the server from the state, so they need the state passphrase. `add` and
+`list` need no cloud account. `remove` needs a sign-in to it when it removes the SSH entry of the
+person.
 
 ## What an installation administrator has on the server
 
@@ -114,7 +115,8 @@ and warns in these cases:
 - The entry is the last one. `ehosctl` keeps at least one. Admit SSH from another entry with
   `allow`, then run the command that the warning gives.
 - The plan or the apply fails. The warning says why, and gives the command to run later. What
-  OpenTofu printed shows below it.
+  OpenTofu printed shows below it. If the change may already be on the firewall, the warning gives
+  `allow --list` in its place, to see the entries that are left.
 
 If `remove` stops after the server confirmed the file without the line, the person cannot log in
 over SSH with their key. A ClusterRoleBinding or RoleBinding of the person can stay. The person can
