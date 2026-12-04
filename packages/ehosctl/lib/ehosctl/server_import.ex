@@ -84,7 +84,7 @@ defmodule Ehosctl.ServerImport do
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
          owner? = manifest["owner"] == true,
-         :ok <- placed(home, manifest["installation"], marked(entries, owner?), kept) do
+         :ok <- placed(home, manifest["installation"], marked(entries, owner?), {kept, previous}) do
       imported = %{
         name: manifest["installation"],
         owner?: owner?,
@@ -260,7 +260,7 @@ defmodule Ehosctl.ServerImport do
 
   # A failure after `--force` moved the installation there aside puts it back.
   # sobelow_skip ["Traversal.FileModule"]
-  defp placed(home, name, entries, kept) do
+  defp placed(home, name, entries, aside) do
     target = Path.join(home, name)
     staging = Path.join(home, ".import-#{name}-#{System.unique_integer([:positive])}")
 
@@ -275,20 +275,63 @@ defmodule Ehosctl.ServerImport do
         File.rm_rf(staging)
 
         {:error, :failed,
-         "ehosctl cannot write #{target}: #{why(reason)}. It imported nothing." <>
-           put_back(kept, target)}
+         put_back(
+           aside,
+           target,
+           "ehosctl cannot write #{target}: #{why(reason)}. It imported nothing."
+         )}
     end
   end
 
-  defp put_back(nil, _target), do: ""
+  defp put_back({nil, _previous}, _target, said), do: said
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp put_back(kept, target) do
+  defp put_back({kept, previous}, target, said) do
     case File.rename(kept, target) do
-      :ok -> " The installation that was there is in its place again."
-      {:error, _reason} -> " The installation that was there is in #{shown(kept)}."
+      :ok ->
+        back_said(previous, said <> " The installation that was there is in its place again.")
+
+      {:error, _reason} ->
+        not_back_said(previous, said <> " The installation that was there is in #{shown(kept)}.")
     end
   end
+
+  # The passphrase kept apart is a copy: the keychain still keeps it under the installation's own
+  # name, which the copy did not reach. Nothing reads the copy, and no ehosctl command removes it
+  # (ehos-tools#1454).
+  defp back_said({:moved, as}, said) do
+    store = Ehosctl.StatePassphrase.current()
+
+    to_do(
+      said <>
+        " A copy of its state passphrase stays in #{store.where()} as #{as}, which nothing reads.",
+      "Remove that copy:",
+      store.commands(as)[:remove]
+    )
+  end
+
+  defp back_said(:none, said), do: said
+
+  # The folder keeps the moved name, which no `--installation` reaches: the system's tool reads its
+  # passphrase.
+  defp not_back_said({:moved, as}, said) do
+    store = Ehosctl.StatePassphrase.current()
+
+    to_do(
+      said <> " Its state passphrase is in #{store.where()} as #{as}.",
+      "If you put it back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this " <>
+        "prints:",
+      store.commands(as)[:read]
+    )
+  end
+
+  defp not_back_said(:none, said), do: said
+
+  # `Ehosctl.Failure` leaves out a command that is not pastable, with the advice that introduced it.
+  defp to_do(said, _advice, nil), do: said
+
+  defp to_do(said, advice, command),
+    do: Ehosctl.Failure.new(said, advice: advice, to_do: [command])
 
   # Every directory is the owner's alone, and every file readable by the owner alone.
   # sobelow_skip ["Traversal.FileModule"]

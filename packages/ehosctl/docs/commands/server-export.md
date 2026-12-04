@@ -157,7 +157,9 @@ name of the new folder. If the command cannot read the keychain, the keychain ca
 passphrase, or that folder exists, the command moves nothing. The command
 prints how to read that passphrase with the tool of the system, and how to remove it. Remove it
 when you remove the moved folder: no ehosctl command removes it. If the copy cannot be written, the
-command puts the installation that was there back. Do not run two imports of one installation at the same
+command puts the installation that was there back, and prints how to remove the copy of its
+passphrase that it kept. If the command cannot put it back, it prints where the installation is,
+and how to read its passphrase. Do not run two imports of one installation at the same
 time: each keeps the passphrase that it reads, which the other can change.
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
