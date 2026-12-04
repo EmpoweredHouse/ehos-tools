@@ -195,6 +195,13 @@ defmodule Ehosctl.Server do
                 "Let the plan remove or replace the server. Without this flag, ehosctl refuses " <>
                   "such a plan."
             ],
+            move_address: [
+              long: "--move-address",
+              help:
+                "Let the plan move the server to a new public address. The console, each " <>
+                  "application and each rule that admits the old address stop working until " <>
+                  "you change them. Without this flag, ehosctl refuses such a plan."
+            ],
             public_certificates: [
               long: "--public-certificates",
               help:
@@ -571,6 +578,7 @@ defmodule Ehosctl.Server do
       home: home,
       ssh_from: options[:ssh_from] || [],
       replace: parsed.flags[:replace] == true,
+      move_address: parsed.flags[:move_address] == true,
       force: parsed.flags[:force] == true,
       public_certificates: parsed.flags[:public_certificates] == true,
       runner: Keyword.get(opts, :runner, Ehosctl.PlatformRunner),

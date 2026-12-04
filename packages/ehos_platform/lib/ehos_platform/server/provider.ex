@@ -70,6 +70,18 @@ defmodule EhosPlatform.Server.Provider do
   def instance(:ovh), do: "openstack_compute_instance_v2.server"
 
   @doc """
+  The address in the provider's module of the server's public address that outlives the server
+  (eh-os D-124): a reserved address on Oracle Cloud, an Elastic IP on AWS, a static address on GCP,
+  a floating IP on OVHcloud. A plan that makes it, for a server that had an address, moves the
+  server to a new address.
+  """
+  @spec public_address(t()) :: String.t()
+  def public_address(:oci), do: "oci_core_public_ip.server"
+  def public_address(:aws), do: "aws_eip.server"
+  def public_address(:gcp), do: "google_compute_address.server"
+  def public_address(:ovh), do: "openstack_networking_floatingip_v2.server"
+
+  @doc """
   Whether the provider's module asks the provider to refuse deleting the server, through its
   `deletion_protection` variable (ehos-tools#430): AWS's termination protection and GCP's deletion
   protection. Oracle and OVHcloud have none on an instance, and their modules say so.
@@ -398,6 +410,41 @@ defmodule EhosPlatform.Server.Provider do
   end
 
   def address_taken(_provider, _resource_changes), do: []
+
+  @doc """
+  Whether the plan's `resource_changes` turn off the ephemeral address of a server it keeps: what
+  the module of EHOS 0.34.0 or later plans for an Oracle Cloud server made before it (eh-os D-124).
+  The modules last applied to such a server gave it that address, and an apply of them keeps it.
+  """
+  @spec ephemeral_dropped?(t(), [map()]) :: boolean()
+  def ephemeral_dropped?(:oci, resource_changes) do
+    Enum.any?(resource_changes, fn
+      %{"address" => "oci_core_instance.server", "change" => %{"actions" => ["update"]} = change} ->
+        own_ip(change["before"] || %{}) == "true" and own_ip(change["after"] || %{}) == "false"
+
+      _other ->
+        false
+    end)
+  end
+
+  def ephemeral_dropped?(_provider, _resource_changes), do: false
+
+  @doc """
+  Whether the plan's `resource_changes` make again a server that has an ephemeral address, as one
+  that an Oracle Cloud module before EHOS 0.34.0 made: the server made again gets another address.
+  """
+  @spec ephemeral_replaced?(t(), [map()]) :: boolean()
+  def ephemeral_replaced?(:oci, resource_changes) do
+    Enum.any?(resource_changes, fn
+      %{"address" => "oci_core_instance.server", "change" => %{"actions" => actions} = change} ->
+        "delete" in actions and "create" in actions and own_ip(change["before"] || %{}) == "true"
+
+      _other ->
+        false
+    end)
+  end
+
+  def ephemeral_replaced?(_provider, _resource_changes), do: false
 
   # A resource removed or made again is refused as such; only a change in place is looked at here.
   defp own_ip_dropped?(

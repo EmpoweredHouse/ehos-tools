@@ -836,6 +836,76 @@ defmodule EhosPlatform.ServerTest do
       refute File.exists?(Path.join(dir, "up.tfplan"))
     end
 
+    # eh-os D-124, ehos-tools#1378: the move releases the old address, which the console's host
+    # names, so the operator chooses its time.
+    test "refuses a plan that moves the server to a new address, and changes nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu(%{"show" => {address_moving_plan("192.0.2.1"), 0}})
+
+      assert Server.up(opts) == moving("192.0.2.1")
+      assert tofu_runs() == [tofu_init(dir), tofu_plan(dir), tofu_show(dir)]
+      refute File.exists?(Path.join(dir, "up.tfplan"))
+      refute File.exists?(Path.join(dir, "previous_address"))
+    end
+
+    test "with :move_address, moves the server and says the new address after the apply", %{
+      opts: opts
+    } do
+      mock_tofu(%{"show" => {address_moving_plan("192.0.2.1"), 0}})
+      mock_ssh("status: done\n", 0)
+
+      assert Server.up(with_progress(Keyword.put(opts, :move_address, true))) == server_up()
+      # Said once the apply is done, as `up` says of every move.
+      assert progress() == [planning(), updating(), address_changed()]
+    end
+
+    # An Oracle module before EHOS 0.34.0 makes no reserved address: a server it made again gets
+    # another ephemeral one.
+    test "refuses to make again a server with an ephemeral address unless :move_address is given",
+         %{opts: opts} do
+      plan =
+        plan_json(
+          ["delete", "create"],
+          "oci_core_instance.server",
+          %{"create_vnic_details" => [%{"assign_public_ip" => "true"}]},
+          %{"create_vnic_details" => [%{"assign_public_ip" => "true"}]}
+        )
+        |> Jason.decode!()
+        |> Map.put("prior_state", %{
+          "values" => %{"outputs" => %{"public_ip" => %{"value" => "192.0.2.1"}}}
+        })
+        |> Jason.encode!()
+
+      mock_tofu(%{"show" => {plan, 0}})
+
+      assert Server.up(Keyword.put(opts, :replace, true)) == moving("192.0.2.1", false)
+    end
+
+    # A reserved address made again, as after it was released by hand, moves with any modules.
+    test "offers older modules only for the move from an ephemeral address", %{opts: opts} do
+      mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["update"], false), 0}})
+
+      assert Server.up(opts) == moving("192.0.2.1", false)
+    end
+
+    test "refuses a server made again at a new address unless both --replace and :move_address are given",
+         %{opts: opts} do
+      mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["delete", "create"]), 0}})
+
+      assert Server.up(opts) == replacing()
+      # No way out through older modules: a server made again loses its address with any.
+      assert Server.up(Keyword.put(opts, :replace, true)) == moving("192.0.2.1", false)
+    end
+
+    test "makes the address of a first server without asking", %{opts: opts} do
+      mock_tofu(%{"show" => {address_moving_plan(nil, ["create"]), 0}})
+      mock_ssh("status: done\n", 0)
+
+      assert Server.up(opts) == server_up()
+    end
+
     test "refuses a plan that replaces another resource, and says that --replace makes the server again",
          %{opts: opts} do
       plan =
@@ -5877,6 +5947,50 @@ defmodule EhosPlatform.ServerTest do
   # SSH's arguments to run `command` on the server, with the key in `tmp_dir`.
   defp ssh_args(tmp_dir, dir, command),
     do: ssh_options(Path.join(tmp_dir, "id_ed25519"), dir) ++ ["ubuntu@#{@address}", command]
+
+  # A plan that turns off the server's ephemeral address and makes its reserved one, on a state
+  # whose address was `before`, if any: what the module of EHOS 0.34.0 plans for a server made
+  # before it (eh-os D-124).
+  defp address_moving_plan(before, instance_actions \\ ["update"], ephemeral? \\ true) do
+    prior = if before, do: %{"values" => %{"outputs" => %{"public_ip" => %{"value" => before}}}}
+    assign = fn value -> %{"create_vnic_details" => [%{"assign_public_ip" => value}]} end
+    {old, new} = if ephemeral?, do: {assign.("true"), assign.("false")}, else: {%{}, %{}}
+
+    instance_actions
+    |> plan_json("oci_core_instance.server", old, new)
+    |> Jason.decode!()
+    |> Map.update!(
+      "resource_changes",
+      &(&1 ++
+          [%{"address" => "oci_core_public_ip.server", "change" => %{"actions" => ["create"]}}])
+    )
+    |> Map.put("prior_state", prior)
+    |> Jason.encode!()
+  end
+
+  # What `up` answers to a plan that moves ehos-trial from `before` to a new address; one that
+  # keeps the server offers the modules last applied, which keep its ephemeral address.
+  defp moving(before, kept_server? \\ true) do
+    way_out =
+      if kept_server?,
+        do:
+          ". If a change cannot wait, such as the addresses that SSH admits, run " <>
+            "`mix ehos.server up` with the modules last applied to the server, from a release " <>
+            "before EHOS 0.34.0: they keep its address",
+        else: ""
+
+    {:error,
+     "ehosctl changed nothing. Applying this moves ehos-trial from #{before} to a new address. " <>
+       "Oracle Cloud releases #{before} and can give it to someone " <>
+       "else. Until you act, these stop working:\n" <>
+       "  - the console and each application: a host of sslip.io names #{before}, so install " <>
+       "EHOS again with --host and the new address; a host of your own needs its DNS record " <>
+       "changed;\n" <>
+       "  - each rule that admits #{before}, such as a mail relay's rule, and each pipeline " <>
+       "that names the console.\n" <>
+       "Choose a time, then run `mix ehos.server up` again, with the same options and " <>
+       "--move-address. ehosctl says the new address when the apply is done" <> way_out}
+  end
 
   # A plan that updates the server, made on a state whose address was `before`, if any.
   defp plan_from(before) do
