@@ -98,10 +98,13 @@ earlier version while the export runs.
 
 If a command stopped before it ended, end its work, and then run the export again:
 
-- If `up` stopped, run `ehosctl server up` for the installation.
+- If `up` stopped, run the same `ehosctl server up` again. An `up` with other options can change
+  the addresses that the server admits on SSH.
 - If `down` stopped, run `ehosctl server down` for the installation again. Then the installation
   has no server, and `export` writes nothing.
-- If `adopt` stopped, move `~/.ehos/<installation>/` aside, and run `ehosctl server adopt` again.
+- If `adopt` stopped, delete `~/.ehos/<installation>/adopt.tfstate` if it is there: it holds the
+  state in plain text. Then move `~/.ehos/<installation>/` aside, and run the same
+  `ehosctl server adopt` again.
 
 `export --hand-over` refuses while the lock file of OpenTofu is in the folder, which a command
 that stopped while OpenTofu applied a change leaves. The lock file does not say which command left

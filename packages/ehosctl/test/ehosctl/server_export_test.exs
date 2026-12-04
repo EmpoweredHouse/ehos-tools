@@ -1780,16 +1780,15 @@ defmodule Ehosctl.ServerExportTest do
   defp octal(value, size),
     do: String.pad_leading(Integer.to_string(value, 8), size - 1, "0") <> <<0>>
 
-  # OpenTofu's lock file does not say which command left it, so the refusal gives the step of
-  # each: an `up` would make again the server of a stopped `down`.
   defp applying(dir),
     do:
       "ehosctl: OpenTofu is changing the state of the installation office. ehosctl wrote " <>
         "nothing.\n  An ehosctl server command (up, down or adopt) runs for this installation, " <>
         "or stopped before it ended.\nWhat to do:\n  When it has finished, run this command " <>
         "again. If no such command runs, end the command that stopped, and then run this " <>
-        "command again. If up stopped, run ehosctl server up --installation office. If down " <>
-        "stopped, run ehosctl server down --installation office again: then the installation " <>
-        "has no server, and this command writes nothing. If adopt stopped, move #{dir} aside, " <>
-        "and run ehosctl server adopt again.\n"
+        "command again. If up stopped, run the same ehosctl server up again. If down stopped, " <>
+        "run ehosctl server down --installation office again. Then the installation has no " <>
+        "server, and this command writes nothing. If adopt stopped, delete " <>
+        "#{dir}/adopt.tfstate, if it is there. Then move #{dir} aside, and run the same " <>
+        "ehosctl server adopt again.\n"
 end

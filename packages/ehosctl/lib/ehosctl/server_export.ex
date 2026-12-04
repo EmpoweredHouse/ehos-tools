@@ -269,14 +269,17 @@ defmodule Ehosctl.ServerExport do
              "An ehosctl server command (up, down or adopt) runs for this installation, or " <>
                "stopped before it ended.",
            # The lock file does not say which command left it, so the advice gives the step of
-           # each: an `up` after a stopped `down` or `adopt` would change the server again.
+           # each: an `up` after a stopped `down` or `adopt` would change the server again. It
+           # says "the same" `up`, since an `up` with other options changes what the server
+           # admits on SSH, and the stopped `adopt` can have left its state in plain text.
            advice:
              "When it has finished, run this command again. If no such command runs, end the " <>
-               "command that stopped, and then run this command again. If up stopped, run " <>
-               "ehosctl server up --installation #{name}. If down stopped, run ehosctl server " <>
-               "down --installation #{name} again: then the installation has no server, and " <>
-               "this command writes nothing. If adopt stopped, move #{dir} aside, and run " <>
-               "ehosctl server adopt again."
+               "command that stopped, and then run this command again. If up stopped, run the " <>
+               "same ehosctl server up again. If down stopped, run ehosctl server down " <>
+               "--installation #{name} again. Then the installation has no server, and this " <>
+               "command writes nothing. If adopt stopped, delete " <>
+               "#{Path.join(dir, "adopt.tfstate")}, if it is there. Then move #{dir} aside, " <>
+               "and run the same ehosctl server adopt again."
          )},
       else: :ok
   end
