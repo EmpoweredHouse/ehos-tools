@@ -293,12 +293,12 @@ defmodule Ehosctl.ServerImport do
           said <> " The installation that was there is in its place again."
         )
 
-      {:error, _reason} ->
+      {:error, reason} ->
         not_back_said(
           previous,
           said <>
-            " The installation that was there is in #{shown(kept)}. Something else is in " <>
-            "#{shown(target)} now: move the installation back when nothing is there."
+            " The installation that was there is in #{shown(kept)}. ehosctl cannot move it " <>
+            "back to #{shown(target)}: #{why(reason)}. Move it back when nothing else is there."
         )
     end
   end
@@ -347,15 +347,16 @@ defmodule Ehosctl.ServerImport do
     )
   end
 
-  # The rename back failed because something took the name, such as another import, which then
-  # writes its own passphrase under it: the item kept apart may be the only copy left.
+  # The rename back failed, most often because something took the name, such as another import,
+  # which then writes its own passphrase under it: the item kept apart may be the only copy left.
   defp not_back_said({:moved, as}, said) do
     store = Ehosctl.StatePassphrase.current()
 
     to_do(
       said <>
         " Its state passphrase is in #{store.where()} as #{as} too. Keep it until ehosctl " <>
-        "server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.",
+        "server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. " <>
+        "If ehosctl server cannot open it there, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
       store.commands(as),
       :read

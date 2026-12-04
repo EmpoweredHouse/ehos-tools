@@ -1427,7 +1427,7 @@ defmodule Ehosctl.ServerExportTest do
       # it: the item kept apart may be the only copy, so no command removes it.
       assert stderr ==
                """
-               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. Something else is in ~/.ehos/office now: move the installation back when nothing is there. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.
+               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. ehosctl cannot move it back to ~/.ehos/office: file already exists. Move it back when nothing else is there. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. If ehosctl server cannot open it there, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1456,8 +1456,9 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                "ehosctl cannot write #{target}: other users can write to it. It imported " <>
-                 "nothing. The installation that was there is in ~/.ehos/#{kept}. Something else is " <>
-                 "in ~/.ehos/office now: move the installation back when nothing is there.\n"
+                 "nothing. The installation that was there is in ~/.ehos/#{kept}. ehosctl cannot move " <>
+                 "it back to ~/.ehos/office: file already exists. Move it back when nothing else " <>
+                 "is there.\n"
 
       assert File.dir?(Path.join(receiver, ".ehos/#{kept}"))
     end

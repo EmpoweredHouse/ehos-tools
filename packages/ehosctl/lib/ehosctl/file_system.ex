@@ -5,7 +5,7 @@ defmodule Ehosctl.FileSystem do
 
   `ehosctl server import --force` moves the installation there aside, and puts it back with a
   rename in the same directory if the copy cannot be written. No permission refuses that rename
-  once the move worked: it fails when something took the name in between. `Ehosctl.Case` gives
+  once the move worked: it fails most often when something took the name in between. `Ehosctl.Case` gives
   every test the real disk.
   """
 
