@@ -737,12 +737,13 @@ defmodule Ehosctl.Server do
       "The folder of the installation holds no state, so that passphrase is from a folder " <>
         "that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
 
-  # A backup or a copy that the keychain's passphrase may be the only one to open.
+  # A backup, a copy, or a folder that cannot be looked into, which the keychain's passphrase
+  # may be the only one to open.
   defp differs_advice(_name, :leftover),
     do:
-      "The folder of the installation holds a backup or a copy of a state, but no state. " <>
-        "ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while those files " <>
-        "need it."
+      "ehosctl finds no state that it can use in the folder of the installation. The folder " <>
+        "can hold a backup or a copy of a state, or files that ehosctl cannot read. ehosctl " <>
+        "uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while the folder can need it."
 
   defp differs_advice(_name, :state),
     do:
@@ -823,11 +824,13 @@ defmodule Ehosctl.Server do
 
     Failure.new("ehosctl changed nothing.",
       reason:
-        "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, and " <>
-          "the folder of the installation holds a backup or a copy of a state, but no state. " <>
+        "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but " <>
+          "ehosctl finds no state that it can use in the folder of the installation. The " <>
+          "folder can hold a backup or a copy of a state, or files that ehosctl cannot read. " <>
           "ehosctl does not make a new state with that passphrase.",
       advice:
-        "Keep that passphrase while those files need it. Set EHOS_STATE_PASSPHRASE to the " <>
+        "Keep that passphrase while the folder can need it. If ehosctl cannot read the " <>
+          "folder, give yourself access to it. Else, set EHOS_STATE_PASSPHRASE to the " <>
           "passphrase of the new state, and run the command again."
     )
   end

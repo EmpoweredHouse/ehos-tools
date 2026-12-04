@@ -777,12 +777,14 @@ defmodule Ehosctl.ServerTest do
                  {1, "",
                   "ehosctl changed nothing.\n" <>
                     "  The Secret Service keeps a state passphrase for the installation office, " <>
-                    "and the folder of the installation holds a backup or a copy of a state, " <>
-                    "but no state. ehosctl does not make a new state with that passphrase.\n" <>
+                    "but ehosctl finds no state that it can use in the folder of the " <>
+                    "installation. The folder can hold a backup or a copy of a state, or files " <>
+                    "that ehosctl cannot read. ehosctl does not make a new state with that " <>
+                    "passphrase.\n" <>
                     "What to do:\n" <>
-                    "  Keep that passphrase while those files need it. Set " <>
-                    "EHOS_STATE_PASSPHRASE to the passphrase of the new state, and run the " <>
-                    "command again.\n"}
+                    "  Keep that passphrase while the folder can need it. If ehosctl cannot read " <>
+                    "the folder, give yourself access to it. Else, set EHOS_STATE_PASSPHRASE to " <>
+                    "the passphrase of the new state, and run the command again.\n"}
 
         assert platform_calls() == []
         File.rm!(path)
@@ -795,9 +797,10 @@ defmodule Ehosctl.ServerTest do
                {0, "✓ up done.\n",
                 "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                   "Service keeps for the installation office.\n" <>
-                  "  The folder of the installation holds a backup or a copy of a state, but no " <>
-                  "state. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while " <>
-                  "those files need it.\n"}
+                  "  ehosctl finds no state that it can use in the folder of the installation. " <>
+                  "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                  "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+                  "while the folder can need it.\n"}
 
       assert [up: up] = platform_calls()
       assert up[:passphrase] == @passphrase
@@ -808,18 +811,17 @@ defmodule Ehosctl.ServerTest do
       File.write!(Path.join([home, "office", "terraform.tfstate"]), "{}")
       File.chmod!(Path.join(home, "office"), 0o000)
 
-      try do
-        assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
-                 assert Ehosctl.Server.passphrase("office", home: home) == @passphrase
-               end) ==
-                 "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
-                   "Service keeps for the installation office.\n" <>
-                   "  The folder of the installation holds a backup or a copy of a state, but " <>
-                   "no state. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
-                   "while those files need it.\n"
-      after
-        File.chmod!(Path.join(home, "office"), 0o755)
-      end
+      on_exit(fn -> File.chmod(Path.join(home, "office"), 0o755) end)
+
+      assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+               assert Ehosctl.Server.passphrase("office", home: home) == @passphrase
+             end) ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                 "Service keeps for the installation office.\n" <>
+                 "  ehosctl finds no state that it can use in the folder of the installation. " <>
+                 "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                 "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+                 "while the folder can need it.\n"
     end
   end
 
