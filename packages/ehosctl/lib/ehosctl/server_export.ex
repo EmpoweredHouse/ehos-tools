@@ -111,7 +111,6 @@ defmodule Ehosctl.ServerExport do
            state: Ehosctl.Server.state(dir)
          },
          :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
-         :ok <- still_unchanged(copy),
          :ok <- handed_over(copy, opts),
          do: {:ok, %{text: text(copy), json: json(copy)}}
   end
@@ -266,16 +265,6 @@ defmodule Ehosctl.ServerExport do
          do: same_state(copy, Ehosctl.Server.state(copy.dir))
   end
 
-  # Checked once the file has its name, right before the folder is marked, so that an apply that
-  # ended at any time during the copy is seen: the file, which holds an older state, is removed.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp still_unchanged(copy) do
-    with {:error, kind, message} <- unchanged(copy) do
-      _removed = File.rm(copy.output)
-      {:error, kind, message}
-    end
-  end
-
   defp same_state(%{state: state}, state), do: :ok
 
   defp same_state(copy, _changed),
@@ -368,7 +357,7 @@ defmodule Ehosctl.ServerExport do
 
     with :ok <- packed(copy, tar),
          :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
-         do: placed(encrypted, copy.output, copy.force?)
+         do: placed(encrypted, copy.output, copy.force?, fn -> unchanged(copy) end)
   end
 
   defp packed(copy, tar) do
@@ -440,11 +429,11 @@ defmodule Ehosctl.ServerExport do
   # Without `--force`, a hard link publishes it, which fails when a file took `output` after the
   # check: a rename would replace that file.
   # sobelow_skip ["Traversal.FileModule"]
-  defp placed(encrypted, output, force?) do
+  defp placed(encrypted, output, force?, unchanged) do
     part = "#{output}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part"
 
     with :ok <- File.write(part, "", [:exclusive]) do
-      result = filled(part, encrypted, output, force?)
+      result = filled(part, encrypted, output, force?, unchanged)
       _removed = File.rm(part)
       result
     end
@@ -452,9 +441,12 @@ defmodule Ehosctl.ServerExport do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp filled(part, encrypted, output, force?) do
+  # The state is checked last before the file takes its name, which the folder's mark follows at
+  # once: a file with an older state is never written, and one that --force would replace stays.
+  defp filled(part, encrypted, output, force?, unchanged) do
     with :ok <- File.chmod(part, 0o600),
          {:ok, _bytes} <- File.copy(encrypted, part),
+         :ok <- unchanged.(),
          do: published(part, output, force?)
   end
 
@@ -463,6 +455,7 @@ defmodule Ehosctl.ServerExport do
   defp published(part, output, false), do: File.ln(part, output)
 
   defp publication(:ok, _output), do: :ok
+  defp publication({:error, _kind, _message} = refused, _output), do: refused
 
   defp publication({:error, :eexist}, output),
     do:

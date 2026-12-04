@@ -144,6 +144,8 @@ defmodule Ehosctl.ServerExportTest do
     test "with --hand-over, writes nothing and marks nothing when the state changed meanwhile",
          %{giver: giver, age: age} do
       dir = installation(giver)
+      # The file that --force would replace stays as it was.
+      File.write!(Path.join(giver, "office.age"), "an earlier copy")
       mock_check()
       mock_age_found(age)
 
@@ -156,7 +158,8 @@ defmodule Ehosctl.ServerExportTest do
 
       {code, "", stderr} =
         ehosctl(
-          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          ~w(server export --installation office --passphrase --hand-over --output office.age
+             --force),
           []
         )
 
@@ -166,8 +169,8 @@ defmodule Ehosctl.ServerExportTest do
                "The state of the installation office changed while ehosctl made the copy. " <>
                  "ehosctl wrote nothing, and did not hand the installation over."
 
-      refute File.exists?(Path.join(giver, "office.age"))
-      assert File.ls!(giver) |> Enum.filter(&String.contains?(&1, "office.age")) == []
+      assert File.read!(Path.join(giver, "office.age")) == "an earlier copy"
+      assert File.ls!(giver) |> Enum.filter(&String.contains?(&1, "office.age")) == ["office.age"]
 
       assert JSON.decode!(File.read!(Path.join(dir, "installation.json"))) == %{
                "provider" => "gcp",
@@ -911,6 +914,26 @@ defmodule Ehosctl.ServerExportTest do
                  "region" => "eu-frankfurt-1",
                  "owner" => false
                }
+    end
+
+    # An ehosctl that did not leave the lock file out wrote it into a copy made during an apply.
+    test "imports a copy that holds OpenTofu's lock file, without the lock file", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+
+      file =
+        crafted(receiver, age, [
+          {~c"office/installation.json", ~s({"provider":"gcp"})},
+          {~c"office/terraform.tfstate", "state"},
+          {~c"office/.terraform.tfstate.lock.info", "{}"}
+        ])
+
+      {0, _stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
+      refute File.exists?(Path.join(receiver, ".ehos/office/.terraform.tfstate.lock.info"))
     end
 
     # A PAX header names a member as it is written: `:erl_tar` does not normalize that name.

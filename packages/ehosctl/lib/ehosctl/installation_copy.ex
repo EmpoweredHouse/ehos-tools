@@ -234,9 +234,13 @@ defmodule Ehosctl.InstallationCopy do
     prefix = name <> "/"
     inside = Enum.all?(files, fn {path, _contents} -> inside?(path, prefix) end)
 
+    # A copy written during an apply, by an ehosctl that did not leave it out yet, holds OpenTofu's
+    # lock file: it says only that the apply ran there, so it is dropped rather than refused.
     entries =
-      Enum.map(files, fn {path, contents} ->
-        {String.replace_prefix(path, prefix, ""), contents}
+      files
+      |> Enum.map(fn {path, contents} -> {String.replace_prefix(path, prefix, ""), contents} end)
+      |> Enum.reject(fn {path, _contents} ->
+        String.downcase(path) == ".terraform.tfstate.lock.info"
       end)
 
     cond do

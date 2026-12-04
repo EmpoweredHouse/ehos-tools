@@ -78,7 +78,7 @@ the passphrase does not open the state, or the state has no server, the command 
 
 Do not run `export --hand-over` while a `server up`, `down` or `adopt` of the installation runs.
 `export` sees such a command only while OpenTofu plans or applies a change: then it refuses. It
-also writes nothing if the state changed while it made the copy, or before it marks the folder.
+also writes nothing if the state changed before the file takes its name.
 A command that started before the export and applies after it is not seen. If a command stopped
 before it ended, run `ehosctl server up` for the installation to end it, and then the export
 again.
@@ -128,7 +128,8 @@ The command reads the file as a file from another person. It imports nothing whe
 
 - a path outside the directory of the installation, or a path with a `.` or an empty segment;
 - a link, or a file that is not a regular file;
-- a file that `export` leaves out, in any case of its letters;
+- a file that `export` leaves out, in any case of its letters. The lock file of OpenTofu is the
+  exception: `import` leaves it out of the copy that it writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
   writes them;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
