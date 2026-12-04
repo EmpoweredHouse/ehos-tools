@@ -63,7 +63,7 @@ defmodule Ehosctl.ServerExportTest do
                   File        ehos-office-2026-12-03.age
                   Opened by   #{AuthorizedKeys.fingerprint(key)} (ssh-ed25519)
                 ! The file holds the state passphrase.
-                  Only the private key of the person opens it. If that key leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
+                  Only the private key of each person given to --to opens it. If one of those keys leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
                 The person imports it on their computer:
                   ehosctl server import ehos-office-2026-12-03.age
                 You keep the state: run ehosctl server up and down here. The copy is current until the next up. After each up, export the installation again.
@@ -141,7 +141,7 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(giver, "again.age"))
     end
 
-    test "with --hand-over, removes the file and marks nothing when the state changed meanwhile",
+    test "with --hand-over, writes nothing and marks nothing when the state changed meanwhile",
          %{giver: giver, age: age} do
       dir = installation(giver)
       mock_check()
@@ -163,15 +163,36 @@ defmodule Ehosctl.ServerExportTest do
       assert code == Ehosctl.Output.code(:failed)
 
       assert stderr =~
-               "The state of the installation office changed while ehosctl wrote the file. " <>
-                 "ehosctl removed office.age, and did not hand the installation over."
+               "The state of the installation office changed while ehosctl made the copy. " <>
+                 "ehosctl wrote nothing, and did not hand the installation over."
 
       refute File.exists?(Path.join(giver, "office.age"))
+      assert File.ls!(giver) |> Enum.filter(&String.contains?(&1, "office.age")) == []
 
       assert JSON.decode!(File.read!(Path.join(dir, "installation.json"))) == %{
                "provider" => "gcp",
                "administrator" => "jan"
              }
+    end
+
+    test "with --hand-over, refuses while OpenTofu changes the state, before anything runs",
+         %{giver: giver} do
+      dir = installation(giver)
+      File.write!(Path.join(dir, ".terraform.tfstate.lock.info"), "{}")
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "OpenTofu is changing the state of the installation office. ehosctl wrote nothing."
+
+      refute File.exists?(Path.join(giver, "office.age"))
+      refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]
     end
 
     test "from a copy, says that its owner runs up and down", %{giver: giver, age: age} do
@@ -322,6 +343,16 @@ defmodule Ehosctl.ServerExportTest do
 
       refute stderr =~ "does not start with"
       assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
+    end
+
+    test "says that a --to path that is not a file is not a file", %{giver: giver} do
+      installation(giver)
+      File.mkdir_p!(Path.join(giver, "keys"))
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --to keys), [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "--to keys: #{Path.join(File.cwd!(), "keys")} is not a file."
     end
 
     test "refuses a key that age cannot encrypt to", %{giver: giver} do

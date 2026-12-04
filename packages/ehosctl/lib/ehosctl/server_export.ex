@@ -14,6 +14,9 @@ defmodule Ehosctl.ServerExport do
 
   @behaviour Ehosctl.Command
 
+  # OpenTofu holds this file beside the state while an `up` or `down` applies a change to it.
+  @applying ".terraform.tfstate.lock.info"
+
   alias Ehosctl.InstallationCopy
   alias Ehosctl.Output
   alias EhosPlatform.Server.AuthorizedKeys
@@ -92,6 +95,7 @@ defmodule Ehosctl.ServerExport do
          {:ok, output} <- output(parsed.options.output, name, parsed.flags.force),
          dir = Path.join(Ehosctl.Server.home(opts), name),
          :ok <- owns(dir, name, parsed.flags.hand_over),
+         :ok <- idle(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, opts),
          {:ok, age} <- age(),
@@ -104,7 +108,7 @@ defmodule Ehosctl.ServerExport do
            hand_over?: parsed.flags.hand_over,
            force?: parsed.flags.force,
            owns?: owns_state?(place(dir)),
-           state: state(dir)
+           state: Ehosctl.Server.state(dir)
          },
          :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
          :ok <- handed_over(copy, opts),
@@ -158,6 +162,9 @@ defmodule Ehosctl.ServerExport do
       {:error, :enoent} ->
         {:error, :invalid, "--to #{given}: ehosctl cannot find the file #{path}."}
 
+      {:error, :not_a_file} ->
+        {:error, :invalid, "--to #{given}: #{path} is not a file. Give the .pub file of the key."}
+
       {:error, message} when is_binary(message) ->
         {:error, :invalid, "--to #{given}: #{message}"}
 
@@ -169,9 +176,12 @@ defmodule Ehosctl.ServerExport do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp key_text(given, path) do
-    if key_line?(given) and not File.regular?(path),
-      do: {:ok, given},
-      else: File.read(path)
+    cond do
+      File.regular?(path) -> File.read(path)
+      key_line?(given) -> {:ok, given}
+      File.exists?(path) -> {:error, :not_a_file}
+      true -> {:error, :enoent}
+    end
   end
 
   # The line of a key starts with its type, such as ssh-ed25519 or ecdsa-sha2-nistp256.
@@ -223,33 +233,50 @@ defmodule Ehosctl.ServerExport do
   defp owns_state?(%{"owner" => false}), do: false
   defp owns_state?(_place), do: true
 
+  # A hand-over gives the state as it is when the copy is made. An `up` or `down` that applies a
+  # change meanwhile would leave the person an older state, and this folder would refuse the `up`
+  # that brings the change to them (ehos-tools#1393). No lock is shared with them: the mark comes
+  # right after the last check, and the window between the two stays open.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp idle(dir, name, true) do
+    if File.exists?(Path.join(dir, @applying)),
+      do:
+        {:error, :failed,
+         Ehosctl.Failure.new(
+           "OpenTofu is changing the state of the installation #{name}. ehosctl wrote nothing.",
+           reason: "A server up or down runs for this installation, or stopped before it ended.",
+           advice:
+             "When it has finished, run this command again. If no up or down runs, remove " <>
+               "#{Path.join(dir, @applying)}, which the one that stopped left."
+         )},
+      else: :ok
+  end
+
+  defp idle(_dir, _name, false), do: :ok
+
+  # Checked before the file takes its name, so that a file with an older state is never written.
+  defp unchanged(%{hand_over?: false}), do: :ok
+
+  defp unchanged(copy) do
+    with :ok <- idle(copy.dir, copy.name, true),
+         do: same_state(copy, Ehosctl.Server.state(copy.dir))
+  end
+
+  defp same_state(%{state: state}, state), do: :ok
+
+  defp same_state(copy, _changed),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "The state of the installation #{copy.name} changed while ehosctl made the copy. " <>
+           "ehosctl wrote nothing, and did not hand the installation over.",
+         reason: "A server up or down changed the state after ehosctl read it.",
+         advice: "When it has finished, run this command again."
+       )}
+
   defp handed_over(%{hand_over?: false}, _opts), do: :ok
 
   defp handed_over(copy, opts) do
-    with :ok <- unchanged(copy), do: marked(copy, opts)
-  end
-
-  # An `up` or `down` that changed the state while the copy was packed and encrypted would leave
-  # the person a state older than the one this folder holds, and this folder would refuse the `up`
-  # that brings the change to them (ehos-tools#1393). The file goes, and nothing is marked.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp unchanged(copy) do
-    if state(copy.dir) == copy.state do
-      :ok
-    else
-      _removed = File.rm(copy.output)
-
-      {:error, :failed,
-       Ehosctl.Failure.new(
-         "The state of the installation #{copy.name} changed while ehosctl wrote the file. " <>
-           "ehosctl removed #{copy.output}, and did not hand the installation over.",
-         reason: "A server up or down changed the state after ehosctl copied it.",
-         advice: "When the other command has finished, run this command again."
-       )}
-    end
-  end
-
-  defp marked(copy, opts) do
     to =
       case copy.sealed do
         {:to, keys} -> Enum.map(keys, &AuthorizedKeys.fingerprint/1)
@@ -268,15 +295,6 @@ defmodule Ehosctl.ServerExport do
         {:error, :failed,
          "ehosctl wrote #{copy.output}, but it cannot mark the installation as handed over: " <>
            "#{message}. Do not run server up or down here until the person has imported it."}
-    end
-  end
-
-  # What OpenTofu's state is, as `Ehosctl.Server` reads it to see whether an apply wrote it.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp state(dir) do
-    case File.read(Path.join(dir, "terraform.tfstate")) do
-      {:ok, bytes} -> :crypto.hash(:sha256, bytes)
-      {:error, _reason} -> :none
     end
   end
 
@@ -335,6 +353,7 @@ defmodule Ehosctl.ServerExport do
 
     with :ok <- packed(copy, tar),
          :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
+         :ok <- unchanged(copy),
          do: placed(encrypted, copy.output, copy.force?)
   end
 
@@ -492,9 +511,9 @@ defmodule Ehosctl.ServerExport do
   # Who opens the file, and so what the person who holds it can do (ehos-tools#1410).
   defp risk({:to, _keys}),
     do:
-      "Only the private key of the person opens it. If that key leaks, the file opens for " <>
-        "whoever has it. Remove the file from this computer, and from the channel that it went " <>
-        "by, when they have imported it."
+      "Only the private key of each person given to --to opens it. If one of those keys " <>
+        "leaks, the file opens for whoever has it. Remove the file from this computer, and " <>
+        "from the channel that it went by, when they have imported it."
 
   defp risk(:passphrase),
     do:

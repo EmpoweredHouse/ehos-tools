@@ -76,13 +76,14 @@ such a file.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-With `--hand-over`, `export` marks this computer as handed over only if the state did not change
-while it wrote the file. If a `server up` or `server down` changed the state in that time, the
-command removes the file and marks nothing. Run it again when the other command has finished.
+With `--hand-over`, `export` refuses while a `server up` or `server down` changes the state. It
+also writes nothing if the state changed while it made the copy. Run it again when the other
+command has finished. `export` and `up` share no lock: do not start an `up` while the export runs.
 
-> **The file holds the state passphrase.** With `--to`, only the private key of the person opens
-> the file. If that key leaks, the file opens for whoever has it. Remove the file from this
-> computer, and from the channel that it went by, when the person has imported it.
+> **The file holds the state passphrase.** With `--to`, only the private key of each person that
+> `--to` gives opens the file. If one of those keys leaks, the file opens for whoever has it.
+> Remove the file from this computer, and from the channel that it went by, when the person has
+> imported it.
 >
 > With `--passphrase`, anyone who knows the passphrase opens the file, and can change or remove
 > the server. Send the file only to the person, and remove it when they have imported it. Tell the
