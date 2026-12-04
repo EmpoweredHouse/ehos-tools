@@ -72,7 +72,7 @@ release.
 ### Confirmation
 
 On a pull request, `e2e` shows as skipped. In a release of `ehosctl`, `CI passed` fails unless
-`e2e` succeeded, `release-pull-request.yml`'s `tag` waits for that run, and
+`e2e` succeeded, `release-pull-request.yml`'s `tag` tags only when that run succeeded, and
 `release-ehosctl.yml`'s `release` refuses a tag whose run lacks four passing `e2e` jobs (T-34).
 `Ehosctl.TargetsTest` still fails if `ci.yml` stops running a target end to end.
 
