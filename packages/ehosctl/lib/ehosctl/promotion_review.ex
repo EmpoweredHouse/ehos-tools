@@ -13,7 +13,8 @@ defmodule Ehosctl.PromotionReview do
   `there`; to anyone else it is null or empty, and said so. The keys a later EHOS added are read
   when given and said as none when not: `readers_said`, `breaks` and `breaks_held` (eh-os D-132),
   `source` and `addresses` (D-129), `mail_relay` (D-141), `compare`, `changes` and `build`
-  (D-146), and `callers`, `services_hosts`, `kind` and `service_callers` (D-175). `--json` keeps
+  (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), and `assistants`
+  (D-214). `--json` keeps
   each as EHOS gave it, and leaves out the ones it did not give.
 
   A promotion's own record, as each of EHOS's answers gives it, is `promotion?/1`'s and
@@ -44,11 +45,12 @@ defmodule Ehosctl.PromotionReview do
                 requested_by decided_by)
   @flags ~w(there four_eyes self may_approve may_withdraw approvable changed candidate_active)
   @texts ~w(refusals readers_said breaks addresses mail_relay)
+  @assistant_side ~w(exposure confirm guidance opened_by)
   @review @flags ++
             @texts ++
             ~w(promotion in_force compare changes build authority register breaks_held
                requester_can_deploy source diff described callers services_hosts kind
-               service_callers)
+               service_callers assistants)
 
   @doc """
   The review of promotion `id`, in either case, checked and kept, or EHOS's refusal. An answer of
@@ -113,7 +115,7 @@ defmodule Ehosctl.PromotionReview do
       Enum.all?(~w(application environment candidate_environment), &is_binary(promotion[&1])) and
       Enum.all?(@flags, &is_boolean(review[&1])) and
       Enum.all?(@texts, &texts?(Map.get(review, &1, []))) and texts_or_nil?(review) and
-      parts?(review)
+      parts?(review) and assistants?(review["assistants"])
   end
 
   defp review?(_review), do: false
@@ -182,6 +184,26 @@ defmodule Ehosctl.PromotionReview do
 
   defp service_caller?(_caller), do: false
 
+  # eh-os D-214: each capability whose exposure to an AI assistant, confirmation or guidance the
+  # candidate changes there, while its promotion waits; nil once decided, to someone who does not
+  # act there, and from an EHOS that does not give it.
+  defp assistants?(nil), do: true
+  defp assistants?(changes), do: is_list(changes) and Enum.all?(changes, &assistant_change?/1)
+
+  defp assistant_change?(%{"from" => from, "to" => to} = change),
+    do:
+      Enum.all?(~w(capability kind label), &is_binary(change[&1])) and assistant_side?(from) and
+        assistant_side?(to)
+
+  defp assistant_change?(_change), do: false
+
+  defp assistant_side?(%{"exposure" => exposure} = side) when is_binary(exposure),
+    do:
+      side["confirm"] in [nil, true, false] and nil_or_text?(side["guidance"]) and
+        nil_or_text?(side["opened_by"])
+
+  defp assistant_side?(_side), do: false
+
   defp services_hosts?(services),
     do: is_list(services) and Enum.all?(services, &service_hosts?/1)
 
@@ -223,6 +245,16 @@ defmodule Ehosctl.PromotionReview do
     |> keep_if(
       "services_hosts",
       &Enum.map(&1, fn service -> Map.take(service, ~w(service hosts)) end)
+    )
+    |> keep_if(
+      "assistants",
+      &(&1 &&
+          Enum.map(&1, fn change ->
+            change
+            |> Map.take(~w(capability kind label from to))
+            |> Map.update!("from", fn side -> Map.take(side, @assistant_side) end)
+            |> Map.update!("to", fn side -> Map.take(side, @assistant_side) end)
+          end))
     )
     |> keep_side()
   end
@@ -557,8 +589,55 @@ defmodule Ehosctl.PromotionReview do
       )
 
     ["In #{to}:", Output.values(values)] ++
-      commits(review["compare"], review["changes"]) ++ authority(review)
+      commits(review["compare"], review["changes"]) ++
+      authority(review) ++ assistants(review)
   end
+
+  # eh-os D-214: what the candidate changes for an AI assistant there, in the console's words. A
+  # utility service opens nothing to an assistant, so the console says nothing of it.
+  defp assistants(%{"kind" => "service"}), do: []
+
+  defp assistants(%{"assistants" => [_ | _] = changes}),
+    do: ["  What it changes for AI assistants:" | Enum.flat_map(changes, &assistant_change/1)]
+
+  defp assistants(%{"assistants" => []}), do: ["  It changes nothing for AI assistants."]
+  defp assistants(_review), do: []
+
+  defp assistant_change(%{"from" => from, "to" => to} = change) do
+    [
+      "    - #{Refusal.shown(change["capability"])}, #{Refusal.shown(change["label"])}"
+      | Enum.map(
+          Enum.reject(
+            [
+              from["exposure"] != to["exposure"] &&
+                "Exposure changes from #{Refusal.shown(from["exposure"])} to " <>
+                  "#{Refusal.shown(to["exposure"])}.",
+              confirm_said?(change) && confirm_said(to["confirm"]),
+              opened_by_said(to["opened_by"]),
+              from["guidance"] != to["guidance"] && "Guidance before: " <> guidance(from),
+              from["guidance"] != to["guidance"] && "Guidance after: " <> guidance(to)
+            ],
+            &(&1 in [nil, false])
+          ),
+          &("      " <> &1)
+        )
+    ]
+  end
+
+  # A query sends nothing, so the person never confirms one; a hidden capability is never called.
+  defp confirm_said?(%{"kind" => "query"}), do: false
+  defp confirm_said?(%{"to" => %{"exposure" => "hidden"}}), do: false
+  defp confirm_said?(%{"from" => from, "to" => to}), do: from["confirm"] != to["confirm"]
+
+  defp confirm_said(true), do: "The person confirms each call before the assistant sends it."
+  defp confirm_said(_false), do: "The assistant sends each call without a confirmation."
+
+  defp opened_by_said("contract"), do: "The contract opens it."
+  defp opened_by_said("domain"), do: "The domain opens it, as the default of its contracts."
+  defp opened_by_said(_opened_by), do: nil
+
+  defp guidance(%{"guidance" => nil}), do: Output.none()
+  defp guidance(%{"guidance" => guidance}), do: Refusal.shown(guidance)
 
   # eh-os D-146: what the candidate changes in production's code, or what is missing to compare
   # them, and the commits between as the candidate's pipeline stated them, never checked.
