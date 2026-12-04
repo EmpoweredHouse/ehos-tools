@@ -93,6 +93,7 @@ defmodule Ehosctl.ServerImport do
         identities: identities,
         ssh_key: parsed.options.ssh_key,
         kept_passphrase: kept_passphrase(previous, manifest),
+        previous: previous,
         file: file,
         home: home,
         kept: kept,
@@ -485,7 +486,7 @@ defmodule Ehosctl.ServerImport do
         )
       ] ++
         passphrase_warning(imported) ++
-        moved_said(imported.kept_passphrase) ++
+        moved_said(imported) ++
         reach(imported, n, key) ++
         key_said(key, imported) ++
         [
@@ -576,23 +577,35 @@ defmodule Ehosctl.ServerImport do
 
   # The passphrase of the installation that `--force` moved aside is read by the name of its
   # folder, which no `--installation` reaches: the system's tool reads it (ehos-tools#1389).
-  defp moved_said({:ok, _where, {:moved, as}}) do
-    case Ehosctl.StatePassphrase.current().commands(as) do
-      %{read: read} ->
-        [
-          Output.commands(
-            "If you put the installation that was there back in its place, set " <>
-              "EHOS_STATE_PASSPHRASE to the passphrase that this prints:",
-            [read]
-          )
-        ]
+  # Said whether or not the copy's passphrase was kept: the moved installation's is where it is
+  # either way, and only these lines say so.
+  defp moved_said(%{previous: {:moved, as}}),
+    do:
+      read_said(
+        as,
+        "If you put the installation that was there back in its place, set " <>
+          "EHOS_STATE_PASSPHRASE to the passphrase that this prints:"
+      )
 
-      nil ->
-        []
+  # The keychain did not answer: what it keeps under the name may be the only copy of the moved
+  # installation's passphrase, which `down` of this copy would then say to remove.
+  defp moved_said(%{previous: :unknown, name: name, kept: kept}),
+    do:
+      read_said(
+        name,
+        "The keychain may keep, under #{name}, the state passphrase of the installation that " <>
+          "ehosctl moved to #{shown(kept)}. Before you remove that item, save the passphrase " <>
+          "that this prints:"
+      )
+
+  defp moved_said(_imported), do: []
+
+  defp read_said(account, said) do
+    case Ehosctl.StatePassphrase.current().commands(account) do
+      %{read: read} -> [Output.commands(said, [read])]
+      nil -> []
     end
   end
-
-  defp moved_said(_kept_passphrase), do: []
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 

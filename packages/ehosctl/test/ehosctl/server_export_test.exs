@@ -652,6 +652,10 @@ defmodule Ehosctl.ServerExportTest do
                  "the passphrase of the installation that was there, which does not open this " <>
                  "copy. Remove it, so that ehosctl server does not read it: " <>
                  "security delete-generic-password -s ehosctl-state-passphrase -a office"
+
+      # Where the moved installation's passphrase is, although the copy's was not kept.
+      assert stdout =~
+               "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
     end
 
     test "with --force, moves nothing when the name it moves the folder to is taken", %{
@@ -693,6 +697,13 @@ defmodule Ehosctl.ServerExportTest do
       mock_age_found(age)
       mock_open(age, file)
 
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn name ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a #{name} -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{name}"
+        }
+      end)
+
       # A Secret Service with no session, over SSH: no put follows, which Hammox checks.
       Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" ->
         {:error, "the Secret Service did not answer (status 2)"}
@@ -704,6 +715,12 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "ehosctl cannot read the keychain, so it did not write over what the keychain " <>
                  "keeps for the installation office."
+
+      assert stdout =~
+               "The keychain may keep, under office, the state passphrase of the installation " <>
+                 "that ehosctl moved to ~/.ehos/office.before-import-#{DateTime.to_unix(@now)}. " <>
+                 "Before you remove that item, save the passphrase that this prints:\n" <>
+                 "  security find-generic-password -s ehosctl-state-passphrase -a office -w\n"
 
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
     end
