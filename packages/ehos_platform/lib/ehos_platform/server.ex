@@ -2352,8 +2352,8 @@ defmodule EhosPlatform.Server do
 
     server.progress.(
       {:warning,
-       "The older modules cannot initialise or plan the lift of the deletion protection " <>
-         "from ehos-#{server.name}.", "The modules that `up` brings plan it instead. #{said}"}
+       "The modules last applied to ehos-#{server.name} cannot initialise or plan the lift " <>
+         "of its deletion protection.", "The modules that `up` applies plan it instead. #{said}"}
     )
 
     Enum.each(printed, fn {tool, output} -> server.progress.({:tool_output, tool, output}) end)

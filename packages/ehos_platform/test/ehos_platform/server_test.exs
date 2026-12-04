@@ -2851,9 +2851,9 @@ defmodule EhosPlatform.ServerTest do
                &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
              ) == [
                {:warning,
-                "The older modules cannot initialise or plan the lift of the deletion " <>
-                  "protection from ehos-gcpx.",
-                "The modules that `up` brings plan it instead. `tofu plan` failed with exit " <>
+                "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
+                  "its deletion protection.",
+                "The modules that `up` applies plan it instead. `tofu plan` failed with exit " <>
                   "status 1."},
                {:tool_output, "tofu plan", newer}
              ]
@@ -2899,9 +2899,9 @@ defmodule EhosPlatform.ServerTest do
                &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
              ) == [
                {:warning,
-                "The older modules cannot initialise or plan the lift of the deletion " <>
-                  "protection from ehos-gcpx.",
-                "The modules that `up` brings plan it instead. `tofu init` failed with exit " <>
+                "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
+                  "its deletion protection.",
+                "The modules that `up` applies plan it instead. `tofu init` failed with exit " <>
                   "status 1."}
              ]
     end
@@ -2936,7 +2936,8 @@ defmodule EhosPlatform.ServerTest do
              ]
     end
 
-    test "on GCP, says the new modules cannot plan the lift, with no second try when they are also the modules last applied",
+    test "on GCP, gives the lift's error with no warning or second try when the modules last " <>
+           "applied are the new ones",
          %{opts: opts, tmp_dir: tmp_dir} do
       mock_tofu(%{
         "plan" => fn
@@ -2948,6 +2949,8 @@ defmodule EhosPlatform.ServerTest do
         "show" => {plan_json(["delete", "create"], @gcp_instance), 0}
       })
 
+      opts = with_progress(opts)
+
       assert Server.up(gcp(opts, replace: true, lift_source: opts[:source])) ==
                {:error,
                 Failure.new(
@@ -2958,12 +2961,19 @@ defmodule EhosPlatform.ServerTest do
 
       dir = Path.join([tmp_dir, "ehos", "gcpx"])
 
-      assert tofu_runs() == [
+      runs = drain()
+
+      assert for({:tofu, args, _env} <- runs, do: args) == [
                tofu_init(dir, "gcp"),
                tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
                tofu_show(dir, "gcp"),
                tofu_lift(dir)
              ]
+
+      assert Enum.filter(
+               for({:progress, line} <- runs, do: line),
+               &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
+             ) == []
     end
 
     test "lifts no protection for a plan that keeps the server, and takes the operator's " <>
