@@ -168,7 +168,11 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked, migrates("0.6.0", "0.7.0")},
                {:server,
-                install(opts, "acme", "0.7.0", switch_traefik: true, ssh_key: "/keys/acme")}
+                install(opts, "acme", "0.7.0",
+                  switch_traefik: true,
+                  ssh_key: "/keys/acme",
+                  passphrase: "a passphrase of 16+"
+                )}
              ]
     end
 
@@ -1408,7 +1412,7 @@ defmodule Ehosctl.UpgradeTest do
         smtp_password: nil,
         token: "ghp_token",
         username: nil,
-        passphrase: "a passphrase of 16+",
+        passphrase: nil,
         switch_traefik: false,
         public_certificates: false,
         skip_port_53_check: false,

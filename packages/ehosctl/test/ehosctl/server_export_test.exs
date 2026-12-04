@@ -635,13 +635,77 @@ defmodule Ehosctl.ServerExportTest do
         {:error, "the keychain is locked"}
       end)
 
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn name ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a #{name} -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{name}"
+        }
+      end)
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      # The item under office is only a copy of the one kept apart, so it is safe to remove, and
+      # setting EHOS_STATE_PASSPHRASE alone would warn on every command that it differs.
+      assert stdout =~
+               "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
+                 "the passphrase of the installation that was there, which does not open this " <>
+                 "copy. Remove it, so that ehosctl server does not read it: " <>
+                 "security delete-generic-password -s ehosctl-state-passphrase -a office"
+    end
+
+    test "with --force, moves nothing when the name it moves the folder to is taken", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      # An import with --force in the same second moved a folder there already.
+      kept = Path.join(receiver, ".ehos/office.before-import-#{DateTime.to_unix(@now)}")
+      File.mkdir_p!(kept)
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "ehosctl cannot move the installation there aside: #{kept} exists. Wait 1 " <>
+                 "second, and run the command again. ehosctl moved nothing and imported nothing."
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+    end
+
+    test "with --force, writes nothing to a keychain that it cannot read, and imports", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      mock_age_found(age)
+      mock_open(age, file)
+
+      # A Secret Service with no session, over SSH: no put follows, which Hammox checks.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" ->
+        {:error, "the Secret Service did not answer (status 2)"}
+      end)
+
       {0, stdout, ""} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
 
       assert stdout =~
-               "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
-                 "the passphrase of the installation that was there, which does not open this " <>
-                 "copy: ehosctl server reads it until you set EHOS_STATE_PASSPHRASE."
+               "ehosctl cannot read the keychain, so it did not write over what the keychain " <>
+                 "keeps for the installation office."
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
     end
 
     test "puts the installation that was there back when --force cannot write the copy", %{

@@ -103,14 +103,16 @@ gives. A file with a passphrase opens with the passphrase that age asks for. The
 `~/.ehos/office`, readable by the person alone. The command keeps the state passphrase in macOS's
 keychain, or in the Secret Service on Linux when `secret-tool` is installed. `ehosctl server` reads
 it from there when `EHOS_STATE_PASSPHRASE` is not set. If the variable is set and the keychain
-keeps another passphrase for the installation, `ehosctl server` uses the variable, and says so. If
-the computer has no keychain that `ehosctl` can use, the command says how to read the passphrase
-from the file.
+keeps another passphrase for the installation, `ehosctl server` uses the variable, and says so: to
+compare them, it reads the keychain also when the variable is set. If the computer has no keychain
+that `ehosctl` can use, or the command cannot read it, the command says how to read the passphrase
+from the file. It then writes nothing to the keychain.
 
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
 moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it
 moves the folder, it keeps the state passphrase of that installation in the keychain under the
-name of the new folder. If the keychain cannot keep it, the command moves nothing. The command
+name of the new folder. If the keychain cannot keep it, or that folder exists, the command moves
+nothing. The command
 prints how to read that passphrase with the tool of the system. If the copy cannot be written, the
 command puts the installation that was there back.
 

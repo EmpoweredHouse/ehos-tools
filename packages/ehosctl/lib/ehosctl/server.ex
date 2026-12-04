@@ -794,7 +794,8 @@ defmodule Ehosctl.Server do
     store = Ehosctl.StatePassphrase.current()
 
     with {:ok, _passphrase} <- store.get(name),
-         %{remove: remove} <- store.commands(name) do
+         %{remove: remove} <- store.commands(name),
+         true <- Output.pastable?(remove) do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
          "ehosctl server up reads it there to make the server again. If you remove the " <>
