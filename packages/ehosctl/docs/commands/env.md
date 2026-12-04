@@ -147,6 +147,32 @@ If EHOS holds no data of the application there, `ehosctl` says so, changes nothi
 0. If the application has no resource binding in the environment, or its resource binding is not
 to a database outside the installation, `ehosctl` exits with 1.
 
+## See how the applications take their events
+
+`ehosctl env show <name>` shows, under "Events taken here", one row for each event that an
+application in the environment subscribes to. It shows only the applications that you can see.
+
+| Column | What it shows |
+| --- | --- |
+| `WAITING` | The messages that the server did not deliver yet. |
+| `NOT ACKNOWLEDGED` | The messages that the server delivered and the application did not acknowledge yet. |
+| `DELIVERED AGAIN` | The messages that the server delivered more than one time. |
+| `OLDEST WAITS SINCE` | The time since when the oldest message waits for an acknowledgement, at the latest. |
+| `STATE` | `taking`, or one or more problems. |
+
+The problems are these, the gravest first. Under the table, `ehosctl` says what each problem
+means and what to do.
+
+- `missed messages`: the stream dropped a message that the application did not acknowledge. The
+  row shows when EHOS first found it.
+- `blocked`: the server delivers no more messages until the application acknowledges one.
+- `at risk`: the stream will soon drop a message that the application did not acknowledge.
+- `stuck`: the oldest message waits for an acknowledgement for 5 minutes or more.
+
+If EHOS could not read this, or its answer has a shape that `ehosctl` cannot read, `ehosctl` says
+that EHOS could not read it, and `--json` gives `events_taken` as null. An older
+version of EHOS does not give `events_taken`, and `ehosctl` then shows no section.
+
 ## Remove an environment
 
 Run `ehosctl env remove <name>`. `ehosctl` asks you to type the name of the environment again.

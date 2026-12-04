@@ -167,6 +167,101 @@ defmodule Ehosctl.EnvResourcesTest do
              """
     end
 
+    # eh-os#2107: how each application there takes the events it subscribes to.
+    test "shows how the applications there take their events, and what each problem means", %{
+      provider: provider,
+      opts: opts
+    } do
+      stuck = %{
+        "application" => "office",
+        "event" => "billing.invoice_issued.v1",
+        "engine_consumer" => "office.ledger:inbox:invoices",
+        "waiting" => 3,
+        "unacknowledged" => 1,
+        "redelivered" => 7,
+        "since" => "2026-12-04T10:00:00Z",
+        "missed_at" => nil,
+        "problems" => ["stuck", "stuck"]
+      }
+
+      taking = %{
+        stuck
+        | "engine_consumer" => "office.audit:inbox:invoices",
+          "waiting" => 0,
+          "unacknowledged" => 0,
+          "redelivered" => 0,
+          "since" => nil,
+          "problems" => []
+      }
+
+      missed = %{
+        taking
+        | "engine_consumer" => "office.archive:inbox:invoices",
+          "missed_at" => "2026-12-04T09:00:00Z",
+          "problems" => ["missed"]
+      }
+
+      shown =
+        Map.merge(@staging, %{
+          "bindings" => [@binding],
+          "events_taken" => [stuck, taking, missed]
+        })
+
+      api(provider, "GET", "/api/v1/environments/staging", 200, %{"environment" => shown})
+
+      {0, stdout, ""} = ehosctl(["env", "show", "staging"], opts)
+
+      assert stdout == """
+             staging
+               Type   ephemeral
+               This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
+
+              KIND      RESOURCE  FOR      SCHEMA  USED  ID
+              postgres  shared-1  default  <none>  no    b-1
+
+             Events taken here:
+              APPLICATION  EVENT                      CONSUMER                       WAITING  NOT ACKNOWLEDGED  DELIVERED AGAIN  OLDEST WAITS SINCE          STATE
+              office       billing.invoice_issued.v1  office.ledger:inbox:invoices   3        1                 7                4 December 2026, 10:00 UTC  stuck
+              office       billing.invoice_issued.v1  office.audit:inbox:invoices    0        0                 0                <none>                      taking
+              office       billing.invoice_issued.v1  office.archive:inbox:invoices  0        0                 0                <none>                      missed messages by 4 December 2026, 09:00 UTC
+
+               missed messages: the stream dropped a message that the application did not acknowledge. Reset the relay of the publisher, so that it publishes its log again.
+               stuck: the oldest message waits for an acknowledgement for 5 minutes or more. Read the logs of the application.
+             """
+
+      {0, json, ""} = ehosctl(["env", "show", "staging", "--json"], opts)
+      assert JSON.decode!(json) == %{"environment" => shown}
+    end
+
+    # A list of another shape reads as unread: it does not refuse the rest of the environment.
+    for taken <- [nil, [%{"application" => "office", "waiting" => "3"}]] do
+      test "says when EHOS could not read how the applications there take their events: #{inspect(taken)}",
+           %{provider: provider, opts: opts} do
+        shown =
+          Map.merge(@staging, %{"bindings" => [], "events_taken" => unquote(Macro.escape(taken))})
+
+        api(provider, "GET", "/api/v1/environments/staging", 200, %{"environment" => shown})
+
+        {0, stdout, ""} = ehosctl(["env", "show", "staging"], opts)
+
+        assert stdout == """
+               staging
+                 Type   ephemeral
+                 This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
+
+               No resource bindings.
+
+               EHOS could not read how the applications here take their events. Try again later.
+
+               Next:
+                 ehosctl env bind staging RESOURCE --installation local
+               """
+
+        {0, json, ""} = ehosctl(["env", "show", "staging", "--json"], opts)
+        assert JSON.decode!(json) == %{"environment" => %{shown | "events_taken" => nil}}
+      end
+    end
+
     test "says a binding's empty application and schema as not given, in show and bind", %{
       provider: provider,
       opts: opts
@@ -1155,7 +1250,16 @@ defmodule Ehosctl.EnvResourcesTest do
         |> Map.put("provider", "external")
         |> Map.put("data_ready_at", "2026-11-18T10:00:00Z")
 
-      mock_production(provider, [@binding, ready])
+      # How the applications take their events, in a shape ehosctl cannot read: it does not stop
+      # this command, which never shows it.
+      api(provider, "GET", "/api/v1/environments/production", 200, %{
+        "environment" => %{
+          "name" => "production",
+          "type" => "production",
+          "bindings" => [@binding, ready],
+          "events_taken" => [%{"application" => "ledger", "waiting" => "3"}]
+        }
+      })
 
       api(provider, "DELETE", @forget, 200, %{
         "binding" => Map.merge(ready, %{"data_ready_at" => nil, "unread" => "dropped"})
