@@ -137,13 +137,13 @@ defmodule EhosPlatform.Server do
       is an absolute path a shell would give, else the system's (`EhosPlatform.Env.home/1`).
     * `:passphrase` — encrypts OpenTofu's state. Defaults to `EHOS_STATE_PASSPHRASE`.
     * `:source` — the `EhosPlatform.Source` whose `deploy/tofu` describes the server (required).
-    * `:lift_source` — an `EhosPlatform.Source`, or `:unreadable`: the modules last applied to
-      the server, which lift the provider's deletion protection before a plan that replaces it.
-      Defaults to `:source`. When `up` brings newer modules, give the older ones: a refusal after the lift
-      then leaves a state that their provider reads. If they cannot initialise or plan the lift,
-      as when a newer provider already wrote the state, `:source` plans it, with a warning.
-      `:unreadable` says the caller keeps such modules but cannot read them: `:source` plans
-      the lift, with the same warning.
+    * `:lift_source` — the `EhosPlatform.Source` of the modules last applied to the server, or
+      `:unreadable` (below), which lift the provider's deletion protection before a plan that
+      replaces it. Defaults to `:source`. When `up` brings newer modules, give the older ones: a
+      refusal after the lift then leaves a state that their provider reads. If they cannot
+      initialise or plan the lift, as when a newer provider already wrote the state, `:source`
+      plans it, with a warning. `:unreadable` says the caller keeps such modules but cannot read
+      them: `:source` plans the lift, with the same warning.
     * `:ssh_key` — the private key the operator logs in with; `up` records its path in
       `installation.json`. Defaults to the key recorded there, else `~/.ssh/ehos_oci`. On a
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
