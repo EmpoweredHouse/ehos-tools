@@ -462,7 +462,7 @@ defmodule EhosPlatform.Server do
       # the lift of the protection applies, or after it on a provider with no lift.
       with :ok <- init(server),
            :ok <- scope_held(server),
-           {:ok, lifted} <- lift_protection(server, taking_over(server, opts)),
+           {:ok, lifted} <- lift_protection(server, taking_over(server, opts), nil),
            :ok <- taken_over(server, opts, lifted),
            :ok <- removing(server),
            :ok <-
@@ -2234,9 +2234,20 @@ defmodule EhosPlatform.Server do
   # made again, and whatever stops `up` after the lift says the server is unprotected.
   defp unprotected(server, removed, before_lift, source) do
     if Provider.instance(server.provider) in removed,
-      do: lift_protection(server, before_lift, source),
+      do: server |> lift_protection(before_lift, source) |> initialised_again(server, source),
       else: {:ok, false}
   end
+
+  # A lift with other modules initialised them in the folder's one data directory. After a lift
+  # the plan is made again, which initialises the new modules; with nothing lifted the plan made
+  # before is applied, so the new modules are initialised again here (ehos-tools#1444).
+  defp initialised_again({:ok, false}, %{source: source}, source), do: {:ok, false}
+  defp initialised_again({:ok, false}, _server, nil), do: {:ok, false}
+
+  defp initialised_again({:ok, false}, server, _other),
+    do: with(:ok <- init(server), do: {:ok, false})
+
+  defp initialised_again(result, _server, _source), do: result
 
   # ehos-tools#430: on GCP the module asks Compute Engine to refuse deleting the server, from its
   # console, gcloud or a `tofu destroy` run by hand alike, so `down` and `up --replace` lift that
@@ -2252,7 +2263,7 @@ defmodule EhosPlatform.Server do
   #
   # `{:ok, true}` when it applied a lift, which a later failure then names.
   # sobelow_skip ["Traversal.FileModule"]
-  defp lift_protection(server, before_lift, source \\ nil) do
+  defp lift_protection(server, before_lift, source) do
     instance = Provider.instance(server.provider)
     attribute = Provider.protection_attribute(server.provider)
     plan = Path.join(server.dir, "unprotect.tfplan")

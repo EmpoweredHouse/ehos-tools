@@ -2769,6 +2769,35 @@ defmodule EhosPlatform.ServerTest do
              ]
     end
 
+    # ehos-tools#1444: with nothing to lift, as after an earlier lift whose plan was refused, the
+    # plan made before is applied, with the new modules initialised again.
+    test "on GCP, initialises the new modules again when the modules last applied lift nothing",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      mock_tofu(%{
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(%{}, false), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) == server_up("gcpx")
+
+      dir = Path.join([tmp_dir, "ehos", "gcpx"])
+      with_applied = &["-chdir=/src/applied/deploy/tofu/gcp" | tl(&1)]
+
+      assert tofu_runs() == [
+               tofu_init(dir, "gcp"),
+               tofu_plan(dir, "gcp", ["-replace=#{@gcp_instance}"]),
+               tofu_show(dir, "gcp"),
+               with_applied.(tofu_init(dir, "gcp")),
+               with_applied.(tofu_lift(dir)),
+               with_applied.(tofu_show(dir, "gcp", "unprotect.tfplan")),
+               tofu_init(dir, "gcp"),
+               tofu_apply(dir, "gcp"),
+               tofu_output("gcp")
+             ]
+    end
+
     test "lifts no protection for a plan that keeps the server, and takes the operator's " <>
            "TF_VAR_deletion_protection out of OpenTofu's environment",
          %{opts: opts, tmp_dir: tmp_dir} do
