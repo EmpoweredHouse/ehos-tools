@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Changed
-body: |-
-    The local CA certifies `mcp.<host>` in `ehos-addresses`, with no environment label, for EHOS's
-      MCP server. No other name without an environment is admitted there.
-time: 2026-12-04T14:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1426
