@@ -2470,7 +2470,7 @@ defmodule EhosPlatform.Server do
       # Once `tofu apply` ran, whatever stops `up` says so (`applied/1`); a `tofu` that could not
       # start applied nothing.
       {_output, 0} ->
-        applied(with :ok <- pin(server), do: forget_removed(server, removed))
+        server |> pin_applied(removed) |> applied()
 
       {output, status} when is_binary(output) ->
         failed =
@@ -2496,6 +2496,9 @@ defmodule EhosPlatform.Server do
         failure("tofu apply", result)
     end
   end
+
+  defp pin_applied(server, removed),
+    do: with(:ok <- pin(server), do: forget_removed(server, removed))
 
   defp forget_removed(server, removed) do
     if Provider.instance(server.provider) in removed, do: forget(server), else: :ok
