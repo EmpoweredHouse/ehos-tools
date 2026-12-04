@@ -189,7 +189,7 @@ defmodule EhosPlatform.InstallTest do
                }
 
       [policy] = Enum.filter(documents, &(&1["kind"] == "ValidatingAdmissionPolicy"))
-      [_namespaces, _requests, names, _signing] = policy["spec"]["validations"]
+      [namespaces, _requests, names, _signing] = policy["spec"]["validations"]
 
       assert names["expression"] ==
                String.trim_trailing(~S"""
@@ -202,7 +202,7 @@ defmodule EhosPlatform.InstallTest do
                 variables.names.size() > 0 &&
                 (request.namespace == 'ehos-system'
                   ? variables.names.all(name, name == 'ehos.152-70-8-238.sslip.io')
-                  : variables.environment != '' && variables.names.all(name,
+                  : variables.mcp || variables.environment != '' && variables.names.all(name,
                       name.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.' +
                         variables.environment + '\\.ehos\\.152-70-8-238\\.sslip\\.io$'))))
                """)
@@ -212,6 +212,13 @@ defmodule EhosPlatform.InstallTest do
 
       assert variables["environment"] ==
                "request.namespace == 'ehos-addresses' ? variables.labelled : ''"
+
+      # eh-os D-215: the MCP server's address in ehos-addresses, with no environment.
+      assert namespaces["expression"] =~ "variables.environment != '' || variables.mcp ||"
+
+      assert variables["mcp"] ==
+               "request.namespace == 'ehos-addresses' && variables.names.size() > 0 && " <>
+                 "variables.names.all(name, name == 'mcp.ehos.152-70-8-238.sslip.io')"
     end
 
     test "writes the CoreDNS rule for another host, and nothing broader" do
