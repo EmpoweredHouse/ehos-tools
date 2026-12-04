@@ -99,7 +99,8 @@ earlier version while the export runs.
 If a command stopped before it ended, end its work, and then run the export again:
 
 - If `up` stopped, run `ehosctl server up` for the installation.
-- If `down` stopped, run `ehosctl server down` for the installation again.
+- If `down` stopped, run `ehosctl server down` for the installation again. Then the installation
+  has no server, and `export` writes nothing.
 - If `adopt` stopped, move `~/.ehos/<installation>/` aside, and run `ehosctl server adopt` again.
 
 `export --hand-over` refuses while the lock file of OpenTofu is in the folder, which a command
