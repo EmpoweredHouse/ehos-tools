@@ -922,11 +922,63 @@ defmodule Ehosctl.ServerExportTest do
                 """, ""}
     end
 
-    test "with --force, prints no command for the passphrase kept apart that cannot be pasted", %{
+    test "with --force, gives the name of the passphrase kept apart in JSON", %{
       giver: giver,
       receiver: receiver,
       age: age
     } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        _moved_aside_name -> :none
+      end)
+
+      # Kept apart before the folder moves, so that no later import finds the name free and
+      # writes over it (ehos-tools#1389).
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" ->
+        assert File.dir?(Path.join(receiver, ".ehos/office"))
+        # Only the empty directory that reserves the name, which no other import can take.
+        assert File.ls!(Path.join(receiver, ".ehos/#{kept}")) == []
+        :ok
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{kept}"
+        }
+      end)
+
+      {0, json, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force", "--json"], [])
+
+      assert JSON.decode!(json) == %{
+               "installation" => "office",
+               "owner" => false,
+               "directory" => Path.join(receiver, ".ehos/office"),
+               "kept" => Path.join(receiver, ".ehos/#{kept}"),
+               "exported_by" => "jan",
+               "exported_at" => "2026-12-03T10:00:00Z",
+               "state_passphrase_kept_in" => "macOS's keychain",
+               "kept_state_passphrase_as" => kept
+             }
+    end
+
+    test "with --force, says what to do with the passphrase kept apart when no command can be pasted",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
       file = exported(giver, age)
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
@@ -961,6 +1013,7 @@ defmodule Ehosctl.ServerExportTest do
                   Kept               ~/.ehos/#{kept}
                   State passphrase   Kept in macOS's keychain
                   Its passphrase     In macOS's keychain, as #{kept}
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, remove its passphrase too.
                 This is a copy: jan owns the state, and runs ehosctl server up and down.
                 Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
@@ -1579,7 +1632,8 @@ defmodule Ehosctl.ServerExportTest do
       {0, json, ""} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--json"], [])
 
-      assert %{"exported_by" => nil, "exported_at" => nil} = JSON.decode!(json)
+      assert %{"exported_by" => nil, "exported_at" => nil, "kept_state_passphrase_as" => nil} =
+               JSON.decode!(json)
     end
 
     test "refuses a file that is not an age file", %{receiver: receiver} do
