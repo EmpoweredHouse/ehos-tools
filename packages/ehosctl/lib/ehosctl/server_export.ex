@@ -268,10 +268,15 @@ defmodule Ehosctl.ServerExport do
            reason:
              "An ehosctl server command (up, down or adopt) runs for this installation, or " <>
                "stopped before it ended.",
+           # The lock file does not say which command left it, so the advice gives the step of
+           # each: an `up` after a stopped `down` or `adopt` would change the server again.
            advice:
-             "When it has finished, run this command again. If no such command runs, run " <>
-               "ehosctl server up --installation #{name} to end what stopped, and then this " <>
-               "command again."
+             "When it has finished, run this command again. If no such command runs, end the " <>
+               "command that stopped, and then run this command again. If up stopped, run " <>
+               "ehosctl server up --installation #{name}. If down stopped, run ehosctl server " <>
+               "down --installation #{name} again: then the installation has no server, and " <>
+               "this command writes nothing. If adopt stopped, move #{dir} aside, and run " <>
+               "ehosctl server adopt again."
          )},
       else: :ok
   end

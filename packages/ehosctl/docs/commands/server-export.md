@@ -104,7 +104,8 @@ If a command stopped before it ended, end its work, and then run the export agai
 - If `adopt` stopped, move `~/.ehos/<installation>/` aside, and run `ehosctl server adopt` again.
 
 `export --hand-over` refuses while the lock file of OpenTofu is in the folder, which a command
-that stopped while OpenTofu applied a change leaves.
+that stopped while OpenTofu applied a change leaves. The lock file does not say which command left
+it, so the refusal gives the step for each of the three commands.
 
 > **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
 > With `--to`, only the private key of each person that

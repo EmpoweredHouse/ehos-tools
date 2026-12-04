@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    When the lock file of OpenTofu is in the folder of an installation, `ehosctl server export --hand-over` gives the step for each command that can have stopped: `up` again after `up`, `down` again after `down`, and after `adopt` the folder moved aside and `adopt` again. Before, it told you to run `ehosctl server up` after each of them.
+time: 2026-12-04T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1450
