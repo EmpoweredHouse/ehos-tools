@@ -415,7 +415,16 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
+  # An item already under `as` belongs to a folder moved there before, which was then removed:
+  # it is never written over.
   defp kept_apart(store, name, previous, as) do
+    case store.get(as) do
+      {:ok, _earlier} -> not_kept_apart(name, "it keeps a passphrase as #{as} already")
+      _none -> put_apart(store, name, previous, as)
+    end
+  end
+
+  defp put_apart(store, name, previous, as) do
     case store.put(as, previous) do
       :ok -> {:ok, {:moved, as}}
       {:error, message} -> not_kept_apart(name, message)

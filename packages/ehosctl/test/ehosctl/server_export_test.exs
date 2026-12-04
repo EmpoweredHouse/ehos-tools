@@ -552,7 +552,10 @@ defmodule Ehosctl.ServerExportTest do
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        _moved_aside_name -> :none
+      end)
 
       # Kept apart before the folder moves, so that no later import finds the name free and
       # writes over it (ehos-tools#1389).
@@ -599,7 +602,11 @@ defmodule Ehosctl.ServerExportTest do
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
       # An import stopped after the move would leave the name free, and this the one copy.
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, @passphrase} end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, @passphrase}
+        _moved_aside_name -> :none
+      end)
+
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, @passphrase -> :ok end)
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
       Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
@@ -608,6 +615,35 @@ defmodule Ehosctl.ServerExportTest do
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
 
       assert stdout =~ "  Its passphrase     In macOS's keychain, as #{kept}\n"
+    end
+
+    test "with --force, moves nothing when the keychain keeps a passphrase under the new name",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      # A folder moved there before, and removed since, left its item: no put follows.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        ^kept -> {:ok, "an older one"}
+      end)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "ehosctl cannot keep it apart: it keeps a passphrase as #{kept} already. ehosctl " <>
+                 "moved nothing and imported nothing."
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
     end
 
     test "with --force, moves nothing when the keychain cannot keep the earlier passphrase apart",
@@ -619,7 +655,10 @@ defmodule Ehosctl.ServerExportTest do
       mock_age_found(age)
       mock_open(age, file)
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        _moved_aside_name -> :none
+      end)
 
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn _kept, "the earlier one" ->
         {:error, "the keychain is locked"}
@@ -652,7 +691,10 @@ defmodule Ehosctl.ServerExportTest do
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        _moved_aside_name -> :none
+      end)
 
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
 
