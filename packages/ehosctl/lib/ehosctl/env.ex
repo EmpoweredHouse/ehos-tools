@@ -37,6 +37,38 @@ defmodule Ehosctl.Env do
 
   @behaviour Ehosctl.Command
 
+  @taken_keys ~w(application event engine_consumer waiting unacknowledged redelivered since missed_at problems)
+  @taken_columns [
+    "APPLICATION",
+    "EVENT",
+    "CONSUMER",
+    "WAITING",
+    "UNACKNOWLEDGED",
+    "REDELIVERED",
+    "WAITS SINCE",
+    "STATE"
+  ]
+  # How each problem of a durable consumer reads, and what to do, the gravest first, as eh-os's
+  # environment page says it.
+  @problems [
+    {"missed",
+     {"missed messages",
+      "the stream dropped a message that the application did not acknowledge. Reset the relay " <>
+        "of the publisher, so that it publishes its log again."}},
+    {"blocked",
+     {"blocked",
+      "the server delivers no more messages until the application acknowledges one. Read the " <>
+        "logs of the application."}},
+    {"atRisk",
+     {"at risk",
+      "the stream will soon drop a message that the application did not acknowledge. Read the " <>
+        "logs of the application."}},
+    {"stuck",
+     {"stuck",
+      "the application acknowledged no message for 5 minutes or more. Read the logs of the " <>
+        "application."}}
+  ]
+
   alias Ehosctl.Api
   alias Ehosctl.Config
   alias Ehosctl.EnvQuota
@@ -847,7 +879,8 @@ defmodule Ehosctl.Env do
   defp shown?(%{"bindings" => bindings} = env) when is_list(bindings),
     do:
       environment?(env) and Enum.all?(bindings, &binding?/1) and
-        EnvTemplates.quota?(env["quota"]) and EnvTemplates.limits?(env["limits"])
+        EnvTemplates.quota?(env["quota"]) and EnvTemplates.limits?(env["limits"]) and
+        events_taken?(env["events_taken"])
 
   defp shown?(_env), do: false
 
@@ -856,7 +889,33 @@ defmodule Ehosctl.Env do
     |> only_environment()
     |> Map.merge(Map.take(env, ~w(quota limits)))
     |> Map.put("bindings", Enum.map(env["bindings"], &only_binding/1))
+    |> only_events_taken(env)
   end
+
+  # eh-os#2107: how each application there takes the events it subscribes to; null when EHOS could
+  # not read it, and absent from an EHOS that does not say it.
+  defp events_taken?(nil), do: true
+  defp events_taken?(taken) when is_list(taken), do: Enum.all?(taken, &taken?/1)
+  defp events_taken?(_taken), do: false
+
+  defp taken?(%{"application" => application, "event" => event, "problems" => problems} = taken)
+       when is_binary(application) and is_binary(event) and is_list(problems),
+       do:
+         nil_or_text?(taken["engine_consumer"]) and nil_or_text?(taken["since"]) and
+           nil_or_text?(taken["missed_at"]) and Enum.all?(problems, &is_binary/1) and
+           Enum.all?(~w(waiting unacknowledged redelivered), &count?(taken[&1]))
+
+  defp taken?(_taken), do: false
+
+  defp count?(value), do: is_integer(value) and value >= 0
+
+  defp only_events_taken(shown, %{"events_taken" => taken}) when is_list(taken),
+    do: Map.put(shown, "events_taken", Enum.map(taken, &Map.take(&1, @taken_keys)))
+
+  defp only_events_taken(shown, env) when is_map_key(env, "events_taken"),
+    do: Map.put(shown, "events_taken", nil)
+
+  defp only_events_taken(shown, _env), do: shown
 
   defp binding?(%{"id" => id, "kind" => kind, "resource" => resource} = binding),
     do:
@@ -908,6 +967,10 @@ defmodule Ehosctl.Env do
     head =
       Output.lines([Refusal.shown(env["name"]), Output.values(values)] ++ left_out_lines(env))
 
+    Output.lines([bindings_text(head, env, installation)] ++ events_taken_lines(env))
+  end
+
+  defp bindings_text(head, env, installation) do
     case env["bindings"] do
       [] ->
         Output.lines([
@@ -943,6 +1006,48 @@ defmodule Ehosctl.Env do
 
         Output.lines([head, "", rows])
     end
+  end
+
+  # Nothing from an EHOS that does not say it, nor for an environment where no application that the
+  # caller can see subscribes to an event.
+  defp events_taken_lines(%{"events_taken" => nil}),
+    do: ["", "EHOS could not read how the applications here take their events. Try again later."]
+
+  defp events_taken_lines(%{"events_taken" => [_ | _] = taken}) do
+    rows =
+      Enum.map(taken, fn row ->
+        %{
+          "APPLICATION" => Refusal.shown(row["application"]),
+          "EVENT" => Refusal.shown(row["event"]),
+          "CONSUMER" => Refusal.named(row["engine_consumer"]),
+          "WAITING" => Integer.to_string(row["waiting"]),
+          "UNACKNOWLEDGED" => Integer.to_string(row["unacknowledged"]),
+          "REDELIVERED" => Integer.to_string(row["redelivered"]),
+          "WAITS SINCE" => Output.date(row["since"]),
+          "STATE" => state_cell(row["problems"])
+        }
+      end)
+
+    problems = taken |> Enum.flat_map(& &1["problems"]) |> Enum.uniq()
+
+    help =
+      for {problem, {label, means}} <- @problems, problem in problems, do: "  #{label}: #{means}"
+
+    ["", "Events taken here:", Output.table(rows, @taken_columns)] ++
+      if(help == [], do: [], else: ["" | help])
+  end
+
+  defp events_taken_lines(_env), do: []
+
+  defp state_cell([]), do: "taking"
+
+  defp state_cell(problems) do
+    Enum.map_join(problems, ", ", fn problem ->
+      case List.keyfind(@problems, problem, 0) do
+        {_problem, {label, _means}} -> label
+        nil -> Refusal.shown(problem)
+      end
+    end)
   end
 
   # An ephemeral environment's quota and limits, as it was given them, and another's own (D-143),
