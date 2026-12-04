@@ -5952,8 +5952,8 @@ defmodule EhosPlatform.ServerTest do
         else: ""
 
     {:error,
-     "ehosctl changed nothing. Applying this moves ehos-trial from #{before} to a new address, " <>
-       "which outlives the server. Oracle Cloud releases #{before} and can give it to someone " <>
+     "ehosctl changed nothing. Applying this moves ehos-trial from #{before} to a new address. " <>
+       "Oracle Cloud releases #{before} and can give it to someone " <>
        "else. Until you act, these stop working:\n" <>
        "  - the console and each application: a host of sslip.io names #{before}, so install " <>
        "EHOS again with --host and the new address; a host of your own needs its DNS record " <>

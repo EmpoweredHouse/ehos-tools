@@ -2784,8 +2784,8 @@ defmodule EhosPlatform.Server do
        # when it is made again; nil where the module has no such output.
        in_place: dig(plan, ["planned_values", "outputs", "provisioning_key_in_place", "value"]),
        before: before,
-       # eh-os D-124: the address the server leaves, when the plan makes the address that
-       # outlives the server for a server that had one. A first `up` had none.
+       # eh-os D-124: the address the server leaves, when the plan gives a server that had one
+       # another (`address_moves?/3`). A first `up` had none.
        moved: if(before && address_moves?(plan, resources, provider), do: before)
      }}
   end
@@ -2893,7 +2893,7 @@ defmodule EhosPlatform.Server do
   defp allow_move(server, %{moved: moved} = planned, false) do
     {:error,
      "ehosctl changed nothing. Applying this moves ehos-#{server.name} from #{moved} to a new " <>
-       "address, which outlives the server. #{Provider.title(server.provider)} releases " <>
+       "address. #{Provider.title(server.provider)} releases " <>
        "#{moved} and can give it to someone else. Until you act, these stop working:\n" <>
        "  - the console and each application: a host of sslip.io names #{moved}, so install " <>
        "EHOS again with --host and the new address; a host of your own needs its DNS record " <>
