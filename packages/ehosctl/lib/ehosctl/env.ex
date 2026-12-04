@@ -30,7 +30,8 @@ defmodule Ehosctl.Env do
 
   `ehosctl env template …` manages the templates ephemeral environments are made from
   (`Ehosctl.EnvTemplates`), and `ehosctl env quota …` the quota and limits of one that is not
-  ephemeral (`Ehosctl.EnvQuota`, D-143). `env show` prints an environment's quota and limits: an
+  ephemeral (`Ehosctl.EnvQuota`, D-143), and `ehosctl env parked …` the messages an application
+  did not take (`Ehosctl.EnvParked`, D-216). `env show` prints an environment's quota and limits: an
   ephemeral one's as it was given them when it was made, its template's over the installation's,
   and another's own, or the installation's.
   """
@@ -72,6 +73,7 @@ defmodule Ehosctl.Env do
 
   alias Ehosctl.Api
   alias Ehosctl.Config
+  alias Ehosctl.EnvParked
   alias Ehosctl.EnvQuota
   alias Ehosctl.EnvTemplates
   alias Ehosctl.Failure
@@ -238,7 +240,8 @@ defmodule Ehosctl.Env do
               Output.json_flag()
         ],
         template: EnvTemplates.spec(),
-        quota: EnvQuota.spec()
+        quota: EnvQuota.spec(),
+        parked: EnvParked.spec()
       ]
     ]
   end
@@ -260,6 +263,7 @@ defmodule Ehosctl.Env do
       nil ->
         case command do
           [:quota, action] -> EnvQuota.call(action, parsed, opts)
+          [:parked, action] -> EnvParked.call(action, parsed, opts)
           command -> run(command, parsed, opts)
         end
 
