@@ -1772,9 +1772,9 @@ defmodule Ehosctl.ServerTest do
       assert Ehosctl.Clock.current().monotonic() == 0
     end
 
-    # The lock takes its name with the holder's id in it, so a breaker never finds it empty while
-    # its creator can still take it; the file written first is gone once the lock has its name.
-    test "has the holder's id in it from the moment it is there, and leaves no other file", %{
+    # The lock takes its name by a hard link to a file written first, which is gone once the lock
+    # has its name. No test can stop a command between two writes to see that it is never empty.
+    test "holds the holder's id while it runs, and leaves no other file", %{
       home: home
     } do
       File.mkdir_p!(home)

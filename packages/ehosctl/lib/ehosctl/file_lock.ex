@@ -15,14 +15,16 @@ defmodule Ehosctl.FileLock do
   @timeout_ms 120_000
   @poll_ms 100
   @check_every 10
-  # A lock file with no process id in it yet is one being created, unless it is older than this.
+  # A lock file with no process id in it, which only an earlier version created, may be being
+  # written, unless it is older than this.
   @unwritten_ms 10_000
 
   @doc """
   Runs `fun` holding the lock `lock`, a file whose directory exists, and returns what it returns.
 
   The lock is created with the process's id and a random tag in it, in one step that fails when
-  another holds it, and removed when `fun` returns or raises, but only while it is still this
+  another holds it: a hard link, which the directory's file system must support, as a home
+  directory's does. It is removed when `fun` returns or raises, but only while it is still this
   one's. A command that finds it waits for up to two minutes, by `Ehosctl.Clock`, and then fails
   with `busy`, which says who holds it, and which files to remove if nobody does. With
   `wait: false` in `opts`, it fails at once, once it has seen whether the lock is stale.
@@ -75,7 +77,8 @@ defmodule Ehosctl.FileLock do
   # The lock takes its name with its contents in it, by a hard link to a file written first, which
   # fails when the name is taken. One created empty and written next could be broken as one left
   # empty by a breaker that finds it ten seconds later, while its creator, stopped between the two,
-  # takes it all the same: two commands would hold it.
+  # takes it all the same: two commands would hold it. A command that halts between the write and
+  # the removal leaves the file written first, which no lock reads: its name is random.
   # sobelow_skip ["Traversal.FileModule"]
   defp created(lock, own) do
     written = "#{lock}.#{Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false)}.new"
