@@ -125,8 +125,8 @@ defmodule EhosPlatform.Server do
   marked with `EhosPlatform.Failure.applied/1`, also where it was a string before: the state may
   then hold what the modules made. An error before it is not marked, also when the lift of the
   deletion protection on GCP changed the state. The lift changes the server's protection alone,
-  with the provider of the modules given: when that provider is newer than the one of the modules
-  applied before, the state may need it from then on.
+  with the modules of `:lift_source`, so that the state it writes needs no newer provider than
+  theirs.
 
   ## Options
 
@@ -136,6 +136,10 @@ defmodule EhosPlatform.Server do
       is an absolute path a shell would give, else the system's (`EhosPlatform.Env.home/1`).
     * `:passphrase` — encrypts OpenTofu's state. Defaults to `EHOS_STATE_PASSPHRASE`.
     * `:source` — the `EhosPlatform.Source` whose `deploy/tofu` describes the server (required).
+    * `:lift_source` — the `EhosPlatform.Source` of the modules last applied to the server, which
+      lift the provider's deletion protection before a plan that replaces it. Defaults to
+      `:source`. When `up` brings newer modules, give the older ones: a refusal after the lift
+      then leaves a state that their provider reads.
     * `:ssh_key` — the private key the operator logs in with; `up` records its path in
       `installation.json`. Defaults to the key recorded there, else `~/.ssh/ehos_oci`. On a
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
@@ -2200,7 +2204,8 @@ defmodule EhosPlatform.Server do
       # Taken over with `:force` once the plan has passed every check that refuses with nothing
       # changed: before the lift of the protection applies, or after it when there is none.
       with {:ok, planned} <- prepare.(),
-           {:ok, lifted} <- unprotected(server, planned.deleted, taking_over(server, opts)),
+           {:ok, lifted} <-
+             unprotected(server, planned.deleted, taking_over(server, opts), opts[:lift_source]),
            :ok <- taken_over(server, opts, lifted) do
         with {:ok, planned} <- if(lifted, do: prepare.(), else: {:ok, planned}),
              :ok <- applying(server, planned),
@@ -2227,9 +2232,9 @@ defmodule EhosPlatform.Server do
   # A plan `--replace` allowed to remove the server is applied only once the provider's deletion
   # protection is lifted from it, which changes the state the plan was made on: once lifted, it is
   # made again, and whatever stops `up` after the lift says the server is unprotected.
-  defp unprotected(server, removed, before_lift) do
+  defp unprotected(server, removed, before_lift, source) do
     if Provider.instance(server.provider) in removed,
-      do: lift_protection(server, before_lift),
+      do: lift_protection(server, before_lift, source),
       else: {:ok, false}
   end
 
@@ -2247,7 +2252,7 @@ defmodule EhosPlatform.Server do
   #
   # `{:ok, true}` when it applied a lift, which a later failure then names.
   # sobelow_skip ["Traversal.FileModule"]
-  defp lift_protection(server, before_lift) do
+  defp lift_protection(server, before_lift, source \\ nil) do
     instance = Provider.instance(server.provider)
     attribute = Provider.protection_attribute(server.provider)
     plan = Path.join(server.dir, "unprotect.tfplan")
@@ -2261,7 +2266,8 @@ defmodule EhosPlatform.Server do
 
     if Provider.lifted_before_removal?(server.provider) do
       try do
-        with :ok <- tofu(server, planning, :unprotected),
+        with {:ok, server} <- lifting(server, source),
+             :ok <- tofu(server, planning, :unprotected),
              {:ok, resources} <- resource_changes(server, plan) do
           case lift_planned(resources, instance, attribute) do
             :none ->
@@ -2293,6 +2299,17 @@ defmodule EhosPlatform.Server do
     else
       {:ok, false}
     end
+  end
+
+  # ehos-tools#1444: the lift runs with the modules last applied, initialised for it, when `up`
+  # brings others: the state it writes then needs no newer provider than theirs, which a refusal
+  # after the lift leaves in use. The plan made again after the lift initialises the new ones.
+  defp lifting(server, nil), do: {:ok, server}
+  defp lifting(%{source: source} = server, source), do: {:ok, server}
+
+  defp lifting(server, source) do
+    server = %{server | source: source}
+    with :ok <- init(server), do: {:ok, server}
   end
 
   # What a lift's plan does: nothing to lift, the lift alone, or more, named. The server's change is
