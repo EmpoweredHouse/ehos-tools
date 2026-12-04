@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Security
 body: |-
-    `ehos_platform` asks for `yaml_elixir` 2.13 or later, which has the fix for
+    `ehos_platform` asks for `yaml_elixir` 2.13 or a later 2.x, which has the fix for
       [GHSA-598v-rvxm-fcp8](https://github.com/advisories/GHSA-598v-rvxm-fcp8): a project that
       depends on it can no longer resolve a `yaml_elixir` in which a YAML file with nested aliases
       uses exponential time and memory.

@@ -22,7 +22,7 @@ defmodule EhosRelease.MixProject do
   end
 
   # What the release workflow runs (T-34). Req calls GitHub's API, and yaml_elixir reads a
-  # caller's workflows as data; JSON is Elixir's own.
+  # caller's workflows, the changie fragments and `.changie.yaml` as data; JSON is Elixir's own.
   defp deps do
     [
       {:req, "~> 0.5"},

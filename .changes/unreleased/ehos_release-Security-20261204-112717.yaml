@@ -1,10 +1,10 @@
 project: ehos_release
 kind: Security
 body: |-
-    `ehos_release` asks for `yaml_elixir` 2.13 or later and the release runs with 2.13.0, which
-      has the fix for [GHSA-598v-rvxm-fcp8](https://github.com/advisories/GHSA-598v-rvxm-fcp8): a
-      changie fragment or a pin file with nested aliases no longer makes it use exponential time
-      and memory.
+    `ehos_release` asks for `yaml_elixir` 2.13 or a later 2.x and the release runs with 2.13.0,
+      which has the fix for [GHSA-598v-rvxm-fcp8](https://github.com/advisories/GHSA-598v-rvxm-fcp8):
+      a changie fragment, `.changie.yaml` or a workflow file with nested aliases no longer makes it
+      use exponential time and memory.
 time: 2026-12-04T11:27:17.074975+01:00
 custom:
     Breaking: "No"
