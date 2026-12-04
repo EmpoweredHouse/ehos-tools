@@ -3071,8 +3071,7 @@ defmodule EhosPlatform.ServerTest do
     test "allow refuses a plan that would also admit the block of another entry", %{opts: opts} do
       mock_tofu(%{
         "show" =>
-          {allow_plan(["192.0.2.0/24"], ["203.0.113.9/32", "192.0.2.0/24", "198.51.100.4/32"]),
-           0}
+          {allow_plan(["192.0.2.0/24"], ["203.0.113.9/32", "192.0.2.0/24", "198.51.100.4/32"]), 0}
       })
 
       assert Server.allow(Keyword.merge(opts, entry: "ana", addresses: ["198.51.100.4"])) ==
