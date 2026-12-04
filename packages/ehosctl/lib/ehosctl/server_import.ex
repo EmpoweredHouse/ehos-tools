@@ -712,7 +712,9 @@ defmodule Ehosctl.ServerImport do
       )
     ]
 
-  # With no command to paste, the advice stays: the values above say where the passphrase is.
+  # A guard: the moved name is a valid installation name with a suffix, so its commands can always
+  # be pasted, and a computer with no keychain tool keeps nothing apart. If neither holds, the
+  # advice stays without the commands.
   defp kept_apart_said(_commands, false),
     do: [
       "If you put the installation that was there back in its place, set " <>
@@ -762,7 +764,10 @@ defmodule Ehosctl.ServerImport do
   defp account_said(%{"provider" => "ovh"}), do: " ENTRY is your own entry in clouds.yaml."
   defp account_said(_place), do: ""
 
-  @doc "What `--json` prints: the installation, where it is, and the directory kept aside."
+  @doc """
+  What `--json` prints: the installation, where it is, the directory kept aside, who exported it
+  and when, and the names under which the keychain keeps passphrases. It holds no secret.
+  """
   @spec json(map()) :: map()
   def json(imported),
     do: %{

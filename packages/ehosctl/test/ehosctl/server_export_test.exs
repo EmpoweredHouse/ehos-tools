@@ -1632,7 +1632,8 @@ defmodule Ehosctl.ServerExportTest do
       {0, json, ""} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--json"], [])
 
-      assert %{"exported_by" => nil, "exported_at" => nil} = JSON.decode!(json)
+      assert %{"exported_by" => nil, "exported_at" => nil, "kept_state_passphrase_as" => nil} =
+               JSON.decode!(json)
     end
 
     test "refuses a file that is not an age file", %{receiver: receiver} do
