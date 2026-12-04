@@ -2085,7 +2085,7 @@ defmodule EhosPlatform.Server do
   defp taking_over(server, opts), do: fn -> take_over(server, opts) end
 
   # A lift that applied took the state over before it; a write again could only fail after it.
-  defp taken_over(_server, _opts, true = _lifted), do: :ok
+  defp taken_over(_server, _opts, lifted) when lifted in [true, :fallen_back], do: :ok
   defp taken_over(server, opts, false = _lifted), do: take_over(server, opts)
 
   defp take_over(server, opts) do
@@ -2223,7 +2223,7 @@ defmodule EhosPlatform.Server do
              :ok <- applied(made(server, planned.created?, mark)) do
           {:ok, before, planned.created?}
         end
-        |> said_unprotected(server, lifted, after_lift(server, opts))
+        |> said_unprotected(server, lifted, :up)
       end
     after
       _removed = File.rm(plan)
@@ -2266,7 +2266,8 @@ defmodule EhosPlatform.Server do
   #     never removes, replaces or updates anything on the way. A plan that would is refused, and
   #     the operator lifts the protection in the provider's console, after which none is left.
   #
-  # `{:ok, true}` when it applied a lift, which a later failure then names.
+  # `{:ok, true}` when it applied a lift, which a later failure then names, and `{:ok, :fallen_back}`
+  # when the modules of `server` applied it in place of `source`'s.
   # sobelow_skip ["Traversal.FileModule"]
   defp lift_protection(server, before_lift, source) do
     instance = Provider.instance(server.provider)
@@ -2298,7 +2299,7 @@ defmodule EhosPlatform.Server do
               with :ok <- before_lift.(),
                    :ok <-
                      tofu(server, ["apply", "-input=false", "-auto-approve", plan], :unprotected),
-                   do: {:ok, true}
+                   do: {:ok, lifted_by(server, source)}
 
             {:more, changed} ->
               {:error,
@@ -2326,6 +2327,11 @@ defmodule EhosPlatform.Server do
     server = %{server | source: source}
     with :ok <- init(server), do: {:ok, server}
   end
+
+  # Whether `source`'s modules applied the lift, or `server`'s in their place.
+  defp lifted_by(%{source: source}, source), do: true
+  defp lifted_by(_server, nil), do: true
+  defp lifted_by(_server, _source), do: :fallen_back
 
   # The lift's plan, with the server it ran with. ehos-tools#1460: a run stopped after the apply
   # and before its release was kept leaves a state the new modules' provider wrote, which the
@@ -2418,6 +2424,9 @@ defmodule EhosPlatform.Server do
   # removing the server, or `up` to keep it, which turns the protection back on.
   defp said_unprotected(result, server, lifted, next)
 
+  defp said_unprotected({:error, message}, server, :fallen_back, :up),
+    do: said_unprotected({:error, message}, server, true, :up_again)
+
   defp said_unprotected({:error, message}, server, true, next) do
     {:error,
      Failure.added(
@@ -2429,15 +2438,6 @@ defmodule EhosPlatform.Server do
 
   defp said_unprotected(result, _server, _lifted, _next), do: result
 
-  # What `up` says to run after it stopped past the lift. ehos-tools#1460: when other modules
-  # lifted it, the caller keeps them unless the apply ran, and they may not read the state that a
-  # lift with the new modules wrote, so the same `up` runs again, which replaces the server.
-  defp after_lift(server, opts) do
-    lift_source = opts[:lift_source]
-
-    if lift_source in [nil, server.source], do: :up, else: :up_again
-  end
-
   defp lifted_next(server, :down, _message),
     do:
       "run #{suggested(server, "down")} again to finish removing it, or " <>
@@ -2446,6 +2446,9 @@ defmodule EhosPlatform.Server do
   defp lifted_next(server, :up, _message),
     do: "#{suggested(server, "up")} turns it back on for a server still there"
 
+  # ehos-tools#1460: after a lift that fell back to the new modules, a caller keeps the modules
+  # last applied unless the apply ran, and they may not read the state that lift wrote, so the
+  # same `up` runs again, which replaces the server.
   defp lifted_next(server, :up_again, message) do
     if Failure.applied?(message),
       do: lifted_next(server, :up, message),

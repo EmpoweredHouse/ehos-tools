@@ -3368,6 +3368,33 @@ defmodule EhosPlatform.ServerTest do
                 )}
     end
 
+    test "on GCP, says up turns the protection back on when the modules last applied lifted it",
+         %{opts: opts} do
+      Process.put(:plans, [{"", 0}, {"", 0}, {"Error: quota\n", 1}])
+
+      mock_tofu(%{
+        "plan" => fn args ->
+          [answer | rest] = Process.get(:plans)
+          Process.put(:plans, rest)
+          if answer == {"", 0}, do: tofu(args), else: answer
+        end,
+        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
+        lift: {lift_json(), 0}
+      })
+
+      applied = Source.checkout("/src/applied")
+
+      assert Server.up(gcp(opts, replace: true, lift_source: applied)) ==
+               {:error,
+                Failure.new(
+                  "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
+                    "from ehos-gcpx; `mix ehos.server up` turns it back on for a server still " <>
+                    "there",
+                  "tofu plan",
+                  "Error: quota\n"
+                )}
+    end
+
     test "on GCP, says up turns the protection back on when it stops after a lift with the " <>
            "modules it applies",
          %{opts: opts} do
@@ -3394,10 +3421,14 @@ defmodule EhosPlatform.ServerTest do
                 )}
     end
 
-    test "on GCP, says up turns the protection back on when the apply ran after a lift with " <>
-           "other modules",
+    test "on GCP, says up turns the protection back on when the apply ran after a lift that fell " <>
+           "back to the new modules",
          %{opts: opts} do
       mock_tofu(%{
+        "plan" => fn
+          ["-chdir=/src/applied/deploy/tofu/gcp" | _] -> {"Error: newer\n", 1}
+          args -> tofu(args)
+        end,
         "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
         "apply" => {"Error: quota", 1},
         lift: {lift_json(), 0}
