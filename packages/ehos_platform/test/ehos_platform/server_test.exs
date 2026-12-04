@@ -861,6 +861,13 @@ defmodule EhosPlatform.ServerTest do
       assert progress() == [planning(), updating(), address_changed()]
     end
 
+    # A reserved address made again, as after it was released by hand, moves with any modules.
+    test "offers older modules only for the move from an ephemeral address", %{opts: opts} do
+      mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["update"], false), 0}})
+
+      assert Server.up(opts) == moving("192.0.2.1", false)
+    end
+
     test "refuses a server made again at a new address unless both --replace and :move_address are given",
          %{opts: opts} do
       mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["delete", "create"]), 0}})
@@ -5894,11 +5901,13 @@ defmodule EhosPlatform.ServerTest do
   # A plan that turns off the server's ephemeral address and makes its reserved one, on a state
   # whose address was `before`, if any: what the module of EHOS 0.34.0 plans for a server made
   # before it (eh-os D-124).
-  defp address_moving_plan(before, instance_actions \\ ["update"]) do
+  defp address_moving_plan(before, instance_actions \\ ["update"], ephemeral? \\ true) do
     prior = if before, do: %{"values" => %{"outputs" => %{"public_ip" => %{"value" => before}}}}
+    assign = fn value -> %{"create_vnic_details" => [%{"assign_public_ip" => value}]} end
+    {old, new} = if ephemeral?, do: {assign.("true"), assign.("false")}, else: {%{}, %{}}
 
     instance_actions
-    |> plan_json()
+    |> plan_json("oci_core_instance.server", old, new)
     |> Jason.decode!()
     |> Map.update!(
       "resource_changes",

@@ -147,9 +147,11 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   `--move-address`. `up` then says the new address. If the console has a host of sslip.io,
   install EHOS again with `--host`. If it has a host of your own, change its DNS record. A server
   on Oracle Cloud that a release before EHOS 0.34.0 made has an address that changes one time. If
-  a change cannot wait, such as the addresses that SSH admits, run `up` without `--version`: the
-  release that `up` kept is the one last applied, and its modules keep the address. This does not
-  apply with `--replace`: a server made again gets a new address.
+  a change cannot wait on such a server, such as the addresses that SSH admits, use the modules
+  last applied to it: they keep the address. Run `up` without `--version` if `up` kept that
+  release. A server made with `mix ehos.server` has no release kept: give `--version` with the
+  release last applied. This does not apply with `--replace`: a server made again gets a new
+  address.
 - `--force`: run from a copy of the installation that another installation administrator owns, or
   that you handed over
   ([Giving an installation to another installation administrator in a file](server-export.md)).

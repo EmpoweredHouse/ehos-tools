@@ -2755,6 +2755,9 @@ defmodule EhosPlatform.Server do
        # What would take the reserved public address from the server, which the provider would
        # then delete.
        taken: Provider.address_taken(provider, Map.get(plan, "resource_changes", [])),
+       # Whether the move is the one from an Oracle server's ephemeral address (eh-os D-124).
+       ephemeral_dropped?:
+         Provider.ephemeral_dropped?(provider, Map.get(plan, "resource_changes", [])),
        # Whether the apply makes the server, anew or again, as after it was removed by hand.
        created?:
          Enum.any?(resources, fn {address, actions, _change} ->
@@ -2897,17 +2900,14 @@ defmodule EhosPlatform.Server do
   end
 
   # Oracle's module before EHOS 0.34.0 gives the server an ephemeral address, which an apply that
-  # keeps the instance keeps: the modules last applied serve a change that cannot wait. A server
-  # made again loses that address with any module, and on another provider the address that moves
-  # is the one every release reserves.
-  defp kept_by_older_modules(%{provider: :oci} = server, planned) do
-    if Provider.instance(:oci) in planned.deleted,
-      do: "",
-      else:
-        ". If a change cannot wait, such as the addresses that SSH admits, run " <>
-          "#{suggested(server, "up")} with the modules last applied to the server, from a " <>
-          "release before EHOS 0.34.0: they keep its address"
-  end
+  # keeps the instance keeps: when the plan drops that address from a server it keeps, the modules
+  # last applied serve a change that cannot wait. Any other move (a server made again, an address
+  # every release reserves) happens with those modules too.
+  defp kept_by_older_modules(server, %{ephemeral_dropped?: true}),
+    do:
+      ". If a change cannot wait, such as the addresses that SSH admits, run " <>
+        "#{suggested(server, "up")} with the modules last applied to the server, from a " <>
+        "release before EHOS 0.34.0: they keep its address"
 
   defp kept_by_older_modules(_server, _planned), do: ""
 
