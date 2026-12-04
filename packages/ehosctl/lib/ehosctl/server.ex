@@ -723,21 +723,28 @@ defmodule Ehosctl.Server do
         Output.warn(
           "EHOS_STATE_PASSPHRASE differs from the state passphrase that " <>
             "#{Ehosctl.StatePassphrase.current().where()} keeps for the installation #{name}.",
-          differs_advice(name, no_state?(Platform.dir(home: home(opts), name: name)))
+          differs_advice(name, folder(Platform.dir(home: home(opts), name: name)))
         )
     end
   end
 
   # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
-  # it: with no state in the folder, the keychain's passphrase is from a folder removed after
-  # `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new state
-  # with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
-  defp differs_advice(name, true),
+  # it: with no file of a state in the folder, the keychain's passphrase is from a folder removed
+  # after `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new
+  # state with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
+  defp differs_advice(name, :none),
     do:
       "The folder of the installation holds no state, so that passphrase is from a folder " <>
         "that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
 
-  defp differs_advice(_name, false),
+  # A backup or a copy that the keychain's passphrase may be the only one to open.
+  defp differs_advice(_name, :leftover),
+    do:
+      "The folder of the installation holds a backup or a copy of a state, but no state. " <>
+        "ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while those files " <>
+        "need it."
+
+  defp differs_advice(_name, :state),
     do:
       "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
         "and run the command again."
@@ -765,38 +772,62 @@ defmodule Ehosctl.Server do
   # state with the passphrase of a folder that was removed or moved, which the keychain still
   # keeps (ehos-tools#1423). `adopt` always starts from a folder with no state.
   defp no_stale_passphrase(subcommand, base, opts) when subcommand in [:up, :adopt] do
-    if stale_passphrase?(subcommand, base, opts),
-      do: {:error, :failed, stale_refusal(base[:name])},
+    dir = Platform.dir(base)
+
+    if kept_passphrase?(base, opts) and refused?(subcommand, dir),
+      do: {:error, :failed, stale_refusal(base[:name], folder(dir))},
       else: :ok
   end
 
   defp no_stale_passphrase(_subcommand, _base, _opts), do: :ok
 
-  # The refusal counts as a state only what OpenTofu reads, readable or not: a backup, or a link
-  # to nothing, would let a new state take the passphrase. `adopt` goes on to
-  # `EhosPlatform.Server` when the copy in plain text that an `adopt` that stopped leaves is
-  # there, so that it names the file.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp stale_passphrase?(subcommand, base, opts) do
+  # The passphrase came from the keychain: neither `opts` nor the variable gave one.
+  defp kept_passphrase?(base, opts) do
     variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
-    dir = Platform.dir(base)
-
-    not Keyword.has_key?(opts, :passphrase) and variable in [nil, ""] and
-      base[:passphrase] != nil and not File.exists?(Path.join(dir, "terraform.tfstate")) and
-      not (subcommand == :adopt and file?(dir, "adopt.tfstate"))
+    not Keyword.has_key?(opts, :passphrase) and variable in [nil, ""] and base[:passphrase] != nil
   end
 
-  # The advice to remove the keychain's passphrase counts any file of a state, readable or not:
-  # OpenTofu's state, its backup, or the copy in plain text that an `adopt` that stopped leaves.
-  # That passphrase may be the only one that opens it.
-  defp no_state?(dir),
-    do:
-      not Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &file?(dir, &1))
+  # Only a state that OpenTofu reads lets a new state take the keychain's passphrase. `adopt`
+  # goes on to `EhosPlatform.Server` when the copy in plain text that an `adopt` that stopped
+  # leaves is there, so that it names the file.
+  defp refused?(:adopt, dir), do: folder(dir) != :state and not file?(dir, "adopt.tfstate")
+  defp refused?(:up, dir), do: folder(dir) != :state
+
+  # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
+  # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
+  # copy in plain text that an `adopt` that stopped leaves); else nothing.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp folder(dir) do
+    cond do
+      File.exists?(Path.join(dir, "terraform.tfstate")) ->
+        :state
+
+      Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &file?(dir, &1)) ->
+        :leftover
+
+      true ->
+        :none
+    end
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp file?(dir, file), do: match?({:ok, _stat}, File.lstat(Path.join(dir, file)))
 
-  defp stale_refusal(name) do
+  defp stale_refusal(name, :leftover) do
+    where = Ehosctl.StatePassphrase.current().where()
+
+    Failure.new("ehosctl changed nothing.",
+      reason:
+        "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, and " <>
+          "the folder of the installation holds a backup or a copy of a state, but no state. " <>
+          "ehosctl does not make a new state with that passphrase.",
+      advice:
+        "Keep that passphrase while those files need it. Set EHOS_STATE_PASSPHRASE to the " <>
+          "passphrase of the new state, and run the command again."
+    )
+  end
+
+  defp stale_refusal(name, :none) do
     where = Ehosctl.StatePassphrase.current().where()
 
     reason =

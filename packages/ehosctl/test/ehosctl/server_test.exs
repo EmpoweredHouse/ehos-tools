@@ -726,8 +726,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
-    # A state that cannot be read is still a state. A backup or the plain copy an `adopt` that
-    # stopped leaves is not one that OpenTofu reads, so `up` refuses with them alone.
+    # A state that cannot be read is still a state.
     test "with a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the passphrase it reads",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       serve_releases(github, [release("0.5.0", modules(dir))])
@@ -744,17 +743,6 @@ defmodule Ehosctl.ServerTest do
 
       File.rm!(state)
 
-      for file <- ~w(terraform.tfstate.backup adopt.tfstate) do
-        path = Path.join([home, "office", file])
-        File.write!(path, "{}")
-
-        assert {1, "", "ehosctl changed nothing.\n" <> _why} =
-                 ehosctl(~w(server up --installation office), opts)
-
-        assert platform_calls() == []
-        File.rm!(path)
-      end
-
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
       {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)
@@ -766,6 +754,50 @@ defmodule Ehosctl.ServerTest do
                  "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
                  "folder that you moved uses that passphrase, remove it:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account office\n"
+
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == @passphrase
+    end
+
+    # A backup or the plain copy an `adopt` that stopped leaves is not a state that OpenTofu
+    # reads, but the keychain's passphrase may be the only one that opens it.
+    test "with a backup or a copy of a state alone, refuses the keychain's passphrase and says " <>
+           "to keep it",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      made(home, "office")
+      mock_kept_passphrase("office")
+
+      for file <- ~w(terraform.tfstate.backup adopt.tfstate) do
+        path = Path.join([home, "office", file])
+        File.write!(path, "{}")
+
+        assert ehosctl(~w(server up --installation office), opts) ==
+                 {1, "",
+                  "ehosctl changed nothing.\n" <>
+                    "  The Secret Service keeps a state passphrase for the installation office, " <>
+                    "and the folder of the installation holds a backup or a copy of a state, " <>
+                    "but no state. ehosctl does not make a new state with that passphrase.\n" <>
+                    "What to do:\n" <>
+                    "  Keep that passphrase while those files need it. Set " <>
+                    "EHOS_STATE_PASSPHRASE to the passphrase of the new state, and run the " <>
+                    "command again.\n"}
+
+        assert platform_calls() == []
+        File.rm!(path)
+      end
+
+      File.write!(Path.join([home, "office", "terraform.tfstate.backup"]), "{}")
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+
+      assert ehosctl(~w(server up --installation office), opts) ==
+               {0, "✓ up done.\n",
+                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                  "Service keeps for the installation office.\n" <>
+                  "  The folder of the installation holds a backup or a copy of a state, but no " <>
+                  "state. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while " <>
+                  "those files need it.\n"}
 
       assert [up: up] = platform_calls()
       assert up[:passphrase] == @passphrase
