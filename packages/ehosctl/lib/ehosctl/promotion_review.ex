@@ -636,7 +636,7 @@ defmodule Ehosctl.PromotionReview do
   defp opened_by_said("domain"), do: "The domain opens it, as the default of its contracts."
   defp opened_by_said(_opened_by), do: nil
 
-  defp guidance(%{"guidance" => nil}), do: "none"
+  defp guidance(%{"guidance" => nil}), do: Output.none()
   defp guidance(%{"guidance" => guidance}), do: Refusal.shown(guidance)
 
   # eh-os D-146: what the candidate changes in production's code, or what is missing to compare

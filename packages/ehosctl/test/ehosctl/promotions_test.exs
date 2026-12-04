@@ -267,6 +267,42 @@ defmodule Ehosctl.PromotionsTest do
       refute stdout =~ "AI assistants"
     end
 
+    test "says a guidance that is not there as none, escapes what the application wrote, and keeps only the fields it reads",
+         %{provider: provider, opts: opts} do
+      change = %{
+        "capability" => "ledger.flag_entry",
+        "kind" => "command",
+        "label" => "Flag an entry",
+        "later" => "unread",
+        "from" => %{
+          "exposure" => "hidden",
+          "confirm" => nil,
+          "guidance" => nil,
+          "opened_by" => nil
+        },
+        "to" => %{
+          "exposure" => "listed",
+          "confirm" => true,
+          "guidance" => "Ask\e[2J\u202Efirst",
+          "opened_by" => "contract",
+          "later" => "unread"
+        }
+      }
+
+      api(provider, "GET", @review_path, 200, Map.put(review(), "assistants", [change]))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      assert stdout =~ "\n      Guidance before: <none>\n"
+      assert stdout =~ ~S(      Guidance after: "Ask\e[2J\u202Efirst") <> "\n"
+      refute stdout =~ "\e[2J"
+
+      {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
+
+      assert JSON.decode!(json)["review"]["assistants"] == [
+               change |> Map.delete("later") |> Map.update!("to", &Map.delete(&1, "later"))
+             ]
+    end
+
     test "says when the candidate changes nothing for AI assistants",
          %{provider: provider, opts: opts} do
       api(provider, "GET", @review_path, 200, Map.put(review(), "assistants", []))
