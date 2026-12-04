@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1413]
 ---
 
-# T-47 · `ehosctl server allow` keeps the addresses SSH admits as named entries in a file beside the state, and only the owner of the state changes them, through a plan that targets the SSH rule alone; `up` keeps the entries, and `--ssh-from` goes over two releases
+# T-48 · `ehosctl server allow` keeps the addresses SSH admits as named entries in a file beside the state, and only the owner of the state changes them, through a plan that targets the SSH rule alone; `up` keeps the entries, and `--ssh-from` goes over two releases
 
 ## Context and problem statement
 
