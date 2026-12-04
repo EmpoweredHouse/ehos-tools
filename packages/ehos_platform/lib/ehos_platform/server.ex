@@ -178,6 +178,10 @@ defmodule EhosPlatform.Server do
       name one (`--version` for `ehosctl`). None: they name the release in words.
     * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
       false, and `up` then refuses such a plan without changing anything.
+    * `:move_address` — let `up` move a server that has a public address to a new one, as the
+      module of a release that reserves the address does once to a server made with an ephemeral
+      one (eh-os D-124). Defaults to false, and `up` then refuses such a plan without changing
+      anything, saying what stops working until the operator acts (ehos-tools#1378).
     * `:force` — let `up` and `down` run from a folder that does not own the state: a copy that
       `ehosctl server import` read, or one that `hand_over/3` marked (T-45). They take the state
       over, before anything changes. Defaults to false, and they then refuse.
@@ -2148,7 +2152,8 @@ defmodule EhosPlatform.Server do
     next = vars_path(server) <> ".next"
 
     try do
-      prepare = fn -> prepare_apply(server, vars, ssh_from, replace?, plan, next) end
+      allowed = {replace?, Keyword.get(opts, :move_address, false)}
+      prepare = fn -> prepare_apply(server, vars, ssh_from, allowed, plan, next) end
 
       # Taken over with `:force` once the plan has passed every check that refuses with nothing
       # changed: before the lift of the protection applies, or after it when there is none.
@@ -2337,7 +2342,7 @@ defmodule EhosPlatform.Server do
   # The variables written, the module initialised, the plan made and read, and the place recorded:
   # what `changes/2` read of the plan, the addresses it removes, which `replace?` must allow,
   # among them.
-  defp prepare_apply(server, vars, ssh_from, replace?, plan, next) do
+  defp prepare_apply(server, vars, ssh_from, {replace?, move?}, plan, next) do
     # `--replace` makes the server again even when nothing about it changed, which is how a
     # changed cloud-init document or a newer image reaches it.
     replacing =
@@ -2352,6 +2357,7 @@ defmodule EhosPlatform.Server do
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),
          :ok <- address_kept(server, planned.taken),
+         :ok <- allow_move(server, planned.moved, move?),
          :ok <- own_key_on_new_server(server, vars, planned),
          :ok <- key_in_place(server, vars, planned),
          :ok <- record_place(server, vars) do
@@ -2728,6 +2734,12 @@ defmodule EhosPlatform.Server do
   end
 
   defp changes({:ok, %{} = plan}, provider) do
+    before =
+      case dig(plan, ["prior_state", "values", "outputs", "public_ip", "value"]) do
+        address when is_binary(address) -> address
+        _none -> nil
+      end
+
     resources =
       for %{"address" => address, "change" => %{"actions" => actions} = change} <-
             Map.get(plan, "resource_changes", []),
@@ -2766,15 +2778,19 @@ defmodule EhosPlatform.Server do
        # eh-os D-208: false on an Oracle Cloud server that a new provisioning key reaches only
        # when it is made again; nil where the module has no such output.
        in_place: dig(plan, ["planned_values", "outputs", "provisioning_key_in_place", "value"]),
-       before:
-         case dig(plan, ["prior_state", "values", "outputs", "public_ip", "value"]) do
-           address when is_binary(address) -> address
-           _none -> nil
-         end
+       before: before,
+       # eh-os D-124: the address the server leaves, when the plan makes the address that
+       # outlives the server for a server that had one. A first `up` had none.
+       moved:
+         if(before && address_made?(resources, Provider.public_address(provider)), do: before)
      }}
   end
 
   defp changes(_other, _provider), do: {:error, "`tofu show -json` did not print a plan"}
+
+  defp address_made?(resources, address),
+    do:
+      Enum.any?(resources, fn {at, actions, _change} -> at == address and "create" in actions end)
 
   defp shown(value) when is_binary(value) or is_number(value), do: to_string(value)
   defp shown(value), do: inspect(value)
@@ -2855,6 +2871,25 @@ defmodule EhosPlatform.Server do
        "provider would delete it. Nothing was changed. The plan changes " <>
        "#{Enum.join(taken, ", ")}. A state that an older `adopt` wrote is one cause: move " <>
        "#{server.dir} aside, then run #{suggested(server, "adopt --provider oci")} again"}
+  end
+
+  defp allow_move(_server, nil, _move?), do: :ok
+  defp allow_move(_server, _moved, true), do: :ok
+
+  # eh-os D-124: said after the apply too (`moved/3`), but by then the old address is released,
+  # and the console and every application stop answering at once. Asked for before, as a removal
+  # is, so the operator chooses the time (ehos-tools#1378).
+  defp allow_move(server, moved, false) do
+    {:error,
+     "ehosctl changed nothing. Applying this moves ehos-#{server.name} from #{moved} to a new " <>
+       "address, which outlives the server. #{Provider.title(server.provider)} releases " <>
+       "#{moved} and can give it to someone else. Until you act, these stop working:\n" <>
+       "  - the console's host of sslip.io, and the address of each application, which name " <>
+       "#{moved}: install EHOS again with the new address in --host;\n" <>
+       "  - each rule that admits #{moved}, such as a mail relay's rule, and each pipeline " <>
+       "that names the console.\n" <>
+       "Choose a time, then run #{suggested(server, "up")} again, with the same options and " <>
+       "--move-address. ehosctl says the new address when the apply is done"}
   end
 
   defp allow_removal(_server, [], _replace?), do: :ok

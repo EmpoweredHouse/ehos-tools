@@ -70,6 +70,18 @@ defmodule EhosPlatform.Server.Provider do
   def instance(:ovh), do: "openstack_compute_instance_v2.server"
 
   @doc """
+  The address in the provider's module of the server's public address that outlives the server
+  (eh-os D-124): a reserved address on Oracle Cloud, an Elastic IP on AWS, a static address on GCP,
+  a floating IP on OVHcloud. A plan that makes it, for a server that had an address, moves the
+  server to a new address.
+  """
+  @spec public_address(t()) :: String.t()
+  def public_address(:oci), do: "oci_core_public_ip.server"
+  def public_address(:aws), do: "aws_eip.server"
+  def public_address(:gcp), do: "google_compute_address.server"
+  def public_address(:ovh), do: "openstack_networking_floatingip_v2.server"
+
+  @doc """
   Whether the provider's module asks the provider to refuse deleting the server, through its
   `deletion_protection` variable (ehos-tools#430): AWS's termination protection and GCP's deletion
   protection. Oracle and OVHcloud have none on an instance, and their modules say so.

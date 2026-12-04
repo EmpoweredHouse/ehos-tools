@@ -140,6 +140,13 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   one cause: then do not use `--replace`. Get a copy made after the last `up` from the
   installation administrator who owns the state. If no installation administrator is left, follow
   [Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left).
+- `--move-address`: without it, `up` refuses a plan that moves a server to a new public address,
+  and changes nothing. The refusal names the old address. After the move, the console and each
+  application do not answer at the old address, and each rule that admits it stops working.
+  Choose a time, stop the pipelines that name the console, then run `up` again with
+  `--move-address`. `up` then says the new address, and tells you to install EHOS again with
+  `--host`. A server on Oracle Cloud that a release before EHOS 0.34.0 made has an address that
+  changes one time.
 - `--force`: run from a copy of the installation that another installation administrator owns, or
   that you handed over
   ([Giving an installation to another installation administrator in a file](server-export.md)).
