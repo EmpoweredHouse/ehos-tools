@@ -376,7 +376,8 @@ defmodule Ehosctl.ServerTest do
 
       {0, _stdout, ""} = ehosctl(~w(server up --provider gcp --version 0.5.0), opts)
 
-      # What the platform says when the plan made again after the lift moves the address.
+      # What the platform says when the plan made again after the lift moves the address, as when
+      # the address was removed between the two plans: any refusal there has no mark.
       refused =
         "ehosctl changed nothing. Applying this moves ehos-trial from 203.0.113.10 to a new " <>
           "address. Google Cloud releases 203.0.113.10 and can give it to someone else. Until " <>
