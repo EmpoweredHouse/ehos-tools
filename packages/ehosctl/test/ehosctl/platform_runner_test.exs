@@ -30,6 +30,26 @@ defmodule Ehosctl.PlatformRunnerTest do
     assert cwd != File.cwd!()
   end
 
+  # ehos-tools#1421: a pin installed from its backend, as `ehosctl doctor` advises, has no short
+  # name to mise.
+  test "finds a pin mise installed by its backend alone", %{tmp_dir: dir} do
+    kubectl = Path.join(dir, "kubectl-1.37.1")
+    File.write!(kubectl, "")
+
+    {mise, log} =
+      fake_mise(dir, """
+      case "$4" in
+        aqua:*) echo '#{kubectl}' ;;
+        *) echo "mise ERROR $4 is not installed" >&2; exit 1 ;;
+      esac
+      """)
+
+    assert PlatformRunner.resolve("kubectl", mise: mise) == {:ok, kubectl}
+
+    assert [_cwd, _ceiling, "1", "which kubectl --tool aqua:kubernetes/kubernetes/kubectl@1.37.1"] =
+             log |> File.read!() |> String.trim() |> String.split("|")
+  end
+
   test "a pin mise has not installed is a program not found, not another version", %{tmp_dir: dir} do
     {mise, _log} = fake_mise(dir, "echo 'mise ERROR helm@4.3.0 is not installed' >&2; exit 1")
     assert PlatformRunner.resolve("helm", mise: mise) == {:error, :not_found}
