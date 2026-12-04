@@ -32,6 +32,10 @@ defmodule Ehosctl.Server do
   the key a new server takes, the provisioning key, so that `--ssh-key` chooses only the key this
   workstation logs in with; `--provisioning-key` replaces it.
 
+  `allow`, mounted here, keeps the addresses SSH admits as named entries, and changes one of them
+  alone (`Ehosctl.ServerAllow`, T-48). `up` keeps every entry; `up --ssh-from` replaces the
+  entries without a name, and says that the next release removes it.
+
   `adopt` writes a new state for a server that exists, from the resources its module makes in the
   cloud account, on GCP and Oracle Cloud (`EhosPlatform.Server.adopt/1`, T-39): the way back to
   these commands for the company that owns an installation, when its copy of the state is old or
@@ -68,7 +72,13 @@ defmodule Ehosctl.Server do
 
   @impl Ehosctl.Command
   def mounted,
-    do: [Ehosctl.ServerAdmin, Ehosctl.ServerHandover, Ehosctl.ServerExport, Ehosctl.ServerImport]
+    do: [
+      Ehosctl.ServerAdmin,
+      Ehosctl.ServerAllow,
+      Ehosctl.ServerHandover,
+      Ehosctl.ServerExport,
+      Ehosctl.ServerImport
+    ]
 
   @where [
     installation: [
@@ -127,8 +137,9 @@ defmodule Ehosctl.Server do
       multiple: true,
       help:
         "An IPv4 block or address that the server admits SSH from, /16 or narrower. Repeat it " <>
-          "for several. By default the public addresses of this machine. Each `up` replaces " <>
-          "the blocks before."
+          "for several. Each `up --ssh-from` replaces the blocks without a name, and keeps the " <>
+          "named entries of `allow`. The next release removes it: use `allow`. The first `up` " <>
+          "admits the public addresses of this machine by default."
     ],
     availability_domain: [
       long: "--availability-domain",
@@ -395,7 +406,8 @@ defmodule Ehosctl.Server do
 
   @doc """
   Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
-  returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, and
+  returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, `allow`
+  and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), and
   `export --hand-over` until it has marked the folder as handed over. A command that finds it
   refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
   stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
@@ -409,8 +421,8 @@ defmodule Ehosctl.Server do
   # sobelow_skip ["Traversal.FileModule"]
   def with_lock(home, name, fun) do
     busy =
-      "Another ehosctl command runs for the installation #{name}: server up, down, adopt or " <>
-        "export --hand-over. When it has finished, run this command again."
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
+        "allow, admin remove or export --hand-over. When it has finished, run this command again."
 
     with :ok <- home_made(home),
          do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
@@ -649,13 +661,20 @@ defmodule Ehosctl.Server do
   # eh-os D-199: the person who makes a server is its first installation administrator, by their
   # user name on this workstation unless `--administrator` names them; `EhosPlatform.Server.up/1`
   # makes a name of it, and refuses one it cannot.
-  defp default_administrator(base, :up) do
-    env = Ehosctl.SystemEnv.current().all()
-    user = Enum.find([env["USER"], env["LOGNAME"]], "", &(&1 not in [nil, ""]))
-    Keyword.put(base, :default_administrator, user)
-  end
+  defp default_administrator(base, :up),
+    do: Keyword.put(base, :default_administrator, user_name())
 
   defp default_administrator(base, _subcommand), do: base
+
+  @doc """
+  The user name on this workstation, `USER`, else `LOGNAME`, else `""`: the name `up` gives the
+  first installation administrator, and `allow` its entry, unless one is given.
+  """
+  @spec user_name() :: String.t()
+  def user_name do
+    env = Ehosctl.SystemEnv.current().all()
+    Enum.find([env["USER"], env["LOGNAME"]], "", &(&1 not in [nil, ""]))
+  end
 
   # `down` says what is lost and asks for the installation's name before anything else, a download
   # included; one never made was refused before (`installation/3`). Only the exact name goes on, as
@@ -934,9 +953,9 @@ defmodule Ehosctl.Server do
   # protection on GCP, which changes the state but applies nothing of the modules (ehos-tools#1435).
   # The lift runs with the modules kept, so a refused plan leaves a state that they read
   # (`lift_source/4`).
-  defp run(:up, server, _parsed, platform_opts, pending, _opts) do
+  defp run(:up, server, parsed, platform_opts, pending, _opts) do
     dir = Platform.dir(platform_opts)
-    up = server.up(platform_opts)
+    up = platform_opts |> server.up() |> ssh_from_notice(parsed.options[:ssh_from], platform_opts)
     result = platform(up)
 
     cond do
@@ -974,6 +993,22 @@ defmodule Ehosctl.Server do
       |> forget_warning(platform_opts[:name], opts)
       |> keychain_warning(platform_opts[:name])
       |> platform()
+
+  # T-48: `--ssh-from` goes over two releases. This one still takes it, and says what replaces it.
+  defp ssh_from_notice({:ok, %Report{} = report}, [_ | _] = blocks, platform_opts) do
+    allow =
+      "ehosctl server allow --installation #{Shell.word(platform_opts[:name])} --name NAME" <>
+        Enum.map_join(blocks, &" --address #{Shell.word(&1)}")
+
+    notice =
+      {"The next release of ehosctl removes --ssh-from from up.",
+       "Give the blocks of each entry to allow in its place. NAME is the name of the " <>
+         "installation administrator or range:\n  #{allow}"}
+
+    {:ok, %{report | warnings: report.warnings ++ [notice]}}
+  end
+
+  defp ssh_from_notice(result, _blocks, _platform_opts), do: result
 
   # Whether `up` applied the modules: its success, or its error's mark.
   defp applied?({:ok, _report}), do: true

@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Deprecated
+body: |-
+    `ehosctl server up --ssh-from` replaces only the SSH entries without a name, and warns that the next release
+      removes it. Give the blocks of each entry to `ehosctl server allow --name NAME --address BLOCK` in its place.
+time: 2026-12-04T23:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1413

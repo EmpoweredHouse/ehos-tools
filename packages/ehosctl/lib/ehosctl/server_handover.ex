@@ -79,7 +79,7 @@ defmodule Ehosctl.ServerHandover do
       account (`project` on GCP, `aws_account_id`, `tenancy_ocid`, `project_id` on OVHcloud);
     * `home`, where the installations are kept, as a person types it (`~/.ehos`);
     * `ssh_key`, the private key `up` recorded, as it is recorded;
-    * `ssh_from`, the blocks the last `up` admitted SSH from;
+    * `ssh_from`, the blocks SSH admits, as the last `up` or `allow` wrote them;
     * `administrator`, the installation administrator this workstation acts as (eh-os D-199), or
       `nil` on an installation that has none of their own yet;
     * `oci_profile`, the profile of `~/.oci/config` that `up` reads on Oracle, `DEFAULT` unless
@@ -432,13 +432,10 @@ defmodule Ehosctl.ServerHandover do
       run(
         "If you leave the installation, the person removes your access after they take it over. " <>
           "On Google Cloud, the metadata of the server can hold your key, which comes back after " <>
-          "a removal: the person first puts their own key there. ADDRESS is their public IPv4 " <>
-          "address, so that SSH still admits them. Each up replaces the addresses that SSH " <>
-          "admits: before this step, the person runs ehosctl server handover again on their " <>
-          "machine, and uses the up that it gives:",
+          "a removal: the person first puts their own key there. The removal also removes your " <>
+          "SSH entry, if one has your name:",
         [
-          "ehosctl server up --installation #{n} --ssh-key #{key} --provisioning-key #{key}.pub" <>
-            kept(facts) <> " --ssh-from ADDRESS",
+          "ehosctl server up --installation #{n} --ssh-key #{key} --provisioning-key #{key}.pub",
           "ehosctl server admin remove #{word(you)} --installation #{n}"
         ]
       ),
@@ -705,11 +702,12 @@ defmodule Ehosctl.ServerHandover do
       end
 
     run(
-      "SSH admits only the addresses that the last up was given: #{admitted} The installation " <>
-        "administrator who owns the state gives the address of each administrator to each up. " <>
-        "ADDRESS is the public IPv4 address of the person. If you give a copy, run this up " <>
-        "before the export: a copy made before it misses its change:",
-      ["ehosctl server up --installation #{word(facts.name)}#{kept(facts)} --ssh-from ADDRESS"]
+      "SSH admits only the addresses of its entries: #{admitted} The installation " <>
+        "administrator who owns the state admits the address of each administrator with " <>
+        "allow, under their name. NAME is the name of the person, and ADDRESS their public " <>
+        "IPv4 address. If you give a copy, run this allow before the export: a copy made " <>
+        "before it misses its change:",
+      ["ehosctl server allow --installation #{word(facts.name)} --name NAME --address ADDRESS"]
     )
   end
 
@@ -727,8 +725,8 @@ defmodule Ehosctl.ServerHandover do
           ["ehosctl server import FILE"]
         ),
         say(
-          "After a hand-over, the person runs the up that ehosctl prints, to admit their address " <>
-            "on SSH. A copy runs no up: the owner of the state admits the address."
+          "After a hand-over, the person runs the allow that ehosctl prints, to admit their " <>
+            "address on SSH. A copy runs no allow: the owner of the state admits the address."
         ),
         run(
           "Add the installation to ehosctl, with the token of the machine account from the " <>
@@ -797,9 +795,6 @@ defmodule Ehosctl.ServerHandover do
   end
 
   defp vault(facts), do: "ehos-#{facts.name}"
-
-  # Each `up` replaces the blocks SSH admits, so one that leaves them out shuts the others out.
-  defp kept(facts), do: Enum.map_join(facts.ssh_from, &" --ssh-from #{word(&1)}")
 
   defp say(sentence), do: {sentence, []}
   defp run(sentence, commands), do: {sentence, commands}

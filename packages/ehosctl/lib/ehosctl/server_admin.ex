@@ -9,6 +9,11 @@ defmodule Ehosctl.ServerAdmin do
   installation's state, so it needs the state passphrase, and needs no cloud credential. The
   installation is chosen as for every `ehosctl server` command (`Ehosctl.Server.installation/3`).
 
+  `remove` removes the person's SSH entry too, when one has their name (T-48): in the folder that
+  owns the state it holds the installation's lock, removes the key, then the entry, which needs a
+  sign-in to the cloud account, as `allow --remove` does. From a copy, it removes the key, and
+  prints the `allow --remove` command the owner runs.
+
   On an installation made before eh-os D-199, every administrator holds the shared key: `list`
   shows it unnamed, `add` names it `shared` and adds a person beside it, and `remove shared`
   removes it once a person has access of their own.
@@ -89,7 +94,8 @@ defmodule Ehosctl.ServerAdmin do
           about:
             "Remove an installation administrator, or the shared key: their line in " <>
               "authorized_keys, then their user from each ClusterRoleBinding and RoleBinding. " <>
-              "ehosctl refuses to remove the last one. An SSH session that is open stays open.",
+              "ehosctl refuses to remove the last one. It removes their SSH entry too, which " <>
+              "needs a sign-in to the cloud account. An SSH session that is open stays open.",
           args: [
             name:
               Keyword.put(@name, :help, "The name of the installation administrator, or shared.")
@@ -116,12 +122,13 @@ defmodule Ehosctl.ServerAdmin do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([subcommand], parsed, opts) do
     administrators = Ehosctl.ServerAdministrators.current()
+    server = Keyword.get(opts, :server, EhosPlatform.Server)
 
     with {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, platform_opts} <- Ehosctl.Server.platform_opts(name, parsed, opts) do
-      subcommand
-      |> run(administrators, parsed, platform_opts)
-      |> reported()
+      if subcommand == :remove,
+        do: removed(administrators, server, parsed.args.name, platform_opts),
+        else: subcommand |> run(administrators, parsed, platform_opts) |> reported()
     end
   end
 
@@ -133,11 +140,76 @@ defmodule Ehosctl.ServerAdmin do
         platform_opts
       )
 
-  defp run(:remove, administrators, parsed, platform_opts),
-    do: administrators.remove(parsed.args.name, platform_opts)
-
   defp run(:list, administrators, _parsed, platform_opts), do: administrators.list(platform_opts)
+
+  # T-48: the person's SSH entry goes with their key. Only the folder that owns the state changes
+  # the entries, under the lock, as `allow --remove` does.
+  defp removed(administrators, server, person, platform_opts) do
+    case entry(server, person, platform_opts) do
+      :none ->
+        person |> administrators.remove(platform_opts) |> reported()
+
+      :copy ->
+        person
+        |> administrators.remove(platform_opts)
+        |> with_warning(entry_kept(person, platform_opts, "Ask the owner of the state to run:"))
+        |> reported()
+
+      :owner ->
+        platform_opts[:home]
+        |> Ehosctl.Server.with_lock(platform_opts[:name], fn ->
+          person
+          |> administrators.remove(platform_opts)
+          |> entry_removed(server, person, platform_opts)
+        end)
+        |> reported()
+    end
+  end
+
+  # A folder whose entries cannot be read has none of this person's that ehosctl can remove: the
+  # key goes, and `allow --list` says why the entries cannot be read.
+  defp entry(server, person, platform_opts) do
+    case server.entries(platform_opts) do
+      {:ok, %{entries: entries, copy?: copy?}} ->
+        cond do
+          not Enum.any?(entries, &(&1.name == person)) -> :none
+          copy? -> :copy
+          true -> :owner
+        end
+
+      {:error, _message} ->
+        :none
+    end
+  end
+
+  defp entry_removed({:ok, report}, server, person, platform_opts) do
+    case server.remove_entry(Keyword.put(platform_opts, :entry, person)) do
+      {:ok, entry} ->
+        {:ok, %{report | outcome: report.outcome <> " " <> entry.outcome}}
+
+      {:error, message} ->
+        kept = entry_kept(person, platform_opts, "#{message}. To remove it later, run:")
+        with_warning({:ok, report}, kept)
+    end
+  end
+
+  defp entry_removed(refused, _server, _person, _platform_opts), do: refused
+
+  defp entry_kept(person, platform_opts, advice) do
+    command =
+      "ehosctl server allow --installation #{EhosPlatform.Shell.word(platform_opts[:name])} " <>
+        "--remove #{EhosPlatform.Shell.word(person)}"
+
+    {"SSH to the server still admits the addresses of the entry #{person}.",
+     "#{advice}\n  #{command}"}
+  end
+
+  defp with_warning({:ok, report}, warning),
+    do: {:ok, %{report | warnings: report.warnings ++ [warning]}}
+
+  defp with_warning(refused, _warning), do: refused
 
   defp reported({:ok, report}), do: {:ok, %{text: PlatformReport.text(report), json: nil}}
   defp reported({:error, message}), do: {:error, :failed, PlatformReport.failure(message)}
+  defp reported({:error, _kind, _message} = busy), do: busy
 end
