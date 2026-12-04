@@ -222,6 +222,17 @@ defmodule Ehosctl.PromotionsTest do
                What it changes in authority:
                  capabilities added: ledger.post
                  hosts outside the installation added: mail.example.com:587
+               What it changes for AI assistants:
+                 - ledger.flag_entry, Flag an entry
+                   Exposure changes from hidden to listed.
+                   The person confirms each call before the assistant sends it.
+                   The domain opens it, as the default of its contracts.
+                 - ledger.post, Post an entry
+                   Exposure changes from listed to featured.
+                   The assistant sends each call without a confirmation.
+                   The contract opens it.
+                   Guidance before: Ask for the amount.
+                   Guidance after: Ask for the amount and the account.
              """
     end
 
@@ -236,7 +247,7 @@ defmodule Ehosctl.PromotionsTest do
         Map.drop(
           review(),
           ~w(compare changes build mail_relay readers_said breaks breaks_held source addresses
-             callers services_hosts kind service_callers)
+             callers services_hosts kind service_callers assistants)
         )
 
       api(provider, "GET", @review_path, 200, older)
@@ -253,6 +264,15 @@ defmodule Ehosctl.PromotionsTest do
       refute stdout =~ "could not check"
       refute stdout =~ "Applications:"
       refute stdout =~ "utility services"
+      refute stdout =~ "AI assistants"
+    end
+
+    test "says when the candidate changes nothing for AI assistants",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", @review_path, 200, Map.put(review(), "assistants", []))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      assert stdout =~ "\n  It changes nothing for AI assistants.\n"
     end
 
     test "says that production's side is not shown to someone who does not act there",
@@ -595,7 +615,11 @@ defmodule Ehosctl.PromotionsTest do
               "named" => [%{"application" => "office", "asks" => true}],
               "others" => nil
             }),
-            Map.put(review(), "services_hosts", [%{"service" => "invoice-pdf", "hosts" => "x"}])
+            Map.put(review(), "services_hosts", [%{"service" => "invoice-pdf", "hosts" => "x"}]),
+            Map.put(review(), "assistants", %{}),
+            Map.put(review(), "assistants", [%{"capability" => "ledger.post"}]),
+            put_in(review(), ["assistants", Access.at(0), "to", "confirm"], "yes"),
+            put_in(review(), ["assistants", Access.at(0), "from", "exposure"], nil)
           ] do
         api(provider, "GET", @review_path, 200, review)
 
@@ -725,7 +749,43 @@ defmodule Ehosctl.PromotionsTest do
       "callers" => nil,
       "services_hosts" => [],
       "kind" => "application",
-      "service_callers" => nil
+      "service_callers" => nil,
+      "assistants" => [
+        %{
+          "capability" => "ledger.flag_entry",
+          "kind" => "command",
+          "label" => "Flag an entry",
+          "from" => %{
+            "exposure" => "hidden",
+            "confirm" => nil,
+            "guidance" => nil,
+            "opened_by" => nil
+          },
+          "to" => %{
+            "exposure" => "listed",
+            "confirm" => true,
+            "guidance" => nil,
+            "opened_by" => "domain"
+          }
+        },
+        %{
+          "capability" => "ledger.post",
+          "kind" => "command",
+          "label" => "Post an entry",
+          "from" => %{
+            "exposure" => "listed",
+            "confirm" => true,
+            "guidance" => "Ask for the amount.",
+            "opened_by" => "contract"
+          },
+          "to" => %{
+            "exposure" => "featured",
+            "confirm" => false,
+            "guidance" => "Ask for the amount and the account.",
+            "opened_by" => "contract"
+          }
+        }
+      ]
     }
   end
 
