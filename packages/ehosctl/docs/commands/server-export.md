@@ -96,8 +96,12 @@ occur after a restart of the computer. Remove the files, and then run the comman
 An earlier version of `ehosctl` does not hold this lock. Do not run `up`, `down` or `adopt` of an
 earlier version while the export runs.
 
-If an `up`, `down` or `adopt` stopped before it ended, run `ehosctl server up` for the
-installation. Then run the export again.
+If a command stopped before it ended, end its work, and then run the export again:
+
+- If `up` stopped, run `ehosctl server up` for the installation.
+- If `down` stopped, run `ehosctl server down` for the installation again.
+- If `adopt` stopped, move `~/.ehos/<installation>/` aside, and run `ehosctl server adopt` again.
+
 `export --hand-over` refuses while the lock file of OpenTofu is in the folder, which a command
 that stopped while OpenTofu applied a change leaves.
 
