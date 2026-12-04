@@ -2853,8 +2853,9 @@ defmodule EhosPlatform.ServerTest do
                {:warning,
                 "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
                   "its deletion protection.",
-                "The modules that `up` applies plan it instead. `tofu plan` failed with exit " <>
-                  "status 1."},
+                "The modules that `up` applies plan it instead. The state may then need " <>
+                  "their provider. If `up` stops after the lift, run it again with the same " <>
+                  "`--version`. `tofu plan` failed with exit status 1."},
                {:tool_output, "tofu plan", newer}
              ]
     end
@@ -2901,8 +2902,9 @@ defmodule EhosPlatform.ServerTest do
                {:warning,
                 "The modules last applied to ehos-gcpx cannot initialise or plan the lift of " <>
                   "its deletion protection.",
-                "The modules that `up` applies plan it instead. `tofu init` failed with exit " <>
-                  "status 1."}
+                "The modules that `up` applies plan it instead. The state may then need " <>
+                  "their provider. If `up` stops after the lift, run it again with the same " <>
+                  "`--version`. `tofu init` failed with exit status 1."}
              ]
     end
 
