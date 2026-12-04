@@ -707,19 +707,28 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
-    test "with a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the passphrase it reads",
+    # A state that cannot be read, its backup, or the plain copy an `adopt` that stopped leaves
+    # is still a state: the platform says what to do with it.
+    test "with a file of a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the " <>
+           "passphrase it reads",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       serve_releases(github, [release("0.5.0", modules(dir))])
       opts = Keyword.delete(opts, :passphrase)
       made(home, "office")
-      File.write!(Path.join([home, "office", "terraform.tfstate"]), "{}")
       mock_kept_passphrase("office")
 
-      assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
-      assert [up: up] = platform_calls()
-      assert up[:passphrase] == "kept passphrase!!"
+      for file <- ~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate) do
+        path = Path.join([home, "office", file])
+        File.write!(path, "{}")
+        File.chmod!(path, 0o000)
 
-      File.rm!(Path.join([home, "office", "terraform.tfstate"]))
+        assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
+        assert [up: up] = platform_calls()
+        assert up[:passphrase] == "kept passphrase!!"
+
+        File.rm!(path)
+      end
+
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
       {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)

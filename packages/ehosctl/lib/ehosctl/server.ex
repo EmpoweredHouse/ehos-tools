@@ -723,7 +723,7 @@ defmodule Ehosctl.Server do
         Output.warn(
           "EHOS_STATE_PASSPHRASE differs from the state passphrase that " <>
             "#{Ehosctl.StatePassphrase.current().where()} keeps for the installation #{name}.",
-          differs_advice(name, state(Platform.dir(home: home(opts), name: name)))
+          differs_advice(name, no_state?(Platform.dir(home: home(opts), name: name)))
         )
     end
   end
@@ -732,12 +732,12 @@ defmodule Ehosctl.Server do
   # it: with no state in the folder, the keychain's passphrase is from a folder removed after
   # `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new state
   # with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
-  defp differs_advice(name, nil),
+  defp differs_advice(name, true),
     do:
       "The folder of the installation holds no state, so that passphrase is from a folder " <>
         "that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
 
-  defp differs_advice(_name, _state),
+  defp differs_advice(_name, false),
     do:
       "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
         "and run the command again."
@@ -776,8 +776,17 @@ defmodule Ehosctl.Server do
     variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
 
     not Keyword.has_key?(opts, :passphrase) and variable in [nil, ""] and
-      base[:passphrase] != nil and is_nil(state(Platform.dir(base)))
+      base[:passphrase] != nil and no_state?(Platform.dir(base))
   end
+
+  # A folder holds a state while a file of one is there, readable or not: OpenTofu's state, its
+  # backup, or the copy in plain text that an `adopt` that stopped leaves, which
+  # `EhosPlatform.Server` then names.
+  @state_files ["terraform.tfstate", "terraform.tfstate.backup", "adopt.tfstate"]
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp no_state?(dir),
+    do: not Enum.any?(@state_files, &match?({:ok, _stat}, File.lstat(Path.join(dir, &1))))
 
   defp stale_refusal(name) do
     where = Ehosctl.StatePassphrase.current().where()
