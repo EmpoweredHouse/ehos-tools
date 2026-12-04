@@ -684,8 +684,20 @@ defmodule Ehosctl.ServerTest do
                     "  ehosctl server up --installation trial --version VERSION\n"}
       end
 
+      _calls = platform_calls()
+
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
                {0, "✓ up done.\n", ""}
+
+      # ehos-tools#1467: the platform is told that the kept modules cannot be read.
+      assert platform_calls() == [
+               up:
+                 up_opts(home, "trial",
+                   source: source(home, "trial", "release.next"),
+                   provider: "oci",
+                   lift_source: :unreadable
+                 )
+             ]
 
       assert kept(home) == "0.5.0"
     end

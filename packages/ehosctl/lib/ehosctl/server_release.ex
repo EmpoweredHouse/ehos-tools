@@ -87,10 +87,11 @@ defmodule Ehosctl.ServerRelease do
   end
 
   @doc """
-  The modules of the release kept in `dir` (`~/.ehos/<name>`), which made the server, when `up`
-  brings `version`, another release: `up` lifts the provider's deletion protection with them
-  (`EhosPlatform.Server.up/1`'s `:lift_source`). `:unreadable` when a release is kept but its
-  modules cannot be read, and `nil` when none is kept or it is `version`, whose modules `up` has.
+  The modules of the release kept in `dir` (`~/.ehos/<name>`), which made the server. When `up`
+  brings another release, `version`, it lifts the provider's deletion protection with them
+  (`EhosPlatform.Server.up/1`'s `:lift_source`). `:unreadable` when a release is kept but
+  ehosctl cannot read it or its modules. `nil` when none is kept, or when it is `version`, whose
+  modules `up` already has.
   """
   @spec applied(Path.t(), String.t()) :: Source.t() | :unreadable | nil
   def applied(dir, version) do
