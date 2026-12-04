@@ -3363,7 +3363,8 @@ defmodule EhosPlatform.ServerTest do
                 Failure.new(
                   "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
                     "from ehos-gcpx; run `mix ehos.server up` again, with the same options, " <>
-                    "which replaces ehos-gcpx and turns the protection back on",
+                    "to replace ehos-gcpx, or without --replace to keep it; either turns the " <>
+                    "protection back on",
                   "tofu plan",
                   "Error: quota\n"
                 )}
