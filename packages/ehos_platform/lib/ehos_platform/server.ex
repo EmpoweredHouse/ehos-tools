@@ -126,7 +126,8 @@ defmodule EhosPlatform.Server do
   then hold what the modules made. An error before it is not marked, also when the lift of the
   deletion protection on GCP changed the state. The lift changes the server's protection alone,
   with the modules of `:lift_source`, so that the state it writes needs no newer provider than
-  theirs.
+  theirs. If they cannot initialise or plan it, the modules of `:source` plan it, with a warning,
+  and the state may then need their provider.
 
   ## Options
 
@@ -2351,8 +2352,8 @@ defmodule EhosPlatform.Server do
 
     server.progress.(
       {:warning,
-       "The modules that made ehos-#{server.name} cannot plan the lift of its deletion " <>
-         "protection.", "The modules of this release plan it instead. #{said}"}
+       "The older modules cannot initialise or plan the lift of the deletion protection " <>
+         "from ehos-#{server.name}.", "The modules that `up` brings plan it instead. #{said}"}
     )
 
     Enum.each(printed, fn {tool, output} -> server.progress.({:tool_output, tool, output}) end)

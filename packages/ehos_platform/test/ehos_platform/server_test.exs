@@ -2851,8 +2851,9 @@ defmodule EhosPlatform.ServerTest do
                &match?({kind, _, _} when kind in [:warning, :tool_output], &1)
              ) == [
                {:warning,
-                "The modules that made ehos-gcpx cannot plan the lift of its deletion protection.",
-                "The modules of this release plan it instead. `tofu plan` failed with exit " <>
+                "The older modules cannot initialise or plan the lift of the deletion " <>
+                  "protection from ehos-gcpx.",
+                "The modules that `up` brings plan it instead. `tofu plan` failed with exit " <>
                   "status 1."},
                {:tool_output, "tofu plan", newer}
              ]
