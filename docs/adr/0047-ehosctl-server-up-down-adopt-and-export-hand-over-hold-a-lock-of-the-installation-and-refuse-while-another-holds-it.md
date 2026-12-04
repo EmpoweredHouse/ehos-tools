@@ -72,7 +72,8 @@ changes one package.
   calls `EhosPlatform.Server` without `ehosctl`, takes no lock. Mitigation: the export keeps the
   checks of #1418 (OpenTofu's lock file, the state compared before the file takes its name), and
   checks again that the folder owns the state after age is installed. Today no program but
-  `ehosctl` calls `up`, `down` or `adopt`.
+  `ehosctl` calls `up`, `down` or `adopt`: eh-os's tooling keeps only `mix ehos.server.check`,
+  which reads the folder and runs none of them.
 - Bad, because a lock file outlives a process killed while it held it. Mitigation: the next command
   breaks it when the process no longer runs, and the refusal names the files to remove otherwise.
 - Neutral: the lock holds on one computer. Two computers that each hold a copy of the state are
@@ -106,8 +107,8 @@ In `packages/ehosctl`'s tests:
   `ehos_platform` or be written again there, and `ehos_platform` would need a release before
   `ehosctl` could use it.
 - Bad, because the export, which is `ehosctl`'s, would still have to take a lock that
-  `ehos_platform` owns. Today `ehosctl` is the only caller, so the gain is for a caller that does
-  not exist.
+  `ehos_platform` owns. Today `ehosctl` is the only caller of `up`, `down` and `adopt`, so the
+  gain is for a caller that does not exist.
 
 ### 3. An OS lock (`flock`)
 
