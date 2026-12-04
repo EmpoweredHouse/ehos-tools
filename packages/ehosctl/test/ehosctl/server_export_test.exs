@@ -895,17 +895,83 @@ defmodule Ehosctl.ServerExportTest do
         }
       end)
 
-      {0, stdout, ""} =
-        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+      assert ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], []) ==
+               {0,
+                """
+                ✓ ehosctl imported the installation office.
+                  Directory          ~/.ehos/office
+                  Exported by        jan
+                  Exported           3 December 2026, 10:00 UTC
+                  Kept               ~/.ehos/#{kept}
+                  State passphrase   Kept in macOS's keychain
+                  Its passphrase     In macOS's keychain, as #{kept}
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
+                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
+                If you remove the folder that was moved, remove the passphrase of that installation too:
+                  security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
+                This is a copy: jan owns the state, and runs ehosctl server up and down.
+                Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
+                  ehosctl server admin key --installation office
+                Then write a kubeconfig with a certificate of your own:
+                  ehosctl server tunnel --installation office --ssh-key /keys/anna
+                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
+                  ehosctl install --installation office --version VERSION
+                  ehosctl login --installation office
+                Remove the file that you imported:
+                  rm #{file}
+                """, ""}
+    end
 
-      assert stdout =~
-               "  State passphrase   Kept in macOS's keychain\n" <>
-                 "  Its passphrase     In macOS's keychain, as #{kept}\n"
+    test "with --force, prints no command for the passphrase kept apart that cannot be pasted", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      assert stdout =~
-               "If you put the installation that was there back in its place, set " <>
-                 "EHOS_STATE_PASSPHRASE to the passphrase that this prints:\n" <>
-                 "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        _moved_aside_name -> :none
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      # A `\` in a value, which fish reads inside single quotes and a POSIX shell does not.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a 'of\\fice' -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a 'of\\fice'"
+        }
+      end)
+
+      assert ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], []) ==
+               {0,
+                """
+                ✓ ehosctl imported the installation office.
+                  Directory          ~/.ehos/office
+                  Exported by        jan
+                  Exported           3 December 2026, 10:00 UTC
+                  Kept               ~/.ehos/#{kept}
+                  State passphrase   Kept in macOS's keychain
+                  Its passphrase     In macOS's keychain, as #{kept}
+                This is a copy: jan owns the state, and runs ehosctl server up and down.
+                Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
+                  ehosctl server admin key --installation office
+                Then write a kubeconfig with a certificate of your own:
+                  ehosctl server tunnel --installation office --ssh-key /keys/anna
+                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
+                  ehosctl install --installation office --version VERSION
+                  ehosctl login --installation office
+                Remove the file that you imported:
+                  rm #{file}
+                """, ""}
     end
 
     test "with --force, keeps the earlier passphrase apart also when it is the copy's", %{
