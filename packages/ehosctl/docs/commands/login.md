@@ -137,9 +137,9 @@ MCP server of one environment, and may read, or read and change, as you consente
 
 `ehosctl assistants` lists each sign-in from an AI assistant, the newest first, as your settings in
 the console do. For each sign-in, it shows the client, the environment, what the sign-in may do,
-when it was made, the last renewal, the latest end, and the full id. If the environment was removed, it shows
-`removed`. With `--json`, the output is `{"assistant_sign_ins": [...]}`, each with the seven
-fields of EHOS.
+when it was made, the last renewal, the latest end, and the full id. If the environment was
+removed, it shows `environment removed`. With `--json`, the output is
+`{"assistant_sign_ins": [...]}`, each with the seven fields of EHOS.
 
 `ehosctl assistants end <id>` ends one sign-in, as the console does. The AI assistant cannot renew
 it, and EHOS gives it no credential for an application. It stops within 10 minutes. EHOS records

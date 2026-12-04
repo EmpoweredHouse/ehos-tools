@@ -151,11 +151,13 @@ defmodule Ehosctl.Assistants do
     |> Output.table(@columns)
   end
 
-  defp environment(nil), do: "removed"
+  # Words with a space, which no environment's name can be.
+  defp environment(nil), do: "environment removed"
   defp environment(name), do: Refusal.shown(name)
 
   # The two scopes EHOS grants an AI assistant in words; any other set as EHOS names it.
   defp may([@read]), do: "read"
   defp may([@read, @write]), do: "read and change"
+  defp may([]), do: Output.none()
   defp may(scopes), do: scopes |> Enum.map_join(" ", &Refusal.shown/1)
 end

@@ -38,17 +38,26 @@ defmodule Ehosctl.AssistantsTest do
       {0, stdout, ""} = ehosctl(["assistants"], opts)
 
       assert stdout == """
-              CLIENT                                 ENVIRONMENT  MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
-              https://assistant.example/client.json  removed      read             1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
-              mcp-inspector                          staging      read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
+              CLIENT                                 ENVIRONMENT          MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
+              https://assistant.example/client.json  environment removed  read             1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
+              mcp-inspector                          staging              read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
              """
     end
 
-    test "names any other set of scopes as EHOS does", %{provider: provider, opts: opts} do
-      serve(provider, [%{@read | "scopes" => ["ehos.mcp.write", "ehos.mcp.admin"]}])
+    test "names any other set of scopes as EHOS does, and none as none",
+         %{provider: provider, opts: opts} do
+      serve(provider, [
+        %{@read_write | "scopes" => ["ehos.mcp.write", "ehos.mcp.admin"]},
+        %{@read_write | "scopes" => [], "id" => "fam-none"}
+      ])
 
       {0, stdout, ""} = ehosctl(["assistants"], opts)
-      assert stdout =~ "  ehos.mcp.write ehos.mcp.admin  "
+
+      assert stdout == """
+              CLIENT         ENVIRONMENT  MAY                            SIGNED IN                   LAST USED                   ENDS BY                     ID
+              mcp-inspector  staging      ehos.mcp.write ehos.mcp.admin  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
+              mcp-inspector  staging      <none>                         4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-none
+             """
     end
 
     test "--json prints EHOS's answer, kept to the fields read",
