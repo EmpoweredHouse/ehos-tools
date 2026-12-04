@@ -1407,7 +1407,11 @@ defmodule Ehosctl.ServerExportTest do
       assert Ehosctl.Server.passphrase("office", []) == nil
     end
 
-    test "warns when EHOS_STATE_PASSPHRASE differs from the one the keychain keeps, and uses it" do
+    test "warns when EHOS_STATE_PASSPHRASE differs from the one the keychain keeps, and uses it",
+         %{giver: giver} do
+      File.mkdir_p!(Path.join(giver, ".ehos/office"))
+      File.write!(Path.join(giver, ".ehos/office/terraform.tfstate"), "{}")
+
       Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "kept passphrase!!"} end)
 
       Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
@@ -1428,6 +1432,46 @@ defmodule Ehosctl.ServerExportTest do
       assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
                assert Ehosctl.Server.passphrase("office", []) == @passphrase
              end) == ""
+    end
+
+    # With no state in the folder, the keychain's passphrase is from a folder that was removed or
+    # moved: unsetting the variable would make the new state with it.
+    test "says to remove the keychain's passphrase, not to unset EHOS_STATE_PASSPHRASE, when the " <>
+           "folder holds no state" do
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "kept passphrase!!"} end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a office -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a office"
+        }
+      end)
+
+      stderr =
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
+          assert Ehosctl.Server.passphrase("office", []) == @passphrase
+        end)
+
+      assert stderr ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
+                 "keychain keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is from a " <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
+                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "    security delete-generic-password -s ehosctl-state-passphrase -a office\n"
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" -> nil end)
+
+      assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+               assert Ehosctl.Server.passphrase("office", []) == @passphrase
+             end) ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
+                 "keychain keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is from a " <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
+                 "folder that you moved uses that passphrase, remove it from macOS's keychain.\n"
     end
 
     test "names the commands of the system's tool that read and remove an item" do

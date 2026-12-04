@@ -143,6 +143,13 @@ time: each keeps the passphrase that it reads, which the other can change.
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
+If the folder holds no state and the keychain keeps a passphrase for its name, that passphrase is
+from a folder that was removed or moved. `ehosctl server up` and `ehosctl server adopt` then refuse
+to write a state with it. Set `EHOS_STATE_PASSPHRASE` to a new passphrase. If no folder that you
+moved uses the old passphrase, remove it with the command that they print. If the variable is set
+to another passphrase, a command uses the variable, warns, and prints that command. If the folder
+holds only a backup or a copy of a state, or `ehosctl` cannot read the folder, the commands refuse
+or warn, and say to keep the passphrase.
 
 The command reads the file as a file from another person. It imports nothing when the copy holds:
 
