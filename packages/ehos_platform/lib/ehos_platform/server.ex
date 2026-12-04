@@ -23,7 +23,9 @@ defmodule EhosPlatform.Server do
       changes the server until an `up` reports its secrets as new (T-30), holds no value either;
     * `server.tfvars.json`, the module's variables, none of them secret: the provider's account,
       region and profile, the server's size once one was given (D-84), the public SSH key, and
-      the addresses SSH is admitted from;
+      the addresses SSH is admitted from, made from `ssh_from.json`;
+    * `ssh_from.json`, the entries SSH is admitted from, each with the name of whose it is or none
+      (`EhosPlatform.Server.SshEntries`, T-48);
     * `terraform.tfstate`, OpenTofu's state, encrypted under the passphrase in
       `EHOS_STATE_PASSPHRASE`, which OpenTofu gets in its environment and never on a command line;
     * `known_hosts`, the server's SSH host key, recorded when `up` first reaches it;
@@ -48,6 +50,7 @@ defmodule EhosPlatform.Server do
   alias EhosPlatform.Server.Adopt
   alias EhosPlatform.Server.ClientCertificate
   alias EhosPlatform.Server.Provider
+  alias EhosPlatform.Server.SshEntries
   alias EhosPlatform.Shell
   alias EhosPlatform.Source
   alias EhosPlatform.TmpDir
@@ -172,10 +175,15 @@ defmodule EhosPlatform.Server do
       every command.
     * `:oci_config`, `:oci_profile`, `:aws_profile`, `:gcp_project`, `:os_cloud` and `:region` — where the
       provider's account and region come from; see `EhosPlatform.Server.Provider.variables/3`.
-    * `:ssh_from` — the IPv4 CIDR blocks SSH is admitted from, each read by `ssh_cidr/1`.
-      Defaults to this machine's public addresses, asked of `:public_address`: every address it
-      was seen to reach the internet from, since a network can leave through more than one
-      (ehos-tools#157).
+    * `:ssh_from` — the IPv4 CIDR blocks SSH is admitted from, each read by `ssh_cidr/1`, in
+      place of the entries without a name of `ssh_from.json`; the named entries stay admitted
+      (T-48). Not given, `up` keeps the entries. With none, as on the `up` that makes the server,
+      it makes one of this machine's public addresses, asked of `:public_address`: every address
+      it was seen to reach the internet from, since a network can leave through more than one
+      (ehos-tools#157). That entry is named for the first installation administrator,
+      `:administrator` or the name made of `:default_administrator`, else each address is an entry
+      without a name. An installation whose folder has no `ssh_from.json`, from before T-48, turns
+      the blocks its last `up` admitted into entries without a name.
     * `:availability_domain` — which availability domain, from 0. Defaults to the one `up` used
       before, or 0.
     * `:ocpus` and `:memory_gb` on Oracle, `:instance_type` on AWS and GCP — the server's size
@@ -224,10 +232,10 @@ defmodule EhosPlatform.Server do
          {:ok, replaced} <- replaced(server, opts, public_key),
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
          {:ok, size} <- Provider.size(server.provider, opts, recorded_vars(server)),
-         {:ok, ssh_from} <- ssh_from(opts) do
+         {:ok, entries} <- ssh_entries(server, opts, own) do
       vars =
         server
-        |> variables(provider_vars, public_key, ssh_from, opts)
+        |> variables(provider_vars, public_key, SshEntries.blocks(entries), opts)
         |> Map.merge(size)
         |> Map.new(fn {key, value} -> {to_string(key), value} end)
 
@@ -235,7 +243,12 @@ defmodule EhosPlatform.Server do
 
       with :ok <- same_place(server, vars),
            {:ok, before, made_now?} <-
-             apply_module(server, vars, ssh_from, {replace?, opts}, {pending_mark(own), replaced}) do
+             apply_module(
+               server,
+               {vars, entries},
+               {replace?, opts},
+               {pending_mark(own), replaced}
+             ) do
         server
         |> applied_up(before, opts, %{
           own: own,
@@ -1706,18 +1719,58 @@ defmodule EhosPlatform.Server do
       is_binary(recorded_vars(server)["ssh_public_key"])
   end
 
-  defp ssh_from(opts) do
-    case Keyword.get(opts, :ssh_from, []) do
-      [] ->
-        opts
-        |> Keyword.get(:public_address, PublicAddressImpl)
-        |> detect_addresses()
-        |> detected()
-
-      values ->
-        ssh_cidrs(values, [])
+  # T-48: SSH is admitted from the entries of `ssh_from.json`, which every `up` keeps. An
+  # installation from before them turns the `ssh_from` it recorded into entries without a name. The
+  # `up` that finds no entry makes the first installation administrator's of this machine's
+  # addresses, and `--ssh-from` replaces the entries without a name alone, so that a script that
+  # gives it to each `up` admits what it gives, as before.
+  defp ssh_entries(server, opts, own) do
+    with {:ok, entries} <- kept_entries(server) do
+      entries_for_up(server, entries, Keyword.get(opts, :ssh_from, []), {opts, own})
     end
   end
+
+  defp kept_entries(server) do
+    case SshEntries.read(server.dir) do
+      :none -> {:ok, SshEntries.unnamed(recorded_ssh_from(server), now(server))}
+      read -> read
+    end
+  end
+
+  defp recorded_ssh_from(server) do
+    case previous(server, "ssh_from", []) do
+      blocks when is_list(blocks) -> blocks |> Enum.filter(&is_binary/1) |> Enum.uniq()
+      _other -> []
+    end
+  end
+
+  defp entries_for_up(server, [], [], {opts, own}) do
+    with {:ok, blocks} <- this_machine(opts),
+         do: {:ok, SshEntries.first(first_name(opts[:administrator], own), blocks, now(server))}
+  end
+
+  defp entries_for_up(_server, entries, [], _named), do: {:ok, entries}
+
+  defp entries_for_up(server, entries, given, _named) do
+    with {:ok, blocks} <- ssh_cidrs(given, []),
+         do: {:ok, SshEntries.replace_unnamed(entries, blocks, now(server))}
+  end
+
+  defp this_machine(opts) do
+    opts
+    |> Keyword.get(:public_address, PublicAddressImpl)
+    |> detect_addresses()
+    |> detected()
+  end
+
+  # The name `up` gives the first installation administrator: `:administrator`, else this
+  # workstation's own (`own_name/2`). Without one, each address is an entry without a name.
+  defp first_name(given, _own) when is_binary(given), do: given
+  defp first_name(nil, own) when is_binary(own), do: own
+  defp first_name(_given, _own), do: nil
+
+  # An entry's time, to the second, as `ssh_from.json` writes it.
+  defp now(server), do: DateTime.truncate(server.clock.utc_now(), :second)
 
   defp detected({:ok, addresses}), do: {:ok, Enum.map(addresses, &(&1 <> "/32"))}
 
@@ -2191,15 +2244,16 @@ defmodule EhosPlatform.Server do
   # The variables are planned from a file beside the installation's own, which replaces it only
   # once the apply is reached: whatever stops `up` before, a failure, a refusal, an exception or an
   # interrupt, leaves the recorded variables as they were, so the next `up` without options plans
-  # what the server already is, its size included.
+  # what the server already is, its size included. The SSH entries the variables' `ssh_from` is made
+  # from are written with them (T-48), so a stopped `up` leaves both as they were.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, vars, ssh_from, {replace?, opts}, {mark, replaced}) do
+  defp apply_module(server, {vars, entries}, {replace?, opts}, {mark, replaced}) do
     plan = Path.join(server.dir, "up.tfplan")
     next = vars_path(server) <> ".next"
 
     try do
       allowed = [replace: replace?, move_address: Keyword.get(opts, :move_address, false)]
-      prepare = fn -> prepare_apply(server, vars, ssh_from, allowed, plan, next) end
+      prepare = fn -> prepare_apply(server, vars, allowed, plan, next) end
 
       # Taken over with `:force` once the plan has passed every check that refuses with nothing
       # changed: before the lift of the protection applies, or after it when there is none.
@@ -2216,6 +2270,7 @@ defmodule EhosPlatform.Server do
              :ok <- secrets_untold(server, planned.changed?),
              :ok <- first_pending(server, made_fresh?(server, planned), mark),
              :ok <- mark_replaced(server, replaced),
+             :ok <- SshEntries.write(server.dir, entries),
              :ok <- keep_vars(server, next),
              :ok <- run_apply(server, plan, planned.deleted),
              :ok <- applied(made(server, planned.created?, mark)) do
@@ -2415,7 +2470,7 @@ defmodule EhosPlatform.Server do
   # The variables written, the module initialised, the plan made and read, and the place recorded:
   # what `changes/2` read of the plan, the addresses it removes, which `replace?` must allow,
   # among them.
-  defp prepare_apply(server, vars, ssh_from, allowed, plan, next) do
+  defp prepare_apply(server, vars, allowed, plan, next) do
     replace? = Keyword.fetch!(allowed, :replace)
 
     # `--replace` makes the server again even when nothing about it changed, which is how a
@@ -2427,7 +2482,7 @@ defmodule EhosPlatform.Server do
 
     with :ok <- write_vars(server, vars, next),
          :ok <- init(server),
-         :ok <- planning(server, ssh_from),
+         :ok <- planning(server, vars["ssh_from"]),
          :ok <- tofu(server, planning),
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),

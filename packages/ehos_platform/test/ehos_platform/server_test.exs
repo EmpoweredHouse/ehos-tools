@@ -797,6 +797,169 @@ defmodule EhosPlatform.ServerTest do
       assert vars(dir) == oci_vars(%{"ssh_from" => ["77.65.103.58/32", "83.8.86.65/32"]})
     end
 
+    # T-48: the entries of `ssh_from.json` are what SSH admits, and `up` keeps their names.
+    test "the first up names this machine's addresses for the first installation administrator",
+         %{opts: opts, dir: dir} do
+      mock_public_addresses({:ok, "77.65.103.58"}, {:ok, "83.8.86.65"})
+
+      for {given, name} <- [
+            {[administrator: "ana", default_administrator: "Emil"], "ana"},
+            {[default_administrator: "Emil"], "emil"}
+          ] do
+        File.rm_rf!(dir)
+        mock_tofu(%{"show" => {plan_json(["create"]), 0}})
+        # The first boot never ends: the entries are kept with the variables, before the apply.
+        mock_ssh("Connection refused", 1)
+
+        assert {:error, %Failure{applied: true}} = Server.up(Keyword.merge(opts, given))
+
+        assert entries(dir) == [
+                 %{
+                   "name" => name,
+                   "blocks" => ["77.65.103.58/32", "83.8.86.65/32"],
+                   "changed_at" => "2026-11-19T12:00:00Z"
+                 }
+               ]
+
+        assert vars(dir)["ssh_from"] == ["77.65.103.58/32", "83.8.86.65/32"]
+      end
+    end
+
+    test "the first up with no name to give makes an entry without a name of each address", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_public_addresses({:ok, "77.65.103.58"}, {:ok, "83.8.86.65"})
+
+      assert Server.up(opts) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["77.65.103.58/32"], "changed_at" => "2026-11-19T12:00:00Z"},
+               %{"blocks" => ["83.8.86.65/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+    end
+
+    test "keeps every entry, and asks no address, on a later up", %{opts: opts, dir: dir} do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+
+      entries = [
+        %{
+          "name" => "ana",
+          "blocks" => ["198.51.100.4/32"],
+          "changed_at" => "2026-11-01T08:00:00Z"
+        },
+        %{
+          "name" => "bob",
+          "blocks" => ["203.0.113.9/32"],
+          "changed_at" => "2026-11-02T08:00:00Z"
+        },
+        %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-03T08:00:00Z"}
+      ]
+
+      write_entries(dir, entries)
+
+      assert Server.up(opts) == server_up()
+      assert entries(dir) == entries
+
+      assert vars(dir) ==
+               oci_vars(%{"ssh_from" => ["198.51.100.4/32", "203.0.113.9/32", "192.0.2.0/24"]})
+    end
+
+    test "turns the ssh_from of an installation without entries into entries without a name", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+      File.mkdir_p!(dir)
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        Jason.encode!(oci_vars(%{"ssh_from" => ["198.51.100.4/32", "192.0.2.0/24"]}))
+      )
+
+      assert Server.up(opts) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["198.51.100.4/32"], "changed_at" => "2026-11-19T12:00:00Z"},
+               %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+
+      assert vars(dir) == oci_vars(%{"ssh_from" => ["198.51.100.4/32", "192.0.2.0/24"]})
+    end
+
+    test "--ssh-from replaces the entries without a name and keeps the named ones", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+
+      ana = %{
+        "name" => "ana",
+        "blocks" => ["198.51.100.4/32"],
+        "changed_at" => "2026-11-01T08:00:00Z"
+      }
+
+      write_entries(dir, [
+        ana,
+        %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-03T08:00:00Z"}
+      ])
+
+      opts = Keyword.put(opts, :ssh_from, ["203.0.113.9", "198.51.100.4"])
+      assert Server.up(opts) == server_up()
+
+      assert entries(dir) == [
+               ana,
+               %{"blocks" => ["203.0.113.9/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+
+      assert vars(dir) == oci_vars(%{"ssh_from" => ["198.51.100.4/32", "203.0.113.9/32"]})
+    end
+
+    test "a first up --ssh-from A and a later up --ssh-from B leave B alone admitted", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+
+      assert Server.up(Keyword.put(opts, :ssh_from, ["192.0.2.0/24"])) == server_up()
+
+      assert Server.up(Keyword.put(opts, :ssh_from, ["203.0.113.9"])) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["203.0.113.9/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+
+      assert vars(dir) == oci_vars(%{"ssh_from" => ["203.0.113.9/32"]})
+    end
+
+    test "writes no entries when the plan is refused", %{opts: opts, dir: dir} do
+      mock_tofu(%{"show" => {plan_json(["delete", "create"]), 0}})
+
+      assert {:error, _refused} = Server.up(opts)
+      refute File.exists?(Path.join(dir, "ssh_from.json"))
+    end
+
+    test "refuses entries it cannot read, before it plans", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "ssh_from.json"), "not json")
+      expect(CommandRunnerMock, :run, 0, fn _program, _args -> {"", 0} end)
+
+      assert Server.up(opts) ==
+               {:error,
+                "#{Path.join(dir, "ssh_from.json")} is not a list of SSH entries, each with a " <>
+                  "name or none, one or more blocks, and the time it changed"}
+    end
+
     test "keeps OpenTofu's state files readable by their owner alone", %{opts: opts, dir: dir} do
       mock_tofu_writing_state(dir)
       mock_ssh("status: done\n", 0)
@@ -5546,6 +5709,20 @@ defmodule EhosPlatform.ServerTest do
 
   # The variables `up` wrote in `dir`.
   defp vars(dir), do: dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+
+  # The SSH entries `up` kept in `dir` (T-48).
+  defp entries(dir),
+    do:
+      dir
+      |> Path.join("ssh_from.json")
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.fetch!("entries")
+
+  defp write_entries(dir, entries) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "ssh_from.json"), Jason.encode!(%{"entries" => entries}))
+  end
 
   # The variables `up` writes for ehos-trial on Oracle by default, with `changed`.
   defp oci_vars(changed \\ %{}) do
