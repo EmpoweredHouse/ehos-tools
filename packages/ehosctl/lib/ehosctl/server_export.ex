@@ -433,9 +433,9 @@ defmodule Ehosctl.ServerExport do
     part = "#{output}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part"
 
     with :ok <- File.write(part, "", [:exclusive]) do
-      result = filled(part, encrypted, output, force?, unchanged)
-      _removed = File.rm(part)
-      result
+      part
+      |> filled(encrypted, output, force?, unchanged)
+      |> removed(part, File.rm(part))
     end
     |> publication(output)
   end
@@ -451,6 +451,18 @@ defmodule Ehosctl.ServerExport do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
+  # A refusal that leaves the part file, with the encrypted copy in it, says so.
+  defp removed({:error, kind, message}, part, {:error, reason}) when reason != :enoent,
+    do:
+      {:error, kind,
+       Ehosctl.Failure.added(
+         message,
+         " ehosctl cannot remove #{part}, which holds the encrypted copy: " <>
+           "#{:file.format_error(reason)}. Remove it."
+       )}
+
+  defp removed(result, _part, _removal), do: result
+
   defp published(part, output, true), do: File.rename(part, output)
   defp published(part, output, false), do: File.ln(part, output)
 
