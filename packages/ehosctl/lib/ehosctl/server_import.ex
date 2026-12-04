@@ -230,21 +230,37 @@ defmodule Ehosctl.ServerImport do
     stamp = Ehosctl.Clock.current().now() |> DateTime.to_unix() |> Integer.to_string()
     kept = "#{target}.before-import-#{stamp}"
 
-    with :ok <- free(kept),
-         {:ok, previous} <- previous_passphrase(manifest, kept),
+    with :ok <- reserved(kept),
+         {:ok, previous} <- kept_or_released(previous_passphrase(manifest, kept), kept),
          :ok <- moved(target, kept),
          do: {:ok, kept, previous}
   end
 
   # Two imports with --force in one second give the same name: the second would write over the
-  # passphrase the first kept there.
-  defp free(kept) do
-    if File.exists?(kept),
-      do:
+  # passphrase the first kept there. An empty directory reserves the name, as `mkdir` creates it
+  # only once, before the keychain is written; the folder is renamed over it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp reserved(kept) do
+    case File.mkdir(kept) do
+      :ok ->
+        :ok
+
+      {:error, :eexist} ->
         {:error, :failed,
-         "ehosctl cannot move the installation there aside: #{kept} exists. Wait 1 second, and " <>
-           "run the command again. ehosctl moved nothing and imported nothing."},
-      else: :ok
+         "ehosctl cannot move the installation there aside: #{kept} exists. Wait 1 second, " <>
+           "and run the command again. ehosctl moved nothing and imported nothing."}
+
+      {:error, reason} ->
+        {:error, :failed, "ehosctl cannot make #{kept}: #{:file.format_error(reason)}."}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp kept_or_released({:ok, previous}, _kept), do: {:ok, previous}
+
+  defp kept_or_released(refused, kept) do
+    _released = File.rmdir(kept)
+    refused
   end
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -382,16 +398,14 @@ defmodule Ehosctl.ServerImport do
   # under the name the copy takes: it is kept under the name of the folder it moves to. If the
   # keychain cannot keep it, nothing moves. A keychain that does not answer `get` is `:unknown`:
   # the copy's passphrase is then not written over whatever it holds.
-  defp previous_passphrase(%{"installation" => name} = manifest, kept) do
+  # Kept also when it is the copy's: an import stopped between the move and the copy's write
+  # leaves the name free, and the next import would write over it.
+  defp previous_passphrase(%{"installation" => name}, kept) do
     store = Ehosctl.StatePassphrase.current()
-    copied = manifest["state_passphrase"]
 
     case store.get(name) do
-      {:ok, previous} when previous != copied ->
+      {:ok, previous} ->
         kept_apart(store, name, previous, Path.basename(kept))
-
-      {:ok, _same} ->
-        {:ok, :none}
 
       :none ->
         {:ok, :none}

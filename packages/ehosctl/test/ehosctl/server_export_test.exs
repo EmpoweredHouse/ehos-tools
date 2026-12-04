@@ -558,7 +558,8 @@ defmodule Ehosctl.ServerExportTest do
       # writes over it (ehos-tools#1389).
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" ->
         assert File.dir?(Path.join(receiver, ".ehos/office"))
-        refute File.exists?(Path.join(receiver, ".ehos/#{kept}"))
+        # Only the empty directory that reserves the name, which no other import can take.
+        assert File.ls!(Path.join(receiver, ".ehos/#{kept}")) == []
         :ok
       end)
 
@@ -583,6 +584,30 @@ defmodule Ehosctl.ServerExportTest do
                "If you put the installation that was there back in its place, set " <>
                  "EHOS_STATE_PASSPHRASE to the passphrase that this prints:\n" <>
                  "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
+    end
+
+    test "with --force, keeps the earlier passphrase apart also when it is the copy's", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      # An import stopped after the move would leave the name free, and this the one copy.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, @passphrase} end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert stdout =~ "  Its passphrase     In macOS's keychain, as #{kept}\n"
     end
 
     test "with --force, moves nothing when the keychain cannot keep the earlier passphrase apart",
