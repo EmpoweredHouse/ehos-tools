@@ -93,6 +93,9 @@ while it runs. If a command stopped, the next command removes its lock file.
 If the lock file stays but no `ehosctl` runs, the refusal names the files to remove. This can
 occur after a restart of the computer. Remove the files, and then run the command again.
 
+An earlier version of `ehosctl` does not hold this lock. Do not run `up`, `down` or `adopt` of an
+earlier version while the export runs.
+
 `export --hand-over` also refuses while the lock file of OpenTofu is in the folder. If a command
 stopped while OpenTofu applied a change, run `ehosctl server up` for the installation to end the
 change. Then run the export again.

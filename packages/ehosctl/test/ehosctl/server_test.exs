@@ -1772,6 +1772,23 @@ defmodule Ehosctl.ServerTest do
       assert Ehosctl.Clock.current().monotonic() == 0
     end
 
+    # The lock takes its name with the holder's id in it, so a breaker never finds it empty while
+    # its creator can still take it; the file written first is gone once the lock has its name.
+    test "has the holder's id in it from the moment it is there, and leaves no other file", %{
+      home: home
+    } do
+      File.mkdir_p!(home)
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          {File.ls!(home), File.read!(Path.join(home, "acme.lock"))}
+        end)
+
+      assert {["acme.lock"], contents} = held
+      assert contents =~ ~r/\A#{System.pid()} \S+\z/
+      assert File.ls!(home) == []
+    end
+
     test "is taken from a command that stopped, once its process no longer runs", %{
       github: github,
       opts: opts,

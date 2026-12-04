@@ -21,18 +21,18 @@ defmodule Ehosctl.FileLock do
   @doc """
   Runs `fun` holding the lock `lock`, a file whose directory exists, and returns what it returns.
 
-  The lock is created exclusively with the process's id and a random tag in it, and removed when
-  `fun` returns or raises, but only while it is still this one's. A command that finds it waits
-  for up to two minutes, by `Ehosctl.Clock`, and then fails with `busy`, which says who holds it,
-  and which files to remove if nobody does. With `wait: false` in `opts`, it fails at once, once it
-  has seen whether the lock is stale.
+  The lock is created with the process's id and a random tag in it, in one step that fails when
+  another holds it, and removed when `fun` returns or raises, but only while it is still this
+  one's. A command that finds it waits for up to two minutes, by `Ehosctl.Clock`, and then fails
+  with `busy`, which says who holds it, and which files to remove if nobody does. With
+  `wait: false` in `opts`, it fails at once, once it has seen whether the lock is stale.
 
   A lock whose process no longer runs is broken, one breaker at a time: under `<lock>.break`,
   itself created exclusively, the lock is read again and removed only if it is still the dead
   one. Two commands that found it stale cannot both remove it and take it in turn. A process of
   another user runs (`c:Ehosctl.OS.alive?/1`), so a lock whose id a restart gave to one is not
-  broken, and the wait for it ends with `busy`. A lock that names an id of 0 or below is broken
-  as one left empty, ten seconds after it was written.
+  broken, and the wait for it ends with `busy`. A lock left empty, which only an earlier version
+  wrote, is broken ten seconds after it was written, as is one that names an id of 0 or below.
   """
   @spec with_lock(Path.t(), String.t(), (-> result), keyword()) ::
           result | {:error, :failed, Ehosctl.Failure.message()}
@@ -56,21 +56,9 @@ defmodule Ehosctl.FileLock do
   end
 
   defp acquire(lock, own, busy, deadline, polls) do
-    case File.open(lock, [:write, :exclusive]) do
-      {:ok, device} ->
-        # A lock left empty would be taken for one being written, and removed by nobody.
-        written =
-          with :ok <- :file.write(device, own), do: File.close(device)
-
-        case written do
-          :ok ->
-            :ok
-
-          {:error, reason} ->
-            File.close(device)
-            File.rm(lock)
-            {:error, :failed, "#{lock}: ehosctl cannot write it (#{:file.format_error(reason)})."}
-        end
+    case created(lock, own) do
+      :ok ->
+        :ok
 
       {:error, :eexist} ->
         # Whether its process runs is asked once a second, not on every poll: it forks `kill`.
@@ -81,6 +69,21 @@ defmodule Ehosctl.FileLock do
 
       {:error, reason} ->
         {:error, :failed, "#{lock}: ehosctl cannot create it (#{:file.format_error(reason)})."}
+    end
+  end
+
+  # The lock takes its name with its contents in it, by a hard link to a file written first, which
+  # fails when the name is taken. One created empty and written next could be broken as one left
+  # empty by a breaker that finds it ten seconds later, while its creator, stopped between the two,
+  # takes it all the same: two commands would hold it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp created(lock, own) do
+    written = "#{lock}.#{Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false)}.new"
+
+    try do
+      with :ok <- File.write(written, own, [:exclusive]), do: File.ln(written, lock)
+    after
+      File.rm(written)
     end
   end
 
@@ -124,9 +127,10 @@ defmodule Ehosctl.FileLock do
     end
   end
 
-  # A lock is stale when the process that holds it no longer runs. One with no id in it is being
-  # created, unless it has been empty for longer than it takes to write one; so is one whose id no
-  # process has, 0 or below, which `kill -0` would take for a group of processes that runs.
+  # A lock is stale when the process that holds it no longer runs. One with no id in it, which an
+  # earlier version created empty and wrote next, may be being written, unless it has been empty
+  # for longer than that takes; so is one whose id no process has, 0 or below, which `kill -0`
+  # would take for a group of processes that runs.
   defp stale?(lock, contents) do
     case Integer.parse(contents) do
       # The id alone is what the first version wrote.
