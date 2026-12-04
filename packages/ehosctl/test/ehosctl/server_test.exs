@@ -615,6 +615,28 @@ defmodule Ehosctl.ServerTest do
                   "Give a later release with --version.\n"}
     end
 
+    test "in a copy with --force, downloads the release and leaves the take-over to the platform",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "trial")
+
+      File.write!(
+        Path.join([home, "trial", "installation.json"]),
+        ~s({"provider":"oci","owner":false})
+      )
+
+      serve_releases(github, [release("0.6.0", modules(dir))])
+
+      assert ehosctl(~w(server up --force), opts) == {0, "✓ up done.\n", ""}
+
+      assert platform_calls() == [
+               up:
+                 up_opts(home, "trial",
+                   source: source(home, "trial", "release.next"),
+                   force: true
+                 )
+             ]
+    end
+
     # ehos-tools#1391: GitHub is down, so a download would fail with another message.
     test "in a copy, refuses before it downloads a release", %{
       github: github,
@@ -1208,8 +1230,16 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.5.0", modules(dir))])
       expect(Ehosctl.TerminalMock, :gets, fn _question -> "acme\n" end)
 
-      assert {0, _stdout, ""} = ehosctl(~w(server down --installation acme --force), opts)
-      assert [down: %{force: true}] = platform_calls()
+      assert ehosctl(~w(server down --installation acme --force), opts) ==
+               {0, "✓ down done.\n", ""}
+
+      assert platform_calls() == [
+               down:
+                 platform_opts(home, "acme",
+                   source: source(home, "acme", "release"),
+                   force: true
+                 )
+             ]
     end
   end
 
