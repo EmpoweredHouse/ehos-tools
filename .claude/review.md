@@ -467,6 +467,11 @@ Look for these on purpose; each one has already happened here.
 - A secret kept by name in a keychain outlives the folder of that name: a later installation of
   the same name reads a stale passphrase. A command that moves or removes the folder says what
   happens to the item (#1105).
+- **A firewall rule compared by less than what it admits.** Code that tells two rules apart, as
+  `allow` does to refuse a plan, compares every field that changes what passes: the source and
+  destination ports, the protocol, the source, and connection tracking (`stateless` on Oracle
+  Cloud). An omitted value and its default compare equal. Leaving one out lets a plan change it
+  unseen (#1413).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md
