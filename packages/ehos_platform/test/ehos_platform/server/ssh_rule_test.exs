@@ -6,20 +6,60 @@ defmodule EhosPlatform.Server.SshRuleTest do
   @list "oci_core_security_list.this"
 
   describe "changed/4 on AWS, GCP and OVHcloud" do
-    test "allows changes to the SSH rule alone" do
+    test "allows the SSH rules of the blocks the entry removes and adds alone" do
       for {provider, rule} <- [
-            aws: ~s(aws_vpc_security_group_ingress_rule.ssh["192.0.2.0/24"]),
-            ovh: ~s(openstack_networking_secgroup_rule_v2.ssh["192.0.2.0/24"]),
-            gcp: "google_compute_firewall.ssh"
+            aws: "aws_vpc_security_group_ingress_rule.ssh",
+            ovh: "openstack_networking_secgroup_rule_v2.ssh"
           ] do
         changes = [
-          change(rule, ["create"]),
+          change(~s(#{rule}["192.0.2.0/24"]), ["create"]),
+          change(~s(#{rule}["198.51.100.4/32"]), ["delete"]),
           change("data.aws_ami.ubuntu", ["read"]),
           change("aws_instance.server", ["no-op"])
         ]
 
-        assert SshRule.changed(provider, changes, [], ["192.0.2.0/24"]) == [], inspect(provider)
+        assert SshRule.changed(provider, changes, ["198.51.100.4/32"], ["192.0.2.0/24"]) == [],
+               inspect(provider)
       end
+
+      firewall =
+        firewall(["198.51.100.4/32", "203.0.113.9/32"], ["203.0.113.9/32", "192.0.2.0/24"])
+
+      assert SshRule.changed(:gcp, [firewall], ["198.51.100.4/32"], ["192.0.2.0/24"]) == []
+    end
+
+    # A failed `up` leaves the entries ahead of the firewall, and `allow`'s plan would apply what
+    # it left too.
+    test "names the SSH rule of a block of another entry, and another change of GCP's firewall" do
+      rule = "aws_vpc_security_group_ingress_rule.ssh"
+
+      changes = [
+        change(~s(#{rule}["192.0.2.0/24"]), ["create"]),
+        change(~s(#{rule}["198.51.100.0/24"]), ["create"]),
+        change(~s(#{rule}["203.0.113.9/32"]), ["delete"]),
+        change(~s(#{rule}["192.0.2.77/32"]), ["delete", "create"])
+      ]
+
+      assert SshRule.changed(:aws, changes, [], ["192.0.2.0/24"]) == [
+               ~s(#{rule}["198.51.100.0/24"]),
+               ~s(#{rule}["203.0.113.9/32"]),
+               ~s(#{rule}["192.0.2.77/32"])
+             ]
+
+      firewall = firewall(["203.0.113.9/32"], ["192.0.2.0/24", "198.51.100.0/24"])
+      ported = put_in(firewall, ["change", "after", "target_tags"], ["other"])
+
+      assert SshRule.changed(:gcp, [ported], [], ["192.0.2.0/24"]) == [
+               "google_compute_firewall.ssh: target_tags",
+               "google_compute_firewall.ssh: stops admitting SSH from 203.0.113.9/32",
+               "google_compute_firewall.ssh: admits SSH from 198.51.100.0/24"
+             ]
+
+      unknown = put_in(firewall, ["change", "after_unknown"], %{"source_ranges" => true})
+
+      assert SshRule.changed(:gcp, [unknown], [], ["192.0.2.0/24"]) == [
+               "google_compute_firewall.ssh: source_ranges"
+             ]
     end
 
     test "names every other resource the plan changes" do
@@ -37,16 +77,31 @@ defmodule EhosPlatform.Server.SshRuleTest do
   end
 
   describe "changed/4 on Oracle Cloud" do
-    test "allows the SSH rules the entries remove and add" do
+    test "allows the SSH rules of the blocks the entry removes and adds" do
       before = [ssh("198.51.100.4/32"), web(443), ssh("192.0.2.0/24")]
       after_ = [ssh("192.0.2.0/24"), web(443), ssh("203.0.113.9/32")]
 
       assert SshRule.changed(
                :oci,
                [list_change(before, after_)],
-               ["198.51.100.4/32", "192.0.2.0/24"],
-               ["192.0.2.0/24", "203.0.113.9/32"]
+               ["198.51.100.4/32"],
+               ["203.0.113.9/32"]
              ) == []
+    end
+
+    test "names an SSH rule of a block that the entry does not change" do
+      before = [ssh("198.51.100.4/32"), ssh("192.0.2.0/24")]
+      after_ = [ssh("203.0.113.9/32"), ssh("198.51.100.0/24")]
+
+      assert SshRule.changed(
+               :oci,
+               [list_change(before, after_)],
+               ["198.51.100.4/32"],
+               ["203.0.113.9/32"]
+             ) == [
+               "#{@list}: the rule that admits TCP to port 22 from 192.0.2.0/24",
+               "#{@list}: the rule that admits TCP to port 22 from 198.51.100.0/24"
+             ]
     end
 
     test "names a rule other than an SSH rule that the plan removes or adds" do
@@ -102,8 +157,8 @@ defmodule EhosPlatform.Server.SshRuleTest do
       assert SshRule.changed(
                :oci,
                [list_change(before, after_)],
-               ["192.0.2.0/24"],
-               ["192.0.2.0/24", "203.0.113.9/32"]
+               [],
+               ["203.0.113.9/32"]
              ) == []
     end
 
@@ -193,6 +248,21 @@ defmodule EhosPlatform.Server.SshRuleTest do
   end
 
   defp change(address, actions), do: %{"address" => address, "change" => %{"actions" => actions}}
+
+  # GCP's SSH rule, whose `source_ranges` the plan changes from `before` to `after_`.
+  defp firewall(before, after_) do
+    rule = %{"name" => "ehos-trial-ssh", "target_tags" => ["ehos-trial"]}
+
+    %{
+      "address" => "google_compute_firewall.ssh",
+      "change" => %{
+        "actions" => ["update"],
+        "before" => Map.put(rule, "source_ranges", before),
+        "after" => Map.put(rule, "source_ranges", after_),
+        "after_unknown" => %{}
+      }
+    }
+  end
 
   defp list_change(before, after_) do
     %{
