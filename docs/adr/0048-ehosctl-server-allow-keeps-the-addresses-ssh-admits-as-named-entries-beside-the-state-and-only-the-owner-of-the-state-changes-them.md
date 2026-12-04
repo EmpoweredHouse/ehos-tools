@@ -75,7 +75,12 @@ open, a copy that admits its own new address, is the case eh-os#251 closes for `
   resource, or, on Oracle Cloud, any rule of the security list other than an SSH rule. An SSH rule
   admits TCP to port 22 alone, from one block of the entries; a rule that admits port 22 with other
   ports is not one. `allow` names what the plan would change and tells the owner to run `up`. Then
-  it applies the plan. A copy that does not own the state refuses `allow`, and prints the `allow`
+  it applies the plan. `allow`, `allow --remove` and an `admin remove` that changes an entry take
+  the lock of the installation
+  ([T-47](0047-ehosctl-server-up-down-adopt-and-export-hand-over-hold-a-lock-of-the-installation-and-refuse-while-another-holds-it.md))
+  before they read the entries, and let it go when they end: they write the state, as `up` does,
+  and refuse at once while another command holds it. `allow --list` takes none. A copy that does
+  not own the state refuses `allow`, and prints the `allow`
   command the owner runs, with the address it found.
 - **`up`.** The `up` that makes the server without `--ssh-from` writes the first entry: the
   first installation administrator's name (`--administrator`, else the user name) and this
@@ -125,7 +130,8 @@ open, a copy that admits its own new address, is the case eh-os#251 closes for `
   and keeps the named ones; `allow` plans with the SSH rule as its target and refuses a plan that
   changes another resource, or a rule of Oracle Cloud's security list other than an SSH rule, one that admits port 22 with another port included; `allow --name` takes
   a block from an entry without a name, and `allow --remove` removes one by its block.
-- `Ehosctl.ServerTest`: `allow` from a copy refuses and prints the owner's command; `up --ssh-from`
+- `Ehosctl.ServerTest`: `allow` from a copy refuses and prints the owner's command; `allow`
+  refuses while `up` holds the lock of the installation; `up --ssh-from`
   prints the notice and still admits the address; a first `up --ssh-from A` and a later
   `up --ssh-from B` leave B alone admitted, as before; `admin remove` removes the entry when it owns the
   state.
