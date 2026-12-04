@@ -30,7 +30,7 @@ defmodule EhosPlatform.MixProject do
       # What the operator's own address is, for the server's SSH rule (`EhosPlatform.Server`).
       {:req, "~> 0.5"},
       # The kubeconfig k3s writes on the server.
-      {:yaml_elixir, "~> 2.11"},
+      {:yaml_elixir, "~> 2.13"},
       # eh-os D-158: whether a host is a registered domain itself, by the Public Suffix List.
       # 0.8.20261106 is the first whose wildcard rules compile with idna 8.
       {:public_sufx, "~> 0.8.20261106"},
