@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server up --version` keeps the release it downloaded only when `up` applied the modules of that release.
+      On GCP, a plan refused after the lift of the deletion protection keeps the release kept before, so `tunnel`,
+      `status`, `down` and a later `up` use the modules that the server got.
+time: 2026-12-04T16:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1435
