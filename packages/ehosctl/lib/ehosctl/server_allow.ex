@@ -36,58 +36,39 @@ defmodule Ehosctl.ServerAllow do
           "another holder of a range, and change nothing else. Each entry has a name. ehosctl " <>
           "changes the firewall rule of SSH alone. It needs the state passphrase and a sign-in " <>
           "to the cloud account, as up does. Only the owner of the state changes the entries.",
-      options: [
-        installation: [
-          long: "--installation",
-          value_name: "NAME",
-          help:
-            "The installation of the server. By default EHOSCTL_INSTALLATION, else the current " <>
-              "installation, else trial."
-        ],
-        name: [
-          long: "--name",
-          value_name: "NAME",
-          help:
-            "The name of the entry: an installation administrator, or another holder of a " <>
-              "range, such as office-vpn. By default your user name on this computer."
-        ],
-        address: [
-          long: "--address",
-          value_name: "BLOCK",
-          multiple: true,
-          help:
-            "An IPv4 address or block of the entry, /16 or narrower. Repeat it for each block: " <>
-              "the entry gets these blocks alone. By default the public addresses of this " <>
-              "computer."
-        ],
-        remove: [
-          long: "--remove",
-          value_name: "ENTRY",
-          help:
-            "Remove an entry: its name, or the block of an entry without a name. ehosctl " <>
-              "refuses to remove the last entry."
-        ],
-        region: [
-          long: "--region",
-          value_name: "REGION",
-          help: "The region on AWS, GCP and OVHcloud. On Oracle, the region of the profile."
-        ],
-        aws_profile: [long: "--aws-profile", value_name: "PROFILE", help: "The AWS profile."],
-        gcp_project: [long: "--gcp-project", value_name: "PROJECT", help: "The GCP project."],
-        oci_profile: [
-          long: "--oci-profile",
-          value_name: "PROFILE",
-          help:
-            "On Oracle Cloud, the profile in ~/.oci/config. By default the profile that `up` " <>
-              "recorded, else DEFAULT."
-        ],
-        os_cloud: [
-          long: "--os-cloud",
-          value_name: "ENTRY",
-          help:
-            "On OVHcloud, the entry in clouds.yaml of OpenStack. By default OS_CLOUD, else ovh."
-        ]
-      ],
+      options:
+        [
+          installation: [
+            long: "--installation",
+            value_name: "NAME",
+            help:
+              "The installation of the server. By default EHOSCTL_INSTALLATION, else the current " <>
+                "installation, else trial."
+          ],
+          name: [
+            long: "--name",
+            value_name: "NAME",
+            help:
+              "The name of the entry: an installation administrator, or another holder of a " <>
+                "range, such as office-vpn. By default your user name on this computer."
+          ],
+          address: [
+            long: "--address",
+            value_name: "BLOCK",
+            multiple: true,
+            help:
+              "An IPv4 address or block of the entry, /16 or narrower. Repeat it for each block: " <>
+                "the entry gets these blocks alone. By default the public addresses of this " <>
+                "computer."
+          ],
+          remove: [
+            long: "--remove",
+            value_name: "ENTRY",
+            help:
+              "Remove an entry: its name, or the block of an entry without a name. ehosctl " <>
+                "refuses to remove the last entry."
+          ]
+        ] ++ Ehosctl.Server.account_options(),
       flags: [
         list: [
           long: "--list",
@@ -126,13 +107,16 @@ defmodule Ehosctl.ServerAllow do
       else: {:ok, :list}
   end
 
-  defp action(%{options: options}) do
-    if given?(options, :remove) and (given?(options, :name) or given?(options, :address)),
-      do:
-        {:error, :invalid,
-         "--remove takes the entry alone. Give --name and --address without it to change an entry."},
-      else: {:ok, if(given?(options, :remove), do: :remove, else: :allow)}
-  end
+  defp action(%{options: options}),
+    do: change(given?(options, :remove), given?(options, :name) or given?(options, :address))
+
+  defp change(true, true),
+    do:
+      {:error, :invalid,
+       "--remove takes the entry alone. Give --name and --address without it to change an entry."}
+
+  defp change(true, false), do: {:ok, :remove}
+  defp change(false, _entry), do: {:ok, :allow}
 
   defp given?(options, key), do: options[key] not in [nil, []]
 
@@ -148,13 +132,21 @@ defmodule Ehosctl.ServerAllow do
   defp run(change, server, name, parsed, opts) do
     local = Ehosctl.Server.local_opts(name, parsed, opts)
 
-    if match?({:ok, %{copy?: true}}, server.entries(local)) do
-      ran(change, server, local, parsed)
-    else
-      with {:ok, platform_opts} <- Ehosctl.Server.platform_opts(name, parsed, opts),
-           do: ran(change, server, platform_opts, parsed)
-    end
+    with {:ok, change_opts} <- change_opts(server.entries(local), local, name, parsed, opts),
+         do: ran(change, server, change_opts, parsed)
   end
+
+  # The folder that owns the state plans with the release `up` kept, and the passphrase already
+  # read: a second read would warn twice of a keychain that differs.
+  defp change_opts({:ok, %{copy?: true}}, local, _name, _parsed, _opts), do: {:ok, local}
+
+  defp change_opts(_owner, local, name, parsed, opts),
+    do:
+      Ehosctl.Server.platform_opts(
+        name,
+        parsed,
+        Keyword.put(opts, :passphrase, local[:passphrase])
+      )
 
   defp ran(:list, server, platform_opts, _parsed),
     do: platform_opts |> server.entries() |> listed(platform_opts[:name])
@@ -176,6 +168,16 @@ defmodule Ehosctl.ServerAllow do
       )
       |> server.allow()
       |> reported()
+
+  defp listed({:ok, %{entries: [], copy?: true}}, name),
+    do:
+      reported(
+        {:ok,
+         %Report{
+           outcome: "ehosctl keeps no SSH entry for ehos-#{name}.",
+           warnings: [copy_warning()]
+         }}
+      )
 
   defp listed({:ok, %{entries: []}}, name),
     do:
@@ -215,9 +217,9 @@ defmodule Ehosctl.ServerAllow do
 
   defp copy_warning,
     do:
-      {"This computer holds a copy of the installation.",
-       "The entries are as they were when the copy was made. Only the owner of the state " <>
-         "changes them."}
+      {"This computer does not own the state of the installation.",
+       "The entries are as they were when the state was copied or handed over. Only the owner " <>
+         "of the state changes them."}
 
   defp reported({:ok, %Report{} = report}), do: {:ok, Ehosctl.PlatformReport.text(report)}
 

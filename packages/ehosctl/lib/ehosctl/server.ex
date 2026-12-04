@@ -721,8 +721,9 @@ defmodule Ehosctl.Server do
   @doc """
   What `EhosPlatform.Server` and `EhosPlatform.Server.Administrators` take to reach the server of
   the installation `name`, from the options in `parsed`: the passphrase, the key and the modules
-  of the release that `up` kept (`Ehosctl.ServerRelease`). For a command that changes nothing
-  with OpenTofu, such as `server admin`.
+  of the release that `up` kept (`Ehosctl.ServerRelease`). For a command other than `up` and
+  `adopt`, such as `server admin` and `allow`. `opts` may hold the `:passphrase` already read,
+  which is then not read again.
   """
   @spec platform_opts(String.t(), Optimus.ParseResult.t(), keyword()) ::
           {:ok, keyword()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
@@ -732,6 +733,24 @@ defmodule Ehosctl.Server do
     with {:ok, platform_opts, _pending} <- with_source(:other, parsed, base, opts),
          do: {:ok, platform_opts}
   end
+
+  @doc """
+  The options that sign in to the cloud account of the server, for a command other than `up`
+  that plans and applies with OpenTofu, such as `allow` and `admin remove` (T-48).
+  """
+  @spec account_options() :: keyword()
+  def account_options,
+    do:
+      Keyword.take(@where, [:region, :aws_profile, :gcp_project]) ++
+        [
+          oci_profile: [
+            long: "--oci-profile",
+            value_name: "PROFILE",
+            help:
+              "On Oracle Cloud, the profile in ~/.oci/config. By default the profile that `up` " <>
+                "recorded, else DEFAULT."
+          ]
+        ] ++ Keyword.take(@where, [:os_cloud])
 
   # The modules from the release (`Ehosctl.ServerRelease`), and the version of one `up` downloaded
   # and keeps only once it has succeeded, or nil.

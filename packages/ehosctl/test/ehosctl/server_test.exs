@@ -967,7 +967,13 @@ defmodule Ehosctl.ServerTest do
       home: home,
       tmp_dir: dir
     } do
-      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
 
       answer_platform(:remove_entry, fn _opts ->
         send(self(), {:export, hand_over("trial", Path.join(dir, "trial.age"), opts)})
@@ -1011,7 +1017,13 @@ defmodule Ehosctl.ServerTest do
       opts: opts,
       home: home
     } do
-      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], true)
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        true
+      )
 
       assert ehosctl(~w(server admin remove ana), opts) ==
                {0,
@@ -1027,9 +1039,21 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == [entries: kept]
     end
 
-    test "remove says how to remove the entry later when the platform keeps it", %{opts: opts} do
-      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
-      answer_platform(:remove_entry, {:error, "ana is the last entry"})
+    test "remove says how to remove the entry later when the platform keeps it, with what " <>
+           "OpenTofu printed apart",
+         %{opts: opts} do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      answer_platform(
+        :remove_entry,
+        {:error, EhosPlatform.Failure.new("The plan failed.", "tofu", "Error: expired token\n")}
+      )
 
       assert ehosctl(~w(server admin remove ana), opts) ==
                {0,
@@ -1037,9 +1061,81 @@ defmodule Ehosctl.ServerTest do
                 ✓ Done.
 
                 ! SSH to the server still admits the addresses of the entry ana.
-                  ana is the last entry. To remove it later, run:
+                  The plan failed.
+                  To remove it later, run:
+                    ehosctl server allow --installation trial --remove ana
+
+                tofu printed:
+                  Error: expired token
+                """, ""}
+    end
+
+    test "remove says when the firewall may already have the change", %{opts: opts} do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      answer_platform(
+        :remove_entry,
+        {:error, EhosPlatform.Failure.applied("The entries were not written.")}
+      )
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! The firewall may already have stopped admitting the addresses of the entry ana.
+                  The entries were not written.
+                  To finish, run:
                     ehosctl server allow --installation trial --remove ana
                 """, ""}
+    end
+
+    test "remove keeps the last entry, and says to admit another first", %{
+      opts: opts,
+      home: home
+    } do
+      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! SSH to the server still admits the addresses of the entry ana.
+                  It is the last entry, and ehosctl keeps at least one. Once another entry admits SSH, run:
+                    ehosctl server allow --installation trial --remove ana
+                """, ""}
+
+      kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
+      assert platform_calls() == [entries: kept]
+    end
+
+    test "remove changes nothing while another command holds the lock", %{
+      opts: opts,
+      home: home
+    } do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      held =
+        Ehosctl.Server.with_lock(home, "trial", fn ->
+          ehosctl(~w(server admin remove ana), opts)
+        end)
+
+      assert held == {1, "", "ehosctl: #{busy(home, "trial")}\n"}
+      assert administrators_calls() == []
+      assert [entries: _kept] = platform_calls()
     end
 
     test "remove removes no entry when the key stays", %{opts: opts} do
@@ -2013,9 +2109,6 @@ defmodule Ehosctl.ServerTest do
     """
   end
 
-  # T-47: the commands that change the state hold the installation's lock from their start to
-  # their end, and `export --hand-over` takes it too, so it never hands over a state that one of
-  # them changes after it.
   describe "server allow" do
     setup %{github: github, opts: opts, home: home, tmp_dir: dir} do
       serve_releases(github, [release("0.5.0", modules(dir))])
@@ -2074,6 +2167,20 @@ defmodule Ehosctl.ServerTest do
              ]
     end
 
+    test "reads the state passphrase once: a keychain that differs is warned of once", %{
+      opts: opts
+    } do
+      mock_kept_passphrase("trial")
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase, "USER" => "ana"})
+
+      {0, _allowed, stderr} =
+        ehosctl(~w(server allow --address 203.0.113.9/32), Keyword.delete(opts, :passphrase))
+
+      assert length(String.split(stderr, "EHOS_STATE_PASSPHRASE differs")) == 2
+      assert [entries: _listed, allow: allow] = platform_calls()
+      assert allow[:passphrase] == @passphrase
+    end
+
     test "--list reads the folder alone: it takes no release", %{opts: opts, home: home} do
       File.rm_rf!(Path.join([home, "trial", "release"]))
 
@@ -2119,8 +2226,23 @@ defmodule Ehosctl.ServerTest do
                 ✓ SSH to ehos-trial is admitted from 1 entry.
                   ana   198.51.100.4/32
 
-                ! This computer holds a copy of the installation.
-                  The entries are as they were when the copy was made. Only the owner of the state changes them.
+                ! This computer does not own the state of the installation.
+                  The entries are as they were when the state was copied or handed over. Only the owner of the state changes them.
+                """, ""}
+    end
+
+    test "--list in a copy with no entry says nothing of up, which a copy cannot run", %{
+      opts: opts
+    } do
+      answer_platform(:entries, {:ok, %{entries: [], copy?: true}})
+
+      assert ehosctl(~w(server allow --list), opts) ==
+               {0,
+                """
+                ✓ ehosctl keeps no SSH entry for ehos-trial.
+
+                ! This computer does not own the state of the installation.
+                  The entries are as they were when the state was copied or handed over. Only the owner of the state changes them.
                 """, ""}
     end
 
@@ -2254,6 +2376,9 @@ defmodule Ehosctl.ServerTest do
         ehosctl server allow --installation #{name} --name NAME#{Enum.map_join(blocks, &" --address #{&1}")}
     """
 
+  # T-47: the commands that change the state hold the installation's lock from their start to
+  # their end, and `export --hand-over` takes it too, so it never hands over a state that one of
+  # them changes after it.
   describe "the installation's lock" do
     test "is held by up, down and adopt while they run: export --hand-over refuses meanwhile", %{
       github: github,
@@ -2519,8 +2644,9 @@ defmodule Ehosctl.ServerTest do
         admin           Add, remove and list the installation administrators of the
                         server. Each one logs in with an SSH key of their own and
                         has a ClusterRoleBinding of their own. ehosctl changes the
-                        server over SSH. It needs the state passphrase, and no cloud
-                        credential.
+                        server over SSH. It needs the state passphrase. Only remove
+                        needs a sign-in to the cloud account, for the SSH entry of
+                        the person.
         allow           Admit SSH to the server from the addresses of one
                         installation administrator, or of another holder of a range,
                         and change nothing else. Each entry has a name. ehosctl

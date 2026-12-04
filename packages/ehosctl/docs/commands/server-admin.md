@@ -105,9 +105,16 @@ person stop working at once, because no binding names their user any more.
 If an SSH entry has the name of the person, `remove` then removes that entry too
 ([Admit SSH from the addresses of a person](server.md#admit-ssh-from-the-addresses-of-a-person)).
 This step plans with OpenTofu, so it needs a sign-in to the cloud account, and it holds the lock
-of the installation. If this computer holds a copy, `remove` keeps the entry, and prints the
-`allow --remove` command that the owner of the state runs. If the entry cannot be removed, such
-as the last entry, `remove` warns and prints the command to run later.
+of the installation. Give `--region`, `--aws-profile`, `--gcp-project`, `--oci-profile` or
+`--os-cloud` as for `up`, if your sign-in is not the one `up` recorded. `remove` keeps the entry
+and warns in these cases:
+
+- This computer does not own the state. The warning gives the `allow --remove` command that the
+  owner of the state runs.
+- The entry is the last one. `ehosctl` keeps at least one. Admit SSH from another entry with
+  `allow`, then run the command that the warning gives.
+- The plan or the apply fails. The warning says why, and gives the command to run later. What
+  OpenTofu printed shows below it.
 
 If `remove` stops after the server confirmed the file without the line, the person cannot log in
 over SSH with their key. A ClusterRoleBinding or RoleBinding of the person can stay. The person can
