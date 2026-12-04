@@ -4,9 +4,10 @@
 # binaries are built, and each one generates a project that passes its own checks on the platform
 # it was built for. Called by `release-pull-request.yml` on a release's merge commit, it runs the
 # same, and `e2e` only for a release of `ehosctl`: the binaries a `v*` tag then publishes
-# (`release-ehosctl.yml`) are that run's (T-34). `e2e` waits for a release because macOS runners
-# cost ten times as much as Linux ones, and the rest runs only where something changed
-# (docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md).
+# (`release-ehosctl.yml`) are that run's (T-34). `e2e` waits for a release, and the rest runs
+# only where something changed (docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md).
+# T-04's reason for `e2e`, the cost of macOS runners, held while this repository was private;
+# CONTRIBUTING.md ("CI") says what has changed since.
 name: CI
 
 on:

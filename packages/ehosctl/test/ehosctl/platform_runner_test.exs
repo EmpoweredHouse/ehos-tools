@@ -40,6 +40,24 @@ defmodule Ehosctl.PlatformRunnerTest do
     assert PlatformRunner.resolve("tofu", mise: nil) == {:error, :not_found}
   end
 
+  test "installs a pin quietly, from a directory of its own, and gives what mise printed", %{
+    tmp_dir: dir
+  } do
+    {mise, log} = fake_mise(dir, "true")
+
+    assert PlatformRunner.install("aqua:FiloSottile/age@1.3.2", mise) == :ok
+
+    assert [cwd, cwd, "1", "install --quiet aqua:FiloSottile/age@1.3.2"] =
+             log |> File.read!() |> String.trim() |> String.split("|")
+
+    assert cwd != File.cwd!()
+
+    {mise, _log} = fake_mise(dir, "echo 'mise ERROR TUF repository load failed' >&2; exit 1")
+
+    assert PlatformRunner.install("aqua:FiloSottile/age@1.3.2", mise) ==
+             {:error, "mise ERROR TUF repository load failed\n"}
+  end
+
   test "runs ssh, sh and gh as the system's, without asking mise" do
     for program <- ["ssh", "sh", "gh"] do
       assert PlatformRunner.resolve(program, mise: "/no/such/mise") == {:ok, program}

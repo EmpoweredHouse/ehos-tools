@@ -3886,6 +3886,34 @@ defmodule EhosPlatform.ServerTest do
       assert drain() == []
     end
 
+    test "owns_state/2 says before anything runs whether up and down may run here", %{
+      opts: opts,
+      dir: dir
+    } do
+      installation(dir, "oci")
+      assert Server.owns_state(opts, "down") == :ok
+
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci", "owner": false}))
+
+      assert Server.owns_state(opts, "down") ==
+               {:error,
+                "This computer holds a copy of the installation trial, and another installation " <>
+                  "administrator owns its state. Ask them to run `mix ehos.server down`: from a " <>
+                  "copy, it plans from a state that misses their changes. If they handed the installation over to " <>
+                  "you, or no owner is left, run `mix ehos.server down --force`: this copy then " <>
+                  "owns the state, and every other copy of it is stale"}
+
+      assert Server.owns_state([{:force, true} | opts], "up") == :ok
+      assert drain() == []
+    end
+
+    test "owns_state/2 leaves a record it cannot read to up and down", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "installation.json"), "not json")
+
+      assert Server.owns_state(opts, "up") == :ok
+    end
+
     test "hand_over/3 refuses a folder that holds no installation", %{opts: opts, dir: dir} do
       assert Server.hand_over(opts, [], ~U[2026-12-03 10:00:00Z]) ==
                {:error, "No installation in #{dir} to hand over"}

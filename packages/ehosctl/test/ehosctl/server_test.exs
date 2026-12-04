@@ -614,6 +614,55 @@ defmodule Ehosctl.ServerTest do
                 "ehosctl: v0.4.0 names no chart and no modules to make a server from. " <>
                   "Give a later release with --version.\n"}
     end
+
+    test "in a copy with --force, downloads the release and leaves the take-over to the platform",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "trial")
+
+      File.write!(
+        Path.join([home, "trial", "installation.json"]),
+        ~s({"provider":"oci","owner":false})
+      )
+
+      serve_releases(github, [release("0.6.0", modules(dir))])
+
+      assert ehosctl(~w(server up --force), opts) == {0, "✓ up done.\n", ""}
+
+      assert platform_calls() == [
+               up:
+                 up_opts(home, "trial",
+                   source: source(home, "trial", "release.next"),
+                   force: true
+                 )
+             ]
+    end
+
+    # ehos-tools#1391: GitHub is down, so a download would fail with another message.
+    test "in a copy, refuses before it downloads a release", %{
+      github: github,
+      opts: opts,
+      home: home
+    } do
+      made(home, "trial")
+
+      File.write!(
+        Path.join([home, "trial", "installation.json"]),
+        ~s({"provider":"oci","owner":false})
+      )
+
+      FakeHTTP.down(github)
+
+      assert ehosctl(~w(server up), opts) ==
+               {1, "",
+                "ehosctl: This computer holds a copy of the installation trial, and another " <>
+                  "installation administrator owns its state. Ask them to run " <>
+                  "`ehosctl server up --installation trial`: from a copy, it plans from a state " <>
+                  "that misses their changes. If they handed the installation over to you, or no " <>
+                  "owner is left, run `ehosctl server up --force --installation trial`: this copy " <>
+                  "then owns the state, and every other copy of it is stale\n"}
+
+      assert platform_calls() == []
+    end
   end
 
   describe "server admin" do
@@ -1167,6 +1216,55 @@ defmodule Ehosctl.ServerTest do
 
       assert ehosctl(~w(server status --installation trial), opts) ==
                {0, "✓ status done.\n", ""}
+    end
+
+    test "down in a copy refuses before it asks for the installation's name", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      File.write!(
+        Path.join([home, "acme", "installation.json"]),
+        ~s({"provider":"oci","owner":false})
+      )
+
+      mock_no_question()
+
+      assert ehosctl(~w(server down --installation acme), opts) ==
+               {1, "",
+                "ehosctl: This computer holds a copy of the installation acme, and another " <>
+                  "installation administrator owns its state. Ask them to run " <>
+                  "`ehosctl server down --installation acme`: from a copy, it plans from a state " <>
+                  "that misses their changes. If they handed the installation over to you, or no " <>
+                  "owner is left, run `ehosctl server down --force --installation acme`: this copy " <>
+                  "then owns the state, and every other copy of it is stale\n"}
+
+      assert platform_calls() == []
+    end
+
+    test "down in a copy with --force asks for the name, and leaves the take-over to the platform",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+
+      File.write!(
+        Path.join([home, "acme", "installation.json"]),
+        ~s({"provider":"oci","owner":false})
+      )
+
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      expect(Ehosctl.TerminalMock, :gets, fn _question -> "acme\n" end)
+
+      assert ehosctl(~w(server down --installation acme --force), opts) ==
+               {0, "✓ down done.\n", ""}
+
+      assert platform_calls() == [
+               down:
+                 platform_opts(home, "acme",
+                   source: source(home, "acme", "release"),
+                   force: true
+                 )
+             ]
     end
   end
 
