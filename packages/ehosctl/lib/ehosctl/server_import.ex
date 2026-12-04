@@ -380,8 +380,8 @@ defmodule Ehosctl.ServerImport do
 
   # The installation that `--force` moves aside may have its passphrase in the keychain alone,
   # under the name the copy takes: it is kept under the name of the folder it moves to. If the
-  # keychain cannot keep it, nothing moves. A keychain that does not answer `get` is `:unknown`:
-  # the copy's passphrase is then not written over whatever it holds.
+  # keychain cannot keep it, or does not answer `get`, nothing moves: an import stopped after the
+  # move would leave the name free, and the next import would write over what it never read.
   # Kept also when it is the copy's: an import stopped between the move and the copy's write
   # leaves the name free, and the next import would write over it.
   defp previous_passphrase(%{"installation" => name}, kept) do
@@ -394,8 +394,11 @@ defmodule Ehosctl.ServerImport do
       :none ->
         {:ok, :none}
 
-      {:error, _unread} ->
-        {:ok, :unknown}
+      {:error, message} ->
+        {:error, :failed,
+         "ehosctl cannot read the keychain, which may keep the state passphrase of the " <>
+           "installation #{name} that is on this computer: #{message}. ehosctl moved nothing " <>
+           "and imported nothing. Unlock the keychain, and run the command again."}
     end
   end
 
@@ -424,12 +427,6 @@ defmodule Ehosctl.ServerImport do
          "imported nothing."}
 
   # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it.
-  defp kept_passphrase(:unknown, %{"installation" => name}),
-    do:
-      {:error,
-       "ehosctl cannot read the keychain, so it did not write over what the keychain keeps for " <>
-         "the installation #{name}."}
-
   defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
        when is_binary(passphrase) do
     case Ehosctl.StatePassphrase.current().put(name, passphrase) do
@@ -593,17 +590,6 @@ defmodule Ehosctl.ServerImport do
         as,
         "If you put the installation that was there back in its place, set " <>
           "EHOS_STATE_PASSPHRASE to the passphrase that this prints:"
-      )
-
-  # The keychain did not answer: what it keeps under the name may be the only copy of the moved
-  # installation's passphrase, which `down` of this copy would then say to remove.
-  defp moved_said(%{previous: :unknown, name: name, kept: kept}),
-    do:
-      read_said(
-        name,
-        "The keychain may keep, under #{name}, the state passphrase of the installation that " <>
-          "ehosctl moved to #{shown(kept)}. Before you remove that item, save the passphrase " <>
-          "that this prints:"
       )
 
   defp moved_said(_imported), do: []

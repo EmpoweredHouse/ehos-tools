@@ -2,7 +2,8 @@ project: ehosctl
 kind: Fixed
 body: |-
     `ehosctl server import --force` keeps the state passphrase of the installation that it moves
-      aside before it moves the folder, and moves nothing if the keychain cannot keep it. Before, an
+      aside before it moves the folder, and moves nothing if it cannot read the keychain or the
+      keychain cannot keep the passphrase. Before, an
       import that stopped between the two let a second import write over that passphrase. The
       import prints how to read the passphrase with the tool of the system, and `ehosctl server
       down` prints how to remove it when you remove the folder.

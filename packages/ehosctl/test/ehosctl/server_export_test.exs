@@ -928,7 +928,7 @@ defmodule Ehosctl.ServerExportTest do
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
     end
 
-    test "with --force, writes nothing to a keychain that it cannot read, and imports", %{
+    test "with --force, moves nothing when it cannot read the keychain", %{
       giver: giver,
       receiver: receiver,
       age: age
@@ -940,32 +940,24 @@ defmodule Ehosctl.ServerExportTest do
       mock_age_found(age)
       mock_open(age, file)
 
-      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn name ->
-        %{
-          read: "security find-generic-password -s ehosctl-state-passphrase -a #{name} -w",
-          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{name}"
-        }
-      end)
-
       # A Secret Service with no session, over SSH: no put follows, which Hammox checks.
       Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" ->
         {:error, "the Secret Service did not answer (status 2)"}
       end)
 
-      {0, stdout, ""} =
+      {code, "", stderr} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
 
-      assert stdout =~
-               "ehosctl cannot read the keychain, so it did not write over what the keychain " <>
-                 "keeps for the installation office."
+      assert code == Ehosctl.Output.code(:failed)
 
-      assert stdout =~
-               "The keychain may keep, under office, the state passphrase of the installation " <>
-                 "that ehosctl moved to ~/.ehos/office.before-import-#{DateTime.to_unix(@now)}. " <>
-                 "Before you remove that item, save the passphrase that this prints:\n" <>
-                 "  security find-generic-password -s ehosctl-state-passphrase -a office -w\n"
+      assert stderr =~
+               "ehosctl cannot read the keychain, which may keep the state passphrase of the " <>
+                 "installation office that is on this computer: the Secret Service did not " <>
+                 "answer (status 2). ehosctl moved nothing and imported nothing. Unlock the " <>
+                 "keychain, and run the command again."
 
-      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
     end
 
     test "puts the installation that was there back when --force cannot write the copy", %{
