@@ -73,6 +73,17 @@ defmodule EhosPlatform.Server.SshEntriesTest do
       assert message =~ "#{SshEntries.path(dir)}: 0.0.0.0/0 "
     end
 
+    test "read/1 refuses a name that put/4 would refuse, as one with a control character", %{
+      tmp_dir: dir
+    } do
+      write_json(dir, [%{"name" => "ana\e[2J", "blocks" => ["192.0.2.0/24"]}])
+
+      assert SshEntries.read(dir) ==
+               {:error,
+                "#{SshEntries.path(dir)}: \"ana\\e[2J\" cannot name an entry. A name has 1 to " <>
+                  "31 lowercase letters, digits and hyphens, starts with a letter, and is not shared"}
+    end
+
     test "read/1 refuses an entry without a name that holds more than one block", %{tmp_dir: dir} do
       write_json(dir, [%{"blocks" => ["192.0.2.0/24", "198.51.100.4/32"]}])
 

@@ -294,7 +294,8 @@ defmodule EhosPlatform.Server.SshEntries do
   defp entry(_other), do: :error
 
   defp checked(path, entries) do
-    with :ok <- each_block_written(entries),
+    with :ok <- each_name_valid(entries),
+         :ok <- each_block_written(entries),
          :ok <- unnamed_hold_one(entries),
          :ok <- once(blocks(entries), "is in more than one entry"),
          :ok <-
@@ -303,6 +304,14 @@ defmodule EhosPlatform.Server.SshEntries do
     else
       {:error, message} -> {:error, "#{path}: #{message}"}
     end
+  end
+
+  # A copy or a handover carries the file, and a name is printed, and offered in a command.
+  defp each_name_valid(entries) do
+    Enum.find_value(entries, :ok, fn
+      %{name: nil} -> nil
+      %{name: name} -> with(:ok <- check_name(name), do: nil)
+    end)
   end
 
   defp each_block_written(entries) do
