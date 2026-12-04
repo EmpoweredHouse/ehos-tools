@@ -73,8 +73,9 @@ open, a copy that admits its own new address, is the case eh-os#251 closes for `
   without a name selected by its block, and `allow --list` shows them. `allow` writes the
   variables, plans with `-target=<the module's SSH rule>`, and refuses a plan that changes another
   resource, or, on Oracle Cloud, any rule of the security list other than an SSH rule. An SSH rule
-  admits TCP to port 22 alone, from one block of the entries; a rule that admits port 22 with other
-  ports is not one. `allow` names what the plan would change and tells the owner to run `up`. Then
+  admits TCP to port 22 alone, from one block: a rule that the plan removes is checked against the
+  entries before `allow`, and a rule that it adds against the entries after it. A rule that admits
+  port 22 with other ports is not one. `allow` names what the plan would change and tells the owner to run `up`. Then
   it applies the plan. `allow`, `allow --remove` and an `admin remove` that changes an entry take
   the lock of the installation
   ([T-47](0047-ehosctl-server-up-down-adopt-and-export-hand-over-hold-a-lock-of-the-installation-and-refuse-while-another-holds-it.md))
