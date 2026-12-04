@@ -1582,19 +1582,18 @@ defmodule EhosPlatform.Server do
   # A command the operator can run next, quoted, as they run these commands (`:command`), and
   # naming the installation when the caller asks (`:name_in_commands`): without it, the command
   # reaches whichever installation is the operator's default when they run it.
-  defp suggested(opts, args) when is_list(opts) do
-    suggested(
-      %{
-        command: Keyword.get(opts, :command, @command),
-        name_option: Keyword.get(opts, :name_option, @name_option),
-        name_in_commands: Keyword.get(opts, :name_in_commands, false),
-        name: Keyword.get(opts, :name, @default_name)
-      },
-      args
-    )
-  end
+  defp suggested(opts, args) when is_list(opts), do: suggested(naming(opts), args)
 
   defp suggested(server, args), do: "`#{command(server, args)}`"
+
+  # How a sentence names a command of this installation, from `opts`, as `setup/1` reads it.
+  defp naming(opts),
+    do: %{
+      command: Keyword.get(opts, :command, @command),
+      name_option: Keyword.get(opts, :name_option, @name_option),
+      name_in_commands: Keyword.get(opts, :name_in_commands, false),
+      name: Keyword.get(opts, :name, @default_name)
+    }
 
   # The same command, not quoted, for a report's `next`.
   defp command(server, args) do
@@ -2012,6 +2011,24 @@ defmodule EhosPlatform.Server do
             "region the server is in. Running `up` without it could make a server in another " <>
             "place than the first's"},
        else: :ok
+  end
+
+  @doc """
+  Whether `command`, `"up"` or `"down"`, may run from the folder of the installation in `opts`:
+  `:ok`, or the refusal `up/1` and `down/1` give in a folder that does not own the state (T-45),
+  unless `:force` is given. A caller asks it before work of its own that would be lost to the
+  refusal, such as a question or a download (ehos-tools#1391). A folder whose record cannot be
+  read is left for `up/1` and `down/1` to refuse, which say why. Takes the options of `up/1`.
+  """
+  @spec owns_state(keyword(), String.t()) :: :ok | {:error, Failure.message()}
+  def owns_state(opts, command) do
+    case recorded_place(dir(opts)) do
+      {:ok, place} ->
+        opts |> naming() |> Map.put(:place, place) |> owns_state(command, opts)
+
+      {:error, _message} ->
+        :ok
+    end
   end
 
   # T-45: a copy that `server import` read, and the giver's folder after a hand-over, do not own

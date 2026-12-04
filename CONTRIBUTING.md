@@ -254,9 +254,14 @@ a pipe after it.
 `main` only when a `mix.lock` or a `.tool-versions` changes, to save the caches pull requests
 restore, and in the release run of every component, on the release's merge commit
 (`release-pull-request.yml`, below). A pull request checks only the packages it touches, and
-trying the binaries end to end waits for a release of `ehosctl`, because the macOS runners cost ten
-times as much as Linux ones ([T-04](docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md),
+trying the binaries end to end waits for a release of `ehosctl`
+([T-04](docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md),
 [T-34](docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)).
+T-04 made `e2e` wait for a release because a macOS runner cost ten times as much as a Linux one
+on a private repository. This repository is public, and GitHub does not bill the standard hosted
+runners `ci.yml` uses, so that reason no longer holds. T-04 asks to be revisited at this point,
+and no record has done so yet: until one does, `e2e` still waits for a release or a run started by
+hand. On macOS x64 it took 15 to 37 minutes in the release runs of 2 and 3 December 2026.
 A pull request that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`,
 `rel/`, `priv/`, `mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`,
 `priv/` or `mix.exs`, which it compiles in, the stylesheets and fonts of `ehos_design` its sign-in

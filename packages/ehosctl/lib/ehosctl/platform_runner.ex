@@ -10,7 +10,8 @@ defmodule Ehosctl.PlatformRunner do
   `.tool-versions` where the operator stands, or above it, chooses no binary, sets no variable and
   runs no hook of its own. The tool's process gets no environment from mise at all. A pin not
   installed is a program not found, which `ehosctl doctor` says how to install; nothing is
-  downloaded on the way, and no other version runs in its place.
+  downloaded on the way, and no other version runs in its place. Only `install/2` downloads one,
+  when a command asks for it, as `ehosctl server export` and `import` do for `age`.
 
   Every other program, `ssh` first, is the system's, from the `PATH`.
   """
@@ -44,8 +45,50 @@ defmodule Ehosctl.PlatformRunner do
 
   defp pinned(_tool, nil), do: {:error, :not_found}
 
+  defp pinned(%{tool: tool, program: program, version: version}, mise),
+    do: which(program, "#{tool}@#{version}", mise)
+
+  @doc """
+  The binary of `program` that mise installed for `tool`, such as `age@1.3.2` or
+  `aqua:FiloSottile/age@1.3.2`, found from the private directory `resolve/2` asks from, or
+  `{:error, :not_found}`.
+  """
+  @spec which(String.t(), String.t(), Path.t()) :: {:ok, Path.t()} | {:error, :not_found}
+  def which(program, tool, mise) do
+    case located(program, tool, mise) do
+      {:ok, path} -> {:ok, path}
+      {:error, _printed} -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  As `which/3`, with what mise printed when it does not find the binary, for a message that
+  shows it.
+  """
+  @spec located(String.t(), String.t(), Path.t()) :: {:ok, Path.t()} | {:error, String.t()}
+  def located(program, tool, mise) do
+    case mise_run(mise, ["which", program, "--tool", tool]) do
+      {output, 0} -> with {:error, :not_found} <- executable(output), do: {:error, output}
+      {output, _status} -> {:error, output}
+    end
+  end
+
+  @doc """
+  Installs `tool`, such as `aqua:FiloSottile/age@1.3.2`, with `mise install --quiet`, asked from
+  the private directory `resolve/2` asks from, so that no configuration where the operator stands
+  chooses or runs anything. `--quiet` drops mise's advice to `mise use` the tool, which would
+  write a pin into the operator's configuration. `{:error, printed}` gives what mise printed.
+  """
+  @spec install(String.t(), Path.t()) :: :ok | {:error, String.t()}
+  def install(tool, mise) do
+    case mise_run(mise, ["install", "--quiet", tool]) do
+      {_output, 0} -> :ok
+      {output, _status} -> {:error, output}
+    end
+  end
+
   # sobelow_skip ["CI.System"]
-  defp pinned(%{tool: tool, program: program, version: version}, mise) do
+  defp mise_run(mise, args) do
     TmpDir.with_tmp_dir("ehosctl-mise", fn tmp ->
       # The directory as the process sees it, links resolved (macOS's /var is /private/var), so
       # the ceiling mise compares against is the directory it stands in.
@@ -58,13 +101,7 @@ defmodule Ehosctl.PlatformRunner do
         {"MISE_EXEC_AUTO_INSTALL", "false"}
       ]
 
-      case Runner.current().run(mise, ["which", program, "--tool", "#{tool}@#{version}"],
-             cd: dir,
-             env: env
-           ) do
-        {output, 0} -> executable(output)
-        _not_installed -> {:error, :not_found}
-      end
+      Runner.current().run(mise, args, cd: dir, env: env)
     end)
   end
 

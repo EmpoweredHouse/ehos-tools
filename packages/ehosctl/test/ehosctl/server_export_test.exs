@@ -446,16 +446,163 @@ defmodule Ehosctl.ServerExportTest do
       assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
     end
 
-    test "says how to install age when mise has none", %{giver: giver} do
+    test "installs age with mise when it is missing, then writes the file", %{
+      giver: giver,
+      age: age
+    } do
       installation(giver)
       mock_check()
-      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", _args, _opts -> {"", 1} end)
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 [
+                                                   "install",
+                                                   "--quiet",
+                                                   "aqua:FiloSottile/age@1.3.2"
+                                                 ],
+                                                 _opts ->
+        {"", 0}
+      end)
+
+      mock_installed_age({age <> "\n", 0})
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      {0, _stdout, stderr} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert stderr == "==> Installing age 1.3.2 with mise\n"
+      assert File.exists?(Path.join(giver, "office.age"))
+    end
+
+    test "with --hand-over, writes nothing when another export hands it over while age installs",
+         %{giver: giver, age: age} do
+      dir = installation(giver)
+      mock_check()
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["install" | _args], _opts ->
+        :ok =
+          EhosPlatform.Server.hand_over(
+            [home: Path.join(giver, ".ehos"), name: "office"],
+            [],
+            ~U[2026-12-03 10:00:00Z]
+          )
+
+        {"", 0}
+      end)
+
+      mock_installed_age({age <> "\n", 0})
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "You handed the installation office over already."
+      refute File.exists?(Path.join(giver, "office.age"))
+
+      assert %{"handed_over" => %{"to" => []}} =
+               JSON.decode!(File.read!(Path.join(dir, "installation.json")))
+    end
+
+    test "says what mise printed when it cannot install age, and writes nothing", %{
+      giver: giver
+    } do
+      installation(giver)
+      mock_check()
+      mock_age_missing()
+
+      printed =
+        "mise ERROR Failed to install aqua:FiloSottile/age@1.3.2: GitHub artifact attestations " <>
+          "verification failed: TUF repository load failed\n"
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["install" | _args], _opts ->
+        {printed, 1}
+      end)
 
       {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
 
       assert code == Ehosctl.Output.code(:failed)
       assert stderr =~ "ehosctl needs age 1.3.2, through mise, to encrypt the file."
-      assert stderr =~ "mise install age@1.3.2"
+      assert stderr =~ "mise could not install it."
+      assert stderr =~ "TUF repository load failed"
+      assert stderr =~ "try again from another network. If mise is old, update it."
+      refute stderr =~ "ATTESTATIONS"
+      assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
+    end
+
+    test "uses an age that mise has by its backend, and installs nothing", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      mock_check()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 ["which", "age", "--tool", "age@1.3.2"],
+                                                 _ ->
+        {"", 1}
+      end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 [
+                                                   "which",
+                                                   "age",
+                                                   "--tool",
+                                                   "aqua:FiloSottile/age@1.3.2"
+                                                 ],
+                                                 _opts ->
+        {age <> "\n", 0}
+      end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      assert {0, _stdout, ""} =
+               ehosctl(
+                 ~w(server export --installation office --passphrase --output office.age),
+                 []
+               )
+    end
+
+    test "says how to check age when mise installed it and does not find it", %{giver: giver} do
+      installation(giver)
+      mock_check()
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["install" | _args], _opts ->
+        {"", 0}
+      end)
+
+      mock_installed_age({"mise ERROR age is not installed\n", 1})
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "mise installed it, but `mise which` does not find it."
+      assert stderr =~ "mise ERROR age is not installed"
+      assert stderr =~ "mise which age --tool aqua:FiloSottile/age@1.3.2"
+    end
+
+    test "says to install mise when it has no mise to install age with", %{giver: giver} do
+      installation(giver)
+      mock_check()
+      Hammox.stub(Ehosctl.OSMock, :find_executable, fn _program -> nil end)
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "ehosctl needs age 1.3.2, through mise, to encrypt the file."
+      assert stderr =~ "ehosctl cannot find mise, which installs it."
+      assert stderr =~ "https://mise.jdx.dev/installing-mise.html"
     end
   end
 
@@ -626,7 +773,7 @@ defmodule Ehosctl.ServerExportTest do
                ! The state passphrase is not kept on this computer.
                  This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server commands. Put it in your password manager.
                This prints the manifest of the copy, which holds state_passphrase:
-                 mise exec age@1.3.2 -- age -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
+                 #{age} -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
                """
 
       assert stdout =~ "ehosctl server tunnel --installation office --ssh-key /keys/anna\n"
@@ -780,6 +927,34 @@ defmodule Ehosctl.ServerExportTest do
       assert code == Ehosctl.Output.code(:failed)
       assert stderr =~ "ehosctl finds no key to open the file"
       assert stderr =~ "ehosctl server admin key --installation NAME"
+    end
+
+    test "stops with what mise printed when it cannot install age to open the file", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 [
+                                                   "install",
+                                                   "--quiet",
+                                                   "aqua:FiloSottile/age@1.3.2"
+                                                 ],
+                                                 _ ->
+        {"mise ERROR no route to host\n", 1}
+      end)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "==> Installing age 1.3.2 with mise"
+      assert stderr =~ "ehosctl needs age 1.3.2, through mise, to open the file."
+      assert stderr =~ "no route to host"
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
     test "says that a name or a time of the manifest with a control character is not known", %{
@@ -1160,6 +1335,40 @@ defmodule Ehosctl.ServerExportTest do
 
   defp mock_check,
     do: Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts -> :ok end)
+
+  # mise has age neither by its name nor by its backend.
+  defp mock_age_missing do
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               ["which", "age", "--tool", "age@1.3.2"],
+                                               _opts ->
+      {"", 1}
+    end)
+
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               [
+                                                 "which",
+                                                 "age",
+                                                 "--tool",
+                                                 "aqua:FiloSottile/age@1.3.2"
+                                               ],
+                                               _opts ->
+      {"", 1}
+    end)
+  end
+
+  # After an install, age is looked up by its backend alone.
+  defp mock_installed_age(result) do
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               [
+                                                 "which",
+                                                 "age",
+                                                 "--tool",
+                                                 "aqua:FiloSottile/age@1.3.2"
+                                               ],
+                                               _opts ->
+      result
+    end)
+  end
 
   defp mock_age_found(age) do
     Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",

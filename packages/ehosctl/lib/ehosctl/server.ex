@@ -360,6 +360,7 @@ defmodule Ehosctl.Server do
     with {:ok, name} <- installation(options[:installation], opts, need),
          base = name |> base_opts(parsed, opts) |> default_administrator(subcommand),
          :ok <- provider_named(subcommand, base),
+         :ok <- owns_state(subcommand, base),
          :ok <- confirmed(subcommand, name, parsed, opts),
          {:ok, platform_opts, pending} <- with_source(subcommand, parsed, base, opts),
          {:ok, message} <- run(subcommand, server, parsed, platform_opts, pending, opts) do
@@ -814,6 +815,15 @@ defmodule Ehosctl.Server do
     do: Platform.provider_named(base)
 
   defp provider_named(_subcommand, _base), do: :ok
+
+  # A copy refuses `up` and `down` (T-45). Asked here, before `down`'s question and `up`'s
+  # download of a release, so the person neither types nor waits for a refusal (ehos-tools#1391).
+  defp owns_state(subcommand, base) when subcommand in [:up, :down] do
+    with {:error, _message} = refused <- Platform.owns_state(base, Atom.to_string(subcommand)),
+         do: platform(refused)
+  end
+
+  defp owns_state(_subcommand, _base), do: :ok
 
   # The providers a command to copy may name, one of which replaces PROVIDER: `aws|gcp` would be a
   # pipeline in a shell.
