@@ -2786,12 +2786,18 @@ defmodule EhosPlatform.Server do
        before: before,
        # eh-os D-124: the address the server leaves, when the plan makes the address that
        # outlives the server for a server that had one. A first `up` had none.
-       moved:
-         if(before && address_made?(resources, Provider.public_address(provider)), do: before)
+       moved: if(before && address_moves?(plan, resources, provider), do: before)
      }}
   end
 
   defp changes(_other, _provider), do: {:error, "`tofu show -json` did not print a plan"}
+
+  # The plan makes the address that outlives the server, or makes again a server whose address is
+  # ephemeral, which an Oracle module before EHOS 0.34.0 gave it.
+  defp address_moves?(plan, resources, provider),
+    do:
+      address_made?(resources, Provider.public_address(provider)) or
+        Provider.ephemeral_replaced?(provider, Map.get(plan, "resource_changes", []))
 
   defp address_made?(resources, address),
     do:

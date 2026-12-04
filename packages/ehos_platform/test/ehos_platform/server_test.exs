@@ -861,6 +861,28 @@ defmodule EhosPlatform.ServerTest do
       assert progress() == [planning(), updating(), address_changed()]
     end
 
+    # An Oracle module before EHOS 0.34.0 makes no reserved address: a server it made again gets
+    # another ephemeral one.
+    test "refuses to make again a server with an ephemeral address unless :move_address is given",
+         %{opts: opts} do
+      plan =
+        plan_json(
+          ["delete", "create"],
+          "oci_core_instance.server",
+          %{"create_vnic_details" => [%{"assign_public_ip" => "true"}]},
+          %{"create_vnic_details" => [%{"assign_public_ip" => "true"}]}
+        )
+        |> Jason.decode!()
+        |> Map.put("prior_state", %{
+          "values" => %{"outputs" => %{"public_ip" => %{"value" => "192.0.2.1"}}}
+        })
+        |> Jason.encode!()
+
+      mock_tofu(%{"show" => {plan, 0}})
+
+      assert Server.up(Keyword.put(opts, :replace, true)) == moving("192.0.2.1", false)
+    end
+
     # A reserved address made again, as after it was released by hand, moves with any modules.
     test "offers older modules only for the move from an ephemeral address", %{opts: opts} do
       mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["update"], false), 0}})
