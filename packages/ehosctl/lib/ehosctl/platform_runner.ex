@@ -45,8 +45,8 @@ defmodule Ehosctl.PlatformRunner do
   @doc """
   The executable `program` runs as: the binary of its pin for a pinned one, found through mise by
   its backend, else by its short name, else the program's own name. The backend comes first: a pin
-  installed by its short name may be another author's, from an older mise's registry. `opts[:mise]` is mise's path, when the caller has found it; else
-  the one on the `PATH`.
+  installed by its short name may be another author's, from an older mise's registry.
+  `opts[:mise]` is mise's path, when the caller has found it; else the one on the `PATH`.
   """
   @spec resolve(String.t(), keyword()) :: {:ok, String.t()} | {:error, :not_found}
   def resolve(program, opts \\ []) do

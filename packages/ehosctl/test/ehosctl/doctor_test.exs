@@ -462,10 +462,12 @@ defmodule Ehosctl.DoctorTest do
            ]
   end
 
-  test "reports a tool as installed when mise has it by its backend alone", %{tmp_dir: home} do
+  test "reports a tool as installed when mise has it by its short name alone", %{tmp_dir: home} do
     stub(Ehosctl.RunnerMock, :run, fn
-      "/usr/local/bin/mise", ["which", "tofu", "--tool", "opentofu@1.13.1"], _opts ->
-        {"mise ERROR opentofu@1.13.1 is not installed\n", 1}
+      "/usr/local/bin/mise",
+      ["which", "tofu", "--tool", "aqua:opentofu/opentofu@1.13.1"],
+      _opts ->
+        {"mise ERROR aqua:opentofu/opentofu@1.13.1 is not installed\n", 1}
 
       "/usr/local/bin/mise", ["which", program | _], _opts ->
         path = Path.join(home, program)
