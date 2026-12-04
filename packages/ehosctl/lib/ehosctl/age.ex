@@ -62,8 +62,9 @@ defmodule Ehosctl.Age do
   defp installed(mise, purpose) do
     Output.progress("Installing age #{Tools.age().version} with mise")
 
+    # The age just installed, by its backend: an `age@1.3.2` that appeared meanwhile is not it.
     with :ok <- mise_installed(PlatformRunner.install(tool(), mise), purpose),
-         do: found(find(mise), purpose)
+         do: found(PlatformRunner.which("age", tool(), mise), purpose)
   end
 
   # What to do is the person's own choice: mise's variable that turns its check of the download

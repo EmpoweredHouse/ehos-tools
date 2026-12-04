@@ -340,7 +340,7 @@ defmodule Ehosctl.ServerExportTest do
         {"", 0}
       end)
 
-      mock_age_found(age)
+      mock_installed_age({age <> "\n", 0})
 
       Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
         File.cp!(tar, out)
@@ -352,6 +352,39 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr == "==> Installing age 1.3.2 with mise\n"
       assert File.exists?(Path.join(giver, "office.age"))
+    end
+
+    test "with --hand-over, writes nothing when another export hands it over while age installs",
+         %{giver: giver, age: age} do
+      dir = installation(giver)
+      mock_check()
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["install" | _args], _opts ->
+        :ok =
+          EhosPlatform.Server.hand_over(
+            [home: Path.join(giver, ".ehos"), name: "office"],
+            [],
+            ~U[2026-12-03 10:00:00Z]
+          )
+
+        {"", 0}
+      end)
+
+      mock_installed_age({age <> "\n", 0})
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "You handed the installation office over already."
+      refute File.exists?(Path.join(giver, "office.age"))
+
+      assert %{"handed_over" => %{"to" => []}} =
+               JSON.decode!(File.read!(Path.join(dir, "installation.json")))
     end
 
     test "says what mise printed when it cannot install age, and writes nothing", %{
@@ -425,7 +458,7 @@ defmodule Ehosctl.ServerExportTest do
         {"", 0}
       end)
 
-      mock_age_missing()
+      mock_installed_age({"", 1})
 
       {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
 
@@ -1120,6 +1153,20 @@ defmodule Ehosctl.ServerExportTest do
                                                ],
                                                _opts ->
       {"", 1}
+    end)
+  end
+
+  # After an install, age is looked up by its backend alone.
+  defp mock_installed_age(result) do
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               [
+                                                 "which",
+                                                 "age",
+                                                 "--tool",
+                                                 "aqua:FiloSottile/age@1.3.2"
+                                               ],
+                                               _opts ->
+      result
     end)
   end
 
