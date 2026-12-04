@@ -795,8 +795,13 @@ defmodule Ehosctl.Server do
 
   defp adopt_said({:ok, text}), do: ["`adopt` wrote the state of the server:\n", text]
 
-  # What OpenTofu's state is: it changes when an apply writes it.
-  defp state(dir) do
+  @doc """
+  What OpenTofu's state in the installation's folder `dir` is: a hash that changes when an apply
+  writes it, or `nil` when there is none. `up` and `export --hand-over` compare two of them.
+  """
+  @spec state(Path.t()) :: binary() | nil
+  # sobelow_skip ["Traversal.FileModule"]
+  def state(dir) do
     case File.read(Path.join(dir, "terraform.tfstate")) do
       {:ok, bytes} -> :crypto.hash(:sha256, bytes)
       {:error, _} -> nil

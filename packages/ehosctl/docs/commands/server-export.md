@@ -74,7 +74,8 @@ copies of the state diverge. Only the owner of the state runs `ehosctl server up
 The command writes `ehos-office-<date>.age` in this directory, readable by you alone. `--output`
 gives another path. The command does not write over a file unless you give `--force`. Give `--to`
 again for each person who may open the file. `--to` takes a `.pub` file or the line of the key.
-age encrypts only to an `ssh-ed25519` key.
+A value that does not start with the type of a key, such as `ssh-ed25519`, is a file. If the
+file is not there, the command says so. age encrypts only to an `ssh-ed25519` key.
 
 `--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
 terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
@@ -84,8 +85,21 @@ such a file.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
+Do not run `export --hand-over` while a `server up`, `down` or `adopt` of the installation runs.
+`export` sees such a command only while OpenTofu plans or applies a change: then it refuses. It
+also writes nothing if the state changed before the file takes its name.
+A command that started before the export and applies after it is not seen. If a command stopped
+before it ended, run `ehosctl server up` for the installation to end it, and then the export
+again.
+
 > **The file holds the state passphrase.** Anyone who opens it can change or remove the server.
-> Send it only to the person, and remove it when they have imported it.
+> With `--to`, only the private key of each person that
+> `--to` gives opens the file. If one of those keys leaks, the file opens for whoever has it.
+> Remove the file from this computer, and from the channel that it went by, when the person has
+> imported it.
+>
+> With `--passphrase`, anyone who knows the passphrase opens the file. Send the file only to the person, and remove it when they have imported it. Tell the
+> passphrase by another channel than the file.
 
 ## What the file holds
 
@@ -97,7 +111,8 @@ next commands of the person write again, and what holds a credential of this com
 - `kubeconfig`, which holds the certificate of this computer.
 - The files of the tunnel, `tunnel.*`.
 - What a command that stopped can leave: `adopt.tfstate` and `adopt.tfplan`, a plan
-  (`*.tfplan`), and a directory `.<file>.<random>.tmp` of a write that did not finish.
+  (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
+  `.<file>.<random>.tmp` of a write that did not finish.
 
 ## Import the file
 
@@ -122,7 +137,8 @@ The command reads the file as a file from another person. It imports nothing whe
 
 - a path outside the directory of the installation, or a path with a `.` or an empty segment;
 - a link, or a file that is not a regular file;
-- a file that `export` leaves out, in any case of its letters;
+- a file that `export` leaves out, in any case of its letters. The lock file of OpenTofu is the
+  exception: `import` leaves it out of the copy that it writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
   writes them;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
@@ -157,8 +173,9 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 - A copy does not follow the state. After each `up`, the owner exports it again.
 - The marks protect against a mistake, not against a person: `--force` takes the state over.
 - The file does not prove who sent it. Anyone with your public key can make a file that opens with
-  your key, and its "Exported by" is what that person wrote. Import a file only when you know
-  where it came from.
+  your key, and its "Exported by" is what that person wrote. If that value or the time of the
+  export holds a character that a terminal acts on, the command shows it as "not known". Import a
+  file only when you know where it came from.
 
 ## JSON
 

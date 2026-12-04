@@ -96,8 +96,8 @@ defmodule Ehosctl.ServerImport do
         age: age,
         home: home,
         kept: kept,
-        exported_by: manifest["exported_by"],
-        exported_at: manifest["exported_at"],
+        exported_by: printable(manifest["exported_by"]),
+        exported_at: printable(manifest["exported_at"]),
         place: recorded(entries, "installation.json"),
         ssh_from: ssh_from(recorded(entries, "server.tfvars.json"))
       }
@@ -387,6 +387,28 @@ defmodule Ehosctl.ServerImport do
       "The keychain still holds the passphrase of the installation that was there, which does " <>
         "not open this copy: ehosctl server reads it until you set EHOS_STATE_PASSPHRASE."
 
+  # The sender writes the manifest: a value with a character a terminal would act on, such as an
+  # escape sequence, is not known rather than shown (ehos-tools#1392).
+  defp printable(value) when value in [nil, ""], do: nil
+
+  defp printable(value) when is_binary(value),
+    do: if(Output.printable?(value), do: value, else: :not_known)
+
+  defp printable(_value), do: :not_known
+
+  defp exported_by_text(nil), do: Output.none()
+  defp exported_by_text(:not_known), do: "not known"
+  defp exported_by_text(name), do: name
+
+  defp exported_at_text(:not_known), do: "not known"
+  defp exported_at_text(at), do: Output.date(at)
+
+  defp owner_said(name) when is_binary(name), do: name
+  defp owner_said(_not_known), do: "the person who exported it"
+
+  defp known(:not_known), do: nil
+  defp known(value), do: value
+
   defp ssh_from(vars), do: Enum.filter(List.wrap(vars["ssh_from"]), &is_binary/1)
 
   defp shown(path) do
@@ -409,8 +431,8 @@ defmodule Ehosctl.ServerImport do
         Output.values(
           [
             {"Directory", shown(Path.join(imported.home, imported.name))},
-            {"Exported by", imported.exported_by || Output.none()},
-            {"Exported", Output.date(imported.exported_at)}
+            {"Exported by", exported_by_text(imported.exported_by)},
+            {"Exported", exported_at_text(imported.exported_at)}
           ] ++ kept_value(imported.kept) ++ passphrase_value(imported.kept_passphrase)
         )
       ] ++
@@ -451,7 +473,7 @@ defmodule Ehosctl.ServerImport do
   # neither `up` nor `down`.
   defp reach(imported, n, key),
     do: [
-      "This is a copy: #{imported.exported_by || "the person who exported it"} owns the state, " <>
+      "This is a copy: #{owner_said(imported.exported_by)} owns the state, " <>
         "and runs ehosctl server up and down.",
       Output.commands(
         "Send them your public IPv4 address, for their up to admit it on SSH. If they have not " <>
@@ -553,8 +575,8 @@ defmodule Ehosctl.ServerImport do
       "owner" => imported.owner?,
       "directory" => Path.join(imported.home, imported.name),
       "kept" => imported.kept,
-      "exported_by" => imported.exported_by,
-      "exported_at" => imported.exported_at,
+      "exported_by" => known(imported.exported_by),
+      "exported_at" => known(imported.exported_at),
       "state_passphrase_kept_in" => kept_in(imported.kept_passphrase)
     }
 

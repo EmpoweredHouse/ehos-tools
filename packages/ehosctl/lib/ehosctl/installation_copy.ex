@@ -64,6 +64,12 @@ defmodule Ehosctl.InstallationCopy do
 
       iex> Ehosctl.InstallationCopy.left_out?(".kubeconfig.AbCdEfGhIjKl.tmp/kubeconfig")
       true
+
+  OpenTofu's lock file says that a plan or an apply runs on this computer, which is not true of
+  the copy (`ehosctl server export --hand-over` refuses while it is there):
+
+      iex> Ehosctl.InstallationCopy.left_out?(".terraform.tfstate.lock.info")
+      true
   """
   @spec left_out?(Path.t()) :: boolean()
   def left_out?("tofu"), do: true
@@ -71,6 +77,7 @@ defmodule Ehosctl.InstallationCopy do
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
   def left_out?("adopt." <> _rest), do: true
+  def left_out?(".terraform.tfstate.lock.info"), do: true
 
   def left_out?("." <> _rest = path),
     do: path |> String.split("/") |> hd() |> String.ends_with?(".tmp")
@@ -227,9 +234,13 @@ defmodule Ehosctl.InstallationCopy do
     prefix = name <> "/"
     inside = Enum.all?(files, fn {path, _contents} -> inside?(path, prefix) end)
 
+    # A copy written during an apply, by an ehosctl that did not leave it out yet, holds OpenTofu's
+    # lock file: it says only that the apply ran there, so it is dropped rather than refused.
     entries =
-      Enum.map(files, fn {path, contents} ->
-        {String.replace_prefix(path, prefix, ""), contents}
+      files
+      |> Enum.map(fn {path, contents} -> {String.replace_prefix(path, prefix, ""), contents} end)
+      |> Enum.reject(fn {path, _contents} ->
+        String.downcase(path) == ".terraform.tfstate.lock.info"
       end)
 
     cond do

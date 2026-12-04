@@ -14,6 +14,9 @@ defmodule Ehosctl.ServerExport do
 
   @behaviour Ehosctl.Command
 
+  # OpenTofu holds this file beside the state while an `up` or `down` applies a change to it.
+  @applying ".terraform.tfstate.lock.info"
+
   alias Ehosctl.InstallationCopy
   alias Ehosctl.Output
   alias EhosPlatform.Server.AuthorizedKeys
@@ -91,6 +94,7 @@ defmodule Ehosctl.ServerExport do
          {:ok, output} <- output(parsed.options.output, name, parsed.flags.force),
          dir = Path.join(Ehosctl.Server.home(opts), name),
          :ok <- owns(dir, name, parsed.flags.hand_over),
+         :ok <- idle(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, opts),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
@@ -105,7 +109,8 @@ defmodule Ehosctl.ServerExport do
            output: output,
            hand_over?: parsed.flags.hand_over,
            force?: parsed.flags.force,
-           owns?: owns_state?(place(dir))
+           owns?: owns_state?(place(dir)),
+           state: Ehosctl.Server.state(dir)
          },
          :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
          :ok <- handed_over(copy, opts),
@@ -142,23 +147,25 @@ defmodule Ehosctl.ServerExport do
     end)
   end
 
-  # A `.pub` file, or the key's line itself.
+  # A `.pub` file, or the key's line itself. A value that does not start with a key's type is a
+  # file, and one that is not there is said to be missing (ehos-tools#1410).
   # sobelow_skip ["Traversal.FileModule"]
   defp recipient(given) do
     path = Path.expand(given)
 
-    contents =
-      if File.regular?(path),
-        do: File.read(path),
-        else: {:ok, given}
-
-    with {:ok, text} <- contents,
+    with {:ok, text} <- key_text(given, path),
          {:ok, {"ssh-ed25519", _blob} = key} <- AuthorizedKeys.public_key(text) do
       {:ok, key}
     else
       {:ok, {type, _blob}} ->
         {:error, :invalid,
          "--to #{given}: the key is of the type #{type}. age encrypts only to an ssh-ed25519 key."}
+
+      {:error, :enoent} ->
+        {:error, :invalid, "--to #{given}: ehosctl cannot find the file #{path}."}
+
+      {:error, :not_a_file} ->
+        {:error, :invalid, "--to #{given}: #{path} is not a file. Give the .pub file of the key."}
 
       {:error, message} when is_binary(message) ->
         {:error, :invalid, "--to #{given}: #{message}"}
@@ -168,6 +175,20 @@ defmodule Ehosctl.ServerExport do
          "--to #{given}: ehosctl cannot read it: #{:file.format_error(reason)}."}
     end
   end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp key_text(given, path) do
+    cond do
+      File.regular?(path) -> File.read(path)
+      key_line?(given) -> {:ok, given}
+      File.exists?(path) -> {:error, :not_a_file}
+      true -> {:error, :enoent}
+    end
+  end
+
+  # The line of a key starts with its type, such as ssh-ed25519 or ecdsa-sha2-nistp256.
+  defp key_line?(given),
+    do: given |> String.trim_leading() |> String.match?(~r/^(ssh|ecdsa|sk)-\S+\s/)
 
   defp output(nil, name, force?), do: output("ehos-#{name}-#{today()}.age", name, force?)
 
@@ -213,6 +234,51 @@ defmodule Ehosctl.ServerExport do
   defp owns_state?(%{"handed_over" => %{}}), do: false
   defp owns_state?(%{"owner" => false}), do: false
   defp owns_state?(_place), do: true
+
+  # A hand-over gives the state as it is when the copy is made. An `up` or `down` that applies a
+  # change meanwhile would leave the person an older state, and this folder would refuse the `up`
+  # that brings the change to them (ehos-tools#1393). OpenTofu's lock file shows only a plan or
+  # an apply that runs: an `up` that started before the export and applies after it is not seen,
+  # since `up` keeps no mark of its own while it runs. The page says not to run the two at once.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp idle(dir, name, true) do
+    if File.exists?(Path.join(dir, @applying)),
+      do:
+        {:error, :failed,
+         Ehosctl.Failure.new(
+           "OpenTofu is changing the state of the installation #{name}. ehosctl wrote nothing.",
+           reason:
+             "An ehosctl server command (up, down or adopt) runs for this installation, or " <>
+               "stopped before it ended.",
+           advice:
+             "When it has finished, run this command again. If no such command runs, run " <>
+               "ehosctl server up --installation #{name} to end what stopped, and then this " <>
+               "command again."
+         )},
+      else: :ok
+  end
+
+  defp idle(_dir, _name, false), do: :ok
+
+  defp unchanged(%{hand_over?: false}), do: :ok
+
+  defp unchanged(copy) do
+    with :ok <- idle(copy.dir, copy.name, true),
+         do: same_state(copy, Ehosctl.Server.state(copy.dir))
+  end
+
+  defp same_state(%{state: state}, state), do: :ok
+
+  defp same_state(copy, _changed),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "The state of the installation #{copy.name} changed while ehosctl made the copy. " <>
+           "ehosctl wrote nothing, and did not hand the installation over.",
+         reason:
+           "An ehosctl server command (up, down or adopt) changed the state after ehosctl read it.",
+         advice: "When it has finished, run this command again."
+       )}
 
   defp handed_over(%{hand_over?: false}, _opts), do: :ok
 
@@ -277,7 +343,7 @@ defmodule Ehosctl.ServerExport do
 
     with :ok <- packed(copy, tar),
          :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
-         do: placed(encrypted, copy.output, copy.force?)
+         do: placed(encrypted, copy.output, copy.force?, fn -> unchanged(copy) end)
   end
 
   defp packed(copy, tar) do
@@ -349,29 +415,45 @@ defmodule Ehosctl.ServerExport do
   # Without `--force`, a hard link publishes it, which fails when a file took `output` after the
   # check: a rename would replace that file.
   # sobelow_skip ["Traversal.FileModule"]
-  defp placed(encrypted, output, force?) do
+  defp placed(encrypted, output, force?, unchanged) do
     part = "#{output}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part"
 
     with :ok <- File.write(part, "", [:exclusive]) do
-      result = filled(part, encrypted, output, force?)
-      _removed = File.rm(part)
-      result
+      part
+      |> filled(encrypted, output, force?, unchanged)
+      |> removed(part, File.rm(part))
     end
     |> publication(output)
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp filled(part, encrypted, output, force?) do
+  # The state is checked last before the file takes its name, which the folder's mark follows at
+  # once: a file with an older state is never written, and one that --force would replace stays.
+  defp filled(part, encrypted, output, force?, unchanged) do
     with :ok <- File.chmod(part, 0o600),
          {:ok, _bytes} <- File.copy(encrypted, part),
+         :ok <- unchanged.(),
          do: published(part, output, force?)
   end
 
   # sobelow_skip ["Traversal.FileModule"]
+  # A refusal that leaves the part file, with the encrypted copy in it, says so.
+  defp removed({:error, kind, message}, part, {:error, reason}) when reason != :enoent,
+    do:
+      {:error, kind,
+       Ehosctl.Failure.added(
+         message,
+         " ehosctl cannot remove #{part}, which holds the encrypted copy: " <>
+           "#{:file.format_error(reason)}. Remove it."
+       )}
+
+  defp removed(result, _part, _removal), do: result
+
   defp published(part, output, true), do: File.rename(part, output)
   defp published(part, output, false), do: File.ln(part, output)
 
   defp publication(:ok, _output), do: :ok
+  defp publication({:error, _kind, _message} = refused, _output), do: refused
 
   defp publication({:error, :eexist}, output),
     do:
@@ -388,24 +470,15 @@ defmodule Ehosctl.ServerExport do
   """
   @spec text(map()) :: Output.text()
   def text(copy) do
-    Output.lines(
-      [
-        outcome(copy),
-        Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
-        Output.warning(
-          "The file holds the state passphrase.",
-          "Anyone who opens it can change or remove the server. Send it only to the person, " <>
-            "and remove it when they have imported it."
-        )
-      ] ++
-        passphrase_said(copy.sealed) ++
-        [
-          Output.commands("The person imports it on their computer:", [
-            "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
-          ]),
-          current(copy)
-        ]
-    )
+    Output.lines([
+      outcome(copy),
+      Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
+      Output.warning("The file holds the state passphrase.", risk(copy.sealed)),
+      Output.commands("The person imports it on their computer:", [
+        "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
+      ]),
+      current(copy)
+    ])
   end
 
   defp outcome(%{hand_over?: true} = copy),
@@ -440,13 +513,19 @@ defmodule Ehosctl.ServerExport do
 
   defp opened_by(:passphrase), do: [{"Opened by", "The passphrase that you gave age"}]
 
-  defp passphrase_said(:passphrase),
-    do: [
-      "Tell the person the passphrase by another channel than the file, such as a call or a " <>
-        "password manager."
-    ]
+  # Who opens the file, and so what the person who holds it can do (ehos-tools#1410).
+  defp risk({:to, _keys}),
+    do:
+      "Anyone who opens it can change or remove the server. Only the private key of each " <>
+        "person given to --to opens it. If one of those keys " <>
+        "leaks, the file opens for whoever has it. Remove the file from this computer, and " <>
+        "from the channel that it went by, when they have imported it."
 
-  defp passphrase_said(_keys), do: []
+  defp risk(:passphrase),
+    do:
+      "Anyone who opens it can change or remove the server. Send it only to the person, and " <>
+        "remove it when they have imported it. Tell the passphrase by another channel than the " <>
+        "file, such as a call or a password manager."
 
   @doc "What `--json` prints: the file and who may open it. No secret's value."
   @spec json(map()) :: map()
