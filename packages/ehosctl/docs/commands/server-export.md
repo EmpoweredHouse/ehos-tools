@@ -102,12 +102,20 @@ The command opens the file with each `~/.ssh/ehos_<name>_admin`, or with the key
 gives. A file with a passphrase opens with the passphrase that age asks for. The copy goes to
 `~/.ehos/office`, readable by the person alone. The command keeps the state passphrase in macOS's
 keychain, or in the Secret Service on Linux when `secret-tool` is installed. `ehosctl server` reads
-it from there when `EHOS_STATE_PASSPHRASE` is not set. If the computer has no keychain that
-`ehosctl` can use, the command says how to read the passphrase from the file.
+it from there when `EHOS_STATE_PASSPHRASE` is not set. If the variable is set and the keychain
+keeps another passphrase for the installation, `ehosctl server` uses the variable, and says so. If
+the computer has no keychain that `ehosctl` can use, the command says how to read the passphrase
+from the file.
 
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
-moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. If the copy
-cannot be written, the command puts the installation that was there back.
+moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it
+moves the folder, it keeps the state passphrase of that installation in the keychain under the
+name of the new folder. If the keychain cannot keep it, the command moves nothing. The command
+prints how to read that passphrase with the tool of the system. If the copy cannot be written, the
+command puts the installation that was there back.
+
+The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
+from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
 
 The command reads the file as a file from another person. It imports nothing when the copy holds:
 

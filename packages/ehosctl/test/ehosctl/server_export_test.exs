@@ -554,9 +554,23 @@ defmodule Ehosctl.ServerExportTest do
 
       Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" -> :ok end)
+      # Kept apart before the folder moves, so that no later import finds the name free and
+      # writes over it (ehos-tools#1389).
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" ->
+        assert File.dir?(Path.join(receiver, ".ehos/office"))
+        refute File.exists?(Path.join(receiver, ".ehos/#{kept}"))
+        :ok
+      end)
+
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
       Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{kept}"
+        }
+      end)
 
       {0, stdout, ""} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
@@ -564,6 +578,40 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "  State passphrase   Kept in macOS's keychain\n" <>
                  "  Its passphrase     In macOS's keychain, as #{kept}\n"
+
+      assert stdout =~
+               "If you put the installation that was there back in its place, set " <>
+                 "EHOS_STATE_PASSPHRASE to the passphrase that this prints:\n" <>
+                 "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
+    end
+
+    test "with --force, moves nothing when the keychain cannot keep the earlier passphrase apart",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      mock_age_found(age)
+      mock_open(age, file)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "the earlier one"} end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn _kept, "the earlier one" ->
+        {:error, "the keychain is locked"}
+      end)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "The keychain keeps the state passphrase of the installation office that is on " <>
+                 "this computer, and ehosctl cannot keep it apart: the keychain is locked. " <>
+                 "ehosctl moved nothing and imported nothing."
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
     end
 
     test "with --force, says the keychain holds the earlier passphrase when it keeps no new one",
@@ -814,6 +862,54 @@ defmodule Ehosctl.ServerExportTest do
 
       Hammox.expect(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:error, "locked"} end)
       assert Ehosctl.Server.passphrase("office", []) == nil
+    end
+
+    test "warns when EHOS_STATE_PASSPHRASE differs from the one the keychain keeps, and uses it" do
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "kept passphrase!!"} end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      stderr =
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
+          assert Ehosctl.Server.passphrase("office", []) == @passphrase
+        end)
+
+      assert stderr ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
+                 "keychain keeps for the installation office.\n" <>
+                 "  ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the " <>
+                 "variable, and run the command again.\n"
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, @passphrase} end)
+
+      assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+               assert Ehosctl.Server.passphrase("office", []) == @passphrase
+             end) == ""
+    end
+
+    test "names the commands of the system's tool that read and remove an item" do
+      Hammox.stub(Ehosctl.OSMock, :type, fn -> {:unix, :darwin} end)
+
+      assert Ehosctl.StatePassphraseImpl.commands("office.before-import-1") == %{
+               read:
+                 "security find-generic-password -s ehosctl-state-passphrase " <>
+                   "-a office.before-import-1 -w",
+               remove:
+                 "security delete-generic-password -s ehosctl-state-passphrase " <>
+                   "-a office.before-import-1"
+             }
+
+      Hammox.stub(Ehosctl.OSMock, :type, fn -> {:unix, :linux} end)
+
+      Hammox.stub(Ehosctl.OSMock, :find_executable, fn "secret-tool" -> "/usr/bin/secret-tool" end)
+
+      assert Ehosctl.StatePassphraseImpl.commands("office") == %{
+               read: "secret-tool lookup service ehosctl-state-passphrase account office",
+               remove: "secret-tool clear service ehosctl-state-passphrase account office"
+             }
+
+      Hammox.stub(Ehosctl.OSMock, :find_executable, fn "secret-tool" -> nil end)
+      assert Ehosctl.StatePassphraseImpl.commands("office") == nil
     end
 
     test "is kept in macOS's keychain through security, never on a command line" do

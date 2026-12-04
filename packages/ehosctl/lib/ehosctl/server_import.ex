@@ -83,7 +83,7 @@ defmodule Ehosctl.ServerImport do
          {:ok, age} <- age(),
          {:ok, manifest, entries} <-
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
-         {:ok, kept} <- room(home, manifest["installation"], parsed.flags.force),
+         {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
          owner? = manifest["owner"] == true,
          :ok <- placed(home, manifest["installation"], marked(entries, owner?), kept) do
       imported = %{
@@ -92,7 +92,7 @@ defmodule Ehosctl.ServerImport do
         sealed: sealed,
         identities: identities,
         ssh_key: parsed.options.ssh_key,
-        kept_passphrase: manifest |> previous_passphrase(kept) |> kept_passphrase(manifest),
+        kept_passphrase: kept_passphrase(previous, manifest),
         file: file,
         home: home,
         kept: kept,
@@ -200,15 +200,15 @@ defmodule Ehosctl.ServerImport do
 
   # An installation of the same name is refused, or with `--force` moved aside, never written over.
   # sobelow_skip ["Traversal.FileModule"]
-  defp room(home, name, force?) do
+  defp room(home, %{"installation" => name} = manifest, force?) do
     target = Path.join(home, name)
 
     cond do
       not File.exists?(target) ->
-        {:ok, nil}
+        {:ok, nil, :none}
 
       force? ->
-        aside(target)
+        aside(target, manifest)
 
       true ->
         {:error, :invalid,
@@ -222,14 +222,23 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
-  # sobelow_skip ["Traversal.FileModule"]
-  defp aside(target) do
+  # The passphrase of the installation there is kept under the name of the folder it moves to
+  # before the folder moves: once the folder has moved, a second import finds the name free, and
+  # would write over the only copy of that passphrase (ehos-tools#1389).
+  defp aside(target, manifest) do
     stamp = Ehosctl.Clock.current().now() |> DateTime.to_unix() |> Integer.to_string()
     kept = "#{target}.before-import-#{stamp}"
 
+    with {:ok, previous} <- previous_passphrase(manifest, kept),
+         :ok <- moved(target, kept),
+         do: {:ok, kept, previous}
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp moved(target, kept) do
     case File.rename(target, kept) do
       :ok ->
-        {:ok, kept}
+        :ok
 
       {:error, reason} ->
         {:error, :failed, "ehosctl cannot move #{target}: #{:file.format_error(reason)}."}
@@ -356,31 +365,32 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
-  # The installation that `--force` moved aside may have its passphrase in the keychain alone,
-  # under the name the copy takes: it is kept under the name of the folder it moved to first.
-  defp previous_passphrase(_manifest, nil), do: :none
-
+  # The installation that `--force` moves aside may have its passphrase in the keychain alone,
+  # under the name the copy takes: it is kept under the name of the folder it moves to. If the
+  # keychain cannot keep it, nothing moves.
   defp previous_passphrase(%{"installation" => name, "state_passphrase" => passphrase}, kept) do
     store = Ehosctl.StatePassphrase.current()
 
     with {:ok, previous} when previous != passphrase <- store.get(name),
          :ok <- store.put(Path.basename(kept), previous) do
-      {:moved, Path.basename(kept)}
+      {:ok, {:moved, Path.basename(kept)}}
     else
-      {:error, :none} -> :none
-      {:error, message} -> {:error, message}
-      _same_or_none -> :none
+      {:error, :none} -> {:ok, :none}
+      {:error, message} -> not_kept_apart(name, message)
+      _same_or_none -> {:ok, :none}
     end
   end
 
-  defp previous_passphrase(_manifest, _kept), do: :none
+  defp previous_passphrase(_manifest, _kept), do: {:ok, :none}
+
+  defp not_kept_apart(name, message),
+    do:
+      {:error, :failed,
+       "The keychain keeps the state passphrase of the installation #{name} that is on this " <>
+         "computer, and ehosctl cannot keep it apart: #{message}. ehosctl moved nothing and " <>
+         "imported nothing."}
 
   # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it.
-  defp kept_passphrase({:error, message}, _manifest),
-    do:
-      {:error,
-       "The keychain keeps the passphrase of the installation that was there, and ehosctl " <>
-         "could not keep it apart: #{message}. ehosctl did not replace it. #{stale()}"}
 
   defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
        when is_binary(passphrase) do
@@ -431,6 +441,7 @@ defmodule Ehosctl.ServerImport do
         )
       ] ++
         passphrase_warning(imported) ++
+        moved_said(imported.kept_passphrase) ++
         reach(imported, n, key) ++
         key_said(key, imported) ++
         [
@@ -518,6 +529,26 @@ defmodule Ehosctl.ServerImport do
     ]
 
   defp passphrase_value({:error, _why}), do: []
+
+  # The passphrase of the installation that `--force` moved aside is read by the name of its
+  # folder, which no `--installation` reaches: the system's tool reads it (ehos-tools#1389).
+  defp moved_said({:ok, _where, {:moved, as}}) do
+    case Ehosctl.StatePassphrase.current().commands(as) do
+      %{read: read} ->
+        [
+          Output.commands(
+            "If you put the installation that was there back in its place, set " <>
+              "EHOS_STATE_PASSPHRASE to the passphrase that this prints:",
+            [read]
+          )
+        ]
+
+      nil ->
+        []
+    end
+  end
+
+  defp moved_said(_kept_passphrase), do: []
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 

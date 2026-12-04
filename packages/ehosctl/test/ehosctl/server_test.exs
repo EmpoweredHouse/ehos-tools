@@ -964,6 +964,31 @@ defmodule Ehosctl.ServerTest do
              ]
     end
 
+    test "down says that the keychain keeps the state passphrase, and how to remove it with " <>
+           "the folder",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "acme" ->
+        %{
+          read: "secret-tool lookup service ehosctl-state-passphrase account acme",
+          remove: "secret-tool clear service ehosctl-state-passphrase account acme"
+        }
+      end)
+
+      {0, stdout, ""} = ehosctl(~w(server down --installation acme --yes), opts)
+
+      assert stdout =~
+               "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
+                 "  ehosctl server up reads it there to make the server again. If you remove " <>
+                 "the folder, remove the passphrase too:\n" <>
+                 "    secret-tool clear service ehosctl-state-passphrase account acme\n"
+    end
+
     # A server made before Stage 13 is under `trial`, while the installation signed in to, and
     # current, is named after its host, too long to name a server (ehos-tools#194).
     test "with no server under the installation, refuse naming the installations that have " <>

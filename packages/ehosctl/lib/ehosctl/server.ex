@@ -677,6 +677,10 @@ defmodule Ehosctl.Server do
   `EHOS_STATE_PASSPHRASE`, else the one `ehosctl server import` kept in the system's keychain
   (`Ehosctl.StatePassphrase`, T-45), else `nil`. A keychain that does not answer is one that
   keeps none: `EhosPlatform.Server` then says to set the variable.
+
+  When the variable is set and the keychain keeps another passphrase for `name`, it warns on
+  stderr that it uses the variable: a variable that a shell profile exports for another
+  installation would otherwise leave a state that does not open, with no word why.
   """
   @spec passphrase(String.t(), keyword()) :: String.t() | nil
   def passphrase(name, opts) do
@@ -685,7 +689,7 @@ defmodule Ehosctl.Server do
     Keyword.get_lazy(opts, :passphrase, fn ->
       case env["EHOS_STATE_PASSPHRASE"] do
         empty when empty in [nil, ""] -> kept_passphrase(name)
-        passphrase -> passphrase
+        passphrase -> tap(passphrase, &differs(name, &1))
       end
     end)
   end
@@ -694,6 +698,22 @@ defmodule Ehosctl.Server do
     case Ehosctl.StatePassphrase.current().get(name) do
       {:ok, passphrase} -> passphrase
       _none -> nil
+    end
+  end
+
+  # ehos-tools#1390
+  defp differs(name, passphrase) do
+    case kept_passphrase(name) do
+      kept when kept in [nil, passphrase] ->
+        :ok
+
+      _other ->
+        Output.warn(
+          "EHOS_STATE_PASSPHRASE differs from the state passphrase that " <>
+            "#{Ehosctl.StatePassphrase.current().where()} keeps for the installation #{name}.",
+          "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
+            "and run the command again."
+        )
     end
   end
 
@@ -739,7 +759,12 @@ defmodule Ehosctl.Server do
     do: platform(server.status(platform_opts))
 
   defp run(:down, server, _parsed, platform_opts, _pending, opts),
-    do: platform_opts |> server.down() |> forget_warning(platform_opts[:name], opts) |> platform()
+    do:
+      platform_opts
+      |> server.down()
+      |> forget_warning(platform_opts[:name], opts)
+      |> keychain_warning(platform_opts[:name])
+      |> platform()
 
   # After `down`, ehosctl still knows the installation, and may keep a sign-in to it, which the
   # removal of the server's folder does not end: a warning says how to forget both, for a server
@@ -761,6 +786,29 @@ defmodule Ehosctl.Server do
   end
 
   defp forget_warning(result, _name, _opts), do: result
+
+  # The folder stays after `down`, and `up` reads its passphrase from the keychain, so the item
+  # stays too; a warning says how to remove it with the folder. Else a later installation of the
+  # same name reads it, and its state does not open (ehos-tools#1389).
+  defp keychain_warning({:ok, %Report{} = report}, name) do
+    store = Ehosctl.StatePassphrase.current()
+
+    with {:ok, _passphrase} <- store.get(name),
+         %{remove: remove} <- store.commands(name) do
+      warning =
+        {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
+         "ehosctl server up reads it there to make the server again. If you remove the " <>
+           "folder, remove the passphrase too:\n  #{remove}"}
+
+      {:ok, %{report | warnings: report.warnings ++ [warning]}}
+    else
+      _none -> {:ok, report}
+    end
+  end
+
+  defp keychain_warning(result, _name), do: result
+
+  defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 
   # What ehosctl could not keep comes first, with the command that keeps it, and then what `up`
   # said, whether it succeeded or failed after the apply, or what `adopt` said.

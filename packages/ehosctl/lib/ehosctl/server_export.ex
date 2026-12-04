@@ -93,7 +93,7 @@ defmodule Ehosctl.ServerExport do
          dir = Path.join(Ehosctl.Server.home(opts), name),
          :ok <- owns(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
-         :ok <- opens(name, parsed, opts),
+         :ok <- opens(name, parsed, Keyword.put(opts, :passphrase, passphrase)),
          {:ok, age} <- age(),
          copy = %{
            name: name,
