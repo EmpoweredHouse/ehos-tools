@@ -67,21 +67,25 @@ open, a copy that admits its own new address, is the case eh-os#251 closes for `
   [--address <IPv4 or CIDR>]...` replaces the blocks of the entry of that name, or adds the entry.
   Without `--name` it is the user name on this workstation, as `up --administrator` takes; without
   `--address`, this computer's public addresses, as `up` finds them. A block that an entry without
-  a name holds moves to the named entry, which is how an owner names it; a block that another
+  a name holds moves to the named entry, which is how an owner names it. Since `allow --name`
+  replaces the blocks of that entry, the owner gives every block of the entry in one command; a block that another
   named entry holds is refused. `allow --remove <name or block>` removes an entry, the entry
   without a name selected by its block, and `allow --list` shows them. `allow` writes the
   variables, plans with `-target=<the module's SSH rule>`, and refuses a plan that changes another
   resource, or, on Oracle Cloud, a rule of the security list that does not admit port 22; it names
   what the plan would change and tells the owner to run `up`. Then it applies the plan. A copy that does not own the state refuses `allow`, and prints the `allow` command the owner
   runs, with the address it found.
-- **`up`.** The `up` that makes the server writes the first entry: the first installation
-  administrator's name (`--administrator`, else the user name) and every block it admits: this
-  computer's addresses, or the blocks `--ssh-from` gives. Every later `up` keeps the entries and
+- **`up`.** The `up` that makes the server without `--ssh-from` writes the first entry: the
+  first installation administrator's name (`--administrator`, else the user name) and this
+  computer's addresses. With `--ssh-from`, it writes each block given as an entry without a name,
+  so that a later `up --ssh-from` replaces it as today. Every later `up` keeps the entries and
   their names. On an installation from before this record, the first `up` turns each block of
   `ssh_from` into an entry without a name.
 - **`--ssh-from` goes over two releases.** In the release that brings `allow`, `up --ssh-from` still
   works: it replaces the entries without a name, keeps the named ones, and prints that it will go,
-  with the `allow` command that replaces it. The next release of `ehosctl` removes it from `up`.
+  with the `allow` command that replaces it. A script that gives `--ssh-from` to each `up` keeps
+  working through that release, and moves to `allow --name <name> --address <block>` before the
+  next one. The next release of `ehosctl` removes `--ssh-from` from `up`.
 - **`admin remove <name>`** removes that person's entry too when the owner of the state runs it.
   From a copy it removes the key, and prints the `allow --remove` command the owner runs.
 
@@ -98,7 +102,8 @@ open, a copy that admits its own new address, is the case eh-os#251 closes for `
   `allow` too. `up` says so when it cannot reach the server (`address_hint/1`).
 - Bad, because the names live only in the folder of the installation. A lost folder loses them, and
   `server adopt` reads the blocks back from the cloud but not their names: its entries have no
-  name, and `allow --name` names them again, block by block. Descriptions in the cloud would keep them, at the cost of
+  name, and the owner names them again with one `allow --name` for each name, which gives all of
+  that name's blocks. Descriptions in the cloud would keep them, at the cost of
   option 2's module change.
 - Bad, because `-target` is OpenTofu's way out, not its routine, and it warns so. `allow` checks the
   plan's resource changes before it applies, so a target that reaches further is refused rather
@@ -119,7 +124,8 @@ open, a copy that admits its own new address, is the case eh-os#251 closes for `
   changes another resource, or another rule of Oracle Cloud's security list; `allow --name` takes
   a block from an entry without a name, and `allow --remove` removes one by its block.
 - `Ehosctl.ServerTest`: `allow` from a copy refuses and prints the owner's command; `up --ssh-from`
-  prints the notice and still admits the address; `admin remove` removes the entry when it owns the
+  prints the notice and still admits the address; a first `up --ssh-from A` and a later
+  `up --ssh-from B` leave B alone admitted, as before; `admin remove` removes the entry when it owns the
   state.
 - `Ehosctl.ServerExportTest`: `ssh_from.json` travels with the state.
 - When the next release removes `--ssh-from` from `up`, `Ehosctl.CommandTest`'s declarations show it.
