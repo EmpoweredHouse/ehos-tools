@@ -381,6 +381,58 @@ defmodule Ehosctl.ServerTest do
       assert kept(home) == "0.6.0"
     end
 
+    # ehos-tools#1467: the platform is told that the kept modules cannot be read, so that the lift
+    # with the new modules is said, and what to run after it.
+    test "says it keeps a release whose modules it cannot read", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir)), release("0.5.0", modules(dir))])
+
+      {0, _stdout, ""} = ehosctl(~w(server up --provider oci --version 0.5.0), opts)
+      _up = platform_calls()
+      File.rm!(Path.join([home, "trial", "release", "ehos-modules.tar.gz"]))
+      File.rm!(Path.join([home, "trial", "release", "modules.sha256"]))
+
+      assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
+               {0, "✓ up done.\n", ""}
+
+      assert platform_calls() == [
+               up:
+                 up_opts(home, "trial",
+                   source: source(home, "trial", "release.next"),
+                   provider: "oci",
+                   lift_source: :unreadable
+                 )
+             ]
+    end
+
+    test "gives no modules to lift with when up downloads the kept release again", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+
+      {0, _stdout, ""} = ehosctl(~w(server up --provider oci --version 0.5.0), opts)
+      _up = platform_calls()
+      File.rm!(Path.join([home, "trial", "release", "ehos-modules.tar.gz"]))
+
+      assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
+               {0, "✓ up done.\n", ""}
+
+      assert platform_calls() == [
+               up:
+                 up_opts(home, "trial",
+                   source: source(home, "trial", "release.next"),
+                   provider: "oci"
+                 )
+             ]
+    end
+
     test "keeps a release whose apply was reached, though what came after it failed", %{
       github: github,
       opts: opts,

@@ -142,6 +142,8 @@ defmodule EhosPlatform.Server do
       `:source`. When `up` brings newer modules, give the older ones: a refusal after the lift
       then leaves a state that their provider reads. If they cannot initialise or plan the lift,
       as when a newer provider already wrote the state, `:source` plans it, with a warning.
+      `:unreadable` says the caller keeps such modules but cannot read them: `:source` plans
+      the lift, with the same warning.
     * `:ssh_key` — the private key the operator logs in with; `up` records its path in
       `installation.json`. Defaults to the key recorded there, else `~/.ssh/ehos_oci`. On a
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
@@ -2320,6 +2322,7 @@ defmodule EhosPlatform.Server do
   # ehos-tools#1444: the lift runs with the modules last applied, initialised for it, when `up`
   # brings others: the state it writes then needs no newer provider than theirs, which a refusal
   # after the lift leaves in use. The plan made again after the lift initialises the new ones.
+  defp lifting(_server, :unreadable), do: {:error, "Their release cannot be read."}
   defp lifting(server, nil), do: {:ok, server}
   defp lifting(%{source: source} = server, source), do: {:ok, server}
 

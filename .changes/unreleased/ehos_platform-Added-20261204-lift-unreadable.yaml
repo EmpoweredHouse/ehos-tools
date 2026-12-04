@@ -1,0 +1,9 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Server.up/1` takes `:unreadable` as `:lift_source`, for a caller that keeps modules it cannot read. The
+      modules of `:source` then lift GCP's deletion protection, with the warning of a lift that fell back to them.
+time: 2026-12-04T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1467
