@@ -2981,12 +2981,13 @@ defmodule EhosPlatform.ServerTest do
       dir: dir
     } do
       expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+      before = File.read!(Path.join(dir, "ssh_from.json"))
 
       assert Server.allow(Keyword.merge(opts, entry: "ana", addresses: ["203.0.113.9"])) ==
                {:error,
                 "203.0.113.9/32 is in the entry bob. Give bob its other blocks, or remove it, first"}
 
-      assert length(entries(dir)) == 2
+      assert File.read!(Path.join(dir, "ssh_from.json")) == before
     end
 
     test "allow refuses a plan that changes another resource, and changes nothing", %{

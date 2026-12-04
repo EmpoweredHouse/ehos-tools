@@ -269,15 +269,20 @@ defmodule EhosPlatform.Server.SshEntries do
   end
 
   defp shaped({:ok, %{"entries" => list}}) when is_list(list) do
-    Enum.reduce_while(list, {:ok, []}, fn item, {:ok, entries} ->
+    list
+    |> Enum.reduce_while({:ok, []}, fn item, {:ok, entries} ->
       case entry(item) do
-        {:ok, entry} -> {:cont, {:ok, entries ++ [entry]}}
+        {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
         :error -> {:halt, :error}
       end
     end)
+    |> in_order()
   end
 
   defp shaped(_other), do: :error
+
+  defp in_order({:ok, entries}), do: {:ok, Enum.reverse(entries)}
+  defp in_order(:error), do: :error
 
   defp entry(%{"blocks" => [_ | _] = blocks, "changed_at" => at} = item) when is_binary(at) do
     name = Map.get(item, "name")

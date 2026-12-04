@@ -4,7 +4,7 @@ body: |-
     `EhosPlatform.Server.up/1` keeps the SSH entries of `ssh_from.json`, and does not admit the current addresses of
       this machine on each run. The first `up` writes an entry for the first installation administrator. `:ssh_from`
       replaces only the entries without a name. An installation without the file gets an entry without a name for each
-      block that it admitted.
+      block that it admitted. A caller whose address changed gives the new address with `allow/1`, or with `:ssh_from`.
 time: 2026-12-04T20:00:01.000000+01:00
 custom:
     Breaking: "No"
