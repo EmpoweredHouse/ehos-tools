@@ -664,6 +664,48 @@ defmodule Ehosctl.ServerTest do
 
       assert platform_calls() == []
     end
+
+    test "with no state in the folder, refuses the keychain's passphrase of a removed server, " <>
+           "before it downloads a release",
+         %{github: github, opts: opts, home: home} do
+      opts = Keyword.delete(opts, :passphrase)
+      File.mkdir_p!(Path.join(home, "office"))
+      FakeHTTP.down(github)
+      mock_kept_passphrase("office")
+
+      assert ehosctl(~w(server up --installation office --provider oci), opts) ==
+               {1, "",
+                "ehosctl changed nothing.\n" <>
+                  "  The Secret Service keeps a state passphrase for the installation office, " <>
+                  "but the folder of the installation holds no state. That passphrase is left " <>
+                  "from a removed server, and a new server must not use it.\n" <>
+                  "What to do:\n" <>
+                  "  Remove that passphrase, and run the command again:\n" <>
+                  "  secret-tool clear service ehosctl-state-passphrase account office\n"}
+
+      assert platform_calls() == []
+    end
+
+    test "with a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the passphrase it reads",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      made(home, "office")
+      File.write!(Path.join([home, "office", "terraform.tfstate"]), "{}")
+      mock_kept_passphrase("office")
+
+      assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == "kept passphrase!!"
+
+      File.rm!(Path.join([home, "office", "terraform.tfstate"]))
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+
+      {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)
+      assert stderr =~ "so that passphrase is left from a removed server"
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == @passphrase
+    end
   end
 
   describe "server admin" do
@@ -1940,6 +1982,18 @@ defmodule Ehosctl.ServerTest do
   end
 
   defp mock_no_question, do: expect(Ehosctl.TerminalMock, :gets, 0, fn _question -> nil end)
+
+  defp mock_kept_passphrase(name) do
+    Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn ^name -> {:ok, "kept passphrase!!"} end)
+    Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+    Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn ^name ->
+      %{
+        read: "secret-tool lookup service ehosctl-state-passphrase account #{name}",
+        remove: "secret-tool clear service ehosctl-state-passphrase account #{name}"
+      }
+    end)
+  end
 
   defp made(home, name) do
     File.mkdir_p!(Path.join(home, name))

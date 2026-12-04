@@ -368,6 +368,7 @@ defmodule Ehosctl.Server do
          base = name |> base_opts(parsed, opts) |> default_administrator(subcommand),
          :ok <- provider_named(subcommand, base),
          :ok <- owns_state(subcommand, base),
+         :ok <- no_stale_passphrase(subcommand, base, opts),
          :ok <- confirmed(subcommand, name, parsed, opts),
          {:ok, platform_opts, pending} <- with_source(subcommand, parsed, base, opts),
          {:ok, message} <- run(subcommand, server, parsed, platform_opts, pending, opts) do
@@ -689,7 +690,9 @@ defmodule Ehosctl.Server do
 
   When the variable is set and the keychain keeps another passphrase for `name`, it warns on
   stderr that it uses the variable: a variable that a shell profile exports for another
-  installation would otherwise leave a state that does not open, with no word why.
+  installation would otherwise leave a state that does not open, with no word why. When the
+  installation's folder holds no state, the warning says instead that the keychain's passphrase
+  is left from a removed server, and how to remove it.
   """
   @spec passphrase(String.t(), keyword()) :: String.t() | nil
   def passphrase(name, opts) do
@@ -698,7 +701,7 @@ defmodule Ehosctl.Server do
     Keyword.get_lazy(opts, :passphrase, fn ->
       case env["EHOS_STATE_PASSPHRASE"] do
         empty when empty in [nil, ""] -> kept_passphrase(name)
-        passphrase -> tap(passphrase, &differs(name, &1))
+        passphrase -> tap(passphrase, &differs(name, &1, opts))
       end
     end)
   end
@@ -711,7 +714,7 @@ defmodule Ehosctl.Server do
   end
 
   # ehos-tools#1390
-  defp differs(name, passphrase) do
+  defp differs(name, passphrase, opts) do
     case kept_passphrase(name) do
       kept when kept in [nil, passphrase] ->
         :ok
@@ -720,8 +723,81 @@ defmodule Ehosctl.Server do
         Output.warn(
           "EHOS_STATE_PASSPHRASE differs from the state passphrase that " <>
             "#{Ehosctl.StatePassphrase.current().where()} keeps for the installation #{name}.",
-          "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
-            "and run the command again."
+          differs_advice(name, state(Path.join(home(opts), name)))
+        )
+    end
+  end
+
+  # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
+  # it: with no state in the folder, the keychain's passphrase is left from a server of the same
+  # name that `down` removed, and unsetting the variable would make the new state with it
+  # (ehos-tools#1423).
+  defp differs_advice(name, nil),
+    do:
+      "The folder of the installation holds no state, so that passphrase is left from a " <>
+        "removed server. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
+
+  defp differs_advice(_name, _state),
+    do:
+      "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
+        "and run the command again."
+
+  defp remove_stale(name) do
+    store = Ehosctl.StatePassphrase.current()
+
+    case remove_command(name) do
+      nil -> "Remove that passphrase from #{store.where()}."
+      remove -> "Remove that passphrase:\n  #{remove}"
+    end
+  end
+
+  # The command that removes the keychain's item of `name`, when a person can paste it.
+  defp remove_command(name) do
+    with %{remove: remove} <- Ehosctl.StatePassphrase.current().commands(name),
+         true <- Output.pastable?(remove) do
+      remove
+    else
+      _none -> nil
+    end
+  end
+
+  # `up` with no state in the folder and no EHOS_STATE_PASSPHRASE would make the new server's
+  # state with the passphrase of a removed one, which the keychain still keeps (ehos-tools#1423).
+  defp no_stale_passphrase(:up, base, opts) do
+    if stale_passphrase?(base, opts),
+      do: {:error, :failed, stale_refusal(base[:name])},
+      else: :ok
+  end
+
+  defp no_stale_passphrase(_subcommand, _base, _opts), do: :ok
+
+  defp stale_passphrase?(base, opts) do
+    variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
+
+    not Keyword.has_key?(opts, :passphrase) and variable in [nil, ""] and
+      base[:passphrase] != nil and is_nil(state(Platform.dir(base)))
+  end
+
+  defp stale_refusal(name) do
+    where = Ehosctl.StatePassphrase.current().where()
+
+    reason =
+      "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but the " <>
+        "folder of the installation holds no state. That passphrase is left from a removed " <>
+        "server, and a new server must not use it."
+
+    case remove_command(name) do
+      nil ->
+        Failure.new("ehosctl changed nothing.",
+          reason: reason,
+          advice: "Remove that passphrase from #{where}, and run the command again."
+        )
+
+      remove ->
+        Failure.new("ehosctl changed nothing.",
+          reason: reason,
+          advice: "Remove that passphrase, and run the command again:",
+          to_do: [remove]
         )
     end
   end
