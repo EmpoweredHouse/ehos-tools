@@ -297,8 +297,8 @@ defmodule Ehosctl.ServerImport do
         not_back_said(
           previous,
           said <>
-            " The installation that was there is in #{shown(kept)}. Move it back to " <>
-            "#{shown(target)}."
+            " The installation that was there is in #{shown(kept)}. Something else is in " <>
+            "#{shown(target)} now: move the installation back when nothing is there."
         )
     end
   end
@@ -339,9 +339,9 @@ defmodule Ehosctl.ServerImport do
     to_do(
       said <>
         " Its state passphrase is in #{store.where()} as #{as}. ehosctl could not read the same " <>
-        "passphrase under the name #{name}, which ehosctl server reads. Keep it.",
-      "If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to the " <>
-        "passphrase that this prints:",
+        "passphrase under the name #{name}, which ehosctl server reads. Keep it. If ehosctl " <>
+        "server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
+      "This prints it:",
       store.commands(as),
       :read
     )

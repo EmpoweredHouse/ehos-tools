@@ -162,7 +162,7 @@ under the name of the installation, the command prints how to remove the copy th
 Otherwise, as when another import wrote there, it prints how to read the copy. Keep the copy. If
 `ehosctl server` cannot open the installation, set `EHOS_STATE_PASSPHRASE` to it. If the command
 cannot put the installation back, it prints where the installation is, and how to read its
-passphrase. Move the folder back to `~/.ehos/office`. Keep the passphrase
+passphrase. Move the folder back to `~/.ehos/office` when nothing else is there. Keep the passphrase
 until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE` not set. Another
 import of that name can write over the passphrase under its own name. The command prints each of
 these commands only if it is safe to paste into a shell. Otherwise it prints only the name under

@@ -1302,10 +1302,47 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it. If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                What to do:
-                 If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
+                 This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
+               """
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
+    end
+
+    test "says to keep the passphrase kept apart when --force puts the installation back over another, with no tool to read it",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      # Others may write to ~/.ehos, so ehosctl writes nothing there.
+      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      mock_kept_apart(kept, "the earlier one")
+      # Another import took the name meanwhile and wrote its own passphrase there.
+      mock_get(kept, {:ok, "the earlier one"})
+      mock_get("office", {:ok, "another one"})
+
+      # The copy is never written, so the item under office is never written over.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      # The system's tool may be gone since the passphrase was kept.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept -> nil end)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr ==
+               """
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it. If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                """
 
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
@@ -1346,9 +1383,9 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it. If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                What to do:
-                 If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
+                 This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
                """
 
@@ -1390,7 +1427,7 @@ defmodule Ehosctl.ServerExportTest do
       # it: the item kept apart may be the only copy, so no command removes it.
       assert stderr ==
                """
-               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. Move it back to ~/.ehos/office. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.
+               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. Something else is in ~/.ehos/office now: move the installation back when nothing is there. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1419,8 +1456,8 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                "ehosctl cannot write #{target}: other users can write to it. It imported " <>
-                 "nothing. The installation that was there is in ~/.ehos/#{kept}. Move it back " <>
-                 "to ~/.ehos/office.\n"
+                 "nothing. The installation that was there is in ~/.ehos/#{kept}. Something else is " <>
+                 "in ~/.ehos/office now: move the installation back when nothing is there.\n"
 
       assert File.dir?(Path.join(receiver, ".ehos/#{kept}"))
     end
