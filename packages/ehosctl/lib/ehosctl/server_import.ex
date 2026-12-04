@@ -18,7 +18,6 @@ defmodule Ehosctl.ServerImport do
   alias Ehosctl.Output
   alias EhosPlatform.Shell
   alias EhosPlatform.TmpDir
-  alias EhosPlatform.Tools
 
   @header "age-encryption.org/v1\n"
 
@@ -80,7 +79,7 @@ defmodule Ehosctl.ServerImport do
 
     with {:ok, sealed} <- sealed(file),
          {:ok, identities} <- identities(sealed, parsed.options.ssh_key),
-         {:ok, age} <- age(),
+         {:ok, age} <- Ehosctl.Age.executable("open the file"),
          {:ok, manifest, entries} <-
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept} <- room(home, manifest["installation"], parsed.flags.force),
@@ -94,6 +93,7 @@ defmodule Ehosctl.ServerImport do
         ssh_key: parsed.options.ssh_key,
         kept_passphrase: manifest |> previous_passphrase(kept) |> kept_passphrase(manifest),
         file: file,
+        age: age,
         home: home,
         kept: kept,
         exported_by: manifest["exported_by"],
@@ -142,22 +142,6 @@ defmodule Ehosctl.ServerImport do
 
       keys ->
         {:ok, keys}
-    end
-  end
-
-  defp age do
-    case Ehosctl.PlatformRunner.resolve("age") do
-      {:ok, age} ->
-        {:ok, age}
-
-      {:error, :not_found} ->
-        %{tool: tool, version: version} = Tools.age()
-
-        {:error, :failed,
-         Ehosctl.Failure.new("ehosctl needs age #{version}, through mise, to open the file.",
-           advice: "Install it, then run the command again:",
-           to_do: ["mise install #{tool}@#{version}"]
-         )}
     end
   end
 
@@ -522,9 +506,9 @@ defmodule Ehosctl.ServerImport do
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 
   # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
-  # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`.
+  # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`,
+  # and the age that opened it, which needs neither mise nor the network again.
   defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
-    %{tool: tool, version: version} = Tools.age()
     identity = Enum.map_join(imported.identities, &" -i #{Shell.word(&1)}")
 
     [
@@ -534,7 +518,7 @@ defmodule Ehosctl.ServerImport do
           "commands. Put it in your password manager."
       ),
       Output.commands("This prints the manifest of the copy, which holds state_passphrase:", [
-        "mise exec #{tool}@#{version} -- age -d#{identity} #{Shell.word(imported.file)} | " <>
+        "#{Shell.word(imported.age)} -d#{identity} #{Shell.word(imported.file)} | " <>
           "tar -xzOf - #{InstallationCopy.manifest_name()}"
       ])
     ]
