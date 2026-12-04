@@ -692,7 +692,7 @@ defmodule Ehosctl.Server do
   stderr that it uses the variable: a variable that a shell profile exports for another
   installation would otherwise leave a state that does not open, with no word why. When the
   installation's folder holds no state, the warning says instead that the keychain's passphrase
-  is left from a removed server, and how to remove it.
+  is from a folder that was removed or moved, and how to remove it.
   """
   @spec passphrase(String.t(), keyword()) :: String.t() | nil
   def passphrase(name, opts) do
@@ -729,13 +729,13 @@ defmodule Ehosctl.Server do
   end
 
   # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
-  # it: with no state in the folder, the keychain's passphrase is left from a server of the same
-  # name that `down` removed, and unsetting the variable would make the new state with it
-  # (ehos-tools#1423).
+  # it: with no state in the folder, the keychain's passphrase is from a folder removed after
+  # `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new state
+  # with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
   defp differs_advice(name, nil),
     do:
-      "The folder of the installation holds no state, so that passphrase is left from a " <>
-        "removed server. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
+      "The folder of the installation holds no state, so that passphrase is from a folder " <>
+        "that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
 
   defp differs_advice(_name, _state),
     do:
@@ -746,8 +746,8 @@ defmodule Ehosctl.Server do
     store = Ehosctl.StatePassphrase.current()
 
     case remove_command(name) do
-      nil -> "Remove that passphrase from #{store.where()}."
-      remove -> "Remove that passphrase:\n  #{remove}"
+      nil -> "If no folder that you moved uses that passphrase, remove it from #{store.where()}."
+      remove -> "If no folder that you moved uses that passphrase, remove it:\n  #{remove}"
     end
   end
 
@@ -762,8 +762,8 @@ defmodule Ehosctl.Server do
   end
 
   # `up` or `adopt` with no state in the folder and no EHOS_STATE_PASSPHRASE would write the new
-  # state with the passphrase of a removed server, which the keychain still keeps
-  # (ehos-tools#1423). `adopt` always starts from a folder with no state.
+  # state with the passphrase of a folder that was removed or moved, which the keychain still
+  # keeps (ehos-tools#1423). `adopt` always starts from a folder with no state.
   defp no_stale_passphrase(subcommand, base, opts) when subcommand in [:up, :adopt] do
     if stale_passphrase?(base, opts),
       do: {:error, :failed, stale_refusal(base[:name])},
@@ -784,20 +784,23 @@ defmodule Ehosctl.Server do
 
     reason =
       "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but the " <>
-        "folder of the installation holds no state. That passphrase is left from a removed " <>
-        "server, and a new state must not use it."
+        "folder of the installation holds no state. That passphrase is from a folder that was " <>
+        "removed or moved, and a new state must not use it."
+
+    set = "Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again."
 
     case remove_command(name) do
       nil ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice: "Remove that passphrase from #{where}, and run the command again."
+          advice:
+            "#{set} If no folder that you moved uses the old passphrase, remove it from #{where}."
         )
 
       remove ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice: "Remove that passphrase, and run the command again:",
+          advice: "#{set} If no folder that you moved uses the old passphrase, remove it:",
           to_do: [remove]
         )
     end

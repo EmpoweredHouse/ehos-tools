@@ -202,7 +202,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
-    test "with no EHOS_STATE_PASSPHRASE, refuses the keychain's passphrase of a removed server, " <>
+    test "with no EHOS_STATE_PASSPHRASE, refuses the keychain's passphrase of a removed or moved folder, " <>
            "before it downloads a release",
          %{github: github, opts: opts} do
       opts = Keyword.delete(opts, :passphrase)
@@ -213,10 +213,11 @@ defmodule Ehosctl.ServerTest do
                {1, "",
                 "ehosctl changed nothing.\n" <>
                   "  The Secret Service keeps a state passphrase for the installation office, " <>
-                  "but the folder of the installation holds no state. That passphrase is left " <>
-                  "from a removed server, and a new state must not use it.\n" <>
+                  "but the folder of the installation holds no state. That passphrase is from a " <>
+                  "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
-                  "  Remove that passphrase, and run the command again:\n" <>
+                  "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
+                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -685,7 +686,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
-    test "with no state in the folder, refuses the keychain's passphrase of a removed server, " <>
+    test "with no state in the folder, refuses the keychain's passphrase of a removed or moved folder, " <>
            "before it downloads a release",
          %{github: github, opts: opts} do
       opts = Keyword.delete(opts, :passphrase)
@@ -696,10 +697,11 @@ defmodule Ehosctl.ServerTest do
                {1, "",
                 "ehosctl changed nothing.\n" <>
                   "  The Secret Service keeps a state passphrase for the installation office, " <>
-                  "but the folder of the installation holds no state. That passphrase is left " <>
-                  "from a removed server, and a new state must not use it.\n" <>
+                  "but the folder of the installation holds no state. That passphrase is from a " <>
+                  "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
-                  "  Remove that passphrase, and run the command again:\n" <>
+                  "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
+                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -725,9 +727,9 @@ defmodule Ehosctl.ServerTest do
       assert stderr ==
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                  "Service keeps for the installation office.\n" <>
-                 "  The folder of the installation holds no state, so that passphrase is left " <>
-                 "from a removed server. ehosctl uses EHOS_STATE_PASSPHRASE. Remove that " <>
-                 "passphrase:\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is from a " <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
+                 "folder that you moved uses that passphrase, remove it:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account office\n"
 
       assert [up: up] = platform_calls()
