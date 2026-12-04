@@ -1699,11 +1699,12 @@ if Code.ensure_loaded?(Igniter) do
     # `eh_os_contract_*` and rewrote the engine's own events and Oban's jobs to the new name
     # (ehos_contract 0.16.0). Version 6 brought the trigger that wakes the subscription runners
     # when an append commits (https://github.com/EmpoweredHouse/ehos_contract/issues/635). A new
-    # project's migration names version 8, as the verifier's names its own; one that migrated them
-    # before, to an earlier version or with `up()` as earlier versions wrote it, adds a migration
-    # for version 8, as the package prescribes. The trigger notifies through Oban's Postgres notifier on the channel of
-    # the log's schema, which is Oban's prefix here: the schema EHOS gives the application in
-    # production (`runtime.exs`), and `public` in development and tests.
+    # project's migration names version 8, as the verifier's names its own; one that migrated
+    # them before, to an earlier version or with `up()` as earlier versions wrote it, adds a
+    # migration for version 8, as the package prescribes. The trigger notifies through Oban's
+    # Postgres notifier on the channel of the log's schema, which is Oban's prefix here: the schema
+    # EHOS gives the application in production (`runtime.exs`), and `public` in development and
+    # tests.
     @engine_version 8
     # The release that brought version 8: an engine on a commit before it refuses those tables.
     @engine_version_release "v0.22.0"
@@ -4021,12 +4022,12 @@ if Code.ensure_loaded?(Igniter) do
 
       ehos_contract's 0.22.0 records the client of each call, and who acted for its subject, in
       the metadata of each event the call appends and on its command's row. The engine's tables
-      move to version #{@engine_version} and the verifier's to version #{@verifier_version}, through the migrations this run adds
-      where none goes there yet: run them before the release starts, which it refuses to do on
-      older tables. A release on an
-      earlier ehos_contract does not start on version #{@engine_version} either, so stop it before the migrations
-      run. `EhosContract.Actor.credential/4` raises on a subject that is not UTF-8, holds a NUL
-      or is longer than 255 bytes, and `EhosContract.Auth.verify/2` refuses such a credential.
+      move to version #{@engine_version} and the verifier's to version #{@verifier_version}, through the migrations this run
+      adds where none goes there yet. Run them before the release starts, which it does not do on
+      older tables, and stop a release on an earlier ehos_contract before they run, since it does
+      not start on version #{@engine_version} either. `EhosContract.Actor.credential/4` raises on a subject that
+      is not UTF-8, holds a NUL or is longer than 255 bytes, and `EhosContract.Auth.verify/2`
+      refuses such a credential.
       """)
       |> contracts_before_processes()
       |> self_named_publications()
