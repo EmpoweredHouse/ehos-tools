@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server import --force` says what to do with the state passphrase that it kept for the
+      installation that it moved aside also when it cannot print a command that reads or removes
+      it, for example when the system has no tool for the keychain.
+time: 2026-12-04T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1454

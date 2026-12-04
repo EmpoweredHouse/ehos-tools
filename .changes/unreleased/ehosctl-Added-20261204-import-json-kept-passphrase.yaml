@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl server import --force --json` gives `kept_state_passphrase_as`, the name under which
+      the keychain keeps the state passphrase of the installation that it moved aside. A script can
+      find or remove that item with it.
+time: 2026-12-04T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1455

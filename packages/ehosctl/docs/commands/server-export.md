@@ -228,7 +228,9 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
 open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
-and the keychain that keeps the state passphrase. Neither prints a secret.
+and the keychain that keeps the state passphrase. With `--force`, `kept_state_passphrase_as` is
+the name under which the keychain keeps the passphrase of the installation that it moved aside.
+Neither prints a secret.
 
 ## Next steps
 

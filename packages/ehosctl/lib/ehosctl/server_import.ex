@@ -693,7 +693,13 @@ defmodule Ehosctl.ServerImport do
 
   defp moved_said(_imported), do: []
 
-  defp kept_apart_said(%{read: read, remove: remove}),
+  defp kept_apart_said(%{read: read} = commands),
+    do: kept_apart_said(commands, Output.pastable?(read))
+
+  defp kept_apart_said(nil), do: kept_apart_said(nil, false)
+
+  # Both commands name the same item, so either both can be pasted or neither can.
+  defp kept_apart_said(%{read: read, remove: remove}, true),
     do: [
       Output.commands(
         "If you put the installation that was there back in its place, set " <>
@@ -706,7 +712,13 @@ defmodule Ehosctl.ServerImport do
       )
     ]
 
-  defp kept_apart_said(nil), do: []
+  # With no command to paste, the advice stays: the values above say where the passphrase is.
+  defp kept_apart_said(_commands, false),
+    do: [
+      "If you put the installation that was there back in its place, set " <>
+        "EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, " <>
+        "remove its passphrase too."
+    ]
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 
@@ -760,8 +772,14 @@ defmodule Ehosctl.ServerImport do
       "kept" => imported.kept,
       "exported_by" => known(imported.exported_by),
       "exported_at" => known(imported.exported_at),
-      "state_passphrase_kept_in" => kept_in(imported.kept_passphrase)
+      "state_passphrase_kept_in" => kept_in(imported.kept_passphrase),
+      "kept_state_passphrase_as" => kept_as(imported.previous)
     }
+
+  # The keychain account that keeps the passphrase of the installation that `--force` moved aside,
+  # as data: a script finds or removes the item with it (ehos-tools#1455).
+  defp kept_as({:moved, as}), do: as
+  defp kept_as(:none), do: nil
 
   defp kept_in({:ok, where, _previous}), do: where
   defp kept_in(_not_kept), do: nil
