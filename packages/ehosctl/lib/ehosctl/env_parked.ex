@@ -205,13 +205,14 @@ defmodule Ehosctl.EnvParked do
          "lost" => lost,
          "requested" => requested
        })
-       when is_integer(count) and count >= 0 and is_boolean(full) and is_integer(unseen) and
-              unseen >= 0 and is_list(messages) and is_list(lost) and is_list(requested),
+       when is_boolean(full) and is_list(messages) and is_list(lost) and is_list(requested),
        do:
-         Enum.all?(messages, &message?/1) and Enum.all?(lost, &lost?/1) and
-           Enum.all?(requested, &request?/1)
+         counted?(count) and counted?(unseen) and Enum.all?(messages, &message?/1) and
+           Enum.all?(lost, &lost?/1) and Enum.all?(requested, &request?/1)
 
   defp parked?(_parked), do: false
+
+  defp counted?(count), do: is_integer(count) and count >= 0
 
   defp message?(%{"sequence" => sequence} = message) when is_integer(sequence) and sequence > 0,
     do: lost?(message)
