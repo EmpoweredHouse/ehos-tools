@@ -2233,6 +2233,9 @@ defmodule EhosPlatform.Server do
   # protection is lifted from it, which changes the state the plan was made on: once lifted, it is
   # made again, and whatever stops `up` after the lift says the server is unprotected.
   defp unprotected(server, removed, before_lift, source) do
+    # A provider that lifts nothing runs no lift with other modules.
+    source = if Provider.lifted_before_removal?(server.provider), do: source
+
     if Provider.instance(server.provider) in removed,
       do: server |> lift_protection(before_lift, source) |> initialised_again(server, source),
       else: {:ok, false}

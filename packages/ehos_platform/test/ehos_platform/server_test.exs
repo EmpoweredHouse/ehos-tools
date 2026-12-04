@@ -2687,7 +2687,14 @@ defmodule EhosPlatform.ServerTest do
     } do
       mock_tofu(%{"show" => {plan_json(["delete", "create"], "aws_instance.server"), 0}})
 
-      assert Server.up(Keyword.merge(opts, provider: "aws", replace: true)) == server_up()
+      # The modules last applied lift nothing on AWS, and initialise nothing.
+      assert Server.up(
+               Keyword.merge(opts,
+                 provider: "aws",
+                 replace: true,
+                 lift_source: Source.checkout("/src/applied")
+               )
+             ) == server_up()
 
       assert tofu_runs() == [
                tofu_init(dir, "aws"),
