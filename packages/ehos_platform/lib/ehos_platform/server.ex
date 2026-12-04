@@ -2454,9 +2454,8 @@ defmodule EhosPlatform.Server do
     if Failure.applied?(message),
       do: lifted_next(server, :up, message),
       else:
-        "run #{suggested(server, "up")} again, with the same options, to replace " <>
-          "ehos-#{server.name}, or without --replace to keep it; either turns the protection " <>
-          "back on"
+        "run #{suggested(server, "up")} again, with the same options, which replaces " <>
+          "ehos-#{server.name} and turns the protection back on"
   end
 
   defp resource_changes(server, plan) do
