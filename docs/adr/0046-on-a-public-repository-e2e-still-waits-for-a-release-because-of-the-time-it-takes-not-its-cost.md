@@ -26,9 +26,11 @@ T-04's reason no longer holds. #1408 said so in `CONTRIBUTING.md` and left the r
 
 `e2e` still takes time. In the successful release runs of 2 and 3 December 2026,
 `e2e (macos_x64)` took 15 to 37 minutes, `e2e (macos_arm64)` 5.5 to 8.5, and each Linux target
-about 6 to 7. A run waits for its slowest job, and GitHub limits how many macOS jobs an account
-runs at once, so pull requests that each ran `e2e` would queue behind each other and behind a
-release.
+about 6 to 7. A run waits for its slowest job, and GitHub runs at most five macOS jobs of an
+account at once on its plans below Enterprise. Each `e2e` run takes two, so three pull requests
+that each ran `e2e`, or two and a release, would fill them, and GitHub gives a release no priority.
+A new push to a pull request cancels its older run, which shortens the queue but does not remove
+it.
 
 ## Decision drivers
 
@@ -52,15 +54,15 @@ release.
 
 Chosen option: **"Keep T-04's rule"**, because the time `e2e` takes, not its cost, is now what
 matters: up to 37 minutes on macOS x64 on every pull request would pace review and delay releases,
-for a path that changes only when `ehosctl` or `ehos_app` does. A run started by hand
-(`gh workflow run CI --ref <branch>`) still tries a change that needs it before its release.
+for a path that changes only when what goes into the binary, or `ehos_app`, does. A run started
+by hand (`gh workflow run CI --ref <branch>`) still tries a change that needs it before its
+release.
 
 ### Consequences
 
 - Good, because a pull request keeps its result in minutes, and a release does not wait for
   runners that pull requests hold.
-- Good, because nothing in CI changes: `ci.yml`, T-04's confirmation and T-34's release run stay as
-  they are.
+- Good, because nothing in CI changes: `ci.yml` and T-34's release run stay as they are.
 - Bad, because a bug that only `e2e` finds is still found at the release, not in review, as T-04
   says. Mitigation (T-04's, unchanged): run CI by hand on a pull request that changes how `init`
   runs or what the template generates.
@@ -69,8 +71,10 @@ for a path that changes only when `ehosctl` or `ehos_app` does. A run started by
 
 ### Confirmation
 
-On a pull request, `e2e` shows as skipped. `release` keeps `needs: [check, e2e]` through T-34's
-release run, and `Ehosctl.TargetsTest` still fails if `ci.yml` stops running a target end to end.
+On a pull request, `e2e` shows as skipped. In a release of `ehosctl`, `CI passed` fails unless
+`e2e` succeeded, `release-pull-request.yml`'s `tag` waits for that run, and
+`release-ehosctl.yml`'s `release` refuses a tag whose run lacks four passing `e2e` jobs (T-34).
+`Ehosctl.TargetsTest` still fails if `ci.yml` stops running a target end to end.
 
 ## Pros and cons of the options
 
@@ -84,8 +88,9 @@ release run, and `Ehosctl.TargetsTest` still fails if `ci.yml` stops running a t
 - Good, because every change is tried on every platform before it merges, at no cost in money.
 - Bad, because every pull request, documentation included, waits up to 37 minutes and holds two
   macOS runners.
-- Bad, because a pull request from a fork would run its code on those runners, which T-04's rule
-  never had to consider.
+- Bad, because anyone can open a pull request from a fork, and each would hold two of the
+  account's macOS runners for up to 37 minutes. A fork's code already runs in `check` and `build`
+  with a read-only token and no secrets, so the cost is the queue, not trust.
 
 ### `e2e` on a pull request that changes what goes into a binary
 
@@ -97,11 +102,11 @@ release run, and `Ehosctl.TargetsTest` still fails if `ci.yml` stops running a t
 
 ### Linux `e2e` on every pull request, macOS only for a release
 
-- Good, because the Linux path, where the one platform-specific bug so far was found
+- Good, because the Linux path, where the platform-specific bugs so far were found, by hand
   ([`docs/spike.md`](../spike.md#linux-and-ci)), is tried on every pull request, in about 7
   minutes.
 - Bad, because it still builds the binaries and runs two `e2e` jobs on every push, for a path that
-  changes only when `ehosctl` or `ehos_app` does.
+  changes only when what goes into the binary, or `ehos_app`, does.
 
 ## More information
 
