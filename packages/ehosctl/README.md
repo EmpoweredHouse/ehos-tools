@@ -134,6 +134,8 @@ says the same in short.
 | `ehosctl logout` | governed | Sign out of an installation. EHOS ends the sign-in, and ehosctl removes it from this computer | [Signing in](docs/commands/login.md) |
 | `ehosctl terminals` | governed | List your terminals that are signed in with `ehosctl login`, the newest first | [Signing in](docs/commands/login.md) |
 | `ehosctl terminals sign-out ID` | governed | Sign out one of your terminals. Its commands stop within 10 minutes | [Signing in](docs/commands/login.md) |
+| `ehosctl assistants` | governed | List your sign-ins from AI assistants, with the client, the environment and what each may do | [Signing in](docs/commands/login.md) |
+| `ehosctl assistants end ID` | governed | End one of your sign-ins from AI assistants. The AI assistant stops within 10 minutes | [Signing in](docs/commands/login.md) |
 | `ehosctl roles [--app A] [--env E]` | governed | List the roles that you and your agents hold | [Your roles and applications](docs/commands/apps.md) |
 | `ehosctl apps` | governed | List the applications that you can use, where they are, and what you can do there | [Your roles and applications](docs/commands/apps.md) |
 | `ehosctl apps register \| show \| review` | governed | Register an application manifest as a version, show the versions of an application, and show what a version changes in an environment | [Your roles and applications](docs/commands/apps.md) |

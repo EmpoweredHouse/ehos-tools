@@ -108,6 +108,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Logout,
           Ehosctl.Whoami,
           Ehosctl.Terminals,
+          Ehosctl.Assistants,
           Ehosctl.SignIn,
           Ehosctl.SignIn.Loopback,
           Ehosctl.SignIn.Page,
