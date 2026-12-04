@@ -3099,30 +3099,54 @@ defmodule EhosPlatform.ServerTest do
 
     # ehos-tools#1435: the lift changed the state, but the apply of the modules never started, so
     # the error says nothing was applied, and a caller keeps the modules it applied before.
-    test "on GCP, says nothing of the modules was applied when up stops after the lift and " <>
-           "before the apply",
+    test "on GCP, says nothing of the modules was applied when the plan made again after the " <>
+           "lift is refused",
          %{opts: opts} do
-      # The plan, the lift's plan, and the plan made again after the lift.
-      Process.put(:plans, [{"", 0}, {"", 0}, {"Error: state lock", 1}])
+      replaced = plan_json(["delete", "create"], @gcp_instance)
+
+      # Made again on the lifted state, the plan also makes a new address for the server.
+      moving =
+        replaced
+        |> Jason.decode!()
+        |> Map.update!(
+          "resource_changes",
+          &(&1 ++
+              [
+                %{
+                  "address" => "google_compute_address.server",
+                  "change" => %{"actions" => ["create"]}
+                }
+              ])
+        )
+        |> Map.put("prior_state", %{
+          "values" => %{"outputs" => %{"public_ip" => %{"value" => "192.0.2.1"}}}
+        })
+        |> Jason.encode!()
+
+      Process.put(:shown, [{replaced, 0}, {moving, 0}])
 
       mock_tofu(%{
-        "show" => {plan_json(["delete", "create"], @gcp_instance), 0},
-        "plan" => fn ->
-          [answer | rest] = Process.get(:plans)
-          Process.put(:plans, rest)
+        "show" => fn ->
+          [answer | rest] = Process.get(:shown)
+          Process.put(:shown, rest)
           answer
         end,
         lift: {lift_json(), 0}
       })
 
+      # A string: no mark of an apply.
       assert Server.up(gcp(opts, replace: true)) ==
                {:error,
-                failed(
-                  "tofu plan",
-                  "Error: state lock",
-                  "\nThe deletion protection is lifted from ehos-gcpx; `mix ehos.server up` " <>
-                    "turns it back on for a server still there"
-                )}
+                "ehosctl changed nothing. Applying this moves ehos-gcpx from 192.0.2.1 to a new " <>
+                  "address. Google Cloud releases 192.0.2.1 and can give it to someone else. " <>
+                  "Until you act, these stop working:\n  - the console and each application: a " <>
+                  "host of sslip.io names 192.0.2.1, so install EHOS again with --host and the " <>
+                  "new address; a host of your own needs its DNS record changed;\n  - each rule " <>
+                  "that admits 192.0.2.1, such as a mail relay's rule, and each pipeline that " <>
+                  "names the console.\nChoose a time, then run `mix ehos.server up` again, with " <>
+                  "the same options and --move-address. ehosctl says the new address when the " <>
+                  "apply is done\nThe deletion protection is lifted from ehos-gcpx; " <>
+                  "`mix ehos.server up` turns it back on for a server still there"}
 
       # The lift's apply alone.
       assert [lift] = Enum.filter(tofu_runs(), &("apply" in &1))
