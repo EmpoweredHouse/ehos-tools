@@ -289,49 +289,44 @@ defmodule Ehosctl.ServerImport do
   defp put_back({kept, previous}, target, said) do
     case File.rename(kept, target) do
       :ok ->
-        back_said(previous, said <> " The installation that was there is in its place again.")
+        copy_said(
+          previous,
+          said <> " The installation that was there is in its place again.",
+          "Remove that copy:"
+        )
 
       {:error, _reason} ->
-        not_back_said(previous, said <> " The installation that was there is in #{shown(kept)}.")
+        copy_said(
+          previous,
+          said <>
+            " The installation that was there is in #{shown(kept)}. ehosctl server reads its " <>
+            "state passphrase when it is in its place again.",
+          "When it is in its place again, remove that copy:"
+        )
     end
   end
 
   # The passphrase kept apart is a copy: the keychain still keeps it under the installation's own
   # name, which the copy did not reach. Nothing reads the copy, and no ehosctl command removes it
   # (ehos-tools#1454).
-  defp back_said({:moved, as}, said) do
+  defp copy_said({:moved, as}, said, advice) do
     store = Ehosctl.StatePassphrase.current()
 
-    to_do(
+    removed(
       said <>
         " A copy of its state passphrase stays in #{store.where()} as #{as}, which nothing reads.",
-      "Remove that copy:",
-      store.commands(as)[:remove]
+      advice,
+      store.commands(as)
     )
   end
 
-  defp back_said(:none, said), do: said
-
-  # The folder keeps the moved name, which no `--installation` reaches: the system's tool reads its
-  # passphrase.
-  defp not_back_said({:moved, as}, said) do
-    store = Ehosctl.StatePassphrase.current()
-
-    to_do(
-      said <> " Its state passphrase is in #{store.where()} as #{as}.",
-      "If you put it back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this " <>
-        "prints:",
-      store.commands(as)[:read]
-    )
-  end
-
-  defp not_back_said(:none, said), do: said
+  defp copy_said(:none, said, _advice), do: said
 
   # `Ehosctl.Failure` leaves out a command that is not pastable, with the advice that introduced it.
-  defp to_do(said, _advice, nil), do: said
+  defp removed(said, advice, %{remove: remove}),
+    do: Ehosctl.Failure.with_to_do(said, advice, [remove])
 
-  defp to_do(said, advice, command),
-    do: Ehosctl.Failure.new(said, advice: advice, to_do: [command])
+  defp removed(said, _advice, nil), do: said
 
   # Every directory is the owner's alone, and every file readable by the owner alone.
   # sobelow_skip ["Traversal.FileModule"]

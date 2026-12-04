@@ -2,9 +2,8 @@ project: ehosctl
 kind: Fixed
 body: |-
     If `ehosctl server import --force` cannot write the copy, it says what happened to the state
-      passphrase that it kept for the installation that was there. If it put that installation
-      back, it prints how to remove the copy of the passphrase. If it could not, it prints how to
-      read the passphrase.
+      passphrase that it kept for the installation that was there, and prints how to remove the copy
+      of the passphrase that it kept under the name of the moved folder.
 time: 2026-12-04T15:00:00.000000+01:00
 custom:
     Breaking: "No"
