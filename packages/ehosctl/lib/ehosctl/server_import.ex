@@ -419,8 +419,9 @@ defmodule Ehosctl.ServerImport do
   # it is never written over.
   defp kept_apart(store, name, previous, as) do
     case store.get(as) do
+      :none -> put_apart(store, name, previous, as)
       {:ok, _earlier} -> not_kept_apart(name, "it keeps a passphrase as #{as} already")
-      _none -> put_apart(store, name, previous, as)
+      {:error, message} -> not_kept_apart(name, message)
     end
   end
 

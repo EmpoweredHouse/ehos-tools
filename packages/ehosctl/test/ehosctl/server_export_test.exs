@@ -646,6 +646,35 @@ defmodule Ehosctl.ServerExportTest do
       assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
     end
 
+    test "with --force, moves nothing when the keychain cannot say what it keeps under the new name",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      # An item there that the keychain cannot read may still be one: no put follows.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        ^kept -> {:error, "the keychain is locked"}
+      end)
+
+      {code, "", stderr} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr =~
+               "ehosctl cannot keep it apart: the keychain is locked. ehosctl moved nothing " <>
+                 "and imported nothing."
+
+      assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
+      assert Path.wildcard(Path.join(receiver, ".ehos/office.before-import-*")) == []
+    end
+
     test "with --force, moves nothing when the keychain cannot keep the earlier passphrase apart",
          %{giver: giver, receiver: receiver, age: age} do
       file = exported(giver, age)
