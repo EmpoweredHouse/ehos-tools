@@ -67,7 +67,8 @@ spec:
 # holds every environment's; there a certificate's environment is its
 # `ehos.empowered.house/environment` label, which cert-manager copies from the address's Ingress,
 # checked as a DNS label so it reads as one in the names' pattern. What ties that label to the
-# address is EHOS's chart's policy on who writes in `ehos-addresses` (eh-os#828). An environment's
+# address is EHOS's chart's policy on who writes in `ehos-addresses` (eh-os#828). EHOS's MCP server
+# is served there too, at `mcp.ehos.localhost` alone, with no environment (eh-os D-215). An environment's
 # own namespace, where releases before EHOS 0.16.0 kept their addresses, is admitted no more
 # (eh-os#846): it holds the application's secrets, and no certificate belongs beside them. A
 # `CertificateRequest`'s CSR, which CEL cannot read, is admitted only from cert-manager's own
@@ -114,16 +115,21 @@ spec:
           ? object.spec.?dnsNames.orValue([]) +
             (has(object.spec.commonName) ? [object.spec.commonName] : [])
           : []
+    - name: mcp
+      expression: >-
+        request.namespace == 'ehos-addresses' &&
+        !('ehos.empowered.house/environment' in object.metadata.?labels.orValue({})) &&
+        variables.names.size() > 0 && variables.names.all(name, name == 'mcp.ehos.localhost')
   validations:
     - expression: >-
         !variables.local ||
         request.namespace == 'ehos-system' ||
-        variables.environment != '' ||
+        variables.environment != '' || variables.mcp ||
         (request.namespace == 'ehos-addresses' &&
          request.resource.resource == 'certificaterequests')
       message: >-
-        Only ehos-system, and ehos-addresses for an environment its label names, may be issued a
-        certificate from the local CA.
+        Only ehos-system, and ehos-addresses for an environment its label names or for the MCP
+        server, may be issued a certificate from the local CA.
       reason: Forbidden
     - expression: >-
         !variables.local || request.resource.resource != 'certificaterequests' ||
@@ -142,13 +148,13 @@ spec:
          variables.names.size() > 0 &&
          (request.namespace == 'ehos-system'
            ? variables.names.all(name, name == 'ehos.localhost')
-           : variables.environment != '' && variables.names.all(name,
+           : variables.mcp || variables.environment != '' && variables.names.all(name,
                name.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.' +
                  variables.environment + '\\.ehos\\.localhost$'))))
       message: >-
         A certificate from the local CA names ehos.localhost in ehos-system, and
-        <label>.<its environment>.ehos.localhost in ehos-addresses, serves TLS only, and is no
-        CA.
+        <label>.<its environment>.ehos.localhost or mcp.ehos.localhost in ehos-addresses, serves
+        TLS only, and is no CA.
       reason: Forbidden
     - expression: >-
         request.resource.group != 'certificates.k8s.io' ||
