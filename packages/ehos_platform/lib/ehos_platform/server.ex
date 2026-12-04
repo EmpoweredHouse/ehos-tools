@@ -2849,21 +2849,31 @@ defmodule EhosPlatform.Server do
     previous = File.read(path)
 
     with :ok <- SshEntries.write(server.dir, entries),
-         do: server |> keep_vars(next) |> entries_restored(path, previous)
+         do: server |> keep_vars(next) |> entries_restored(server, path, previous)
   end
 
-  defp entries_restored(:ok, _path, _previous), do: :ok
+  defp entries_restored(:ok, _server, _path, _previous), do: :ok
 
-  defp entries_restored(failed, path, {:ok, previous}) do
-    _restored = PrivateFile.write(path, previous)
-    failed
-  end
+  defp entries_restored(failed, server, path, {:ok, previous}),
+    do: path |> PrivateFile.write(previous) |> rolled_back(failed, server, path)
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp entries_restored(failed, path, {:error, _none}) do
-    _removed = File.rm(path)
-    failed
-  end
+  defp entries_restored(failed, server, path, {:error, _none}),
+    do: path |> File.rm() |> rolled_back(failed, server, path)
+
+  # The error of the variables stays what failed; entries that could not be put back would be
+  # applied by the next `up`, so it says so, and how to see and change them.
+  defp rolled_back(:ok, failed, _server, _path), do: failed
+
+  defp rolled_back({:error, _reason}, {:error, message}, server, path),
+    do:
+      {:error,
+       Failure.added(
+         message,
+         " #{path} still holds the entries of this up, and the next up applies them. Run " <>
+           "#{suggested(server, "allow --list")} to see them, and allow or allow --remove " <>
+           "to change one."
+       )}
 
   defp keep_vars(server, next) do
     case File.rename(next, vars_path(server)) do
