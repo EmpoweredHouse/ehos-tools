@@ -108,6 +108,10 @@ defmodule Ehosctl.EnvParkedTest do
               "requested" => [%{"action" => "drop", "consumer" => "c", "sequence" => "3"}]
             }),
             parked(%{"messages" => [%{@message | "sequence" => "3"}]}),
+            parked(%{"messages" => [%{@message | "sequence" => 0}]}),
+            parked(%{"messages" => [%{@message | "parked_at" => 1_764_842_400}]}),
+            parked(%{"lost" => [%{@message | "parked_at" => %{}}]}),
+            parked(%{"count" => -1}),
             %{"count" => 1}
           ] do
         api(provider, "GET", @path, 200, environment(parked))

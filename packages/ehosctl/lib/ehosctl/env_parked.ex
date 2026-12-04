@@ -205,15 +205,22 @@ defmodule Ehosctl.EnvParked do
          "lost" => lost,
          "requested" => requested
        })
-       when is_integer(count) and is_boolean(full) and is_integer(unseen) and is_list(messages) and
-              is_list(lost) and is_list(requested),
+       when is_integer(count) and count >= 0 and is_boolean(full) and is_integer(unseen) and
+              unseen >= 0 and is_list(messages) and is_list(lost) and is_list(requested),
        do:
-         Enum.all?(messages, &message?/1) and Enum.all?(lost, &is_map/1) and
+         Enum.all?(messages, &message?/1) and Enum.all?(lost, &lost?/1) and
            Enum.all?(requested, &request?/1)
 
   defp parked?(_parked), do: false
 
-  defp message?(message), do: is_map(message) and is_integer(message["sequence"])
+  defp message?(%{"sequence" => sequence} = message) when is_integer(sequence) and sequence > 0,
+    do: lost?(message)
+
+  defp message?(_message), do: false
+
+  # A time is text, which `Output.date/1` shows as it is when it is not one.
+  defp lost?(%{} = message), do: is_nil(message["parked_at"]) or is_binary(message["parked_at"])
+  defp lost?(_message), do: false
 
   defp request?(%{"sequence" => sequence}), do: is_nil(sequence) or is_integer(sequence)
   defp request?(request), do: is_map(request)
