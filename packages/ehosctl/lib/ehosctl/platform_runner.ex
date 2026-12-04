@@ -3,9 +3,10 @@ defmodule Ehosctl.PlatformRunner do
   How the platform plane runs the programs `ehos_platform` asks for (T-13): an
   `EhosPlatform.CommandRunner`.
 
-  A program `EhosPlatform.Tools` pins, `tofu`, `helm` or `kubectl`, runs as the binary mise
-  installed for its pin, found with `mise which <program> --tool <tool>@<version>` and then run
-  directly. mise is asked from a private, empty directory, `MISE_CEILING_PATHS` stops it there, and
+  A program `EhosPlatform.Tools` pins, `tofu`, `helm`, `kubectl` or `age`, runs as the binary mise
+  installed for its pin, found with `mise which <program> --tool <backend>@<version>`, by the
+  tool's backend named in full (`backend/1`), else by its short name, and then run directly.
+  mise is asked from a private, empty directory, `MISE_CEILING_PATHS` stops it there, and
   `MISE_PARANOID` refuses any configuration it was not told to trust, so a `mise.toml` or
   `.tool-versions` where the operator stands, or above it, chooses no binary, sets no variable and
   runs no hook of its own. The tool's process gets no environment from mise at all. A pin not
@@ -24,10 +25,28 @@ defmodule Ehosctl.PlatformRunner do
   alias EhosPlatform.TmpDir
   alias EhosPlatform.Tools
 
+  # The backend of each pinned tool, named in full, which mise's registry gives for its short name
+  # today. A short name lets an older mise choose another backend, for some tools an asdf plugin of
+  # another author's with no check of the download; these aqua backends check its checksum.
+  @backends %{
+    "opentofu" => "aqua:opentofu/opentofu",
+    "helm" => "aqua:helm/helm",
+    "kubectl" => "aqua:kubernetes/kubernetes/kubectl",
+    "age" => "aqua:FiloSottile/age"
+  }
+
   @doc """
-  The executable `program` runs as: the binary of its pin for a pinned one, found through mise,
-  else the program's own name. `opts[:mise]` is mise's path, when the caller has found it; else
-  the one on the `PATH`.
+  The tool mise installs a pin of `EhosPlatform.Tools` as: its backend, named in full, at its
+  version, such as `aqua:FiloSottile/age@1.3.2`.
+  """
+  @spec backend(Tools.t()) :: String.t()
+  def backend(%{tool: tool, version: version}), do: "#{Map.fetch!(@backends, tool)}@#{version}"
+
+  @doc """
+  The executable `program` runs as: the binary of its pin for a pinned one, found through mise by
+  its backend, else by its short name, else the program's own name. The backend comes first: a pin
+  installed by its short name may be another author's, from an older mise's registry.
+  `opts[:mise]` is mise's path, when the caller has found it; else the one on the `PATH`.
   """
   @spec resolve(String.t(), keyword()) :: {:ok, String.t()} | {:error, :not_found}
   def resolve(program, opts \\ []) do
@@ -45,8 +64,12 @@ defmodule Ehosctl.PlatformRunner do
 
   defp pinned(_tool, nil), do: {:error, :not_found}
 
-  defp pinned(%{tool: tool, program: program, version: version}, mise),
-    do: which(program, "#{tool}@#{version}", mise)
+  defp pinned(%{tool: tool, program: program, version: version} = pin, mise) do
+    case which(program, backend(pin), mise) do
+      {:ok, path} -> {:ok, path}
+      {:error, :not_found} -> which(program, "#{tool}@#{version}", mise)
+    end
+  end
 
   @doc """
   The binary of `program` that mise installed for `tool`, such as `age@1.3.2` or
@@ -87,6 +110,9 @@ defmodule Ehosctl.PlatformRunner do
     end
   end
 
+  # mise asks a question (to trust a configuration, to install) only when its stderr is a terminal,
+  # since mise 2024.1 at least (`user_attended_stderr` in its `prompt.rs`); `Runner.run/3` gives it
+  # a pipe, so mise refuses instead of waiting for an answer nobody gives (ehos-tools#1420).
   # sobelow_skip ["CI.System"]
   defp mise_run(mise, args) do
     TmpDir.with_tmp_dir("ehosctl-mise", fn tmp ->

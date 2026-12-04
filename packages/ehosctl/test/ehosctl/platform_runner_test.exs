@@ -2,6 +2,7 @@ defmodule Ehosctl.PlatformRunnerTest do
   use Ehosctl.Case, async: true
 
   alias Ehosctl.PlatformRunner
+  alias EhosPlatform.Tools
 
   @moduletag :tmp_dir
 
@@ -24,10 +25,51 @@ defmodule Ehosctl.PlatformRunnerTest do
 
     # The directory is a temporary one of its own, whose name the test cannot know: it is where
     # mise stood, and the ceiling it may not look above.
-    assert [cwd, cwd, "1", "which tofu --tool opentofu@1.13.1"] =
+    assert [cwd, cwd, "1", "which tofu --tool aqua:opentofu/opentofu@1.13.1"] =
              log |> File.read!() |> String.trim() |> String.split("|")
 
     assert cwd != File.cwd!()
+  end
+
+  # ehos-tools#1421: a pin installed by its short name may be from an asdf plugin of another
+  # author's, which an older mise's registry chose; the backend's binary wins over it.
+  test "finds a pin by its backend first, else by its short name", %{tmp_dir: dir} do
+    by_backend = Path.join(dir, "kubectl-aqua")
+    by_name = Path.join(dir, "kubectl-asdf")
+    File.write!(by_backend, "")
+    File.write!(by_name, "")
+
+    {mise, _log} =
+      fake_mise(dir, """
+      case "$4" in
+        aqua:kubernetes/kubernetes/kubectl@1.37.1) echo '#{by_backend}' ;;
+        kubectl@1.37.1) echo '#{by_name}' ;;
+      esac
+      """)
+
+    assert PlatformRunner.resolve("kubectl", mise: mise) == {:ok, by_backend}
+
+    {mise, log} =
+      fake_mise(dir, """
+      case "$4" in
+        kubectl@1.37.1) echo '#{by_name}' ;;
+        *) echo "mise ERROR $4 is not installed" >&2; exit 1 ;;
+      esac
+      """)
+
+    assert PlatformRunner.resolve("kubectl", mise: mise) == {:ok, by_name}
+
+    assert [_cwd, _ceiling, "1", "which kubectl --tool kubectl@1.37.1"] =
+             log |> File.read!() |> String.trim() |> String.split("|")
+  end
+
+  test "names every pinned tool by a backend, so that none is missing from the table" do
+    assert Enum.map([Tools.age() | Tools.all()], &PlatformRunner.backend/1) == [
+             "aqua:FiloSottile/age@1.3.2",
+             "aqua:opentofu/opentofu@1.13.1",
+             "aqua:helm/helm@4.3.0",
+             "aqua:kubernetes/kubernetes/kubectl@1.37.1"
+           ]
   end
 
   test "a pin mise has not installed is a program not found, not another version", %{tmp_dir: dir} do

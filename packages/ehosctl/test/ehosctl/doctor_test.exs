@@ -432,7 +432,7 @@ defmodule Ehosctl.DoctorTest do
     assert report(with_oci(home)) == %{
              tools: [
                tool("opentofu", "installed"),
-               tool("helm", "missing", "mise install helm@4.3.0"),
+               tool("helm", "missing", "mise install aqua:helm/helm@4.3.0"),
                tool("kubectl", "installed")
              ],
              ssh: "found",
@@ -445,6 +445,37 @@ defmodule Ehosctl.DoctorTest do
              ghcr_token: "not set",
              ready: false
            }
+  end
+
+  # ehos-tools#1421: a short name lets the installed mise choose the backend, for some tools an
+  # asdf plugin of another author's.
+  test "names each missing tool by its backend, as mise's registry gives it",
+       %{tmp_dir: home} do
+    mock_run(home, ["tofu", "helm", "kubectl", "age"])
+    report = report(with_oci(home))
+
+    assert [report.age | report.tools] == [
+             tool("age", "missing", "mise install aqua:FiloSottile/age@1.3.2"),
+             tool("opentofu", "missing", "mise install aqua:opentofu/opentofu@1.13.1"),
+             tool("helm", "missing", "mise install aqua:helm/helm@4.3.0"),
+             tool("kubectl", "missing", "mise install aqua:kubernetes/kubernetes/kubectl@1.37.1")
+           ]
+  end
+
+  test "reports a tool as installed when mise has it by its short name alone", %{tmp_dir: home} do
+    stub(Ehosctl.RunnerMock, :run, fn
+      "/usr/local/bin/mise",
+      ["which", "tofu", "--tool", "aqua:opentofu/opentofu@1.13.1"],
+      _opts ->
+        {"mise ERROR aqua:opentofu/opentofu@1.13.1 is not installed\n", 1}
+
+      "/usr/local/bin/mise", ["which", program | _], _opts ->
+        path = Path.join(home, program)
+        File.write!(path, "")
+        {path <> "\n", 0}
+    end)
+
+    assert report(with_oci(home)).tools == installed_tools()
   end
 
   test "reports age for server export and import, and counts it in no verdict",

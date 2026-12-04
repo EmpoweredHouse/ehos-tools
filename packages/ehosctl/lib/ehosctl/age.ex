@@ -5,36 +5,16 @@ defmodule Ehosctl.Age do
   `ehosctl init` installs the Erlang and Elixir it pins, so that a person who has `ehosctl` and
   mise needs nothing more.
 
-  It installs age from its aqua backend, named in full: mise checks that backend's download
-  against the attestations of age's release, and the name `age` alone could let an older mise
-  choose a plugin of another author's instead. An `age@1.3.2` that the person installed
-  themselves is used too.
+  It installs age from its aqua backend, named in full (`Ehosctl.PlatformRunner.backend/1`): mise
+  checks that backend's download against the attestations of age's release, and the name `age`
+  alone could let an older mise choose a plugin of another author's instead. An `age@1.3.2` that
+  the person installed by its short name is used when mise has none by the backend.
   """
 
   alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.PlatformRunner
   alias EhosPlatform.Tools
-
-  @backend "aqua:FiloSottile/age"
-
-  @doc "The tool that `executable/1` gives mise to install: age's aqua backend, at its pin."
-  @spec tool() :: String.t()
-  def tool, do: "#{@backend}@#{Tools.age().version}"
-
-  @doc """
-  The path of the pinned `age` that `mise`, the path of mise or `nil`, installed, by its name or
-  by its backend, or `{:error, :not_found}`. It installs nothing.
-  """
-  @spec find(Path.t() | nil) :: {:ok, Path.t()} | {:error, :not_found}
-  def find(nil), do: {:error, :not_found}
-
-  def find(mise) do
-    case PlatformRunner.resolve("age", mise: mise) do
-      {:ok, age} -> {:ok, age}
-      {:error, :not_found} -> PlatformRunner.which("age", tool(), mise)
-    end
-  end
 
   @doc """
   The path of the pinned `age`, installed with mise first when it is not there. `purpose` ends
@@ -44,7 +24,7 @@ defmodule Ehosctl.Age do
   def executable(purpose) do
     mise = Ehosctl.OS.current().find_executable("mise")
 
-    case find(mise) do
+    case PlatformRunner.resolve("age", mise: mise) do
       {:ok, age} -> {:ok, age}
       {:error, :not_found} -> installed(mise, purpose)
     end
@@ -93,6 +73,9 @@ defmodule Ehosctl.Age do
          advice: "Check it with this command, then run the command again:",
          to_do: ["mise which age --tool #{tool()}"]
        )}
+
+  # The tool given mise to install: age's aqua backend, at its pin.
+  defp tool, do: PlatformRunner.backend(Tools.age())
 
   defp needs(purpose),
     do: "ehosctl needs age #{Tools.age().version}, through mise, to #{purpose}."

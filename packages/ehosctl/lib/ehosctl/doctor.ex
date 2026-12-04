@@ -165,7 +165,7 @@ defmodule Ehosctl.Doctor do
       tools: tools,
       ssh: ssh,
       psql: psql,
-      age: age(mise),
+      age: tool(Tools.age(), mise),
       accounts: accounts,
       gcp_policies: gcp_policies,
       github_token: if(github_token_variable, do: "set", else: "not set"),
@@ -267,26 +267,11 @@ defmodule Ehosctl.Doctor do
 
   defp tools(mise), do: Enum.map(Tools.all(), &tool(&1, mise))
 
-  # Found by its name or by its backend, as `server export` and `import` find it, and installed
-  # from its backend, as they install it (`Ehosctl.Age`).
-  defp age(nil), do: tool(Tools.age(), nil)
-
-  defp age(mise) do
-    case Ehosctl.Age.find(mise) do
-      {:ok, _path} ->
-        Map.merge(described(Tools.age()), %{state: "installed", install: nil})
-
-      {:error, :not_found} ->
-        Map.merge(described(Tools.age()), %{
-          state: "missing",
-          install: "mise install #{Ehosctl.Age.tool()}"
-        })
-    end
-  end
-
   defp tool(tool, nil),
     do: Map.merge(described(tool), %{state: "missing", install: "install mise: #{@mise_install}"})
 
+  # Found by its backend or by its short name, and installed from its backend, named in full, so
+  # that the mise the person has cannot choose another one (`PlatformRunner.backend/1`).
   defp tool(tool, mise) do
     case PlatformRunner.resolve(tool.program, mise: mise) do
       {:ok, _path} ->
@@ -295,7 +280,7 @@ defmodule Ehosctl.Doctor do
       {:error, :not_found} ->
         Map.merge(described(tool), %{
           state: "missing",
-          install: "mise install #{tool.tool}@#{tool.version}"
+          install: "mise install #{PlatformRunner.backend(tool)}"
         })
     end
   end

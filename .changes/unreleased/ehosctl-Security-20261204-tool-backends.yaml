@@ -1,0 +1,12 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl doctor` names each tool that it tells you to install by its backend in mise:
+      `aqua:opentofu/opentofu`, `aqua:helm/helm` and `aqua:kubernetes/kubernetes/kubectl`. With a
+      short name, an older mise can install a plugin of another author, which does not check the
+      download. The platform commands find a tool that you installed by its backend or by its short
+      name.
+time: 2026-12-04T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1421

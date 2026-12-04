@@ -537,18 +537,12 @@ defmodule Ehosctl.ServerExportTest do
       assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
     end
 
-    test "uses an age that mise has by its backend, and installs nothing", %{
+    test "uses an age that mise has by its short name alone, and installs nothing", %{
       giver: giver,
       age: age
     } do
       installation(giver)
       mock_check()
-
-      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
-                                                 ["which", "age", "--tool", "age@1.3.2"],
-                                                 _ ->
-        {"", 1}
-      end)
 
       Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
                                                  [
@@ -558,6 +552,12 @@ defmodule Ehosctl.ServerExportTest do
                                                    "aqua:FiloSottile/age@1.3.2"
                                                  ],
                                                  _opts ->
+        {"", 1}
+      end)
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 ["which", "age", "--tool", "age@1.3.2"],
+                                                 _ ->
         {age <> "\n", 0}
       end)
 
@@ -1604,18 +1604,18 @@ defmodule Ehosctl.ServerExportTest do
   # mise has age neither by its name nor by its backend.
   defp mock_age_missing do
     Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
-                                               ["which", "age", "--tool", "age@1.3.2"],
-                                               _opts ->
-      {"", 1}
-    end)
-
-    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
                                                [
                                                  "which",
                                                  "age",
                                                  "--tool",
                                                  "aqua:FiloSottile/age@1.3.2"
                                                ],
+                                               _opts ->
+      {"", 1}
+    end)
+
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                               ["which", "age", "--tool", "age@1.3.2"],
                                                _opts ->
       {"", 1}
     end)
@@ -1637,7 +1637,12 @@ defmodule Ehosctl.ServerExportTest do
 
   defp mock_age_found(age) do
     Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
-                                               ["which", "age", "--tool", "age@1.3.2"],
+                                               [
+                                                 "which",
+                                                 "age",
+                                                 "--tool",
+                                                 "aqua:FiloSottile/age@1.3.2"
+                                               ],
                                                _opts ->
       {age <> "\n", 0}
     end)
