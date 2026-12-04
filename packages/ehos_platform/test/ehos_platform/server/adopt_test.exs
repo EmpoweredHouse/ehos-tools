@@ -3,6 +3,7 @@ defmodule EhosPlatform.Server.AdoptTest do
 
   import Hammox
 
+  alias EhosPlatform.ClockMock
   alias EhosPlatform.CommandRunnerMock
   alias EhosPlatform.EnvMock
   alias EhosPlatform.Report
@@ -21,6 +22,7 @@ defmodule EhosPlatform.Server.AdoptTest do
   @project "office-project"
   @tenancy "ocid1.tenancy.oc1..tenancy"
   @key "ssh-ed25519 AAAAold builder"
+  @now "2026-11-19T12:00:00Z"
 
   # What a refusal for a list of oci that failed ends with: the policy that gives the rights.
   @oci_rights " If `oci` says that the user is not authorized, add these statements to a " <>
@@ -79,6 +81,7 @@ defmodule EhosPlatform.Server.AdoptTest do
 
     stub(EnvMock, :get, fn _name -> nil end)
     stub(EnvMock, :user_home, fn -> tmp_dir end)
+    stub(ClockMock, :utc_now, fn -> ~U[2026-11-19 12:00:00Z] end)
 
     home = Path.join(tmp_dir, "ehos")
 
@@ -91,6 +94,7 @@ defmodule EhosPlatform.Server.AdoptTest do
       ssh_key: Path.join(tmp_dir, "office_owner"),
       oci_config: config,
       env: EnvMock,
+      clock: ClockMock,
       progress: &send(self(), {:progress, &1})
     ]
 
@@ -162,6 +166,12 @@ defmodule EhosPlatform.Server.AdoptTest do
                "project" => @project,
                "region" => "europe-west3",
                "ssh_key" => "~/office_owner"
+             }
+
+      # eh-os D-208: no entry, so the next `up` admits the address of the company that got in
+      # alone, never one that a person who left added (T-48).
+      assert dir |> Path.join("ssh_from.json") |> File.read!() |> Jason.decode!() == %{
+               "entries" => []
              }
 
       assert tofu_calls() == [
@@ -257,6 +267,10 @@ defmodule EhosPlatform.Server.AdoptTest do
              |> Jason.decode!()
              |> Map.get("ssh_from") ==
                ["198.51.100.4/32"]
+
+      assert dir |> Path.join("ssh_from.json") |> File.read!() |> Jason.decode!() == %{
+               "entries" => [%{"blocks" => ["198.51.100.4/32"], "changed_at" => @now}]
+             }
     end
 
     test "refuses a resource that the account does not have, and writes nothing", %{
@@ -538,8 +552,18 @@ defmodule EhosPlatform.Server.AdoptTest do
   end
 
   describe "adopt/1 refuses before it reads the account" do
-    test "a folder that holds a state", %{opts: opts, dir: dir} do
+    test "a folder that holds a state, or SSH entries", %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "ssh_from.json"), ~s({"entries": []}))
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+
+      assert Server.adopt([provider: "gcp", gcp_project: @project] ++ opts) ==
+               {:error,
+                "ehosctl wrote nothing. #{dir} holds ssh_from.json already, and `adopt` " <>
+                  "writes a new state only in a folder without them. Move the folder aside, " <>
+                  "such as `mv #{dir} #{dir}.old`, then run `adopt` again"}
+
+      File.rm!(Path.join(dir, "ssh_from.json"))
       File.write!(Path.join(dir, "terraform.tfstate"), "old")
       expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
 

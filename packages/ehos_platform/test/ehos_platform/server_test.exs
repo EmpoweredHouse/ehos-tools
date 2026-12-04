@@ -849,6 +849,28 @@ defmodule EhosPlatform.ServerTest do
              ]
     end
 
+    # eh-os D-208: `adopt` leaves no entry, and the blocks it read from the cloud in the variables.
+    test "admits this machine alone after adopt, never the blocks the cloud admitted", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      write_entries(dir, [])
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        Jason.encode!(oci_vars(%{"ssh_from" => ["203.0.113.66/32", "198.51.100.4/32"]}))
+      )
+
+      assert Server.up(opts) == server_up()
+      assert vars(dir)["ssh_from"] == ["198.51.100.4/32"]
+
+      assert entries(dir) == [
+               %{"blocks" => ["198.51.100.4/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+    end
+
     test "keeps every entry, and asks no address, on a later up", %{opts: opts, dir: dir} do
       mock_tofu()
       mock_ssh("status: done\n", 0)

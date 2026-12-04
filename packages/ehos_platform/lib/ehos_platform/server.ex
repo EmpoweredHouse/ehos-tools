@@ -776,6 +776,7 @@ defmodule EhosPlatform.Server do
     "terraform.tfstate",
     "terraform.tfstate.backup",
     "server.tfvars.json",
+    "ssh_from.json",
     "installation.json",
     "adopt.tfplan",
     "adopt.tfstate",
@@ -836,6 +837,12 @@ defmodule EhosPlatform.Server do
   end
 
   # The addresses given, else those the server's SSH firewall admits, held to what `up` admits.
+  # eh-os D-208, T-48: the blocks the firewall admits are not the company's to keep, since a person
+  # who left can have added theirs. No entry: the next `up` admits the address of the company that
+  # got in, under the first administrator's name. `--ssh-from` gives the entries instead.
+  defp adopted_entries(_server, [], _ssh_from), do: []
+  defp adopted_entries(server, _given, ssh_from), do: SshEntries.unnamed(ssh_from, now(server))
+
   defp adopted_ssh_from(opts, found) do
     case Keyword.get(opts, :ssh_from, []) do
       [] -> found |> ssh_cidrs([]) |> admitted_now(found)
@@ -889,7 +896,8 @@ defmodule EhosPlatform.Server do
            write_place(
              server,
              Map.put(place, "ssh_key", portable_path(server.ssh_key, server.user_home))
-           ) do
+           ),
+         :ok <- SshEntries.write(server.dir, adopted_entries(server, given, vars["ssh_from"])) do
       File.rm(plan)
 
       {:ok,
