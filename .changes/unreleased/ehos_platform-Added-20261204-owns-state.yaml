@@ -1,0 +1,11 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Server.owns_state/2` says whether `up/1` or `down/1` may run from the folder of
+      an installation. It gives the same refusal as they do in a folder that does not own the
+      state, and reads only the record of the installation. A caller can ask it before a question or a
+      download.
+time: 2026-12-04T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1391
