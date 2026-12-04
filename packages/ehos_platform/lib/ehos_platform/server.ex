@@ -2354,8 +2354,8 @@ defmodule EhosPlatform.Server do
       {:warning,
        "The modules last applied to ehos-#{server.name} cannot initialise or plan the lift " <>
          "of its deletion protection.",
-       "The modules that `up` applies plan it instead, and the modules last applied may not " <>
-         "read the state after it. #{said}"}
+       "The modules that `up` applies plan the lift instead. The modules last applied may " <>
+         "not read the state after the lift. #{said}"}
     )
 
     Enum.each(printed, fn {tool, output} -> server.progress.({:tool_output, tool, output}) end)
@@ -2435,9 +2435,7 @@ defmodule EhosPlatform.Server do
   defp after_lift(server, opts) do
     lift_source = opts[:lift_source]
 
-    if lift_source in [nil, server.source],
-      do: :up,
-      else: {:up_again, Keyword.get(opts, :release_option)}
+    if lift_source in [nil, server.source], do: :up, else: :up_again
   end
 
   defp lifted_next(server, :down, _message),
@@ -2448,16 +2446,13 @@ defmodule EhosPlatform.Server do
   defp lifted_next(server, :up, _message),
     do: "#{suggested(server, "up")} turns it back on for a server still there"
 
-  defp lifted_next(server, {:up_again, option}, message) do
+  defp lifted_next(server, :up_again, message) do
     if Failure.applied?(message),
       do: lifted_next(server, :up, message),
-      else: "#{same_up(server, option)} replaces it and turns the protection back on"
+      else:
+        "run #{suggested(server, "up")} again, with the same options, which replaces " <>
+          "ehos-#{server.name} and turns the protection back on"
   end
-
-  defp same_up(server, nil), do: "#{suggested(server, "up --replace")} with the same release"
-
-  defp same_up(server, option),
-    do: suggested(server, "up --replace #{option} <the same version>")
 
   defp resource_changes(server, plan) do
     case tofu_result(server, ["show", "-json", plan]) do
