@@ -385,8 +385,9 @@ jobs:
     # `e2e`. A release of another package is called from a run that may be started by hand too.
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.runner }}
-    # The slowest, macOS x64, has taken up to 19 minutes.
-    timeout-minutes: 45
+    # The slowest, macOS x64, has taken up to 37 minutes (release runs of 2 and 3 December 2026),
+    # and the timeout is about twice that, as T-04 says.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
