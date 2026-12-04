@@ -5,8 +5,9 @@ body: |-
       that the tag
       [`ehos_app-v0.46.0`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.46.0)
       names. The new application is pinned to ehos_contract 0.22.0, which records the client of
-      each call with each command and its events, and its CI runs `ehosctl` 0.66.0
+      each call with each command and its events, and its CI runs `ehosctl` 0.66.0. The
+      notes of `ehos_app` 0.46.0 say what an application made before has to change
 time: 2026-12-04T15:00:00.000000+01:00
 custom:
-    Breaking: "No"
+    Breaking: "Yes"
     Issue: EmpoweredHouse/ehos-tools#1466
