@@ -121,9 +121,12 @@ defmodule EhosPlatform.Server do
   the SSH key in `secrets`, new when a plan changed anything since the last `up` that reported
   them.
 
-  An error that comes once the apply of the modules has started is marked with
-  `EhosPlatform.Failure.applied/1`: the state may then hold what the modules made. An error
-  before it is not, also when the lift of the deletion protection on GCP changed the state.
+  An error that comes once `tofu apply` of the modules has run is an `EhosPlatform.Failure`
+  marked with `EhosPlatform.Failure.applied/1`, also where it was a string before: the state may
+  then hold what the modules made. An error before it is not marked, also when the lift of the
+  deletion protection on GCP changed the state. The lift changes the server's protection alone,
+  with the provider of the modules given: when that provider is newer than the one of the modules
+  applied before, the state may need it from then on.
 
   ## Options
 

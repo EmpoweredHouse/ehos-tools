@@ -5,8 +5,8 @@ defmodule EhosPlatform.Failure do
 
   `said` is what failed, in sentences, with what a caller adds on its way out (`added/2`).
   `tool_output` is what each program printed, with its name, in the order they ran. An error with
-  no program's output stays a string: both are `t:message/0`, and a function that takes a message
-  takes both.
+  no program's output stays a string, unless `applied/1` marks it: both are `t:message/0`, and a
+  function that takes a message takes both.
 
   `applied` is true for an error of `EhosPlatform.Server.up/1` that came once the apply of the
   server's modules had started (`applied/1`): what the state holds may then be what the modules
@@ -30,7 +30,10 @@ defmodule EhosPlatform.Failure do
           applied: boolean()
         }
 
-  @typedoc "An error's message: a string when no program's output is in it, else a `t:t/0`."
+  @typedoc """
+  An error's message: a string when no program's output is in it and no apply is marked, else a
+  `t:t/0`.
+  """
   @type message :: String.t() | t()
 
   @doc "What failed, `said`, with what `tool` printed, `printed`."

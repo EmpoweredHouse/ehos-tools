@@ -38,11 +38,26 @@ defmodule EhosPlatform.FailureTest do
   test "keeps that an apply had started through what is added, put around and joined" do
     applied = Failure.applied("`tofu apply` failed.")
 
-    assert applied |> Failure.added(" Run it again.") |> Failure.applied?()
-    assert applied |> Failure.within("It stopped: ", ".") |> Failure.applied?()
-    assert applied |> Failure.map_text(&String.upcase/1) |> Failure.applied?()
-    assert Failure.joined("It stopped.", " Also: ", applied).applied
-    assert Failure.joined(applied, " Also: ", "it stopped.").applied
-    refute Failure.applied?(Failure.joined("It stopped.", " Also: ", "it failed."))
+    assert Failure.added(applied, " Run it again.") ==
+             %Failure{said: "`tofu apply` failed. Run it again.", applied: true}
+
+    assert Failure.within(applied, "It stopped: ", ".") ==
+             %Failure{said: "It stopped: `tofu apply` failed..", applied: true}
+
+    assert Failure.map_text(applied, &String.upcase/1) ==
+             %Failure{said: "`TOFU APPLY` FAILED.", applied: true}
+
+    assert Failure.joined("It stopped.", " Also: ", applied) ==
+             %Failure{said: "It stopped. Also: `tofu apply` failed.", applied: true}
+
+    assert Failure.joined(Failure.new("It failed.", "tofu", "Error"), " Also: ", applied) ==
+             %Failure{
+               said: "It failed. Also: `tofu apply` failed.",
+               tool_output: [{"tofu", "Error"}],
+               applied: true
+             }
+
+    assert Failure.joined("It stopped.", " Also: ", "it failed.") ==
+             "It stopped. Also: it failed."
   end
 end

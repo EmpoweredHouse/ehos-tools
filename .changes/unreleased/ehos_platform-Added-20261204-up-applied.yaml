@@ -1,9 +1,10 @@
 project: ehos_platform
 kind: Added
 body: |-
-    An error of `EhosPlatform.Server.up/1` says if the apply of the modules started: `EhosPlatform.Failure.applied?/1`
-      is true for it. A refusal after the lift of the deletion protection on GCP is not marked, because the lift
-      changes the state but applies nothing of the modules.
+    An error of `EhosPlatform.Server.up/1` says if `tofu apply` of the modules ran: `EhosPlatform.Failure.applied?/1`
+      is true for it. Such an error is now always an `EhosPlatform.Failure`, also where it was a string before, so a
+      caller that matches a string handles a Failure too. A refusal after the lift of the deletion protection on GCP
+      is not marked, because the lift changes the state but applies nothing of the modules.
 time: 2026-12-04T15:00:00.000000+01:00
 custom:
     Breaking: "No"
