@@ -130,7 +130,8 @@ defmodule EhosPlatform.Server do
   then hold what the modules made. An error before it is not marked, also when the lift of the
   deletion protection on GCP changed the state. The lift changes the server's protection alone,
   with the modules of `:lift_source`, so that the state it writes needs no newer provider than
-  theirs.
+  theirs. If they cannot initialise or plan it, the modules of `:source` plan it, with a warning,
+  and the state may then need their provider.
 
   ## Options
 
@@ -143,7 +144,8 @@ defmodule EhosPlatform.Server do
     * `:lift_source` — the `EhosPlatform.Source` of the modules last applied to the server, which
       lift the provider's deletion protection before a plan that replaces it. Defaults to
       `:source`. When `up` brings newer modules, give the older ones: a refusal after the lift
-      then leaves a state that their provider reads.
+      then leaves a state that their provider reads. If they cannot initialise or plan the lift,
+      as when a newer provider already wrote the state, `:source` plans it, with a warning.
     * `:ssh_key` — the private key the operator logs in with; `up` records its path in
       `installation.json`. Defaults to the key recorded there, else `~/.ssh/ehos_oci`. On a
       server not made yet, its `.pub` beside it is the provisioning key; on one made, it changes
@@ -2408,7 +2410,7 @@ defmodule EhosPlatform.Server do
   defp taking_over(server, opts), do: fn -> take_over(server, opts) end
 
   # A lift that applied took the state over before it; a write again could only fail after it.
-  defp taken_over(_server, _opts, true = _lifted), do: :ok
+  defp taken_over(_server, _opts, lifted) when lifted in [true, :fallen_back], do: :ok
   defp taken_over(server, opts, false = _lifted), do: take_over(server, opts)
 
   defp take_over(server, opts) do
@@ -2548,7 +2550,7 @@ defmodule EhosPlatform.Server do
              :ok <- applied(made(server, planned.created?, mark)) do
           {:ok, before, planned.created?}
         end
-        |> said_unprotected(server, lifted)
+        |> said_unprotected(server, lifted, :up)
       end
     after
       _removed = File.rm(plan)
@@ -2591,7 +2593,8 @@ defmodule EhosPlatform.Server do
   #     never removes, replaces or updates anything on the way. A plan that would is refused, and
   #     the operator lifts the protection in the provider's console, after which none is left.
   #
-  # `{:ok, true}` when it applied a lift, which a later failure then names.
+  # `{:ok, true}` when it applied a lift, which a later failure then names, and `{:ok, :fallen_back}`
+  # when the modules of `server` applied it in place of `source`'s.
   # sobelow_skip ["Traversal.FileModule"]
   defp lift_protection(server, before_lift, source) do
     instance = Provider.instance(server.provider)
@@ -2607,8 +2610,7 @@ defmodule EhosPlatform.Server do
 
     if Provider.lifted_before_removal?(server.provider) do
       try do
-        with {:ok, server} <- lifting(server, source),
-             :ok <- tofu(server, planning, :unprotected),
+        with {:ok, server} <- lift_planned_with(server, planning, source),
              {:ok, resources} <- resource_changes(server, plan) do
           case lift_planned(resources, instance, attribute) do
             :none ->
@@ -2624,7 +2626,7 @@ defmodule EhosPlatform.Server do
               with :ok <- before_lift.(),
                    :ok <-
                      tofu(server, ["apply", "-input=false", "-auto-approve", plan], :unprotected),
-                   do: {:ok, true}
+                   do: {:ok, lifted_by(server, source)}
 
             {:more, changed} ->
               {:error,
@@ -2651,6 +2653,49 @@ defmodule EhosPlatform.Server do
   defp lifting(server, source) do
     server = %{server | source: source}
     with :ok <- init(server), do: {:ok, server}
+  end
+
+  # Whether `source`'s modules applied the lift, or `server`'s in their place.
+  defp lifted_by(%{source: source}, source), do: true
+  defp lifted_by(_server, nil), do: true
+  defp lifted_by(_server, _source), do: :fallen_back
+
+  # The lift's plan, with the server it ran with. ehos-tools#1460: a run stopped after the apply
+  # and before its release was kept leaves a state the new modules' provider wrote, which the
+  # modules last applied may not read. When they cannot initialise or plan, the new modules plan
+  # the lift, and the operator is told why.
+  defp lift_planned_with(server, planning, source) do
+    server
+    |> lift_plan(planning, source)
+    |> fallen_back(server, planning, source)
+  end
+
+  defp lift_plan(server, planning, source) do
+    with {:ok, server} <- lifting(server, source),
+         :ok <- tofu(server, planning, :unprotected),
+         do: {:ok, server}
+  end
+
+  defp fallen_back({:ok, _lifting} = planned, _server, _planning, _source), do: planned
+  defp fallen_back(error, _server, _planning, nil), do: error
+  defp fallen_back(error, %{source: source}, _planning, source), do: error
+
+  defp fallen_back({:error, message}, server, planning, _source) do
+    {said, printed} = Failure.parts(message)
+
+    server.progress.(
+      {:warning,
+       "The modules last applied to ehos-#{server.name} cannot initialise or plan the lift " <>
+         "of its deletion protection.",
+       "The modules that `up` applies plan the lift instead. The modules last applied may " <>
+         "not read the state after the lift. #{said}"}
+    )
+
+    Enum.each(printed, fn {tool, output} -> server.progress.({:tool_output, tool, output}) end)
+
+    with :ok <- init(server),
+         :ok <- tofu(server, planning, :unprotected),
+         do: {:ok, server}
   end
 
   # What a lift's plan does: nothing to lift, the lift alone, or more, named. The server's change is
@@ -2703,28 +2748,42 @@ defmodule EhosPlatform.Server do
   defp unknown?(_known), do: false
 
   # A failure after the protection was lifted says so, and what to run next: `down` again to finish
-  # removing the server, or `up` to keep it, which turns the protection back on.
-  defp said_unprotected(result, server, lifted, next \\ :up)
+  # removing the server, `up` to keep it, which turns the protection back on, or the same `up`
+  # again after a lift that fell back to the new modules.
+  defp said_unprotected(result, server, lifted, next)
+
+  defp said_unprotected({:error, message}, server, :fallen_back, :up),
+    do: said_unprotected({:error, message}, server, true, :up_again)
 
   defp said_unprotected({:error, message}, server, true, next) do
-    said =
-      case next do
-        :down ->
-          "run #{suggested(server, "down")} again to finish removing it, or " <>
-            "#{suggested(server, "up")} to keep it, which turns the protection back on"
-
-        :up ->
-          "#{suggested(server, "up")} turns it back on for a server still there"
-      end
-
     {:error,
      Failure.added(
        message,
-       "\nThe deletion protection is lifted from ehos-#{server.name}; " <> said
+       "\nThe deletion protection is lifted from ehos-#{server.name}; " <>
+         lifted_next(server, next, message)
      )}
   end
 
   defp said_unprotected(result, _server, _lifted, _next), do: result
+
+  defp lifted_next(server, :down, _message),
+    do:
+      "run #{suggested(server, "down")} again to finish removing it, or " <>
+        "#{suggested(server, "up")} to keep it, which turns the protection back on"
+
+  defp lifted_next(server, :up, _message),
+    do: "#{suggested(server, "up")} turns it back on for a server still there"
+
+  # ehos-tools#1460: after a lift that fell back to the new modules, a caller keeps the modules
+  # last applied unless the apply ran, and they may not read the state that lift wrote, so the
+  # same `up` runs again, which replaces the server.
+  defp lifted_next(server, :up_again, message) do
+    if Failure.applied?(message),
+      do: lifted_next(server, :up, message),
+      else:
+        "run #{suggested(server, "up")} again, with the same options, which replaces " <>
+          "ehos-#{server.name} and turns the protection back on"
+  end
 
   defp resource_changes(server, plan) do
     case tofu_result(server, ["show", "-json", plan]) do

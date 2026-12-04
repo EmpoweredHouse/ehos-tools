@@ -1,0 +1,9 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    `EhosPlatform.Server.up/1` lifts GCP's deletion protection with the new modules when the modules of `:lift_source`
+      cannot initialise or plan the lift, and says so in a warning with what OpenTofu printed.
+time: 2026-12-04T20:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1460
