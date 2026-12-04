@@ -52,7 +52,7 @@ defmodule Ehosctl.EnvParkedTest do
 
       {0, stdout, ""} = ehosctl(["env", "parked", "list", "staging"], opts)
 
-      assert stdout =~ "staging: 1 messages parked, of all applications there"
+      assert stdout =~ "staging: 1 message parked, of all applications there"
       assert stdout =~ "office_sledger"
       assert stdout =~ "event-5"
 
@@ -104,6 +104,9 @@ defmodule Ehosctl.EnvParkedTest do
     } do
       for parked <- [
             parked(%{"requested" => ["r-1"]}),
+            parked(%{
+              "requested" => [%{"action" => "drop", "consumer" => "c", "sequence" => "3"}]
+            }),
             parked(%{"messages" => [%{@message | "sequence" => "3"}]}),
             %{"count" => 1}
           ] do
@@ -198,7 +201,7 @@ defmodule Ehosctl.EnvParkedTest do
   defp mock_no_terminal do
     stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
     stub(Ehosctl.TerminalMock, :error_terminal?, fn -> false end)
-    expect(Ehosctl.TerminalMock, :gets, 0, fn _prompt -> nil end)
+    stub(Ehosctl.TerminalMock, :gets, fn _prompt -> flunk("ehosctl asked without a terminal") end)
   end
 
   defp posted(body),

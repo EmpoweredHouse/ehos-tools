@@ -208,10 +208,15 @@ defmodule Ehosctl.EnvParked do
        when is_integer(count) and is_boolean(full) and is_integer(unseen) and is_list(messages) and
               is_list(lost) and is_list(requested),
        do:
-         Enum.all?(messages, &(is_map(&1) and is_integer(&1["sequence"]))) and
-           Enum.all?(lost ++ requested, &is_map/1)
+         Enum.all?(messages, &message?/1) and Enum.all?(lost, &is_map/1) and
+           Enum.all?(requested, &request?/1)
 
   defp parked?(_parked), do: false
+
+  defp message?(message), do: is_map(message) and is_integer(message["sequence"])
+
+  defp request?(%{"sequence" => sequence}), do: is_nil(sequence) or is_integer(sequence)
+  defp request?(request), do: is_map(request)
 
   defp only_parked(parked) do
     %{
@@ -230,7 +235,7 @@ defmodule Ehosctl.EnvParked do
   defp shown(name, parked) do
     Output.lines(
       [
-        "#{Refusal.shown(name)}: #{parked["count"]} messages parked, of all applications there",
+        "#{Refusal.shown(name)}: #{counted(parked["count"])} parked, of all applications there",
         parked["full"] &&
           Output.warning(
             "The store of parked messages is full.",
@@ -238,7 +243,7 @@ defmodule Ehosctl.EnvParked do
           ),
         parked["unseen"] > 0 &&
           Output.warning(
-            "The operator did not see #{parked["unseen"]} messages in time to park them.",
+            "The operator did not see #{counted(parked["unseen"])} in time to park them.",
             "Reset the relay of each publisher, so that it publishes its log again."
           ),
         "",
@@ -286,7 +291,10 @@ defmodule Ehosctl.EnvParked do
       ])
 
   defp sequence_cell(sequence) when is_integer(sequence), do: Integer.to_string(sequence)
-  defp sequence_cell(_each), do: "each one"
+  defp sequence_cell(nil), do: "each one"
+
+  defp counted(1), do: "1 message"
+  defp counted(count), do: "#{count} messages"
 
   defp lost([]), do: nil
 
