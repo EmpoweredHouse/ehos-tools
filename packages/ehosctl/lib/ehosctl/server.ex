@@ -730,6 +730,8 @@ defmodule Ehosctl.Server do
   # its error's mark shows, whether or not what came after the apply succeeded. A plan refused or
   # failed before the apply leaves the release kept before, also after the lift of the deletion
   # protection on GCP, which changes the state but applies nothing of the modules (ehos-tools#1435).
+  # The lift runs with the provider of the release downloaded, which the state may need from then
+  # on when it is newer (ehos-tools#1444).
   defp run(:up, server, _parsed, platform_opts, pending, _opts) do
     dir = Platform.dir(platform_opts)
     up = server.up(platform_opts)

@@ -376,18 +376,26 @@ defmodule Ehosctl.ServerTest do
 
       {0, _stdout, ""} = ehosctl(~w(server up --provider gcp --version 0.5.0), opts)
 
+      # What the platform says when the plan made again after the lift moves the address.
+      refused =
+        "ehosctl changed nothing. Applying this moves ehos-trial from 203.0.113.10 to a new " <>
+          "address. Google Cloud releases 203.0.113.10 and can give it to someone else. Until " <>
+          "you act, these stop working:\n  - the console and each application: a host of " <>
+          "sslip.io names 203.0.113.10, so install EHOS again with --host and the new address; " <>
+          "a host of your own needs its DNS record changed;\n  - each rule that admits " <>
+          "203.0.113.10, such as a mail relay's rule, and each pipeline that names the " <>
+          "console.\nChoose a time, then run `ehosctl server up --installation trial` again, " <>
+          "with the same options and --move-address. ehosctl says the new address when the " <>
+          "apply is done\nThe deletion protection is lifted from ehos-trial; `ehosctl server " <>
+          "up --installation trial` turns it back on for a server still there"
+
       answer_platform(:up, fn up ->
         File.write!(Path.join(EhosPlatform.Server.dir(up), "terraform.tfstate"), "lifted")
-
-        {:error,
-         "ehosctl changed nothing. Applying this moves ehos-trial to a new address.\n" <>
-           "The deletion protection is lifted from ehos-trial"}
+        {:error, refused}
       end)
 
       assert ehosctl(~w(server up --provider gcp --version 0.6.0 --replace), opts) ==
-               {1, "",
-                "ehosctl changed nothing. Applying this moves ehos-trial to a new " <>
-                  "address.\nThe deletion protection is lifted from ehos-trial\n"}
+               {1, "", refused <> "\n"}
 
       assert kept(home) == "0.5.0"
       refute File.exists?(Path.join([home, "trial", "release.next"]))
