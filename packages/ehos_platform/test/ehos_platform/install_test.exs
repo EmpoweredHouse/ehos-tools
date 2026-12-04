@@ -217,7 +217,8 @@ defmodule EhosPlatform.InstallTest do
       assert namespaces["expression"] =~ "variables.environment != '' || variables.mcp ||"
 
       assert variables["mcp"] ==
-               "request.namespace == 'ehos-addresses' && variables.labelled == '' && " <>
+               "request.namespace == 'ehos-addresses' && " <>
+                 "!('ehos.empowered.house/environment' in object.metadata.?labels.orValue({})) && " <>
                  "variables.names.size() > 0 && " <>
                  "variables.names.all(name, name == 'mcp.ehos.152-70-8-238.sslip.io')"
     end
