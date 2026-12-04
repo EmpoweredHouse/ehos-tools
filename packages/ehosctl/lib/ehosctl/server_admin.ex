@@ -185,7 +185,12 @@ defmodule Ehosctl.ServerAdmin do
   defp entry_removed({:ok, report}, server, person, platform_opts) do
     case server.remove_entry(Keyword.put(platform_opts, :entry, person)) do
       {:ok, entry} ->
-        {:ok, %{report | outcome: report.outcome <> " " <> entry.outcome}}
+        {:ok,
+         %{
+           report
+           | outcome: report.outcome <> " " <> entry.outcome,
+             warnings: report.warnings ++ entry.warnings
+         }}
 
       {:error, message} ->
         kept = entry_kept(person, platform_opts, "#{message}. To remove it later, run:")

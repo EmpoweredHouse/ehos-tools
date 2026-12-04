@@ -971,11 +971,22 @@ defmodule Ehosctl.ServerTest do
 
       answer_platform(:remove_entry, fn _opts ->
         send(self(), {:export, hand_over("trial", Path.join(dir, "trial.age"), opts)})
-        {:ok, %EhosPlatform.Report{outcome: "SSH is no longer admitted from 198.51.100.4/32."}}
+
+        {:ok,
+         %EhosPlatform.Report{
+           outcome: "SSH is no longer admitted from 198.51.100.4/32.",
+           warnings: [{"SSH still admits addresses of 198.51.100.4/32.", "An entry holds them."}]
+         }}
       end)
 
       assert ehosctl(~w(server admin remove ana), opts) ==
-               {0, "✓ Done. SSH is no longer admitted from 198.51.100.4/32.\n", ""}
+               {0,
+                """
+                ✓ Done. SSH is no longer admitted from 198.51.100.4/32.
+
+                ! SSH still admits addresses of 198.51.100.4/32.
+                  An entry holds them.
+                """, ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert administrators_calls() == [{{:remove, "ana"}, kept}]
