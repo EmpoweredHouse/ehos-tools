@@ -861,8 +861,16 @@ defmodule EhosPlatform.ServerTest do
       assert progress() == [planning(), updating(), address_changed()]
     end
 
+    test "makes the server again at a new address only with both --replace and :move_address",
+         %{opts: opts} do
+      mock_tofu(%{"show" => {address_moving_plan("192.0.2.1", ["delete", "create"]), 0}})
+
+      assert Server.up(opts) == replacing()
+      assert Server.up(Keyword.put(opts, :replace, true)) == moving("192.0.2.1")
+    end
+
     test "makes the address of a first server without asking", %{opts: opts} do
-      mock_tofu(%{"show" => {address_moving_plan(nil), 0}})
+      mock_tofu(%{"show" => {address_moving_plan(nil, ["create"]), 0}})
       mock_ssh("status: done\n", 0)
 
       assert Server.up(opts) == server_up()
@@ -5885,10 +5893,10 @@ defmodule EhosPlatform.ServerTest do
   # A plan that turns off the server's ephemeral address and makes its reserved one, on a state
   # whose address was `before`, if any: what the module of EHOS 0.34.0 plans for a server made
   # before it (eh-os D-124).
-  defp address_moving_plan(before) do
+  defp address_moving_plan(before, instance_actions \\ ["update"]) do
     prior = if before, do: %{"values" => %{"outputs" => %{"public_ip" => %{"value" => before}}}}
 
-    ["update"]
+    instance_actions
     |> plan_json()
     |> Jason.decode!()
     |> Map.update!(
@@ -5906,12 +5914,15 @@ defmodule EhosPlatform.ServerTest do
      "ehosctl changed nothing. Applying this moves ehos-trial from #{before} to a new address, " <>
        "which outlives the server. Oracle Cloud releases #{before} and can give it to someone " <>
        "else. Until you act, these stop working:\n" <>
-       "  - the console's host of sslip.io, and the address of each application, which name " <>
-       "#{before}: install EHOS again with the new address in --host;\n" <>
+       "  - the console and each application: a host of sslip.io names #{before}, so install " <>
+       "EHOS again with --host and the new address; a host of your own needs its DNS record " <>
+       "changed;\n" <>
        "  - each rule that admits #{before}, such as a mail relay's rule, and each pipeline " <>
        "that names the console.\n" <>
        "Choose a time, then run `mix ehos.server up` again, with the same options and " <>
-       "--move-address. ehosctl says the new address when the apply is done"}
+       "--move-address. ehosctl says the new address when the apply is done. A change that " <>
+       "cannot wait, such as the addresses SSH admits, can use the modules of the release that " <>
+       "made the server: they keep its address"}
   end
 
   # A plan that updates the server, made on a state whose address was `before`, if any.

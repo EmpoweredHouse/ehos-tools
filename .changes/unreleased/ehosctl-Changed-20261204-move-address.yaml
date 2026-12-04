@@ -7,5 +7,5 @@ body: |-
       made moves one time.
 time: 2026-12-04T13:00:00.000000+01:00
 custom:
-    Breaking: "No"
+    Breaking: "Yes"
     Issue: EmpoweredHouse/ehos-tools#1378

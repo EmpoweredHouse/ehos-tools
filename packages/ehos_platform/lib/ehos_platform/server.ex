@@ -2152,7 +2152,7 @@ defmodule EhosPlatform.Server do
     next = vars_path(server) <> ".next"
 
     try do
-      allowed = {replace?, Keyword.get(opts, :move_address, false)}
+      allowed = [replace: replace?, move_address: Keyword.get(opts, :move_address, false)]
       prepare = fn -> prepare_apply(server, vars, ssh_from, allowed, plan, next) end
 
       # Taken over with `:force` once the plan has passed every check that refuses with nothing
@@ -2342,7 +2342,9 @@ defmodule EhosPlatform.Server do
   # The variables written, the module initialised, the plan made and read, and the place recorded:
   # what `changes/2` read of the plan, the addresses it removes, which `replace?` must allow,
   # among them.
-  defp prepare_apply(server, vars, ssh_from, {replace?, move?}, plan, next) do
+  defp prepare_apply(server, vars, ssh_from, allowed, plan, next) do
+    replace? = Keyword.fetch!(allowed, :replace)
+
     # `--replace` makes the server again even when nothing about it changed, which is how a
     # changed cloud-init document or a newer image reaches it.
     replacing =
@@ -2357,7 +2359,7 @@ defmodule EhosPlatform.Server do
          {:ok, planned} <- planned(server, plan),
          :ok <- allow_removal(server, planned.deleted, replace?),
          :ok <- address_kept(server, planned.taken),
-         :ok <- allow_move(server, planned.moved, move?),
+         :ok <- allow_move(server, planned.moved, Keyword.fetch!(allowed, :move_address)),
          :ok <- own_key_on_new_server(server, vars, planned),
          :ok <- key_in_place(server, vars, planned),
          :ok <- record_place(server, vars) do
@@ -2884,12 +2886,15 @@ defmodule EhosPlatform.Server do
      "ehosctl changed nothing. Applying this moves ehos-#{server.name} from #{moved} to a new " <>
        "address, which outlives the server. #{Provider.title(server.provider)} releases " <>
        "#{moved} and can give it to someone else. Until you act, these stop working:\n" <>
-       "  - the console's host of sslip.io, and the address of each application, which name " <>
-       "#{moved}: install EHOS again with the new address in --host;\n" <>
+       "  - the console and each application: a host of sslip.io names #{moved}, so install " <>
+       "EHOS again with --host and the new address; a host of your own needs its DNS record " <>
+       "changed;\n" <>
        "  - each rule that admits #{moved}, such as a mail relay's rule, and each pipeline " <>
        "that names the console.\n" <>
        "Choose a time, then run #{suggested(server, "up")} again, with the same options and " <>
-       "--move-address. ehosctl says the new address when the apply is done"}
+       "--move-address. ehosctl says the new address when the apply is done. A change that " <>
+       "cannot wait, such as the addresses SSH admits, can use the modules of the release that " <>
+       "made the server: they keep its address"}
   end
 
   defp allow_removal(_server, [], _replace?), do: :ok

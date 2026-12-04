@@ -144,9 +144,11 @@ it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are p
   and changes nothing. The refusal names the old address. After the move, the console and each
   application do not answer at the old address, and each rule that admits it stops working.
   Choose a time, stop the pipelines that name the console, then run `up` again with
-  `--move-address`. `up` then says the new address, and tells you to install EHOS again with
-  `--host`. A server on Oracle Cloud that a release before EHOS 0.34.0 made has an address that
-  changes one time.
+  `--move-address`. `up` then says the new address. If the console has a host of sslip.io,
+  install EHOS again with `--host`. If it has a host of your own, change its DNS record. A server
+  on Oracle Cloud that a release before EHOS 0.34.0 made has an address that changes one time. If
+  a change cannot wait, such as the addresses that SSH admits, give `--version` with the release
+  that made the server: its modules keep the address.
 - `--force`: run from a copy of the installation that another installation administrator owns, or
   that you handed over
   ([Giving an installation to another installation administrator in a file](server-export.md)).
