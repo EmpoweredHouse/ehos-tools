@@ -23,6 +23,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.Logout,
     Ehosctl.Whoami,
     Ehosctl.Terminals,
+    Ehosctl.Assistants,
     Ehosctl.Installations,
     Ehosctl.Credential,
     Ehosctl.Apps,
