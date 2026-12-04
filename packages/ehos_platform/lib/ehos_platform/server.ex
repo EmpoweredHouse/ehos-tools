@@ -2014,6 +2014,33 @@ defmodule EhosPlatform.Server do
        else: :ok
   end
 
+  @doc """
+  Whether `command`, `"up"` or `"down"`, may run from the folder of the installation in `opts`:
+  `:ok`, or the refusal `up/1` and `down/1` give in a folder that does not own the state (T-45),
+  unless `:force` is given. A caller asks it before work of its own that would be lost to the
+  refusal, such as a question or a download (ehos-tools#1391). A folder whose record cannot be
+  read is left for `up/1` and `down/1` to refuse, which say why. Takes the options of `up/1`.
+  """
+  @spec owns_state(keyword(), String.t()) :: :ok | {:error, Failure.message()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def owns_state(opts, command) do
+    case recorded_place(dir(opts)) do
+      {:ok, place} ->
+        server = %{
+          name: Keyword.get(opts, :name, @default_name),
+          place: place,
+          command: Keyword.get(opts, :command, @command),
+          name_option: Keyword.get(opts, :name_option, @name_option),
+          name_in_commands: Keyword.get(opts, :name_in_commands, false)
+        }
+
+        owns_state(server, command, opts)
+
+      {:error, _message} ->
+        :ok
+    end
+  end
+
   # T-45: a copy that `server import` read, and the giver's folder after a hand-over, do not own
   # the state. Another installation administrator's `up` and `down` change it after them, so one
   # from here would plan from a stale state. `:force` lets the command go on, and `take_over/2`
