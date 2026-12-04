@@ -765,28 +765,36 @@ defmodule Ehosctl.Server do
   # state with the passphrase of a folder that was removed or moved, which the keychain still
   # keeps (ehos-tools#1423). `adopt` always starts from a folder with no state.
   defp no_stale_passphrase(subcommand, base, opts) when subcommand in [:up, :adopt] do
-    if stale_passphrase?(base, opts),
+    if stale_passphrase?(subcommand, base, opts),
       do: {:error, :failed, stale_refusal(base[:name])},
       else: :ok
   end
 
   defp no_stale_passphrase(_subcommand, _base, _opts), do: :ok
 
-  defp stale_passphrase?(base, opts) do
+  # The refusal counts as a state only what OpenTofu reads, readable or not: a backup, or a link
+  # to nothing, would let a new state take the passphrase. `adopt` goes on to
+  # `EhosPlatform.Server` when the copy in plain text that an `adopt` that stopped leaves is
+  # there, so that it names the file.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp stale_passphrase?(subcommand, base, opts) do
     variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
+    dir = Platform.dir(base)
 
     not Keyword.has_key?(opts, :passphrase) and variable in [nil, ""] and
-      base[:passphrase] != nil and no_state?(Platform.dir(base))
+      base[:passphrase] != nil and not File.exists?(Path.join(dir, "terraform.tfstate")) and
+      not (subcommand == :adopt and file?(dir, "adopt.tfstate"))
   end
 
-  # A folder holds a state while a file of one is there, readable or not: OpenTofu's state, its
-  # backup, or the copy in plain text that an `adopt` that stopped leaves, which
-  # `EhosPlatform.Server` then names.
-  @state_files ["terraform.tfstate", "terraform.tfstate.backup", "adopt.tfstate"]
+  # The advice to remove the keychain's passphrase counts any file of a state, readable or not:
+  # OpenTofu's state, its backup, or the copy in plain text that an `adopt` that stopped leaves.
+  # That passphrase may be the only one that opens it.
+  defp no_state?(dir),
+    do:
+      not Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &file?(dir, &1))
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp no_state?(dir),
-    do: not Enum.any?(@state_files, &match?({:ok, _stat}, File.lstat(Path.join(dir, &1))))
+  defp file?(dir, file), do: match?({:ok, _stat}, File.lstat(Path.join(dir, file)))
 
   defp stale_refusal(name) do
     where = Ehosctl.StatePassphrase.current().where()

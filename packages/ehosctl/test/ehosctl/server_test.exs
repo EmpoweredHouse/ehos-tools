@@ -223,6 +223,25 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
+    test "with the plain copy an adopt that stopped leaves, lets the platform name it", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir, "gcp"))])
+      opts = Keyword.delete(opts, :passphrase)
+      File.mkdir_p!(Path.join(home, "office"))
+      File.write!(Path.join([home, "office", "adopt.tfstate"]), "{}")
+      mock_kept_passphrase("office")
+
+      assert {0, "✓ adopt done.\n", ""} =
+               ehosctl(~w(server adopt --installation office --provider gcp), opts)
+
+      assert [adopt: adopt] = platform_calls()
+      assert adopt[:passphrase] == "kept passphrase!!"
+    end
+
     # A refusal of adopt on Oracle Cloud names the same statements as the page.
     test "the reference page gives the policy that adopt's refusals name" do
       page = File.read!(Path.expand("../../docs/commands/server.md", __DIR__))
@@ -707,25 +726,32 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
-    # A state that cannot be read, its backup, or the plain copy an `adopt` that stopped leaves
-    # is still a state: the platform says what to do with it.
-    test "with a file of a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the " <>
-           "passphrase it reads",
+    # A state that cannot be read is still a state. A backup or the plain copy an `adopt` that
+    # stopped leaves is not one that OpenTofu reads, so `up` refuses with them alone.
+    test "with a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the passphrase it reads",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       serve_releases(github, [release("0.5.0", modules(dir))])
       opts = Keyword.delete(opts, :passphrase)
       made(home, "office")
       mock_kept_passphrase("office")
+      state = Path.join([home, "office", "terraform.tfstate"])
+      File.write!(state, "{}")
+      File.chmod!(state, 0o000)
 
-      for file <- ~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate) do
+      assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == "kept passphrase!!"
+
+      File.rm!(state)
+
+      for file <- ~w(terraform.tfstate.backup adopt.tfstate) do
         path = Path.join([home, "office", file])
         File.write!(path, "{}")
-        File.chmod!(path, 0o000)
 
-        assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
-        assert [up: up] = platform_calls()
-        assert up[:passphrase] == "kept passphrase!!"
+        assert {1, "", "ehosctl changed nothing.\n" <> _why} =
+                 ehosctl(~w(server up --installation office), opts)
 
+        assert platform_calls() == []
         File.rm!(path)
       end
 
