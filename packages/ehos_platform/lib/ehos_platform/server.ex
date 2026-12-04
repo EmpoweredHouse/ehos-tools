@@ -567,9 +567,8 @@ defmodule EhosPlatform.Server do
   """
   @spec remove_entry(keyword()) :: result()
   def remove_entry(opts) do
-    selector = Keyword.fetch!(opts, :entry)
-
-    with {:ok, server} <- setup(opts),
+    with {:ok, selector} <- selector(opts[:entry]),
+         {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
          :ok <- owns_entries(server, "allow --remove #{Shell.word(selector)}"),
          {:ok, entries} <- kept_entries(server),
@@ -601,6 +600,12 @@ defmodule EhosPlatform.Server do
       {:ok, %{entries: entries, copy?: not_owner(server.place) != nil}}
     end
   end
+
+  # A `KeyError` would print `opts`, which can hold the state's passphrase.
+  defp selector(entry) when is_binary(entry), do: {:ok, entry}
+
+  defp selector(_none),
+    do: {:error, "Give the entry to remove: its name, or the block of an entry without a name"}
 
   defp entry_name(server, opts) do
     case {opts[:entry], opts[:default_administrator]} do

@@ -3113,6 +3113,14 @@ defmodule EhosPlatform.ServerTest do
                   "another first"}
     end
 
+    test "remove_entry/1 refuses with no entry to remove, and prints none of its options", %{
+      opts: opts
+    } do
+      assert Server.remove_entry(opts) ==
+               {:error,
+                "Give the entry to remove: its name, or the block of an entry without a name"}
+    end
+
     test "a copy refuses allow and names the command its owner runs, with the address found", %{
       opts: opts,
       dir: dir
