@@ -13,9 +13,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
   """
 
   # The migration that takes the verifier's tables of a project an earlier version made to the
-  # version that holds signed-in people: rolled back, it takes version 5 alone, not the tables
-  # the first migration made.
-  @verifier_v3_upgrade """
+  # current version: rolled back, it takes version 5 alone, not the tables the first migration
+  # made.
+  @verifier_upgrade """
   defmodule Test.Repo.Migrations.UpgradeEhosContractAuthToV5 do
     use Ecto.Migration
 
@@ -157,7 +157,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
       assert migrations(new_project, "upgrade_ehos_contract_to_v8") == []
     end
 
-    test "migrates the verifier's tables to the version that holds signed-in people, in a project an earlier version made" do
+    test "migrates the verifier's tables to the current version, in a project an earlier version made" do
       upgraded =
         phx_test_project()
         |> Igniter.create_new_file(
@@ -177,7 +177,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
 
       [migration] = migrations(upgraded, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(upgraded, migration) == @verifier_v3_upgrade
+      assert content(upgraded, migration) == @verifier_upgrade
 
       # A new project's verifier migration goes to the current version itself.
       assert migrations(installed(), "upgrade_ehos_contract_auth_to_v5") == []
@@ -215,7 +215,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
 
       [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, migration) == @verifier_v3_upgrade
+      assert content(igniter, migration) == @verifier_upgrade
     end
 
     test "migrates the verifier's tables to version 5 on a project that followed main" do
@@ -238,7 +238,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
 
       [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, migration) == @verifier_v3_upgrade
+      assert content(igniter, migration) == @verifier_upgrade
     end
 
     test "migrates the verifier's tables to version 5 on a commit it does not know, too" do
@@ -254,7 +254,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
 
       [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, migration) == @verifier_v3_upgrade
+      assert content(igniter, migration) == @verifier_upgrade
     end
 
     # Laid out as a developer may leave a file, unformatted: written to the test project's files
@@ -274,7 +274,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
 
       [upgrade] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, upgrade) == @verifier_v3_upgrade
+      assert content(igniter, upgrade) == @verifier_upgrade
     end
 
     test "recognises the call to version 5 however it is laid out" do

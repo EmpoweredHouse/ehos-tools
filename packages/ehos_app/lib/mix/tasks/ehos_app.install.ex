@@ -1691,16 +1691,17 @@ if Code.ensure_loaded?(Igniter) do
     # migration went to an earlier version, or to whichever was current when it ran (`up()`, as
     # 0.2 wrote it), adds one for version 5.
     @verifier_version 5
+    # The release that brought version 5: a verifier on a commit before it refuses that migration.
+    @verifier_version_release "v0.22.0"
 
     # The engine's tables at version 8, which records on each command's row the client of the call
     # and who acted for its subject (ehos_contract 0.22.0). Version 7 renamed them from
     # `eh_os_contract_*` and rewrote the engine's own events and Oban's jobs to the new name
-    # (ehos_contract 0.16.0). Version 6
-    # brought the trigger that wakes the subscription runners when an append commits
-    # (https://github.com/EmpoweredHouse/ehos_contract/issues/635). A new project's migration
-    # names version 8, as the verifier's names its own; one that migrated them before, to an earlier
-    # version or with `up()` as earlier versions wrote it, adds a migration for version 7, as the
-    # package prescribes. The trigger notifies through Oban's Postgres notifier on the channel of
+    # (ehos_contract 0.16.0). Version 6 brought the trigger that wakes the subscription runners
+    # when an append commits (https://github.com/EmpoweredHouse/ehos_contract/issues/635). A new
+    # project's migration names version 8, as the verifier's names its own; one that migrated them
+    # before, to an earlier version or with `up()` as earlier versions wrote it, adds a migration
+    # for version 8, as the package prescribes. The trigger notifies through Oban's Postgres notifier on the channel of
     # the log's schema, which is Oban's prefix here: the schema EHOS gives the application in
     # production (`runtime.exs`), and `public` in development and tests.
     @engine_version 8
@@ -3887,7 +3888,12 @@ if Code.ensure_loaded?(Igniter) do
 
     defp kept_warning(igniter, kept) do
       left =
-        Enum.join([engine_left(kept), development_left(igniter, kept), bus_left(igniter, kept)])
+        Enum.join([
+          engine_left(kept),
+          verifier_left(kept),
+          development_left(igniter, kept),
+          bus_left(igniter, kept)
+        ])
 
       Igniter.add_warning(igniter, """
       #{names(kept)} on a source or a commit of ehos_contract that this version of ehos_app
@@ -3905,6 +3911,18 @@ if Code.ensure_loaded?(Igniter) do
 
         The engine's migrations go to version #{@engine_version} of its tables, which needs
         ehos_contract #{@engine_version_release} or a later commit: an earlier engine refuses it.\
+        """
+      end
+    end
+
+    # The verifier's migrations go to `@verifier_version` whatever commit the project keeps, as
+    # the engine's do: an earlier verifier fails that migration.
+    defp verifier_left(kept) do
+      if List.keymember?(kept, :ehos_contract_auth, 0) do
+        """
+
+        The verifier's migrations go to version #{@verifier_version} of its tables, which needs
+        ehos_contract_auth #{@verifier_version_release} or a later commit: an earlier verifier fails it.\
         """
       end
     end
@@ -4003,8 +4021,9 @@ if Code.ensure_loaded?(Igniter) do
 
       ehos_contract's 0.22.0 records the client of each call, and who acted for its subject, in
       the metadata of each event the call appends and on its command's row. The engine's tables
-      move to version #{@engine_version} and the verifier's to version #{@verifier_version}, through the migrations this run adds:
-      run them before the release starts, which it refuses to do on older tables. A release on an
+      move to version #{@engine_version} and the verifier's to version #{@verifier_version}, through the migrations this run adds
+      where none goes there yet: run them before the release starts, which it refuses to do on
+      older tables. A release on an
       earlier ehos_contract does not start on version #{@engine_version} either, so stop it before the migrations
       run. `EhosContract.Actor.credential/4` raises on a subject that is not UTF-8, holds a NUL
       or is longer than 255 bytes, and `EhosContract.Auth.verify/2` refuses such a credential.

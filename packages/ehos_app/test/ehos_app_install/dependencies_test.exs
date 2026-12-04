@@ -88,8 +88,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
 
   ehos_contract's 0.22.0 records the client of each call, and who acted for its subject, in
   the metadata of each event the call appends and on its command's row. The engine's tables
-  move to version 8 and the verifier's to version 5, through the migrations this run adds:
-  run them before the release starts, which it refuses to do on older tables. A release on an
+  move to version 8 and the verifier's to version 5, through the migrations this run adds
+  where none goes there yet: run them before the release starts, which it refuses to do on
+  older tables. A release on an
   earlier ehos_contract does not start on version 8 either, so stop it before the migrations
   run. `EhosContract.Actor.credential/4` raises on a subject that is not UTF-8, holds a NUL
   or is longer than 255 bytes, and `EhosContract.Auth.verify/2` refuses such a credential.
