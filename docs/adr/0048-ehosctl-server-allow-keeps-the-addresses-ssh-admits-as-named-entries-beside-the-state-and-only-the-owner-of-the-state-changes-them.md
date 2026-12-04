@@ -7,6 +7,8 @@ consulted: [EmpoweredHouse/ehos-tools#1413]
 
 # T-48 · `ehosctl server allow` keeps the addresses SSH admits as named entries in a file beside the state, and only the owner of the state changes them, through a plan that targets the SSH rule alone; `up` keeps the entries, and `--ssh-from` goes over two releases
 
+Amended by [T-49](0049-server-adopt-leaves-no-ssh-entry-so-the-next-up-admits-the-company-that-got-in-alone.md): `server adopt` leaves no SSH entry, so the next `up` admits the company that got in alone.
+
 ## Context and problem statement
 
 The cloud's firewall admits SSH to an installation's server only from the addresses in `ssh_from`,

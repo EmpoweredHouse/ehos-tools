@@ -763,7 +763,7 @@ defmodule EhosPlatform.Server do
   It writes `ssh_from.json` with no SSH entry, since a person who left can have added a block to
   what the firewall admits: until the next `up/1`, the firewall admits what `adopt` found, and
   that `up` admits this machine's addresses alone, under the first installation administrator's
-  name (ehos-tools T-48). With `:ssh_from`, each block given is an entry without a name instead.
+  name (ehos-tools T-49). With `:ssh_from`, each block given is an entry without a name instead.
 
   It refuses a folder that holds a state, variables, SSH entries or `installation.json`, and a
   module that
@@ -870,7 +870,7 @@ defmodule EhosPlatform.Server do
   end
 
   # The addresses given, else those the server's SSH firewall admits, held to what `up` admits.
-  # eh-os D-208, T-48: the blocks the firewall admits are not the company's to keep, since a person
+  # eh-os D-208, T-49: the blocks the firewall admits are not the company's to keep, since a person
   # who left can have added theirs. No entry: the next `up` admits the address of the company that
   # got in, under the first administrator's name. `--ssh-from` gives the entries instead.
   defp adopted_entries(_server, [], _ssh_from), do: []
