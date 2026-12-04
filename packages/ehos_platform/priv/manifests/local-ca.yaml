@@ -117,8 +117,8 @@ spec:
           : []
     - name: mcp
       expression: >-
-        request.namespace == 'ehos-addresses' && variables.names.size() > 0 &&
-        variables.names.all(name, name == 'mcp.ehos.localhost')
+        request.namespace == 'ehos-addresses' && variables.labelled == '' &&
+        variables.names.size() > 0 && variables.names.all(name, name == 'mcp.ehos.localhost')
   validations:
     - expression: >-
         !variables.local ||
