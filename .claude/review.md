@@ -206,6 +206,13 @@ Look for these on purpose; each one has already happened here.
 - A process that may be undone and run again records on the disk the point after which it is never
   undone, and checks it before anything puts a copy back: a run again that cannot reach the API
   cannot read an annotation (eh-os#1836).
+- A change to what `up` keeps reaches every path that writes the folder before it: `adopt` writes
+  the variables from what the cloud admits, which a person who left can have added, and once `up`
+  kept the addresses SSH admits, it kept theirs too. Read what each writer of the folder promises
+  of the next `up` (eh-os D-208, #1413).
+- A value an older version recorded, carried into a file a newer one checks, is checked by the
+  newer rule before it is written: a block wider than /16, which an `up` before eh-os#1487 took,
+  made `ssh_from.json` refuse every later command (#1413).
 
 **`ehosctl`'s governed commands**
 
@@ -263,8 +270,8 @@ Look for these on purpose; each one has already happened here.
 - A command whose words leave out a command that `Output.pastable?/1` refuses gives the same
   commands under `--json`: filter them once, where the result is built, and keep the sentence
   that introduced them (#1105).
-- A printed `ehosctl server up` keeps what the server has: each `up` replaces the blocks
-  `--ssh-from` admits with the ones it is given, and a new SSH key makes the server again on
+- A printed `ehosctl server up` keeps what the server has: `--ssh-from` replaces the SSH entries
+  without a name with the blocks it is given (T-48), and a new SSH key makes the server again on
   AWS, Oracle and OVHcloud. A procedure that prints one gives the recorded blocks and the shared
   key (#1105).
 - Advice to run the command again holds only for a command that has changed nothing yet: a read
