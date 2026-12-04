@@ -8,6 +8,7 @@ config :ehosctl, Ehosctl.OS, impl: Ehosctl.OSMock
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerMock
 config :ehosctl, Ehosctl.Browser, impl: Ehosctl.BrowserMock
 config :ehosctl, Ehosctl.Clock, impl: Ehosctl.ClockMock
+config :ehosctl, Ehosctl.FileSystem, impl: Ehosctl.FileSystemMock
 config :ehosctl, Ehosctl.Terminal, impl: Ehosctl.TerminalMock
 config :ehosctl, Ehosctl.HTTP, impl: Ehosctl.HTTPMock
 config :ehosctl, Ehosctl.SignIn, impl: Ehosctl.SignInMock

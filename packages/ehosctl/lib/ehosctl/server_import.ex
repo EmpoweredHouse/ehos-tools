@@ -84,7 +84,7 @@ defmodule Ehosctl.ServerImport do
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
          owner? = manifest["owner"] == true,
-         :ok <- placed(home, manifest["installation"], marked(entries, owner?), kept) do
+         :ok <- placed(home, manifest["installation"], marked(entries, owner?), {kept, previous}) do
       imported = %{
         name: manifest["installation"],
         owner?: owner?,
@@ -247,9 +247,8 @@ defmodule Ehosctl.ServerImport do
     refused
   end
 
-  # sobelow_skip ["Traversal.FileModule"]
   defp moved(target, kept) do
-    case File.rename(target, kept) do
+    case Ehosctl.FileSystem.current().rename(target, kept) do
       :ok ->
         :ok
 
@@ -260,7 +259,7 @@ defmodule Ehosctl.ServerImport do
 
   # A failure after `--force` moved the installation there aside puts it back.
   # sobelow_skip ["Traversal.FileModule"]
-  defp placed(home, name, entries, kept) do
+  defp placed(home, name, entries, aside) do
     target = Path.join(home, name)
     staging = Path.join(home, ".import-#{name}-#{System.unique_integer([:positive])}")
 
@@ -275,20 +274,102 @@ defmodule Ehosctl.ServerImport do
         File.rm_rf(staging)
 
         {:error, :failed,
-         "ehosctl cannot write #{target}: #{why(reason)}. It imported nothing." <>
-           put_back(kept, target)}
+         put_back(
+           aside,
+           target,
+           "ehosctl cannot write #{target}: #{why(reason)}. It imported nothing."
+         )}
     end
   end
 
-  defp put_back(nil, _target), do: ""
+  defp put_back({nil, _previous}, _target, said), do: said
 
-  # sobelow_skip ["Traversal.FileModule"]
-  defp put_back(kept, target) do
-    case File.rename(kept, target) do
-      :ok -> " The installation that was there is in its place again."
-      {:error, _reason} -> " The installation that was there is in #{shown(kept)}."
+  defp put_back({kept, previous}, target, said) do
+    case Ehosctl.FileSystem.current().rename(kept, target) do
+      :ok ->
+        back_said(
+          previous,
+          Path.basename(target),
+          said <> " The installation that was there is in its place again."
+        )
+
+      {:error, reason} ->
+        not_back_said(
+          previous,
+          said <>
+            " The installation that was there is in #{shown(kept)}. ehosctl cannot move it " <>
+            "back to #{shown(target)}: #{why(reason)}. Move it back when nothing else is there."
+        )
     end
   end
+
+  # The passphrase kept apart is a copy while the keychain keeps the same one under the
+  # installation's own name, which this import did not reach. Other imports of the name can have
+  # written there meanwhile, so the two are read again: only a true copy is offered to remove
+  # (ehos-tools#1454). The read narrows that window and does not close it: an import that placed
+  # its folder before this one put its own back still writes under the name later.
+  defp back_said({:moved, as}, name, said) do
+    store = Ehosctl.StatePassphrase.current()
+    copy_said(as, name, said, same?(store.get(as), store.get(name)))
+  end
+
+  defp back_said(:none, _name, said), do: said
+
+  defp same?({:ok, passphrase}, {:ok, passphrase}), do: true
+  defp same?(_kept, _named), do: false
+
+  # Nothing reads the copy, and no ehosctl command removes it.
+  defp copy_said(as, _name, said, true) do
+    store = Ehosctl.StatePassphrase.current()
+
+    to_do(
+      said <>
+        " A copy of its state passphrase stays in #{store.where()} as #{as}, which nothing reads.",
+      "Remove that copy:",
+      store.commands(as),
+      :remove
+    )
+  end
+
+  # The name holds another passphrase, or did not answer: ehosctl server reads that item, so the
+  # one kept apart may be the only passphrase that opens this installation.
+  defp copy_said(as, name, said, false) do
+    store = Ehosctl.StatePassphrase.current()
+
+    to_do(
+      said <>
+        " Its state passphrase is in #{store.where()} as #{as}. ehosctl could not read the same " <>
+        "passphrase under the name #{name}, which ehosctl server reads. Keep it. If ehosctl " <>
+        "server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
+      "This prints it:",
+      store.commands(as),
+      :read
+    )
+  end
+
+  # The rename back failed, most often because something took the name, such as another import,
+  # which then writes its own passphrase under it: the item kept apart may be the only copy left.
+  defp not_back_said({:moved, as}, said) do
+    store = Ehosctl.StatePassphrase.current()
+
+    to_do(
+      said <>
+        " Its state passphrase is in #{store.where()} as #{as} too. Keep it until ehosctl " <>
+        "server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. " <>
+        "If ehosctl server cannot open it there, set EHOS_STATE_PASSPHRASE to it.",
+      "This prints it:",
+      store.commands(as),
+      :read
+    )
+  end
+
+  defp not_back_said(:none, said), do: said
+
+  # `Ehosctl.Failure` leaves out a command that is not pastable, with the advice that introduced it.
+  defp to_do(said, advice, %{} = commands, command),
+    do: Ehosctl.Failure.with_to_do(said, advice, [Map.fetch!(commands, command)])
+
+  defp to_do(said, _advice, nil, _command), do: said
 
   # Every directory is the owner's alone, and every file readable by the owner alone.
   # sobelow_skip ["Traversal.FileModule"]
