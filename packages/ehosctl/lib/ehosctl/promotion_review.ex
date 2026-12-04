@@ -115,7 +115,7 @@ defmodule Ehosctl.PromotionReview do
       Enum.all?(~w(application environment candidate_environment), &is_binary(promotion[&1])) and
       Enum.all?(@flags, &is_boolean(review[&1])) and
       Enum.all?(@texts, &texts?(Map.get(review, &1, []))) and texts_or_nil?(review) and
-      parts?(review)
+      parts?(review) and assistants?(review["assistants"])
   end
 
   defp review?(_review), do: false
@@ -128,7 +128,7 @@ defmodule Ehosctl.PromotionReview do
       review["requester_can_deploy"] in [nil, true, false] and register?(review["register"]) and
       compare?(review["compare"]) and changes?(review["changes"]) and
       callers?(review["callers"]) and services_hosts?(Map.get(review, "services_hosts", [])) and
-      kind?(review) and assistants?(review["assistants"]) and side?(review)
+      kind?(review) and side?(review)
   end
 
   defp register?(%{"needed" => needed, "held" => held}),
