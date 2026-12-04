@@ -603,25 +603,29 @@ defmodule Ehosctl.ServerImport do
   defp passphrase_value({:error, _why}), do: []
 
   # The passphrase of the installation that `--force` moved aside is read by the name of its
-  # folder, which no `--installation` reaches: the system's tool reads it (ehos-tools#1389).
+  # folder, which no `--installation` reaches: the system's tool reads it, and removes it with the
+  # folder, since nothing else does (ehos-tools#1389, ehos-tools#1451).
   # Said whether or not the copy's passphrase was kept: the moved installation's is where it is
   # either way, and only these lines say so.
   defp moved_said(%{previous: {:moved, as}}),
-    do:
-      read_said(
-        as,
-        "If you put the installation that was there back in its place, set " <>
-          "EHOS_STATE_PASSPHRASE to the passphrase that this prints:"
-      )
+    do: kept_apart_said(Ehosctl.StatePassphrase.current().commands(as))
 
   defp moved_said(_imported), do: []
 
-  defp read_said(account, said) do
-    case Ehosctl.StatePassphrase.current().commands(account) do
-      %{read: read} -> [Output.commands(said, [read])]
-      nil -> []
-    end
-  end
+  # Each command is left out when it is not pastable, as `Output.commands/2` leaves it out.
+  defp kept_apart_said(%{read: read, remove: remove}),
+    do: [
+      Output.commands(
+        "If you put the installation that was there back in its place, set " <>
+          "EHOS_STATE_PASSPHRASE to the passphrase that this prints:",
+        [read]
+      ),
+      Output.commands("If you remove the folder that was moved, remove its passphrase too:", [
+        remove
+      ])
+    ]
+
+  defp kept_apart_said(nil), do: []
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 
