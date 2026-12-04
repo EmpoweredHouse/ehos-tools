@@ -14,6 +14,9 @@ defmodule Ehosctl.Doctor do
       `require_auth` needs (`psql --version`; a `psql` is taken to use the `libpq` of its own
       version, as PostgreSQL's packages ship them). It is reported, and the verdict on the
       platform commands does not count it;
+    * **`age`**, at the version `EhosPlatform.Tools.age/0` pins, which `ehosctl server export` and
+      `import` run, and install with mise when it is missing (`Ehosctl.Age`). It is reported, and
+      the verdict on the platform commands does not count it;
     * **the cloud accounts it can see**, as `ehosctl server up` will use them: the `DEFAULT`
       profile of `~/.oci/config` (or the one `--oci-profile` names), the AWS profile `AWS_PROFILE`
       names, else `default`, in `~/.aws` (keys in the environment are taken out of OpenTofu's,
@@ -148,7 +151,8 @@ defmodule Ehosctl.Doctor do
     env = &system_env.get/1
     os = Ehosctl.OS.current()
     home = Path.expand(os.home())
-    tools = tools(os.find_executable("mise"))
+    mise = os.find_executable("mise")
+    tools = tools(mise)
     ssh = if os.find_executable("ssh"), do: "found", else: "missing"
     psql = psql(os.find_executable("psql"))
     project = present(opts[:gcp_project]) || present(env.("GOOGLE_CLOUD_PROJECT"))
@@ -161,6 +165,7 @@ defmodule Ehosctl.Doctor do
       tools: tools,
       ssh: ssh,
       psql: psql,
+      age: age(mise),
       accounts: accounts,
       gcp_policies: gcp_policies,
       github_token: if(github_token_variable, do: "set", else: "not set"),
@@ -260,24 +265,23 @@ defmodule Ehosctl.Doctor do
       Enum.any?(accounts, &(&1.state == "found")) and github_token_variable != nil
   end
 
-  defp tools(nil) do
-    for tool <- Tools.all() do
-      Map.merge(described(tool), %{state: "missing", install: "install mise: #{@mise_install}"})
-    end
-  end
+  defp tools(mise), do: Enum.map(Tools.all(), &tool(&1, mise))
 
-  defp tools(mise) do
-    for tool <- Tools.all() do
-      case PlatformRunner.resolve(tool.program, mise: mise) do
-        {:ok, _path} ->
-          Map.merge(described(tool), %{state: "installed", install: nil})
+  defp age(mise), do: tool(Tools.age(), mise)
 
-        {:error, :not_found} ->
-          Map.merge(described(tool), %{
-            state: "missing",
-            install: "mise install #{tool.tool}@#{tool.version}"
-          })
-      end
+  defp tool(tool, nil),
+    do: Map.merge(described(tool), %{state: "missing", install: "install mise: #{@mise_install}"})
+
+  defp tool(tool, mise) do
+    case PlatformRunner.resolve(tool.program, mise: mise) do
+      {:ok, _path} ->
+        Map.merge(described(tool), %{state: "installed", install: nil})
+
+      {:error, :not_found} ->
+        Map.merge(described(tool), %{
+          state: "missing",
+          install: "mise install #{tool.tool}@#{tool.version}"
+        })
     end
   end
 
@@ -686,11 +690,7 @@ defmodule Ehosctl.Doctor do
     do: "found, but `psql --version` says no version that ehosctl can read."
 
   defp text(report) do
-    tools =
-      for tool <- report.tools do
-        line = "  #{mark(tool.state == "installed")} #{tool.tool} #{tool.version}"
-        if tool.install, do: line <> ": #{tool.state}, #{tool.install}", else: line
-      end
+    tools = Enum.map(report.tools, &tool_text/1)
 
     accounts =
       for account <- report.accounts do
@@ -730,10 +730,18 @@ defmodule Ehosctl.Doctor do
           "For `ehosctl db connect`:",
           "  #{mark(report.psql.state == "found")} psql #{psql_text(report.psql)}",
           "",
+          "For `ehosctl server export` and `import`, which install it with mise:",
+          tool_text(report.age),
+          "",
           verdict
         ],
       "\n"
     )
+  end
+
+  defp tool_text(tool) do
+    line = "  #{mark(tool.state == "installed")} #{tool.tool} #{tool.version}"
+    if tool.install, do: line <> ": #{tool.state}, #{tool.install}", else: line
   end
 
   defp mark(true), do: "ok"

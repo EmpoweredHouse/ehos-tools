@@ -322,16 +322,71 @@ defmodule Ehosctl.ServerExportTest do
       assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
     end
 
-    test "says how to install age when mise has none", %{giver: giver} do
+    test "installs age with mise when it is missing, then writes the file", %{
+      giver: giver,
+      age: age
+    } do
       installation(giver)
       mock_check()
-      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", _args, _opts -> {"", 1} end)
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 ["install", "--quiet", "age@1.3.2"],
+                                                 _opts ->
+        {"", 0}
+      end)
+
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        0
+      end)
+
+      {0, _stdout, stderr} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert stderr == "==> Installing age 1.3.2 with mise\n"
+      assert File.exists?(Path.join(giver, "office.age"))
+    end
+
+    test "says what mise printed when it cannot install age, and writes nothing", %{
+      giver: giver
+    } do
+      installation(giver)
+      mock_check()
+      mock_age_missing()
+
+      printed =
+        "mise ERROR Failed to install aqua:FiloSottile/age@1.3.2: GitHub artifact attestations " <>
+          "verification failed: TUF repository load failed\n"
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["install" | _args], _opts ->
+        {printed, 1}
+      end)
 
       {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
 
       assert code == Ehosctl.Output.code(:failed)
       assert stderr =~ "ehosctl needs age 1.3.2, through mise, to encrypt the file."
-      assert stderr =~ "mise install age@1.3.2"
+      assert stderr =~ "mise could not install it."
+      assert stderr =~ "TUF repository load failed"
+      assert stderr =~ "try again from another network. If mise is old, update it."
+      refute stderr =~ "ATTESTATIONS"
+      assert File.ls!(giver) |> Enum.filter(&String.ends_with?(&1, ".age")) == []
+    end
+
+    test "says to install mise when it has no mise to install age with", %{giver: giver} do
+      installation(giver)
+      mock_check()
+      Hammox.stub(Ehosctl.OSMock, :find_executable, fn _program -> nil end)
+
+      {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "ehosctl needs age 1.3.2, through mise, to encrypt the file."
+      assert stderr =~ "ehosctl cannot find mise, which installs it."
+      assert stderr =~ "https://mise.jdx.dev/installing-mise.html"
     end
   end
 
@@ -658,6 +713,30 @@ defmodule Ehosctl.ServerExportTest do
       assert stderr =~ "ehosctl server admin key --installation NAME"
     end
 
+    test "installs age with mise to open the file, and stops with what mise printed", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_missing()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
+                                                 ["install", "--quiet", "age@1.3.2"],
+                                                 _ ->
+        {"mise ERROR no route to host\n", 1}
+      end)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ "==> Installing age 1.3.2 with mise"
+      assert stderr =~ "ehosctl needs age 1.3.2, through mise, to open the file."
+      assert stderr =~ "no route to host"
+      refute File.exists?(Path.join(receiver, ".ehos/office"))
+    end
+
     test "refuses a file that is not an age file", %{receiver: receiver} do
       file = Path.join(receiver, "notes.txt")
       File.write!(file, "not a copy")
@@ -961,6 +1040,12 @@ defmodule Ehosctl.ServerExportTest do
 
   defp mock_check,
     do: Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts -> :ok end)
+
+  defp mock_age_missing do
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["which", "age" | _tool], _opts ->
+      {"", 1}
+    end)
+  end
 
   defp mock_age_found(age) do
     Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",

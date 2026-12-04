@@ -19,7 +19,6 @@ defmodule Ehosctl.ServerExport do
   alias EhosPlatform.Server.AuthorizedKeys
   alias EhosPlatform.Shell
   alias EhosPlatform.TmpDir
-  alias EhosPlatform.Tools
 
   @impl Ehosctl.Command
   def name, do: :export
@@ -94,7 +93,7 @@ defmodule Ehosctl.ServerExport do
          :ok <- owns(dir, name, parsed.flags.hand_over),
          {:ok, passphrase} <- passphrase(name, opts),
          :ok <- opens(name, parsed, opts),
-         {:ok, age} <- age(),
+         {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          copy = %{
            name: name,
            dir: dir,
@@ -268,22 +267,6 @@ defmodule Ehosctl.ServerExport do
   # `EhosPlatform.Server`'s messages end with no full stop.
   defp stop(%Ehosctl.Failure{said: said}), do: stop(said)
   defp stop(said), do: if(String.ends_with?(said, [".", "!", "?"]), do: "", else: ".")
-
-  defp age do
-    case Ehosctl.PlatformRunner.resolve("age") do
-      {:ok, age} ->
-        {:ok, age}
-
-      {:error, :not_found} ->
-        %{tool: tool, version: version} = Tools.age()
-
-        {:error, :failed,
-         Ehosctl.Failure.new("ehosctl needs age #{version}, through mise, to encrypt the file.",
-           advice: "Install it, then run the command again:",
-           to_do: ["mise install #{tool}@#{version}"]
-         )}
-    end
-  end
 
   defp written(tmp, age, copy) do
     tar = Path.join(tmp, "copy.tgz")

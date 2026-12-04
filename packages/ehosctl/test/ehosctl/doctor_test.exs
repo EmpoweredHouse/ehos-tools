@@ -43,6 +43,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "set",
@@ -139,6 +140,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [
                oci_none(home),
                %{provider: "aws", state: "found", detail: "profile default in ~/.aws"},
@@ -190,6 +192,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [
                oci_none(home),
                @aws_none,
@@ -250,12 +253,16 @@ defmodule Ehosctl.DoctorTest do
                 For `ehosctl db connect`:
                   -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
+                For `ehosctl server export` and `import`, which install it with mise:
+                  ok age 1.3.2
+
                 Ready for `ehosctl server up`.\
                 """,
                 json: %{
                   tools: installed_tools(),
                   ssh: "found",
                   psql: @psql_missing,
+                  age: tool("age", "installed"),
                   accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
                   gcp_policies: [],
                   github_token: "set",
@@ -290,6 +297,9 @@ defmodule Ehosctl.DoctorTest do
 
            For `ehosctl db connect`:
              -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
+
+           For `ehosctl server export` and `import`, which install it with mise:
+             -- age 1.3.2: missing, install mise: https://mise.jdx.dev/installing-mise.html
 
            Not ready. Install or set what is missing, then run `ehosctl doctor` again.
            """
@@ -427,12 +437,31 @@ defmodule Ehosctl.DoctorTest do
              ],
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "set",
              github_token_variable: "MISE_GITHUB_TOKEN",
              ghcr_token: "not set",
              ready: false
+           }
+  end
+
+  test "reports age for server export and import, and counts it in no verdict",
+       %{tmp_dir: home} do
+    mock_run(home, ["age"])
+
+    assert report(with_oci(home)) == %{
+             tools: installed_tools(),
+             ssh: "found",
+             psql: @psql_missing,
+             age: tool("age", "missing", "mise install age@1.3.2"),
+             accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
+             gcp_policies: [],
+             github_token: "set",
+             github_token_variable: "MISE_GITHUB_TOKEN",
+             ghcr_token: "not set",
+             ready: true
            }
   end
 
@@ -449,6 +478,7 @@ defmodule Ehosctl.DoctorTest do
              ],
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "missing", install_mise),
              accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "set",
@@ -465,6 +495,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "missing",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "set",
@@ -482,6 +513,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [oci_none(empty), @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "set",
@@ -519,6 +551,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [
                oci_none(home),
                @aws_none,
@@ -548,6 +581,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
              gcp_policies: [],
              github_token: "not set",
@@ -611,12 +645,16 @@ defmodule Ehosctl.DoctorTest do
                 For `ehosctl db connect`:
                   -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
+                For `ehosctl server export` and `import`, which install it with mise:
+                  ok age 1.3.2
+
                 Ready for `ehosctl server up`.\
                 """,
                 json: %{
                   tools: installed_tools(),
                   ssh: "found",
                   psql: @psql_missing,
+                  age: tool("age", "installed"),
                   accounts: [
                     oci_none(home),
                     @aws_none,
@@ -654,6 +692,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [
                oci_none(home),
                @aws_none,
@@ -827,6 +866,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [
                oci_none(home),
                @aws_none,
@@ -953,6 +993,7 @@ defmodule Ehosctl.DoctorTest do
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
+             age: tool("age", "installed"),
              accounts: [
                oci_none(home),
                @aws_none,
@@ -1202,7 +1243,8 @@ defmodule Ehosctl.DoctorTest do
       %{
         "opentofu" => {"tofu", "1.13.1"},
         "helm" => {"helm", "4.3.0"},
-        "kubectl" => {"kubectl", "1.37.1"}
+        "kubectl" => {"kubectl", "1.37.1"},
+        "age" => {"age", "1.3.2"}
       }[tool]
 
     %{tool: tool, program: program, version: version, state: state, install: install}

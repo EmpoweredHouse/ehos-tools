@@ -80,7 +80,7 @@ defmodule Ehosctl.ServerImport do
 
     with {:ok, sealed} <- sealed(file),
          {:ok, identities} <- identities(sealed, parsed.options.ssh_key),
-         {:ok, age} <- age(),
+         {:ok, age} <- Ehosctl.Age.executable("open the file"),
          {:ok, manifest, entries} <-
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept} <- room(home, manifest["installation"], parsed.flags.force),
@@ -142,22 +142,6 @@ defmodule Ehosctl.ServerImport do
 
       keys ->
         {:ok, keys}
-    end
-  end
-
-  defp age do
-    case Ehosctl.PlatformRunner.resolve("age") do
-      {:ok, age} ->
-        {:ok, age}
-
-      {:error, :not_found} ->
-        %{tool: tool, version: version} = Tools.age()
-
-        {:error, :failed,
-         Ehosctl.Failure.new("ehosctl needs age #{version}, through mise, to open the file.",
-           advice: "Install it, then run the command again:",
-           to_do: ["mise install #{tool}@#{version}"]
-         )}
     end
   end
 

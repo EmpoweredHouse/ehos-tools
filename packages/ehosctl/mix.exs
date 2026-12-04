@@ -195,6 +195,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerExport,
           Ehosctl.ServerImport,
           Ehosctl.InstallationCopy,
+          Ehosctl.Age,
           Ehosctl.ServerState,
           Ehosctl.StatePassphrase,
           Ehosctl.Install,

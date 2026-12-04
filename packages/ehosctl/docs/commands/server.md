@@ -51,6 +51,8 @@ and changes nothing:
 - `GHCR_TOKEN`, which `ehosctl install` needs later.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
   exit code, because `up` does not need it.
+- age 1.3.2, which `ehosctl server export` and `import` run. These commands install it with mise
+  if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
 
 `doctor` exits 0 when the tools, `ssh` and the GitHub token are there, and it finds the account of
 at least one provider. It does not count a refused, blocked or incomplete account. Otherwise it

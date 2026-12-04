@@ -10,7 +10,8 @@ defmodule Ehosctl.PlatformRunner do
   `.tool-versions` where the operator stands, or above it, chooses no binary, sets no variable and
   runs no hook of its own. The tool's process gets no environment from mise at all. A pin not
   installed is a program not found, which `ehosctl doctor` says how to install; nothing is
-  downloaded on the way, and no other version runs in its place.
+  downloaded on the way, and no other version runs in its place. Only `install/2` downloads one,
+  when a command asks for it, as `ehosctl server export` and `import` do for `age`.
 
   Every other program, `ssh` first, is the system's, from the `PATH`.
   """
@@ -44,8 +45,29 @@ defmodule Ehosctl.PlatformRunner do
 
   defp pinned(_tool, nil), do: {:error, :not_found}
 
-  # sobelow_skip ["CI.System"]
   defp pinned(%{tool: tool, program: program, version: version}, mise) do
+    case mise_run(mise, ["which", program, "--tool", "#{tool}@#{version}"]) do
+      {output, 0} -> executable(output)
+      _not_installed -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Installs the pin of `tool`, one of `EhosPlatform.Tools`', with `mise install --quiet`, asked from
+  the same private directory as `resolve/2`, so that no configuration where the operator stands
+  chooses or runs anything. `--quiet` drops mise's advice to `mise use` the tool, which would
+  write a pin into the operator's configuration. `{:error, printed}` gives what mise printed.
+  """
+  @spec install(EhosPlatform.Tools.t(), Path.t()) :: :ok | {:error, String.t()}
+  def install(%{tool: tool, version: version}, mise) do
+    case mise_run(mise, ["install", "--quiet", "#{tool}@#{version}"]) do
+      {_output, 0} -> :ok
+      {output, _status} -> {:error, output}
+    end
+  end
+
+  # sobelow_skip ["CI.System"]
+  defp mise_run(mise, args) do
     TmpDir.with_tmp_dir("ehosctl-mise", fn tmp ->
       # The directory as the process sees it, links resolved (macOS's /var is /private/var), so
       # the ceiling mise compares against is the directory it stands in.
@@ -58,13 +80,7 @@ defmodule Ehosctl.PlatformRunner do
         {"MISE_EXEC_AUTO_INSTALL", "false"}
       ]
 
-      case Runner.current().run(mise, ["which", program, "--tool", "#{tool}@#{version}"],
-             cd: dir,
-             env: env
-           ) do
-        {output, 0} -> executable(output)
-        _not_installed -> {:error, :not_found}
-      end
+      Runner.current().run(mise, args, cd: dir, env: env)
     end)
   end
 
