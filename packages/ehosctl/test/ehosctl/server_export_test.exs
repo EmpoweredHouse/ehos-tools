@@ -1466,7 +1466,12 @@ defmodule Ehosctl.ServerExportTest do
 
       assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
                assert Ehosctl.Server.passphrase("office", []) == @passphrase
-             end) =~ "Remove that passphrase from macOS's keychain.\n"
+             end) ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
+                 "keychain keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is left " <>
+                 "from a removed server. ehosctl uses EHOS_STATE_PASSPHRASE. Remove that " <>
+                 "passphrase from macOS's keychain.\n"
     end
 
     test "names the commands of the system's tool that read and remove an item" do

@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Fixed
-body: '`ehosctl server up` refuses a state passphrase that the keychain keeps for an installation whose folder holds no state: it is left from a removed server. When `EHOS_STATE_PASSPHRASE` is set, a command warns to remove that passphrase, and no longer advises to unset the variable.'
+body: |-
+    `ehosctl server up` and `ehosctl server adopt` refuse a state passphrase that the keychain keeps for an installation whose folder holds no state: it is left from a removed server. When `EHOS_STATE_PASSPHRASE` is set to another passphrase, a command warns to remove the passphrase from the keychain, and no longer advises to unset the variable.
 time: 2026-12-04T16:36:21.154698+01:00
 custom:
     Breaking: "No"

@@ -202,6 +202,26 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
+    test "with no EHOS_STATE_PASSPHRASE, refuses the keychain's passphrase of a removed server, " <>
+           "before it downloads a release",
+         %{github: github, opts: opts} do
+      opts = Keyword.delete(opts, :passphrase)
+      FakeHTTP.down(github)
+      mock_kept_passphrase("office")
+
+      assert ehosctl(~w(server adopt --installation office --provider gcp), opts) ==
+               {1, "",
+                "ehosctl changed nothing.\n" <>
+                  "  The Secret Service keeps a state passphrase for the installation office, " <>
+                  "but the folder of the installation holds no state. That passphrase is left " <>
+                  "from a removed server, and a new state must not use it.\n" <>
+                  "What to do:\n" <>
+                  "  Remove that passphrase, and run the command again:\n" <>
+                  "  secret-tool clear service ehosctl-state-passphrase account office\n"}
+
+      assert platform_calls() == []
+    end
+
     # A refusal of adopt on Oracle Cloud names the same statements as the page.
     test "the reference page gives the policy that adopt's refusals name" do
       page = File.read!(Path.expand("../../docs/commands/server.md", __DIR__))
@@ -667,9 +687,8 @@ defmodule Ehosctl.ServerTest do
 
     test "with no state in the folder, refuses the keychain's passphrase of a removed server, " <>
            "before it downloads a release",
-         %{github: github, opts: opts, home: home} do
+         %{github: github, opts: opts} do
       opts = Keyword.delete(opts, :passphrase)
-      File.mkdir_p!(Path.join(home, "office"))
       FakeHTTP.down(github)
       mock_kept_passphrase("office")
 
@@ -678,7 +697,7 @@ defmodule Ehosctl.ServerTest do
                 "ehosctl changed nothing.\n" <>
                   "  The Secret Service keeps a state passphrase for the installation office, " <>
                   "but the folder of the installation holds no state. That passphrase is left " <>
-                  "from a removed server, and a new server must not use it.\n" <>
+                  "from a removed server, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Remove that passphrase, and run the command again:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
@@ -702,7 +721,15 @@ defmodule Ehosctl.ServerTest do
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
       {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)
-      assert stderr =~ "so that passphrase is left from a removed server"
+
+      assert stderr ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                 "Service keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is left " <>
+                 "from a removed server. ehosctl uses EHOS_STATE_PASSPHRASE. Remove that " <>
+                 "passphrase:\n" <>
+                 "    secret-tool clear service ehosctl-state-passphrase account office\n"
+
       assert [up: up] = platform_calls()
       assert up[:passphrase] == @passphrase
     end

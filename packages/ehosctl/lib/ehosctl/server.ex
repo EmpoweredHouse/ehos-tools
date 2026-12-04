@@ -723,7 +723,7 @@ defmodule Ehosctl.Server do
         Output.warn(
           "EHOS_STATE_PASSPHRASE differs from the state passphrase that " <>
             "#{Ehosctl.StatePassphrase.current().where()} keeps for the installation #{name}.",
-          differs_advice(name, state(Path.join(home(opts), name)))
+          differs_advice(name, state(Platform.dir(home: home(opts), name: name)))
         )
     end
   end
@@ -761,9 +761,10 @@ defmodule Ehosctl.Server do
     end
   end
 
-  # `up` with no state in the folder and no EHOS_STATE_PASSPHRASE would make the new server's
-  # state with the passphrase of a removed one, which the keychain still keeps (ehos-tools#1423).
-  defp no_stale_passphrase(:up, base, opts) do
+  # `up` or `adopt` with no state in the folder and no EHOS_STATE_PASSPHRASE would write the new
+  # state with the passphrase of a removed server, which the keychain still keeps
+  # (ehos-tools#1423). `adopt` always starts from a folder with no state.
+  defp no_stale_passphrase(subcommand, base, opts) when subcommand in [:up, :adopt] do
     if stale_passphrase?(base, opts),
       do: {:error, :failed, stale_refusal(base[:name])},
       else: :ok
@@ -784,7 +785,7 @@ defmodule Ehosctl.Server do
     reason =
       "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but the " <>
         "folder of the installation holds no state. That passphrase is left from a removed " <>
-        "server, and a new server must not use it."
+        "server, and a new state must not use it."
 
     case remove_command(name) do
       nil ->
