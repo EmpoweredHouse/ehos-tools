@@ -3067,6 +3067,22 @@ defmodule EhosPlatform.ServerTest do
       end
     end
 
+    # An `up` whose apply failed kept bob's entry, which the firewall does not have yet.
+    test "allow refuses a plan that would also admit the block of another entry", %{opts: opts} do
+      mock_tofu(%{
+        "show" =>
+          {allow_plan(["192.0.2.0/24"], ["203.0.113.9/32", "192.0.2.0/24", "198.51.100.4/32"]),
+           0}
+      })
+
+      assert Server.allow(Keyword.merge(opts, entry: "ana", addresses: ["198.51.100.4"])) ==
+               {:error,
+                "Admitting SSH from the entry ana would also change " <>
+                  "oci_core_security_list.this: the rule that admits TCP to port 22 from " <>
+                  "203.0.113.9/32. Nothing was changed. Run `mix ehos.server up`, which plans " <>
+                  "the whole server, then run this again"}
+    end
+
     test "allow keeps the entries and variables as they were when the apply fails", %{
       opts: opts,
       dir: dir

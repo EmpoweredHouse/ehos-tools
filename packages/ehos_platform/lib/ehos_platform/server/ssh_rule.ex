@@ -5,9 +5,14 @@ defmodule EhosPlatform.Server.SshRule do
   too, and on Oracle Cloud the target is the security list that also holds the rules for the web
   and DNS: a plan that restores one of them, drifted in the cloud, is left to `up`.
 
+  The plan may change the SSH rule only for the blocks that the entry removes and adds: an `up`
+  that failed in its apply leaves the entries ahead of the firewall, and `allow` does not apply
+  what it left for other entries. On AWS and OVHcloud each block is an instance of the rule, keyed
+  by the block; on GCP the blocks are the rule's `source_ranges`.
+
   An SSH rule admits TCP to port 22 alone, from one block and any source port, and tracks its
-  connections. On Oracle Cloud the rules a plan removes must be SSH rules of the entries before,
-  and the rules it adds SSH rules of the entries after. An ingress rule is compared by what it
+  connections. On Oracle Cloud the rules a plan removes must be SSH rules of the blocks the entry
+  removes, and the rules it adds SSH rules of the blocks it adds. An ingress rule is compared by what it
   admits: its protocol, its ports and source ports, its ICMP type, its source, and whether it
   tracks connections (`stateless`, false when omitted). A change of a rule's `source_type` or
   `description` alone admits nothing new, and is applied.
@@ -18,13 +23,13 @@ defmodule EhosPlatform.Server.SshRule do
   @doc """
   What the plan's `resource_changes` would change besides the SSH rule of `provider`'s module: each
   other resource by its address, and on Oracle Cloud each other rule or attribute of the security
-  list. `before` and `after_` are the blocks of the entries before and after the change. `[]`: the
-  plan changes the SSH rule alone.
+  list or of GCP's firewall. `removed` and `added` are the blocks that the entry stops and starts
+  to hold. `[]`: the plan changes the SSH rule of those blocks alone.
   """
   @spec changed(Provider.t(), [map()], [String.t()], [String.t()]) :: [String.t()]
-  def changed(provider, changes, before, after_) do
+  def changed(provider, changes, removed, added) do
     rule = Provider.ssh_rule(provider)
-    Enum.flat_map(changes, &refused(provider, rule, &1, {before, after_}))
+    Enum.flat_map(changes, &refused(provider, rule, &1, {removed, added}))
   end
 
   defp refused(provider, rule, %{"address" => address} = change, blocks) do
@@ -33,8 +38,9 @@ defmodule EhosPlatform.Server.SshRule do
     cond do
       actions in [["no-op"], ["read"]] -> []
       resource(address) != rule -> [address]
-      provider != :oci -> []
+      provider in [:aws, :ovh] -> instance(address, actions, blocks)
       actions != ["update"] -> [address]
+      provider == :gcp -> firewall(address, change["change"], blocks)
       true -> security_list(address, change["change"], blocks)
     end
   end
@@ -42,15 +48,41 @@ defmodule EhosPlatform.Server.SshRule do
   # One instance of a resource with `count` or `for_each`, `ssh["192.0.2.0/24"]`, is the resource.
   defp resource(address), do: Regex.replace(~r/\[[^\]]*\]\z/, address, "")
 
-  defp security_list(address, change, {before, after_}) do
+  # The instance of a block is made for a block the entry adds, and removed for one it removes.
+  defp instance(address, actions, {removed, added}) do
+    case {Regex.run(~r/\["([^"]*)"\]\z/, address, capture: :all_but_first), actions} do
+      {[block], ["create"]} -> if block in added, do: [], else: [address]
+      {[block], ["delete"]} -> if block in removed, do: [], else: [address]
+      _other -> [address]
+    end
+  end
+
+  defp firewall(address, change, {removed, added}) do
+    before = List.wrap(get_in(change, ["before", "source_ranges"]))
+    after_ = List.wrap(get_in(change, ["after", "source_ranges"]))
+
+    refused =
+      if get_in(change, ["after_unknown", "source_ranges"]) == true,
+        do: ["source_ranges"],
+        else:
+          Enum.map(Enum.sort((before -- after_) -- removed), &"stops admitting SSH from #{&1}") ++
+            Enum.map(Enum.sort((after_ -- before) -- added), &"admits SSH from #{&1}")
+
+    Enum.map(other_attributes(change, "source_ranges") ++ refused, &"#{address}: #{&1}")
+  end
+
+  defp security_list(address, change, {removed, added}) do
     rules_before = rules(change["before"])
     rules_after = rules(change["after"])
 
     refused =
-      Enum.reject(rules_before -- rules_after, &ssh_of?(&1, before)) ++
-        Enum.reject(rules_after -- rules_before, &ssh_of?(&1, after_))
+      Enum.reject(rules_before -- rules_after, &ssh_of?(&1, removed)) ++
+        Enum.reject(rules_after -- rules_before, &ssh_of?(&1, added))
 
-    Enum.map(other_attributes(change) ++ unknown_ingress(change), &"#{address}: #{&1}") ++
+    Enum.map(
+      other_attributes(change, "ingress_security_rules") ++ unknown_ingress(change),
+      &"#{address}: #{&1}"
+    ) ++
       Enum.map(refused, &"#{address}: #{described(&1)}")
   end
 
@@ -109,9 +141,9 @@ defmodule EhosPlatform.Server.SshRule do
   # are read apart (`unknown_ingress/1`).
   @rules ["egress_security_rules"]
 
-  defp other_attributes(change) do
-    before = Map.delete(change["before"] || %{}, "ingress_security_rules")
-    after_ = Map.delete(change["after"] || %{}, "ingress_security_rules")
+  defp other_attributes(change, blocks_key) do
+    before = Map.delete(change["before"] || %{}, blocks_key)
+    after_ = Map.delete(change["after"] || %{}, blocks_key)
     unknown = change["after_unknown"] || %{}
 
     (Map.keys(before) ++ Map.keys(after_))

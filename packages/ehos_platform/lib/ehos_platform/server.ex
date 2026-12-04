@@ -735,11 +735,14 @@ defmodule EhosPlatform.Server do
          "undoes it"}
 
   defp only_ssh(server, resources, {before, entries}, doing) do
+    blocks_before = SshEntries.blocks(before)
+    blocks_after = SshEntries.blocks(entries)
+
     case SshRule.changed(
            server.provider,
            resources,
-           SshEntries.blocks(before),
-           SshEntries.blocks(entries)
+           blocks_before -- blocks_after,
+           blocks_after -- blocks_before
          ) do
       [] ->
         :ok
