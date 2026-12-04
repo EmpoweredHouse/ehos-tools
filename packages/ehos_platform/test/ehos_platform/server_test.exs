@@ -3341,7 +3341,8 @@ defmodule EhosPlatform.ServerTest do
 
     # ehos-tools#1460: a caller keeps the modules last applied when nothing applied, and they may
     # not read the state after the lift, so the same `up` runs again.
-    test "on GCP, says to run the same up again when it stops after a lift with other modules",
+    test "on GCP, says to run the same up again when it stops after a lift that fell back to " <>
+           "the new modules",
          %{opts: opts} do
       Process.put(:plans, [{"", 0}, {"Error: newer\n", 1}, {"", 0}, {"Error: quota\n", 1}])
 

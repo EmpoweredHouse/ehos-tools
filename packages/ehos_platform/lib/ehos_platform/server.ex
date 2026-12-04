@@ -2421,7 +2421,8 @@ defmodule EhosPlatform.Server do
   defp unknown?(_known), do: false
 
   # A failure after the protection was lifted says so, and what to run next: `down` again to finish
-  # removing the server, or `up` to keep it, which turns the protection back on.
+  # removing the server, `up` to keep it, which turns the protection back on, or the same `up`
+  # again after a lift that fell back to the new modules.
   defp said_unprotected(result, server, lifted, next)
 
   defp said_unprotected({:error, message}, server, :fallen_back, :up),
