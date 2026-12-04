@@ -9,6 +9,8 @@ consulted: []
 
 Amended by [T-34](0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md): a release's `e2e` runs in the release workflow's run, on the merge commit; a `v*` tag no longer runs `build` or `e2e`, and publishes the binaries that run tested.
 
+Amended by [T-46](0046-on-a-public-repository-e2e-still-waits-for-a-release-because-of-the-time-it-takes-not-its-cost.md): on the public repository, `e2e` waits for a release because of the time it takes, not its cost.
+
 ## Context and problem statement
 
 CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) ran in full on every pull

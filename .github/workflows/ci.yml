@@ -6,8 +6,8 @@
 # same, and `e2e` only for a release of `ehosctl`: the binaries a `v*` tag then publishes
 # (`release-ehosctl.yml`) are that run's (T-34). `e2e` waits for a release, and the rest runs
 # only where something changed (docs/adr/0004-ci-runs-only-what-a-change-or-a-release-needs.md).
-# T-04's reason for `e2e`, the cost of macOS runners, held while this repository was private;
-# CONTRIBUTING.md ("CI") says what has changed since.
+# On the public repository, `e2e` waits for a release because of the time it takes, not its cost
+# (T-46, in docs/adr/).
 name: CI
 
 on:
