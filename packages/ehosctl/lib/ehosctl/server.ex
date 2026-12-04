@@ -914,23 +914,21 @@ defmodule Ehosctl.Server do
     end
   end
 
-  # A release `up` downloaded is kept once `up` has applied it, which the state changing shows,
-  # whether or not what came after the apply succeeded; a plan refused or failed before the apply
-  # leaves the release kept before.
+  # A release `up` downloaded is kept once `up` has applied its modules, which `up`'s success or
+  # its error's mark shows, whether or not what came after the apply succeeded. A plan refused or
+  # failed before the apply leaves the release kept before, also after the lift of the deletion
+  # protection on GCP, which changes the state but applies nothing of the modules (ehos-tools#1435).
+  # The lift runs with the provider of the release downloaded, which the state may need from then
+  # on when it is newer (ehos-tools#1444).
   defp run(:up, server, _parsed, platform_opts, pending, _opts) do
     dir = Platform.dir(platform_opts)
-    state = state(dir)
-    result = platform(server.up(platform_opts))
+    up = server.up(platform_opts)
+    result = platform(up)
 
     cond do
-      is_nil(pending) ->
-        result
-
-      match?({:ok, _}, result) or state(dir) != state ->
-        keep_applied(result, dir, platform_opts, pending)
-
-      true ->
-        tap(result, fn _ -> ServerRelease.discard(dir) end)
+      is_nil(pending) -> result
+      applied?(up) -> keep_applied(result, dir, platform_opts, pending)
+      true -> tap(result, fn _ -> ServerRelease.discard(dir) end)
     end
   end
 
@@ -962,6 +960,10 @@ defmodule Ehosctl.Server do
       |> forget_warning(platform_opts[:name], opts)
       |> keychain_warning(platform_opts[:name])
       |> platform()
+
+  # Whether `up` applied the modules: its success, or its error's mark.
+  defp applied?({:ok, _report}), do: true
+  defp applied?({:error, message}), do: EhosPlatform.Failure.applied?(message)
 
   # After `down`, ehosctl still knows the installation, and may keep a sign-in to it, which the
   # removal of the server's folder does not end: a warning says how to forget both, for a server
@@ -1042,7 +1044,7 @@ defmodule Ehosctl.Server do
 
   @doc """
   What OpenTofu's state in the installation's folder `dir` is: a hash that changes when an apply
-  writes it, or `nil` when there is none. `up` and `export --hand-over` compare two of them.
+  writes it, or `nil` when there is none. `export --hand-over` compares two of them.
   """
   @spec state(Path.t()) :: binary() | nil
   # sobelow_skip ["Traversal.FileModule"]

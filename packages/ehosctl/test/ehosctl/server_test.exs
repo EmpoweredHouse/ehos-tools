@@ -389,15 +389,57 @@ defmodule Ehosctl.ServerTest do
 
       {0, _stdout, ""} = ehosctl(~w(server up --provider oci --version 0.5.0), opts)
 
-      answer_platform(:up, fn up ->
-        File.write!(Path.join(EhosPlatform.Server.dir(up), "terraform.tfstate"), "applied")
-        {:error, "The server's first boot did not finish cleanly"}
-      end)
+      answer_platform(
+        :up,
+        {:error, EhosPlatform.Failure.applied("The server's first boot did not finish cleanly")}
+      )
 
       assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
                {1, "", "ehosctl: The server's first boot did not finish cleanly\n"}
 
       assert kept(home) == "0.6.0"
+      refute File.exists?(Path.join([home, "trial", "release.next"]))
+    end
+
+    # ehos-tools#1435: on GCP, the lift of the deletion protection changes the state before a
+    # check refuses the plan made again; the modules of the newer release were never applied.
+    test "keeps the release kept before when up is refused after it changed the state", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [
+        release("0.6.0", modules(dir, "gcp")),
+        release("0.5.0", modules(dir, "gcp"))
+      ])
+
+      {0, _stdout, ""} = ehosctl(~w(server up --provider gcp --version 0.5.0), opts)
+
+      # What the platform says when the plan made again after the lift moves the address, as when
+      # the address was removed between the two plans: any refusal there has no mark.
+      refused =
+        "ehosctl changed nothing. Applying this moves ehos-trial from 203.0.113.10 to a new " <>
+          "address. Google Cloud releases 203.0.113.10 and can give it to someone else. Until " <>
+          "you act, these stop working:\n  - the console and each application: a host of " <>
+          "sslip.io names 203.0.113.10, so install EHOS again with --host and the new address; " <>
+          "a host of your own needs its DNS record changed;\n  - each rule that admits " <>
+          "203.0.113.10, such as a mail relay's rule, and each pipeline that names the " <>
+          "console.\nChoose a time, then run `ehosctl server up --installation trial` again, " <>
+          "with the same options and --move-address. ehosctl says the new address when the " <>
+          "apply is done\nThe deletion protection is lifted from ehos-trial; `ehosctl server " <>
+          "up --installation trial` turns it back on for a server still there"
+
+      answer_platform(:up, fn up ->
+        File.write!(Path.join(EhosPlatform.Server.dir(up), "terraform.tfstate"), "lifted")
+        {:error, refused}
+      end)
+
+      assert ehosctl(~w(server up --provider gcp --version 0.6.0 --replace), opts) ==
+               {1, "", refused <> "\n"}
+
+      assert kept(home) == "0.5.0"
+      refute File.exists?(Path.join([home, "trial", "release.next"]))
     end
 
     test "without --version, keeps to the release kept, though a newer one is out", %{
@@ -1834,7 +1876,7 @@ defmodule Ehosctl.ServerTest do
                 not_kept(home, "`up` made the server:\n✓ The server ehos-trial is up, with k3s.")}
     end
 
-    test "after an up that failed once it changed the state is said with the failure", %{
+    test "after an up that failed once it applied the modules is said with the failure", %{
       opts: opts,
       home: home,
       github: github,
@@ -1843,9 +1885,8 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.5.0", modules(dir))])
 
       answer_platform(:up, fn _opts ->
-        File.write!(Path.join([home, "trial", "terraform.tfstate"]), "applied")
         File.rm_rf!(Path.join([home, "trial", "release.next"]))
-        {:error, "The server's first boot did not finish cleanly."}
+        {:error, EhosPlatform.Failure.applied("The server's first boot did not finish cleanly.")}
       end)
 
       assert ehosctl(~w(server up --provider oci), opts) ==

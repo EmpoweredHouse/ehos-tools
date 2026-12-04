@@ -121,6 +121,13 @@ defmodule EhosPlatform.Server do
   the SSH key in `secrets`, new when a plan changed anything since the last `up` that reported
   them.
 
+  An error that comes once `tofu apply` of the modules has run is an `EhosPlatform.Failure`
+  marked with `EhosPlatform.Failure.applied/1`, also where it was a string before: the state may
+  then hold what the modules made. An error before it is not marked, also when the lift of the
+  deletion protection on GCP changed the state. The lift changes the server's protection alone,
+  with the provider of the modules given: when that provider is newer than the one of the modules
+  applied before, the state may need it from then on.
+
   ## Options
 
     * `:name` — the installation. Defaults to `#{@default_name}`.
@@ -224,34 +231,52 @@ defmodule EhosPlatform.Server do
 
       with :ok <- same_place(server, vars),
            {:ok, before, made_now?} <-
-             apply_module(server, vars, ssh_from, {replace?, opts}, {pending_mark(own), replaced}),
-           {:ok, address} <- address(server),
-           :ok <- moved(server, before, address),
-           :ok <- carry_host_key(server, before, address),
-           :ok <- wait_for_first_boot(server, address),
-           :ok <- key_taken(server, address),
-           :ok <- record_key(server),
-           {:ok, administrator} <-
-             first_administrator(server, address, opts[:administrator], %{
-               own: own,
-               pending: pending(server),
-               made_now?: made_now?,
-               replaced?: replaced != false
-             }),
-           {:ok, changed?} <- secrets_told(server) do
-        forget_previous_address(server)
-
-        {:ok,
-         %Report{
-           outcome: "The server ehos-#{server.name} is up, with k3s.",
-           values: [{"Address", address} | host_key_values(server, address)] ++ administrator,
-           next: [command(server, "tunnel")],
-           secrets: up_secrets(server, changed?, administrator != []),
-           warnings: Administrators.warnings(server, address)
-         }}
+             apply_module(server, vars, ssh_from, {replace?, opts}, {pending_mark(own), replaced}) do
+        server
+        |> applied_up(before, opts, %{
+          own: own,
+          made_now?: made_now?,
+          replaced?: replaced != false
+        })
+        |> applied()
       end
     end
   end
+
+  # What `up` does once the apply of the modules is done; whatever stops it says so (`applied/1`).
+  defp applied_up(server, before, opts, run) do
+    with {:ok, address} <- address(server),
+         :ok <- moved(server, before, address),
+         :ok <- carry_host_key(server, before, address),
+         :ok <- wait_for_first_boot(server, address),
+         :ok <- key_taken(server, address),
+         :ok <- record_key(server),
+         {:ok, administrator} <-
+           first_administrator(
+             server,
+             address,
+             opts[:administrator],
+             Map.put(run, :pending, pending(server))
+           ),
+         {:ok, changed?} <- secrets_told(server) do
+      forget_previous_address(server)
+
+      {:ok,
+       %Report{
+         outcome: "The server ehos-#{server.name} is up, with k3s.",
+         values: [{"Address", address} | host_key_values(server, address)] ++ administrator,
+         next: [command(server, "tunnel")],
+         secrets: up_secrets(server, changed?, administrator != []),
+         warnings: Administrators.warnings(server, address)
+       }}
+    end
+  end
+
+  # ehos-tools#1435: an error once the apply of the modules has started says so, so that a caller
+  # tells it apart from a refusal before it, which the lift of the deletion protection alone may
+  # follow, with a changed state but nothing of the modules applied.
+  defp applied({:error, message}), do: {:error, Failure.applied(message)}
+  defp applied(result), do: result
 
   # eh-os D-199: `--administrator` names the first installation administrator, once the first boot
   # is done; a name it would refuse then is refused before anything changes.
@@ -2188,7 +2213,7 @@ defmodule EhosPlatform.Server do
              :ok <- mark_replaced(server, replaced),
              :ok <- keep_vars(server, next),
              :ok <- run_apply(server, plan, planned.deleted),
-             :ok <- made(server, planned.created?, mark) do
+             :ok <- applied(made(server, planned.created?, mark)) do
           {:ok, before, planned.created?}
         end
         |> said_unprotected(server, lifted)
@@ -2442,8 +2467,10 @@ defmodule EhosPlatform.Server do
       # The account is pinned after every apply, a failed one included: one that failed partway
       # may have made billable resources already, and a profile that later names another account
       # must not make a second set there.
+      # Once `tofu apply` ran, whatever stops `up` says so (`applied/1`); a `tofu` that could not
+      # start applied nothing.
       {_output, 0} ->
-        with :ok <- pin(server), do: forget_removed(server, removed)
+        server |> pin_applied(removed) |> applied()
 
       {output, status} when is_binary(output) ->
         failed =
@@ -2456,17 +2483,22 @@ defmodule EhosPlatform.Server do
 
         case pin(server) do
           :ok ->
-            {:error, failed}
+            {:error, Failure.applied(failed)}
 
           {:error, message} ->
             {:error,
-             Failure.joined(failed, "\nThe account it was applied in is not recorded: ", message)}
+             failed
+             |> Failure.joined("\nThe account it was applied in is not recorded: ", message)
+             |> Failure.applied()}
         end
 
       result ->
         failure("tofu apply", result)
     end
   end
+
+  defp pin_applied(server, removed),
+    do: with(:ok <- pin(server), do: forget_removed(server, removed))
 
   defp forget_removed(server, removed) do
     if Provider.instance(server.provider) in removed, do: forget(server), else: :ok

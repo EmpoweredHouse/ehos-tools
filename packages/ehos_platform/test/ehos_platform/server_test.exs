@@ -7,6 +7,7 @@ defmodule EhosPlatform.ServerTest do
   alias EhosPlatform.ClockMock
   alias EhosPlatform.CommandRunnerMock
   alias EhosPlatform.EnvMock
+  alias EhosPlatform.Failure
   alias EhosPlatform.PublicAddressMock
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
@@ -461,10 +462,12 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(opts) ==
                {:error,
-                "The server at #{@address} answered SSH with another host key than the one " <>
-                  "recorded for ehos-trial. The module was applied, but nothing was run on the " <>
-                  "server. Compare the keys with the console history of the instance in Oracle's " <>
-                  "console before trusting it:\nHost key verification failed.\r\n"}
+                Failure.applied(
+                  "The server at #{@address} answered SSH with another host key than the one " <>
+                    "recorded for ehos-trial. The module was applied, but nothing was run on " <>
+                    "the server. Compare the keys with the console history of the instance in " <>
+                    "Oracle's console before trusting it:\nHost key verification failed.\r\n"
+                )}
     end
 
     test "says which file it cannot carry the old address's host key into", %{
@@ -477,7 +480,9 @@ defmodule EhosPlatform.ServerTest do
       File.chmod!(known, 0o400)
       mock_tofu(%{"show" => {plan_from("192.0.2.1"), 0}})
 
-      assert Server.up(opts) == {:error, "#{known} cannot be written: permission denied"}
+      assert Server.up(opts) ==
+               {:error, Failure.applied("#{known} cannot be written: permission denied")}
+
       File.chmod!(known, 0o600)
       assert File.read!(known) == "192.0.2.1 ssh-ed25519 AAAAold\n"
     end
@@ -1013,7 +1018,7 @@ defmodule EhosPlatform.ServerTest do
       })
 
       assert Server.up(Keyword.put(opts, :replace, true)) ==
-               {:error, failed("tofu apply", "Error: 401-NotAuthenticated\n")}
+               {:error, applied_failed("tofu apply", "Error: 401-NotAuthenticated\n")}
 
       assert File.read!(Path.join(dir, "known_hosts")) == "old"
       assert File.read!(Path.join(dir, "kubeconfig")) == "old"
@@ -1154,7 +1159,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(opts) ==
                {:error,
-                failed(
+                applied_failed(
                   "tofu apply",
                   "Error: 500-InternalError, Out of host capacity.",
                   "\nOracle has no Ampere capacity there now: run it again later, or, where the " <>
@@ -1171,7 +1176,7 @@ defmodule EhosPlatform.ServerTest do
       })
 
       assert Server.up(opts) ==
-               {:error, failed("tofu apply", "Error: 404-NotAuthorizedOrNotFound\n")}
+               {:error, applied_failed("tofu apply", "Error: 404-NotAuthorizedOrNotFound\n")}
     end
 
     test "says to admit this machine's address again when SSH never answers", %{opts: opts} do
@@ -1229,16 +1234,20 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(opts) ==
                {:error,
-                refused <>
-                  "Cloud-init may not have written it: read what the first boot said in the " <>
-                  "console history of the instance in Oracle's console"}
+                Failure.applied(
+                  refused <>
+                    "Cloud-init may not have written it: read what the first boot said in the " <>
+                    "console history of the instance in Oracle's console"
+                )}
 
       assert Server.up(gcp(opts, [])) ==
                {:error,
-                refused <>
-                  "An organisation policy that enforces OS Login refuses every key that `up` " <>
-                  "puts on a server; else cloud-init did not write it. Read what the first boot " <>
-                  "said in the serial port output of the instance in Google Cloud's console"}
+                Failure.applied(
+                  refused <>
+                    "An organisation policy that enforces OS Login refuses every key that `up` " <>
+                    "puts on a server; else cloud-init did not write it. Read what the first boot " <>
+                    "said in the serial port output of the instance in Google Cloud's console"
+                )}
     end
 
     test "says where the log is when the first boot fails", %{opts: opts} do
@@ -1657,7 +1666,7 @@ defmodule EhosPlatform.ServerTest do
           administrator: "me"
         )
 
-      assert {:error, refused} = Server.up(opts)
+      assert {:error, %Failure{said: refused, applied: true}} = Server.up(opts)
       assert refused =~ "has installation administrators already: ada"
       refute Map.has_key?(place(dir), "administrator")
     end
@@ -1791,11 +1800,13 @@ defmodule EhosPlatform.ServerTest do
 
         assert Server.up(opts |> Keyword.merge(given) |> Keyword.put(:administrator, "owner")) ==
                  {:error,
-                  "ehos-trial has installation administrators already: ada. Ask one of them to " <>
-                    "add you with `admin add`. If none of them is left, the company that owns " <>
-                    "the installation names itself with `up --provisioning-key FILE " <>
-                    "--administrator NAME`, where FILE is the public key of the key it logs in " <>
-                    "with, a key that no line on the server holds."}
+                  Failure.applied(
+                    "ehos-trial has installation administrators already: ada. Ask one of them to " <>
+                      "add you with `admin add`. If none of them is left, the company that owns " <>
+                      "the installation names itself with `up --provisioning-key FILE " <>
+                      "--administrator NAME`, where FILE is the public key of the key it logs in " <>
+                      "with, a key that no line on the server holds."
+                  )}
 
         refute Map.has_key?(place(dir), "administrator")
       end
@@ -1863,9 +1874,11 @@ defmodule EhosPlatform.ServerTest do
           [76, 76, 76] ->
             assert result ==
                      {:error,
-                      "ehosctl did not change authorized_keys, because it changed on " <>
-                        "ehos-trial each of the 3 times after ehosctl read it. Run the command " <>
-                        "again."}
+                      Failure.applied(
+                        "ehosctl did not change authorized_keys, because it changed on " <>
+                          "ehos-trial each of the 3 times after ehosctl read it. Run the command " <>
+                          "again."
+                      )}
 
             assert length(flocks) == 3
             assert reads == 3
@@ -1910,11 +1923,13 @@ defmodule EhosPlatform.ServerTest do
           :refused ->
             assert result ==
                      {:error,
-                      "ehosctl named no installation administrator, because ehos-trial was " <>
-                        "made before this up, and the key that you log in with can be the key " <>
-                        "that every administrator shares. Make a new key, add yourself with it " <>
-                        "with `admin add ada --public-key FILE`, then run `tunnel --ssh-key " <>
-                        "PRIVATE_KEY` with the private key of that key."}
+                      Failure.applied(
+                        "ehosctl named no installation administrator, because ehos-trial was " <>
+                          "made before this up, and the key that you log in with can be the key " <>
+                          "that every administrator shares. Make a new key, add yourself with it " <>
+                          "with `admin add ada --public-key FILE`, then run `tunnel --ssh-key " <>
+                          "PRIVATE_KEY` with the private key of that key."
+                      )}
 
             assert written == []
 
@@ -2169,7 +2184,13 @@ defmodule EhosPlatform.ServerTest do
 
         case expected do
           :refused ->
-            assert {:error, "ehosctl named no installation administrator, because" <> _} = result
+            assert {:error,
+                    %Failure{
+                      said: "ehosctl named no installation administrator, because" <> _,
+                      applied: true
+                    }} =
+                     result
+
             assert written == []
 
           name ->
@@ -2194,10 +2215,12 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(Keyword.put(opts, :default_administrator, "1001")) ==
                {:error,
-                "ehosctl cannot make the name of an installation administrator from your user " <>
-                  "name on this computer. Give your name with `mix ehos.server up " <>
-                  "--administrator NAME`. A name has 1 to 31 lowercase letters, digits and " <>
-                  "hyphens, starts with a letter, and is not shared"}
+                Failure.applied(
+                  "ehosctl cannot make the name of an installation administrator from your user " <>
+                    "name on this computer. Give your name with `mix ehos.server up " <>
+                    "--administrator NAME`. A name has 1 to 31 lowercase letters, digits and " <>
+                    "hyphens, starts with a letter, and is not shared"
+                )}
 
       assert Enum.any?(tofu_runs(), &("apply" in &1))
       assert place(dir)["administrator_pending"] == true
@@ -3054,12 +3077,80 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(gcp(opts, replace: true)) ==
                {:error,
-                failed(
+                applied_failed(
                   "tofu apply",
                   "Error: quota",
                   "\nThe deletion protection is lifted from ehos-gcpx; `mix ehos.server up` " <>
                     "turns it back on for a server still there"
                 )}
+    end
+
+    # ehos-tools#1435: a `tofu` that could not start applied nothing of the modules.
+    test "says nothing of the modules was applied when tofu cannot start for the apply", %{
+      opts: opts
+    } do
+      mock_tofu(%{"apply" => {:error, :not_found}})
+
+      assert Server.up(Keyword.put(opts, :provider, "aws")) ==
+               {:error,
+                "`tofu` is not installed, or not at the version EHOS pins: `ehosctl doctor` " <>
+                  "says what is missing (`mix ehos.doctor` in eh-os)"}
+    end
+
+    # ehos-tools#1435: the lift changed the state, but the apply of the modules never started, so
+    # the error says nothing was applied, and a caller keeps the modules it applied before.
+    test "on GCP, says nothing of the modules was applied when the plan made again after the " <>
+           "lift is refused",
+         %{opts: opts} do
+      replaced = plan_json(["delete", "create"], @gcp_instance)
+
+      # Made again on the lifted state, the plan also makes a new address for the server.
+      moving =
+        replaced
+        |> Jason.decode!()
+        |> Map.update!(
+          "resource_changes",
+          &(&1 ++
+              [
+                %{
+                  "address" => "google_compute_address.server",
+                  "change" => %{"actions" => ["create"]}
+                }
+              ])
+        )
+        |> Map.put("prior_state", %{
+          "values" => %{"outputs" => %{"public_ip" => %{"value" => "192.0.2.1"}}}
+        })
+        |> Jason.encode!()
+
+      Process.put(:shown, [{replaced, 0}, {moving, 0}])
+
+      mock_tofu(%{
+        "show" => fn ->
+          [answer | rest] = Process.get(:shown)
+          Process.put(:shown, rest)
+          answer
+        end,
+        lift: {lift_json(), 0}
+      })
+
+      # A string: no mark of an apply.
+      assert Server.up(gcp(opts, replace: true)) ==
+               {:error,
+                "ehosctl changed nothing. Applying this moves ehos-gcpx from 192.0.2.1 to a new " <>
+                  "address. Google Cloud releases 192.0.2.1 and can give it to someone else. " <>
+                  "Until you act, these stop working:\n  - the console and each application: a " <>
+                  "host of sslip.io names 192.0.2.1, so install EHOS again with --host and the " <>
+                  "new address; a host of your own needs its DNS record changed;\n  - each rule " <>
+                  "that admits 192.0.2.1, such as a mail relay's rule, and each pipeline that " <>
+                  "names the console.\nChoose a time, then run `mix ehos.server up` again, with " <>
+                  "the same options and --move-address. ehosctl says the new address when the " <>
+                  "apply is done\nThe deletion protection is lifted from ehos-gcpx; " <>
+                  "`mix ehos.server up` turns it back on for a server still there"}
+
+      # The lift's apply alone.
+      assert [lift] = Enum.filter(tofu_runs(), &("apply" in &1))
+      assert Enum.any?(lift, &String.ends_with?(&1, "unprotect.tfplan"))
     end
 
     test "refuses to move an installation to another provider", %{opts: opts, dir: dir} do
@@ -3120,7 +3211,7 @@ defmodule EhosPlatform.ServerTest do
       mock_tofu(%{"apply" => {"Error: creating EC2 Instance", 1}})
 
       assert Server.up(Keyword.merge(opts, provider: "aws")) ==
-               {:error, failed("tofu apply", "Error: creating EC2 Instance")}
+               {:error, applied_failed("tofu apply", "Error: creating EC2 Instance")}
 
       assert place(dir) == %{
                "provider" => "aws",
@@ -3151,7 +3242,7 @@ defmodule EhosPlatform.ServerTest do
       })
 
       assert Server.up(Keyword.merge(opts, provider: "aws")) ==
-               {:error, failed("tofu output", "Error: Error acquiring the state lock\n")}
+               {:error, applied_failed("tofu output", "Error: Error acquiring the state lock\n")}
 
       refute Map.has_key?(place(dir), "aws_account_id")
     end
@@ -3173,7 +3264,8 @@ defmodule EhosPlatform.ServerTest do
                   tool_output: [
                     {"tofu apply", "Error: creating VPC"},
                     {"tofu output", "Error: Error acquiring the state lock\n"}
-                  ]
+                  ],
+                  applied: true
                 }}
     end
 
@@ -3185,7 +3277,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(Keyword.merge(opts, provider: "aws")) ==
                {:error,
-                failed(
+                applied_failed(
                   "tofu apply",
                   "Error: creating VPC",
                   "\nThe account it was applied in is not recorded: The module did not say its " <>
@@ -3263,7 +3355,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(Keyword.put(opts, :provider, "aws")) ==
                {:error,
-                failed(
+                applied_failed(
                   "tofu apply",
                   "Error: creating EC2 Instance: InsufficientInstanceCapacity",
                   "\nThe provider has no machine of that type in that zone now: run it again " <>
@@ -5273,20 +5365,24 @@ defmodule EhosPlatform.ServerTest do
 
   defp first_boot_failed(output) do
     {:error,
-     "The server's first boot failed (exit status 1). Its log is " <>
-       "/var/log/cloud-init-output.log on the server:\n" <> output}
+     Failure.applied(
+       "The server's first boot failed (exit status 1). Its log is " <>
+         "/var/log/cloud-init-output.log on the server:\n" <> output
+     )}
   end
 
   # What `up` answers when SSH times out, with SSH admitted from this machine's address.
   defp never_answered do
     {:error,
-     "The server at #{@address} never answered SSH:\nssh: connect to host #{@address} port 22: " <>
-       "Operation timed out\nSSH is admitted from 198.51.100.4/32 only. If this machine's " <>
-       "public address changed since the server was last brought up, run `mix ehos.server up` " <>
-       "again: it admits the current ones in place of those admitted before. A network can " <>
-       "also reach the internet through more than one address, and SSH may leave through one " <>
-       "that was not seen: give `--ssh-from` each of them, as `<address>/32`, or the range " <>
-       "your provider assigns from, /16 or narrower"}
+     Failure.applied(
+       "The server at #{@address} never answered SSH:\nssh: connect to host #{@address} port 22: " <>
+         "Operation timed out\nSSH is admitted from 198.51.100.4/32 only. If this machine's " <>
+         "public address changed since the server was last brought up, run `mix ehos.server up` " <>
+         "again: it admits the current ones in place of those admitted before. A network can " <>
+         "also reach the internet through more than one address, and SSH may leave through one " <>
+         "that was not seen: give `--ssh-from` each of them, as `<address>/32`, or the range " <>
+         "your provider assigns from, /16 or narrower"
+     )}
   end
 
   # What `up` answers to a plan that replaces the server, without --replace.
@@ -6022,4 +6118,8 @@ defmodule EhosPlatform.ServerTest do
         program,
         printed
       )
+
+  # What `up` answers when `program` failed once the apply had started (ehos-tools#1435).
+  defp applied_failed(program, printed, more \\ ""),
+    do: program |> failed(printed, more) |> Failure.applied()
 end
