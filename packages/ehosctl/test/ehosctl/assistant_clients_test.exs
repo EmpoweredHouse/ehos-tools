@@ -119,19 +119,19 @@ defmodule Ehosctl.AssistantClientsTest do
       assert ehosctl(["assistant-clients", "add", "https://other.example/c.json"], opts) ==
                {2, "", "ehosctl: #{@host_not_named}\n"}
     end
-  end
 
-  test "assistant-clients add says EHOS's refusal of a URL listed already, and exits 1", %{
-    provider: provider,
-    opts: opts
-  } do
-    api(provider, "POST", "/api/v1/assistant-clients", 409, %{
-      "error" => "taken",
-      "message" => "This URL is listed already."
-    })
+    test "says EHOS's refusal of a URL listed already, and exits 1", %{
+      provider: provider,
+      opts: opts
+    } do
+      api(provider, "POST", "/api/v1/assistant-clients", 409, %{
+        "error" => "taken",
+        "message" => "This URL is listed already."
+      })
 
-    assert ehosctl(["assistant-clients", "add", @url], opts) ==
-             {1, "", "ehosctl: This URL is listed already.\n"}
+      assert ehosctl(["assistant-clients", "add", @url], opts) ==
+               {1, "", "ehosctl: This URL is listed already.\n"}
+    end
   end
 
   describe "assistant-clients remove" do
@@ -190,7 +190,7 @@ defmodule Ehosctl.AssistantClientsTest do
 
       assert stderr =~
                "Remove #{@url}? People can no longer sign in from it, and EHOS ends each " <>
-                 "sign-in from it within 10 minutes. You can add it again later. [y/N] "
+                 "sign-in from it within 10 minutes. If you add it again, people must sign in again. [y/N] "
 
       assert stderr =~ "You did not confirm, so nothing was removed.\n"
 

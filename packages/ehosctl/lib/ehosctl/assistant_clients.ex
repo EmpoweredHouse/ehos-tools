@@ -8,8 +8,8 @@ defmodule Ehosctl.AssistantClients do
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
   `remove` names a client by its URL: `ehosctl` reads the list, finds the client of that URL, asks
-  before it removes it, and removes it by its id. The id names that client alone: one removed and
-  listed again meanwhile has another, and EHOS answers 404. `--json` prints EHOS's answer, kept to the five
+  before it removes it, and removes it by its id. The id names that client alone: one removed
+  and listed again meanwhile has another, and EHOS answers 404. `--json` prints EHOS's answer, kept to the five
   fields read.
   """
 
@@ -167,7 +167,7 @@ defmodule Ehosctl.AssistantClients do
   defp confirmed(url, false) do
     question =
       "Remove #{Refusal.shown(url)}? People can no longer sign in from it, and EHOS ends each " <>
-        "sign-in from it within 10 minutes. You can add it again later."
+        "sign-in from it within 10 minutes. If you add it again, people must sign in again."
 
     case Terminal.confirm_at_terminal(question) do
       true ->
