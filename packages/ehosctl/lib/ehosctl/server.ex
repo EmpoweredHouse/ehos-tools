@@ -45,6 +45,7 @@ defmodule Ehosctl.Server do
 
   alias Ehosctl.Config
   alias Ehosctl.Failure
+  alias Ehosctl.FileLock
   alias Ehosctl.Output
   alias Ehosctl.ServerRelease
   alias EhosPlatform.Install
@@ -365,13 +366,65 @@ defmodule Ehosctl.Server do
       end
 
     with {:ok, name} <- installation(options[:installation], opts, need),
-         base = name |> base_opts(parsed, opts) |> default_administrator(subcommand),
-         :ok <- provider_named(subcommand, base),
+         {:ok, message} <-
+           locked(subcommand, home(opts), name, fn ->
+             ran(subcommand, name, server, parsed, opts)
+           end) do
+      {:ok, %{text: message, json: nil}}
+    end
+  end
+
+  defp ran(subcommand, name, server, parsed, opts) do
+    base = name |> base_opts(parsed, opts) |> default_administrator(subcommand)
+
+    with :ok <- provider_named(subcommand, base),
          :ok <- owns_state(subcommand, base),
+         :ok <- no_stale_passphrase(subcommand, base, opts),
          :ok <- confirmed(subcommand, name, parsed, opts),
          {:ok, platform_opts, pending} <- with_source(subcommand, parsed, base, opts),
-         {:ok, message} <- run(subcommand, server, parsed, platform_opts, pending, opts) do
-      {:ok, %{text: message, json: nil}}
+         do: run(subcommand, server, parsed, platform_opts, pending, opts)
+  end
+
+  # T-47: the commands that change the state hold the installation's lock from before their first
+  # question or download to their end, so `export --hand-over` never hands over a state that one
+  # of them changes after it.
+  defp locked(subcommand, home, name, fun) when subcommand in [:up, :down, :adopt],
+    do: with_lock(home, name, fun)
+
+  defp locked(_subcommand, _home, _name, fun), do: fun.()
+
+  @doc """
+  Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
+  returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, and
+  `export --hand-over` until it has marked the folder as handed over. A command that finds it
+  refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
+  stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
+
+  The file is beside the installation's folder, not in it: an export never copies it, and it is
+  there before `adopt` makes the folder and after `down`.
+  """
+  @spec with_lock(Path.t(), String.t(), (-> result)) ::
+          result | {:error, :failed, Failure.message()}
+        when result: term()
+  # sobelow_skip ["Traversal.FileModule"]
+  def with_lock(home, name, fun) do
+    busy =
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt or " <>
+        "export --hand-over. When it has finished, run this command again."
+
+    with :ok <- home_made(home),
+         do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
+  end
+
+  # As `EhosPlatform.Server` makes it: the folder of every installation's state, the user's alone.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp home_made(home) do
+    with :ok <- File.mkdir_p(home),
+         :ok <- File.chmod(home, 0o700) do
+      :ok
+    else
+      {:error, reason} ->
+        {:error, :failed, "#{home} cannot be written: #{:file.format_error(reason)}."}
     end
   end
 
@@ -689,7 +742,9 @@ defmodule Ehosctl.Server do
 
   When the variable is set and the keychain keeps another passphrase for `name`, it warns on
   stderr that it uses the variable: a variable that a shell profile exports for another
-  installation would otherwise leave a state that does not open, with no word why.
+  installation would otherwise leave a state that does not open, with no word why. When the
+  installation's folder holds no state, the warning says instead that the keychain's passphrase
+  is from a folder that was removed or moved, and how to remove it.
   """
   @spec passphrase(String.t(), keyword()) :: String.t() | nil
   def passphrase(name, opts) do
@@ -698,7 +753,7 @@ defmodule Ehosctl.Server do
     Keyword.get_lazy(opts, :passphrase, fn ->
       case env["EHOS_STATE_PASSPHRASE"] do
         empty when empty in [nil, ""] -> kept_passphrase(name)
-        passphrase -> tap(passphrase, &differs(name, &1))
+        passphrase -> tap(passphrase, &differs(name, &1, opts))
       end
     end)
   end
@@ -711,7 +766,7 @@ defmodule Ehosctl.Server do
   end
 
   # ehos-tools#1390
-  defp differs(name, passphrase) do
+  defp differs(name, passphrase, opts) do
     case kept_passphrase(name) do
       kept when kept in [nil, passphrase] ->
         :ok
@@ -720,8 +775,141 @@ defmodule Ehosctl.Server do
         Output.warn(
           "EHOS_STATE_PASSPHRASE differs from the state passphrase that " <>
             "#{Ehosctl.StatePassphrase.current().where()} keeps for the installation #{name}.",
-          "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
-            "and run the command again."
+          differs_advice(name, folder(Platform.dir(home: home(opts), name: name)))
+        )
+    end
+  end
+
+  # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
+  # it: with no file of a state in the folder, the keychain's passphrase is from a folder removed
+  # after `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new
+  # state with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
+  defp differs_advice(name, :none),
+    do:
+      "The folder of the installation holds no state, so that passphrase is from a folder " <>
+        "that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. " <> remove_stale(name)
+
+  # A backup, a copy, or a folder that cannot be looked into, which the keychain's passphrase
+  # may be the only one to open.
+  defp differs_advice(_name, :leftover),
+    do:
+      "ehosctl finds no state that it can use in the folder of the installation. The folder " <>
+        "can hold a backup or a copy of a state, or files that ehosctl cannot read. ehosctl " <>
+        "uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while the folder can need it."
+
+  defp differs_advice(_name, :state),
+    do:
+      "ehosctl uses EHOS_STATE_PASSPHRASE. If the state does not open, unset the variable, " <>
+        "and run the command again."
+
+  defp remove_stale(name) do
+    store = Ehosctl.StatePassphrase.current()
+
+    case remove_command(name) do
+      nil -> "If no folder that you moved uses that passphrase, remove it from #{store.where()}."
+      remove -> "If no folder that you moved uses that passphrase, remove it:\n  #{remove}"
+    end
+  end
+
+  # The command that removes the keychain's item of `name`, when a person can paste it.
+  defp remove_command(name) do
+    with %{remove: remove} <- Ehosctl.StatePassphrase.current().commands(name),
+         true <- Output.pastable?(remove) do
+      remove
+    else
+      _none -> nil
+    end
+  end
+
+  # `up` or `adopt` with no state in the folder and no EHOS_STATE_PASSPHRASE would write the new
+  # state with the passphrase of a folder that was removed or moved, which the keychain still
+  # keeps (ehos-tools#1423). `adopt` always starts from a folder with no state.
+  defp no_stale_passphrase(subcommand, base, opts) when subcommand in [:up, :adopt] do
+    dir = Platform.dir(base)
+
+    if kept_passphrase?(base, opts) and refused?(subcommand, dir),
+      do: {:error, :failed, stale_refusal(base[:name], folder(dir))},
+      else: :ok
+  end
+
+  defp no_stale_passphrase(_subcommand, _base, _opts), do: :ok
+
+  # The passphrase came from the keychain: neither `opts` nor the variable gave one.
+  defp kept_passphrase?(base, opts) do
+    variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
+    not Keyword.has_key?(opts, :passphrase) and variable in [nil, ""] and base[:passphrase] != nil
+  end
+
+  # Only a state that OpenTofu reads lets a new state take the keychain's passphrase. `adopt`
+  # goes on to `EhosPlatform.Server` when the copy in plain text that an `adopt` that stopped
+  # leaves is there, so that it names the file.
+  defp refused?(:adopt, dir), do: folder(dir) != :state and not file?(dir, "adopt.tfstate")
+  defp refused?(:up, dir), do: folder(dir) != :state
+
+  # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
+  # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
+  # copy in plain text that an `adopt` that stopped leaves), or a folder that cannot be looked
+  # into; else nothing.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp folder(dir) do
+    cond do
+      File.exists?(Path.join(dir, "terraform.tfstate")) ->
+        :state
+
+      Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &maybe?(dir, &1)) ->
+        :leftover
+
+      true ->
+        :none
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp file?(dir, file), do: match?({:ok, _stat}, File.lstat(Path.join(dir, file)))
+
+  # Only a file known not to be there is absent: one that cannot be looked for may be a state.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp maybe?(dir, file), do: File.lstat(Path.join(dir, file)) != {:error, :enoent}
+
+  defp stale_refusal(name, :leftover) do
+    where = Ehosctl.StatePassphrase.current().where()
+
+    Failure.new("ehosctl changed nothing.",
+      reason:
+        "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but " <>
+          "ehosctl finds no state that it can use in the folder of the installation. The " <>
+          "folder can hold a backup or a copy of a state, or files that ehosctl cannot read. " <>
+          "ehosctl does not make a new state with that passphrase.",
+      advice:
+        "Keep that passphrase while the folder can need it. If ehosctl cannot read the " <>
+          "folder, give yourself access to it. Else, set EHOS_STATE_PASSPHRASE to the " <>
+          "passphrase of the new state, and run the command again."
+    )
+  end
+
+  defp stale_refusal(name, :none) do
+    where = Ehosctl.StatePassphrase.current().where()
+
+    reason =
+      "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but the " <>
+        "folder of the installation holds no state. That passphrase is from a folder that was " <>
+        "removed or moved, and a new state must not use it."
+
+    set = "Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again."
+
+    case remove_command(name) do
+      nil ->
+        Failure.new("ehosctl changed nothing.",
+          reason: reason,
+          advice:
+            "#{set} If no folder that you moved uses the old passphrase, remove it from #{where}."
+        )
+
+      remove ->
+        Failure.new("ehosctl changed nothing.",
+          reason: reason,
+          advice: "#{set} If no folder that you moved uses the old passphrase, remove it:",
+          to_do: [remove]
         )
     end
   end

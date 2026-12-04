@@ -202,6 +202,46 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
     end
 
+    test "with no EHOS_STATE_PASSPHRASE, refuses the keychain's passphrase of a removed or moved folder, " <>
+           "before it downloads a release",
+         %{github: github, opts: opts} do
+      opts = Keyword.delete(opts, :passphrase)
+      FakeHTTP.down(github)
+      mock_kept_passphrase("office")
+
+      assert ehosctl(~w(server adopt --installation office --provider gcp), opts) ==
+               {1, "",
+                "ehosctl changed nothing.\n" <>
+                  "  The Secret Service keeps a state passphrase for the installation office, " <>
+                  "but the folder of the installation holds no state. That passphrase is from a " <>
+                  "folder that was removed or moved, and a new state must not use it.\n" <>
+                  "What to do:\n" <>
+                  "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
+                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "  secret-tool clear service ehosctl-state-passphrase account office\n"}
+
+      assert platform_calls() == []
+    end
+
+    test "with the plain copy an adopt that stopped leaves, lets the platform name it", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.6.0", modules(dir, "gcp"))])
+      opts = Keyword.delete(opts, :passphrase)
+      File.mkdir_p!(Path.join(home, "office"))
+      File.write!(Path.join([home, "office", "adopt.tfstate"]), "{}")
+      mock_kept_passphrase("office")
+
+      assert {0, "✓ adopt done.\n", ""} =
+               ehosctl(~w(server adopt --installation office --provider gcp), opts)
+
+      assert [adopt: adopt] = platform_calls()
+      assert adopt[:passphrase] == "kept passphrase!!"
+    end
+
     # A refusal of adopt on Oracle Cloud names the same statements as the page.
     test "the reference page gives the policy that adopt's refusals name" do
       page = File.read!(Path.expand("../../docs/commands/server.md", __DIR__))
@@ -663,6 +703,125 @@ defmodule Ehosctl.ServerTest do
                   "then owns the state, and every other copy of it is stale\n"}
 
       assert platform_calls() == []
+    end
+
+    test "with no state in the folder, refuses the keychain's passphrase of a removed or moved folder, " <>
+           "before it downloads a release",
+         %{github: github, opts: opts} do
+      opts = Keyword.delete(opts, :passphrase)
+      FakeHTTP.down(github)
+      mock_kept_passphrase("office")
+
+      assert ehosctl(~w(server up --installation office --provider oci), opts) ==
+               {1, "",
+                "ehosctl changed nothing.\n" <>
+                  "  The Secret Service keeps a state passphrase for the installation office, " <>
+                  "but the folder of the installation holds no state. That passphrase is from a " <>
+                  "folder that was removed or moved, and a new state must not use it.\n" <>
+                  "What to do:\n" <>
+                  "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
+                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "  secret-tool clear service ehosctl-state-passphrase account office\n"}
+
+      assert platform_calls() == []
+    end
+
+    # A state that cannot be read is still a state.
+    test "with a state in the folder, or with EHOS_STATE_PASSPHRASE, uses the passphrase it reads",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      made(home, "office")
+      mock_kept_passphrase("office")
+      state = Path.join([home, "office", "terraform.tfstate"])
+      File.write!(state, "{}")
+      File.chmod!(state, 0o000)
+
+      assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == "kept passphrase!!"
+
+      File.rm!(state)
+
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+
+      {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)
+
+      assert stderr ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                 "Service keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is from a " <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
+                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "    secret-tool clear service ehosctl-state-passphrase account office\n"
+
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == @passphrase
+    end
+
+    # A backup or the plain copy an `adopt` that stopped leaves is not a state that OpenTofu
+    # reads, but the keychain's passphrase may be the only one that opens it.
+    test "with a backup or a copy of a state alone, refuses the keychain's passphrase and says " <>
+           "to keep it",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      made(home, "office")
+      mock_kept_passphrase("office")
+
+      for file <- ~w(terraform.tfstate.backup adopt.tfstate) do
+        path = Path.join([home, "office", file])
+        File.write!(path, "{}")
+
+        assert ehosctl(~w(server up --installation office), opts) ==
+                 {1, "",
+                  "ehosctl changed nothing.\n" <>
+                    "  The Secret Service keeps a state passphrase for the installation office, " <>
+                    "but ehosctl finds no state that it can use in the folder of the " <>
+                    "installation. The folder can hold a backup or a copy of a state, or files " <>
+                    "that ehosctl cannot read. ehosctl does not make a new state with that " <>
+                    "passphrase.\n" <>
+                    "What to do:\n" <>
+                    "  Keep that passphrase while the folder can need it. If ehosctl cannot read " <>
+                    "the folder, give yourself access to it. Else, set EHOS_STATE_PASSPHRASE to " <>
+                    "the passphrase of the new state, and run the command again.\n"}
+
+        assert platform_calls() == []
+        File.rm!(path)
+      end
+
+      File.write!(Path.join([home, "office", "terraform.tfstate.backup"]), "{}")
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+
+      assert ehosctl(~w(server up --installation office), opts) ==
+               {0, "✓ up done.\n",
+                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                  "Service keeps for the installation office.\n" <>
+                  "  ehosctl finds no state that it can use in the folder of the installation. " <>
+                  "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                  "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+                  "while the folder can need it.\n"}
+
+      assert [up: up] = platform_calls()
+      assert up[:passphrase] == @passphrase
+
+      # A folder that cannot be looked into may hold a state too: the warning, which comes before
+      # anything reads the folder, does not say to remove the passphrase.
+      File.rm!(Path.join([home, "office", "terraform.tfstate.backup"]))
+      File.write!(Path.join([home, "office", "terraform.tfstate"]), "{}")
+      File.chmod!(Path.join(home, "office"), 0o000)
+
+      on_exit(fn -> File.chmod(Path.join(home, "office"), 0o755) end)
+
+      assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+               assert Ehosctl.Server.passphrase("office", home: home) == @passphrase
+             end) ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
+                 "Service keeps for the installation office.\n" <>
+                 "  ehosctl finds no state that it can use in the folder of the installation. " <>
+                 "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                 "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+                 "while the folder can need it.\n"
     end
   end
 
@@ -1713,6 +1872,120 @@ defmodule Ehosctl.ServerTest do
     """
   end
 
+  # T-47: the commands that change the state hold the installation's lock from their start to
+  # their end, and `export --hand-over` takes it too, so it never hands over a state that one of
+  # them changes after it.
+  describe "the installation's lock" do
+    test "is held by up, down and adopt while they run: export --hand-over refuses meanwhile", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir, "gcp"))])
+      made(home, "acme")
+
+      for {command, name, argv} <- [
+            {:up, "trial",
+             ~w(server up --installation trial --provider gcp --gcp-project trial-project)},
+            {:down, "acme", ~w(server down --installation acme --yes)},
+            {:adopt, "office",
+             ~w(server adopt --installation office --provider gcp --gcp-project office-project --ssh-key /keys/owner --ssh-from 192.0.2.1)}
+          ] do
+        # The export runs while the platform changes the state, once the folder is there.
+        answer_platform(command, fn _opts ->
+          made(home, name)
+          send(self(), {:export, hand_over(name, Path.join(dir, "#{name}.age"), opts)})
+          {:ok, %EhosPlatform.Report{outcome: "#{command} done."}}
+        end)
+
+        assert ehosctl(argv, opts) == {0, "✓ #{command} done.\n", ""}
+        assert_received {:export, export}
+        assert export == {:error, :failed, busy(home, name)}
+        refute File.exists?(Path.join(dir, "#{name}.age"))
+        refute File.exists?(Path.join(home, "#{name}.lock"))
+      end
+    end
+
+    test "refuses up, down and adopt at once while another command holds it, before they ask " <>
+           "or download anything",
+         %{opts: opts, home: home} do
+      made(home, "acme")
+      mock_no_question()
+      stub_virtual_clock()
+
+      for {name, argv} <- [
+            {"trial",
+             ~w(server up --installation trial --provider gcp --gcp-project trial-project)},
+            {"acme", ~w(server down --installation acme)},
+            {"office",
+             ~w(server adopt --installation office --provider gcp --gcp-project office-project)}
+          ] do
+        held = Ehosctl.Server.with_lock(home, name, fn -> ehosctl(argv, opts) end)
+
+        assert held == {1, "", "ehosctl: #{busy(home, name)}\n"}
+        refute File.exists?(Path.join(home, "#{name}.lock"))
+      end
+
+      assert platform_calls() == []
+      assert Ehosctl.Clock.current().monotonic() == 0
+    end
+
+    # The lock takes its name by a hard link to a file written first, which is gone once the lock
+    # has its name. No test can stop a command between two writes to see that it is never empty.
+    test "holds the holder's id while it runs, and leaves no other file", %{
+      home: home
+    } do
+      File.mkdir_p!(home)
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          {File.ls!(home), File.read!(Path.join(home, "acme.lock"))}
+        end)
+
+      assert {["acme.lock"], contents} = held
+      assert contents =~ ~r/\A#{System.pid()} \S+\z/
+      assert File.ls!(home) == []
+    end
+
+    test "is taken from a command that stopped, once its process no longer runs", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      File.mkdir_p!(home)
+      File.write!(Path.join(home, "trial.lock"), dead_pid() <> " tag")
+
+      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      refute File.exists?(Path.join(home, "trial.lock"))
+    end
+  end
+
+  # `server export --installation NAME --passphrase --hand-over --output OUTPUT`, as the CLI
+  # parses it: run in the platform's place, it cannot print beside the command that runs it.
+  defp hand_over(name, output, opts) do
+    parsed = %Optimus.ParseResult{
+      options: %{installation: name, to: [], output: output},
+      flags: %{passphrase: true, hand_over: true, force: false}
+    }
+
+    Ehosctl.ServerExport.call([], parsed, opts)
+  end
+
+  defp busy(home, name),
+    do:
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt or " <>
+        "export --hand-over. When it has finished, run this command again. If no other ehosctl " <>
+        "runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
+
+  # The id of a process that has exited.
+  defp dead_pid do
+    {pid, 0} = System.cmd("sh", ["-c", "echo $$"])
+    String.trim(pid)
+  end
+
   describe "server" do
     test "says in its help that it is on the platform plane", %{opts: opts} do
       assert ehosctl(~w(server --help), opts) == {0, server_help(), ""}
@@ -1940,6 +2213,18 @@ defmodule Ehosctl.ServerTest do
   end
 
   defp mock_no_question, do: expect(Ehosctl.TerminalMock, :gets, 0, fn _question -> nil end)
+
+  defp mock_kept_passphrase(name) do
+    Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn ^name -> {:ok, "kept passphrase!!"} end)
+    Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+    Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn ^name ->
+      %{
+        read: "secret-tool lookup service ehosctl-state-passphrase account #{name}",
+        remove: "secret-tool clear service ehosctl-state-passphrase account #{name}"
+      }
+    end)
+  end
 
   defp made(home, name) do
     File.mkdir_p!(Path.join(home, name))

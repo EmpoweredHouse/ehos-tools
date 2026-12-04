@@ -141,6 +141,62 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(giver, "again.age"))
     end
 
+    # T-47: `up`, `down` and `adopt` take the same lock, and refuse while the export holds it.
+    test "with --hand-over, holds the installation's lock until it has marked the folder", %{
+      giver: giver,
+      age: age
+    } do
+      dir = installation(giver)
+      home = Path.join(giver, ".ehos")
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        send(self(), {:while_age, Ehosctl.Server.with_lock(home, "office", fn -> :ran end)})
+        0
+      end)
+
+      {0, _stdout, ""} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert_received {:while_age, {:error, :failed, busy}}
+
+      assert busy ==
+               "Another ehosctl command runs for the installation office: server up, down, " <>
+                 "adopt or export --hand-over. When it has finished, run this command again. " <>
+                 "If no other ehosctl runs, remove #{home}/office.lock and " <>
+                 "#{home}/office.lock.break."
+
+      assert %{"handed_over" => _} = JSON.decode!(File.read!(Path.join(dir, "installation.json")))
+      refute File.exists?(Path.join(home, "office.lock"))
+      assert Ehosctl.Server.with_lock(home, "office", fn -> :ran end) == :ran
+    end
+
+    test "without --hand-over, holds no lock: a copy gives the state away to nobody", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      home = Path.join(giver, ".ehos")
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+        File.cp!(tar, out)
+        send(self(), {:while_age, Ehosctl.Server.with_lock(home, "office", fn -> :ran end)})
+        0
+      end)
+
+      {0, _stdout, ""} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert_received {:while_age, :ran}
+    end
+
     test "with --hand-over, writes nothing and marks nothing when the state changed meanwhile",
          %{giver: giver, age: age} do
       dir = installation(giver)
@@ -1407,7 +1463,11 @@ defmodule Ehosctl.ServerExportTest do
       assert Ehosctl.Server.passphrase("office", []) == nil
     end
 
-    test "warns when EHOS_STATE_PASSPHRASE differs from the one the keychain keeps, and uses it" do
+    test "warns when EHOS_STATE_PASSPHRASE differs from the one the keychain keeps, and uses it",
+         %{giver: giver} do
+      File.mkdir_p!(Path.join(giver, ".ehos/office"))
+      File.write!(Path.join(giver, ".ehos/office/terraform.tfstate"), "{}")
+
       Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "kept passphrase!!"} end)
 
       Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
@@ -1428,6 +1488,46 @@ defmodule Ehosctl.ServerExportTest do
       assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
                assert Ehosctl.Server.passphrase("office", []) == @passphrase
              end) == ""
+    end
+
+    # With no state in the folder, the keychain's passphrase is from a folder that was removed or
+    # moved: unsetting the variable would make the new state with it.
+    test "says to remove the keychain's passphrase, not to unset EHOS_STATE_PASSPHRASE, when the " <>
+           "folder holds no state" do
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "office" -> {:ok, "kept passphrase!!"} end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" ->
+        %{
+          read: "security find-generic-password -s ehosctl-state-passphrase -a office -w",
+          remove: "security delete-generic-password -s ehosctl-state-passphrase -a office"
+        }
+      end)
+
+      stderr =
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
+          assert Ehosctl.Server.passphrase("office", []) == @passphrase
+        end)
+
+      assert stderr ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
+                 "keychain keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is from a " <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
+                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "    security delete-generic-password -s ehosctl-state-passphrase -a office\n"
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" -> nil end)
+
+      assert ExUnit.CaptureIO.capture_io(:stderr, fn ->
+               assert Ehosctl.Server.passphrase("office", []) == @passphrase
+             end) ==
+               "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
+                 "keychain keeps for the installation office.\n" <>
+                 "  The folder of the installation holds no state, so that passphrase is from a " <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
+                 "folder that you moved uses that passphrase, remove it from macOS's keychain.\n"
     end
 
     test "names the commands of the system's tool that read and remove an item" do

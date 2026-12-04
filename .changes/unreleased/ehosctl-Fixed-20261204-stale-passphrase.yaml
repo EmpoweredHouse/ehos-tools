@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server up` and `ehosctl server adopt` refuse a state passphrase that the keychain keeps for an installation whose folder holds no state: it is from a folder that was removed or moved. Then, when `EHOS_STATE_PASSPHRASE` is set to another passphrase, a command no longer advises to unset the variable: it says how to remove the old passphrase.
+time: 2026-12-04T16:36:21.154698+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1423
