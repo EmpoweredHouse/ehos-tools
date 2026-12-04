@@ -3104,6 +3104,26 @@ defmodule EhosPlatform.ServerTest do
                  "up undoes it"
     end
 
+    test "allow says nothing of up when it kept the entries and only the variables failed",
+         %{opts: opts, dir: dir} do
+      vars = Path.join(dir, "server.tfvars.json")
+
+      mock_tofu(%{
+        "show" => {allow_plan([], []), 0},
+        "apply" => fn ->
+          File.rm!(vars)
+          File.mkdir_p!(Path.join(vars, "held"))
+          {"", 0}
+        end
+      })
+
+      assert {:error, %Failure{applied: true, said: said}} =
+               Server.allow(Keyword.merge(opts, entry: "ana"))
+
+      assert said =~ ~r/\A#{Regex.escape(vars)} cannot be written: [^.]+\z/
+      assert List.last(entries(dir))["name"] == "ana"
+    end
+
     test "allow --remove removes an entry by its name, or one without a name by its block", %{
       opts: opts,
       dir: dir
@@ -3186,14 +3206,21 @@ defmodule EhosPlatform.ServerTest do
                 }}
 
       File.rm!(Path.join(dir, "ssh_from.json"))
+      vars = Path.join(dir, "server.tfvars.json")
 
+      File.write!(
+        vars,
+        Jason.encode!(oci_vars(%{"ssh_from" => ["203.0.113.9/32", "10.0.0.0/8"]}))
+      )
+
+      # A list writes nothing: it shows a block that up refuses now as the folder holds it.
       assert Server.entries(opts) ==
                {:ok,
                 %{
                   copy?: false,
                   entries: [
                     %{name: nil, blocks: ["203.0.113.9/32"], changed_at: nil},
-                    %{name: nil, blocks: ["192.0.2.0/24"], changed_at: nil}
+                    %{name: nil, blocks: ["10.0.0.0/8"], changed_at: nil}
                   ]
                 }}
     end

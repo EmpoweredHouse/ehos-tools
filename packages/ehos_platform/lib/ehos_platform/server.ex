@@ -589,7 +589,8 @@ defmodule EhosPlatform.Server do
   The entries of `ssh_from.json` of the installation in `opts`, and whether this folder is a copy
   that does not own the state, whose entries are as they were when it was made (ehos-tools T-48).
   An installation from before T-48 has its last `ssh_from` as entries without a name, whose time
-  is not known. Takes the options of `allow/1`.
+  is not known. One that `adopt/1` made has none until its first `up/1`, though the firewall admits
+  what `adopt` found. Takes the options of `allow/1`.
   """
   @spec entries(keyword()) ::
           {:ok, %{entries: [SshEntries.entry()], copy?: boolean()}} | {:error, Failure.message()}
@@ -667,9 +668,10 @@ defmodule EhosPlatform.Server do
         "person who imported it owns its state now. Ask them to run #{suggested(server, args)}: " <>
         "their next up would undo a change from here"
 
+  # A list writes nothing: a recorded block that `up` refuses now is shown as the folder holds it.
   defp listed_entries(server) do
     case SshEntries.read(server.dir) do
-      :none -> recorded_entries(server, [], nil)
+      :none -> {:ok, SshEntries.unnamed(recorded_ssh_from(server), nil)}
       read -> read
     end
   end
@@ -695,7 +697,7 @@ defmodule EhosPlatform.Server do
            {:ok, resources} <- resource_changes(server, plan),
            :ok <- only_ssh(server, resources, {before, entries}, doing),
            :ok <- run_apply(server, plan, []) do
-        server |> keep_entries(entries, next) |> undone_by_up() |> applied()
+        server |> keep_entries(entries, next) |> applied()
       end
     after
       _removed = File.rm(plan)
@@ -704,11 +706,13 @@ defmodule EhosPlatform.Server do
   end
 
   defp keep_entries(server, entries, next) do
-    with :ok <- SshEntries.write(server.dir, entries), do: keep_vars(server, next)
+    with :ok <- server.dir |> SshEntries.write(entries) |> undone_by_up(),
+         do: keep_vars(server, next)
   end
 
-  # The plan's order: the entries are written once the apply is done, so a write that fails after
-  # it leaves the entries of before, from which the next `up` plans.
+  # The plan's order: the entries are written once the apply is done, so when they cannot be, the
+  # entries of before stay, from which the next `up` plans. Once they are, `up` plans from them,
+  # and writes the variables again.
   defp undone_by_up(:ok), do: :ok
 
   defp undone_by_up({:error, message}),
@@ -756,7 +760,13 @@ defmodule EhosPlatform.Server do
   with `:provisioning_key` and `:administrator` does that next, and records the profile it uses.
   The report names the passphrase and the state as new secrets.
 
-  It refuses a folder that holds a state, variables or `installation.json`, and a module that
+  It writes `ssh_from.json` with no SSH entry, since a person who left can have added a block to
+  what the firewall admits: until the next `up/1`, the firewall admits what `adopt` found, and
+  that `up` admits this machine's addresses alone, under the first installation administrator's
+  name (ehos-tools T-48). With `:ssh_from`, each block given is an entry without a name instead.
+
+  It refuses a folder that holds a state, variables, SSH entries or `installation.json`, and a
+  module that
   makes a resource it cannot find (`EhosPlatform.Server.Adopt.known/2`), before it reads the
   account.
 
@@ -894,6 +904,10 @@ defmodule EhosPlatform.Server do
 
     with {:ok, key} <-
            public_key("The key in the metadata of the instance", vars["ssh_public_key"]),
+         # Before the variables, whose `ssh_from` is what the cloud admits: a run killed in between
+         # leaves no folder from which `up` would keep it (eh-os D-208).
+         :ok <- private_dir(server),
+         :ok <- SshEntries.write(server.dir, adopted_entries(server, given, vars["ssh_from"])),
          :ok <- write_vars(server, vars, vars_path(server)),
          :ok <- init(server),
          :ok <- import_each(server, imports),
@@ -919,8 +933,7 @@ defmodule EhosPlatform.Server do
            write_place(
              server,
              Map.put(place, "ssh_key", portable_path(server.ssh_key, server.user_home))
-           ),
-         :ok <- SshEntries.write(server.dir, adopted_entries(server, given, vars["ssh_from"])) do
+           ) do
       File.rm(plan)
 
       {:ok,
@@ -2268,15 +2281,23 @@ defmodule EhosPlatform.Server do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp write_vars(server, vars, path) do
-    with :ok <- File.mkdir_p(server.dir),
-         :ok <- File.chmod(server.dir, 0o700),
-         :ok <- PrivateFile.write(path, Jason.encode_to_iodata!(vars, pretty: true)) do
-      :ok
-    else
-      {:error, reason} ->
-        {:error, "#{server.dir} cannot be written: #{:file.format_error(reason)}"}
-    end
+    with :ok <- private_dir(server),
+         do:
+           path
+           |> PrivateFile.write(Jason.encode_to_iodata!(vars, pretty: true))
+           |> dir_written(server)
   end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private_dir(server) do
+    with :ok <- server.dir |> File.mkdir_p() |> dir_written(server),
+         do: server.dir |> File.chmod(0o700) |> dir_written(server)
+  end
+
+  defp dir_written(:ok, _server), do: :ok
+
+  defp dir_written({:error, reason}, server),
+    do: {:error, "#{server.dir} cannot be written: #{:file.format_error(reason)}"}
 
   # A variable `up` wrote before, so running it again without the option keeps it: a different
   # availability domain is a different server.
