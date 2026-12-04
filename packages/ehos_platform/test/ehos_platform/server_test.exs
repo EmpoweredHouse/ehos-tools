@@ -3085,6 +3085,18 @@ defmodule EhosPlatform.ServerTest do
                 )}
     end
 
+    # ehos-tools#1435: a `tofu` that could not start applied nothing of the modules.
+    test "says nothing of the modules was applied when tofu cannot start for the apply", %{
+      opts: opts
+    } do
+      mock_tofu(%{"apply" => {:error, :not_found}})
+
+      assert Server.up(Keyword.put(opts, :provider, "aws")) ==
+               {:error,
+                "`tofu` is not installed, or not at the version EHOS pins: `ehosctl doctor` " <>
+                  "says what is missing (`mix ehos.doctor` in eh-os)"}
+    end
+
     # ehos-tools#1435: the lift changed the state, but the apply of the modules never started, so
     # the error says nothing was applied, and a caller keeps the modules it applied before.
     test "on GCP, says nothing of the modules was applied when up stops after the lift and " <>

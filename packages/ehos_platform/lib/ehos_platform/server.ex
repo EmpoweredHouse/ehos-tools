@@ -2209,7 +2209,7 @@ defmodule EhosPlatform.Server do
              :ok <- first_pending(server, made_fresh?(server, planned), mark),
              :ok <- mark_replaced(server, replaced),
              :ok <- keep_vars(server, next),
-             :ok <- applied(run_apply(server, plan, planned.deleted)),
+             :ok <- run_apply(server, plan, planned.deleted),
              :ok <- applied(made(server, planned.created?, mark)) do
           {:ok, before, planned.created?}
         end
@@ -2464,8 +2464,10 @@ defmodule EhosPlatform.Server do
       # The account is pinned after every apply, a failed one included: one that failed partway
       # may have made billable resources already, and a profile that later names another account
       # must not make a second set there.
+      # Once `tofu apply` ran, whatever stops `up` says so (`applied/1`); a `tofu` that could not
+      # start applied nothing.
       {_output, 0} ->
-        with :ok <- pin(server), do: forget_removed(server, removed)
+        applied(with :ok <- pin(server), do: forget_removed(server, removed))
 
       {output, status} when is_binary(output) ->
         failed =
@@ -2478,11 +2480,13 @@ defmodule EhosPlatform.Server do
 
         case pin(server) do
           :ok ->
-            {:error, failed}
+            {:error, Failure.applied(failed)}
 
           {:error, message} ->
             {:error,
-             Failure.joined(failed, "\nThe account it was applied in is not recorded: ", message)}
+             failed
+             |> Failure.joined("\nThe account it was applied in is not recorded: ", message)
+             |> Failure.applied()}
         end
 
       result ->
