@@ -114,7 +114,8 @@ moves the folder, it keeps the state passphrase of that installation in the keyc
 name of the new folder. If the keychain cannot keep it, or that folder exists, the command moves
 nothing. The command
 prints how to read that passphrase with the tool of the system. If the copy cannot be written, the
-command puts the installation that was there back.
+command puts the installation that was there back. Do not run two imports of one installation at the same
+time: each keeps the passphrase that it reads, which the other can change.
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
