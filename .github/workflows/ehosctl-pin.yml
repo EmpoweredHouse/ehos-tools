@@ -236,6 +236,7 @@ jobs:
     environment: release-app
     permissions:
       contents: read # the checkout, and whether the branch exists
+      pull-requests: read # whether a pull request is open from it
     env:
       VERSION_INPUT: ${{ inputs.version }}
     steps:
@@ -287,7 +288,9 @@ jobs:
             echo "BRANCH=pin/ehosctl-$version"
           } >> "$GITHUB_ENV"
 
-      # A dispatch again opens no second pull request.
+      # A dispatch again opens no second pull request. A branch with no open pull request, left by
+      # a run whose pull request failed or by one closed without a merge, stops the run, so that
+      # refuse says to delete it.
       - id: branch
         name: The pin branch does not exist yet
         env:
@@ -295,8 +298,12 @@ jobs:
         run: |
           set -euo pipefail
           if answer=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" 2>&1); then
-            echo "::notice::$BRANCH exists already: no second pull request."
-            echo "$BRANCH exists already: no second pull request." >> "$GITHUB_STEP_SUMMARY"
+            open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq length)
+            if [ "$open" = 0 ]; then
+              echo "::error::$BRANCH exists with no open pull request: delete it, then dispatch again"; exit 1
+            fi
+            echo "::notice::$BRANCH has an open pull request already: no second one."
+            echo "$BRANCH has an open pull request already: no second one." >> "$GITHUB_STEP_SUMMARY"
             echo "exists=true" >> "$GITHUB_OUTPUT"
           elif grep -q "HTTP 404" <<< "$answer"; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -368,7 +375,7 @@ jobs:
           cat > "$RUNNER_TEMP/pin.md" <<'BODY'
           ehosctl @VERSION@ is released, but [the workflow that moves the pin](@RUN@) could not open its pull request. Until a pull request moves the pin, `Ehosctl.TemplateTest` fails each pull request that runs the tests of ehosctl.
 
-          Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. Or open the pull request by hand, with these steps:
+          Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first. Or open the pull request by hand, with these steps:
 
           1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to the SHA-256 alone from the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@).
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.

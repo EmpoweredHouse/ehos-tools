@@ -156,6 +156,14 @@ defmodule ReleaseEhosctlTest do
     [before_find, _after] = String.split(patch["run"], "find .changes/unreleased", parts: 2)
     assert before_find =~ "mkdir -p .changes/unreleased"
 
+    # A branch left with no open pull request fails the run, so refuse says to delete it.
+    branch = Enum.find(jobs(@pin)["open"]["steps"], &(&1["id"] == "branch"))
+
+    assert branch["run"] =~
+             ~s(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open)
+
+    assert branch["run"] =~ ~r/if \[ "\$open" = 0 \]; then\n.*exit 1\n/
+
     refuse = jobs(@pin)["refuse"]
     assert refuse["needs"] == ["collect", "open"]
     assert refuse["if"] =~ "!cancelled()"
