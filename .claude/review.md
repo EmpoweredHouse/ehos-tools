@@ -309,6 +309,9 @@ Look for these on purpose; each one has already happened here.
   the program alone sees neither. `ReleaseWorkflowTest` runs `bash -n` on every step of every
   workflow, and refuses a quote mark that opens a quote after a letter or closes one before a
   letter; its comment says what that walk of the quotes does not read (#1288).
+- A test that reads a workflow's steps as text reads their `if:` too: `before_token/1` joined the
+  `run:` of every step before the token, so a check skipped in one mode of the job (`refresh`)
+  still counted as run. Hold which steps have an `if:`, and that the checks have none (#1484).
 - A Renovate manager is tried with a local lookup (`renovate --platform=local --dry-run=lookup`)
   against the files it reads, and every file that holds the same pin is read too: a pattern for
   `.tool-versions` matched `changie = ` in `mise.toml`, Hex's versioning wrote `== 1.8.17` for a
