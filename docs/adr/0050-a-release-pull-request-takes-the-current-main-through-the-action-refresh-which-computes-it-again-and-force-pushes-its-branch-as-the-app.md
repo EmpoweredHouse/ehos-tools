@@ -58,6 +58,8 @@ the stage `open` already has, and changes nothing that T-34 holds.
 - prepares the release on the current `main` at `X.Y.Z`. `ehos_release` refuses when the fragments
   on `main` now give a version above `X.Y.Z`: the maintainer closes the pull request, deletes the
   branch and opens the release again;
+- refuses when the branch holds a release of a `main` that the run's commit does not contain, as
+  a run started again on an earlier commit would;
 - checks the patch as `open` does, then force-pushes one commit on the current `main` to the branch;
 - writes the new description into the pull request when it differs from the one there, and then
   comments that the description changed. It differs, for example, when `main` gained fragments of

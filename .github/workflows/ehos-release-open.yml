@@ -340,7 +340,9 @@ jobs:
           fi
 
       # T-50: the one open pull request into main from the release's branch in this repository, and
-      # its head, which the force-push may replace alone.
+      # its head, which the force-push may replace alone. The head is one commit on a main that this
+      # run's commit must contain: a run started again keeps its first commit, and must not put a
+      # release of an older main over a newer one.
       - name: The release branch has one open pull request to refresh
         if: inputs.refresh
         env:
@@ -354,9 +356,19 @@ jobs:
           if ! [[ "$found" =~ ^([0-9]+)\ ([0-9a-f]{40})$ ]]; then
             echo "::error::$BRANCH has no open pull request into main to refresh"; exit 1
           fi
+          number=${BASH_REMATCH[1]}
+          head=${BASH_REMATCH[2]}
+          parent=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head" --jq '.parents[0].sha')
+          if ! [[ "$parent" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The head of $BRANCH has no parent commit to compare"; exit 1
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$parent...$GITHUB_SHA" --jq .status)
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::$BRANCH holds a release of a main that $GITHUB_SHA does not contain: start a new refresh on main"; exit 1
+          fi
           {
-            echo "NUMBER=${BASH_REMATCH[1]}"
-            echo "HEAD_SHA=${BASH_REMATCH[2]}"
+            echo "NUMBER=$number"
+            echo "HEAD_SHA=$head"
           } >> "$GITHUB_ENV"
 
       - id: token

@@ -356,6 +356,12 @@ defmodule ReleaseWorkflowTest do
 
     assert before_token("open") =~ "pulls?state=open&base=main&head="
 
+    # A run started again keeps its first commit: it refuses a branch on a main its commit lacks.
+    assert before_token("open") =~ ~S(compare/$parent...$GITHUB_SHA)
+
+    assert before_token("open") =~
+             ~S(if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then)
+
     # Every check before the token runs in both modes: a step the refresh skipped would let the
     # App push a patch nobody checked.
     moded = for step <- steps_before_token("open"), step["if"] != nil, do: step["name"]

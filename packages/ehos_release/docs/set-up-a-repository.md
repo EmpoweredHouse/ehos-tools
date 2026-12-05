@@ -391,6 +391,9 @@ fails or is skipped, so that the issue opens.
 - **The action `refresh` fails because the version is below the floor that the fragments give.**
   The fragments on `main` now need a higher version than the branch has. Close the pull request,
   delete its branch, and start the workflow with the action `open`.
+- **The action `refresh` fails with "holds a release of a main that … does not contain".** The
+  run started on an older commit than the release on the branch, as a run started again keeps its
+  first commit. Start a new refresh on `main`.
 - **The stage `tag` opens an issue and makes no tag.** Read the reasons in the issue. Before you
   tag by hand, make sure that the tag does not exist already.
 

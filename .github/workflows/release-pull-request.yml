@@ -46,9 +46,9 @@ permissions: {}
 
 # One run at a time for a commit, so that a run by hand of `tag` does not race the run of the push.
 # An open or a refresh waits for no commit's runs: it holds its component's group, on the ref it
-# was started from (T-50). Two refreshes of a component then never overlap, and the one started
-# later, on a main at least as new, runs last. A run that waits is cancelled when a later one of
-# its group starts, which takes its place.
+# was started from (T-50). Two refreshes of a component then never overlap. A run that waits is
+# cancelled when a later one of its group starts, which takes its place. A run started again keeps
+# its first commit, so the stage itself refuses to replace a release of a newer main.
 concurrency:
   group: >-
     ${{ (inputs.action == 'open' || inputs.action == 'refresh')
