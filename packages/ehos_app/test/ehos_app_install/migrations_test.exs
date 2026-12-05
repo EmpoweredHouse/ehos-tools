@@ -13,15 +13,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
   """
 
   # The migration that takes the verifier's tables of a project an earlier version made to the
-  # version that holds signed-in people: rolled back, it takes version 4 alone, not the tables
-  # the first migration made.
-  @verifier_v3_upgrade """
-  defmodule Test.Repo.Migrations.UpgradeEhosContractAuthToV4 do
+  # current version: rolled back, it takes version 5 alone, not the tables the first migration
+  # made.
+  @verifier_upgrade """
+  defmodule Test.Repo.Migrations.UpgradeEhosContractAuthToV5 do
     use Ecto.Migration
 
-    def up, do: EhosContract.Auth.Migrations.up(version: 4)
+    def up, do: EhosContract.Auth.Migrations.up(version: 5)
 
-    def down, do: EhosContract.Auth.Migrations.down(version: 4)
+    def down, do: EhosContract.Auth.Migrations.down(version: 5)
   end
   """
 
@@ -44,12 +44,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
              ]
     end
 
-    # ehos_contract 0.15.0 moved the engine's tables to version 7, and the engine refuses to
-    # start on 5: a project an earlier version made gets a migration for 6, whether its migration
-    # named version 5, as 0.33.0 to 0.36.0 wrote it, version 4, or called `up()`, as the earliest
-    # versions wrote it.
-    for call <- ["up(version: 6)", "up(version: 5)", "up(version: 4)", "up()"] do
-      test "migrates the engine's tables to version 7, from a project whose migration calls #{call}" do
+    # ehos_contract 0.22.0 moved the engine's tables to version 8, and the engine refuses to
+    # start on an earlier one: a project an earlier version made gets a migration for 8, whether
+    # its migration named version 7, as 0.37.0 to 0.45.0 wrote it, version 5, as 0.33.0 to 0.36.0
+    # wrote it, version 4, or called `up()`, as the earliest versions wrote it.
+    for call <- ["up(version: 7)", "up(version: 6)", "up(version: 5)", "up(version: 4)", "up()"] do
+      test "migrates the engine's tables to version 8, from a project whose migration calls #{call}" do
         upgraded =
           phx_test_project()
           |> Igniter.create_new_file(
@@ -68,16 +68,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
           |> Igniter.compose_task("ehos_app.install", ["--yes"])
           |> apply_igniter!()
 
-        [migration] = migrations(upgraded, "upgrade_ehos_contract_to_v7")
+        [migration] = migrations(upgraded, "upgrade_ehos_contract_to_v8")
 
-        # Rolled back, it takes version 7 alone, not the tables the first migration made.
+        # Rolled back, it takes version 8 alone, not the tables the first migration made.
         assert content(upgraded, migration) == """
-               defmodule Test.Repo.Migrations.UpgradeEhosContractToV7 do
+               defmodule Test.Repo.Migrations.UpgradeEhosContractToV8 do
                  use Ecto.Migration
 
-                 def up, do: EhosContract.Migrations.up(version: 7)
+                 def up, do: EhosContract.Migrations.up(version: 8)
 
-                 def down, do: EhosContract.Migrations.down(version: 7)
+                 def down, do: EhosContract.Migrations.down(version: 8)
                end
                """
 
@@ -88,8 +88,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
     end
 
     # A commit of its own may be a later one, so the engine's tables still move; an earlier one
-    # refuses version 7, and the warning that keeps the commit says so.
-    test "migrates the engine's tables to version 7 on a commit it does not know, and says what that needs" do
+    # refuses version 8, and the warning that keeps the commit says so.
+    test "migrates the engine's tables to version 8 on a commit it does not know, and says what that needs" do
       engine =
         {:ehos_contract, "~> 0.14.0",
          github: "EmpoweredHouse/ehos_contract",
@@ -116,7 +116,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
 
       assert dep(upgraded, :ehos_contract) == engine
-      assert [_migration] = migrations(upgraded, "upgrade_ehos_contract_to_v7")
+      assert [_migration] = migrations(upgraded, "upgrade_ehos_contract_to_v8")
 
       # The drain's clock left out has its own warning (Mix.Tasks.EhosApp.InstallTest.TestTools).
       assert Enum.reject(upgraded.warnings, &String.starts_with?(&1, "config/test.exs does not")) ==
@@ -124,10 +124,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
                  """
                  ehos_contract was on a source or a commit of ehos_contract that this version of ehos_app
                  does not know, so it was left as it is. This ehos_app is written for ehos_contract's
-                 release v0.21.0 (49fc60a048cbb48779c08ce61452a46178d03161); signing people in through
+                 release v0.22.0 (18bcf1f5897f4f4ec592b31ff8793edf5969b5b9); signing people in through
                  EHOS needs da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb or a later commit.
-                 The engine's migrations go to version 7 of its tables, which needs
-                 ehos_contract v0.16.0 or a later commit: an earlier engine refuses it.
+                 The engine's migrations go to version 8 of its tables, which needs
+                 ehos_contract v0.22.0 or a later commit: an earlier engine refuses it.
                  Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
                  gives in production, and the bus in memory in development and the tests. Run the
                  installer again once the project is on ehos_contract's release.
@@ -148,16 +148,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
              defmodule Test.Repo.Migrations.AddEhosContract do
                use Ecto.Migration
 
-               def up, do: EhosContract.Migrations.up(version: 7)
+               def up, do: EhosContract.Migrations.up(version: 8)
 
                def down, do: EhosContract.Migrations.down()
              end
              """
 
-      assert migrations(new_project, "upgrade_ehos_contract_to_v7") == []
+      assert migrations(new_project, "upgrade_ehos_contract_to_v8") == []
     end
 
-    test "migrates the verifier's tables to the version that holds signed-in people, in a project an earlier version made" do
+    test "migrates the verifier's tables to the current version, in a project an earlier version made" do
       upgraded =
         phx_test_project()
         |> Igniter.create_new_file(
@@ -175,12 +175,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
         |> apply_igniter!()
 
-      [migration] = migrations(upgraded, "upgrade_ehos_contract_auth_to_v4")
+      [migration] = migrations(upgraded, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(upgraded, migration) == @verifier_v3_upgrade
+      assert content(upgraded, migration) == @verifier_upgrade
 
       # A new project's verifier migration goes to the current version itself.
-      assert migrations(installed(), "upgrade_ehos_contract_auth_to_v4") == []
+      assert migrations(installed(), "upgrade_ehos_contract_auth_to_v5") == []
     end
 
     test "names the verifier's version in a new project's migration, and adds none to reach it" do
@@ -191,16 +191,34 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
              defmodule Test.Repo.Migrations.AddEhosContractAuth do
                use Ecto.Migration
 
-               def up, do: EhosContract.Auth.Migrations.up(version: 4)
+               def up, do: EhosContract.Auth.Migrations.up(version: 5)
 
                def down, do: EhosContract.Auth.Migrations.down()
              end
              """
 
-      assert migrations(igniter, "upgrade_ehos_contract_auth_to_v4") == []
+      assert migrations(igniter, "upgrade_ehos_contract_auth_to_v5") == []
     end
 
-    test "migrates the verifier's tables to version 4 on a project that followed main" do
+    # ehos_contract_auth 0.22.0 records the client of each decision at version 5, and does not
+    # start on 4, which 0.37.0 to 0.45.0 named in a new project's migration.
+    test "migrates the verifier's tables to version 5 from a project whose migration names version 4" do
+      igniter =
+        phx_test_project()
+        |> Igniter.create_new_file(
+          "priv/repo/migrations/20260930000000_add_ehos_contract_auth.exs",
+          String.replace(@v02_verifier_migration, "up()", "up(version: 4)")
+        )
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", ["--yes"])
+        |> apply_igniter!()
+
+      [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
+
+      assert content(igniter, migration) == @verifier_upgrade
+    end
+
+    test "migrates the verifier's tables to version 5 on a project that followed main" do
       igniter =
         phx_test_project()
         |> Igniter.create_new_file(
@@ -218,12 +236,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
         |> apply_igniter!()
 
-      [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v4")
+      [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, migration) == @verifier_v3_upgrade
+      assert content(igniter, migration) == @verifier_upgrade
     end
 
-    test "migrates the verifier's tables to version 4 on a commit it does not know, too" do
+    test "migrates the verifier's tables to version 5 on a commit it does not know, too" do
       igniter =
         phx_test_project()
         |> Igniter.create_new_file(
@@ -234,9 +252,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
         |> apply_igniter!()
         |> Igniter.compose_task("ehos_app.install", ["--yes"])
 
-      [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v4")
+      [migration] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, migration) == @verifier_v3_upgrade
+      assert content(igniter, migration) == @verifier_upgrade
     end
 
     # Laid out as a developer may leave a file, unformatted: written to the test project's files
@@ -246,42 +264,42 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
         String.replace(
           @v02_verifier_migration,
           "Migrations.up()",
-          "Migrations.up() # later: EhosContract.Auth.Migrations.up(version: 4)"
-        ) <> "# later: EhosContract.Auth.Migrations.up(version: 4)\n"
+          "Migrations.up() # later: EhosContract.Auth.Migrations.up(version: 5)"
+        ) <> "# later: EhosContract.Auth.Migrations.up(version: 5)\n"
 
       igniter =
         phx_test_project()
         |> with_file("priv/repo/migrations/20260930000000_add_ehos_contract_auth.exs", migration)
         |> Igniter.compose_task("ehos_app.install", [])
 
-      [upgrade] = migrations(igniter, "upgrade_ehos_contract_auth_to_v4")
+      [upgrade] = migrations(igniter, "upgrade_ehos_contract_auth_to_v5")
 
-      assert content(igniter, upgrade) == @verifier_v3_upgrade
+      assert content(igniter, upgrade) == @verifier_upgrade
     end
 
-    test "recognises the call to version 4 however it is laid out" do
+    test "recognises the call to version 5 however it is laid out" do
       igniter =
         phx_test_project()
         |> with_file(
           "priv/repo/migrations/20260930000000_add_ehos_contract_auth.exs",
           @v02_verifier_migration
         )
-        |> with_file("priv/repo/migrations/20260930000001_to_v4_by_hand.exs", """
-        defmodule Test.Repo.Migrations.ToV4ByHand do
+        |> with_file("priv/repo/migrations/20260930000001_to_v5_by_hand.exs", """
+        defmodule Test.Repo.Migrations.ToV5ByHand do
           use Ecto.Migration
 
           def up do
             EhosContract.Auth.Migrations.up(
-              version: 4
+              version: 5
             )
           end
 
-          def down, do: EhosContract.Auth.Migrations.down(version: 4)
+          def down, do: EhosContract.Auth.Migrations.down(version: 5)
         end
         """)
         |> Igniter.compose_task("ehos_app.install", [])
 
-      assert migrations(igniter, "upgrade_ehos_contract_auth_to_v4") == []
+      assert migrations(igniter, "upgrade_ehos_contract_auth_to_v5") == []
     end
 
     test "puts Oban's tables in the application's schema" do
@@ -349,17 +367,17 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
       assert dep(igniter, :ehos_contract_auth) == verifier_on_unknown_commit()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.21.0",
+               {:ehos_contract, "~> 0.22.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
-                ref: "49fc60a048cbb48779c08ce61452a46178d03161",
+                ref: "18bcf1f5897f4f4ec592b31ff8793edf5969b5b9",
                 override: true}
 
       assert igniter.issues == []
       assert igniter.warnings == [auth_left_warning()]
 
       # Its tables were never migrated here, so its first migration goes to the current version.
-      assert migrations(igniter, "upgrade_ehos_contract_auth_to_v4") == []
+      assert migrations(igniter, "upgrade_ehos_contract_auth_to_v5") == []
     end
 
     # ehos_contract 0.4.0 removed a contract's own `process` and `terminal:`: a project moved
@@ -388,7 +406,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
       assert igniter.warnings == [
                """
                lib/test/contracts/old.ex declares a `process` of its own or an event
-               `terminal:`, which ehos_contract v0.21.0 refuses to compile. Remove
+               `terminal:`, which ehos_contract v0.22.0 refuses to compile. Remove
                them, and write the run as a module of its own, `use EhosContract.Process`, as
                deps/ehos_contract/packages/ehos_contract/docs/process.md says.
                """

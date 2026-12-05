@@ -157,7 +157,16 @@ name of the new folder. If the command cannot read the keychain, the keychain ca
 passphrase, or that folder exists, the command moves nothing. The command
 prints how to read that passphrase with the tool of the system, and how to remove it. Remove it
 when you remove the moved folder: no ehosctl command removes it. If the copy cannot be written, the
-command puts the installation that was there back. Do not run two imports of one installation at the same
+command puts the installation that was there back. If the keychain keeps the same passphrase
+under the name of the installation, the command prints how to remove the copy that it kept.
+Otherwise, as when another import wrote there, it prints how to read the copy. Keep the copy. If
+`ehosctl server` cannot open the installation, set `EHOS_STATE_PASSPHRASE` to it. If the command
+cannot put the installation back, it prints where the installation is, and how to read its
+passphrase. Move the folder back to `~/.ehos/office` when nothing else is there. Keep the passphrase
+until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE` not set. Another
+import of that name can write over the passphrase under its own name. The command prints each of
+these commands only if it is safe to paste into a shell. Otherwise it prints only the name under
+which the keychain keeps the passphrase. Do not run two imports of one installation at the same
 time: each keeps the passphrase that it reads, which the other can change.
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
@@ -219,7 +228,10 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
 open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
-and the keychain that keeps the state passphrase. Neither prints a secret.
+and the keychain that keeps the state passphrase. `kept_state_passphrase_as` is the name under
+which the keychain keeps the passphrase of the installation that `import --force` moved aside. It
+is null without `--force`, and when the keychain kept no passphrase for that installation.
+Neither prints a secret.
 
 ## Next steps
 

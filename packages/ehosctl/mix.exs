@@ -3,13 +3,13 @@ defmodule Ehosctl.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.66.0"
+  @version "0.67.0"
 
   # The pages of `docs/commands/`, in the order the reference lists them: how a command answers
   # first, then the local commands, signing in, the governed commands, and the platform's last.
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
-                    status domains versions server install upgrade add-database server-invite
+                    status domains assistant-clients versions server install upgrade add-database server-invite
                     server-admin server-handover server-export)
 
   def project do
@@ -168,6 +168,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Status,
           Ehosctl.InstallationDomain,
           Ehosctl.Domains,
+          Ehosctl.AssistantClients,
           Ehosctl.Versions,
           Ehosctl.Changelog
         ],
@@ -226,6 +227,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.BrowserImpl,
           Ehosctl.Clock,
           Ehosctl.ClockImpl,
+          Ehosctl.FileSystem,
+          Ehosctl.FileSystemImpl,
           Ehosctl.HTTP,
           Ehosctl.HTTPImpl,
           Ehosctl.OS,
