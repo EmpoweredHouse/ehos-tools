@@ -86,7 +86,7 @@ defmodule ReleaseEhosctlTest do
 
   # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
   # after the tag, so the release cannot move the pin: `pin` dispatches `ehosctl-pin.yml` on `main`,
-  # where the release App's key is, which opens the pull request (T-50).
+  # where the release App's key is, which opens the pull request (T-51).
   test "pin dispatches ehosctl-pin.yml on main with the version, after the latest release installs, while it is latest" do
     pin = jobs(@release)["pin"]
 
@@ -117,7 +117,7 @@ defmodule ReleaseEhosctlTest do
     refute run =~ "gh issue"
   end
 
-  # T-50: the pin's pull request names the binary the release published, from this repository and
+  # T-51: the pin's pull request names the binary the release published, from this repository and
   # the tag, and moves the pin only up; on failure a person gets the steps in an issue.
   test "ehosctl-pin.yml checks the latest release and its binary before it writes the patch" do
     collect = jobs(@pin)["collect"]

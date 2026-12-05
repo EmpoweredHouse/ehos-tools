@@ -17,7 +17,7 @@
 # allows it) are the repository's settings.
 # `install` then installs the release through mise on four platforms, and `pin`, which may start
 # workflows alone, dispatches `ehosctl-pin.yml`, which opens the pull request that moves the
-# template's pin (T-50).
+# template's pin (T-51).
 name: Release ehosctl
 
 on:
@@ -277,7 +277,7 @@ jobs:
   # and `Ehosctl.TemplateTest` fails every pull request that runs ehosctl's tests until a pull
   # request moves the pin (CONTRIBUTING.md, "Releasing `ehosctl`"). The binary exists only after
   # the tag, so the release cannot carry the pin; this job dispatches `ehosctl-pin.yml` on `main`,
-  # where the release App's key is, to open that pull request (T-50), once the SHA256SUMS just
+  # where the release App's key is, to open that pull request (T-51), once the SHA256SUMS just
   # published repeats the hash `release` checked. Only for the release marked latest at publish and
   # still latest when this job runs, which is the one the test asks for, and only once mise
   # installs it everywhere. It may start workflows, nothing else.
@@ -324,7 +324,7 @@ jobs:
             echo "$latest is the latest release now, not $TAG: no pin for $TAG." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # T-50: ehosctl-pin.yml, on main, opens the pull request that moves the pin, or the issue
+          # T-51: ehosctl-pin.yml, on main, opens the pull request that moves the pin, or the issue
           # that says how when it cannot. A dispatch again opens no second one.
           gh workflow run ehosctl-pin.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"
           echo "Dispatched ehosctl-pin.yml on main for $VERSION." >> "$GITHUB_STEP_SUMMARY"

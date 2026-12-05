@@ -2022,7 +2022,7 @@ if Code.ensure_loaded?(Igniter) do
     # test/fixtures/ci_workflows/, which is named by the first version that wrote it. The template
     # takes no assigns, so a version wrote the same bytes into every project. A change to
     # `ci.yml.eex` adds the hash of the workflow the last release wrote here, and that file to
-    # test/fixtures/ci_workflows/; after an `ehosctl` release, `ehosctl-pin.yml` does it (T-50).
+    # test/fixtures/ci_workflows/; after an `ehosctl` release, `ehosctl-pin.yml` does it (T-51).
     @earlier_ci_workflows [
       "4c1a95dfe62e3d2f429b260416d4b4e2b3266de0281ee351bf514f04c6320743",
       "0f26900d5726a2c9510365b943ac4246e57b81d80ac57dd434901bcd47733c61",

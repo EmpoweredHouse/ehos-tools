@@ -494,7 +494,7 @@ describes. The `ehos-dev:release` skill says how to apply it.
   installs them back through mise. The binary exists only after the tag, so the release cannot
   move the `ehosctl` that the template's CI pins. When the release is marked latest and installs
   everywhere, `release-ehosctl.yml` starts `ehosctl-pin.yml` on `main`
-  ([T-50](docs/adr/0050-after-an-ehosctl-release-a-workflow-on-main-opens-the-pull-request-that-moves-the-template-s-pin-with-the-release-app-s-token.md)).
+  ([T-51](docs/adr/0051-after-an-ehosctl-release-a-workflow-on-main-opens-the-pull-request-that-moves-the-template-s-pin-with-the-release-app-s-token.md)).
   That workflow checks the release and its binary, and the release App opens the pull request
   "The template CI runs ehosctl X.Y.Z". The pull request sets the two values every job reads,
   `PINNED_EHOSCTL_VERSION` and `PINNED_EHOSCTL_SHA256` in `ci.yml.eex`. It also adds a fragment

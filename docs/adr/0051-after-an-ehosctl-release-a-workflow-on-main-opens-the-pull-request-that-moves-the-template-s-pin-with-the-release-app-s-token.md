@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1483; EmpoweredHouse/ehos-tools#1481; GitHub's Actions documentation on events a GITHUB_TOKEN triggers, read on 5 December 2026]
 ---
 
-# T-50 · After an `ehosctl` release, a workflow on `main`, `ehosctl-pin.yml`, opens the pull request that moves the template's pin, with the release App's token; the pin still has to be the newest release
+# T-51 · After an `ehosctl` release, a workflow on `main`, `ehosctl-pin.yml`, opens the pull request that moves the template's pin, with the release App's token; the pin still has to be the newest release
 
 ## Context and problem statement
 

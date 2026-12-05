@@ -64,7 +64,7 @@ defmodule Ehosctl.TemplateTest do
   # pins, while its developers run the newest; a gate `verify` gains reaches CI only when the pin
   # moves (ehos-tools#332). An `ehosctl` release pins the `ehos_app` before it, so the newest the
   # template can pin is the newest released, and a pull request after an `ehosctl` tag moves the
-  # pin, which `ehosctl-pin.yml` opens (T-50; CONTRIBUTING.md, "Releasing `ehosctl`"). Only tags
+  # pin, which `ehosctl-pin.yml` opens (T-51; CONTRIBUTING.md, "Releasing `ehosctl`"). Only tags
   # released before this commit count: one on it is the release being built, whose binary does not
   # exist yet, and one off its history, a newer minor's, is not what a patch to an older minor pins.
   test "the template's CI runs the newest ehosctl this repository released" do

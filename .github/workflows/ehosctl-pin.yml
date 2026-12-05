@@ -1,4 +1,4 @@
-# T-50: after an `ehosctl` release, the pull request that moves the `ehosctl` the template's CI
+# T-51: after an `ehosctl` release, the pull request that moves the `ehosctl` the template's CI
 # runs. `release-ehosctl.yml` dispatches it on `main` once the release is latest and installs
 # everywhere; an administrator may dispatch it by hand with the version, to recover a run that
 # failed. A person reviews and merges the pull request.
@@ -177,7 +177,7 @@ jobs:
             workflow="its hash in \`@earlier_ci_workflows\`, its fixture as \`$first.yml\`, and $first in CITest."
           fi
           printf '%s\n' \
-            "ehosctl $VERSION is released and marked latest. This pull request moves the \`ehosctl\` that the CI of a generated application runs from $pinned to $VERSION. \`ehosctl-pin.yml\` opened it (T-50). Until it merges, \`Ehosctl.TemplateTest\` fails each pull request that runs the tests of ehosctl." \
+            "ehosctl $VERSION is released and marked latest. This pull request moves the \`ehosctl\` that the CI of a generated application runs from $pinned to $VERSION. \`ehosctl-pin.yml\` opened it (T-51). Until it merges, \`Ehosctl.TemplateTest\` fails each pull request that runs the tests of ehosctl." \
             "" \
             "## What" \
             "" \

@@ -1,7 +1,7 @@
 defmodule ReleaseWorkflowTest do
   # T-34, as eh-os D-197 does for its CI App: the release App's key can tag and push release
   # branches, and the environment `release-app` that holds it admits any workflow on `main`. So the
-  # key stays with the release workflows, and the pin of ehosctl that T-50 opens with it, only while
+  # key stays with the release workflows, and the pin of ehosctl that T-51 opens with it, only while
   # no other workflow names it, and is safe there only
   # while the jobs that name the environment run nothing but a checkout, git, gh, jq and GitHub's
   # token action, on inputs that reach them through `env:` alone, and check what they act on
@@ -18,7 +18,7 @@ defmodule ReleaseWorkflowTest do
   @release Map.values(@stages)
   @pins Path.join(@workflows, "ehos-pins.yml")
   @caller Path.join(@workflows, "release-pull-request.yml")
-  # T-50: the pull request that moves the template's pin of ehosctl after its release.
+  # T-51: the pull request that moves the template's pin of ehosctl after its release.
   @pin Path.join(@workflows, "ehosctl-pin.yml")
 
   # The two stages that hold the key, their one caller, which passes it by name, and the pin.
