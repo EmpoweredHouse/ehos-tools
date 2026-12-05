@@ -2,10 +2,10 @@ defmodule ReleaseWorkflowTest do
   # T-34, as eh-os D-197 does for its CI App: the release App's key can tag and push release
   # branches, and the environment `release-app` that holds it admits any workflow on `main`. So the
   # key stays with the release workflows, and the pin of ehosctl that T-51 opens with it, only while
-  # no other workflow names it, and is safe there only
-  # while the jobs that name the environment run nothing but a checkout, git, gh, jq and GitHub's
-  # token action, on inputs that reach them through `env:` alone, and check what they act on
-  # before they mint the token. This holds against a mistake, not against a change to this test.
+  # no other workflow names it, and is safe there only while the jobs that name the environment run
+  # nothing but a checkout, git, gh, jq and GitHub's token action, on inputs that reach them through
+  # `env:` alone, and check what they act on before they mint the token. This holds against a
+  # mistake, not against a change to this test.
   use ExUnit.Case, async: true
 
   @workflows Path.expand("../../../.github/workflows", __DIR__)

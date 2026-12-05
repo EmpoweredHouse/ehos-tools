@@ -1,7 +1,7 @@
 # T-51: after an `ehosctl` release, the pull request that moves the `ehosctl` the template's CI
 # runs. `release-ehosctl.yml` dispatches it on `main` once the release is latest and installs
-# everywhere; an administrator may dispatch it by hand with the version, to recover a run that
-# failed. A person reviews and merges the pull request.
+# everywhere; a person with write access may dispatch it by hand with the version, to recover a
+# run that failed. A person reviews and merges the pull request.
 #
 #   collect  no key, a token that reads: checks that the version is the release marked latest and
 #            that its ehosctl_linux_x64 is the binary its SHA256SUMS and its attestation name, then
@@ -206,7 +206,9 @@ jobs:
             "A workflow wrote this change, and no author reviewed it. Before you merge, check:" \
             "" \
             "- the notes of ehosctl $VERSION (#$RELEASED) change nothing that the generated CI reads: the JSON and the exit codes of \`verify\`, \`builds register --json\`, \`env\` and \`deploy --json\`;" \
-            "- the fragment says what changed for an application;" \
+            "- the fragment says what changed for an application, and no other unreleased fragment says that the CI runs an older ehosctl;" \
+            "- every commit on the branch is the commit of the release App, since any person with write access can push to it;" \
+            "- no pin pull request for an older version is still open: close it if one is;" \
             "- the checks pass." \
             "" \
             "The workflow checked that v$VERSION is the latest release, and that its \`ehosctl_linux_x64\` has the SHA-256 above and an attestation of \`release-ehosctl.yml\` at the tag." \
@@ -387,7 +389,7 @@ jobs:
 
           1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to the SHA-256 alone from the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@).
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
-          3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, with its fixture.
+          3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, its fixture to `test/fixtures/ci_workflows/`, and its version to `@earlier_workflows` in `test/ehos_app_install/ci_test.exs`.
 
           CONTRIBUTING.md, "Releasing `ehosctl`", says why the pin moves after the tag.
           BODY
