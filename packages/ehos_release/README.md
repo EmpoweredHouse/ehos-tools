@@ -31,6 +31,27 @@ the third.
 The release adds no commit after the merge. `main` keeps the version of the last release, and the
 next release raises it.
 
+## Take the current main into a release pull request
+
+Only the release App can push to the branch of a release pull request. So GitHub does not offer
+**Update branch**, and the pull request keeps the `main` that the release started from. A run of
+its checks again tests the same merge. If the release needs a later change of `main` to pass,
+refresh it:
+
+1. Start the release workflow on `main` with the action `refresh` and the component.
+2. The workflow finds the open release pull request of the component. It computes the release again
+   on the current `main`, at the version of the branch.
+3. The workflow checks the change as it does for a new release. Then it force-pushes the branch as
+   the App.
+
+The checks of the pull request then test the current `main`. If the branch protection of `main`
+dismisses stale approvals, GitHub dismisses the approvals of the earlier head. If `main` has new fragments of the component, the workflow writes the new
+description into the pull request and adds a comment about it. If those fragments need a higher
+version than the branch has, the refresh fails. Close the pull request, delete its branch, and open
+the release again.
+
+## How the version is chosen
+
 The kinds of the fragments give the lowest version that the release can take. The `auto` field of
 each kind in `.changie.yaml` says which part of the version it raises. The release also refuses a
 version that is not above the highest tag of the component. To release a higher version, give it
@@ -90,3 +111,4 @@ project keeps its own version, and the tag follows that project's ([set it up](d
 
 - [eh-os D-205](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md): a release is one pull request.
 - [T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md): how the workflow and this package are built.
+- [T-50](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0050-a-release-pull-request-takes-the-current-main-through-the-action-refresh-which-computes-it-again-and-force-pushes-its-branch-as-the-app.md): why a release pull request takes the current `main` through the action `refresh`.

@@ -72,8 +72,8 @@ the stage `open` already has, and changes nothing that T-34 holds.
   action when they move to the next `ehos_release` tag.
 - Bad, because a maintainer still acts once for each release pull request that needs a change of
   `main`. Option 2 can be added on top of this one if that turns out to be a burden.
-- Bad, because the force-push discards the reviews and approvals tied to the old head, as any push
-  would.
+- Bad, because GitHub dismisses the approvals of the old head where the branch protection of
+  `main` dismisses stale approvals, as it does for any push.
 - Neutral: the App needs no new permission. It already writes contents and pull requests, and the
   ruleset has no rule against a force-push.
 
