@@ -44,20 +44,21 @@ on:
 
 permissions: {}
 
-# One run at a time for a commit, so that a run by hand does not race the run of the push.
+# One run at a time for a commit, so that a run by hand of `tag` does not race the run of the push.
+# An open or a refresh waits for no commit's runs: it holds its component's group, on the ref it
+# was started from (T-50). Two refreshes of a component then never overlap, and the one started
+# later, on a main at least as new, runs last. A run that waits is cancelled when a later one of
+# its group starts, which takes its place.
 concurrency:
-  group: release-${{ inputs.commit || github.sha }}
+  group: >-
+    ${{ (inputs.action == 'open' || inputs.action == 'refresh')
+    && format('release-open-{0}-{1}', github.ref, inputs.component)
+    || format('release-{0}', inputs.commit || github.sha) }}
   cancel-in-progress: false
 
 jobs:
-  # One open or refresh of a component at a time, in the order they were started (T-50): a
-  # refresh that waits runs on a main at least as new as the one before it, and pushes the branch
-  # and writes the description after that one has finished both.
   open:
     if: github.event_name == 'workflow_dispatch' && (inputs.action == 'open' || inputs.action == 'refresh')
-    concurrency:
-      group: release-open-${{ inputs.component }}
-      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: read

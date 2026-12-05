@@ -332,9 +332,16 @@ defmodule ReleaseWorkflowTest do
         name != "open",
         do: refute(Map.has_key?(job["with"], "refresh"), "#{name} passes refresh")
 
-    # Two refreshes of a component that overlap could push or describe an older main last.
-    assert open["concurrency"] == %{
-             "group" => "release-open-${{ inputs.component }}",
+    # Two refreshes of a component that overlap could push or describe an older main last. The
+    # group is the workflow's: a refresh that waited in its commit's group first could still start
+    # after a later one.
+    refute Map.has_key?(open, "concurrency")
+
+    assert workflow(@caller)["concurrency"] == %{
+             "group" =>
+               "${{ (inputs.action == 'open' || inputs.action == 'refresh') " <>
+                 "&& format('release-open-{0}-{1}', github.ref, inputs.component) " <>
+                 "|| format('release-{0}', inputs.commit || github.sha) }}",
              "cancel-in-progress" => false
            }
   end

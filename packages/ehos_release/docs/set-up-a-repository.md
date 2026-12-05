@@ -271,16 +271,15 @@ permissions: {}
 
 # One run at a time for a commit, so that a run by hand does not race the run of the push.
 concurrency:
-  group: release-${{ inputs.commit || github.sha }}
+  group: >-
+    ${{ (inputs.action == 'open' || inputs.action == 'refresh')
+    && format('release-open-{0}-{1}', github.ref, inputs.component)
+    || format('release-{0}', inputs.commit || github.sha) }}
   cancel-in-progress: false
 
 jobs:
-  # One open or refresh of a component at a time, in the order they were started.
   open:
     if: github.event_name == 'workflow_dispatch' && (inputs.action == 'open' || inputs.action == 'refresh')
-    concurrency:
-      group: release-open-${{ inputs.component }}
-      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: read
@@ -342,10 +341,11 @@ stage pinned by an earlier `ehos_release` tag has no input `refresh`. If the cal
 such a stage, GitHub refuses the whole workflow file: no job runs, also on a push to `main`, so a
 merged release gets no tag. Add the action in the same change that moves the pin.
 
-The job `open` holds one run of each component at a time, in the concurrency group
-`release-open-<component>`. Without it, two refreshes of a component can overlap. The run that
-started first can then push a release from an older `main` over the newer one, or write its older
-description after the newer push.
+The concurrency group of the workflow holds one open or refresh of each component at a time. Such
+a run does not wait for the runs of its commit. Without this group, two refreshes of a component
+can overlap. The run that started first can then push a release from an older `main` over the
+newer one, or write its older description after the newer push. If a third run of the component
+starts while one runs and one waits, GitHub cancels the run that waits.
 
 On a push to `main`, `github.sha` is the merge commit. On a run by hand with the action `tag`, give
 the merge commit in `commit`. The issue that a refusal opens tells an administrator to do this. If
