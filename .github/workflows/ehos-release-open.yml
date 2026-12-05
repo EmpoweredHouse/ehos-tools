@@ -5,6 +5,11 @@
 #   pull request  checks the patch with git and jq, then opens release/<component>-X.Y.Z with the
 #                 release App's token.
 #
+# With `refresh` (T-50), the stage computes the release again on the current main, at the version
+# of the component's open release pull request, and force-pushes that pull request's branch as the
+# App, so that its checks test the current main. When the description changes, because main gained
+# fragments of the component, the App writes it into the pull request and says so in a comment.
+#
 # eh-os and ehos_contract pin the three stages, ehos-release-open.yml, ehos-release-merged.yml and
 # ehos-release-tag.yml, by the commit an `ehos_release-v*` tag names; ehos-tools calls its own
 # copies. A stage that runs ehos_release checks out ehos-tools at its own commit,
@@ -31,6 +36,11 @@ on:
         required: false
         type: string
         default: ""
+      refresh:
+        description: "compute the open release pull request of the component again on main"
+        required: false
+        type: boolean
+        default: false
     secrets:
       RELEASE_APP_CLIENT_ID:
         required: false
@@ -47,9 +57,11 @@ jobs:
     permissions:
       contents: read # the caller's checkout
       issues: read # the state of each issue a fragment names
+      pull-requests: read # a refresh's open release pull request
     env:
       COMPONENT: ${{ inputs.component }}
       VERSION: ${{ inputs.version }}
+      REFRESH: ${{ inputs.refresh }}
     steps:
       - name: The inputs and this workflow's own commit are what they must be
         # The job context reaches a step, not the job's own env.
@@ -67,11 +79,36 @@ jobs:
           if ! [[ -z "$VERSION" || "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::The version is not X.Y.Z"; exit 1
           fi
+          if [ "$REFRESH" = "true" ] && [ -n "$VERSION" ]; then
+            echo "::error::A refresh keeps the version of the release's branch: leave the version empty"; exit 1
+          fi
           # Without them, actions/checkout would check out the caller instead (GitHub Enterprise
           # Server has no job.workflow_sha).
           if ! [[ -n "$WORKFLOW_REPOSITORY" && "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::GitHub gives this workflow no job.workflow_repository or job.workflow_sha"; exit 1
           fi
+
+      # T-50: the release is computed again at the version its branch names. ehos_release refuses
+      # it when the fragments on main now give a higher one.
+      - name: Find the release pull request to refresh
+        if: inputs.refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branches=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY and (.head.ref | startswith("release/" + env.COMPONENT + "-"))) | .head.ref')
+          if [ -z "$branches" ]; then
+            echo "::error::$COMPONENT has no open release pull request to refresh: open the release instead"; exit 1
+          fi
+          if [ "$(wc -l <<< "$branches")" -ne 1 ]; then
+            echo "::error::$COMPONENT has more than one open release pull request: close all but one"; exit 1
+          fi
+          version=${branches#"release/$COMPONENT-"}
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The branch $branches names no version X.Y.Z"; exit 1
+          fi
+          echo "REFRESH_VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,7 +150,7 @@ jobs:
           EHOS_RELEASE_CHANGIE="$(mise which changie)"
           export EHOS_RELEASE_CHANGIE
           mix ehos_release.open --repo "$GITHUB_WORKSPACE/caller" --repository "$GITHUB_REPOSITORY" \
-            --output "$RUNNER_TEMP/release" "$COMPONENT" "$VERSION"
+            --output "$RUNNER_TEMP/release" "$COMPONENT" "${REFRESH_VERSION:-$VERSION}"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -130,9 +167,11 @@ jobs:
     environment: release-app
     permissions:
       contents: read # the caller's checkout, and whether the branch exists
+      pull-requests: read # a refresh's open release pull request
     env:
       COMPONENT: ${{ inputs.component }}
       VERSION_INPUT: ${{ inputs.version }}
+      REFRESH: ${{ inputs.refresh }}
     steps:
       - name: The inputs are what they must be
         run: |
@@ -145,6 +184,9 @@ jobs:
           fi
           if ! [[ -z "$VERSION_INPUT" || "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::The version is not X.Y.Z"; exit 1
+          fi
+          if [ "$REFRESH" = "true" ] && [ -n "$VERSION_INPUT" ]; then
+            echo "::error::A refresh keeps the version of the release's branch: leave the version empty"; exit 1
           fi
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -285,6 +327,7 @@ jobs:
           done < <(jq -er --arg c "$COMPONENT" '[.components[$c].version_files[].path] | unique[]' "$config")
 
       - name: The release branch does not exist yet
+        if: ${{ !inputs.refresh }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -294,6 +337,26 @@ jobs:
           elif ! grep -q "HTTP 404" <<< "$answer"; then
             echo "::error::Whether $BRANCH exists cannot be read"; exit 1
           fi
+
+      # T-50: the one open pull request into main from the release's branch in this repository, and
+      # its head, which the force-push may replace alone.
+      - name: The release branch has one open pull request to refresh
+        if: inputs.refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          found=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=${GITHUB_REPOSITORY_OWNER}:$BRANCH" \
+            | jq -r --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
+              [.[] | select(.head.repo.full_name == $repo and .head.ref == $branch)]
+              | if length == 1 then "\(.[0].number) \(.[0].head.sha)" else "" end')
+          if ! [[ "$found" =~ ^([0-9]+)\ ([0-9a-f]{40})$ ]]; then
+            echo "::error::$BRANCH has no open pull request into main to refresh"; exit 1
+          fi
+          {
+            echo "NUMBER=${BASH_REMATCH[1]}"
+            echo "HEAD_SHA=${BASH_REMATCH[2]}"
+          } >> "$GITHUB_ENV"
 
       - id: token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -307,6 +370,7 @@ jobs:
       # Pushed as the App, so the pull request's checks run; the token reaches git as a header
       # through GIT_CONFIG_*, never on a command line.
       - name: Push the release branch and open its pull request
+        if: ${{ !inputs.refresh }}
         working-directory: caller
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -323,3 +387,32 @@ jobs:
             git push origin "HEAD:refs/heads/$BRANCH"
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
             --title "Release $COMPONENT $VERSION" --body-file "$RUNNER_TEMP/release/description.md"
+
+      # T-50: one commit on the current main replaces the branch's head, if it is still the one the
+      # check above read. The new description is written only when it differs from the pull
+      # request's, which happens when main gained fragments of the component.
+      - name: Force-push the release branch and update its pull request
+        if: inputs.refresh
+        working-directory: caller
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git -c user.name="${APP_SLUG}[bot]" -c user.email="${id}+${APP_SLUG}[bot]@users.noreply.github.com" \
+            commit -q -m "Release $COMPONENT $VERSION"
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic" \
+            git push --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin "HEAD:refs/heads/$BRANCH"
+          description="$RUNNER_TEMP/release/description.md"
+          body=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r')
+          if [ "$body" != "$(tr -d '\r' < "$description")" ]; then
+            gh pr edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$description"
+            gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --body "Refreshed on main $GITHUB_SHA. main gained fragments of $COMPONENT since the last push: the description lists them now."
+            echo "::notice::main gained fragments of $COMPONENT: the description of #$NUMBER lists them now"
+          fi
+          echo "Refreshed #$NUMBER, $BRANCH, on main $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

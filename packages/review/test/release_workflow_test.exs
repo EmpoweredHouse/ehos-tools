@@ -93,7 +93,7 @@ defmodule ReleaseWorkflowTest do
     key = ["RELEASE_APP_CLIENT_ID", "RELEASE_APP_PRIVATE_KEY"]
 
     assert stages == %{
-             "open" => {["collect", "open"], ["component", "version"], key, []},
+             "open" => {["collect", "open"], ["component", "refresh", "version"], key, []},
              "merged" =>
                {["check", "find", "verdict"], ["commit"], [],
                 ["component", "refused", "release", "version"]},
@@ -295,6 +295,58 @@ defmodule ReleaseWorkflowTest do
 
     for {name, job} <- jobs(@caller),
         do: refute(Map.has_key?(job["with"], "stage"), "#{name} passes an input stage")
+  end
+
+  # T-50: a refresh is the stage open, which the caller runs in that mode for the action refresh.
+  test "release-pull-request.yml passes refresh to open alone, true for the action refresh" do
+    assert workflow(@caller)["on"]["workflow_dispatch"]["inputs"]["action"]["options"] ==
+             ["open", "refresh", "tag"]
+
+    open = jobs(@caller)["open"]
+    assert open["if"] =~ "inputs.action == 'refresh'"
+    assert open["with"]["refresh"] == "${{ inputs.action == 'refresh' }}"
+
+    for {name, job} <- jobs(@caller),
+        name != "open",
+        do: refute(Map.has_key?(job["with"], "refresh"), "#{name} passes refresh")
+  end
+
+  # T-50: the open job pushes a new branch and opens its pull request, or, in a refresh, reads the
+  # one open pull request of the branch before the token and force-pushes over the head it read
+  # alone. No other step forces a git push.
+  test "a refresh reads the branch's open pull request before the token, and replaces its head " <>
+         "alone" do
+    steps = release_jobs()["open"]["steps"]
+    by_name = Map.new(steps, &{&1["name"], &1})
+
+    assert before_token("open") =~ "pulls?state=open&base=main&head="
+
+    assert Enum.map(
+             [
+               "The release branch does not exist yet",
+               "The release branch has one open pull request to refresh",
+               "Push the release branch and open its pull request",
+               "Force-push the release branch and update its pull request"
+             ],
+             &by_name[&1]["if"]
+           ) == [
+             "${{ !inputs.refresh }}",
+             "inputs.refresh",
+             "${{ !inputs.refresh }}",
+             "inputs.refresh"
+           ]
+
+    forced =
+      for {name, job} <- release_jobs(),
+          step <- job["steps"],
+          run = step["run"],
+          run != nil and run =~ ~r/\bgit push\b[^\n]*--force/,
+          do: {name, step["name"]}
+
+    assert forced == [{"open", "Force-push the release branch and update its pull request"}]
+
+    assert by_name["Force-push the release branch and update its pull request"]["run"] =~
+             ~S(git push --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin "HEAD:refs/heads/$BRANCH")
   end
 
   test "the tag job refuses a run that is not on main, and a release that leaves out a version " <>
