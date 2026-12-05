@@ -121,6 +121,7 @@ defmodule ReleaseEhosctlTest do
   # the tag, and moves the pin only up; on failure a person gets the steps in an issue.
   test "ehosctl-pin.yml checks the latest release and its binary before it writes the patch" do
     collect = jobs(@pin)["collect"]
+
     assert collect["permissions"] == %{
              "contents" => "read",
              "attestations" => "read",
@@ -130,7 +131,7 @@ defmodule ReleaseEhosctlTest do
     [_checkout, release, patch | _upload] = collect["steps"]
 
     for check <- [
-          ~s([ "$latest" = "$tag" ] || refuse),
+          ~s(if [ "$latest" != "$tag" ]; then),
           ~s(sha256sum --check --strict -),
           ~s(gh attestation verify "$dir/ehosctl_linux_x64" --repo "$GITHUB_REPOSITORY"),
           ~s(--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-ehosctl.yml"),
@@ -140,7 +141,16 @@ defmodule ReleaseEhosctlTest do
     end
 
     assert patch["env"]["SHA256"] == "${{ steps.release.outputs.sha }}"
-    assert patch["run"] =~ ~s(|| refuse "ci.yml.eex pins ehosctl $pinned, above $VERSION")
+
+    # A version a newer release superseded, or below the pin, ends the run with no pull request
+    # and no issue: refuse runs only when a job fails.
+    assert release["run"] =~
+             ~r/if \[ "\$latest" != "\$tag" \]; then\n(.*\n){2}.*current=false.*\n\s*exit 0\n/
+
+    assert patch["if"] == "steps.release.outputs.current == 'true'"
+
+    assert patch["run"] =~
+             ~r/above \$VERSION: no pull request\.".*\n.*\n.*moved=false.*\n\s*exit 0\n/
 
     # A release takes every fragment, and git keeps no empty directory.
     [before_find, _after] = String.split(patch["run"], "find .changes/unreleased", parts: 2)
