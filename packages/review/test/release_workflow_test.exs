@@ -162,10 +162,18 @@ defmodule ReleaseWorkflowTest do
              "permission-pull-requests" => "write"
            }
 
+    secret = ~r/secrets\s*[.\[]/
+
     for {name, job} <- pin["jobs"], step <- job["steps"] do
-      named = inspect(step) =~ ~r/secrets\s*[.\[]/
+      named = inspect(step) =~ secret
       assert named == (step == token), "#{name} names a secret outside the token step"
     end
+
+    for {name, job} <- pin["jobs"] do
+      refute inspect(Map.delete(job, "steps")) =~ secret, "#{name} names a secret"
+    end
+
+    refute inspect(Map.delete(pin, "jobs")) =~ secret, "ehosctl-pin.yml names a secret"
   end
 
   test "the open job checks the patch, and the tag job checks the pull request, before the token" do
