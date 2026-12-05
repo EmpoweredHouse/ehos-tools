@@ -60,7 +60,8 @@ the stage `open` already has, and changes nothing that T-34 holds.
   branch and opens the release again;
 - checks the patch as `open` does, then force-pushes one commit on the current `main` to the branch;
 - writes the new description into the pull request when it differs from the one there, and then
-  comments that `main` gained fragments of the component.
+  comments that the description changed. It differs when `main` gained fragments of the component,
+  when the date of the notes moved, or when an issue that a fragment names changed its state.
 
 ### Consequences
 
@@ -89,8 +90,8 @@ in both modes, and that the force-push names the branch of the pull request it f
 ### An action `refresh`, run by hand
 
 - Good, because a person decides when the release under review changes.
-- Good, because a refresh with no new fragments gives the same patch and description, so the only
-  change is the new parent.
+- Good, because a refresh on the day the release opened, with no new fragments and no issue that
+  changed its state, gives the same patch and description: the only change is the new parent.
 - Bad, because it needs a person's action.
 
 ### A refresh on each push to `main`

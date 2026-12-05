@@ -390,7 +390,8 @@ jobs:
 
       # T-50: one commit on the current main replaces the branch's head, if it is still the one the
       # check above read. The new description is written only when it differs from the pull
-      # request's, which happens when main gained fragments of the component.
+      # request's: main gained fragments of the component, the date of the notes moved, or an issue
+      # a fragment names changed its state.
       - name: Force-push the release branch and update its pull request
         if: inputs.refresh
         working-directory: caller
@@ -412,7 +413,7 @@ jobs:
           if [ "$body" != "$(tr -d '\r' < "$description")" ]; then
             gh pr edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$description"
             gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" \
-              --body "Refreshed on main $GITHUB_SHA. main gained fragments of $COMPONENT since the last push: the description lists them now."
-            echo "::notice::main gained fragments of $COMPONENT: the description of #$NUMBER lists them now"
+              --body "Refreshed on main $GITHUB_SHA. The description changed: it now gives the release computed on that commit, with its fragments, date and issue states."
+            echo "::notice::The description of #$NUMBER changed: it now gives the release computed on main $GITHUB_SHA"
           fi
           echo "Refreshed #$NUMBER, $BRANCH, on main $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
