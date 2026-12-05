@@ -194,6 +194,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Server,
           Ehosctl.ServerAdmin,
           Ehosctl.ServerAdminKey,
+          Ehosctl.ServerAllow,
           Ehosctl.ServerHandover,
           Ehosctl.ServerExport,
           Ehosctl.ServerImport,

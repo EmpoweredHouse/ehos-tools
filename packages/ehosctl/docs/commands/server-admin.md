@@ -14,8 +14,9 @@ ehosctl server admin remove bob                        # take the access of bob 
 ```
 
 These are platform commands. They change the server over SSH, with the key that you log in with.
-They read the address of the server from the state, so they need the state passphrase. They need
-no cloud account.
+They read the address of the server from the state, so they need the state passphrase. `add` and
+`list` need no cloud account. `remove` needs a sign-in to it when it removes the SSH entry of the
+person.
 
 ## What an installation administrator has on the server
 
@@ -102,6 +103,21 @@ Run `ehosctl server admin remove <name>`. `ehosctl` first removes the line of th
 RoleBinding. It deletes a binding when no other subject is left in it. The certificates of the
 person stop working at once, because no binding names their user any more.
 
+If an SSH entry has the name of the person, `remove` then removes that entry too
+([Admit SSH from the addresses of a person](server.md#admit-ssh-from-the-addresses-of-a-person)).
+This step plans with OpenTofu, so it needs a sign-in to the cloud account, and it holds the lock
+of the installation. Give `--region`, `--aws-profile`, `--gcp-project`, `--oci-profile` or
+`--os-cloud` as for `up`, if your sign-in is not the one `up` recorded. `remove` keeps the entry
+and warns in these cases:
+
+- This computer does not own the state. The warning gives the `allow --remove` command that the
+  owner of the state runs.
+- The entry is the last one. `ehosctl` keeps at least one. Admit SSH from another entry with
+  `allow`, then run the command that the warning gives.
+- The plan or the apply fails. The warning says why, and gives the command to run later. What
+  OpenTofu printed shows below it. If the change may already be on the firewall, the warning gives
+  `allow --list` in its place, to see the entries that are left.
+
 If `remove` stops after the server confirmed the file without the line, the person cannot log in
 over SSH with their key. A ClusterRoleBinding or RoleBinding of the person can stay. The person can
 use it through an SSH tunnel that is still open, or with another key that the server accepts, such
@@ -157,7 +173,8 @@ says what it did before, and says what to do.
 - an SSH session that is open;
 - their access to the cloud account, which can put a key on the server or make the server again;
 - their copy of the state and its passphrase;
-- an address in `--ssh-from` that only they use. Run `up` with the addresses of the others;
+- an address that SSH admits in an entry of another name, or without a name. `remove` removes
+  only the entry with their name. `ehosctl server allow --list` shows the entries;
 - access that they made while they were an installation administrator, such as a binding or a
   ServiceAccount. `admin list` shows each binding to `cluster-admin`;
 - a kubeconfig with the administrator certificate of k3s, which `tunnel` wrote for them with
@@ -216,8 +233,10 @@ Prerequisites:
    the guest agent of GCP writes the key, and removes its line with the provisioning key from
    before. On Oracle Cloud, a timer on the server adds the key on a line `ehos-provisioning-key`
    within 2 minutes, and `up` waits for it. The key from before still logs in from the line of an
-   installation administrator, or from `shared`, until step 3 removes it. SSH admits your address
-   in place of the addresses from before, unless you give `--ssh-from`.
+   installation administrator, or from `shared`, until step 3 removes it. If you made the folder
+   again with `adopt`, it has no SSH entry: SSH admits your addresses in place of the addresses
+   from before. Otherwise, `up` keeps the entries, and you remove an entry of a person who left
+   with `ehosctl server allow --remove`.
 
 3. Add the new installation administrator with `admin add`, and remove each person who left with
    `admin remove`. If `admin list` shows `shared`, remove it with `admin remove shared`.

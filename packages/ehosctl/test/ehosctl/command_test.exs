@@ -60,6 +60,7 @@ defmodule Ehosctl.CommandTest do
     [:resources, :"prepare-sql"] => :local,
     [:server, :admin] => :platform,
     [:server, :admin, :key] => :local,
+    [:server, :allow] => :platform,
     [:server, :handover] => :local,
     [:server, :export] => :local,
     [:server, :import] => :local

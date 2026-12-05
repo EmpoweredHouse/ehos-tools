@@ -112,8 +112,8 @@ these commands runs, it takes the newest release, or the release that `--version
 it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are private, as
 `ehosctl versions` does.
 
-`up`, `down` and `adopt` run one at a time for an installation on this computer. Each holds the
-file `~/.ehos/<name>.lock` while it runs, as `export --hand-over` does. If another of these
+`up`, `down`, `adopt`, `allow` and `admin remove` run one at a time for an installation on this
+computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `export --hand-over` does. If another of these
 commands runs, the command refuses at once and changes nothing. If the refusal names lock files
 but no `ehosctl` runs, remove those files, and then run the command again.
 
@@ -128,7 +128,12 @@ but no `ehosctl` runs, remove those files, and then run the command again.
   `up` uses the profile that it recorded, else `DEFAULT`.
 - `--os-cloud`: on OVHcloud, the entry in `clouds.yaml` of OpenStack. By default `OS_CLOUD`, else
   `ovh`.
-- `--ssh-key`, and `--ssh-from`, which you can repeat.
+- `--ssh-key`.
+- `--ssh-from`, which you can repeat: an address or block that SSH admits. `up` writes each block
+  as an entry without a name. A later `up --ssh-from` replaces those entries, and keeps the named
+  entries of `allow`. `up` warns that the next release of `ehosctl` removes `--ssh-from`. Use
+  `allow` in its place
+  ([Admit SSH from the addresses of a person](#admit-ssh-from-the-addresses-of-a-person)).
 - `--administrator`: your name as the first installation administrator of a new server. If you
   do not give it, `up` uses your user name on your workstation
   ([The installation administrators of a server](server-admin.md)). With a `--provisioning-key`
@@ -187,6 +192,53 @@ that key, unless you give another `--ssh-key`.
 - An installation that `up` did not run on yet logs in with `~/.ssh/ehos_oci`.
 - If the server refuses the key, the error names the key and says to give the right one with
   `--ssh-key`.
+
+## Admit SSH from the addresses of a person
+
+The firewall of the server admits SSH only from the addresses in its entries. Each entry has a
+name, such as the name of an installation administrator or `office-vpn`, one or more blocks, and
+the time it changed. The entries are in `~/.ehos/<name>/ssh_from.json`, beside the state.
+
+- The first `up` writes the entry of the first installation administrator, with the public
+  addresses of this computer.
+- Each later `up` keeps every entry.
+- `allow` changes one entry, and nothing else on the server.
+
+Only the owner of the state changes the entries. A copy refuses `allow`, and prints the command
+that the owner runs.
+
+1. Admit the addresses of this computer, under your user name:
+
+   ```sh
+   ehosctl server allow --installation acme
+   ```
+
+2. Admit the addresses of another person, or of a range. Give each block of the entry: the entry
+   gets these blocks alone.
+
+   ```sh
+   ehosctl server allow --installation acme --name ana --address 198.51.100.4
+   ```
+
+3. List the entries:
+
+   ```sh
+   ehosctl server allow --installation acme --list
+   ```
+
+4. Remove an entry, by its name or by the block of an entry without a name:
+
+   ```sh
+   ehosctl server allow --installation acme --remove ana
+   ```
+
+`allow` and `allow --remove` plan with OpenTofu, with the firewall rule of SSH as the target. If
+the plan changes another resource, or another rule of the firewall, `allow` refuses and changes
+nothing. Run `up`, which plans the whole server, then run `allow` again. `allow` needs the state
+passphrase and a sign-in to the cloud account, as `up` does. `allow --list` reads only the
+folder. `ehosctl` refuses to remove the last entry.
+
+`ehosctl server admin remove` also removes the entry of the person whose name it is.
 
 ## Reach and read the server
 
@@ -264,6 +316,9 @@ Prerequisites:
    - the key in the metadata of the instance;
    - the addresses that SSH admits. `--ssh-from` gives other addresses.
 
+   It writes no SSH entry. With `--ssh-from`, it writes each block given as an entry without a
+   name.
+
    If you give `--region`, it must be the region of the server.
 5. It runs `tofu import` for each resource, into a new state that the passphrase encrypts.
 6. On Oracle Cloud, it corrects the network interface of the server in the state. The import
@@ -281,10 +336,10 @@ Prerequisites:
    account.
 
 The report shows the addresses that SSH admits now, the addresses that `--ssh-from` gave the plan
-if they differ, and the provisioning key that `adopt` found. The
-next command that it gives has no `--ssh-from`, so that `up` admits only your address. A person
-who left can have added an address to the firewall: give `up` another address only after the
-audit log of the account shows who added it.
+if they differ, and the provisioning key that `adopt` found. Because `adopt` writes no SSH entry,
+the next `up` admits only your addresses. A person who left can have added an address to the
+firewall: admit another address with `allow` only after the audit log of the account shows who
+added it.
 
 `adopt` names no installation administrator. Run `up` with `--provisioning-key` and
 `--administrator` next
@@ -348,4 +403,5 @@ removes the folder. If you do not make the server again:
 - [Install EHOS on the server](install.md)
 - [Invite the first person](server-invite.md)
 - [Add and remove the installation administrators of the server](server-admin.md)
+- [Admit SSH from the addresses of a person](#admit-ssh-from-the-addresses-of-a-person)
 - [Hand the installation to another installation administrator](server-handover.md)

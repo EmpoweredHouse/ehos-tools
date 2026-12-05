@@ -68,8 +68,8 @@ defmodule Ehosctl.ServerHandoverTest do
                ehosctl server admin key --installation acme
              Add the person. NAME is their name as an installation administrator: 1 to 31 lowercase letters, digits and hyphens. FILE is their .pub file. Compare the fingerprint that ehosctl prints with the one that ssh-keygen -l -f prints on their machine:
                ehosctl server admin add NAME --public-key FILE --installation acme
-             If you leave the installation, the person removes your access after they take it over. On Google Cloud, the metadata of the server can hold your key, which comes back after a removal: the person first puts their own key there. ADDRESS is their public IPv4 address, so that SSH still admits them. Each up replaces the addresses that SSH admits: before this step, the person runs ehosctl server handover again on their machine, and uses the up that it gives:
-               ehosctl server up --installation acme --ssh-key ~/.ssh/ehos_acme_admin --provisioning-key ~/.ssh/ehos_acme_admin.pub --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
+             If you leave the installation, the person removes your access after they take it over. On Google Cloud, the metadata of the server can hold your key, which comes back after a removal: the person first puts their own key there. The removal also removes your SSH entry, if one has your name:
+               ehosctl server up --installation acme --ssh-key ~/.ssh/ehos_acme_admin --provisioning-key ~/.ssh/ehos_acme_admin.pub
                ehosctl server admin remove YOUR_NAME --installation acme
              If the server still has the key that every administrator shared, removing you does not take it away. Once each administrator has a key of their own, the person removes it:
                ehosctl server admin remove shared --installation acme
@@ -106,8 +106,8 @@ defmodule Ehosctl.ServerHandoverTest do
 
              Hand over the installation, or give a copy
              OpenTofu keeps the state of the server in a file on the workstation that ran ehosctl server up. Two copies of the state diverge. Only the owner of the state runs ehosctl server up and down: ehosctl refuses them in a copy.
-             SSH admits only the addresses that the last up was given: 203.0.113.4/32. The installation administrator who owns the state gives the address of each administrator to each up. ADDRESS is the public IPv4 address of the person. If you give a copy, run this up before the export: a copy made before it misses its change:
-               ehosctl server up --installation acme --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
+             SSH admits only the addresses of its entries: 203.0.113.4/32. The installation administrator who owns the state admits the address of each administrator with allow, under their name. NAME is the name of the person, and ADDRESS their public IPv4 address. If you give a copy, run this allow before the export: a copy made before it misses its change:
+               ehosctl server allow --installation acme --name NAME --address ADDRESS
              If the person takes the installation over, hand them the state. FILE is the .pub file that they sent. After this, ehosctl refuses up and down on this computer:
                ehosctl server export --installation acme --to FILE --hand-over
              If you keep the state, give them a copy. A copy is current until the next up: after each up, export it again:
@@ -117,7 +117,7 @@ defmodule Ehosctl.ServerHandoverTest do
              What the person runs on their machine
              Import the file. FILE is the file that you sent. ehosctl keeps the state passphrase in the system's keychain, if it has one. It prints the next commands, for a hand-over or for a copy:
                ehosctl server import FILE
-             After a hand-over, the person runs the up that ehosctl prints, to admit their address on SSH. A copy runs no up: the owner of the state admits the address.
+             After a hand-over, the person runs the allow that ehosctl prints, to admit their address on SSH. A copy runs no allow: the owner of the state admits the address.
              Add the installation to ehosctl, with the token of the machine account from the password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ehosctl versions --installation acme shows it to you.
                ehosctl install --installation acme --version VERSION
                ehosctl login --installation acme
@@ -258,14 +258,14 @@ defmodule Ehosctl.ServerHandoverTest do
                 "again, and its databases are lost.", []}
 
     assert Enum.at(sections.state, 1) ==
-             {"SSH admits only the addresses that the last up was given: ehosctl has no record " <>
-                "of them. The installation administrator who owns the state gives the address " <>
-                "of each administrator to each up. ADDRESS is the public IPv4 address of " <>
-                "the person. If you give a copy, run this up before the export: a copy made " <>
-                "before it misses its change:",
-              ["ehosctl server up --installation shop --ssh-from ADDRESS"]}
+             {"SSH admits only the addresses of its entries: ehosctl has no record of them. The " <>
+                "installation administrator who owns the state admits the address of each " <>
+                "administrator with allow, under their name. NAME is the name of the person, and " <>
+                "ADDRESS their public IPv4 address. If you give a copy, run this allow before the " <>
+                "export: a copy made before it misses its change:",
+              ["ehosctl server allow --installation shop --name NAME --address ADDRESS"]}
 
-    # T-45: the receiver imports the file; ehosctl server import prints the up of a hand-over,
+    # T-45: the receiver imports the file; ehosctl server import prints the allow of a hand-over,
     # and a copy runs none.
     refute Enum.any?(sections.receiver, fn {_sentence, commands} ->
              Enum.any?(commands, &String.starts_with?(&1, "ehosctl server up"))

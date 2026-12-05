@@ -99,8 +99,7 @@ defmodule Ehosctl.ServerImport do
         kept: kept,
         exported_by: printable(manifest["exported_by"]),
         exported_at: printable(manifest["exported_at"]),
-        place: recorded(entries, "installation.json"),
-        ssh_from: ssh_from(recorded(entries, "server.tfvars.json"))
+        place: recorded(entries, "installation.json")
       }
 
       {:ok, %{text: text(imported), json: json(imported)}}
@@ -566,8 +565,6 @@ defmodule Ehosctl.ServerImport do
   defp known(:not_known), do: nil
   defp known(value), do: value
 
-  defp ssh_from(vars), do: Enum.filter(List.wrap(vars["ssh_from"]), &is_binary/1)
-
   defp shown(path) do
     home = Ehosctl.OS.current().home()
     EhosPlatform.Server.portable_path(path, home)
@@ -616,12 +613,12 @@ defmodule Ehosctl.ServerImport do
   defp reach(%{owner?: true} = imported, n, key),
     do: [
       Output.commands(
-        "You own the state now. Only the owner of the state runs ehosctl server up and down. " <>
-          "Admit your address on SSH, and write a kubeconfig with a certificate of your own. " <>
-          "ADDRESS is your public IPv4 address.#{account_said(imported.place)}",
+        "You own the state now. Only the owner of the state runs ehosctl server up and down, " <>
+          "and changes the addresses that SSH admits. Admit the public addresses of this " <>
+          "computer under your name, and write a kubeconfig with a certificate of your own." <>
+          account_said(imported.place),
         [
-          "ehosctl server up --installation #{n}#{account(imported.place)} --ssh-key #{key}" <>
-            "#{kept_from(imported.ssh_from)} --ssh-from ADDRESS",
+          "ehosctl server allow --installation #{n}#{account(imported.place)}",
           "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
         ]
       )
@@ -634,7 +631,8 @@ defmodule Ehosctl.ServerImport do
       "This is a copy: #{owner_said(imported.exported_by)} owns the state, " <>
         "and runs ehosctl server up and down.",
       Output.commands(
-        "Send them your public IPv4 address, for their up to admit it on SSH. If they have not " <>
+        "Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH " <>
+          "under your name. If they have not " <>
           "added you as an installation administrator, send them the public key that this " <>
           "prints too:",
         ["ehosctl server admin key --installation #{n}"]
@@ -751,10 +749,7 @@ defmodule Ehosctl.ServerImport do
   defp kept_value(nil), do: []
   defp kept_value(kept), do: [{"Kept", shown(kept)}]
 
-  # Each `up` replaces the addresses SSH admits, so the ones the last up gave are given again.
-  defp kept_from(blocks), do: Enum.map_join(blocks, &" --ssh-from #{Shell.word(&1)}")
-
-  # `up` uses the AWS profile or the clouds.yaml entry that the other administrator recorded,
+  # `allow` uses the AWS profile or the clouds.yaml entry that the other administrator recorded,
   # unless it is given another.
   defp account(%{"provider" => "aws"}), do: " --aws-profile PROFILE"
   defp account(%{"provider" => "ovh"}), do: " --os-cloud ENTRY"

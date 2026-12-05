@@ -40,10 +40,11 @@ defmodule Ehosctl.ServerExportTest do
   end
 
   describe "server export" do
-    test "writes the copy, encrypted to the person's key, readable by its owner alone", %{
-      giver: giver,
-      age: age
-    } do
+    test "writes the copy, with the state and the SSH entries, encrypted to the person's key, readable by its owner alone",
+         %{
+           giver: giver,
+           age: age
+         } do
       installation(giver)
       {line, key} = public_key()
       File.write!(Path.join(giver, "anna.pub"), line)
@@ -90,6 +91,7 @@ defmodule Ehosctl.ServerExportTest do
                  "installation.json",
                  "release/release.json",
                  "server.tfvars.json",
+                 "ssh_from.json",
                  "terraform.tfstate"
                ]
     end
@@ -167,7 +169,8 @@ defmodule Ehosctl.ServerExportTest do
 
       assert busy ==
                "Another ehosctl command runs for the installation office: server up, down, " <>
-                 "adopt or export --hand-over. When it has finished, run this command again. " <>
+                 "adopt, allow, admin remove or export --hand-over. When it has finished, run this " <>
+                 "command again. " <>
                  "If no other ehosctl runs, remove #{home}/office.lock and " <>
                  "#{home}/office.lock.break."
 
@@ -685,8 +688,8 @@ defmodule Ehosctl.ServerExportTest do
                   Exported by        jan
                   Exported           3 December 2026, 10:00 UTC
                   State passphrase   Kept in macOS's keychain
-                You own the state now. Only the owner of the state runs ehosctl server up and down. Admit your address on SSH, and write a kubeconfig with a certificate of your own. ADDRESS is your public IPv4 address.
-                  ehosctl server up --installation office --ssh-key ~/.ssh/ehos_office_admin --ssh-from 203.0.113.4/32 --ssh-from ADDRESS
+                You own the state now. Only the owner of the state runs ehosctl server up and down, and changes the addresses that SSH admits. Admit the public addresses of this computer under your name, and write a kubeconfig with a certificate of your own.
+                  ehosctl server allow --installation office
                   ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
                 Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
                   ehosctl install --installation office --version VERSION
@@ -741,7 +744,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                This is a copy: jan owns the state, and runs ehosctl server up and down.
-               Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
+               Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                  ehosctl server admin key --installation office
                Then write a kubeconfig with a certificate of your own:
                  ehosctl server tunnel --installation office --ssh-key /keys/anna
@@ -910,7 +913,7 @@ defmodule Ehosctl.ServerExportTest do
                 If you remove the folder that was moved, remove the passphrase of that installation too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
                 This is a copy: jan owns the state, and runs ehosctl server up and down.
-                Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
+                Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office --ssh-key /keys/anna
@@ -1015,7 +1018,7 @@ defmodule Ehosctl.ServerExportTest do
                   Its passphrase     In macOS's keychain, as #{kept}
                 If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, remove its passphrase too.
                 This is a copy: jan owns the state, and runs ehosctl server up and down.
-                Send them your public IPv4 address, for their up to admit it on SSH. If they have not added you as an installation administrator, send them the public key that this prints too:
+                Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office --ssh-key /keys/anna
@@ -1980,6 +1983,12 @@ defmodule Ehosctl.ServerExportTest do
     File.mkdir_p!(Path.join(dir, "tofu/providers/registry.opentofu.org"))
     File.write!(Path.join(dir, "installation.json"), ~s({"provider":"gcp","administrator":"jan"}))
     File.write!(Path.join(dir, "server.tfvars.json"), ~s({"ssh_from":["203.0.113.4/32"]}))
+    # T-48: the SSH entries travel with the state.
+    File.write!(
+      Path.join(dir, "ssh_from.json"),
+      ~s({"entries":[{"name":"jan","blocks":["203.0.113.4/32"],"changed_at":"2026-12-03T09:00:00Z"}]})
+    )
+
     File.write!(Path.join(dir, "terraform.tfstate"), "state")
     File.write!(Path.join(dir, "release/release.json"), "{}")
     File.write!(Path.join(dir, "tofu/providers/registry.opentofu.org/provider"), "binary")

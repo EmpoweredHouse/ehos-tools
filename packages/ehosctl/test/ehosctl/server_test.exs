@@ -14,7 +14,7 @@ defmodule Ehosctl.ServerTest do
     @moduledoc false
 
     # A test makes one fail with `answer_platform/2`.
-    for fun <- [:up, :adopt, :down, :status, :tunnel, :close_tunnel] do
+    for fun <- [:up, :adopt, :down, :status, :tunnel, :close_tunnel, :allow, :remove_entry] do
       def unquote(fun)(opts) do
         send(self(), {:platform, unquote(fun), opts})
 
@@ -26,6 +26,12 @@ defmodule Ehosctl.ServerTest do
           answer -> answer
         end
       end
+    end
+
+    # The entries a test gives with `answer_platform(:entries, …)`, else none.
+    def entries(opts) do
+      send(self(), {:platform, :entries, opts})
+      Process.get({__MODULE__, :entries}, {:ok, %{entries: [], copy?: false}})
     end
 
     defdelegate made?(opts), to: EhosPlatform.Server
@@ -264,7 +270,9 @@ defmodule Ehosctl.ServerTest do
       argv =
         ~w(server up --provider oci --ssh-from 192.0.2.1 --ssh-from 198.51.100.0/24 --ocpus 1 --replace --move-address --force --public-certificates)
 
-      assert ehosctl(argv, opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(argv, opts) ==
+               {0, "✓ up done.\n\n" <> ssh_from_notice("trial", ["192.0.2.1", "198.51.100.0/24"]),
+                ""}
 
       # Planned from where it was checked, and kept once `up` succeeded.
       assert platform_calls() == [
@@ -1016,6 +1024,209 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == [
                status: platform_opts(home, "trial", source: source(home, "trial", "release"))
              ]
+    end
+
+    test "remove removes the person's SSH entry after their key, under the lock", %{
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      answer_platform(:remove_entry, fn _opts ->
+        send(self(), {:export, hand_over("trial", Path.join(dir, "trial.age"), opts)})
+
+        {:ok,
+         %EhosPlatform.Report{
+           outcome: "SSH is no longer admitted from 198.51.100.4/32.",
+           warnings: [{"SSH still admits addresses of 198.51.100.4/32.", "An entry holds them."}]
+         }}
+      end)
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done. SSH is no longer admitted from 198.51.100.4/32.
+
+                ! SSH still admits addresses of 198.51.100.4/32.
+                  An entry holds them.
+                """, ""}
+
+      kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
+      assert administrators_calls() == [{{:remove, "ana"}, kept}]
+      assert platform_calls() == [entries: kept, remove_entry: Map.put(kept, :entry, "ana")]
+      assert_received {:export, export}
+      assert export == {:error, :failed, busy(home, "trial")}
+    end
+
+    test "remove removes only the key when no entry has the person's name", %{
+      opts: opts,
+      home: home
+    } do
+      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
+
+      assert ehosctl(~w(server admin remove bob), opts) == {0, "✓ Done.\n", ""}
+
+      kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
+      assert platform_calls() == [entries: kept]
+    end
+
+    test "remove from a copy removes the key, and prints the command the owner runs", %{
+      opts: opts,
+      home: home
+    } do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        true
+      )
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! SSH to the server still admits the addresses of the entry ana.
+                  Ask the owner of the state to run:
+                    ehosctl server allow --installation trial --remove ana
+                """, ""}
+
+      kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
+      assert platform_calls() == [entries: kept]
+    end
+
+    test "remove says how to remove the entry later when the platform keeps it, with what " <>
+           "OpenTofu printed apart",
+         %{opts: opts} do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      answer_platform(
+        :remove_entry,
+        {:error, EhosPlatform.Failure.new("The plan failed.", "tofu", "Error: expired token\n")}
+      )
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! SSH to the server still admits the addresses of the entry ana.
+                  The plan failed. To remove it later, run:
+                    ehosctl server allow --installation trial --remove ana
+
+                tofu printed:
+                  Error: expired token
+                """, ""}
+    end
+
+    test "remove says when the firewall may already have the change", %{opts: opts} do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      answer_platform(
+        :remove_entry,
+        {:error, EhosPlatform.Failure.applied("The entries were not written")}
+      )
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! The firewall may already have stopped admitting the addresses of the entry ana.
+                  The entries were not written. To see the entries that are left, run:
+                    ehosctl server allow --installation trial --list
+                """, ""}
+    end
+
+    test "remove from a copy that holds only the person's entry asks the owner, whose entries " <>
+           "may differ",
+         %{opts: opts} do
+      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], true)
+
+      assert ehosctl(~w(server admin remove ana --aws-profile ops), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! SSH to the server still admits the addresses of the entry ana.
+                  Ask the owner of the state to run:
+                    ehosctl server allow --installation trial --remove ana
+                """, ""}
+
+      assert [entries: listed] = platform_calls()
+      assert listed[:aws_profile] == "ops"
+    end
+
+    test "remove keeps the last entry, and says to admit another first", %{
+      opts: opts,
+      home: home
+    } do
+      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {0,
+                """
+                ✓ Done.
+
+                ! SSH to the server still admits the addresses of the entry ana.
+                  It is the last entry, and ehosctl keeps at least one. Once another entry admits SSH, run:
+                    ehosctl server allow --installation trial --remove ana
+                """, ""}
+
+      kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
+      assert platform_calls() == [entries: kept]
+    end
+
+    test "remove changes nothing while another command holds the lock", %{
+      opts: opts,
+      home: home
+    } do
+      entries(
+        [
+          %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil},
+          %{name: "bob", blocks: ["192.0.2.7/32"], changed_at: nil}
+        ],
+        false
+      )
+
+      held =
+        Ehosctl.Server.with_lock(home, "trial", fn ->
+          ehosctl(~w(server admin remove ana), opts)
+        end)
+
+      assert held == {1, "", "ehosctl: #{busy(home, "trial")}\n"}
+      assert administrators_calls() == []
+      assert [entries: _kept] = platform_calls()
+    end
+
+    test "remove removes no entry when the key stays", %{opts: opts} do
+      entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
+      mock_administrators({:error, "ana is the last installation administrator."})
+
+      assert ehosctl(~w(server admin remove ana), opts) ==
+               {1, "", "ehosctl: ana is the last installation administrator.\n"}
+
+      assert [entries: _kept] = platform_calls()
     end
 
     test "fails with what the server said", %{opts: opts} do
@@ -1979,6 +2190,273 @@ defmodule Ehosctl.ServerTest do
     """
   end
 
+  describe "server allow" do
+    setup %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      {0, _stdout, ""} = ehosctl(~w(server up --provider oci), opts)
+      made(home, "trial")
+      _up = platform_calls()
+      FakeHTTP.down(github)
+      %{opts: opts}
+    end
+
+    test "gives the entry, its addresses and the user name to the platform, with the release " <>
+           "up kept",
+         %{opts: opts, home: home} do
+      stub_env(%{"USER" => "ana"})
+
+      assert ehosctl(
+               ~w(server allow --name office --address 192.0.2.0/24 --address 198.51.100.4),
+               opts
+             ) == {0, "✓ allow done.\n", ""}
+
+      assert ehosctl(~w(server allow --aws-profile ana), opts) == {0, "✓ allow done.\n", ""}
+
+      kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
+
+      # It asks whether the folder is a copy before it reads the release.
+      assert platform_calls() == [
+               entries: platform_opts(home, "trial", []),
+               allow:
+                 Map.merge(kept, %{
+                   entry: "office",
+                   addresses: ["192.0.2.0/24", "198.51.100.4"],
+                   default_administrator: "ana"
+                 }),
+               entries: platform_opts(home, "trial", aws_profile: "ana"),
+               allow:
+                 Map.merge(kept, %{
+                   entry: nil,
+                   addresses: [],
+                   default_administrator: "ana",
+                   aws_profile: "ana"
+                 })
+             ]
+    end
+
+    test "--remove gives the entry to remove to the platform", %{opts: opts, home: home} do
+      assert ehosctl(~w(server allow --remove 192.0.2.0/24), opts) ==
+               {0, "✓ remove_entry done.\n", ""}
+
+      assert platform_calls() == [
+               entries: platform_opts(home, "trial", []),
+               remove_entry:
+                 platform_opts(home, "trial",
+                   source: source(home, "trial", "release"),
+                   entry: "192.0.2.0/24"
+                 )
+             ]
+    end
+
+    test "reads the state passphrase once: a keychain that differs is warned of once", %{
+      opts: opts
+    } do
+      mock_kept_passphrase("trial")
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase, "USER" => "ana"})
+
+      {0, _allowed, stderr} =
+        ehosctl(~w(server allow --address 203.0.113.9/32), Keyword.delete(opts, :passphrase))
+
+      assert length(String.split(stderr, "EHOS_STATE_PASSPHRASE differs")) == 2
+      assert [entries: _listed, allow: allow] = platform_calls()
+      assert allow[:passphrase] == @passphrase
+    end
+
+    test "--list reads the folder alone: it takes no release", %{opts: opts, home: home} do
+      File.rm_rf!(Path.join([home, "trial", "release"]))
+
+      assert {0, _listed, ""} = ehosctl(~w(server allow --list), opts)
+      assert [entries: listed] = platform_calls()
+      refute Map.has_key?(listed, :source)
+    end
+
+    test "--list shows each entry with its blocks and when it changed", %{opts: opts} do
+      answer_platform(
+        :entries,
+        {:ok,
+         %{
+           entries: [
+             %{name: "ana", blocks: ["198.51.100.4/32"], changed_at: ~U[2026-12-04 10:00:00Z]},
+             %{name: nil, blocks: ["192.0.2.0/24"], changed_at: nil}
+           ],
+           copy?: false
+         }}
+      )
+
+      assert ehosctl(~w(server allow --list), opts) ==
+               {0,
+                """
+                ✓ SSH to ehos-trial is admitted from 2 entries.
+                  ana       198.51.100.4/32, changed 4 December 2026, 10:00 UTC
+                  No name   192.0.2.0/24
+                """, ""}
+    end
+
+    test "--list in a copy says that the entries are as they were when it was made", %{
+      opts: opts
+    } do
+      answer_platform(
+        :entries,
+        {:ok,
+         %{entries: [%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], copy?: true}}
+      )
+
+      assert ehosctl(~w(server allow --list), opts) ==
+               {0,
+                """
+                ✓ SSH to ehos-trial is admitted from 1 entry.
+                  ana   198.51.100.4/32
+
+                ! This computer does not own the state of the installation.
+                  The entries are as they were when the state was copied or handed over. Only the owner of the state changes them.
+                """, ""}
+    end
+
+    test "--list in a copy with no entry says nothing of up, which a copy cannot run", %{
+      opts: opts
+    } do
+      answer_platform(:entries, {:ok, %{entries: [], copy?: true}})
+
+      assert ehosctl(~w(server allow --list), opts) ==
+               {0,
+                """
+                ✓ ehosctl keeps no SSH entry for ehos-trial.
+
+                ! This computer does not own the state of the installation.
+                  The entries are as they were when the state was copied or handed over. Only the owner of the state changes them.
+                """, ""}
+    end
+
+    test "--list after adopt says that the next up writes the first entry", %{opts: opts} do
+      assert ehosctl(~w(server allow --list), opts) ==
+               {0,
+                """
+                ✓ ehosctl keeps no SSH entry for ehos-trial.
+
+                ! The next up writes the first entry.
+                  It admits the public addresses of this computer, under your name.
+
+                Next:
+                  ehosctl server up --installation trial
+                """, ""}
+    end
+
+    test "refuses --list or --remove with an entry's name or address, before anything runs", %{
+      opts: opts
+    } do
+      assert ehosctl(~w(server allow --list --name ana), opts) ==
+               {2, "",
+                "ehosctl: --list changes nothing, so it takes no --name, --address or --remove.\n"}
+
+      assert ehosctl(~w(server allow --remove ana --address 192.0.2.1), opts) ==
+               {2, "",
+                "ehosctl: --remove takes the entry alone. Give --name and --address without it " <>
+                  "to change an entry.\n"}
+
+      assert platform_calls() == []
+    end
+
+    test "a change refuses at once while up holds the lock; --list reads meanwhile", %{
+      opts: opts,
+      home: home
+    } do
+      mock_no_question()
+
+      held =
+        Ehosctl.Server.with_lock(home, "trial", fn ->
+          {ehosctl(~w(server allow --address 192.0.2.1), opts),
+           ehosctl(~w(server allow --remove ana), opts), ehosctl(~w(server allow --list), opts)}
+        end)
+
+      assert {{1, "", refused}, {1, "", refused}, {0, _listed, ""}} = held
+      assert refused == "ehosctl: #{busy(home, "trial")}\n"
+      assert [entries: _opts] = platform_calls()
+    end
+
+    test "holds the lock while it changes the entries: export --hand-over refuses meanwhile", %{
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      for {fun, argv} <- [
+            allow: ~w(server allow --address 192.0.2.1),
+            remove_entry: ~w(server allow --remove ana)
+          ] do
+        answer_platform(fun, fn _opts ->
+          send(self(), {:export, hand_over("trial", Path.join(dir, "trial.age"), opts)})
+          {:ok, %EhosPlatform.Report{outcome: "#{fun} done."}}
+        end)
+
+        assert ehosctl(argv, opts) == {0, "✓ #{fun} done.\n", ""}
+        assert_received {:export, export}
+        assert export == {:error, :failed, busy(home, "trial")}
+      end
+
+      refute File.exists?(Path.join(home, "trial.lock"))
+    end
+
+    test "from a copy, refuses and prints the command its owner runs", %{
+      opts: opts,
+      home: home
+    } do
+      File.write!(
+        Path.join([home, "trial", "installation.json"]),
+        ~s({"provider":"oci","owner":false})
+      )
+
+      File.write!(
+        Path.join([home, "trial", "server.tfvars.json"]),
+        ~s({"ssh_from":["198.51.100.4/32"]})
+      )
+
+      # ehos-tools#1391: GitHub is down and no release is kept, so a download would fail.
+      File.rm_rf!(Path.join([home, "trial", "release"]))
+      opts = Keyword.put(opts, :server, EhosPlatform.Server)
+
+      assert ehosctl(~w(server allow --name ana --address 203.0.113.9), opts) ==
+               {1, "",
+                "ehosctl: This computer holds a copy of the installation trial, and another " <>
+                  "installation administrator owns its state. Ask them to run " <>
+                  "`ehosctl server allow --name ana --address 203.0.113.9/32 --installation " <>
+                  "trial`: their next up would undo a change from a copy\n"}
+    end
+  end
+
+  describe "server up --ssh-from" do
+    setup %{github: github, opts: opts, tmp_dir: dir} do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      %{opts: opts}
+    end
+
+    test "still admits the blocks, and says that the next release removes it", %{
+      opts: opts,
+      home: home
+    } do
+      assert ehosctl(~w(server up --provider oci --ssh-from 192.0.2.1), opts) ==
+               {0, "✓ up done.\n\n" <> ssh_from_notice("trial", ["192.0.2.1"]), ""}
+
+      assert [up: %{ssh_from: ["192.0.2.1"]}] = platform_calls()
+      assert File.exists?(Path.join([home, "trial", "release"]))
+    end
+
+    test "says nothing without --ssh-from, nor when up fails", %{opts: opts} do
+      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+
+      answer_platform(:up, {:error, "The plan failed."})
+
+      assert ehosctl(~w(server up --provider oci --ssh-from 192.0.2.1), opts) ==
+               {1, "", "ehosctl: The plan failed.\n"}
+    end
+  end
+
+  # What `up --ssh-from` says after it succeeds, with the blocks given (T-48).
+  defp ssh_from_notice(name, blocks),
+    do: """
+    ! The next release of ehosctl removes --ssh-from from up.
+      Give the blocks of each entry to allow in its place. NAME is the name of the installation administrator or range:
+        ehosctl server allow --installation #{name} --name NAME#{Enum.map_join(blocks, &" --address #{&1}")}
+    """
+
   # T-47: the commands that change the state hold the installation's lock from their start to
   # their end, and `export --hand-over` takes it too, so it never hands over a state that one of
   # them changes after it.
@@ -2083,9 +2561,9 @@ defmodule Ehosctl.ServerTest do
 
   defp busy(home, name),
     do:
-      "Another ehosctl command runs for the installation #{name}: server up, down, adopt or " <>
-        "export --hand-over. When it has finished, run this command again. If no other ehosctl " <>
-        "runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
+        "allow, admin remove or export --hand-over. When it has finished, run this command " <>
+        "again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
   defp dead_pid do
@@ -2141,6 +2619,10 @@ defmodule Ehosctl.ServerTest do
       0 -> []
     end
   end
+
+  # The SSH entries the platform's `entries/1` gives, and whether the folder is a copy.
+  defp entries(entries, copy?),
+    do: answer_platform(:entries, {:ok, %{entries: entries, copy?: copy?}})
 
   # Makes the platform's `fun` answer `answer`, or as it does by default for `nil`.
   defp answer_platform(fun, nil), do: Process.delete({Platform, fun})
@@ -2243,8 +2725,15 @@ defmodule Ehosctl.ServerTest do
         admin           Add, remove and list the installation administrators of the
                         server. Each one logs in with an SSH key of their own and
                         has a ClusterRoleBinding of their own. ehosctl changes the
-                        server over SSH. It needs the state passphrase, and no cloud
-                        credential.
+                        server over SSH. It needs the state passphrase. Only remove
+                        needs a sign-in to the cloud account, for the SSH entry of
+                        the person.
+        allow           Admit SSH to the server from the addresses of one
+                        installation administrator, or of another holder of a range,
+                        and change nothing else. Each entry has a name. ehosctl
+                        changes the firewall rule of SSH alone. It needs the state
+                        passphrase and a sign-in to the cloud account, as up does.
+                        Only the owner of the state changes the entries.
         handover        Print what another installation administrator needs to take
                         over the installation, and the commands that each of you
                         runs. ehosctl contacts nothing, changes nothing and shows no
