@@ -250,6 +250,8 @@ jobs:
           persist-credentials: false
 
       - name: The patch moves the pin files alone, to the version asked for
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           refuse() { echo "::error::$1"; exit 1; }
@@ -283,6 +285,12 @@ jobs:
           git apply --index "$patch"
           grep -qxF "  PINNED_EHOSCTL_VERSION: $version" packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex \
             || refuse "The patch pins another version than $version"
+          # The hash is read again from what the release published, not taken from collect.
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP/sums"
+          sha=$(grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' "$RUNNER_TEMP/sums/SHA256SUMS" | cut -d " " -f 1)
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || refuse "The SHA256SUMS of v$version names no ehosctl_linux_x64"
+          grep -qxF "  PINNED_EHOSCTL_SHA256: $sha" packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex \
+            || refuse "The patch pins another SHA-256 than the SHA256SUMS of v$version"
           {
             echo "VERSION=$version"
             echo "BRANCH=pin/ehosctl-$version"
