@@ -321,6 +321,19 @@ defmodule ReleaseWorkflowTest do
 
     assert before_token("open") =~ "pulls?state=open&base=main&head="
 
+    # Every check before the token runs in both modes: a step the refresh skipped would let the
+    # App push a patch nobody checked.
+    moded =
+      for step <-
+            Enum.take_while(steps, &(action(&1["uses"]) != "actions/create-github-app-token")),
+          step["if"] != nil,
+          do: step["name"]
+
+    assert moded == [
+             "The release branch does not exist yet",
+             "The release branch has one open pull request to refresh"
+           ]
+
     assert Enum.map(
              [
                "The release branch does not exist yet",
@@ -340,7 +353,7 @@ defmodule ReleaseWorkflowTest do
       for {name, job} <- release_jobs(),
           step <- job["steps"],
           run = step["run"],
-          run != nil and run =~ ~r/\bgit push\b[^\n]*--force/,
+          run != nil and run =~ ~r/\bgit\s+push\b[^\n]*(--force|\s-f\b|\s\+\S*:)/,
           do: {name, step["name"]}
 
     assert forced == [{"open", "Force-push the release branch and update its pull request"}]
