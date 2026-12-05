@@ -64,10 +64,9 @@ defmodule Ehosctl.TemplateTest do
   # pins, while its developers run the newest; a gate `verify` gains reaches CI only when the pin
   # moves (ehos-tools#332). An `ehosctl` release pins the `ehos_app` before it, so the newest the
   # template can pin is the newest released, and a pull request after an `ehosctl` tag moves the
-  # pin, from the issue that `release-ehosctl.yml` opens with both values (CONTRIBUTING.md,
-  # "Releasing `ehosctl`"). Only tags released before this commit count: one on it is the release
-  # being built, whose binary does not exist yet, and one off its history, a newer minor's, is not
-  # what a patch to an older minor pins.
+  # pin, which `ehosctl-pin.yml` opens (T-50; CONTRIBUTING.md, "Releasing `ehosctl`"). Only tags
+  # released before this commit count: one on it is the release being built, whose binary does not
+  # exist yet, and one off its history, a newer minor's, is not what a patch to an older minor pins.
   test "the template's CI runs the newest ehosctl this repository released" do
     pinned = pinned_ehosctl()
 
@@ -84,12 +83,10 @@ defmodule Ehosctl.TemplateTest do
     newest = released |> Enum.max(Version) |> to_string()
 
     assert pinned == newest,
-           "ehos_app's ci.yml.eex pins ehosctl #{pinned}, and #{newest} is released: as the " <>
-             "issue \"Move the template's ehosctl pin to #{newest}\" says, set its " <>
-             "PINNED_EHOSCTL_VERSION, and PINNED_EHOSCTL_SHA256 to the SHA-256 alone from the " <>
-             "ehosctl_linux_x64 line of the release's SHA256SUMS, and, when an ehos_app release " <>
-             "wrote the workflow it replaces, add that workflow's hash to @earlier_ci_workflows " <>
-             "and its fixture"
+           "ehos_app's ci.yml.eex pins ehosctl #{pinned}, and #{newest} is released: merge " <>
+             "the pull request \"The template CI runs ehosctl #{newest}\" that ehosctl-pin.yml " <>
+             "opened. Without one, follow the issue \"Move the template ehosctl pin to " <>
+             "#{newest}\", or dispatch ehosctl-pin.yml on main with the version #{newest}"
   end
 
   # The template's CI tells EHOS refusing a job's token from any other failure by how the

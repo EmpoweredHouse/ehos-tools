@@ -8,6 +8,7 @@ defmodule ReleaseEhosctlTest do
   @workflows Path.expand("../../../.github/workflows", __DIR__)
   @ci Path.join(@workflows, "ci.yml")
   @release Path.join(@workflows, "release-ehosctl.yml")
+  @pin Path.join(@workflows, "ehosctl-pin.yml")
 
   test "a v* tag runs no build and no e2e: ci.yml runs on no tag, and the tag's workflow builds nothing" do
     refute Map.has_key?(workflow(@ci)["on"]["push"], "tags")
@@ -84,13 +85,14 @@ defmodule ReleaseEhosctlTest do
   end
 
   # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
-  # after the tag, so the release cannot move the pin: `pin` names it in an issue (ehos-tools#1252).
-  test "pin opens an issue with the SHA-256 release checked, after the latest release installs, while it is latest" do
+  # after the tag, so the release cannot move the pin: `pin` dispatches `ehosctl-pin.yml` on `main`,
+  # where the release App's key is, which opens the pull request (T-50).
+  test "pin dispatches ehosctl-pin.yml on main with the version, after the latest release installs, while it is latest" do
     pin = jobs(@release)["pin"]
 
     assert pin["needs"] == ["release", "publish", "install"]
     assert pin["if"] == "needs.publish.outputs.latest == 'true'"
-    assert pin["permissions"] == %{"contents" => "read", "issues" => "write"}
+    assert pin["permissions"] == %{"contents" => "read", "actions" => "write"}
     assert jobs(@release)["publish"]["outputs"]["latest"] == "${{ steps.publish.outputs.latest }}"
 
     [download, %{"run" => run}] = pin["steps"]
@@ -105,15 +107,42 @@ defmodule ReleaseEhosctlTest do
     assert run =~
              ~S|latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)|
 
-    # A release a newer one has superseded since publish gets no issue: the check stops the job
-    # before the issue is created.
-    [before_issue, _after] = String.split(run, "gh issue create")
-    assert before_issue =~ ~r/if \[ "\$latest" != "\$TAG" \]; then\n(.*\n){2}\s*exit 0\n/
-    assert run =~ ~S|issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all|
-    assert run =~ ~S|any(.[]; .title == $title)|
-    assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)
-    assert run =~ ~s(PINNED_EHOSCTL_SHA256: @SHA256@)
-    assert run =~ "gh issue create"
+    # A release a newer one has superseded since publish gets no pin: the check stops the job
+    # before the dispatch.
+    dispatch =
+      ~S|gh workflow run ehosctl-pin.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"|
+
+    [before_dispatch, _after] = String.split(run, dispatch)
+    assert before_dispatch =~ ~r/if \[ "\$latest" != "\$TAG" \]; then\n(.*\n){2}\s*exit 0\n/
+    refute run =~ "gh issue"
+  end
+
+  # T-50: the pin's pull request names the binary the release published, from this repository and
+  # the tag, and moves the pin only up; on failure a person gets the steps in an issue.
+  test "ehosctl-pin.yml checks the latest release and its binary before it writes the patch" do
+    collect = jobs(@pin)["collect"]
+    assert collect["permissions"] == %{"contents" => "read", "attestations" => "read"}
+
+    [_checkout, release, patch | _upload] = collect["steps"]
+
+    for check <- [
+          ~s([ "$latest" = "$tag" ] || refuse),
+          ~s(sha256sum --check --strict -),
+          ~s(gh attestation verify "$dir/ehosctl_linux_x64" --repo "$GITHUB_REPOSITORY"),
+          ~s(--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-ehosctl.yml"),
+          ~s(--source-ref "refs/tags/$tag")
+        ] do
+      assert release["run"] =~ check, "collect does not check #{check}"
+    end
+
+    assert patch["env"]["SHA256"] == "${{ steps.release.outputs.sha }}"
+    assert patch["run"] =~ ~s(|| refuse "ci.yml.eex pins ehosctl $pinned, above $VERSION")
+
+    refuse = jobs(@pin)["refuse"]
+    assert refuse["needs"] == ["collect", "open"]
+    assert refuse["if"] =~ "!cancelled()"
+    assert refuse["permissions"] == %{"issues" => "write"}
+    assert hd(refuse["steps"])["run"] =~ "gh issue create"
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do
