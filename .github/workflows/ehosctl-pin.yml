@@ -153,7 +153,9 @@ jobs:
             [ "$(git diff --numstat -- "$citest" | cut -f 1)" -ge 1 ] || refuse "The version did not go into CITest"
           fi
 
-          # One fragment of the pin: an earlier unreleased one gives way to this one.
+          # One fragment of the pin: an earlier unreleased one gives way to this one. git keeps no
+          # empty directory, so the directory is gone once a release took every fragment.
+          mkdir -p .changes/unreleased
           find .changes/unreleased -maxdepth 1 -name "ehos_app-Changed-*-ehosctl-[0-9]*.yaml" -delete
           date=$(date -u +%Y%m%d)
           printf '%s\n' \

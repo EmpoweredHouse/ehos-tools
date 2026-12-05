@@ -138,6 +138,10 @@ defmodule ReleaseEhosctlTest do
     assert patch["env"]["SHA256"] == "${{ steps.release.outputs.sha }}"
     assert patch["run"] =~ ~s(|| refuse "ci.yml.eex pins ehosctl $pinned, above $VERSION")
 
+    # A release takes every fragment, and git keeps no empty directory.
+    [before_find, _after] = String.split(patch["run"], "find .changes/unreleased", parts: 2)
+    assert before_find =~ "mkdir -p .changes/unreleased"
+
     refuse = jobs(@pin)["refuse"]
     assert refuse["needs"] == ["collect", "open"]
     assert refuse["if"] =~ "!cancelled()"
