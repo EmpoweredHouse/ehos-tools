@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
-decision-makers: []
+decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1483; EmpoweredHouse/ehos-tools#1481; GitHub's Actions documentation on events a GITHUB_TOKEN triggers, read on 5 December 2026]
 ---
 
