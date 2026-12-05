@@ -76,6 +76,9 @@ the stage `open` already has, and changes nothing that T-34 holds.
   `main`. Option 2 can be added on top of this one if that turns out to be a burden.
 - Bad, because GitHub dismisses the approvals of the old head where the branch protection of
   `main` dismisses stale approvals, as it does for any push.
+- Good, because the caller's job `open` runs one open or refresh of a component at a time, in
+  the order they were started. Two refreshes cannot then overlap, where the first would push a
+  release from an older `main`, or write its description, after the second.
 - Neutral: the App needs no new permission. It already writes contents and pull requests, and the
   ruleset has no rule against a force-push.
 

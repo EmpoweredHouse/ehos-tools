@@ -275,8 +275,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # One open or refresh of a component at a time, in the order they were started.
   open:
     if: github.event_name == 'workflow_dispatch' && (inputs.action == 'open' || inputs.action == 'refresh')
+    concurrency:
+      group: release-open-${{ inputs.component }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: read
@@ -337,6 +341,11 @@ it force-pushes the branch of the pull request with the token of the App. The
 stage pinned by an earlier `ehos_release` tag has no input `refresh`. If the caller passes it to
 such a stage, GitHub refuses the whole workflow file: no job runs, also on a push to `main`, so a
 merged release gets no tag. Add the action in the same change that moves the pin.
+
+The job `open` holds one run of each component at a time, in the concurrency group
+`release-open-<component>`. Without it, two refreshes of a component can overlap. The run that
+started first can then push a release from an older `main` over the newer one, or write its older
+description after the newer push.
 
 On a push to `main`, `github.sha` is the merge commit. On a run by hand with the action `tag`, give
 the merge commit in `commit`. The issue that a refusal opens tells an administrator to do this. If

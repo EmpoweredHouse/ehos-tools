@@ -319,7 +319,8 @@ defmodule ReleaseWorkflowTest do
   end
 
   # T-50: a refresh is the stage open, which the caller runs in that mode for the action refresh.
-  test "release-pull-request.yml passes refresh to open alone, true for the action refresh" do
+  test "release-pull-request.yml passes refresh to open alone, true for the action refresh, " <>
+         "and runs one open of a component at a time" do
     assert workflow(@caller)["on"]["workflow_dispatch"]["inputs"]["action"]["options"] ==
              ["open", "refresh", "tag"]
 
@@ -330,6 +331,12 @@ defmodule ReleaseWorkflowTest do
     for {name, job} <- jobs(@caller),
         name != "open",
         do: refute(Map.has_key?(job["with"], "refresh"), "#{name} passes refresh")
+
+    # Two refreshes of a component that overlap could push or describe an older main last.
+    assert open["concurrency"] == %{
+             "group" => "release-open-${{ inputs.component }}",
+             "cancel-in-progress" => false
+           }
   end
 
   # T-50: the open job pushes a new branch and opens its pull request, or, in a refresh, reads the
