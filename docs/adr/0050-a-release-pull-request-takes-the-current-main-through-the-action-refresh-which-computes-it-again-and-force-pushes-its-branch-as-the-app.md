@@ -60,8 +60,9 @@ the stage `open` already has, and changes nothing that T-34 holds.
   branch and opens the release again;
 - checks the patch as `open` does, then force-pushes one commit on the current `main` to the branch;
 - writes the new description into the pull request when it differs from the one there, and then
-  comments that the description changed. It differs when `main` gained fragments of the component,
-  when the date of the notes moved, or when an issue that a fragment names changed its state.
+  comments that the description changed. It differs, for example, when `main` gained fragments of
+  the component, when the date of the notes moved, or when an issue that a fragment names changed
+  its state.
 
 ### Consequences
 

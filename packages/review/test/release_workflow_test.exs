@@ -194,6 +194,27 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
+  test "a forced push is found in every form git takes it, and a plain push is not" do
+    forced = [
+      ~S(git push --force origin "HEAD:refs/heads/$BRANCH"),
+      ~S(git push -f origin x),
+      ~S(git push -uf origin x),
+      ~S(git push origin "+HEAD:refs/heads/$BRANCH"),
+      ~S(git push origin +main),
+      ~S(git -C caller push --force-with-lease=refs/heads/x:abc origin x),
+      "GIT_CONFIG_COUNT=1 \\\n  git push \\\n  --force origin x"
+    ]
+
+    plain = [
+      ~S(git push origin "HEAD:refs/heads/$BRANCH"),
+      ~S(git -c user.name="x[bot]" commit -q -m "Release a 1.0.0"),
+      ~S(git push origin "HEAD:refs/heads/$BRANCH"; echo "--force is refused")
+    ]
+
+    assert Enum.reject(forced, &forced_push?/1) == []
+    assert Enum.filter(plain, &forced_push?/1) == []
+  end
+
   test "the walk of quotes finds a quote mark that splits a program, and nothing in valid shell" do
     # Each passes `bash -n`: the pairs split the program without a syntax error. "steps' " closes
     # before a space, which the walk lets pass; "jobs'" opens after a letter, which it finds.
@@ -323,11 +344,7 @@ defmodule ReleaseWorkflowTest do
 
     # Every check before the token runs in both modes: a step the refresh skipped would let the
     # App push a patch nobody checked.
-    moded =
-      for step <-
-            Enum.take_while(steps, &(action(&1["uses"]) != "actions/create-github-app-token")),
-          step["if"] != nil,
-          do: step["name"]
+    moded = for step <- steps_before_token("open"), step["if"] != nil, do: step["name"]
 
     assert moded == [
              "The release branch does not exist yet",
@@ -353,7 +370,7 @@ defmodule ReleaseWorkflowTest do
       for {name, job} <- release_jobs(),
           step <- job["steps"],
           run = step["run"],
-          run != nil and run =~ ~r/\bgit\s+push\b[^\n]*(--force|\s-f\b|\s\+\S*:)/,
+          run != nil and forced_push?(run),
           do: {name, step["name"]}
 
     assert forced == [{"open", "Force-push the release branch and update its pull request"}]
@@ -753,10 +770,21 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
-  defp before_token(job) do
-    release_jobs()[job]["steps"]
-    |> Enum.take_while(&(action(&1["uses"]) != "actions/create-github-app-token"))
-    |> Enum.map_join("\n", &(&1["run"] || ""))
+  defp before_token(job), do: Enum.map_join(steps_before_token(job), "\n", &(&1["run"] || ""))
+
+  defp steps_before_token(job) do
+    Enum.take_while(
+      release_jobs()[job]["steps"],
+      &(action(&1["uses"]) != "actions/create-github-app-token")
+    )
+  end
+
+  # A git push, with git's own options before `push` and its lines joined where a backslash ends
+  # one, that forces: --force or --force-with-lease, a bundle of short options with f, or a refspec
+  # that starts with +, quoted or not.
+  defp forced_push?(run) do
+    String.replace(run, "\\\n", " ") =~
+      ~r/\bgit\b(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+push\b[^\n;|&]*(?:\s--force|\s-[a-zA-Z]*f[a-zA-Z]*\b|[\s"']\+)/
   end
 
   # GitHub takes an environment as a name, or as a map with one.

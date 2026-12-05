@@ -7,8 +7,9 @@
 #
 # With `refresh` (T-50), the stage computes the release again on the current main, at the version
 # of the component's open release pull request, and force-pushes that pull request's branch as the
-# App, so that its checks test the current main. When the description changes, because main gained
-# fragments of the component, the App writes it into the pull request and says so in a comment.
+# App, so that its checks test the current main. When the description changes, for example because
+# main gained fragments of the component, the App writes it into the pull request and says so in a
+# comment.
 #
 # eh-os and ehos_contract pin the three stages, ehos-release-open.yml, ehos-release-merged.yml and
 # ehos-release-tag.yml, by the commit an `ehos_release-v*` tag names; ehos-tools calls its own
@@ -390,8 +391,8 @@ jobs:
 
       # T-50: one commit on the current main replaces the branch's head, if it is still the one the
       # check above read. The new description is written only when it differs from the pull
-      # request's: main gained fragments of the component, the date of the notes moved, or an issue
-      # a fragment names changed its state.
+      # request's, for example because main gained fragments of the component, the date of the notes
+      # moved, or an issue a fragment names changed its state.
       - name: Force-push the release branch and update its pull request
         if: inputs.refresh
         working-directory: caller
