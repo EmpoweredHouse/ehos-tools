@@ -1,0 +1,11 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Server.allow/1` admits SSH to the server from one named entry of `ssh_from.json`, in the folder of
+      the installation. It plans the SSH rule of the server alone, and refuses a plan that changes anything else.
+      `remove_entry/1` removes an entry, and `entries/1` lists the entries. A copy that does not own the state refuses
+      `allow/1` and names the command that the owner runs.
+time: 2026-12-04T20:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1413

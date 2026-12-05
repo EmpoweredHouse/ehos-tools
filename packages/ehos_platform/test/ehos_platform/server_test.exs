@@ -60,6 +60,14 @@ defmodule EhosPlatform.ServerTest do
   @project "0123456789abcdef0123456789abcdef"
   @outputs ~s({"public_ip": {"value": "#{@address}"}, "ssh_user": {"value": "ubuntu"}, "account_id": {"value": "#{@account}"}, "project_id": {"value": "#{@project}"}})
 
+  # What a command that cannot reach the server over SSH says of the addresses SSH admits (T-48).
+  @address_hint "If this machine's public address changed since SSH admitted it, run " <>
+                  "`mix ehos.server allow`. It admits the current addresses of this machine " <>
+                  "for your name, and changes nothing else. A network can also reach the " <>
+                  "internet through more than one address, and SSH may leave through one that " <>
+                  "was not seen: give each of them to `allow` with `--address`, as " <>
+                  "`<address>/32`, or the range your provider assigns from, /16 or narrower"
+
   # What `up` and `tunnel` warn of a server whose lines name no person.
   @no_administrator_warning {"No installation administrator has access of their own.",
                              "Add each person with `admin add`, with a new key of their own."}
@@ -795,6 +803,254 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.up(opts) == server_up()
       assert vars(dir) == oci_vars(%{"ssh_from" => ["77.65.103.58/32", "83.8.86.65/32"]})
+    end
+
+    # T-48: the entries of `ssh_from.json` are what SSH admits, and `up` keeps their names.
+    test "the first up names this machine's addresses for the first installation administrator",
+         %{opts: opts, dir: dir} do
+      mock_public_addresses({:ok, "77.65.103.58"}, {:ok, "83.8.86.65"})
+
+      for {given, name} <- [
+            {[administrator: "ana", default_administrator: "Emil"], "ana"},
+            {[default_administrator: "Emil"], "emil"}
+          ] do
+        File.rm_rf!(dir)
+        mock_tofu(%{"show" => {plan_json(["create"]), 0}})
+        # The first boot never ends: the entries are kept with the variables, before the apply.
+        mock_ssh("Connection refused", 1)
+
+        assert {:error, %Failure{applied: true}} = Server.up(Keyword.merge(opts, given))
+
+        assert entries(dir) == [
+                 %{
+                   "name" => name,
+                   "blocks" => ["77.65.103.58/32", "83.8.86.65/32"],
+                   "changed_at" => "2026-11-19T12:00:00Z"
+                 }
+               ]
+
+        assert vars(dir)["ssh_from"] == ["77.65.103.58/32", "83.8.86.65/32"]
+      end
+    end
+
+    test "the first up with no name to give makes an entry without a name of each address", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_public_addresses({:ok, "77.65.103.58"}, {:ok, "83.8.86.65"})
+
+      assert Server.up(opts) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["77.65.103.58/32"], "changed_at" => "2026-11-19T12:00:00Z"},
+               %{"blocks" => ["83.8.86.65/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+    end
+
+    # eh-os D-208: `adopt` leaves no entry, and the blocks it read from the cloud in the variables.
+    test "admits this machine alone after adopt, never the blocks the cloud admitted", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      write_entries(dir, [])
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        Jason.encode!(oci_vars(%{"ssh_from" => ["203.0.113.66/32", "198.51.100.4/32"]}))
+      )
+
+      assert Server.up(opts) == server_up()
+      assert vars(dir)["ssh_from"] == ["198.51.100.4/32"]
+
+      assert entries(dir) == [
+               %{"blocks" => ["198.51.100.4/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+    end
+
+    test "keeps every entry, and asks no address, on a later up", %{opts: opts, dir: dir} do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+
+      entries = [
+        %{
+          "name" => "ana",
+          "blocks" => ["198.51.100.4/32"],
+          "changed_at" => "2026-11-01T08:00:00Z"
+        },
+        %{
+          "name" => "bob",
+          "blocks" => ["203.0.113.9/32"],
+          "changed_at" => "2026-11-02T08:00:00Z"
+        },
+        %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-03T08:00:00Z"}
+      ]
+
+      write_entries(dir, entries)
+
+      assert Server.up(opts) == server_up()
+      assert entries(dir) == entries
+
+      assert vars(dir) ==
+               oci_vars(%{"ssh_from" => ["198.51.100.4/32", "203.0.113.9/32", "192.0.2.0/24"]})
+    end
+
+    test "turns the ssh_from of an installation without entries into entries without a name", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+      File.mkdir_p!(dir)
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        Jason.encode!(oci_vars(%{"ssh_from" => ["198.51.100.4/32", "192.0.2.0/24"]}))
+      )
+
+      assert Server.up(opts) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["198.51.100.4/32"], "changed_at" => "2026-11-19T12:00:00Z"},
+               %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+
+      assert vars(dir) == oci_vars(%{"ssh_from" => ["198.51.100.4/32", "192.0.2.0/24"]})
+    end
+
+    # An `up` before eh-os#1487's floor took a block wider than /16, which ssh_from.json refuses.
+    test "refuses a recorded ssh_from that --ssh-from would refuse, until --ssh-from replaces it",
+         %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        Jason.encode!(oci_vars(%{"ssh_from" => ["198.51.100.4/32", "10.0.0.0/8"]}))
+      )
+
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+
+      assert Server.up(opts) ==
+               {:error,
+                "SSH is admitted from 10.0.0.0/8, which up does not take now: 10.0.0.0/8 is " <>
+                  "wider than /16, 65,536 addresses; give the block your network leaves " <>
+                  "through, /16 or narrower. Give the blocks that SSH admits with " <>
+                  "`mix ehos.server up --ssh-from BLOCK`"}
+
+      refute File.exists?(Path.join(dir, "ssh_from.json"))
+
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      assert Server.up(Keyword.put(opts, :ssh_from, ["198.51.100.4"])) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["198.51.100.4/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+    end
+
+    test "--ssh-from replaces the entries without a name and keeps the named ones", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+
+      ana = %{
+        "name" => "ana",
+        "blocks" => ["198.51.100.4/32"],
+        "changed_at" => "2026-11-01T08:00:00Z"
+      }
+
+      write_entries(dir, [
+        ana,
+        %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-03T08:00:00Z"}
+      ])
+
+      opts = Keyword.put(opts, :ssh_from, ["203.0.113.9", "198.51.100.4"])
+      assert Server.up(opts) == server_up()
+
+      assert entries(dir) == [
+               ana,
+               %{"blocks" => ["203.0.113.9/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+
+      assert vars(dir) == oci_vars(%{"ssh_from" => ["198.51.100.4/32", "203.0.113.9/32"]})
+    end
+
+    # The entries and the variables change together: a later up must not apply entries that this
+    # one wrote but never applied.
+    test "puts the entries back when it cannot write the variables, and applies nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      write_entries(dir, [
+        %{
+          "name" => "ana",
+          "blocks" => ["198.51.100.4/32"],
+          "changed_at" => "2026-11-01T08:00:00Z"
+        }
+      ])
+
+      before = File.read!(Path.join(dir, "ssh_from.json"))
+      vars = Path.join(dir, "server.tfvars.json")
+
+      mock_tofu(%{
+        "show" => fn ->
+          _absent = File.rm(vars)
+          File.mkdir_p!(Path.join(vars, "held"))
+          {plan_json(["update"]), 0}
+        end
+      })
+
+      mock_no_address_asked()
+
+      assert {:error, said} = Server.up(Keyword.put(opts, :ssh_from, ["203.0.113.9"]))
+      assert said =~ ~r/\A#{Regex.escape(vars)} cannot be written: /
+      assert File.read!(Path.join(dir, "ssh_from.json")) == before
+      refute Enum.any?(tofu_runs(), &("apply" in &1))
+    end
+
+    test "a first up --ssh-from A and a later up --ssh-from B leave B alone admitted", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      mock_no_address_asked()
+
+      assert Server.up(Keyword.put(opts, :ssh_from, ["192.0.2.0/24"])) == server_up()
+
+      assert Server.up(Keyword.put(opts, :ssh_from, ["203.0.113.9"])) == server_up()
+
+      assert entries(dir) == [
+               %{"blocks" => ["203.0.113.9/32"], "changed_at" => "2026-11-19T12:00:00Z"}
+             ]
+
+      assert vars(dir) == oci_vars(%{"ssh_from" => ["203.0.113.9/32"]})
+    end
+
+    test "writes no entries when the plan is refused", %{opts: opts, dir: dir} do
+      mock_tofu(%{"show" => {plan_json(["delete", "create"]), 0}})
+
+      assert {:error, _refused} = Server.up(opts)
+      refute File.exists?(Path.join(dir, "ssh_from.json"))
+    end
+
+    test "refuses entries it cannot read, before it plans", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "ssh_from.json"), "not json")
+      expect(CommandRunnerMock, :run, 0, fn _program, _args -> {"", 0} end)
+
+      assert Server.up(opts) ==
+               {:error,
+                "#{Path.join(dir, "ssh_from.json")} is not a list of SSH entries, each with a " <>
+                  "name or none, one or more blocks, and the time it changed"}
     end
 
     test "keeps OpenTofu's state files readable by their owner alone", %{opts: opts, dir: dir} do
@@ -2621,6 +2877,437 @@ defmodule EhosPlatform.ServerTest do
   end
 
   # D-83: a server on AWS, GCP or OVHcloud as on Oracle.
+  # T-48: the owner of the state changes the SSH entries through a plan that targets the SSH rule.
+  describe "allow/1, remove_entry/1 and entries/1" do
+    setup %{dir: dir} do
+      made(dir, [
+        %{
+          "name" => "bob",
+          "blocks" => ["203.0.113.9/32"],
+          "changed_at" => "2026-11-02T08:00:00Z"
+        },
+        %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-03T08:00:00Z"}
+      ])
+
+      :ok
+    end
+
+    test "allow plans the SSH rule alone, applies it, and then keeps the entries and variables",
+         %{opts: opts, dir: dir} do
+      env = tofu_env(dir)
+
+      mock_tofu(%{
+        "show" =>
+          {allow_plan(["203.0.113.9/32", "192.0.2.0/24"], [
+             "203.0.113.9/32",
+             "192.0.2.0/24",
+             "198.51.100.4/32"
+           ]), 0}
+      })
+
+      assert Server.allow(Keyword.merge(opts, entry: "ana")) ==
+               {:ok,
+                %Report{
+                  outcome: "SSH to ehos-trial is admitted from the entry ana.",
+                  values: [
+                    {"bob", "203.0.113.9/32"},
+                    {"No name", "192.0.2.0/24"},
+                    {"ana", "198.51.100.4/32"}
+                  ]
+                }}
+
+      assert drain() == [
+               {:tofu, tofu_init(dir), env},
+               {:tofu, tofu_allow(dir), env},
+               {:tofu, tofu_show(dir, "oci", "allow.tfplan"), env},
+               {:tofu, tofu_apply(dir, "oci", "allow.tfplan"), env}
+             ]
+
+      assert entries(dir) == [
+               %{
+                 "name" => "bob",
+                 "blocks" => ["203.0.113.9/32"],
+                 "changed_at" => "2026-11-02T08:00:00Z"
+               },
+               %{"blocks" => ["192.0.2.0/24"], "changed_at" => "2026-11-03T08:00:00Z"},
+               %{
+                 "name" => "ana",
+                 "blocks" => ["198.51.100.4/32"],
+                 "changed_at" => "2026-11-19T12:00:00Z"
+               }
+             ]
+
+      assert vars(dir) ==
+               oci_vars(%{"ssh_from" => ["203.0.113.9/32", "192.0.2.0/24", "198.51.100.4/32"]})
+
+      refute File.exists?(Path.join(dir, "server.tfvars.json.next"))
+      refute File.exists?(Path.join(dir, "allow.tfplan"))
+    end
+
+    test "up after two allows keeps both entries", %{opts: opts, dir: dir} do
+      mock_tofu(%{"show" => {allow_plan([], []), 0}})
+      mock_no_address_asked()
+
+      assert {:ok, _report} =
+               Server.allow(Keyword.merge(opts, entry: "ana", addresses: ["198.51.100.4"]))
+
+      assert {:ok, _report} =
+               Server.allow(Keyword.merge(opts, entry: "bob", addresses: ["203.0.113.40"]))
+
+      mock_tofu()
+      mock_ssh("status: done\n", 0)
+      assert Server.up(opts) == server_up()
+
+      assert for(%{"blocks" => blocks} = entry <- entries(dir), do: {entry["name"], blocks}) == [
+               {"bob", ["203.0.113.40/32"]},
+               {nil, ["192.0.2.0/24"]},
+               {"ana", ["198.51.100.4/32"]}
+             ]
+
+      assert vars(dir)["ssh_from"] == ["203.0.113.40/32", "192.0.2.0/24", "198.51.100.4/32"]
+    end
+
+    test "allow names its entry by the user name on this workstation when no name is given", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu(%{"show" => {allow_plan([], []), 0}})
+
+      assert {:ok, %Report{outcome: "SSH to ehos-trial is admitted from the entry ana-silva."}} =
+               Server.allow(Keyword.put(opts, :default_administrator, "Ana.Silva"))
+
+      assert List.last(entries(dir))["name"] == "ana-silva"
+      _ran = drain()
+
+      assert Server.allow(opts) ==
+               {:error,
+                "Give the name of the entry with `mix ehos.server allow --name NAME`: ehosctl " <>
+                  "cannot make one from your user name on this computer"}
+
+      assert tofu_runs() == []
+    end
+
+    test "allow --name takes a block from an entry without a name", %{opts: opts, dir: dir} do
+      mock_tofu(%{"show" => {allow_plan([], []), 0}})
+
+      assert {:ok, _report} =
+               Server.allow(Keyword.merge(opts, entry: "office-vpn", addresses: ["192.0.2.0/24"]))
+
+      assert entries(dir) == [
+               %{
+                 "name" => "bob",
+                 "blocks" => ["203.0.113.9/32"],
+                 "changed_at" => "2026-11-02T08:00:00Z"
+               },
+               %{
+                 "name" => "office-vpn",
+                 "blocks" => ["192.0.2.0/24"],
+                 "changed_at" => "2026-11-19T12:00:00Z"
+               }
+             ]
+
+      assert vars(dir)["ssh_from"] == ["203.0.113.9/32", "192.0.2.0/24"]
+    end
+
+    test "allow refuses a block another named entry holds, before it plans", %{
+      opts: opts,
+      dir: dir
+    } do
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+      before = File.read!(Path.join(dir, "ssh_from.json"))
+
+      assert Server.allow(Keyword.merge(opts, entry: "ana", addresses: ["203.0.113.9"])) ==
+               {:error,
+                "203.0.113.9/32 is in the entry bob. Give bob its other blocks, or remove it, first"}
+
+      assert File.read!(Path.join(dir, "ssh_from.json")) == before
+    end
+
+    test "allow refuses a plan that changes another resource, and changes nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      plan =
+        Jason.encode!(%{
+          "resource_changes" => [
+            list_change(["203.0.113.9/32", "192.0.2.0/24"], [
+              "203.0.113.9/32",
+              "192.0.2.0/24",
+              "198.51.100.4/32"
+            ]),
+            %{"address" => "oci_core_vcn.this", "change" => %{"actions" => ["update"]}}
+          ]
+        })
+
+      mock_tofu(%{"show" => {plan, 0}})
+      before = File.read!(Path.join(dir, "ssh_from.json"))
+
+      assert Server.allow(Keyword.merge(opts, entry: "ana")) ==
+               {:error,
+                "Admitting SSH from the entry ana would also change oci_core_vcn.this. Nothing " <>
+                  "was changed. Run `mix ehos.server up`, which plans the whole server, then " <>
+                  "run this again"}
+
+      assert tofu_runs() == [
+               tofu_init(dir),
+               tofu_allow(dir),
+               tofu_show(dir, "oci", "allow.tfplan")
+             ]
+
+      assert File.read!(Path.join(dir, "ssh_from.json")) == before
+      assert vars(dir)["ssh_from"] == ["203.0.113.9/32", "192.0.2.0/24"]
+      refute File.exists?(Path.join(dir, "server.tfvars.json.next"))
+      refute File.exists?(Path.join(dir, "allow.tfplan"))
+    end
+
+    test "allow refuses a plan that changes a rule of the security list other than an SSH rule",
+         %{opts: opts} do
+      web = %{
+        "protocol" => "6",
+        "source" => "0.0.0.0/0",
+        "tcp_options" => [%{"min" => 443, "max" => 443}]
+      }
+
+      wide = %{
+        "protocol" => "6",
+        "source" => "198.51.100.4/32",
+        "tcp_options" => [%{"min" => 20, "max" => 25}]
+      }
+
+      for {extra_before, extra_after, said} <- [
+            {[web], [], "the rule that admits TCP to port 443 from 0.0.0.0/0"},
+            {[], [wide], "the rule that admits TCP to ports 20-25 from 198.51.100.4/32"}
+          ] do
+        plan =
+          Jason.encode!(%{
+            "resource_changes" => [
+              list_change(
+                ["203.0.113.9/32", "192.0.2.0/24"],
+                ["203.0.113.9/32", "192.0.2.0/24"],
+                extra_before,
+                extra_after
+              )
+            ]
+          })
+
+        mock_tofu(%{"show" => {plan, 0}})
+
+        assert Server.allow(Keyword.merge(opts, entry: "ana")) ==
+                 {:error,
+                  "Admitting SSH from the entry ana would also change " <>
+                    "oci_core_security_list.this: #{said}. Nothing was changed. Run " <>
+                    "`mix ehos.server up`, which plans the whole server, then run this again"}
+      end
+    end
+
+    # An `up` whose apply failed kept bob's entry, which the firewall does not have yet.
+    test "allow refuses a plan that would also admit the block of another entry", %{opts: opts} do
+      mock_tofu(%{
+        "show" =>
+          {allow_plan(["192.0.2.0/24"], ["203.0.113.9/32", "192.0.2.0/24", "198.51.100.4/32"]), 0}
+      })
+
+      assert Server.allow(Keyword.merge(opts, entry: "ana", addresses: ["198.51.100.4"])) ==
+               {:error,
+                "Admitting SSH from the entry ana would also change " <>
+                  "oci_core_security_list.this: the rule that admits TCP to port 22 from " <>
+                  "203.0.113.9/32. Nothing was changed. Run `mix ehos.server up`, which plans " <>
+                  "the whole server, then run this again"}
+    end
+
+    test "allow keeps the entries and variables as they were when the apply fails", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu(%{
+        "show" => {allow_plan([], []), 0},
+        "apply" => {"Error: 409-Conflict\n", 1}
+      })
+
+      before = File.read!(Path.join(dir, "ssh_from.json"))
+
+      assert {:error, %Failure{applied: true}} = Server.allow(Keyword.merge(opts, entry: "ana"))
+      assert File.read!(Path.join(dir, "ssh_from.json")) == before
+      assert vars(dir)["ssh_from"] == ["203.0.113.9/32", "192.0.2.0/24"]
+    end
+
+    test "allow says that the next up undoes what it applied when it cannot keep the entries",
+         %{opts: opts, dir: dir} do
+      on_exit(fn -> File.chmod(dir, 0o700) end)
+
+      mock_tofu(%{
+        "show" => {allow_plan([], []), 0},
+        "apply" => fn ->
+          File.chmod!(dir, 0o500)
+          {"", 0}
+        end
+      })
+
+      assert {:error, %Failure{applied: true} = failure} =
+               Server.allow(Keyword.merge(opts, entry: "ana"))
+
+      assert failure.said ==
+               "#{Path.join(dir, "ssh_from.json")} cannot be written: permission denied. The " <>
+                 "firewall of the server has the change already: run this again, or the next " <>
+                 "up undoes it"
+    end
+
+    test "allow says nothing of up when it kept the entries and only the variables failed",
+         %{opts: opts, dir: dir} do
+      vars = Path.join(dir, "server.tfvars.json")
+
+      mock_tofu(%{
+        "show" => {allow_plan([], []), 0},
+        "apply" => fn ->
+          File.rm!(vars)
+          File.mkdir_p!(Path.join(vars, "held"))
+          {"", 0}
+        end
+      })
+
+      assert {:error, %Failure{applied: true, said: said}} =
+               Server.allow(Keyword.merge(opts, entry: "ana"))
+
+      assert said =~ ~r/\A#{Regex.escape(vars)} cannot be written: [^.]+\z/
+      assert List.last(entries(dir))["name"] == "ana"
+    end
+
+    test "allow --remove removes an entry by its name, or one without a name by its block", %{
+      opts: opts,
+      dir: dir
+    } do
+      mock_tofu(%{"show" => {allow_plan([], []), 0}})
+
+      assert Server.remove_entry(Keyword.put(opts, :entry, "192.0.2.0/24")) ==
+               {:ok,
+                %Report{
+                  outcome: "SSH to ehos-trial is no longer admitted from 192.0.2.0/24.",
+                  values: [{"bob", "203.0.113.9/32"}]
+                }}
+
+      assert entries(dir) == [
+               %{
+                 "name" => "bob",
+                 "blocks" => ["203.0.113.9/32"],
+                 "changed_at" => "2026-11-02T08:00:00Z"
+               }
+             ]
+
+      assert vars(dir)["ssh_from"] == ["203.0.113.9/32"]
+      assert [_init, plan, _show, _apply] = tofu_runs()
+      assert plan == tofu_allow(dir)
+
+      assert Server.remove_entry(Keyword.put(opts, :entry, "bob")) ==
+               {:error,
+                "bob is the last entry: without it, SSH would be admitted from nowhere. Add " <>
+                  "another first"}
+    end
+
+    test "allow --remove warns when another entry still admits addresses of the removed one", %{
+      opts: opts,
+      dir: dir
+    } do
+      write_entries(dir, [
+        %{"name" => "ana", "blocks" => ["192.0.2.4/32"], "changed_at" => "2026-11-02T08:00:00Z"},
+        %{
+          "name" => "office",
+          "blocks" => ["192.0.2.0/24"],
+          "changed_at" => "2026-11-02T08:00:00Z"
+        }
+      ])
+
+      mock_tofu(%{"show" => {allow_plan([], []), 0}})
+
+      assert Server.remove_entry(Keyword.put(opts, :entry, "ana")) ==
+               {:ok,
+                %Report{
+                  outcome: "SSH to ehos-trial is no longer admitted from 192.0.2.4/32.",
+                  values: [{"office", "192.0.2.0/24"}],
+                  warnings: [
+                    {"SSH still admits addresses of 192.0.2.4/32.",
+                     "The entry office holds 192.0.2.0/24, which overlaps it."}
+                  ]
+                }}
+    end
+
+    test "remove_entry/1 refuses with no entry to remove, and prints none of its options", %{
+      opts: opts
+    } do
+      assert Server.remove_entry(opts) ==
+               {:error,
+                "Give the entry to remove: its name, or the block of an entry without a name"}
+    end
+
+    test "a copy refuses allow and names the command its owner runs, with the address found", %{
+      opts: opts,
+      dir: dir
+    } do
+      place = Path.join(dir, "installation.json")
+      File.write!(place, Jason.encode!(Map.put(Jason.decode!(File.read!(place)), "owner", false)))
+      expect(CommandRunnerMock, :run_env, 0, fn _program, _args, _env -> {"", 0} end)
+
+      assert Server.allow(Keyword.merge(opts, entry: "ana", force: true)) ==
+               {:error,
+                "This computer holds a copy of the installation trial, and another installation " <>
+                  "administrator owns its state. Ask them to run `mix ehos.server allow --name " <>
+                  "ana --address 198.51.100.4/32`: their next up would undo a change from a " <>
+                  "copy"}
+
+      assert Server.remove_entry(Keyword.put(opts, :entry, "bob")) ==
+               {:error,
+                "This computer holds a copy of the installation trial, and another installation " <>
+                  "administrator owns its state. Ask them to run `mix ehos.server allow --remove " <>
+                  "bob`: their next up would undo a change from a copy"}
+
+      assert {:ok, %{copy?: true, entries: [%{name: "bob"}, %{name: nil}]}} = Server.entries(opts)
+    end
+
+    test "entries/1 lists the entries, and turns an old ssh_from into entries without a name", %{
+      opts: opts,
+      dir: dir
+    } do
+      assert Server.entries(opts) ==
+               {:ok,
+                %{
+                  copy?: false,
+                  entries: [
+                    %{
+                      name: "bob",
+                      blocks: ["203.0.113.9/32"],
+                      changed_at: ~U[2026-11-02 08:00:00Z]
+                    },
+                    %{name: nil, blocks: ["192.0.2.0/24"], changed_at: ~U[2026-11-03 08:00:00Z]}
+                  ]
+                }}
+
+      File.rm!(Path.join(dir, "ssh_from.json"))
+      vars = Path.join(dir, "server.tfvars.json")
+
+      File.write!(
+        vars,
+        Jason.encode!(oci_vars(%{"ssh_from" => ["203.0.113.9/32", "10.0.0.0/8"]}))
+      )
+
+      # A list writes nothing: it shows a block that up refuses now as the folder holds it.
+      assert Server.entries(opts) ==
+               {:ok,
+                %{
+                  copy?: false,
+                  entries: [
+                    %{name: nil, blocks: ["203.0.113.9/32"], changed_at: nil},
+                    %{name: nil, blocks: ["10.0.0.0/8"], changed_at: nil}
+                  ]
+                }}
+    end
+
+    test "entries/1 refuses an installation that was never made", %{opts: opts, tmp_dir: tmp_dir} do
+      assert Server.entries(Keyword.put(opts, :name, "acme")) ==
+               {:error,
+                "No installation acme in #{Path.join([tmp_dir, "ehos", "acme"])}. Make it with " <>
+                  "`mix ehos.server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
+    end
+  end
+
   describe "up/1 on AWS, GCP and OVHcloud" do
     setup %{opts: opts} do
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
@@ -4295,12 +4982,7 @@ defmodule EhosPlatform.ServerTest do
       assert Server.tunnel(opts) ==
                {:error,
                 EhosPlatform.Failure.new(
-                  "`ssh` could not open the tunnel (exit status 255).\nIf this machine's public " <>
-                    "address changed since the server was last brought up, run `mix ehos.server " <>
-                    "up` again: it admits the current ones in place of those admitted before. A " <>
-                    "network can also reach the internet through more than one address, and SSH " <>
-                    "may leave through one that was not seen: give `--ssh-from` each of them, as " <>
-                    "`<address>/32`, or the range your provider assigns from, /16 or narrower",
+                  "`ssh` could not open the tunnel (exit status 255).\n" <> @address_hint,
                   "ssh",
                   "bind [127.0.0.1]:16443: Address already in use\n"
                 )}
@@ -5302,12 +5984,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.status(opts) ==
                {:error,
-                "`ssh` could not reach #{@address}:\nOperation timed out\nIf this machine's " <>
-                  "public address changed since the server was last brought up, run " <>
-                  "`mix ehos.server up` again: it admits the current ones in place of those " <>
-                  "admitted before. A network can also reach the internet through more than one " <>
-                  "address, and SSH may leave through one that was not seen: give `--ssh-from` " <>
-                  "each of them, as `<address>/32`, or the range your provider assigns from, /16 or narrower"}
+                "`ssh` could not reach #{@address}:\nOperation timed out\n" <> @address_hint}
     end
 
     # ehos-tools#656: a refused key is not a changed address.
@@ -5806,12 +6483,7 @@ defmodule EhosPlatform.ServerTest do
     {:error,
      Failure.applied(
        "The server at #{@address} never answered SSH:\nssh: connect to host #{@address} port 22: " <>
-         "Operation timed out\nSSH is admitted from 198.51.100.4/32 only. If this machine's " <>
-         "public address changed since the server was last brought up, run `mix ehos.server up` " <>
-         "again: it admits the current ones in place of those admitted before. A network can " <>
-         "also reach the internet through more than one address, and SSH may leave through one " <>
-         "that was not seen: give `--ssh-from` each of them, as `<address>/32`, or the range " <>
-         "your provider assigns from, /16 or narrower"
+         "Operation timed out\nSSH is admitted from 198.51.100.4/32 only. " <> @address_hint
      )}
   end
 
@@ -5895,6 +6567,62 @@ defmodule EhosPlatform.ServerTest do
 
   # The variables `up` wrote in `dir`.
   defp vars(dir), do: dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+
+  # An installation `up` made in `dir`, on Oracle Cloud, with `entries`.
+  defp made(dir, entries) do
+    write_entries(dir, entries)
+    File.write!(Path.join(dir, "terraform.tfstate"), "encrypted")
+    File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+    ssh_from = Enum.flat_map(entries, & &1["blocks"])
+
+    File.write!(
+      Path.join(dir, "server.tfvars.json"),
+      Jason.encode!(oci_vars(%{"ssh_from" => ssh_from}))
+    )
+  end
+
+  # The plan `allow` makes, on the SSH rule alone.
+  defp tofu_allow(dir) do
+    tofu_args("oci", [
+      "plan",
+      "-input=false",
+      "-out=#{dir}/allow.tfplan",
+      "-var-file=#{dir}/server.tfvars.json.next",
+      "-target=oci_core_security_list.this"
+    ])
+  end
+
+  # A plan of `allow` on Oracle Cloud: the security list's SSH rules from `before` to `after_`.
+  defp allow_plan(before, after_),
+    do: Jason.encode!(%{"resource_changes" => [list_change(before, after_)]})
+
+  defp list_change(before, after_, extra_before \\ [], extra_after \\ []) do
+    ssh = &%{"protocol" => "6", "source" => &1, "tcp_options" => [%{"min" => 22, "max" => 22}]}
+
+    %{
+      "address" => "oci_core_security_list.this",
+      "change" => %{
+        "actions" => ["update"],
+        "before" => %{"ingress_security_rules" => Enum.map(before, ssh) ++ extra_before},
+        "after" => %{"ingress_security_rules" => Enum.map(after_, ssh) ++ extra_after},
+        "after_unknown" => %{}
+      }
+    }
+  end
+
+  # The SSH entries `up` kept in `dir` (T-48).
+  defp entries(dir),
+    do:
+      dir
+      |> Path.join("ssh_from.json")
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.fetch!("entries")
+
+  defp write_entries(dir, entries) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "ssh_from.json"), Jason.encode!(%{"entries" => entries}))
+  end
 
   # The variables `up` writes for ehos-trial on Oracle by default, with `changed`.
   defp oci_vars(changed \\ %{}) do

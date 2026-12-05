@@ -33,6 +33,21 @@ defmodule EhosPlatform.Server.ProviderTest do
                           OS_IDENTITY_API_VERSION OS_INSECURE OS_CACERT OS_CERT OS_KEY OS_SWAUTH
                           OS_DELAYED_AUTH OS_ALLOW_REAUTH OS_DEBUG OS_CLIENT_CONFIG_FILE)
 
+  # The address of each module's SSH rule in eh-os's `deploy/tofu/<provider>/main.tf`, which
+  # `allow` plans alone (T-48).
+  test "ssh_rule/1 names the SSH rule of each provider's module" do
+    assert Map.new(
+             Provider.names(),
+             &{&1, &1 |> String.to_existing_atom() |> Provider.ssh_rule()}
+           ) ==
+             %{
+               "aws" => "aws_vpc_security_group_ingress_rule.ssh",
+               "gcp" => "google_compute_firewall.ssh",
+               "oci" => "oci_core_security_list.this",
+               "ovh" => "openstack_networking_secgroup_rule_v2.ssh"
+             }
+  end
+
   describe "parse_oci_config/2" do
     test "reads the profile asked for, inheriting from [DEFAULT]" do
       contents = "[DEFAULT]\ntenancy=t1\nregion=r1\n[other]\ntenancy = t2\n"
