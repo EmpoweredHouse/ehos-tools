@@ -50,8 +50,8 @@ dismisses stale approvals, GitHub dismisses the approvals of the earlier head.
 If the new description differs, the workflow writes it into the pull request and adds a comment
 about it. The description differs when `main` has new fragments of the component, when the date
 of the notes moved, or when an issue that a fragment names changed its state. If new fragments
-need a higher version than the branch has, the refresh fails. Close the pull request, delete its branch, and open
-the release again.
+need a higher version than the branch has, the refresh fails. Close the pull request, delete its
+branch, and open the release again.
 
 ## How the version is chosen
 
