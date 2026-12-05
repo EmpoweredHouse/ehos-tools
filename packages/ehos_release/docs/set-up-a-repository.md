@@ -345,7 +345,9 @@ The concurrency group of the workflow holds one open or refresh of each componen
 a run does not wait for the runs of its commit. Without this group, two refreshes of a component
 can overlap. The run that started first can then push a release from an older `main` over the
 newer one, or write its older description after the newer push. If a third run of the component
-starts while one runs and one waits, GitHub cancels the run that waits.
+starts while one runs and one waits, GitHub cancels the run that waits. A run started again keeps
+the commit of its first start: the stage refuses it when the branch holds a release of a newer
+`main`.
 
 On a push to `main`, `github.sha` is the merge commit. On a run by hand with the action `tag`, give
 the merge commit in `commit`. The issue that a refusal opens tells an administrator to do this. If

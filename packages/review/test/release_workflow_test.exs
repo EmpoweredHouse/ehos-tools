@@ -357,6 +357,9 @@ defmodule ReleaseWorkflowTest do
     assert before_token("open") =~ "pulls?state=open&base=main&head="
 
     # A run started again keeps its first commit: it refuses a branch on a main its commit lacks.
+    assert before_token("open") =~
+             ~S|parent=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head" --jq '.parents[0].sha')|
+
     assert before_token("open") =~ ~S(compare/$parent...$GITHUB_SHA)
 
     assert before_token("open") =~
