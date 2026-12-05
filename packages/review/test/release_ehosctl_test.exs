@@ -162,6 +162,8 @@ defmodule ReleaseEhosctlTest do
     assert branch["run"] =~
              ~s(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open)
 
+    assert branch["run"] =~ "map(select(.isCrossRepository | not)) | length"
+
     assert branch["run"] =~ ~r/if \[ "\$open" = 0 \]; then\n.*exit 1\n/
 
     refuse = jobs(@pin)["refuse"]

@@ -504,9 +504,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
   Until that pull request merges, `Ehosctl.TemplateTest` fails each pull request that runs
   `ehosctl`'s tests. If `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin
   to X.Y.Z" with the steps to do by hand; after a fix, a person with write access can start it
-  again on `main` with the version. If an `install` job fails, nothing starts: run the failed jobs again
-  within 30 days. A run again starts nothing once a newer release is latest, since the run of that
-  release moves the pin. The tag of a release also releases
+  again on `main` with the version. If an `install` job fails, nothing starts: run the failed jobs
+  again within 30 days. A run again starts nothing once a newer release is latest, since the run
+  of that release moves the pin. The tag of a release also releases
   `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
   installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there, which is that
   release's
