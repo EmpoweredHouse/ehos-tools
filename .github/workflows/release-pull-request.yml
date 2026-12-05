@@ -3,6 +3,8 @@
 #   open    started by hand on main, with the component (and a version above the one the fragments
 #           give): ehos-release-open.yml opens release/<component>-X.Y.Z with the release App's
 #           token.
+#   refresh started by hand on main, with the component: ehos-release-open.yml computes its open
+#           release pull request again on the current main and force-pushes its branch (T-50).
 #   merged  the push of its merge to main, or started by hand with the action `tag` and the merge
 #           commit: ehos-release-merged.yml finds the release and checks the merge commit again.
 #   checks  ci.yml on the merge commit, once: every package's gate, the binaries, and for ehosctl
@@ -21,12 +23,12 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "open a release, or tag a release's merge again"
+        description: "open a release, refresh an open one on the current main, or tag a release's merge again"
         required: true
         type: choice
-        options: [open, tag]
+        options: [open, refresh, tag]
       component:
-        description: "open: the component, as .github/ehos-release.json names it"
+        description: "open, refresh: the component, as .github/ehos-release.json names it"
         required: false
         type: string
       version:
@@ -49,7 +51,7 @@ concurrency:
 
 jobs:
   open:
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'open'
+    if: github.event_name == 'workflow_dispatch' && (inputs.action == 'open' || inputs.action == 'refresh')
     permissions:
       contents: read
       pull-requests: read
@@ -58,6 +60,7 @@ jobs:
     with:
       component: ${{ inputs.component }}
       version: ${{ inputs.version }}
+      refresh: ${{ inputs.action == 'refresh' }}
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

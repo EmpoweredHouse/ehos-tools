@@ -1,0 +1,12 @@
+project: ehos_release
+kind: Added
+body: |-
+    The stage `open` takes the input `refresh`, which a caller passes for the action `refresh`. It
+      computes the open release pull request of a component again on the current `main`, at the
+      version of its branch, and force-pushes the branch as the release App, so that its checks test
+      the current `main`. If the description of the release changed, it writes the new one into the
+      pull request and comments about it.
+time: 2026-12-05T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1484
