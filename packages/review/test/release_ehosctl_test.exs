@@ -121,7 +121,11 @@ defmodule ReleaseEhosctlTest do
   # the tag, and moves the pin only up; on failure a person gets the steps in an issue.
   test "ehosctl-pin.yml checks the latest release and its binary before it writes the patch" do
     collect = jobs(@pin)["collect"]
-    assert collect["permissions"] == %{"contents" => "read", "attestations" => "read"}
+    assert collect["permissions"] == %{
+             "contents" => "read",
+             "attestations" => "read",
+             "pull-requests" => "read"
+           }
 
     [_checkout, release, patch | _upload] = collect["steps"]
 
