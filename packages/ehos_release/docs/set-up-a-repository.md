@@ -334,8 +334,9 @@ The action `refresh` runs the stage `open` with `refresh` set to `true`. The sta
 release pull request of the component and computes the release again on the current `main`. Then
 it force-pushes the branch of the pull request with the token of the App. The
 [README](../README.md#take-the-current-main-into-a-release-pull-request) tells when to use it. A
-stage pinned by an earlier `ehos_release` tag has no input `refresh`, and GitHub refuses the call.
-Add the action when you move the pin.
+stage pinned by an earlier `ehos_release` tag has no input `refresh`. If the caller passes it to
+such a stage, GitHub refuses the whole workflow file: no job runs, also on a push to `main`, so a
+merged release gets no tag. Add the action in the same change that moves the pin.
 
 On a push to `main`, `github.sha` is the merge commit. On a run by hand with the action `tag`, give
 the merge commit in `commit`. The issue that a refusal opens tells an administrator to do this. If
