@@ -152,6 +152,12 @@ defmodule ReleaseEhosctlTest do
     assert patch["run"] =~
              ~r/above \$VERSION: no pull request\.".*\n.*\n.*moved=false.*\n\s*exit 0\n/
 
+    # The version pinned already ends the run only with the SHA-256 of its SHA256SUMS.
+    [already, _moved] = String.split(patch["run"], "pins ehosctl $VERSION already", parts: 2)
+
+    assert already =~
+             ~r/grep -qxF "  PINNED_EHOSCTL_SHA256: \$SHA256" "\$template" \\\n\s*\|\| refuse "ci\.yml\.eex pins ehosctl \$VERSION with the SHA-256 of another binary: set PINNED_EHOSCTL_SHA256 to \$SHA256"\n/
+
     # A release takes every fragment, and git keeps no empty directory.
     [before_find, _after] = String.split(patch["run"], "find .changes/unreleased", parts: 2)
     assert before_find =~ "mkdir -p .changes/unreleased"
@@ -190,7 +196,11 @@ defmodule ReleaseEhosctlTest do
 
     refuse = jobs(@pin)["refuse"]
     assert refuse["needs"] == ["collect", "open"]
-    assert refuse["if"] =~ "!cancelled()"
+
+    assert refuse["if"] ==
+             "${{ !cancelled() && github.ref == 'refs/heads/main' && " <>
+               "(needs.collect.result == 'failure' || needs.open.result == 'failure') }}"
+
     assert refuse["permissions"] == %{"issues" => "write"}
     assert hd(refuse["steps"])["run"] =~ "gh issue create"
 

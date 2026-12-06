@@ -113,6 +113,9 @@ jobs:
           pinned=$(sed -n 's/^  PINNED_EHOSCTL_VERSION: \([0-9.]*\)$/\1/p' "$template")
           [[ "$pinned" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "ci.yml.eex pins no ehosctl version"
           if [ "$pinned" = "$VERSION" ]; then
+            # The version alone is not the pin: a wrong SHA-256 fails the CI of every new application.
+            grep -qxF "  PINNED_EHOSCTL_SHA256: $SHA256" "$template" \
+              || refuse "ci.yml.eex pins ehosctl $VERSION with the SHA-256 of another binary: set PINNED_EHOSCTL_SHA256 to $SHA256"
             echo "::notice::ci.yml.eex pins ehosctl $VERSION already: no pull request."
             echo "ci.yml.eex pins ehosctl $VERSION already: no pull request." >> "$GITHUB_STEP_SUMMARY"
             echo "moved=false" >> "$GITHUB_OUTPUT"
@@ -378,10 +381,11 @@ jobs:
           echo "The pin pull request: $url" >> "$GITHUB_STEP_SUMMARY"
 
   # The steps a person takes when the pull request could not be opened. With the job token alone,
-  # which may open issues.
+  # which may open issues. A run from another ref opens none: its issue could stand in for, and by
+  # its title hold back, the one a run on main opens.
   refuse:
     needs: [collect, open]
-    if: ${{ !cancelled() && (needs.collect.result == 'failure' || needs.open.result == 'failure') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.collect.result == 'failure' || needs.open.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
