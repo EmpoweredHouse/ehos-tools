@@ -7,8 +7,9 @@
 #            that its ehosctl_linux_x64 is the binary its SHA256SUMS and its attestation name, then
 #            writes the patch and the description as an artifact.
 #   open     in the environment `release-app`, whose one branch is `main` (T-34): checks the patch
-#            changes the pin files alone, pushes pin/ehosctl-X.Y.Z as the release App, so that the
-#            pull request checks run, and opens the pull request.
+#            changes the pin files alone, and that the version is still the latest release, pushes
+#            pin/ehosctl-X.Y.Z as the release App, so that the pull request checks run, and opens
+#            the pull request.
 #   refuse   when either fails: opens the issue with the steps a person takes instead.
 #
 # The patch, on what `main` holds when it runs:

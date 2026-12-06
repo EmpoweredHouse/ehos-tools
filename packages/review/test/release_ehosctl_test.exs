@@ -176,6 +176,18 @@ defmodule ReleaseEhosctlTest do
     # and the push are skipped.
     assert branch["if"] == "steps.latest.outputs.current == 'true'"
 
+    latest = Enum.find(jobs(@pin)["open"]["steps"], &(&1["id"] == "latest"))
+
+    assert latest["run"] =~
+             ~r/if \[ "\$latest" != "v\$VERSION" \]; then\n(.*\n){2}.*current=false/
+
+    refute latest["run"] =~ "exit 1"
+
+    for step <- jobs(@pin)["open"]["steps"],
+        step["id"] == "token" or step["name"] == "Push the pin branch and open its pull request" do
+      assert step["if"] == "steps.branch.outputs.exists == 'false'", inspect(step["name"])
+    end
+
     refuse = jobs(@pin)["refuse"]
     assert refuse["needs"] == ["collect", "open"]
     assert refuse["if"] =~ "!cancelled()"
