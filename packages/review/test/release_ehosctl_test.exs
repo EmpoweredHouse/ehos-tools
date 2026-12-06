@@ -193,6 +193,15 @@ defmodule ReleaseEhosctlTest do
     assert refuse["if"] =~ "!cancelled()"
     assert refuse["permissions"] == %{"issues" => "write"}
     assert hd(refuse["steps"])["run"] =~ "gh issue create"
+
+    # The issue allows the steps by hand only after the check of the binary passed, and says so
+    # before the steps.
+    [before_steps, _steps] = String.split(hd(refuse["steps"])["run"], "1. In ", parts: 2)
+
+    assert before_steps =~
+             "Open the pull request by hand only if the step \"The version is the latest " <>
+               "release, and its Linux binary is the one it published\" of `collect` passed, " <>
+               "and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation."
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do

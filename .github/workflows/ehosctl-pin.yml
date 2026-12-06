@@ -291,7 +291,8 @@ jobs:
           grep -qxF "  PINNED_EHOSCTL_VERSION: $version" packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex \
             || refuse "The patch pins another version than $version"
           # The hash is read again from what the release published, not taken from collect.
-          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP/sums"
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP/sums" \
+            || refuse "The SHA256SUMS of v$version cannot be downloaded"
           # grep finds no line with status 1, which pipefail would end the step on before refuse.
           sha=$({ grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' "$RUNNER_TEMP/sums/SHA256SUMS" || true; } | cut -d " " -f 1)
           [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || refuse "The SHA256SUMS of v$version names no ehosctl_linux_x64"
@@ -409,7 +410,9 @@ jobs:
           cat > "$RUNNER_TEMP/pin.md" <<'BODY'
           ehosctl @VERSION@ is released, but [the workflow that moves the pin](@RUN@) could not open its pull request. Until a pull request moves the pin, `Ehosctl.TemplateTest` fails each pull request that runs the tests of ehosctl.
 
-          Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first. Or open the pull request by hand, with these steps:
+          Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first.
+
+          Open the pull request by hand only if the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
 
           1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to the SHA-256 alone from the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@).
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
