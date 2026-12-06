@@ -195,7 +195,17 @@ defmodule ReleaseEhosctlTest do
       assert step["if"] == "steps.branch.outputs.exists == 'false'", inspect(step["name"])
     end
 
+    # The steps by hand take the SHA-256 that collect checked, not the one published when a
+    # person reads the issue.
+    assert jobs(@pin)["collect"]["outputs"]["sha"] == "${{ steps.release.outputs.sha }}"
+    [_checks, after_checks] = String.split(release["run"], "gh attestation verify", parts: 2)
+    assert after_checks =~ ~S|that passed its checks: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"|
+
     refuse = jobs(@pin)["refuse"]
+    assert refuse["env"]["CHECKED_SHA256"] == "${{ needs.collect.outputs.sha }}"
+    assert hd(refuse["steps"])["run"] =~ "and `PINNED_EHOSCTL_SHA256` to @SHA256@."
+    assert hd(refuse["steps"])["run"] =~ ~S{-e "s|@SHA256@|$checked|g"}
+    assert hd(refuse["steps"])["run"] =~ ~S|if [[ "$CHECKED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then|
     assert refuse["needs"] == ["collect", "open"]
 
     assert refuse["if"] ==

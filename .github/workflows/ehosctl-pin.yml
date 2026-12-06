@@ -89,6 +89,8 @@ jobs:
           released=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged \
             --head "release/ehosctl-$VERSION" --json number --jq '.[0].number // empty')
           [[ "$released" =~ ^[0-9]+$ ]] || refuse "No merged pull request released ehosctl $VERSION"
+          # The issue's steps by hand take this SHA-256, not what SHA256SUMS says when a person reads it.
+          echo "The SHA-256 of ehosctl_linux_x64 that passed its checks: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
           {
             echo "current=true"
             echo "sha=$sha"
@@ -235,6 +237,7 @@ jobs:
           retention-days: 1
     outputs:
       moved: ${{ steps.patch.outputs.moved }}
+      sha: ${{ steps.release.outputs.sha }}
 
   open:
     name: pull request
@@ -393,6 +396,7 @@ jobs:
       issues: write
     env:
       VERSION: ${{ inputs.version }}
+      CHECKED_SHA256: ${{ needs.collect.outputs.sha }}
     steps:
       - name: Open an issue that names the steps of the pin
         env:
@@ -419,12 +423,20 @@ jobs:
 
           Open the pull request by hand only if the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
 
-          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to the SHA-256 alone from the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@).
+          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
           3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, its fixture to `test/fixtures/ci_workflows/`, and its version to `@earlier_workflows` in `test/ehos_app_install/ci_test.exs`.
 
           CONTRIBUTING.md, "Releasing `ehosctl`", says why the pin moves after the tag.
           BODY
-          sed -i -e "s/@VERSION@/$VERSION/g" -e "s|@RUN@|$run|g" -e "s|@RELEASE@|$release|g" "$RUNNER_TEMP/pin.md"
+          # The SHA-256 that collect checked against the binary and its attestation, which the summary
+          # of collect also shows; a step that failed before the end of its checks gives none.
+          if [[ "$CHECKED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            checked="\`$CHECKED_SHA256\`, the SHA-256 that the run checked against the binary and its attestation"
+          else
+            checked="the SHA-256 that the summary of \`collect\` shows as checked, and if it shows none, do not take these steps"
+          fi
+          sed -i -e "s/@VERSION@/$VERSION/g" -e "s|@RUN@|$run|g" -e "s|@RELEASE@|$release|g" \
+            -e "s|@SHA256@|$checked|g" "$RUNNER_TEMP/pin.md"
           url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pin.md")
           echo "Move the pin by hand: $url" >> "$GITHUB_STEP_SUMMARY"
