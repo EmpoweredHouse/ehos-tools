@@ -172,9 +172,10 @@ defmodule ReleaseEhosctlTest do
 
     assert branch["run"] =~ ~r/if \[ "\$open" = 0 \]; then\n.*exit 1\n/
 
-    # One pending run per version: a retry of an old version cancels no run of a newer one.
+    # One pending run per ref and version: a retry of an old version, or a dispatch from another
+    # ref, cancels no run on main.
     assert workflow(@pin)["concurrency"] == %{
-             "group" => "ehosctl-pin-${{ inputs.version }}",
+             "group" => "ehosctl-pin-${{ github.ref }}-${{ inputs.version }}",
              "cancel-in-progress" => false
            }
 

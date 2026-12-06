@@ -30,10 +30,11 @@ on:
 
 permissions: {}
 
-# One group per version: GitHub keeps one pending run per group and cancels an older pending one,
-# so a group shared by all versions let a retry of an old version cancel the run of a newer one.
+# One group per ref and version: GitHub keeps one pending run per group and cancels an older
+# pending one, so a shared group let a retry of an old version, or a dispatch from another ref,
+# cancel the run on main.
 concurrency:
-  group: ehosctl-pin-${{ inputs.version }}
+  group: ehosctl-pin-${{ github.ref }}-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
