@@ -150,7 +150,8 @@ defmodule ReleaseWorkflowTest do
           "git apply --index",
           ~s(gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS),
           ~s(ehosctl_linux_x64$' "$RUNNER_TEMP/sums/SHA256SUMS" || true; }),
-          ~s(refuse "The patch pins another SHA-256 than the SHA256SUMS of v$version")
+          ~s(refuse "The patch pins another SHA-256 than the SHA256SUMS of v$version"),
+          ~s(if [ "$latest" != "v$VERSION" ]; then)
         ] do
       assert checks =~ check, "open does not check #{check} before it mints the token"
     end

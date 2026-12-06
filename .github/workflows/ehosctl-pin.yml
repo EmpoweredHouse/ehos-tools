@@ -29,8 +29,10 @@ on:
 
 permissions: {}
 
+# One group per version: GitHub keeps one pending run per group and cancels an older pending one,
+# so a group shared by all versions let a retry of an old version cancel the run of a newer one.
 concurrency:
-  group: ehosctl-pin
+  group: ehosctl-pin-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
@@ -299,10 +301,28 @@ jobs:
             echo "BRANCH=pin/ehosctl-$version"
           } >> "$GITHUB_ENV"
 
+      # A release published since collect ran moves the pin in its own run: this one ends with a
+      # notice, and refuse opens no issue.
+      - id: latest
+        name: The version is still the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$latest" != "v$VERSION" ]; then
+            echo "::notice::$latest is the latest release now, not v$VERSION: no pull request."
+            echo "$latest is the latest release now, not v$VERSION: no pull request." >> "$GITHUB_STEP_SUMMARY"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # A dispatch again opens no second pull request. A branch with no open pull request, left by
       # a run whose pull request failed or by one closed without a merge, stops the run, so that
       # refuse says to delete it.
       - id: branch
+        if: steps.latest.outputs.current == 'true'
         name: The pin branch does not exist yet
         env:
           GH_TOKEN: ${{ github.token }}

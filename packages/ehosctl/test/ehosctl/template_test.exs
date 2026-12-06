@@ -86,7 +86,8 @@ defmodule Ehosctl.TemplateTest do
            "ehos_app's ci.yml.eex pins ehosctl #{pinned}, and #{newest} is released: merge " <>
              "the pull request \"The template CI runs ehosctl #{newest}\" that ehosctl-pin.yml " <>
              "opened. Without one, follow the issue \"Move the template ehosctl pin to " <>
-             "#{newest}\", or dispatch ehosctl-pin.yml on main with the version #{newest}"
+             "#{newest}\", or dispatch ehosctl-pin.yml on main with the version #{newest}. If " <>
+             "main pins #{newest} or a later release already, merge main into this branch"
   end
 
   # The template's CI tells EHOS refusing a job's token from any other failure by how the

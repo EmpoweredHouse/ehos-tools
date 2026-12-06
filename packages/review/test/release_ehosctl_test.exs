@@ -166,6 +166,16 @@ defmodule ReleaseEhosctlTest do
 
     assert branch["run"] =~ ~r/if \[ "\$open" = 0 \]; then\n.*exit 1\n/
 
+    # One pending run per version: a retry of an old version cancels no run of a newer one.
+    assert workflow(@pin)["concurrency"] == %{
+             "group" => "ehosctl-pin-${{ inputs.version }}",
+             "cancel-in-progress" => false
+           }
+
+    # A release published between collect and open: open checks again, and the branch, the token
+    # and the push are skipped.
+    assert branch["if"] == "steps.latest.outputs.current == 'true'"
+
     refuse = jobs(@pin)["refuse"]
     assert refuse["needs"] == ["collect", "open"]
     assert refuse["if"] =~ "!cancelled()"
