@@ -235,8 +235,9 @@ Paths: `packages/ehos_platform/`, and `packages/ehosctl/lib/ehosctl/server*.ex`.
 
 Paths: `packages/ehos_platform/lib/ehos_platform/server.ex`,
 `packages/ehos_platform/lib/ehos_platform/server/`, `packages/ehosctl/lib/ehosctl/server*.ex`,
-`packages/ehosctl/lib/ehosctl/installation_copy.ex` and
-`packages/ehosctl/lib/ehosctl/state_passphrase.ex`.
+`packages/ehosctl/lib/ehosctl/installation_copy.ex`,
+`packages/ehosctl/lib/ehosctl/state_passphrase.ex` and
+`packages/ehos_platform/lib/ehos_platform/source.ex`.
 
 - A record copied from another workstation (`installation.json` in a handover) names another
   person: check it against the server before acting as them, as `tunnel` does.
@@ -272,8 +273,7 @@ Paths: `packages/ehos_platform/lib/ehos_platform/server.ex`,
 
 ### `ehosctl`'s commands
 
-Paths: `packages/ehosctl/`, `packages/ehos_platform/lib/ehos_platform/shell.ex` and
-`packages/ehos_platform/lib/ehos_platform/server.ex`.
+Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
 
 - A read that follows a decision needs its own capability, which the person who decided may not
   hold: a process owner approves a promotion with `ehos.release.approve` alone, and may not read
