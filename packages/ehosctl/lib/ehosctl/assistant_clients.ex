@@ -299,7 +299,8 @@ defmodule Ehosctl.AssistantClients do
       {nil,
        [
          {"ehosctl cannot show the AI assistants that EHOS knows.",
-          unread <> " If EHOS is newer than ehosctl, update ehosctl."}
+          Failure.sentence(unread) <>
+            " If EHOS is newer than ehosctl, install a later version of ehosctl."}
        ]}
     end
   end

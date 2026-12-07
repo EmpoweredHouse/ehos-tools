@@ -66,7 +66,7 @@ knows, as EHOS gives them: `assistant_clients`, and `known_assistants` when EHOS
 
 If `ehosctl` cannot read the list of known AI assistants, it shows the clients and a warning.
 `--json` then gives no `known_assistants`, and gives the warning in `warnings`. If EHOS is newer
-than `ehosctl`, update `ehosctl`.
+than `ehosctl`, [install a later version of `ehosctl`](../../README.md#installing).
 
 ## Remove a client
 
