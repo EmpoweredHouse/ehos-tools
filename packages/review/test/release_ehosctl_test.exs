@@ -248,9 +248,14 @@ defmodule ReleaseEhosctlTest do
 
     assert body =~
              "opens no second one. Right before you open it, run " <>
-               "`gh release view --json tagName` again. If a newer release is the latest, stop. If you " <>
-               "pushed `pin/ehosctl-@VERSION@` and no pull request uses it, delete it. Then follow " <>
-               "the paragraph before the steps for the newer release."
+               "`gh release view --json tagName` again. If a newer release is the latest, stop these " <>
+               "steps. If you pushed `pin/ehosctl-@VERSION@` and no open pull request of this " <>
+               "repository uses it, delete it. Then, for the newer release, follow the paragraph " <>
+               "above the steps."
+
+    # CONTRIBUTING.md takes the steps only from the issue that a failed run's summary names.
+    assert body =~ ~S|echo "Move the pin by hand: $url" >> "$GITHUB_STEP_SUMMARY"|
+    assert body =~ ~S|this run added a comment to #$number." >> "$GITHUB_STEP_SUMMARY"|
 
     assert body =~ "5. A person who did not take these steps reviews the pull request"
     assert body =~ "- `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;"

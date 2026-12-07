@@ -517,11 +517,11 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests. If
   `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin to X.Y.Z". The issue
   holds the steps by hand and says when to take them. No other file writes them down. Anyone can
-  open an issue with that title, so take the steps only from the issue that `github-actions`
-  opened and that the failed run's summary names (#1511). A later
-  run on `main` that fails adds a comment to that issue. The comment names the run and the
-  SHA-256 that it checked, or says that it checked none. The latest run decides the steps by
-  hand. Nothing opens in these cases:
+  open an issue with that title (#1511). Take the steps only from the issue that the summary of
+  the failed run names, and check that `github-actions` opened it. A later run on `main` that
+  fails adds a comment to that issue. The comment names the run and the SHA-256 that it checked,
+  or says that it checked none. The latest run decides the steps by hand. Nothing opens in these
+  cases:
   - An `install` job or the job `pin` of `release-ehosctl.yml` fails or is cancelled:
     `ehosctl-pin.yml` does not start. Run the failed or cancelled jobs again within 30 days.
   - A run of `ehosctl-pin.yml` is cancelled: start it again on `main`,
