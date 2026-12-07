@@ -8,6 +8,7 @@ defmodule ReleaseEhosctlTest do
   @workflows Path.expand("../../../.github/workflows", __DIR__)
   @ci Path.join(@workflows, "ci.yml")
   @release Path.join(@workflows, "release-ehosctl.yml")
+  @pin Path.join(@workflows, "ehosctl-pin.yml")
 
   test "a v* tag runs no build and no e2e: ci.yml runs on no tag, and the tag's workflow builds nothing" do
     refute Map.has_key?(workflow(@ci)["on"]["push"], "tags")
@@ -84,13 +85,14 @@ defmodule ReleaseEhosctlTest do
   end
 
   # The template's CI pins the newest ehosctl by the SHA-256 of its Linux binary, which exists only
-  # after the tag, so the release cannot move the pin: `pin` names it in an issue (ehos-tools#1252).
-  test "pin opens an issue with the SHA-256 release checked, after the latest release installs, while it is latest" do
+  # after the tag, so the release cannot move the pin: `pin` dispatches `ehosctl-pin.yml` on `main`,
+  # where the release App's key is, which opens the pull request (T-51).
+  test "pin dispatches ehosctl-pin.yml on main with the version, after the latest release installs, while it is latest" do
     pin = jobs(@release)["pin"]
 
     assert pin["needs"] == ["release", "publish", "install"]
     assert pin["if"] == "needs.publish.outputs.latest == 'true'"
-    assert pin["permissions"] == %{"contents" => "read", "issues" => "write"}
+    assert pin["permissions"] == %{"contents" => "read", "actions" => "write"}
     assert jobs(@release)["publish"]["outputs"]["latest"] == "${{ steps.publish.outputs.latest }}"
 
     [download, %{"run" => run}] = pin["steps"]
@@ -105,15 +107,122 @@ defmodule ReleaseEhosctlTest do
     assert run =~
              ~S|latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)|
 
-    # A release a newer one has superseded since publish gets no issue: the check stops the job
-    # before the issue is created.
-    [before_issue, _after] = String.split(run, "gh issue create")
-    assert before_issue =~ ~r/if \[ "\$latest" != "\$TAG" \]; then\n(.*\n){2}\s*exit 0\n/
-    assert run =~ ~S|issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all|
-    assert run =~ ~S|any(.[]; .title == $title)|
-    assert run =~ ~s(PINNED_EHOSCTL_VERSION: @VERSION@)
-    assert run =~ ~s(PINNED_EHOSCTL_SHA256: @SHA256@)
-    assert run =~ "gh issue create"
+    # A release a newer one has superseded since publish gets no pin: the check stops the job
+    # before the dispatch.
+    dispatch =
+      ~S|gh workflow run ehosctl-pin.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"|
+
+    [before_dispatch, _after] = String.split(run, dispatch)
+    assert before_dispatch =~ ~r/if \[ "\$latest" != "\$TAG" \]; then\n(.*\n){2}\s*exit 0\n/
+    refute run =~ "gh issue"
+  end
+
+  # T-51: the pin's pull request names the binary the release published, from this repository and
+  # the tag, and moves the pin only up; on failure a person gets the steps in an issue.
+  test "ehosctl-pin.yml checks the latest release and its binary before it writes the patch" do
+    collect = jobs(@pin)["collect"]
+
+    assert collect["permissions"] == %{
+             "contents" => "read",
+             "attestations" => "read",
+             "pull-requests" => "read"
+           }
+
+    [_checkout, release, patch | _upload] = collect["steps"]
+
+    for check <- [
+          ~s(if [ "$latest" != "$tag" ]; then),
+          ~s(sha256sum --check --strict -),
+          ~s(gh attestation verify "$dir/ehosctl_linux_x64" --repo "$GITHUB_REPOSITORY"),
+          ~s(--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-ehosctl.yml"),
+          ~s(--source-ref "refs/tags/$tag")
+        ] do
+      assert release["run"] =~ check, "collect does not check #{check}"
+    end
+
+    assert patch["env"]["SHA256"] == "${{ steps.release.outputs.sha }}"
+
+    # A version a newer release superseded, or below the pin, ends the run with no pull request
+    # and no issue: refuse runs only when a job fails.
+    assert release["run"] =~
+             ~r/if \[ "\$latest" != "\$tag" \]; then\n(.*\n){2}.*current=false.*\n\s*exit 0\n/
+
+    assert patch["if"] == "steps.release.outputs.current == 'true'"
+
+    assert patch["run"] =~
+             ~r/above \$VERSION: no pull request\.".*\n.*\n.*moved=false.*\n\s*exit 0\n/
+
+    # The version pinned already ends the run only with the SHA-256 of its SHA256SUMS.
+    [already, _moved] = String.split(patch["run"], "pins ehosctl $VERSION already", parts: 2)
+
+    assert already =~
+             ~r/grep -qxF "  PINNED_EHOSCTL_SHA256: \$SHA256" "\$template" \\\n\s*\|\| refuse "ci\.yml\.eex pins ehosctl \$VERSION with the SHA-256 of another binary: set PINNED_EHOSCTL_SHA256 to \$SHA256"\n/
+
+    # A release takes every fragment, and git keeps no empty directory.
+    [before_find, _after] = String.split(patch["run"], "find .changes/unreleased", parts: 2)
+    assert before_find =~ "mkdir -p .changes/unreleased"
+
+    # A branch left with no open pull request fails the run, so refuse says to delete it.
+    branch = Enum.find(jobs(@pin)["open"]["steps"], &(&1["id"] == "branch"))
+
+    assert branch["run"] =~
+             ~s(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open)
+
+    assert branch["run"] =~ "map(select(.isCrossRepository | not)) | length"
+
+    assert branch["run"] =~ ~r/if \[ "\$open" = 0 \]; then\n.*exit 1\n/
+
+    # One pending run per ref and version: a retry of an old version, or a dispatch from another
+    # ref, cancels no run on main.
+    assert workflow(@pin)["concurrency"] == %{
+             "group" => "ehosctl-pin-${{ github.ref }}-${{ inputs.version }}",
+             "cancel-in-progress" => false
+           }
+
+    # A release published between collect and open: open checks again, and the branch, the token
+    # and the push are skipped.
+    assert branch["if"] == "steps.latest.outputs.current == 'true'"
+
+    latest = Enum.find(jobs(@pin)["open"]["steps"], &(&1["id"] == "latest"))
+
+    assert latest["run"] =~
+             ~r/if \[ "\$latest" != "v\$VERSION" \]; then\n(.*\n){2}.*current=false/
+
+    refute latest["run"] =~ "exit 1"
+
+    for step <- jobs(@pin)["open"]["steps"],
+        step["id"] == "token" or step["name"] == "Push the pin branch and open its pull request" do
+      assert step["if"] == "steps.branch.outputs.exists == 'false'", inspect(step["name"])
+    end
+
+    # The steps by hand take the SHA-256 that collect checked, not the one published when a
+    # person reads the issue.
+    assert jobs(@pin)["collect"]["outputs"]["sha"] == "${{ steps.release.outputs.sha }}"
+    [_checks, after_checks] = String.split(release["run"], "gh attestation verify", parts: 2)
+    assert after_checks =~ ~S|that passed its checks: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"|
+
+    refuse = jobs(@pin)["refuse"]
+    assert refuse["env"]["CHECKED_SHA256"] == "${{ needs.collect.outputs.sha }}"
+    assert hd(refuse["steps"])["run"] =~ "and `PINNED_EHOSCTL_SHA256` to @SHA256@."
+    assert hd(refuse["steps"])["run"] =~ ~S{-e "s|@SHA256@|$checked|g"}
+    assert hd(refuse["steps"])["run"] =~ ~S|if [[ "$CHECKED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then|
+    assert refuse["needs"] == ["collect", "open"]
+
+    assert refuse["if"] ==
+             "${{ !cancelled() && github.ref == 'refs/heads/main' && " <>
+               "(needs.collect.result == 'failure' || needs.open.result == 'failure') }}"
+
+    assert refuse["permissions"] == %{"issues" => "write"}
+    assert hd(refuse["steps"])["run"] =~ "gh issue create"
+
+    # The issue allows the steps by hand only after the check of the binary passed, and says so
+    # before the steps.
+    [before_steps, _steps] = String.split(hd(refuse["steps"])["run"], "1. In ", parts: 2)
+
+    assert before_steps =~
+             "Open the pull request by hand only if the step \"The version is the latest " <>
+               "release, and its Linux binary is the one it published\" of `collect` passed, " <>
+               "and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation."
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do
