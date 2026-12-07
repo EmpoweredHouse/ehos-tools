@@ -215,6 +215,8 @@ test is written: Hammox's mocks, its name, its layout, `==` on the whole answer,
 
 - **A generated file** is asserted on the lines the test is about.
 - **Tests written before these rules** move with their area, as code does.
+- **A rewritten test** keeps each check that a thing is not there. A test that compares only the
+  line the installer changes misses what the installer adds beside it.
 - **Installer tests** run on `Igniter.Test.phx_test_project/1` and assert the files and patches it
   produces.
 - **CLI tests** replace the command runner and read the steps a command would run. No test starts
@@ -395,6 +397,15 @@ workflow's actions, the toolchains in `.tool-versions`, changie, the browser tes
 ([T-41](docs/adr/0041-renovate-moves-every-third-party-pin-of-ehos-tools-but-mix-whose-manager-waits-until-main-requires-an-approving-review.md)).
 Its Mix manager stays off while `main` requires no approving review: it would run a new release's
 code next to the App's token. Renovate keeps a Dependency Dashboard issue listing what it found.
+Try a change to a manager with a local lookup (`renovate --platform=local --dry-run=lookup`)
+against the files it reads. Then read every file that holds the same pin. Without these steps, a
+change to the managers made these errors:
+
+- A pattern for `.tool-versions` matched `changie = ` in `mise.toml`.
+- Hex's versioning wrote `== 1.8.17` for a bare version.
+- Elixir lost its `-otp-28`.
+- The template's pins left the table of `docs/commands/init.md` behind, which
+  `Ehosctl.TemplateTest` holds equal.
 
 ## Commits and pull requests
 
@@ -567,7 +578,11 @@ describes. The `ehos-dev:release` skill says how to apply it.
   checks this (T-22): it refuses to record a review, or to open a pull request, while the machine
   holds an older tag than the repository pins, or only an older version of its plugin, and prints
   the commands that fix it. Here, a `SessionStart` hook runs the same check,
-  `mix review plugins`, at the start of each session.
+  `mix review plugins`, at the start of each session. That check compares the marketplace's tag
+  and the installed version of `ehos-dev` alone, and does not show whether `ehos-core` is
+  installed. If a session does not know `ehos-core:plan`, run
+  `claude plugin install ehos-core@ehos-tools --scope project` in the checkout, then restart
+  Claude Code, since `/reload-plugins` does not load it (#1227).
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin, and
   in the same pull request the `version` of `ehos-app plugin` in `packages/ehos_app/priv/pins.json`,
