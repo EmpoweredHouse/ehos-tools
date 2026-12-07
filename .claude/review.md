@@ -107,9 +107,9 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 
 Each area below names its paths. Read "Every change" for each change. Then read each area that
 names a path the change touches, the old path of a renamed file included:
-`git diff --name-only --no-renames origin/<base>...HEAD` lists them. Also read an area whose paths
-hold code that calls what the change changes. Add a new item to the area that names the paths it
-is about, or to "Every change" when it applies to every change.
+`git diff --name-only --no-renames <range>` lists them, for the range the review reads. Also
+read an area whose paths hold code that calls what the change changes. Add a new item to the area
+that names the paths it is about, or to "Every change" when it applies to every change.
 
 ### Every change
 
@@ -127,6 +127,12 @@ is about, or to "Every change" when it applies to every change.
   CI's `changelog` check fails such a pull request when the release is on `main` as it runs, and
   `main` after the merge when it was not (#585). Before merging a pull request whose package was
   released since the check last ran, merge `main` into it, so the check runs on the release.
+- A page that tells a maintainer how to set up GitHub (an environment, a ruleset, a caller of a
+  reusable workflow) is read against what the workflows and the checks read, and against the live
+  settings with read-only `gh api` calls. A setting the page names may not exist yet; a ruleset
+  is read as the check reads it (active, the exact pattern, excludes, bypass); and a caller gives
+  the permissions of every job of the called workflow, since GitHub checks them all when the call
+  starts, the skipped ones too.
 
 ### Elixir in any package
 
@@ -332,7 +338,7 @@ Paths: `.github/`, `packages/ehos_release/`, `packages/review/`, `.changie.yaml`
 `priv/pins.json`, `packages/ehosctl/lib/ehosctl/template.ex`,
 `packages/ehosctl/lib/ehosctl/build.ex`, the dependencies or the version in a `mix.exs`,
 `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, `packages/ehos_app/priv/templates/`, and
-`CONTRIBUTING.md`, "Versions and releases".
+`CONTRIBUTING.md`, "Versions and releases", which says how to move a pin.
 
 - A dependency from GitHub is pinned to a commit, with the tag it carries in a comment: a tag can
   move ([T-11]). Pins live where `AGENTS.md`, "Rules that are easy to break", says, and nowhere
@@ -343,12 +349,6 @@ Paths: `.github/`, `packages/ehos_release/`, `packages/review/`, `.changie.yaml`
 - A version on `main` is a released one, and a build of it is not that release: code that tells a
   release's build apart reads what CI says of it (`Ehosctl.Build.release?/1`), not its version
   (T-35).
-- A page that tells a maintainer how to set up GitHub (an environment, a ruleset, a caller of a
-  reusable workflow) is read against what the workflows and the checks read, and against the live
-  settings with read-only `gh api` calls. A setting the page names may not exist yet; a ruleset
-  is read as the check reads it (active, the exact pattern, excludes, bypass); and a caller gives
-  the permissions of every job of the called workflow, since GitHub checks them all when the call
-  starts, the skipped ones too.
 
 ### Skills and plugins
 
