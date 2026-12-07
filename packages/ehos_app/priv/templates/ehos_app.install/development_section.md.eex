@@ -13,7 +13,7 @@ the code that implements it.
 ```
 
 Use the native loader, or read the exact `SKILL.md` and references with a filesystem tool; never recall them. Give reviewers those absolute paths.
-The original `ehos-app:` and `ehos-contract:` names apply to both plugins and nested instructions. Codex uses `.codex/config.toml`; Claude uses `.claude/settings.json`. Trust this project in Codex, run `mix ehos_app.codex.setup`, then restart the session.
+The original `ehos-core:`, `ehos-app:` and `ehos-contract:` names apply to the three plugins and nested instructions. Codex uses `.codex/config.toml`; Claude uses `.claude/settings.json`. Trust this project in Codex, run `mix ehos_app.codex.setup`, then restart the session.
 Setup needs Codex CLI 0.169.0 or later. It installs the pinned plugins in Codex's cache, not this project.
 Use the skill paths reported by Codex; resolve references relative to each skill. Never hard-code a developer's cache path or stop solely because Claude's Skill tool is absent.
 `ehos-app:ship` and `ehos-app:review` remain user-invoked only. Plugin metadata enforces this in Codex as well as Claude.
@@ -31,7 +31,7 @@ The installer preserves an existing Codex config and prints the current settings
 | 4 | any other Elixir, and every test | `/ehos-app:elixir` |
 | 5 | before the pull request | `/ehos-app:pre-pr-review` |
 | 5 | to write or rewrite a pull request's description alone | `/ehos-app:pull-request` |
-| 5 | after the pull request, or a workaround | `/ehos-app:retro` |
+| 5 | after the pull request, or a workaround | `/ehos-core:retro` |
 
 ### 1. Find what the change does to the contract
 
@@ -98,7 +98,7 @@ Review the change with `/ehos-app:pre-pr-review`, which records the reviewed com
 `/ehos-app:pull-request`, opens it with what the change does to the contract (commands, events,
 capabilities, publications, stored events) and what the review found under `## Review`. CI runs
 `ehosctl verify` on every pull request, and the `review` workflow checks that section. After the
-pull request, `/ehos-app:retro` files what got in the way where the platform can fix it.
+pull request, `/ehos-core:retro` files what got in the way where the platform can fix it.
 
 ## Running and trying it
 

@@ -41,7 +41,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     {"ARCHITECTURE.md", "architecture"},
     {"TESTING.md", "testing"},
     {"DEVELOPMENT.md", "development"},
-    {"docs/elixir.md", "elixir"}
+    {"docs/elixir.md", "elixir"},
+    {"docs/planning.md", "planning"}
   ]
 
   # The line budgets `test/harness_test.exs` holds the managed files to.
@@ -49,7 +50,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     "ARCHITECTURE.md" => 400,
     "DEVELOPMENT.md" => 400,
     "TESTING.md" => 300,
-    "docs/elixir.md" => 400
+    "docs/elixir.md" => 400,
+    "docs/planning.md" => 400
   }
 
   # The row of AGENTS.md's "Where to read" for the web layer, without Phoenix's rules and with.
@@ -75,9 +77,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       | Writing Elixir and its tests | [docs/elixir.md](docs/elixir.md) |
   """
 
+  @planning_doc_notice """
+  docs/planning.md is this application's part of a plan, which /ehos-core:plan reads, and
+  AGENTS.md's section names it. Add it to AGENTS.md's "Where to read", below the section:
+
+      | Planning a change beyond a small fix | [docs/planning.md](docs/planning.md) |
+  """
+
   @platform_issues_notice """
   docs/platform-issues.md lists what this application asked of the platform, and AGENTS.md's
-  section has /ehos-app:retro keep it. Add it to AGENTS.md's "Where to read", below the
+  section has /ehos-core:retro keep it. Add it to AGENTS.md's "Where to read", below the
   section:
 
       | What this application asked of the platform, and what changes here once it is fixed | [docs/platform-issues.md](docs/platform-issues.md) |
@@ -310,8 +319,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert subsection(section, "## Execution discipline") == """
              ## Execution discipline
 
-             - **Beyond a small fix, a plan in phases** before any code (`/ehos-app:plan`, in gitignored
-               `.plans/`, never committed), and a stop after each phase for the user's go or no-go.
+             - **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, [docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.
              - **A commit after every finished step**, each green under `mix precommit`, each small enough to
                review on its own.
              - **Before changing an established pattern, read the `git log` of the files it lives in.** The
@@ -361,6 +369,40 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       refute testing =~ "`async` test never changes `Application` env"
     end
 
+    # ehos-core:plan reads an application's part of a plan from the docs the template writes, and
+    # ehos-app has no plan or retro of its own (T-33, #1518).
+    test "gives /ehos-core:plan the application's part of a plan, and names ehos-core's skills",
+         %{new_project: new_project} do
+      planning = content(new_project, "docs/planning.md")
+
+      assert lines_with(content(new_project, "AGENTS.md"), "docs/planning.md") == [
+               "- **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, " <>
+                 "[docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.",
+               "| Planning a change beyond a small fix | [docs/planning.md](docs/planning.md) |"
+             ]
+
+      for fact <- [
+            "`.plans/YYYY-MM-DD-<slug>.md`",
+            "`mix ehos_contract.view --details`",
+            "Each phase ends in a commit green under `mix precommit`",
+            "## The decisions that recur here",
+            "the contract is the first phase",
+            "`EhosContract.Auth.Testing.sign_in/3`",
+            "`## Contract`",
+            "`## Rollout`"
+          ] do
+        assert planning =~ fact
+      end
+
+      named =
+        for {path, source} <- new_project.rewrite.sources,
+            content = Rewrite.Source.get(source, :content),
+            String.contains?(content, ["ehos-app:plan", "ehos-app:retro"]),
+            do: path
+
+      assert named == []
+    end
+
     # ehos-tools#706: what gets in the way is fixed where the platform is, and listed where the
     # application keeps it, which an upgrade never rewrites.
     test "says the platform is ours, and lists what the application asked of it",
@@ -369,13 +411,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       section = section_of(agents, "agents")
 
-      assert lines_with(section, "/ehos-app:retro") == [
-               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-app:retro`"
+      assert lines_with(section, "/ehos-core:retro") == [
+               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-core:retro`"
              ]
 
       # A workaround the platform's defect needs is allowed, named by its issue, not forbidden.
       assert lines_with(section, "workaround") == [
-               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-app:retro`"
+               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-core:retro`"
              ]
 
       # The rule on plans, merged into one line to keep the section's length, says they are history.
@@ -389,16 +431,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "[docs/platform-issues.md](docs/platform-issues.md) |"
              ]
 
-      assert lines_with(content(new_project, "DEVELOPMENT.md"), "/ehos-app:retro") == [
-               "| 5 | after the pull request, or a workaround | `/ehos-app:retro` |",
-               "pull request, `/ehos-app:retro` files what got in the way where the platform can fix it."
+      assert lines_with(content(new_project, "DEVELOPMENT.md"), "/ehos-core:retro") == [
+               "| 5 | after the pull request, or a workaround | `/ehos-core:retro` |",
+               "pull request, `/ehos-core:retro` files what got in the way where the platform can fix it."
              ]
 
       assert content(new_project, "docs/platform-issues.md") == """
              # Platform issues
 
              What this application asked of the platform it runs on (`AGENTS.md`, "The platform is ours"), and
-             what changes here once each is fixed. `/ehos-app:retro` keeps it. It holds what an issue means
+             what changes here once each is fixed. `/ehos-core:retro` keeps it. It holds what an issue means
              here, not its state: `gh issue view <link>` says that.
 
              A row that ends with one of this repository's pull requests, in italics, names a workaround that
@@ -840,8 +882,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert notices_with(igniter, "* .agents/skills/") == [
                """
-               The skills are the ehos-app plugin's now, which .claude/settings.json enables:
-               /ehos-app:plan, /ehos-app:ship, /ehos-app:review and
+               The skills are the plugins' now, which .claude/settings.json enables:
+               /ehos-core:plan, /ehos-app:ship, /ehos-app:review and
                /ehos-app:elixir-anti-patterns-review. The installer removed the copies an earlier
                version wrote, and kept these, which were changed since or are reached through a link
                to a directory other projects may share:
@@ -911,7 +953,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert content(new_project, ".codex/config.toml") == EhosApp.CodexPlugins.config()
       assert content(new_project, "AGENTS.md") =~ "read the exact `SKILL.md` and references"
       assert content(new_project, "DEVELOPMENT.md") =~ "mix ehos_app.review check"
-      assert content(new_project, "DEVELOPMENT.md") =~ "both plugins and nested instructions"
+      assert content(new_project, "DEVELOPMENT.md") =~ "the three plugins and nested instructions"
       refute Map.has_key?(new_project.rewrite.sources, ".agents/ehos-skills.json")
     end
 
@@ -1371,6 +1413,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert notices_with(igniter, "docs/elixir.md says") == [@elixir_doc_notice]
       assert notices_with(install, "Add it to AGENTS.md's \"Where to read\"") == []
+    end
+
+    # #1518: ehos-core:plan reads the application's part of a plan there.
+    test "tells a project whose own AGENTS.md has no row for docs/planning.md to add one",
+         %{install: install} do
+      igniter = project_with("AGENTS.md", "# Our rules\n") |> run_installer()
+
+      assert notices_with(igniter, "docs/planning.md is") == [@planning_doc_notice]
+      assert Igniter.exists?(igniter, "docs/planning.md")
+      assert notices_with(install, "docs/planning.md is") == []
     end
 
     # ehos-tools#706: the file and the section's link reach an earlier project, the row does not.

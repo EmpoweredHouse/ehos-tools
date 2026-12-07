@@ -38,8 +38,9 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
       * `.tool-versions`, pinning the Erlang and Elixir the project was generated with
       * the agent harness: `AGENTS.md` (Phoenix's own moves to `docs/phoenix.md`), with
         nested ones for the contracts and the web layer, `VISION.md`, `ARCHITECTURE.md`,
-        `TESTING.md`, `docs/elixir.md` (how Elixir is written), a `README.md`, `.claude/settings.json` enabling the `ehos-app` plugin
-        and its skills, `docs/platform-issues.md` (what the application asked of the platform),
+        `TESTING.md`, `docs/elixir.md` (how Elixir is written), `docs/planning.md` (the
+        application's part of a plan), a `README.md`, `.claude/settings.json` enabling the
+        `ehos-core` and `ehos-app` plugins and their skills, `docs/platform-issues.md` (what the application asked of the platform),
         a CodeRabbit configuration, a pull request template, and
         `test/harness_test.exs`, which keeps the docs honest
       * the review gate: a hook in `.claude/settings.json` that refuses to open a pull request
@@ -2333,6 +2334,7 @@ if Code.ensure_loaded?(Igniter) do
       |> managed_on_top("TESTING.md", "testing", assigns)
       |> managed("DEVELOPMENT.md", "development", "development.md", assigns)
       |> managed("docs/elixir.md", "elixir", "elixir.md", assigns)
+      |> managed("docs/planning.md", "planning", "planning.md", assigns)
       |> pull_request_template()
       |> review_workflow_secrets()
       |> write_template("review.yml", ".github/workflows/review.yml", [])
@@ -2873,10 +2875,17 @@ if Code.ensure_loaded?(Igniter) do
 
            | Writing Elixir and its tests | [docs/elixir.md](docs/elixir.md) |
        """},
+      {"docs/planning.md",
+       """
+       docs/planning.md is this application's part of a plan, which /ehos-core:plan reads, and
+       AGENTS.md's section names it. Add it to AGENTS.md's "Where to read", below the section:
+
+           | Planning a change beyond a small fix | [docs/planning.md](docs/planning.md) |
+       """},
       {"docs/platform-issues.md",
        """
        docs/platform-issues.md lists what this application asked of the platform, and AGENTS.md's
-       section has /ehos-app:retro keep it. Add it to AGENTS.md's "Where to read", below the
+       section has /ehos-core:retro keep it. Add it to AGENTS.md's "Where to read", below the
        section:
 
            | What this application asked of the platform, and what changes here once it is fixed | [docs/platform-issues.md](docs/platform-issues.md) |
@@ -3578,8 +3587,8 @@ if Code.ensure_loaded?(Igniter) do
 
           kept ->
             Igniter.add_notice(igniter, """
-            The skills are the #{@plugin} plugin's now, which .claude/settings.json enables:
-            /#{@plugin}:plan, /#{@plugin}:ship, /#{@plugin}:review and
+            The skills are the plugins' now, which .claude/settings.json enables:
+            /ehos-core:plan, /#{@plugin}:ship, /#{@plugin}:review and
             /#{@plugin}:elixir-anti-patterns-review. The installer removed the copies an earlier
             version wrote, and kept these, which were changed since or are reached through a link
             to a directory other projects may share:
