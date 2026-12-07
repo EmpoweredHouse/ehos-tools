@@ -265,7 +265,8 @@ defmodule ReleaseEhosctlTest do
              "The latest run on `main` for @VERSION@ decides: each later run there that fails " <>
                "adds a comment here. A cancelled run adds none"
 
-    assert run =~ "If a comment below names a later run, take its SHA-256 instead."
+    assert run =~
+             "If a comment of `github-actions` below names a later run, take its SHA-256 instead. Take none from the comment of a person."
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do
