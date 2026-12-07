@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl db connect` in a GitHub Actions job no longer tells you to sign in with
+      `--installation EHOSCTL_URL`, which no installation answers to. A failure no longer shows a
+      command that holds a backquote.
+time: 2026-12-07T13:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1512

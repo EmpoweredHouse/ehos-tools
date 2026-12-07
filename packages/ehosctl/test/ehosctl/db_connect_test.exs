@@ -519,6 +519,19 @@ defmodule Ehosctl.DbConnectTest do
     end
   end
 
+  # T-18: in a GitHub Actions job the installation is `EHOSCTL_URL`, which no `--installation`
+  # names and nobody signs in to.
+  test "does not offer to sign in to the installation that EHOSCTL_URL gives", %{opts: opts} do
+    url = {"EHOSCTL_URL", %{"url" => "https://ehos.ci.example", "via" => "EHOSCTL_URL"}}
+
+    assert {:error, :failed, %Ehosctl.Failure{} = failure} =
+             Ehosctl.DataSession.open(url, "ledger", "staging", "read", nil, opts)
+
+    sentence = Ehosctl.Failure.sentence(failure)
+    assert sentence =~ "ehosctl login URL"
+    refute sentence =~ "--installation"
+  end
+
   describe "db tunnel" do
     test "prints the connection, waits at the terminal until Ctrl-C, and ends the session", %{
       provider: provider,

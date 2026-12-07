@@ -508,10 +508,19 @@ defmodule Ehosctl.Config do
 
       iex> Ehosctl.Config.command("ehosctl env show staging", {"office", %{"url" => "https://ehos.example.com"}})
       "ehosctl env show staging --installation office"
+
+  The name goes through `EhosPlatform.Shell.word/1`:
+
+      iex> Ehosctl.Config.command("ehosctl whoami", {"it's", %{"url" => "https://ehos.example.com"}})
+      ~S(ehosctl whoami --installation 'it'\\''s')
   """
   @spec command(String.t(), {name(), installation()}) :: String.t()
   def command(command, {name, _installation} = installation),
-    do: if(from_url?(installation), do: command, else: "#{command} --installation #{name}")
+    do:
+      if(from_url?(installation),
+        do: command,
+        else: "#{command} --installation #{EhosPlatform.Shell.word(name)}"
+      )
 
   @doc "Whether `installation` is the address `EHOSCTL_URL` gives (T-18), not a kept one."
   @spec from_url?({name(), installation()} | nil) :: boolean()

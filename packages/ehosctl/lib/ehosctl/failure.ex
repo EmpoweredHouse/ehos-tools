@@ -121,7 +121,7 @@ defmodule Ehosctl.Failure do
     Enum.join(
       [
         Enum.join([why(failure) | printed], "\n")
-        | to_do_sentences(pasted(failure.advice, failure.to_do))
+        | to_do_sentences(spanned(failure.advice, failure.to_do))
       ],
       " "
     )
@@ -146,6 +146,18 @@ defmodule Ehosctl.Failure do
 
       pasted ->
         {advice, pasted}
+    end
+  end
+
+  # A sentence writes each command between backquotes, so a command that holds one is left out
+  # as well, as `Ehosctl.Output.offered/2` leaves it out, with the advice that introduced it.
+  defp spanned(advice, to_do) do
+    {advice, commands} = pasted(advice, to_do)
+
+    case Enum.reject(commands, &String.contains?(&1, "`")) do
+      ^commands -> {advice, commands}
+      [] when is_binary(advice) -> {if(String.ends_with?(advice, ":"), do: nil, else: advice), []}
+      kept -> {advice, kept}
     end
   end
 
