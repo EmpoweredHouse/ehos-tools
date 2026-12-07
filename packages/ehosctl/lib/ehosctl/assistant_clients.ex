@@ -291,14 +291,17 @@ defmodule Ehosctl.AssistantClients do
   defp readable(nil, _installation), do: {nil, []}
 
   defp readable(known, installation) do
-    if known?(known),
-      do: {Enum.map(known, &Map.take(&1, @known_fields)), []},
-      else:
-        {nil,
-         [
-           {"ehosctl cannot show the AI assistants that EHOS knows.",
-            installation |> Api.unexpected() |> elem(2) |> Failure.sentence()}
-         ]}
+    if known?(known) do
+      {Enum.map(known, &Map.take(&1, @known_fields)), []}
+    else
+      {:error, :failed, unread} = Api.unexpected(installation)
+
+      {nil,
+       [
+         {"ehosctl cannot show the AI assistants that EHOS knows.",
+          unread <> " If EHOS is newer than ehosctl, update ehosctl."}
+       ]}
+    end
   end
 
   defp maybe_put(map, _key, nil), do: map

@@ -134,7 +134,8 @@ defmodule Ehosctl.AssistantClientsTest do
          %{provider: provider, opts: opts} do
       warning =
         "! ehosctl cannot show the AI assistants that EHOS knows.\n" <>
-          "  #{provider.issuer} answered with something ehosctl cannot read.\n"
+          "  #{provider.issuer} answered with something ehosctl cannot read. If EHOS is newer " <>
+          "than ehosctl, update ehosctl.\n"
 
       for known <- [%{}, [Map.delete(hd(@known), "host_named")], [%{hd(@known) | "name" => 1}]] do
         api(provider, "GET", "/api/v1/assistant-clients", 200, %{
@@ -157,7 +158,8 @@ defmodule Ehosctl.AssistantClientsTest do
                    %{
                      "head" => "ehosctl cannot show the AI assistants that EHOS knows.",
                      "explanation" =>
-                       "#{provider.issuer} answered with something ehosctl cannot read."
+                       "#{provider.issuer} answered with something ehosctl cannot read. If " <>
+                         "EHOS is newer than ehosctl, update ehosctl."
                    }
                  ]
                }
