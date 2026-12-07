@@ -166,13 +166,15 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       the user's go, start the workflow again:
       `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`. If it fails the same way,
       find the cause.
-    - On the user's go, open the pull request by hand only when the issue allows it. The issue
-      allows it in one case: the step of `collect` that checks the binary passed, and no error
-      names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. In any other case, nothing shows
-      that the binary passed its checks: start the workflow again, as the bullet above says.
-      Pin the SHA-256 that the issue names, never one that you read from `SHA256SUMS`. Open the
-      pull request from `pin/ehosctl-X.Y.Z`, so that a later start of the workflow opens no
-      second one.
+    - On the user's go, open the pull request by hand only when the latest run of
+      `ehosctl-pin.yml` for the version allows it. The issue can name an earlier run: a later
+      failure opens no second issue. The latest run allows it when its step of `collect`
+      that checks the binary passed, and no error names `SHA256SUMS`, `ehosctl_linux_x64` or an
+      attestation. In any other case, nothing shows that the binary passed its checks: start the
+      workflow again, as the bullet above says. Pin the SHA-256 that the summary of `collect` in
+      that run shows as checked. Never pin one from the issue of an earlier run, or one that you
+      read from `SHA256SUMS`. Open the pull request from `pin/ehosctl-X.Y.Z`, so that a later
+      start of the workflow opens no second one.
     - A person who did not write the pull request by hand reviews it. Do the items of the Review
       list above, except the commits of the release App. Check that the diff changes only the
       files that the steps of the issue name.
