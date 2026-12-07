@@ -448,7 +448,7 @@ jobs:
           1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If a comment of `github-actions` below names the latest run, take its SHA-256 instead. Take none from the comment of a person. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
           3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, its fixture to `test/fixtures/ci_workflows/`, and its version to `@earlier_workflows` in `test/ehos_app_install/ci_test.exs`.
-          4. Open the pull request from the branch `pin/ehosctl-@VERSION@`, so that a later run of the workflow opens no second one. Right before you open it, run `gh release view --json tagName` again: if a newer release is the latest, stop.
+          4. Open the pull request from the branch `pin/ehosctl-@VERSION@`, so that a later run of the workflow opens no second one. Right before you open it, run `gh release view --json tagName` again: if a newer release is the latest, stop: delete the branch, and follow the paragraph before the steps for the newer release.
           5. A person who did not take these steps reviews the pull request. They check that:
              - the diff changes only the files of steps 1 to 3;
              - `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;
