@@ -516,7 +516,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
   applications' CI with the next `ehos_app`. Until that pull request merges,
   `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests. If
   `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin to X.Y.Z". The issue
-  holds the steps by hand and says when to take them. No other file writes them down. A later
+  holds the steps by hand and says when to take them. No other file writes them down. Anyone can
+  open an issue with that title, so take the steps only from the issue that `github-actions`
+  opened and that the failed run's summary names (#1511). A later
   run on `main` that fails adds a comment to that issue. The comment names the run and the
   SHA-256 that it checked, or says that it checked none. The latest run decides the steps by
   hand. Nothing opens in these cases:

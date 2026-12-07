@@ -248,8 +248,9 @@ defmodule ReleaseEhosctlTest do
 
     assert body =~
              "opens no second one. Right before you open it, run " <>
-               "`gh release view --json tagName` again: if a newer release is the latest, stop: " <>
-               "delete the branch, and follow the paragraph before the steps for the newer release."
+               "`gh release view --json tagName` again. If a newer release is the latest, stop. If you " <>
+               "pushed `pin/ehosctl-@VERSION@` and no pull request uses it, delete it. Then follow " <>
+               "the paragraph before the steps for the newer release."
 
     assert body =~ "5. A person who did not take these steps reviews the pull request"
     assert body =~ "- `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;"
