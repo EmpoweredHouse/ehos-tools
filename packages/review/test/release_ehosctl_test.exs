@@ -244,9 +244,11 @@ defmodule ReleaseEhosctlTest do
     assert existing =~ ~S|gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$latest"|
 
     assert existing =~
-             ~S|latest="[This later run](${run}) failed too. It checked \`${CHECKED_SHA256}\`|
+             ~S|latest="[Run ${GITHUB_RUN_ID}](${run}) failed too. It checked \`${CHECKED_SHA256}\`|
 
-    assert existing =~ ~S|latest="[This later run](${run}) failed too, and checked no SHA-256. |
+    assert existing =~
+             ~S|latest="[Run ${GITHUB_RUN_ID}](${run}) failed too, and gives no checked SHA-256: |
+
     refute new_issue =~ "gh issue comment"
 
     # The comment takes the SHA-256 under the condition of the issue alone.
@@ -262,11 +264,11 @@ defmodule ReleaseEhosctlTest do
              ~S{select(.title == $title and .author.login == "app/github-actions") | .number}
 
     assert run =~
-             "The latest run on `main` for @VERSION@ decides: each later run there that fails " <>
-               "adds a comment here. A cancelled run adds none"
+             "The latest run on `main` for @VERSION@ decides: each run there that fails after " <>
+               "this one adds a comment here. A cancelled run adds none"
 
     assert run =~
-             "If a comment of `github-actions` below names a later run, take its SHA-256 instead. Take none from the comment of a person."
+             "If a comment of `github-actions` below names the latest run, take its SHA-256 instead. Take none from the comment of a person."
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do
