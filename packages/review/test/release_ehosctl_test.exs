@@ -246,6 +246,11 @@ defmodule ReleaseEhosctlTest do
     assert before_steps =~ "read the run of `release-ehosctl.yml` for the newer release"
     assert body =~ "4. Open the pull request from the branch `pin/ehosctl-@VERSION@`"
 
+    # A comment or this issue can describe another attempt of a run: the run's own notice decides.
+    assert body =~
+             "Then run `gh run view <id>` on the latest run: its notice shows the SHA-256 that " <>
+               "its latest attempt checked. If it shows none, or another SHA-256, stop."
+
     assert body =~
              "opens no second one. Right before you open it, run " <>
                "`gh release view --json tagName` again. If a newer release is the latest, stop these " <>
