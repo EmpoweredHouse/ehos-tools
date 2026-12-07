@@ -149,8 +149,9 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       `release-ehosctl.yml` starts `ehosctl-pin.yml` on `main`. That workflow checks the release
       and its binary. Then the release App opens the pull request "The template CI runs ehosctl
       X.Y.Z" from the branch `pin/ehosctl-X.Y.Z`. Do not open a second pull request by hand.
-    - If an `install` job or the job `pin` fails, `ehosctl-pin.yml` does not start. No issue
-      opens. Read the run. Then, on the user's go, run its failed jobs again within 30 days.
+    - If an `install` job or the job `pin` fails or is cancelled, `ehosctl-pin.yml` does not
+      start. No issue opens. Read the run. Then, on the user's go, run its failed or cancelled
+      jobs again within 30 days.
     - If a run of `ehosctl-pin.yml` is cancelled, no issue opens. On the user's go, start it
       again on `main` with the version.
     - The person who released reviews the pin's pull request and merges it. Before the merge,
@@ -176,13 +177,17 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       that checks the binary passed, and no error names `SHA256SUMS`, `ehosctl_linux_x64` or an
       attestation. Its summary on GitHub then shows the checked SHA-256: pin that one. Never pin
       one from the issue of an earlier run, or one that you read from `SHA256SUMS`.
+    - Before you open it, check that X.Y.Z is still the latest release:
+      `gh release view --json tagName`. If a newer release is the latest, do as the next bullet
+      says for a newer release.
     - Do not take the steps by hand when the latest run succeeded, or when its summary shows no
       checked SHA-256. Read why in its summary:
       - If a newer release is the latest, the pin moves to that release, not to X.Y.Z. Follow
         the pull request or the issue of the newer release. If neither exists, read the run of
-        `release-ehosctl.yml` for the newer release. Wait while its `install` jobs run. If a job
-        failed, do as the bullet on a failed `install` job or job `pin` says. If they passed,
-        read the run of `ehosctl-pin.yml` for the newer release, and wait while it runs.
+        `release-ehosctl.yml` for the newer release. Wait while its jobs `install` and `pin` run.
+        If one failed or was cancelled, do as the bullet on a failed `install` job or job `pin`
+        says. If they passed, read the run of `ehosctl-pin.yml` for the newer release, and wait
+        while it runs.
       - Otherwise, nothing shows that the binary passed its checks. Start the workflow again, as
         the bullet above says.
     - Open the pull request by hand from `pin/ehosctl-X.Y.Z`, so that a later start of the
