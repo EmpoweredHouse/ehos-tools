@@ -42,11 +42,15 @@ A pull request that changes what a user of a package sees adds a changie fragmen
 ## Releasing a component
 
 The user decides when to release, starts the workflow and merges the pull request. Each of these
-steps needs the user's go, given for that step: start or re-run the release workflow, a release
-job or a workflow that a release starts (such as ehos-tools' `ehosctl-pin.yml`), close a release's
-pull request or delete its branch, merge, tag, push a tag. A re-run of a tag's release job
-publishes the release, and a re-run of the release workflow's run tags. A workflow that a release
-starts can push and open a pull request with the release App's token.
+steps needs the user's go, given for that step:
+
+- start or re-run the release workflow, a release job, or a workflow that a release starts;
+- close a release's pull request, or one that a workflow of a release opened, or delete its branch;
+- merge, tag, or push a tag.
+
+A re-run of a tag's release job publishes the release, and a re-run of the release workflow's run
+tags. In ehos-tools, `ehosctl-pin.yml` starts after an `ehosctl` release, and pushes a branch and
+opens a pull request with the release App's token.
 
 1. **Start it on `main`**: `gh workflow run release-pull-request.yml --ref main -f action=open
    -f component=<component>`. The fragments give the lowest version: one that adds, changes,
