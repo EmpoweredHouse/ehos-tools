@@ -228,18 +228,25 @@ defmodule ReleaseEhosctlTest do
     # The issue is the one place the steps by hand are written (CONTRIBUTING.md points to it),
     # so it holds what a person checks around them too.
     body = hd(refuse["steps"])["run"]
-    assert before_steps =~ "If a run for @VERSION@ is queued or in progress, wait for it."
 
     assert before_steps =~
-             "If the latest run succeeded, take no steps by hand: its summary says which pull " <>
-               "request moves the pin, or why none is needed."
+             "find the latest run with `gh run list --workflow ehosctl-pin.yml --branch main`. " <>
+               "If a run for @VERSION@ is queued or in progress, wait for it. Open the pull request"
+
+    assert before_steps =~
+             "If the latest run succeeded, take no steps by hand: its summary says which branch " <>
+               "or pull request moves the pin, or why none is needed."
 
     assert before_steps =~ "gh release view --json tagName"
     assert before_steps =~ "If a newer release is the latest, do not take these steps"
+
+    assert before_steps =~
+             "If its latest run was cancelled, dispatch it again with the newer version."
+
     assert before_steps =~ "read the run of `release-ehosctl.yml` for the newer release"
     assert body =~ "4. Open the pull request from the branch `pin/ehosctl-@VERSION@`"
     assert body =~ "5. A person who did not take these steps reviews the pull request"
-    assert body =~ "- `PINNED_EHOSCTL_SHA256` is the SHA-256 of step 1;"
+    assert body =~ "- `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;"
   end
 
   # #1505: a later run that fails opens no second issue, so the issue would name the run and the

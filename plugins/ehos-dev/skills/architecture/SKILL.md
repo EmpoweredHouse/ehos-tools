@@ -70,8 +70,8 @@ the section is missing, stop and ask the user rather than guessing where the pag
    - **A claim about who can read, write, sign or reach something** cites the code, chart, policy or
      test that shows it, or the issue that says it does not hold. Check every place that can grant
      or refuse it, not only the one the change touched. eh-os's `CONTRIBUTING.md`, "Keeping the
-     architecture current", links the pages that list these places: read them. Ask both what an interface returns and what a
-     compromised component can have another do for it.
+     architecture current", links the pages that list these places: read them. Ask both what an
+     interface returns and what a compromised component can have another do for it.
 4. **Move a badge only where the change makes it true**, by the rules in eh-os's section and the
    header of `maturity.yml`:
    - **Built** cites merged work: a stage's evidence, a release, or a merged pull request. To cite the
