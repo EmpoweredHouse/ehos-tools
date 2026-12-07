@@ -9,7 +9,8 @@ defmodule Ehosctl.Assistants do
   Before the sign-ins, `ehosctl assistants` says what a person needs to connect an AI assistant,
   from `GET /api/v1/me/assistants` (eh-os D-219): the MCP server's address in each environment
   where the person has a role binding, and the AI assistants the installation lists. An EHOS
-  without that route gets the sign-ins alone.
+  without that route gets the sign-ins alone; any other failure of it is a warning, which
+  `--json` keeps under `warnings`, and the sign-ins still show.
 
   Each sign-in is from one AI assistant's client, to the MCP server of one environment, with the
   scopes the person consented to. An environment that was removed is `null` in EHOS's answer.
@@ -78,13 +79,17 @@ defmodule Ehosctl.Assistants do
   def call([], _parsed, opts) do
     named = Keyword.fetch!(opts, :installation)
 
-    {about, warnings} = about(named, opts)
-
+    # The sign-ins first: an installation that does not answer fails the command after one wait.
     with {:ok, sign_ins} <- sign_ins(named, opts) do
+      {about, warnings} = about(named, opts)
+
       {:ok,
        %{
          text: about_text(about) <> table(sign_ins),
-         json: Map.put(about || %{}, "assistant_sign_ins", sign_ins),
+         json:
+           (about || %{})
+           |> Map.put("assistant_sign_ins", sign_ins)
+           |> maybe_warnings(warnings),
          warnings: warnings
        }}
     end
@@ -143,6 +148,11 @@ defmodule Ehosctl.Assistants do
 
   defp about_read({:ok, _body}, named), do: unread(Api.unexpected(named))
   defp about_read(error, _named), do: unread(error)
+
+  defp maybe_warnings(json, []), do: json
+
+  defp maybe_warnings(json, warnings),
+    do: Map.put(json, "warnings", Output.warnings_json(warnings))
 
   defp unread(error),
     do:

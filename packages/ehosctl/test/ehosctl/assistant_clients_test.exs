@@ -193,8 +193,8 @@ defmodule Ehosctl.AssistantClientsTest do
       assert ehosctl(["assistant-clients", "add", "claude-code", "--on-computer"], opts) ==
                {2, "",
                 "ehosctl: claude-code is not a URL, so ehosctl reads it as the name of an AI " <>
-                  "assistant. Give --on-computer only with a URL, which starts with https://. " <>
-                  "For a name, EHOS decides the kind.\n"}
+                  "assistant. Give --on-computer only with the https URL of a client. For a " <>
+                  "name, EHOS decides the kind.\n"}
 
       assert FakeProvider.requests(provider, "POST /api/v1/assistant-clients") == []
     end
@@ -232,9 +232,9 @@ defmodule Ehosctl.AssistantClientsTest do
 
       assert ehosctl(["assistant-clients", "add", "claude"], opts) ==
                {2, "",
-                "ehosctl: #{@invalid_url} If the EHOS of the installation is older than this " <>
-                  "ehosctl, it does not know the names of AI assistants. Then give the URL of " <>
-                  "the client.\n"}
+                "ehosctl: #{@invalid_url} The EHOS of the installation is older than this " <>
+                  "ehosctl and does not know the names of AI assistants. Give the URL of the " <>
+                  "client.\n"}
     end
 
     test "sends a URL that is not https:// as a URL", %{provider: provider, opts: opts} do

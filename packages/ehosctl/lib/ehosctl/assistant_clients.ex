@@ -87,7 +87,7 @@ defmodule Ehosctl.AssistantClients do
                 help:
                   "The client is a program on the person's computer, such as Claude Code. Any " <>
                     "program on that computer can use the same URL. Give it only with a URL: " <>
-                    "for a name, EHOS knows the kind."
+                    "for a name, EHOS decides the kind."
               ]
             ] ++ Output.json_flag()
         ],
@@ -120,7 +120,6 @@ defmodule Ehosctl.AssistantClients do
     end
   end
 
-  # The known assistants as EHOS gives them, checked by the list alone: `remove` does without them.
   # A URL has a scheme; anything else is a name, which EHOS reads against its catalogue. A URL
   # that is not https:// is still sent as a URL, so that EHOS's refusal names the URL.
   def call([:add], %{args: %{client: client}} = parsed, opts) do
@@ -169,8 +168,8 @@ defmodule Ehosctl.AssistantClients do
     do:
       {:error, :invalid,
        "#{Refusal.shown(name)} is not a URL, so ehosctl reads it as the name of an AI assistant. " <>
-         "Give --on-computer only with a URL, which starts with https://. For a name, EHOS " <>
-         "decides the kind."}
+         "Give --on-computer only with the https URL of a client. For a name, EHOS decides the " <>
+         "kind."}
 
   defp add_known(name, false, opts) do
     Api.write(
@@ -188,6 +187,8 @@ defmodule Ehosctl.AssistantClients do
     )
   end
 
+  # The known assistants as EHOS gives them, unchecked: the list checks them, and `remove` does
+  # without them.
   defp listed(opts) do
     installation = Keyword.fetch!(opts, :installation)
 
@@ -237,11 +238,12 @@ defmodule Ehosctl.AssistantClients do
     end
   end
 
-  # An EHOS before the catalogue reads no `known` and refuses an absent URL.
+  # An EHOS before the catalogue reads no `known` and refuses an absent URL; a later one answers a
+  # name with `unknown_assistant` or a refusal of the catalogue's URL, never `invalid_url`.
   defp older(%{"error" => "invalid_url"}),
     do:
-      " If the EHOS of the installation is older than this ehosctl, it does not know the " <>
-        "names of AI assistants. Then give the URL of the client."
+      " The EHOS of the installation is older than this ehosctl and does not know the names of " <>
+        "AI assistants. Give the URL of the client."
 
   defp older(_body), do: nil
 

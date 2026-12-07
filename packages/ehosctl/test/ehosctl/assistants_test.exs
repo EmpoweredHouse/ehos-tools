@@ -44,6 +44,12 @@ defmodule Ehosctl.AssistantsTest do
   }
 
   # Each test runs against an EHOS before `GET /api/v1/me/assistants` unless it says otherwise.
+  # The sign-ins `[@read]` as `ehosctl assistants` shows them alone.
+  @read_alone """
+   CLIENT                                 ENVIRONMENT          MAY   SIGNED IN                   LAST USED                   ENDS BY                     ID
+   https://assistant.example/client.json  environment removed  read  1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
+  """
+
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
 
@@ -193,8 +199,7 @@ defmodule Ehosctl.AssistantsTest do
          %{provider: provider, opts: opts} do
       serve(provider, [@read])
 
-      {0, stdout, ""} = ehosctl(["assistants"], opts)
-      assert stdout =~ ~r/\A CLIENT /
+      assert ehosctl(["assistants"], opts) == {0, @read_alone, ""}
       assert length(FakeProvider.requests(provider, "GET /api/v1/me/assistants")) == 1
 
       {0, json, ""} = ehosctl(["assistants", "--json"], opts)
@@ -250,13 +255,11 @@ defmodule Ehosctl.AssistantsTest do
           ] do
         serve_about(provider, body)
 
-        {0, stdout, stderr} = ehosctl(["assistants"], opts)
-        assert stdout =~ ~r/\A CLIENT /
-
-        assert stderr ==
-                 "! ehosctl cannot show your MCP addresses and the AI assistants that the " <>
-                   "installation lists.\n  #{provider.issuer} answered with something ehosctl " <>
-                   "cannot read.\n"
+        assert ehosctl(["assistants"], opts) ==
+                 {0, @read_alone,
+                  "! ehosctl cannot show your MCP addresses and the AI assistants that the " <>
+                    "installation lists.\n  #{provider.issuer} answered with something ehosctl " <>
+                    "cannot read.\n"}
       end
     end
 
@@ -267,12 +270,39 @@ defmodule Ehosctl.AssistantsTest do
 
       serve(provider, [@read])
 
-      {0, stdout, stderr} = ehosctl(["assistants"], opts)
-      assert stdout =~ ~r/\A CLIENT /
+      unavailable = "#{provider.issuer} is unavailable (HTTP 503). Try again later."
 
-      assert stderr ==
-               "! ehosctl cannot show your MCP addresses and the AI assistants that the " <>
-                 "installation lists.\n  #{provider.issuer} is unavailable (HTTP 503). Try again later.\n"
+      assert ehosctl(["assistants"], opts) ==
+               {0, @read_alone,
+                "! ehosctl cannot show your MCP addresses and the AI assistants that the " <>
+                  "installation lists.\n  #{unavailable}\n"}
+
+      {0, json, ""} = ehosctl(["assistants", "--json"], opts)
+
+      assert JSON.decode!(json) == %{
+               "assistant_sign_ins" => [@read],
+               "warnings" => [
+                 %{
+                   "head" =>
+                     "ehosctl cannot show your MCP addresses and the AI assistants that the " <>
+                       "installation lists.",
+                   "explanation" => unavailable
+                 }
+               ]
+             }
+    end
+
+    test "asks for the sign-ins first, so a failure of the installation ends at one request",
+         %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "GET", "/api/v1/me/assistant-sign-ins", fn _ ->
+        {503, %{}}
+      end)
+
+      assert ehosctl(["assistants"], opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} is unavailable (HTTP 503). Try again later.\n"}
+
+      assert FakeProvider.requests(provider, "GET /api/v1/me/assistants") == []
     end
   end
 
