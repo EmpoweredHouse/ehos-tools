@@ -220,9 +220,55 @@ defmodule ReleaseEhosctlTest do
     [before_steps, _steps] = String.split(hd(refuse["steps"])["run"], "1. In ", parts: 2)
 
     assert before_steps =~
-             "Open the pull request by hand only if the step \"The version is the latest " <>
-               "release, and its Linux binary is the one it published\" of `collect` passed, " <>
+             "Open the pull request by hand only if, in the latest run, the step \"The version " <>
+               "is the latest release, and its Linux binary is the one it published\" of " <>
+               "`collect` passed, " <>
                "and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation."
+  end
+
+  # #1505: a later run that fails opens no second issue, so the issue would name the run and the
+  # SHA-256 of an earlier one. Each later run adds itself to the issue, and the issue says that the
+  # latest run decides.
+  test "a later failed run of ehosctl-pin.yml adds its run and its checked SHA-256 to the issue" do
+    assert workflow(@pin)["run-name"] == "Move ehosctl's pin to ${{ inputs.version }}"
+
+    # The notice names a SHA-256 as checked only after every check of the binary.
+    [release] = Enum.filter(jobs(@pin)["collect"]["steps"], &(&1["id"] == "release"))
+    [_checks, after_checks] = String.split(release["run"], "gh attestation verify", parts: 2)
+
+    assert after_checks =~
+             ~S|echo "::notice::The SHA-256 of ehosctl_linux_x64 that passed its checks: $sha"|
+
+    run = hd(jobs(@pin)["refuse"]["steps"])["run"]
+    [existing, new_issue] = String.split(run, "gh issue create", parts: 2)
+    assert existing =~ ~S|gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$latest"|
+
+    assert existing =~
+             ~S|latest="[Run ${GITHUB_RUN_ID}](${run}) failed too. It checked \`${CHECKED_SHA256}\`|
+
+    assert existing =~
+             ~S|latest="[Run ${GITHUB_RUN_ID}](${run}) failed too, and gives no checked SHA-256: |
+
+    refute new_issue =~ "gh issue comment"
+
+    # The comment takes the SHA-256 under the condition of the issue alone.
+    assert existing =~
+             ~S|If no error of this run names \`SHA256SUMS\`, \`ehosctl_linux_x64\` or an | <>
+               ~S|attestation, the steps by hand take this SHA-256|
+
+    # The comment goes on the issue of the version that a run of this workflow opened, found by
+    # its exact title: anyone can open an issue with that title.
+    assert existing =~ "--json number,title,author"
+
+    assert existing =~
+             ~S{select(.title == $title and .author.login == "app/github-actions") | .number}
+
+    assert run =~
+             "The latest run on `main` for @VERSION@ decides: each run there that fails after " <>
+               "this one adds a comment here. A cancelled run adds none"
+
+    assert run =~
+             "If a comment of `github-actions` below names the latest run, take its SHA-256 instead. Take none from the comment of a person."
   end
 
   test "in a release, ci.yml restores no cache into what it builds and tests" do

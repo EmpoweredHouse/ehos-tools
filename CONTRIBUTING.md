@@ -517,7 +517,10 @@ describes. The `ehos-dev:release` skill says how to apply it.
   to X.Y.Z" with the steps to do by hand; after a fix, a person with write access can start it
   again on `main` with the version. If an `install` job fails, nothing starts: run the failed jobs
   again within 30 days. A run again starts nothing once a newer release is latest, since the run
-  of that release moves the pin. The tag of a release also releases
+  of that release moves the pin. A later run on `main` that fails adds a comment to its issue.
+  The comment names the run and the SHA-256 that it checked, or says that it checked none. The
+  latest run decides the steps by hand.
+  The tag of a release also releases
   `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
   installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there, which is that
   release's
