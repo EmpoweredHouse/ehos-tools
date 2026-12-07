@@ -204,12 +204,12 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
     command. A command printed as a program ran it (`init`'s steps) writes its own options
     unquoted.
   - It is printed only through `Output.next/1` or `what_to_do/2`, or, in a sentence, through
-    `Output.offered/2`, which takes each command as `{:command, command}` apart from the words,
-    never between backquotes of its own: a backquote in a value shown in the words would move
-    where the command starts. These leave it out when a value is not `Output.printable?/1`:
-    `Output.render` prints such a line in double quotes, where a shell expands the `$(…)` that
-    `Shell.word` kept in single quotes, and doubles the `\` of `'\''`. A `look:` is the bare
-    command.
+    `Output.offered/2`, whose caller gives each command as `{:command, command}` apart from the
+    words, never between backquotes of its own: a backquote in a value shown in the words would
+    move where the command starts. These leave it out when a value is not `Output.printable?/1`:
+    `Output.render` prints a line with such a value in double quotes, where a shell expands the
+    `$(…)` that `Shell.word` kept in single quotes, and doubles the `\` of `'\''`. A `look:` is
+    the bare command.
   - Advice that ends in a colon goes with its commands when none can be printed: advice a person
     needs without the command ends in a full stop (`Failure.pasted/2`).
   - A command left out of the words is left out of `--json` too: filter once, where the result is
