@@ -42,8 +42,8 @@ permissions:
 # `ehosctl` by these two lines alone, and no job or step sets either of its own. The prefix keeps
 # them out of the `EHOSCTL_*` variables `ehosctl` reads.
 env:
-  PINNED_EHOSCTL_VERSION: 0.68.0
-  PINNED_EHOSCTL_SHA256: 1dabcc5b387b8bdb16517045df366bbca20a2be38f0d4f34821afe61b529307f
+  PINNED_EHOSCTL_VERSION: 0.69.0
+  PINNED_EHOSCTL_SHA256: 518eb4ee103be01b81f8beb90aede904cef762ad5bb9362b787482842900b604
 
 # One group per pull request, by its number: a merged one's closing runs on the base branch's ref,
 # which every pull request shares. A push cancels the pull request's run before it; its closing

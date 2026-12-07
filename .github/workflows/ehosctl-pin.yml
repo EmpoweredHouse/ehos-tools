@@ -1,0 +1,442 @@
+# T-51: after an `ehosctl` release, the pull request that moves the `ehosctl` the template's CI
+# runs. `release-ehosctl.yml` dispatches it on `main` once the release is latest and installs
+# everywhere; a person with write access may dispatch it by hand with the version, to recover a
+# run that failed. A person reviews and merges the pull request.
+#
+#   collect  no key, a token that reads: checks that the version is the release marked latest and
+#            that its ehosctl_linux_x64 is the binary its SHA256SUMS and its attestation name, then
+#            writes the patch and the description as an artifact.
+#   open     in the environment `release-app`, whose one branch is `main` (T-34): checks the patch
+#            changes the pin files alone, and that the version is still the latest release, pushes
+#            pin/ehosctl-X.Y.Z as the release App, so that the pull request checks run, and opens
+#            the pull request.
+#   refuse   when either fails: opens the issue with the steps a person takes instead.
+#
+# The patch, on what `main` holds when it runs:
+# - `PINNED_EHOSCTL_VERSION` and `PINNED_EHOSCTL_SHA256` in ci.yml.eex;
+# - when the workflow the newest `ehos_app-v*` tag wrote is not yet in `@earlier_ci_workflows`, its
+#   SHA-256 there, its fixture in test/fixtures/ci_workflows/ by the first version that wrote it,
+#   and that version in CITest: ci.yml.eex has no EEx tag, so the fixture is the file at the tag;
+# - a changie fragment of `ehos_app`, in place of an earlier unreleased one of the pin.
+name: Move ehosctl's pin
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "the ehosctl release, X.Y.Z"
+        required: true
+        type: string
+
+permissions: {}
+
+# One group per ref and version: GitHub keeps one pending run per group and cancels an older
+# pending one, so a shared group let a retry of an old version, or a dispatch from another ref,
+# cancel the run on main.
+concurrency:
+  group: ehosctl-pin-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read # the release binary, checked with gh attestation verify
+      pull-requests: read # the pull request that released the version
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      # main, with every tag: the newest ehos_app release and the files it wrote.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: release
+        name: The version is the latest release, and its Linux binary is the one it published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] || refuse "The pin moves from main, not $GITHUB_REF"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "The version is not X.Y.Z"
+          tag="v$VERSION"
+          # A newer release since the dispatch moves the pin in its own run: this one ends, and
+          # refuse opens no issue for a version that must not be pinned.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$latest" != "$tag" ]; then
+            echo "::notice::$latest is the latest release, not $tag: no pull request."
+            echo "$latest is the latest release, not $tag: no pull request." >> "$GITHUB_STEP_SUMMARY"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/release"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" \
+            --pattern SHA256SUMS --pattern ehosctl_linux_x64
+          sha=$(awk '$2 == "ehosctl_linux_x64" { print $1 }' "$dir/SHA256SUMS")
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || refuse "The SHA256SUMS of $tag names no ehosctl_linux_x64"
+          echo "$sha  $dir/ehosctl_linux_x64" | sha256sum --check --strict - \
+            || refuse "The ehosctl_linux_x64 of $tag is not the one its SHA256SUMS names"
+          # The binary was published by this repository, from the tag, by release-ehosctl.yml.
+          gh attestation verify "$dir/ehosctl_linux_x64" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-ehosctl.yml" \
+            --source-ref "refs/tags/$tag" \
+            || refuse "The ehosctl_linux_x64 of $tag has no attestation of release-ehosctl.yml at the tag"
+          # The changie fragment names the pull request that released the version.
+          released=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged \
+            --head "release/ehosctl-$VERSION" --json number --jq '.[0].number // empty')
+          [[ "$released" =~ ^[0-9]+$ ]] || refuse "No merged pull request released ehosctl $VERSION"
+          # The issue's steps by hand take this SHA-256, not what SHA256SUMS says when a person reads it.
+          echo "The SHA-256 of ehosctl_linux_x64 that passed its checks: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "current=true"
+            echo "sha=$sha"
+            echo "released=$released"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: patch
+        if: steps.release.outputs.current == 'true'
+        name: Write the patch that moves the pin
+        env:
+          SHA256: ${{ steps.release.outputs.sha }}
+          RELEASED: ${{ steps.release.outputs.released }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          template=packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex
+          install=packages/ehos_app/lib/mix/tasks/ehos_app.install.ex
+          citest=packages/ehos_app/test/ehos_app_install/ci_test.exs
+          fixtures=packages/ehos_app/test/fixtures/ci_workflows
+          out="$RUNNER_TEMP/pin"
+          mkdir -p "$out"
+
+          pinned=$(sed -n 's/^  PINNED_EHOSCTL_VERSION: \([0-9.]*\)$/\1/p' "$template")
+          [[ "$pinned" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "ci.yml.eex pins no ehosctl version"
+          if [ "$pinned" = "$VERSION" ]; then
+            # The version alone is not the pin: a wrong SHA-256 fails the CI of every new application.
+            grep -qxF "  PINNED_EHOSCTL_SHA256: $SHA256" "$template" \
+              || refuse "ci.yml.eex pins ehosctl $VERSION with the SHA-256 of another binary: set PINNED_EHOSCTL_SHA256 to $SHA256"
+            echo "::notice::ci.yml.eex pins ehosctl $VERSION already: no pull request."
+            echo "ci.yml.eex pins ehosctl $VERSION already: no pull request." >> "$GITHUB_STEP_SUMMARY"
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$(printf '%s\n%s\n' "$pinned" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+            echo "::notice::ci.yml.eex pins ehosctl $pinned, above $VERSION: no pull request."
+            echo "ci.yml.eex pins ehosctl $pinned, above $VERSION: no pull request." >> "$GITHUB_STEP_SUMMARY"
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sed -i -e "s/^  PINNED_EHOSCTL_VERSION: .*/  PINNED_EHOSCTL_VERSION: $VERSION/" \
+            -e "s/^  PINNED_EHOSCTL_SHA256: .*/  PINNED_EHOSCTL_SHA256: $SHA256/" "$template"
+          [ "$(git diff --numstat -- "$template")" = "2	2	$template" ] \
+            || refuse "ci.yml.eex holds the two pin lines other than once each"
+
+          # The newest ehos_app release on main, and the first release that wrote the same workflow.
+          tags=$(git tag --list "ehos_app-v*" --merged HEAD | sed -n "s/^ehos_app-v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p" | sort -rV)
+          [ -n "$tags" ] || refuse "No ehos_app-v* tag on main"
+          app=$(head -n 1 <<< "$tags")
+          blob=$(git rev-parse "ehos_app-v$app:$template")
+          first=$app
+          while read -r version; do
+            [ "$(git rev-parse "ehos_app-v$version:$template")" = "$blob" ] || break
+            first=$version
+          done <<< "$tags"
+          git show "ehos_app-v$app:$template" > "$out/released.yml"
+          ! grep -qF "<%" "$out/released.yml" || refuse "ci.yml.eex at ehos_app-v$app has an EEx tag: render its fixture by hand"
+          hash=$(sha256sum "$out/released.yml" | cut -d " " -f 1)
+          released_pin=$(sed -n 's/^  PINNED_EHOSCTL_VERSION: \([0-9.]*\)$/\1/p' "$out/released.yml")
+
+          if ! grep -qF "\"$hash\"" "$install"; then
+            [ ! -e "$fixtures/$first.yml" ] || refuse "$fixtures/$first.yml exists, and its hash is not in @earlier_ci_workflows"
+            cp "$out/released.yml" "$fixtures/$first.yml"
+            # The hash, last in @earlier_ci_workflows.
+            awk -v hash="$hash" '
+              /^    @earlier_ci_workflows \[$/ { inside = 1 }
+              inside && /^    \]$/ { print previous ","; print "      \"" hash "\""; previous = $0; inside = 0; next }
+              NR > 1 { print previous }
+              { previous = $0 }
+              END { print previous }' "$install" > "$out/install.ex"
+            cp "$out/install.ex" "$install"
+            [ "$(grep -cF "\"$hash\"" "$install")" = 1 ] || refuse "The hash did not go into @earlier_ci_workflows"
+            # The version, last in the list of fixtures, on a new line past 98 columns.
+            awk -v version="$first" '
+              /^  @earlier_workflows ~w\(/ { inside = 1 }
+              inside && /\)$/ {
+                line = substr($0, 1, length($0) - 1) " " version ")"
+                if (length(line) <= 98) print line
+                else { print substr($0, 1, length($0) - 1); print "                        " version ")" }
+                inside = 0; next
+              }
+              { print }' "$citest" > "$out/ci_test.exs"
+            cp "$out/ci_test.exs" "$citest"
+            [ "$(git diff --numstat -- "$citest" | cut -f 1)" -ge 1 ] || refuse "The version did not go into CITest"
+          fi
+
+          # One fragment of the pin: an earlier unreleased one gives way to this one. git keeps no
+          # empty directory, so the directory is gone once a release took every fragment.
+          mkdir -p .changes/unreleased
+          find .changes/unreleased -maxdepth 1 -name "ehos_app-Changed-*-ehosctl-[0-9]*.yaml" -delete
+          date=$(date -u +%Y%m%d)
+          printf '%s\n' \
+            "project: ehos_app" \
+            "kind: Changed" \
+            "body: |-" \
+            "    The generated CI runs \`ehosctl\` $VERSION instead of $released_pin, and runs it only if the binary" \
+            "      has the SHA-256 of $VERSION. An upgrade replaces the workflow that $first wrote, if the" \
+            "      developer did not change it." \
+            "time: $(date -u +%Y-%m-%dT%H:%M:%S.000000Z)" \
+            "custom:" \
+            "    Breaking: \"No\"" \
+            "    Issue: $GITHUB_REPOSITORY#$RELEASED" \
+            > ".changes/unreleased/ehos_app-Changed-$date-ehosctl-$VERSION.yaml"
+
+          git add --all
+          git diff --cached --binary > "$out/pin.patch"
+          if git diff --cached --quiet -- "$fixtures"; then
+            workflow="\`@earlier_ci_workflows\` holds it already."
+          else
+            workflow="its hash in \`@earlier_ci_workflows\`, its fixture as \`$first.yml\`, and $first in CITest."
+          fi
+          printf '%s\n' \
+            "ehosctl $VERSION is released and marked latest. This pull request moves the \`ehosctl\` that the CI of a generated application runs from $pinned to $VERSION. \`ehosctl-pin.yml\` opened it (T-51). Until it merges, \`Ehosctl.TemplateTest\` fails each pull request that runs the tests of ehosctl." \
+            "" \
+            "## What" \
+            "" \
+            "- \`ci.yml.eex\`: \`PINNED_EHOSCTL_VERSION: $VERSION\`, and \`PINNED_EHOSCTL_SHA256: $SHA256\`, the \`ehosctl_linux_x64\` line of the [SHA256SUMS of v$VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION)." \
+            "- The workflow that ehos_app $app wrote ($hash): $workflow" \
+            "- A changie fragment of \`ehos_app\`, \`Changed\`, for the release of #$RELEASED." \
+            "" \
+            "## Review" \
+            "" \
+            "A workflow wrote this change, and no author reviewed it. Before you merge, check:" \
+            "" \
+            "- the notes of ehosctl $VERSION (#$RELEASED) change nothing that the generated CI reads: the JSON and the exit codes of \`verify\`, \`builds register --json\`, \`env\` and \`deploy --json\`;" \
+            "- the fragment says what changed for an application, and no other unreleased fragment says that the CI runs an older ehosctl;" \
+            "- every commit on the branch is the commit of the release App, since any person with write access can push to it;" \
+            "- no pin pull request for an older version is still open: close it if one is;" \
+            "- the checks pass." \
+            "" \
+            "The workflow checked that v$VERSION is the latest release, and that its \`ehosctl_linux_x64\` has the SHA-256 above and an attestation of \`release-ehosctl.yml\` at the tag." \
+            > "$out/description.md"
+          jq -n --arg version "$VERSION" '{version: $version}' > "$out/pin.json"
+          echo "moved=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.patch.outputs.moved == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ehosctl-pin
+          path: |
+            ${{ runner.temp }}/pin/pin.patch
+            ${{ runner.temp }}/pin/pin.json
+            ${{ runner.temp }}/pin/description.md
+          if-no-files-found: error
+          retention-days: 1
+    outputs:
+      moved: ${{ steps.patch.outputs.moved }}
+      sha: ${{ steps.release.outputs.sha }}
+
+  open:
+    name: pull request
+    needs: collect
+    if: needs.collect.outputs.moved == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release-app
+    permissions:
+      contents: read # the checkout, and whether the branch exists
+      pull-requests: read # whether a pull request is open from it
+    env:
+      VERSION_INPUT: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl-pin
+          path: ${{ runner.temp }}/pin
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The patch moves the pin files alone, to the version asked for
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] || refuse "The pin moves from main, not $GITHUB_REF"
+          version=$(jq -er .version "$RUNNER_TEMP/pin/pin.json")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "The version is not X.Y.Z"
+          [ "$version" = "$VERSION_INPUT" ] || refuse "The patch is for another version than the one asked for"
+          patch="$RUNNER_TEMP/pin/pin.patch"
+          summary=$(git apply --summary "$patch")
+          if grep -Eqv '^ (create|delete) mode 100644 |^$' <<< "$summary"; then
+            refuse "The patch renames a file, changes a mode or makes a link"
+          fi
+          while IFS=$'\t' read -r added removed path; do
+            [[ "$path" != *..* ]] || refuse "The patch names a path with .."
+            [ "$added" != "-" ] || refuse "The patch changes a binary file, $path"
+            case "$path" in
+              "packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex")
+                [ "$added" = 2 ] && [ "$removed" = 2 ] || refuse "The patch changes ci.yml.eex beyond its pin" ;;
+              # The installer, matched by a glob: the name of the build tool in its path may not
+              # appear in a job that holds the key.
+              "packages/ehos_app/lib/"*"ehos_app.install.ex")
+                [ "$added" = 2 ] && [ "$removed" = 1 ] || refuse "The patch changes the installer beyond one hash" ;;
+              "packages/ehos_app/test/ehos_app_install/ci_test.exs" | "packages/ehos_app/test/fixtures/ci_workflows/"*.yml)
+                ;;
+              ".changes/unreleased/ehos_app-Changed-"*"-ehosctl-"*.yaml)
+                ;;
+              *)
+                refuse "The patch changes $path, which is not a file of the pin" ;;
+            esac
+          done < <(git apply --numstat "$patch")
+          git apply --index "$patch"
+          grep -qxF "  PINNED_EHOSCTL_VERSION: $version" packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex \
+            || refuse "The patch pins another version than $version"
+          # The hash is read again from what the release published, not taken from collect.
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP/sums" \
+            || refuse "The SHA256SUMS of v$version cannot be downloaded"
+          # grep finds no line with status 1, which pipefail would end the step on before refuse.
+          sha=$({ grep -E '^[0-9a-f]{64}  ehosctl_linux_x64$' "$RUNNER_TEMP/sums/SHA256SUMS" || true; } | cut -d " " -f 1)
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || refuse "The SHA256SUMS of v$version names no ehosctl_linux_x64"
+          grep -qxF "  PINNED_EHOSCTL_SHA256: $sha" packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex \
+            || refuse "The patch pins another SHA-256 than the SHA256SUMS of v$version"
+          {
+            echo "VERSION=$version"
+            echo "BRANCH=pin/ehosctl-$version"
+          } >> "$GITHUB_ENV"
+
+      # A release published since collect ran moves the pin in its own run: this one ends with a
+      # notice, and refuse opens no issue.
+      - id: latest
+        name: The version is still the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$latest" != "v$VERSION" ]; then
+            echo "::notice::$latest is the latest release now, not v$VERSION: no pull request."
+            echo "$latest is the latest release now, not v$VERSION: no pull request." >> "$GITHUB_STEP_SUMMARY"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A dispatch again opens no second pull request. A branch with no open pull request, left by
+      # a run whose pull request failed or by one closed without a merge, stops the run, so that
+      # refuse says to delete it.
+      - id: branch
+        if: steps.latest.outputs.current == 'true'
+        name: The pin branch does not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if answer=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" 2>&1); then
+            # --head matches a branch of a fork of the same name too: only this repository counts.
+            open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open \
+              --json isCrossRepository --jq 'map(select(.isCrossRepository | not)) | length')
+            if [ "$open" = 0 ]; then
+              echo "::error::$BRANCH exists with no open pull request: delete it, then dispatch again"; exit 1
+            fi
+            echo "::notice::$BRANCH has an open pull request already: no second one."
+            echo "$BRANCH has an open pull request already: no second one." >> "$GITHUB_STEP_SUMMARY"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" <<< "$answer"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Whether $BRANCH exists cannot be read"; exit 1
+          fi
+
+      - id: token
+        if: steps.branch.outputs.exists == 'false'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Pushed as the App, so the checks of the pull request run; the token reaches git as a header
+      # through GIT_CONFIG_*, never on a command line.
+      - name: Push the pin branch and open its pull request
+        if: steps.branch.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git -c user.name="${APP_SLUG}[bot]" -c user.email="${id}+${APP_SLUG}[bot]@users.noreply.github.com" \
+            commit -q -m "The template CI runs ehosctl $VERSION"
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic" \
+            git push origin "HEAD:refs/heads/$BRANCH"
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "The template CI runs ehosctl $VERSION" --body-file "$RUNNER_TEMP/pin/description.md")
+          echo "The pin pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+
+  # The steps a person takes when the pull request could not be opened. With the job token alone,
+  # which may open issues. A run from another ref opens none: its issue could stand in for, and by
+  # its title hold back, the one a run on main opens.
+  refuse:
+    needs: [collect, open]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.collect.result == 'failure' || needs.open.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      VERSION: ${{ inputs.version }}
+      CHECKED_SHA256: ${{ needs.collect.outputs.sha }}
+    steps:
+      - name: Open an issue that names the steps of the pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version is not X.Y.Z"; exit 1; }
+          title="Move the template ehosctl pin to $VERSION"
+          # A run again opens no second issue. Listed with its own status, so that a failed list
+          # stops the job rather than reading as no issue; the newest 200, unsearched, since the
+          # search index lags behind an issue just opened.
+          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title)
+          if jq -e --arg title "$title" 'any(.[]; .title == $title)' <<< "$issues" > /dev/null; then
+            echo "An issue \"$title\" exists already." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          release="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+          # A quoted heredoc, so that its backticks stay text; the values go in after it.
+          cat > "$RUNNER_TEMP/pin.md" <<'BODY'
+          ehosctl @VERSION@ is released, but [the workflow that moves the pin](@RUN@) could not open its pull request. Until a pull request moves the pin, `Ehosctl.TemplateTest` fails each pull request that runs the tests of ehosctl.
+
+          Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first.
+
+          Open the pull request by hand only if the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
+
+          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
+          2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
+          3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, its fixture to `test/fixtures/ci_workflows/`, and its version to `@earlier_workflows` in `test/ehos_app_install/ci_test.exs`.
+
+          CONTRIBUTING.md, "Releasing `ehosctl`", says why the pin moves after the tag.
+          BODY
+          # The SHA-256 that collect checked against the binary and its attestation, which the summary
+          # of collect also shows; a step that failed before the end of its checks gives none.
+          if [[ "$CHECKED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            checked="\`$CHECKED_SHA256\`, the SHA-256 that the run checked against the binary and its attestation"
+          else
+            checked="the SHA-256 that the summary of \`collect\` shows as checked, and if it shows none, do not take these steps"
+          fi
+          sed -i -e "s/@VERSION@/$VERSION/g" -e "s|@RUN@|$run|g" -e "s|@RELEASE@|$release|g" \
+            -e "s|@SHA256@|$checked|g" "$RUNNER_TEMP/pin.md"
+          url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pin.md")
+          echo "Move the pin by hand: $url" >> "$GITHUB_STEP_SUMMARY"
