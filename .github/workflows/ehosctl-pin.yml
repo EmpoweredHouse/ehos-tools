@@ -10,7 +10,8 @@
 #            changes the pin files alone, and that the version is still the latest release, pushes
 #            pin/ehosctl-X.Y.Z as the release App, so that the pull request checks run, and opens
 #            the pull request.
-#   refuse   when either fails: opens the issue with the steps a person takes instead.
+#   refuse   when either fails: opens the issue with the steps a person takes instead, or adds
+#            this run to the issue an earlier run opened.
 #
 # The patch, on what `main` holds when it runs:
 # - `PINNED_EHOSCTL_VERSION` and `PINNED_EHOSCTL_SHA256` in ci.yml.eex;
@@ -19,6 +20,8 @@
 #   and that version in CITest: ci.yml.eex has no EEx tag, so the fixture is the file at the tag;
 # - a changie fragment of `ehos_app`, in place of an earlier unreleased one of the pin.
 name: Move ehosctl's pin
+# The version in the name of each run, so that `gh run list` tells the runs of one version apart.
+run-name: Move ehosctl's pin to ${{ inputs.version }}
 
 on:
   workflow_dispatch:
@@ -90,7 +93,9 @@ jobs:
             --head "release/ehosctl-$VERSION" --json number --jq '.[0].number // empty')
           [[ "$released" =~ ^[0-9]+$ ]] || refuse "No merged pull request released ehosctl $VERSION"
           # The issue's steps by hand take this SHA-256, not what SHA256SUMS says when a person reads it.
+          # The notice shows it in `gh run view` too, which does not show a summary.
           echo "The SHA-256 of ehosctl_linux_x64 that passed its checks: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::The SHA-256 of ehosctl_linux_x64 that passed its checks: $sha"
           {
             echo "current=true"
             echo "sha=$sha"
@@ -405,25 +410,34 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version is not X.Y.Z"; exit 1; }
           title="Move the template ehosctl pin to $VERSION"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          release="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
           # A run again opens no second issue. Listed with its own status, so that a failed list
           # stops the job rather than reading as no issue; the newest 200, unsearched, since the
           # search index lags behind an issue just opened.
-          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title)
-          if jq -e --arg title "$title" 'any(.[]; .title == $title)' <<< "$issues" > /dev/null; then
-            echo "An issue \"$title\" exists already." >> "$GITHUB_STEP_SUMMARY"
+          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json number,title)
+          number=$(jq -r --arg title "$title" 'first(.[] | select(.title == $title) | .number) // empty' <<< "$issues")
+          if [ -n "$number" ]; then
+            # The issue names the run that opened it. This run adds itself, so that a reader takes
+            # the steps by hand from the latest run, never with the SHA-256 of an earlier one.
+            if [[ "$CHECKED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+              latest="[This later run](${run}) failed too. It checked \`${CHECKED_SHA256}\` against the binary and its attestation: the steps by hand take this SHA-256, not one that an earlier run names."
+            else
+              latest="[This later run](${run}) failed too, and checked no SHA-256. Do not take the steps by hand with the SHA-256 of an earlier run: fix the cause, and dispatch again."
+            fi
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$latest"
+            echo "An issue \"$title\" exists already: this run added a comment to #$number." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          release="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
           # A quoted heredoc, so that its backticks stay text; the values go in after it.
           cat > "$RUNNER_TEMP/pin.md" <<'BODY'
           ehosctl @VERSION@ is released, but [the workflow that moves the pin](@RUN@) could not open its pull request. Until a pull request moves the pin, `Ehosctl.TemplateTest` fails each pull request that runs the tests of ehosctl.
 
           Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first.
 
-          Open the pull request by hand only if the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
+          The latest run for @VERSION@ decides: each later run that fails adds a comment here. Open the pull request by hand only if, in the latest run, the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
 
-          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
+          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If a comment below names a later run, take its SHA-256 instead. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
           3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, its fixture to `test/fixtures/ci_workflows/`, and its version to `@earlier_workflows` in `test/ehos_app_install/ci_test.exs`.
 

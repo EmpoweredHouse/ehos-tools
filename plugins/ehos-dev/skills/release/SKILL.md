@@ -170,18 +170,19 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`. If it fails the same way,
       find the cause.
     - On the user's go, open the pull request by hand only when the latest run of
-      `ehosctl-pin.yml` on `main` for the version allows it. The issue can name an earlier run: a
-      later failure opens no second issue. Find the runs with
-      `gh run list --workflow ehosctl-pin.yml --branch main`. Wait for a run that is in progress.
-      The log of each run shows its version. The latest run allows it when its step of `collect`
-      that checks the binary passed, and no error names `SHA256SUMS`, `ehosctl_linux_x64` or an
-      attestation. Its summary on GitHub then shows the checked SHA-256: pin that one. Never pin
-      one from the issue of an earlier run, or one that you read from `SHA256SUMS`.
+      `ehosctl-pin.yml` on `main` for the version allows it. A later failure opens no second
+      issue: it adds a comment with its run and its checked SHA-256. Find the runs with
+      `gh run list --workflow ehosctl-pin.yml --branch main`: the name of each run holds its
+      version. Wait for a run that is in progress. The latest run allows it when its step of
+      `collect` that checks the binary passed, and no error names `SHA256SUMS`,
+      `ehosctl_linux_x64` or an attestation. `gh run view <id>` then shows the checked SHA-256 as
+      a notice: pin that one. Never pin one from an earlier run, or one that you read from
+      `SHA256SUMS`.
     - Before you open it, check that X.Y.Z is still the latest release:
       `gh release view --json tagName`. If a newer release is the latest, do as the next bullet
       says for a newer release.
-    - Do not take the steps by hand when the latest run succeeded, or when its summary shows no
-      checked SHA-256. Read why in its summary:
+    - Do not take the steps by hand when the latest run succeeded, or when it shows no checked
+      SHA-256. Read why in its summary:
       - If a newer release is the latest, the pin moves to that release, not to X.Y.Z. Follow
         the pull request or the issue of the newer release. If neither exists, read the run of
         `release-ehosctl.yml` for the newer release. Wait while its jobs `install` and `pin` run.
