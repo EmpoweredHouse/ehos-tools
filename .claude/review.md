@@ -105,7 +105,76 @@ now catches is not listed: its test says it. Before you remove a rule, here or i
 rarely fires. The steps for running a fork's change here existed for the CI App's key, and also
 kept a fork's code from a run whose `github.token` can write releases (#1169).
 
-**The installer (`packages/ehos_app`)**
+Each area below names its paths. Read "Every change" for each change. Then read each area that
+holds a path the change touches: `git diff --name-only origin/<base>...HEAD` lists them. Also read
+an area whose code calls what the change changes. Add a new item to the area of the paths it is
+about, or to "Every change" when it applies to every change.
+
+### Every change
+
+Read for every change.
+
+- Documentation says what the code does. A commit message that claims a fix the code makes only
+  in part costs the next round; the review compares the two.
+- A changie fragment describes the change for a reader of the package, and a link in it is a
+  GitHub URL, since the section becomes the release's notes. Its `body` is a block scalar
+  (`body: |-`, the text indented under it). A body written on the `body:` line breaks the YAML at
+  the first `: ` in it, such as `` `applied: nil` ``, and the release cannot read the fragment; it
+  is also cut, with no error, at the first ` #`, such as "(see #12)" (#1261).
+- A change edits a fragment only while it is in `.changes/unreleased/`. A release cut while the
+  pull request is open removes it, and a merge that keeps the edited file brings it back as a new
+  fragment of a release that has it already (#576). No check sees that yet: read a conflict on a
+  fragment as a sign of it.
+  CI's `changelog` check fails such a pull request when the release is on `main` as it runs, and
+  `main` after the merge when it was not (#585). Before merging a pull request whose package was
+  released since the check last ran, merge `main` into it, so the check runs on the release.
+
+### Elixir in any package
+
+Paths: every `*.ex`, `*.exs` and `*.eex` file.
+
+- A new result or a new check of a function that several paths share reaches every caller:
+  `execute/3` gained `:changed`, and `up`'s first administrator, which called it directly,
+  returned the bare atom, on which ehosctl crashed (eh-os#1836); a refusal of a link at `_build`,
+  meant for a utility service's repository, refused every application whose `_build` is a link
+  (#917). Find each caller of a function whose results or checks change, and test the other path.
+- New code follows [T-20] as `ehos-dev:elixir`, rules 1 to 4, says. `ConventionsCase` holds most
+  of it, but not in `ehos_app`, and not randomness, a function in `opts` for a test, or a test
+  that swaps an implementation through `Application.put_env` or `System.put_env`: look for those.
+  Not a finding: `mix.exs`, `config/*.exs` and a Mix task reading the environment, and the code
+  the installer writes into a project. Code written before the rule is not either, even where a
+  change touches it, until its area moves.
+- A fake answer in a test is the real program's own, read in its source: EHOS's status, code and
+  sentence in eh-os's controller and `docs/*-api.md`, and what a program on the server prints. A
+  refusal code EHOS never sends (`no_application` for its `not_found`) made a test pass while a
+  real EHOS failed the command (#917). A check for "warn" undid every rotation on a real server
+  while the tests passed, since k3s's `token rotate` always warns (eh-os#1836).
+- A process started with `start_link` from another's callback has that process as its parent:
+  when the parent exits, `gen_server` calls `terminate/2` and never `handle_info/2`, even when the
+  child traps exits. A goodbye written in `handle_info({:EXIT, …})` never runs (#935).
+- A process that holds a credential (a private key in `:ssl` options, a token) redacts it in
+  `format_status/1`: a crash report prints the state and the last message (#935).
+- `Regex.replace/3` with a string replacement reads `\1` followed by digits as a larger group
+  number: when the inserted text can start with a digit, replace with a function.
+- A test of a split, a limit or a timeout must be able to fail against what really happens. A
+  loopback read is about 9 KB, so a test that writes 3 MiB never sees a read split into frames
+  (#935). A test that runs a clock faster than the real one, to shorten a socket's timeout,
+  shortens every wait read from that clock: a limit the test asserts on real time must still be
+  able to fail within the wait, or the test checks nothing and flakes on a slow runner
+  (ehos-tools#571).
+- A test that reads compiled code (`:beam_lib`, `debug_info`) or picks modules by their source
+  path works under `mix test --cover`, where `:code.which/1` names no file, and from a checkout
+  anywhere, a path under a `lib/` directory included, and fails, rather than checking nothing,
+  when no module matches (ehos-tools#571).
+- A `receive` whose `after` waits for a program to end starts again with each message, so output
+  that keeps coming never reaches it: count the wait from a deadline. On it, kill the program by
+  its OS pid, since a release's `stop` needs distribution, which a generated project turns off
+  (#882).
+- A test that writes to the filesystem does it under its own `tmp_dir`.
+
+### The installer
+
+Paths: `packages/ehos_app/`.
 
 - A second run changes nothing. A file the developer owns is written once (`write_rendered/3`;
   `AGENTS.md`, "Traps already found"), and what the developer removed or declined is never brought
@@ -121,8 +190,14 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 - What the installer writes from a newer release of a dependency (a module, a child, a route) is
   written only where the project is on that release: one kept on a commit of its own may not have
   it, and a child or a forward naming a module it lacks fails the boot (`contract_pins/1`, #882).
+- A `use` an installer adds goes after the module's own `use`s: Igniter finds a repo by the first
+  `use` in its module (`select_repo/2`), so a `use Boundary` above `use Ecto.Repo` made a second
+  run find none (ehos-tools#506). A test case, which nothing finds by its `use`, may take one
+  first, as `ConnCase`'s Boundary does, before the setup the run put after its own.
 
-**The platform's installer (`packages/ehos_platform`)**
+### The platform
+
+Paths: `packages/ehos_platform/`, and `packages/ehosctl/lib/ehosctl/server*.ex`.
 
 - A step before the prerequisites runs on a new server too, where cert-manager, CloudNativePG and
   Traefik are not installed: a `kubectl get` of one of their kinds there exits 1 with "the server
@@ -141,8 +216,16 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
   added for one answer (`false`) goes after the answers that do not need it, or a failure of that
   read turns them into `nil` too, and its calls run where they cannot change the answer. Bound
   any read per Helm revision: the history can list 256 (ehos-tools#1262).
+- In `ehos_platform`, an error of a failed `tofu`, `helm`, `kubectl` or `ssh` is an
+  `EhosPlatform.Failure`, not a string. A clause `{:error, message} when is_binary(message)` before
+  a catch-all drops it without a word: `Server.pin/1` let `up` succeed with the account not
+  recorded (#979). Match the Failure too, and give the test a fake that answers one.
 
-**The server's administrators (`EhosPlatform.Server.Administrators`, eh-os D-199)**
+### The server's administrators (`EhosPlatform.Server.Administrators`, eh-os D-199)
+
+Paths: `packages/ehos_platform/lib/ehos_platform/server.ex`,
+`packages/ehos_platform/lib/ehos_platform/server/`, `packages/ehosctl/lib/ehosctl/server*.ex` and
+`packages/ehosctl/lib/ehosctl/secret_input.ex`.
 
 - A record copied from another workstation (`installation.json` in a handover) names another
   person: check it against the server before acting as them, as `tunnel` does.
@@ -168,8 +251,28 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
   the variables from what the cloud admits, which a person who left can have added, and once `up`
   kept the addresses SSH admits, it kept theirs too. Read what each writer of the folder promises
   of the next `up` (eh-os D-208, #1413).
+- A secret never reaches the arguments of a program, `grep` included: any user on the host reads
+  `/proc/<pid>/cmdline`. A script on the server matches it with the shell's own `case`, and gives
+  it to the program that needs it in that program's environment (eh-os#1836). A command offered to
+  read a secret in the person's shell keeps it out of every environment: in a subshell, after
+  `unset v; set +a`, since an exported `v` or `allexport` sent the value into ehosctl's
+  environment and every program it starts (#315).
+- A printed `ehosctl server up` keeps what the server has: `--ssh-from` replaces the SSH entries
+  without a name with the blocks it is given (T-48), and a new SSH key makes the server again on
+  AWS, Oracle and OVHcloud. A procedure that prints one gives the recorded blocks and the shared
+  key (#1105).
+- A command that unpacks a file someone else made into `~/.ehos/` reads it as hostile: it checks
+  each entry's path and type and the total size before it writes, refuses what the sender's copy
+  leaves out (a planted `tofu/` or `kubeconfig` is code or a credential the next command runs),
+  and writes beside the place and renames into it. What `--force` moves aside is put back when
+  the write fails, and whatever it held elsewhere, such as a keychain item kept under its name,
+  goes with it. A secret kept by name in a keychain outlives the folder of that name, and a later
+  installation of the same name reads a stale passphrase: a command that moves or removes the
+  folder says what happens to the item (#1105).
 
-**`ehosctl`'s governed commands**
+### `ehosctl`'s commands
+
+Paths: `packages/ehosctl/`.
 
 - A read that follows a decision needs its own capability, which the person who decided may not
   hold: a process owner approves a promotion with `ehos.release.approve` alone, and may not read
@@ -177,19 +280,10 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
   to run the command again holds only for a command that has changed nothing yet (#246, #979).
 - An id EHOS answers is in lower case whatever case it was asked in (`Ecto.UUID`): compare what it
   answers with an id sent in lower case, not with the one the person typed (#246).
-- A fake answer in a test is the real program's own, read in its source: EHOS's status, code and
-  sentence in eh-os's controller and `docs/*-api.md`, and what a program on the server prints. A
-  refusal code EHOS never sends (`no_application` for its `not_found`) made a test pass while a
-  real EHOS failed the command (#917). A check for "warn" undid every rotation on a real server
-  while the tests passed, since k3s's `token rotate` always warns (eh-os#1836).
 - An error's message is a string or an `Ehosctl.Failure`. Code that uses it as a binary (`<>`, a
   `String` function, `is_binary/1`) fails on a Failure; use `Failure.added/2`, `Failure.said/1`
   or `Failure.sentence/1`. A fake that answers a string where `Ehosctl.HTTPImpl` gives a Failure
   hid a crash that printed no error at all (#979).
-- In `ehos_platform`, an error of a failed `tofu`, `helm`, `kubectl` or `ssh` is an
-  `EhosPlatform.Failure`, not a string. A clause `{:error, message} when is_binary(message)` before
-  a catch-all drops it without a word: `Server.pin/1` let `up` succeed with the account not
-  recorded (#979). Match the Failure too, and give the test a fake that answers one.
 - A command a person pastes, under `Next:` or `What to do:` or in a sentence such as a `look:`,
   runs in a shell only what ehosctl meant (#979, #1047, #1061, #1062, #1063, #1081, #1105):
   - Each value in it that ehosctl did not write itself, a name EHOS echoes above all, is quoted
@@ -217,24 +311,25 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 - A governed command's offered command names its installation through `Config.command/2`, never
   `--installation #{name}` by hand: in a GitHub Actions job the name is `EHOSCTL_URL`, which no
   kept installation has, and the pasted command failed (#1148).
-- A secret never reaches the arguments of a program, `grep` included: any user on the host reads
-  `/proc/<pid>/cmdline`. A script on the server matches it with the shell's own `case`, and gives
-  it to the program that needs it in that program's environment (eh-os#1836). A command offered to
-  read a secret in the person's shell keeps it out of every environment: in a subshell, after
-  `unset v; set +a`, since an exported `v` or `allexport` sent the value into ehosctl's
-  environment and every program it starts (#315).
-- A printed `ehosctl server up` keeps what the server has: `--ssh-from` replaces the SSH entries
-  without a name with the blocks it is given (T-48), and a new SSH key makes the server again on
-  AWS, Oracle and OVHcloud. A procedure that prints one gives the recorded blocks and the shared
-  key (#1105).
 - A date a person reads goes through `Output.date/1`, which also takes `nil` and text that is not
   ISO 8601, and a value that is not there is `Output.none/0` (`<none>`), never `none`, `-`, an
   empty cell or words in brackets. `Ehosctl.ValuesTest` and `Ehosctl.Case.ehosctl/2` fail on a raw
   date, `(none)` and `(not set)`, but not on `none`, `-` or an empty cell, nor on a question asked
   through `Ehosctl.Terminal`: look for those, since a seed profile can be named `none`. A value
   that is there but not known, or that has a meaning (`never`, `n/a`), says so in words (#979).
+- What a command opens at EHOS, such as a data session, is ended on every way out: each answer
+  the command refuses, an exception (`try … after`), and an answer of a shape it cannot read,
+  where a `FunctionClauseError` from a parse skipped the end. A cleanup in a `with`'s `else` does
+  not see a value its clauses bound, so a listener bound in the `with` stayed open (#924).
+- A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
+  under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
+  launcher and the VM, which stops in its break menu (#924).
 
-**Pins and releases**
+### Pins, releases and workflows
+
+Paths: `.github/`, `packages/ehos_release/`, `.changie.yaml`, either `priv/pins.json`,
+`packages/ehosctl/lib/ehosctl/template.ex`, `packages/ehosctl/lib/ehosctl/build.ex`, and the
+dependencies or the version in a `mix.exs`.
 
 - A dependency from GitHub is pinned to a commit, with the tag it carries in a comment: a tag can
   move ([T-11]). Pins live where `AGENTS.md`, "Rules that are easy to break", says, and nowhere
@@ -245,88 +340,21 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 - A version on `main` is a released one, and a build of it is not that release: code that tells a
   release's build apart reads what CI says of it (`Ehosctl.Build.release?/1`), not its version
   (T-35).
-
-**Docs and messages**
-
-- Documentation says what the code does. A commit message that claims a fix the code makes only
-  in part costs the next round; the review compares the two.
-- A changie fragment describes the change for a reader of the package, and a link in it is a
-  GitHub URL, since the section becomes the release's notes. Its `body` is a block scalar
-  (`body: |-`, the text indented under it). A body written on the `body:` line breaks the YAML at
-  the first `: ` in it, such as `` `applied: nil` ``, and the release cannot read the fragment; it
-  is also cut, with no error, at the first ` #`, such as "(see #12)" (#1261).
-- A change edits a fragment only while it is in `.changes/unreleased/`. A release cut while the
-  pull request is open removes it, and a merge that keeps the edited file brings it back as a new
-  fragment of a release that has it already (#576). No check sees that yet: read a conflict on a
-  fragment as a sign of it.
-  CI's `changelog` check fails such a pull request when the release is on `main` as it runs, and
-  `main` after the merge when it was not (#585). Before merging a pull request whose package was
-  released since the check last ran, merge `main` into it, so the check runs on the release.
-- A skill's rule is one its subagent can follow and the agent that runs it can check. "Only read"
-  told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
-  calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
-  the tools it uses, the ones its own steps call for included (#1176).
-
-**Elixir and tooling**
-
-- A new result or a new check of a function that several paths share reaches every caller:
-  `execute/3` gained `:changed`, and `up`'s first administrator, which called it directly,
-  returned the bare atom, on which ehosctl crashed (eh-os#1836); a refusal of a link at `_build`,
-  meant for a utility service's repository, refused every application whose `_build` is a link
-  (#917). Find each caller of a function whose results or checks change, and test the other path.
-- New code follows [T-20] as `ehos-dev:elixir`, rules 1 to 4, says. `ConventionsCase` holds most
-  of it, but not in `ehos_app`, and not randomness, a function in `opts` for a test, or a test
-  that swaps an implementation through `Application.put_env` or `System.put_env`: look for those.
-  Not a finding: `mix.exs`, `config/*.exs` and a Mix task reading the environment, and the code
-  the installer writes into a project. Code written before the rule is not either, even where a
-  change touches it, until its area moves.
-- A `use` an installer adds goes after the module's own `use`s: Igniter finds a repo by the first
-  `use` in its module (`select_repo/2`), so a `use Boundary` above `use Ecto.Repo` made a second
-  run find none (ehos-tools#506). A test case, which nothing finds by its `use`, may take one
-  first, as `ConnCase`'s Boundary does, before the setup the run put after its own.
-- A process started with `start_link` from another's callback has that process as its parent:
-  when the parent exits, `gen_server` calls `terminate/2` and never `handle_info/2`, even when the
-  child traps exits. A goodbye written in `handle_info({:EXIT, …})` never runs (#935).
-- A process that holds a credential (a private key in `:ssl` options, a token) redacts it in
-  `format_status/1`: a crash report prints the state and the last message (#935).
-- `Regex.replace/3` with a string replacement reads `\1` followed by digits as a larger group
-  number: when the inserted text can start with a digit, replace with a function.
-- A test of a split, a limit or a timeout must be able to fail against what really happens. A
-  loopback read is about 9 KB, so a test that writes 3 MiB never sees a read split into frames
-  (#935). A test that runs a clock faster than the real one, to shorten a socket's timeout,
-  shortens every wait read from that clock: a limit the test asserts on real time must still be
-  able to fail within the wait, or the test checks nothing and flakes on a slow runner
-  (ehos-tools#571).
-- A test that reads compiled code (`:beam_lib`, `debug_info`) or picks modules by their source
-  path works under `mix test --cover`, where `:code.which/1` names no file, and from a checkout
-  anywhere, a path under a `lib/` directory included, and fails, rather than checking nothing,
-  when no module matches (ehos-tools#571).
-- A `receive` whose `after` waits for a program to end starts again with each message, so output
-  that keeps coming never reaches it: count the wait from a deadline. On it, kill the program by
-  its OS pid, since a release's `stop` needs distribution, which a generated project turns off
-  (#882).
-- What a command opens at EHOS, such as a data session, is ended on every way out: each answer
-  the command refuses, an exception (`try … after`), and an answer of a shape it cannot read,
-  where a `FunctionClauseError` from a parse skipped the end. A cleanup in a `with`'s `else` does
-  not see a value its clauses bound, so a listener bound in the `with` stayed open (#924).
-- A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
-  under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
-  launcher and the VM, which stops in its break menu (#924).
-- A test that writes to the filesystem does it under its own `tmp_dir`.
 - A page that tells a maintainer how to set up GitHub (an environment, a ruleset, a caller of a
   reusable workflow) is read against what the workflows and the checks read, and against the live
   settings with read-only `gh api` calls. A setting the page names may not exist yet; a ruleset
   is read as the check reads it (active, the exact pattern, excludes, bypass); and a caller gives
   the permissions of every job of the called workflow, since GitHub checks them all when the call
   starts, the skipped ones too.
-- A command that unpacks a file someone else made into `~/.ehos/` reads it as hostile: it checks
-  each entry's path and type and the total size before it writes, refuses what the sender's copy
-  leaves out (a planted `tofu/` or `kubeconfig` is code or a credential the next command runs),
-  and writes beside the place and renames into it. What `--force` moves aside is put back when
-  the write fails, and whatever it held elsewhere, such as a keychain item kept under its name,
-  goes with it. A secret kept by name in a keychain outlives the folder of that name, and a later
-  installation of the same name reads a stale passphrase: a command that moves or removes the
-  folder says what happens to the item (#1105).
+
+### Skills and plugins
+
+Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
+
+- A skill's rule is one its subagent can follow and the agent that runs it can check. "Only read"
+  told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
+  calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
+  the tools it uses, the ones its own steps call for included (#1176).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md
