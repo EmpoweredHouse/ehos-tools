@@ -527,9 +527,10 @@ defmodule Ehosctl.DbConnectTest do
     assert {:error, :failed, %Ehosctl.Failure{} = failure} =
              Ehosctl.DataSession.open(url, "ledger", "staging", "read", nil, opts)
 
-    sentence = Ehosctl.Failure.sentence(failure)
-    assert sentence =~ "ehosctl login URL"
-    refute sentence =~ "--installation"
+    assert Ehosctl.Failure.sentence(failure) ==
+             "EHOSCTL_URL names an installation that ehosctl keeps nothing for. " <>
+               "Unset EHOSCTL_URL, and sign in with the address of the installation: " <>
+               "`ehosctl login URL`."
   end
 
   describe "db tunnel" do
