@@ -34,7 +34,7 @@ for each tag, on each machine, is missed: this decision is how the machine's sta
   govern.
 - A review is not recorded, and its pull request not opened, with skills older than the pin.
 - The repository keeps its pin: a plugin version changes only through a tag the repository moves
-  to in a pull request (`.claude/review.md`, "Pins and releases").
+  to in a pull request (`.claude/review.md`, "Pins, releases and workflows").
 - One implementation, shared as the review gate is
   ([T-17](0017-an-application-s-review-gate-is-ehos-app-s-tasks-a-hook-its-installer-writes-and-a-skill-an-assistant-runs.md)).
 - Nothing changes the person's Claude Code configuration without them.
