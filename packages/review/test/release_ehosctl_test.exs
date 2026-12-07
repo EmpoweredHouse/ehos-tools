@@ -248,8 +248,16 @@ defmodule ReleaseEhosctlTest do
 
     # A comment or this issue can describe another attempt of a run: the run's own notice decides.
     assert body =~
-             "Then run `gh run view <id>` on the latest run: its notice shows the SHA-256 that " <>
-               "its latest attempt checked. If it shows none, or another SHA-256, stop."
+             "Then run `gh run view <id>` on the latest run, or open its page on GitHub. Find the " <>
+               "notice \"The SHA-256 of ehosctl_linux_x64 that passed its checks\" of its latest " <>
+               "attempt. If no such notice exists, or it shows another SHA-256 than the one you set, " <>
+               "stop and dispatch again."
+
+    assert jobs(@pin)["collect"]["steps"]
+           |> Enum.map_join("\n", &(&1["run"] || ""))
+           |> String.contains?(
+             ~S|echo "::notice::The SHA-256 of ehosctl_linux_x64 that passed its checks: $sha"|
+           )
 
     assert body =~
              "opens no second one. Right before you open it, run " <>
