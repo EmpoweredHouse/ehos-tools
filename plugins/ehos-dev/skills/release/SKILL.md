@@ -175,8 +175,12 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       attestation. Its summary on GitHub then shows the checked SHA-256: pin that one. Never pin
       one from the issue of an earlier run, or one that you read from `SHA256SUMS`.
     - Do not take the steps by hand when the latest run succeeded, or when its summary shows no
-      checked SHA-256. Nothing then shows that the binary passed its checks, or a newer release
-      moves the pin. Start the workflow again, as the bullet above says.
+      checked SHA-256. Read why in its summary:
+      - If a newer release is the latest, the pin moves to that release, not to X.Y.Z. Follow
+        the pull request or the issue of the newer release. If neither exists, start the workflow
+        on `main` with the version of the newer release, on the user's go.
+      - Otherwise, nothing shows that the binary passed its checks. Start the workflow again, as
+        the bullet above says.
     - Open the pull request by hand from `pin/ehosctl-X.Y.Z`, so that a later start of the
       workflow opens no second one.
     - A person who did not write the pull request by hand reviews it. Do the items of the Review
