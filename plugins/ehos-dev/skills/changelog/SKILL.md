@@ -13,7 +13,8 @@ disagree, the repository is right and this skill is fixed.
 1. **Does a user of the package see the change?** A route, a field or a refusal of an API, a page,
    a command or its output, a chart value, a document's schema, a library's public function or
    module, what an engine verifies. If yes, it needs a fragment. Tests, docs a user does not read,
-   CI and a refactor nobody can observe do not.
+   CI and a refactor nobody can observe do not. A workflow that a package's release ships, such as
+   `ehos_release`'s, is that package's code: a change to it needs a fragment.
 2. **Write it with changie**, at the root of the repository, in the pull request that makes the
    change:
    `changie new --interactive=false --projects <package> --kind <Kind> --body "<line>" --custom Breaking=<Yes|No> --custom Issue=EmpoweredHouse/<repo>#<n>`.

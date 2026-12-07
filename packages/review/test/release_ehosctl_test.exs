@@ -245,6 +245,11 @@ defmodule ReleaseEhosctlTest do
 
     assert before_steps =~ "read the run of `release-ehosctl.yml` for the newer release"
     assert body =~ "4. Open the pull request from the branch `pin/ehosctl-@VERSION@`"
+
+    assert body =~
+             "Right before you open it, run `gh release view --json tagName` again: " <>
+               "if a newer release is the latest, stop."
+
     assert body =~ "5. A person who did not take these steps reviews the pull request"
     assert body =~ "- `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;"
   end
