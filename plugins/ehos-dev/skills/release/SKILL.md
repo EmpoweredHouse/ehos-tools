@@ -145,8 +145,20 @@ tag's release job publishes the release, and a re-run of the release workflow's 
   - `ehosctl`:
     - From the push of its tag until the template's pin moves, `Ehosctl.TemplateTest` fails each
       pull request that runs `ehosctl`'s tests: the test asks for the pin of the newest `v*` tag
-      on `main`. After the release, `release-ehosctl.yml` opens an issue "Move the template's
-      ehosctl pin to X.Y.Z", and the person who released opens the pull request it asks for.
+      on `main`. When the release installs everywhere, `release-ehosctl.yml` starts
+      `ehosctl-pin.yml` on `main`. That workflow checks the release and its binary, and the
+      release App opens the pull request "The template CI runs ehosctl X.Y.Z". Do not open a
+      second pull request by hand.
+    - The person who released reviews that pull request and merges it. Do every check of its
+      Review list. Among them: the release App made every commit on the branch
+      `pin/ehosctl-X.Y.Z`, and no other unreleased fragment says that the CI runs an older
+      `ehosctl`.
+    - If `ehosctl-pin.yml` fails on `main`, it opens the issue "Move the template ehosctl pin to
+      X.Y.Z" in place of the pull request. Read the cause in the run and fix it. Then start the
+      workflow again on `main`: `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`. If
+      the branch `pin/ehosctl-X.Y.Z` exists with no open pull request, delete it first, on the
+      user's go. Open the pull request by hand, with the steps of the issue, only when the issue
+      allows it: a failed check of the binary forbids it.
     - CI keeps the release run's `ehosctl` artifact for 7 days from its build. After that,
       neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the tag,
       and a new run cannot replace it, since the tag names that run. The next version is the
