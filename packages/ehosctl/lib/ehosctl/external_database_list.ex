@@ -60,7 +60,7 @@ defmodule Ehosctl.ExternalDatabaseList do
           value_name: "NAME",
           help:
             "The installation of the server. By default EHOSCTL_INSTALLATION, else the current " <>
-              "installation, else trial."
+              "installation, else the only server on this computer, else trial."
         ]
       ],
       flags: [yes: [long: "--yes", help: "Do not ask for confirmation."]]

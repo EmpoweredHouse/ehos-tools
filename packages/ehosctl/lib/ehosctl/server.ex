@@ -6,11 +6,11 @@ defmodule Ehosctl.Server do
   with (T-13).
 
   The installation is the one `--installation` names, else `EHOSCTL_INSTALLATION`, else the
-  current one, else `trial` (T-13), and its server's files are in `~/.ehos/<name>/`, as
-  `mix ehos.server` keeps them, so a server made with Mix is read as it is. Every command but
-  `up` refuses a name no server's state is kept under, naming those that have one, and `up`
-  makes no new server under a name it was not given while another installation has one
-  (`installation/3`); every command it suggests names the installation. The OpenTofu modules
+  current one, else the only server on this computer, else `trial` (T-13, T-52), and its server's
+  files are in `~/.ehos/<name>/`, as `mix ehos.server` keeps them, so a server made with Mix is
+  read as it is. Every command but `up` refuses a name no server's state is kept under, naming
+  those that have one, and `up` makes no new server under a name it was not given while another
+  installation has one (`installation/3`); every command it suggests names the installation. The OpenTofu modules
   come from an EHOS release (`Ehosctl.ServerRelease`), never a checkout.
 
   `EHOS_STATE_PASSPHRASE` encrypts OpenTofu's state; the provider's credentials are where its
@@ -86,7 +86,7 @@ defmodule Ehosctl.Server do
       value_name: "NAME",
       help:
         "The installation of the server. By default EHOSCTL_INSTALLATION, else the current " <>
-          "installation, else trial."
+          "installation, else the only server on this computer, else trial."
     ],
     version: [
       long: "--version",
@@ -453,7 +453,8 @@ defmodule Ehosctl.Server do
 
   @doc """
   The installation's name: `flag`, else `EHOSCTL_INSTALLATION`, else the current installation,
-  else `trial` (T-13), for a command that needs, by `need`:
+  else the only installation with a server on this computer, else `trial` (T-13, T-52), for a
+  command that needs, by `need`:
 
     * `:server` (the default), a server already made: its state kept under `~/.ehos/<name>/`, as
       `EhosPlatform.Server.made?/1` reads it. A name with none is refused, naming the
@@ -476,12 +477,14 @@ defmodule Ehosctl.Server do
   @spec installation(String.t() | nil, keyword(), :server | :up | :adopt) ::
           {:ok, String.t()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def installation(flag, opts, need \\ :server) do
-    with {:ok, name, from} <- named(flag, opts),
-         do: known(need, name, from, servers(opts), opts)
+    servers = servers(opts)
+
+    with {:ok, name, from} <- named(flag, servers, opts),
+         do: known(need, name, from, servers, opts)
   end
 
   # The name, and where it came from.
-  defp named(flag, opts) do
+  defp named(flag, servers, opts) do
     env = Ehosctl.SystemEnv.current().all()
     from_env = env["EHOSCTL_INSTALLATION"]
 
@@ -497,7 +500,7 @@ defmodule Ehosctl.Server do
 
         case Config.read(config_dir) do
           {:ok, %Config{current: nil}} ->
-            {:ok, "trial", :default}
+            unnamed(servers)
 
           {:ok, %Config{current: current}} ->
             {:ok, current, :current}
@@ -511,6 +514,13 @@ defmodule Ehosctl.Server do
         end
     end
   end
+
+  # With no installation named or current, the one server on this computer is the one meant
+  # (T-52), whatever its name: a copy that `server import` put here, or a server made before
+  # `ehosctl login` named installations. With none or several, it is `trial`, `mix ehos.server`'s
+  # default, which is refused when other servers are here.
+  defp unnamed([only]), do: {:ok, only, :only}
+  defp unnamed(_none_or_several), do: {:ok, "trial", :default}
 
   defp known(:adopt, name, from, _servers, _opts) do
     cond do
@@ -592,6 +602,7 @@ defmodule Ehosctl.Server do
       :flag -> said
       :env -> "#{said} (EHOSCTL_INSTALLATION)"
       :current -> "#{said} (the current installation)"
+      :only -> "#{said} (the only server on this computer)"
       :default -> "#{said} (no installation is named or current)"
     end
   end
