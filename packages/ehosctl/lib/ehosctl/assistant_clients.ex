@@ -308,7 +308,9 @@ defmodule Ehosctl.AssistantClients do
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp maybe_warnings(json, []), do: json
-  defp maybe_warnings(json, warnings), do: Map.put(json, :warnings, Output.warnings_json(warnings))
+
+  defp maybe_warnings(json, warnings),
+    do: Map.put(json, :warnings, Output.warnings_json(warnings))
 
   defp time?(at) when is_binary(at),
     do: match?({:ok, _datetime, _offset}, DateTime.from_iso8601(at))
