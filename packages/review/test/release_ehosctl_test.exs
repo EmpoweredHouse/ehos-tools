@@ -232,23 +232,38 @@ defmodule ReleaseEhosctlTest do
   test "a later failed run of ehosctl-pin.yml adds its run and its checked SHA-256 to the issue" do
     assert workflow(@pin)["run-name"] == "Move ehosctl's pin to ${{ inputs.version }}"
 
+    # The notice names a SHA-256 as checked only after every check of the binary.
     [release] = Enum.filter(jobs(@pin)["collect"]["steps"], &(&1["id"] == "release"))
+    [_checks, after_checks] = String.split(release["run"], "gh attestation verify", parts: 2)
 
-    assert release["run"] =~
+    assert after_checks =~
              ~S|echo "::notice::The SHA-256 of ehosctl_linux_x64 that passed its checks: $sha"|
 
     run = hd(jobs(@pin)["refuse"]["steps"])["run"]
     [existing, new_issue] = String.split(run, "gh issue create", parts: 2)
     assert existing =~ ~S|gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$latest"|
-    assert existing =~ ~S|failed too. It checked \`${CHECKED_SHA256}\`|
-    assert existing =~ "failed too, and checked no SHA-256. Do not take the steps by hand"
+
+    assert existing =~
+             ~S|latest="[This later run](${run}) failed too. It checked \`${CHECKED_SHA256}\`|
+
+    assert existing =~ ~S|latest="[This later run](${run}) failed too, and checked no SHA-256. |
     refute new_issue =~ "gh issue comment"
 
-    # The comment goes on the issue of the version alone, found by its exact title.
-    assert existing =~ ~S{first(.[] | select(.title == $title) | .number) // empty}
+    # The comment takes the SHA-256 under the condition of the issue alone.
+    assert existing =~
+             ~S|If no error of this run names \`SHA256SUMS\`, \`ehosctl_linux_x64\` or an | <>
+               ~S|attestation, the steps by hand take this SHA-256|
+
+    # The comment goes on the issue of the version that a run of this workflow opened, found by
+    # its exact title: anyone can open an issue with that title.
+    assert existing =~ "--json number,title,author"
+
+    assert existing =~
+             ~S{select(.title == $title and .author.login == "app/github-actions") | .number}
 
     assert run =~
-             "The latest run for @VERSION@ decides: each later run that fails adds a comment here."
+             "The latest run on `main` for @VERSION@ decides: each later run there that fails " <>
+               "adds a comment here. A cancelled run adds none"
 
     assert run =~ "If a comment below names a later run, take its SHA-256 instead."
   end

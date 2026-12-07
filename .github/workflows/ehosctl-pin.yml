@@ -414,14 +414,18 @@ jobs:
           release="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
           # A run again opens no second issue. Listed with its own status, so that a failed list
           # stops the job rather than reading as no issue; the newest 200, unsearched, since the
-          # search index lags behind an issue just opened.
-          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json number,title)
-          number=$(jq -r --arg title "$title" 'first(.[] | select(.title == $title) | .number) // empty' <<< "$issues")
+          # search index lags behind an issue just opened. Only an issue that a run of this
+          # workflow opened counts: anyone can open an issue with the same title in a public
+          # repository, and a comment of this job must not vouch for its steps.
+          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json number,title,author)
+          number=$(jq -r --arg title "$title" \
+            'first(.[] | select(.title == $title and .author.login == "app/github-actions") | .number) // empty' \
+            <<< "$issues")
           if [ -n "$number" ]; then
             # The issue names the run that opened it. This run adds itself, so that a reader takes
             # the steps by hand from the latest run, never with the SHA-256 of an earlier one.
             if [[ "$CHECKED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-              latest="[This later run](${run}) failed too. It checked \`${CHECKED_SHA256}\` against the binary and its attestation: the steps by hand take this SHA-256, not one that an earlier run names."
+              latest="[This later run](${run}) failed too. It checked \`${CHECKED_SHA256}\` against the binary and its attestation. If no error of this run names \`SHA256SUMS\`, \`ehosctl_linux_x64\` or an attestation, the steps by hand take this SHA-256, not one that an earlier run names. Otherwise, do not take them: find out why."
             else
               latest="[This later run](${run}) failed too, and checked no SHA-256. Do not take the steps by hand with the SHA-256 of an earlier run: fix the cause, and dispatch again."
             fi
@@ -435,7 +439,7 @@ jobs:
 
           Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first.
 
-          The latest run for @VERSION@ decides: each later run that fails adds a comment here. Open the pull request by hand only if, in the latest run, the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
+          The latest run on `main` for @VERSION@ decides: each later run there that fails adds a comment here. A cancelled run adds none: list the runs with `gh run list --workflow ehosctl-pin.yml --branch main`. Open the pull request by hand only if, in the latest run, the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
 
           1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If a comment below names a later run, take its SHA-256 instead. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
