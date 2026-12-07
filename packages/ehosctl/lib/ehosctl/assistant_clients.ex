@@ -7,6 +7,10 @@ defmodule Ehosctl.AssistantClients do
   D-214), as the console's page does. Each call needs `ehos.assistant_client.manage` at the whole
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
+  `add` takes the name of an AI assistant that EHOS knows (eh-os D-219), or a URL. EHOS keeps
+  the catalogue of known assistants and says it with the list, so `ehosctl` holds no copy: it
+  sends a name as EHOS reads it, and prints the known assistants that are not listed yet.
+
   `remove` names a client by its URL: `ehosctl` reads the list, finds the client of that URL, asks
   before it removes it, and removes it by its id. The id names that client alone: one removed
   and listed again meanwhile has another, and EHOS answers 404. `--json` prints EHOS's answer, kept to the five
@@ -27,6 +31,8 @@ defmodule Ehosctl.AssistantClients do
   @path "/api/v1/assistant-clients"
   @look "ehosctl assistant-clients"
   @fields ~w(id url on_computer listed_by listed_at)
+  @known_fields ~w(name title url on_computer host_named listed)
+  @names "claude (claude.ai), claude-code (Claude Code) or chatgpt (ChatGPT)"
 
   @impl Ehosctl.Command
   def name, do: :"assistant-clients"
@@ -62,16 +68,25 @@ defmodule Ehosctl.AssistantClients do
         add: [
           name: "add",
           about:
-            "List an AI assistant client by the URL of its metadata document. Its host must be " <>
-              "one that the installation names.",
-          args: [url: url],
+            "List an AI assistant client by its name, if EHOS knows the AI assistant, or by " <>
+              "the URL of its metadata document. The installation must name the host of the URL.",
+          args: [
+            client: [
+              value_name: "NAME_OR_URL",
+              required: true,
+              help:
+                "The name of an AI assistant that EHOS knows: #{@names}. Or the URL of a " <>
+                  "client's metadata document, which starts with https://."
+            ]
+          ],
           flags:
             [
               on_computer: [
                 long: "--on-computer",
                 help:
                   "The client is a program on the person's computer, such as Claude Code. Any " <>
-                    "program on that computer can use the same URL."
+                    "program on that computer can use the same URL. Give it only with a URL: " <>
+                    "for a name, EHOS knows the kind."
               ]
             ] ++ Output.json_flag()
         ],
@@ -90,33 +105,29 @@ defmodule Ehosctl.AssistantClients do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], _parsed, opts) do
-    with {:ok, clients} <- listed(opts) do
-      {:ok, %{text: table(clients), json: %{assistant_clients: clients}}}
+    installation = Keyword.fetch!(opts, :installation)
+
+    with {:ok, clients, known} <- listed(opts) do
+      {:ok,
+       %{
+         text: table(clients) <> not_listed(known, installation),
+         json: maybe_put(%{assistant_clients: clients}, :known_assistants, known)
+       }}
     end
   end
 
-  def call([:add], parsed, opts) do
-    url = parsed.args.url
-    on_computer = parsed.flags.on_computer == true
-
-    Api.write(
-      opts,
-      {:post, @path, %{url: url, on_computer: on_computer}},
-      [
-        status: 201,
-        key: nil,
-        valid?: &(client?(&1) and &1["url"] == url and &1["on_computer"] == on_computer),
-        only: &Map.take(&1, @fields),
-        look: @look
-      ],
-      &added/1
-    )
+  # A URL has a scheme; anything else is a name, which EHOS reads against its catalogue. A URL
+  # that is not https:// is still sent as a URL, so that EHOS's refusal names the URL.
+  def call([:add], %{args: %{client: client}} = parsed, opts) do
+    if String.contains?(client, "://"),
+      do: add_url(client, parsed.flags.on_computer == true, opts),
+      else: add_known(client, parsed.flags.on_computer == true, opts)
   end
 
   def call([:remove], parsed, opts) do
     url = parsed.args.url
 
-    with {:ok, clients} <- listed(opts),
+    with {:ok, clients, _known} <- listed(opts),
          {:ok, client} <- found(clients, url, opts),
          :ok <- confirmed(url, parsed.flags.yes) do
       Api.write(
@@ -134,13 +145,50 @@ defmodule Ehosctl.AssistantClients do
     end
   end
 
+  defp add_url(url, on_computer, opts) do
+    Api.write(
+      opts,
+      {:post, @path, %{url: url, on_computer: on_computer}},
+      [
+        status: 201,
+        key: nil,
+        valid?: &(client?(&1) and &1["url"] == url and &1["on_computer"] == on_computer),
+        only: &Map.take(&1, @fields),
+        look: @look
+      ],
+      &added/1
+    )
+  end
+
+  defp add_known(name, true, _opts),
+    do:
+      {:error, :invalid,
+       "Give --on-computer only with a URL. EHOS knows if #{Refusal.shown(name)} is a program " <>
+         "on the person's computer."}
+
+  defp add_known(name, false, opts) do
+    Api.write(
+      opts,
+      {:post, @path, %{known: name}},
+      [
+        status: 201,
+        key: nil,
+        valid?: &client?/1,
+        only: &Map.take(&1, @fields),
+        look: @look
+      ],
+      &added(&1, name)
+    )
+  end
+
   defp listed(opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    with {:ok, %{"assistant_clients" => clients}} when is_list(clients) <-
+    with {:ok, %{"assistant_clients" => clients} = body} when is_list(clients) <-
            Api.read(installation, @path, opts),
-         true <- Enum.all?(clients, &client?/1) || Api.unexpected(installation) do
-      {:ok, Enum.map(clients, &Map.take(&1, @fields))}
+         true <- Enum.all?(clients, &client?/1) || Api.unexpected(installation),
+         true <- known?(body["known_assistants"]) || Api.unexpected(installation) do
+      {:ok, Enum.map(clients, &Map.take(&1, @fields)), known(body["known_assistants"])}
     else
       {:ok, _body} -> Api.unexpected(installation)
       error -> error
@@ -186,6 +234,11 @@ defmodule Ehosctl.AssistantClients do
   defp added(client),
     do: "Listed #{Refusal.shown(client["url"])}. People can now sign in to EHOS from it."
 
+  defp added(client, name),
+    do:
+      "Listed #{Refusal.shown(name)} at #{Refusal.shown(client["url"])}. People can now sign " <>
+        "in to EHOS from it."
+
   defp removed(client),
     do:
       "Removed #{Refusal.shown(client["url"])}. EHOS ends each sign-in from it within 10 minutes."
@@ -200,6 +253,24 @@ defmodule Ehosctl.AssistantClients do
 
   defp client?(_client), do: false
 
+  # An EHOS before the catalogue (eh-os D-219) sends no `known_assistants`.
+  defp known?(nil), do: true
+  defp known?(known) when is_list(known), do: Enum.all?(known, &known_assistant?/1)
+  defp known?(_known), do: false
+
+  defp known_assistant?(%{} = known),
+    do:
+      Enum.all?(~w(name title url), &is_binary(known[&1])) and
+        Enum.all?(~w(on_computer host_named listed), &is_boolean(known[&1]))
+
+  defp known_assistant?(_known), do: false
+
+  defp known(nil), do: nil
+  defp known(known), do: Enum.map(known, &Map.take(&1, @known_fields))
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
   defp time?(at) when is_binary(at),
     do: match?({:ok, _datetime, _offset}, DateTime.from_iso8601(at))
 
@@ -209,7 +280,7 @@ defmodule Ehosctl.AssistantClients do
 
   defp table([]),
     do:
-      "No AI assistant clients. A client shows here when an administrator lists its URL with " <>
+      "No AI assistant clients. A client shows here when an administrator lists it with " <>
         "ehosctl assistant-clients add."
 
   defp table(clients) do
@@ -224,6 +295,52 @@ defmodule Ehosctl.AssistantClients do
     end)
     |> Output.table(@columns)
   end
+
+  @known_columns ["NAME", "AI ASSISTANT", "KIND", "HOST"]
+
+  # The known assistants not listed yet, after the table, and how to list one.
+  defp not_listed(nil, _installation), do: ""
+
+  defp not_listed(known, installation) do
+    case Enum.reject(known, & &1["listed"]) do
+      [] -> ""
+      unlisted -> "\n\n" <> unlisted_table(unlisted) <> "\n" <> to_list(unlisted, installation)
+    end
+  end
+
+  defp unlisted_table(unlisted) do
+    rows =
+      Enum.map(unlisted, fn known ->
+        %{
+          "NAME" => Refusal.shown(known["name"]),
+          "AI ASSISTANT" => Refusal.shown(known["title"]),
+          "KIND" => kind(known["on_computer"]),
+          "HOST" => host(known["host_named"])
+        }
+      end)
+
+    "AI assistants that EHOS knows and that are not listed:\n" <>
+      Output.table(rows, @known_columns)
+  end
+
+  defp to_list(unlisted, installation) do
+    command = Config.command("ehosctl assistant-clients add NAME", installation)
+
+    Output.offered(
+      ["List one with ", {:command, command}, "."],
+      "List one with ehosctl assistant-clients add."
+    ) <> host_not_named(Enum.all?(unlisted, & &1["host_named"]))
+  end
+
+  defp host_not_named(true), do: ""
+
+  defp host_not_named(false),
+    do:
+      "\nIf the installation does not name the host, the operator adds the host to the chart " <>
+        "value governance.assistants.clientHosts. Then an administrator can list the AI assistant."
+
+  defp host(true), do: "named"
+  defp host(false), do: "not named"
 
   defp kind(true), do: "program on the computer"
   defp kind(false), do: "web"

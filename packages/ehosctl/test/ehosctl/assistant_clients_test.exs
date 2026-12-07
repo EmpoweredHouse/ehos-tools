@@ -28,6 +28,34 @@ defmodule Ehosctl.AssistantClientsTest do
       "listed_by" => nil
   }
 
+  # The catalogue as EHOS gives it (eh-os D-219, EmpoweredHouse/eh-os#2193).
+  @known [
+    %{
+      "name" => "claude",
+      "title" => "claude.ai",
+      "url" => @url,
+      "on_computer" => false,
+      "host_named" => true,
+      "listed" => true
+    },
+    %{
+      "name" => "claude-code",
+      "title" => "Claude Code",
+      "url" => "https://claude.ai/oauth/claude-code-client-metadata",
+      "on_computer" => true,
+      "host_named" => true,
+      "listed" => false
+    },
+    %{
+      "name" => "chatgpt",
+      "title" => "ChatGPT",
+      "url" => "https://chatgpt.com/oauth/client.json",
+      "on_computer" => false,
+      "host_named" => false,
+      "listed" => false
+    }
+  ]
+
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
     :ok
@@ -51,13 +79,73 @@ defmodule Ehosctl.AssistantClientsTest do
       assert JSON.decode!(json) == %{"assistant_clients" => [@web, @computer]}
     end
 
+    test "shows the known AI assistants that are not listed, and how to list one",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/assistant-clients", 200, %{
+        "assistant_clients" => [@web],
+        "known_assistants" => [Map.put(hd(@known), "later", 1) | tl(@known)]
+      })
+
+      assert ehosctl(~w(assistant-clients), opts) ==
+               {0,
+                """
+                 CLIENT URL                                         KIND  LISTED BY             LISTED
+                 https://claude.ai/oauth/mcp-oauth-client-metadata  web   admin@client.example  4 December 2026, 10:00 UTC
+
+                AI assistants that EHOS knows and that are not listed:
+                 NAME         AI ASSISTANT  KIND                     HOST
+                 claude-code  Claude Code   program on the computer  named
+                 chatgpt      ChatGPT       web                      not named
+                List one with `ehosctl assistant-clients add NAME --installation local`.
+                If the installation does not name the host, the operator adds the host to the chart value governance.assistants.clientHosts. Then an administrator can list the AI assistant.
+                """, ""}
+
+      {0, json, ""} = ehosctl(~w(assistant-clients --json), opts)
+
+      assert JSON.decode!(json) == %{"assistant_clients" => [@web], "known_assistants" => @known}
+    end
+
+    test "says nothing more when each known AI assistant is listed and its host named",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/assistant-clients", 200, %{
+        "assistant_clients" => [],
+        "known_assistants" => Enum.map(@known, &%{&1 | "listed" => true})
+      })
+
+      assert ehosctl(~w(assistant-clients), opts) ==
+               {0,
+                "No AI assistant clients. A client shows here when an administrator lists it " <>
+                  "with ehosctl assistant-clients add.\n", ""}
+
+      api(provider, "GET", "/api/v1/assistant-clients", 200, %{
+        "assistant_clients" => [],
+        "known_assistants" => [Enum.at(@known, 1)]
+      })
+
+      {0, stdout, ""} = ehosctl(~w(assistant-clients), opts)
+      refute stdout =~ "governance.assistants.clientHosts"
+    end
+
+    test "refuses known AI assistants it cannot read", %{provider: provider, opts: opts} do
+      for known <- [%{}, [Map.delete(hd(@known), "host_named")], [%{hd(@known) | "name" => 1}]] do
+        api(provider, "GET", "/api/v1/assistant-clients", 200, %{
+          "assistant_clients" => [],
+          "known_assistants" => known
+        })
+
+        assert ehosctl(~w(assistant-clients), opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"}
+      end
+    end
+
     test "says how a client gets here when none is listed", %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/assistant-clients", 200, %{"assistant_clients" => []})
 
       assert ehosctl(~w(assistant-clients), opts) ==
                {0,
-                "No AI assistant clients. A client shows here when an administrator lists its " <>
-                  "URL with ehosctl assistant-clients add.\n", ""}
+                "No AI assistant clients. A client shows here when an administrator lists it " <>
+                  "with ehosctl assistant-clients add.\n", ""}
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read", %{
@@ -83,6 +171,57 @@ defmodule Ehosctl.AssistantClientsTest do
   end
 
   describe "assistant-clients add" do
+    test "lists a known AI assistant by its name", %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/assistant-clients", 201, @computer)
+
+      assert ehosctl(["assistant-clients", "add", "claude-code"], opts) ==
+               {0,
+                "Listed claude-code at #{@computer["url"]}. People can now sign in to EHOS " <>
+                  "from it.\n", ""}
+
+      assert json_requests(provider, "POST /api/v1/assistant-clients") == [
+               json_request("/api/v1/assistant-clients", %{"known" => "claude-code"})
+             ]
+    end
+
+    test "refuses --on-computer with a name before anything is sent",
+         %{provider: provider, opts: opts} do
+      assert ehosctl(["assistant-clients", "add", "claude-code", "--on-computer"], opts) ==
+               {2, "",
+                "ehosctl: Give --on-computer only with a URL. EHOS knows if claude-code is a " <>
+                  "program on the person's computer.\n"}
+
+      assert FakeProvider.requests(provider, "POST /api/v1/assistant-clients") == []
+    end
+
+    test "says EHOS's refusal of a name it does not know", %{provider: provider, opts: opts} do
+      message = "EHOS does not know the AI assistant gemini. Give claude, claude-code or chatgpt."
+
+      api(provider, "POST", "/api/v1/assistant-clients", 422, %{
+        "error" => "unknown_assistant",
+        "message" => message
+      })
+
+      assert ehosctl(["assistant-clients", "add", "gemini"], opts) ==
+               {2, "", "ehosctl: #{message}\n"}
+
+      assert json_requests(provider, "POST /api/v1/assistant-clients") == [
+               json_request("/api/v1/assistant-clients", %{"known" => "gemini"})
+             ]
+    end
+
+    test "sends a URL that is not https:// as a URL", %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/assistant-clients", 422, %{
+        "error" => "invalid",
+        "message" => "The URL must start with https://."
+      })
+
+      {2, "", _stderr} = ehosctl(["assistant-clients", "add", "http://a.example/c.json"], opts)
+
+      assert [%{body: %{"url" => "http://a.example/c.json"}}] =
+               json_requests(provider, "POST /api/v1/assistant-clients")
+    end
+
     test "lists a URL, as a program on the computer when told", %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/assistant-clients", 201, @computer)
 

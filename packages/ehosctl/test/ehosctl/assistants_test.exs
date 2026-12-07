@@ -24,8 +24,34 @@ defmodule Ehosctl.AssistantsTest do
     "ends_at" => "2026-12-03T16:02:41Z"
   }
 
+  @addresses [
+    %{"environment" => "production", "address" => "https://mcp.example.com/"},
+    %{"environment" => "staging", "address" => "https://mcp.example.com/staging"}
+  ]
+
+  @claude %{
+    "name" => "claude",
+    "title" => "claude.ai",
+    "url" => "https://claude.ai/oauth/mcp-oauth-client-metadata",
+    "on_computer" => false
+  }
+
+  @other %{
+    "name" => nil,
+    "title" => "assistant.example",
+    "url" => "https://assistant.example/client.json",
+    "on_computer" => true
+  }
+
+  # Each test runs against an EHOS before `GET /api/v1/me/assistants` unless it says otherwise.
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
+
+    FakeProvider.stub_api(provider, "GET", "/api/v1/me/assistants", fn _ ->
+      {404, %{"errors" => %{"detail" => "Not Found"}}}
+    end)
+
+    describe_ehos(provider, ["/api/v1/me/assistant-sign-ins"])
     :ok
   end
 
@@ -114,23 +140,120 @@ defmodule Ehosctl.AssistantsTest do
         {404, %{"errors" => %{"detail" => "Not Found"}}}
       end)
 
-      FakeProvider.stub_api(provider, "GET", "/api/v1", fn _ ->
-        {200,
-         %{
-           "component" => "ehos",
-           "version" => "0.36.0",
-           "produces" => ["ehos.api/v1"],
-           "accepts" => [],
-           "requires" => %{},
-           "routes" => [%{"method" => "GET", "path" => "/api/v1/me/terminals"}]
-         }}
-      end)
+      describe_ehos(provider, ["/api/v1/me/terminals"])
 
       assert ehosctl(["assistants"], opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} runs EHOS 0.36.0, which has no " <>
                   "`GET /api/v1/me/assistant-sign-ins`: this command needs a later EHOS. The " <>
                   "operator upgrades EHOS to have it.\n"}
+    end
+  end
+
+  describe "assistants, with what a person needs to connect one" do
+    test "shows the MCP addresses and the listed AI assistants, then the sign-ins",
+         %{provider: provider, opts: opts} do
+      serve_about(provider, %{
+        "mcp_server" => true,
+        "addresses" => @addresses,
+        "assistants" => [Map.put(@claude, "later", 1), @other]
+      })
+
+      serve(provider, [@read_write])
+
+      {0, stdout, ""} = ehosctl(["assistants"], opts)
+
+      assert stdout == """
+             Add the MCP address of an environment to an AI assistant to connect it to that environment:
+              ENVIRONMENT  MCP ADDRESS
+              production   https://mcp.example.com/
+              staging      https://mcp.example.com/staging
+
+             You can sign in to EHOS from these AI assistants:
+              AI ASSISTANT       KIND                     CLIENT URL
+              claude.ai          web                      https://claude.ai/oauth/mcp-oauth-client-metadata
+              assistant.example  program on the computer  https://assistant.example/client.json
+
+             Your sign-ins from AI assistants:
+              CLIENT         ENVIRONMENT  MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
+              mcp-inspector  staging      read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
+             """
+
+      {0, json, ""} = ehosctl(["assistants", "--json"], opts)
+
+      assert JSON.decode!(json) == %{
+               "mcp_server" => true,
+               "addresses" => @addresses,
+               "assistants" => [@claude, @other],
+               "assistant_sign_ins" => [@read_write]
+             }
+    end
+
+    test "an EHOS before the route shows the sign-ins alone, with no word about it",
+         %{provider: provider, opts: opts} do
+      serve(provider, [@read])
+
+      {0, stdout, ""} = ehosctl(["assistants"], opts)
+      assert stdout =~ ~r/\A CLIENT /
+      assert length(FakeProvider.requests(provider, "GET /api/v1/me/assistants")) == 1
+
+      {0, json, ""} = ehosctl(["assistants", "--json"], opts)
+      assert JSON.decode!(json) == %{"assistant_sign_ins" => [@read]}
+    end
+
+    test "says when the person has no MCP address and the installation lists no AI assistant",
+         %{provider: provider, opts: opts} do
+      serve_about(provider, %{"mcp_server" => true, "addresses" => [], "assistants" => []})
+      serve(provider, [])
+
+      assert ehosctl(["assistants"], opts) ==
+               {0,
+                """
+                You have no MCP address. You get the MCP address of an environment when you have a role binding there.
+
+                The installation lists no AI assistant, so you cannot sign in from one. An administrator lists one with ehosctl assistant-clients add.
+
+                Your sign-ins from AI assistants:
+                No AI assistant is signed in. A sign-in shows here after you sign in to EHOS from an AI assistant.
+                """, ""}
+    end
+
+    test "says when the installation does not run the MCP server",
+         %{provider: provider, opts: opts} do
+      serve_about(provider, %{"mcp_server" => false, "addresses" => [], "assistants" => [@claude]})
+
+      serve(provider, [])
+
+      assert ehosctl(["assistants"], opts) ==
+               {0,
+                """
+                The installation does not run the MCP server, so an AI assistant cannot connect to EHOS.
+
+                Your sign-ins from AI assistants:
+                No AI assistant is signed in. A sign-in shows here after you sign in to EHOS from an AI assistant.
+                """, ""}
+    end
+
+    test "an answer of another shape is one ehosctl cannot read, and no sign-in is asked for",
+         %{provider: provider, opts: opts} do
+      about = %{"mcp_server" => true, "addresses" => @addresses, "assistants" => [@claude]}
+
+      for body <- [
+            %{about | "mcp_server" => "yes"},
+            Map.delete(about, "addresses"),
+            %{about | "addresses" => [%{"environment" => "staging"}]},
+            %{about | "assistants" => [Map.delete(@claude, "name")]},
+            %{about | "assistants" => [%{@claude | "on_computer" => nil}]},
+            %{about | "assistants" => ["claude"]}
+          ] do
+        serve_about(provider, body)
+
+        assert ehosctl(["assistants"], opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"}
+      end
+
+      assert FakeProvider.requests(provider, "GET /api/v1/me/assistant-sign-ins") == []
     end
   end
 
@@ -207,6 +330,24 @@ defmodule Ehosctl.AssistantsTest do
                   "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl assistants --installation local\n"}
     end
   end
+
+  defp serve_about(provider, body),
+    do: FakeProvider.stub_api(provider, "GET", "/api/v1/me/assistants", fn _ -> {200, body} end)
+
+  # `GET /api/v1` of an EHOS whose routes are `paths`.
+  defp describe_ehos(provider, paths),
+    do:
+      FakeProvider.stub_api(provider, "GET", "/api/v1", fn _ ->
+        {200,
+         %{
+           "component" => "ehos",
+           "version" => "0.36.0",
+           "produces" => ["ehos.api/v1"],
+           "accepts" => [],
+           "requires" => %{},
+           "routes" => Enum.map(paths, &%{"method" => "GET", "path" => &1})
+         }}
+      end)
 
   defp serve(provider, sign_ins),
     do:
