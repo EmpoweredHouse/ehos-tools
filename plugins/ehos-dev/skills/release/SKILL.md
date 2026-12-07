@@ -151,6 +151,8 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       X.Y.Z" from the branch `pin/ehosctl-X.Y.Z`. Do not open a second pull request by hand.
     - If an `install` job or the job `pin` fails, `ehosctl-pin.yml` does not start. No issue
       opens. Read the run. Then, on the user's go, run its failed jobs again within 30 days.
+    - If a run of `ehosctl-pin.yml` is cancelled, no issue opens. On the user's go, start it
+      again on `main` with the version.
     - The person who released reviews the pin's pull request and merges it. Before the merge,
       check every item of its Review list:
       - the notes of the release change nothing that the generated CI reads;
@@ -179,7 +181,8 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       - If a newer release is the latest, the pin moves to that release, not to X.Y.Z. Follow
         the pull request or the issue of the newer release. If neither exists, read the run of
         `release-ehosctl.yml` for the newer release. Wait while its `install` jobs run. If a job
-        failed, do as the bullet on a failed `install` job or job `pin` says.
+        failed, do as the bullet on a failed `install` job or job `pin` says. If they passed,
+        read the run of `ehosctl-pin.yml` for the newer release, and wait while it runs.
       - Otherwise, nothing shows that the binary passed its checks. Start the workflow again, as
         the bullet above says.
     - Open the pull request by hand from `pin/ehosctl-X.Y.Z`, so that a later start of the
