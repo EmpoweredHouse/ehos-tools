@@ -19,7 +19,7 @@ defmodule EhosApp.CodexPluginsTest do
   end
 
   test "setup invokes Codex's own marketplace and plugin installers before checking", %{dir: dir} do
-    for pin <- CodexPlugins.pins() do
+    for [pin | _] = plugins <- Enum.chunk_by(CodexPlugins.pins(), & &1.marketplace) do
       expect(EhosApp.CommandMock, :run, fn "codex",
                                            ["plugin", "marketplace", "upgrade", name, "--json"],
                                            ^dir ->
@@ -27,10 +27,12 @@ defmodule EhosApp.CodexPluginsTest do
         {:ok, "{}"}
       end)
 
-      expect(EhosApp.CommandMock, :run, fn "codex", ["plugin", "add", id, "--json"], ^dir ->
-        assert id == "#{pin.name}@#{pin.marketplace}"
-        {:ok, "{}"}
-      end)
+      for plugin <- plugins do
+        expect(EhosApp.CommandMock, :run, fn "codex", ["plugin", "add", id, "--json"], ^dir ->
+          assert id == "#{plugin.name}@#{plugin.marketplace}"
+          {:ok, "{}"}
+        end)
+      end
     end
 
     Fixture.mock_check()
@@ -199,6 +201,20 @@ defmodule EhosApp.CodexPluginsTest do
                  &(&1["name"] == entry["name"])
                )
     end
+  end
+
+  # TOML refuses a table written twice, and ehos-core comes from ehos-app's marketplace (T-33).
+  test "writes each marketplace once, with every plugin it gives enabled" do
+    assert {:ok, %{"marketplaces" => marketplaces, "plugins" => plugins}} =
+             Toml.decode(CodexPlugins.config())
+
+    assert Map.keys(marketplaces) == ["ehos-app", "ehos-contract"]
+
+    assert plugins == %{
+             "ehos-app@ehos-app" => %{"enabled" => true},
+             "ehos-core@ehos-app" => %{"enabled" => true},
+             "ehos-contract@ehos-contract" => %{"enabled" => true}
+           }
   end
 
   test "configures the shared pins and the original plugin names" do

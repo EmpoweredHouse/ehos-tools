@@ -871,7 +871,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
     end
 
-    test "enables the ehos-app and ehos-contract plugins in .claude/settings.json, at their tags, and the review gate",
+    test "enables the ehos-app, ehos-core and ehos-contract plugins in .claude/settings.json, at their tags, and the review gate",
          %{new_project: new_project} do
       %{ref: app} = plugin("ehos-app")
       %{ref: contract} = plugin("ehos-contract")
@@ -903,6 +903,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins": {
                  "ehos-app@ehos-app": true,
+                 "ehos-core@ehos-app": true,
                  "ehos-contract@ehos-contract": true
                },
              """
@@ -931,7 +932,37 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       end
 
       upgraded = project |> with_file(".codex/config.toml", customize.(old)) |> run_installer()
-      assert content(upgraded, ".codex/config.toml") == customize.(EhosApp.CodexPlugins.config())
+
+      # ehos-core is new to the config, so it comes enabled (T-33).
+      assert content(upgraded, ".codex/config.toml") ==
+               EhosApp.CodexPlugins.config()
+               |> customize.()
+               |> String.replace(
+                 ~s([plugins."ehos-core@ehos-app"]\nenabled = false),
+                 ~s([plugins."ehos-core@ehos-app"]\nenabled = true)
+               )
+    end
+
+    # An existing config is the developer's (T-31): the notice says what to merge, ehos-core
+    # with it (T-33).
+    test "names ehos-core in the settings to merge into a config an earlier version wrote",
+         %{new_project: project} do
+      earlier =
+        EhosApp.CodexPlugins.config()
+        |> String.replace(~s([plugins."ehos-core@ehos-app"]\nenabled = true\n\n), "")
+        |> String.replace(Install.plugin().commit, String.duplicate("0", 40))
+
+      refute earlier =~ "ehos-core"
+
+      igniter = project |> with_file(".codex/config.toml", earlier) |> run_installer()
+
+      assert content(igniter, ".codex/config.toml") == earlier
+
+      assert [notice] =
+               Enum.filter(igniter.notices, &String.contains?(&1, "Kept .codex/config.toml"))
+
+      assert notice =~ EhosApp.CodexPlugins.config()
+      assert notice =~ ~s([plugins."ehos-core@ehos-app"]\nenabled = true)
     end
 
     test "preserves project-owned Codex configuration and skills", %{new_project: project} do
@@ -1053,12 +1084,39 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
              }
 
       igniter |> run_installer() |> assert_unchanged()
+    end
+
+    # An application an earlier version generated enables ehos-app and ehos-contract alone; the
+    # way of working comes with the next installer (T-33).
+    test "enables ehos-core in an application an earlier version generated, after ehos-app",
+         %{new_project: new_project} do
+      new_settings = content(new_project, ".claude/settings.json")
+      earlier = String.replace(new_settings, ~s|\n    "ehos-core@ehos-app": true,|, "")
+      refute earlier =~ "ehos-core"
+
+      igniter = with_settings(earlier)
+      assert content(igniter, ".claude/settings.json") == new_settings
+
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged()
+    end
+
+    test "keeps ehos-core off where the developer turned it off", %{new_project: new_project} do
+      off =
+        new_project
+        |> content(".claude/settings.json")
+        |> String.replace(~s|"ehos-core@ehos-app": true|, ~s|"ehos-core@ehos-app": false|)
+
+      igniter = with_settings(off)
+      assert content(igniter, ".claude/settings.json") == off
+
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged()
     end
 
     # 0.9 named the plugin's marketplace ehos-tools, which EHOS's own repositories pin at another
@@ -1072,6 +1130,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
         |> String.replace(~s|"ehos-app": {|, ~s|"ehos-tools": {|)
         |> String.replace(Install.plugin().ref, "ehos-app-v0.1.0")
         |> String.replace(~s|,\n        "path": ".claude-plugin/ehos-app.json"|, "")
+        |> String.replace(~s|\n    "ehos-core@ehos-app": true,|, "")
         |> String.replace("ehos-app@ehos-app", "ehos-app@ehos-tools")
 
       assert Map.take(JSON.decode!(written_by_09), ["extraKnownMarketplaces", "enabledPlugins"]) ==
@@ -1119,6 +1178,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1142,6 +1202,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-dev@ehos-tools" => false,
                  "ehos-contract@ehos-contract" => true
                },
@@ -1166,6 +1227,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1189,6 +1251,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1503,6 +1566,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "ehos-dev@ehos-tools" => true,
                  "ehos-app@ehos-tools" => false,
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1536,6 +1600,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-tools" => true,
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1575,6 +1640,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-dev@ehos-tools" => true,
                  "ehos-contract@ehos-contract" => true
                },
@@ -1640,6 +1706,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1763,13 +1830,20 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   end
 
   # What the installer says when it keeps a marketplace that is not its plugin's earlier release.
+  # ehos-core comes from ehos-app's marketplace (T-33).
+  defp kept_plugins(%{name: "ehos-app"}),
+    do: "ehos-app@ehos-app and ehos-core@ehos-app, where they are enabled, come"
+
+  defp kept_plugins(plugin),
+    do: "#{plugin.name}@#{plugin.marketplace}, where it is enabled, comes"
+
   defp kept_notice(plugin, repo, ref) do
     """
     .claude/settings.json names the marketplace #{plugin.marketplace} as
     #{repo} at #{ref}, which is
     not an earlier release of the #{plugin.name} plugin from #{plugin.repo}, so the
-    installer kept it: #{plugin.name}@#{plugin.marketplace}, where it is enabled, comes
-    from there. This version of ehos_app pins #{plugin.ref}.
+    installer kept it: #{kept_plugins(plugin)} from there. This version of
+    ehos_app pins #{plugin.ref}.
     """
   end
 
@@ -1779,7 +1853,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     .claude/settings.json is not JSON the installer can read: an object, whose
     extraKnownMarketplaces, each marketplace there, its source, and enabledPlugins are
     objects too, and whose hooks are an object whose PreToolUse is a list of objects. The
-    installer left it alone, so the plugins ehos-app and ehos-contract
+    installer left it alone, so the plugins ehos-app, ehos-core and ehos-contract
     are not enabled and the review gate is not set up. Add to it:
 
     """ <> content(new_project, ".claude/settings.json") <> "\n"

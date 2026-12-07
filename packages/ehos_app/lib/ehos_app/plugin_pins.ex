@@ -4,6 +4,8 @@ defmodule EhosApp.PluginPins do
 
   Each plugin's repository, commit and version are data in `priv/pins.json` (`EhosApp.Pins`,
   ehos-tools T-34); its names, its marketplace and the names an earlier version gave it are here.
+  `ehos-core`, the way of working every application uses beside `ehos-app` (ehos-tools T-33),
+  comes from `ehos-app`'s marketplace, at `ehos-app`'s tag and commit, with a version of its own.
   """
 
   @plugin "ehos-app"
@@ -24,6 +26,13 @@ defmodule EhosApp.PluginPins do
                tag: @plugin <> "-v"
              },
              %{
+               name: "ehos-core",
+               marketplace: @plugin,
+               pin: EhosApp.Pins.fetch!("ehos-core plugin"),
+               tag: @plugin <> "-v",
+               tagged: EhosApp.Pins.fetch!("ehos-app plugin").version
+             },
+             %{
                name: "ehos-contract",
                marketplace: "ehos-contract",
                former: %{
@@ -39,14 +48,21 @@ defmodule EhosApp.PluginPins do
            |> Enum.map(fn %{pin: pin} = plugin ->
              path = if pin.path == @default_marketplace, do: %{}, else: %{path: pin.path}
 
+             # `tagged`: the version the marketplace's tag names, the plugin's own unless it
+             # comes from another plugin's marketplace.
+             tagged = Map.get(plugin, :tagged, pin.version)
+
              plugin
-             |> Map.delete(:pin)
+             |> Map.drop([:pin, :tagged])
              |> Map.merge(%{repo: pin.repository, version: pin.version, commit: pin.ref})
              |> Map.merge(path)
+             |> Map.put(:ref, plugin.tag <> to_string(Version.parse!(tagged)))
            end)
-           |> Enum.map(&Map.put(&1, :ref, &1.tag <> to_string(Version.parse!(&1.version))))
 
-  @doc "Returns plugin identities, release versions, marketplace locations and source commits."
+  @doc """
+  Returns each plugin's identity, release version, marketplace location, source commit and
+  `ref`, the tag of its marketplace. Two plugins may share a marketplace, at one `ref` and commit.
+  """
   @spec all() :: [map()]
   def all, do: @plugins
 end

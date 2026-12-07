@@ -3061,9 +3061,10 @@ if Code.ensure_loaded?(Igniter) do
     @doc """
     Every plugin the project's `.claude/settings.json` enables, as a map: its
     `:name`, its `:marketplace`, the GitHub `:repo` that publishes it, the `:version` pinned and
-    its `:ref`, the tag of that version, the `:commit` Codex pins, and `:former`, the `:name`,
+    its `:ref`, the tag of its marketplace, the `:commit` Codex pins, and `:former`, the `:name`,
     `:marketplace`, `:repo` and `:tag` an earlier version wrote, which an upgrade renames.
-    `ehos-app`'s also has the `:path` of its marketplace's file. Each plugin's commit is the one
+    `ehos-app`'s, and `ehos-core`'s, which comes from `ehos-app`'s marketplace at its tag and
+    commit (T-33), also have the `:path` of that marketplace's file. Each plugin's commit is the one
     its tag names, which a test with the network checks.
     """
     @spec plugins() :: [map()]
@@ -3129,7 +3130,7 @@ if Code.ensure_loaded?(Igniter) do
             #{path} is not JSON the installer can read: an object, whose
             extraKnownMarketplaces, each marketplace there, its source, and enabledPlugins are
             objects too, and whose hooks are an object whose PreToolUse is a list of objects. The
-            installer left it alone, so the plugins #{Enum.map_join(@plugins, " and ", & &1.name)}
+            installer left it alone, so the plugins #{plugin_names(Enum.map(@plugins, & &1.name))}
             are not enabled and the review gate is not set up. Add to it:
 
             #{object([]) |> with_template() |> elem(0) |> encode_settings()}
@@ -3227,13 +3228,45 @@ if Code.ensure_loaded?(Igniter) do
     # developer's that was kept; `{:error, :shape}` when a part the installer reads is not an
     # object.
     defp with_plugins(settings) do
-      Enum.reduce_while(@plugins, {settings, []}, fn plugin, {settings, kept} ->
+      @plugins
+      |> Enum.chunk_by(& &1.marketplace)
+      |> Enum.reduce_while({settings, []}, fn [plugin | others], {settings, kept} ->
         case with_plugin(settings, plugin) do
-          {:error, :shape} -> {:halt, {:error, :shape}}
-          {settings, notices} -> {:cont, {settings, kept ++ notices}}
+          {:error, :shape} ->
+            {:halt, {:error, :shape}}
+
+          {settings, notices} ->
+            companions = Enum.reduce(others, settings, &with_companion(&2, &1, plugin))
+            {:cont, {companions, kept ++ notices}}
         end
       end)
     end
+
+    # A plugin from another plugin's marketplace, as `ehos-core` from `ehos-app`'s (T-33): the
+    # first plugin has set the marketplace up, so only its entry is added, after that plugin's,
+    # and on unless the developer turned it off.
+    defp with_companion(settings, plugin, first) do
+      key = "#{plugin.name}@#{plugin.marketplace}"
+      plugins = settings["enabledPlugins"]
+
+      if plugins[key] == nil,
+        do:
+          put(
+            settings,
+            "enabledPlugins",
+            put_after(plugins, "#{first.name}@#{first.marketplace}", key, true)
+          ),
+        else: settings
+    end
+
+    defp plugin_names([name]), do: name
+
+    defp plugin_names(names),
+      do: Enum.join(Enum.drop(names, -1), ", ") <> " and " <> List.last(names)
+
+    # The plugins the template enables from a marketplace, as `name@marketplace`.
+    defp enabled_from(marketplace),
+      do: for(%{marketplace: ^marketplace} = p <- @plugins, do: "#{p.name}@#{marketplace}")
 
     defp with_plugin(settings, plugin) do
       {settings, moved} = former(settings, plugin)
@@ -3416,9 +3449,16 @@ if Code.ensure_loaded?(Igniter) do
          .claude/settings.json names the marketplace #{plugin.marketplace} as
          #{source["repo"] || source["url"] || "another source"} at #{ref || "no ref"}, which is
          not an earlier release of the #{plugin.name} plugin from #{plugin.repo}, so the
-         installer kept it: #{plugin.name}@#{plugin.marketplace}, where it is enabled, comes
-         from there. This version of ehos_app pins #{plugin.ref}.
+         installer kept it: #{kept_plugins(plugin.marketplace)} from there. This version of
+         ehos_app pins #{plugin.ref}.
          """}
+      end
+    end
+
+    defp kept_plugins(marketplace) do
+      case enabled_from(marketplace) do
+        [id] -> "#{id}, where it is enabled, comes"
+        ids -> "#{plugin_names(ids)}, where they are enabled, come"
       end
     end
 
@@ -3449,6 +3489,14 @@ if Code.ensure_loaded?(Igniter) do
         not List.keymember?(values, to, 0) -> rename(object, from, to)
         object[from] == true -> object |> put(to, true) |> delete(from)
         true -> delete(object, from)
+      end
+    end
+
+    # Adds a key right after another, or at the end where that one is not there.
+    defp put_after(%Jason.OrderedObject{values: values} = object, after_key, key, value) do
+      case Enum.find_index(values, &(elem(&1, 0) == after_key)) do
+        nil -> put(object, key, value)
+        index -> %{object | values: List.insert_at(values, index + 1, {key, value})}
       end
     end
 

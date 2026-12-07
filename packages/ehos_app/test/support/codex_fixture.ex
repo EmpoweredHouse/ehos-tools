@@ -14,7 +14,7 @@ defmodule EhosApp.CodexFixture do
   end
 
   def marketplaces do
-    for pin <- EhosApp.CodexPlugins.pins() do
+    for pin <- Enum.uniq_by(EhosApp.CodexPlugins.pins(), & &1.marketplace) do
       %{"name" => pin.marketplace, "root" => pin.marketplace, "marketplaceSource" => source(pin)}
     end
   end

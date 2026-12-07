@@ -19,17 +19,27 @@ defmodule EhosApp.CodexPlugins do
   @spec config() :: String.t()
   def config do
     "# EHOS plugin settings. Keep your other Codex settings when updating these pins.\n\n" <>
-      Enum.map_join(pins(), "\n", fn pin ->
+      Enum.map_join(marketplaces(), "\n", fn [pin | _] = plugins ->
         """
         [marketplaces.#{pin.marketplace}]
         source_type = "git"
         source = "https://github.com/#{pin.repo}.git"
         ref = "#{pin.commit}"
+        """ <>
+          Enum.map_join(plugins, fn plugin ->
+            """
 
-        [plugins."#{pin.name}@#{pin.marketplace}"]
-        enabled = true
-        """
+            [plugins."#{plugin.name}@#{plugin.marketplace}"]
+            enabled = true
+            """
+          end)
       end)
+  end
+
+  # The pins grouped by marketplace, in order: two plugins of one marketplace, as `ehos-app` and
+  # `ehos-core`, share its repository and commit, and TOML refuses a table written twice.
+  defp marketplaces do
+    pins() |> Enum.chunk_by(& &1.marketplace)
   end
 
   @doc """
@@ -60,10 +70,10 @@ defmodule EhosApp.CodexPlugins do
     command = Keyword.get(opts, :command, EhosApp.CommandImpl)
 
     with :ok <- configured(dir),
-         true <- Enum.all?(pins(), &installed_at?(&1, command, dir)),
+         true <- Enum.all?(marketplaces(), &installed_at?(&1, command, dir)),
          {:ok, %{"marketplaces" => marketplaces}} when is_list(marketplaces) <-
            ask(command, ["plugin", "marketplace", "list", "--json"], dir),
-         true <- Enum.all?(pins(), &held?(&1, marketplaces, command)) do
+         true <- Enum.all?(marketplaces(), &held?(hd(&1), marketplaces, command)) do
       {:ok, []}
     else
       _failure -> {:error, @failure}
@@ -75,21 +85,29 @@ defmodule EhosApp.CodexPlugins do
   end
 
   defp install_all(command, dir) do
-    Enum.reduce_while(pins(), :ok, fn pin, :ok ->
+    Enum.reduce_while(marketplaces(), :ok, fn [pin | _] = plugins, :ok ->
       with {:ok, _output} <-
              command.run(
                "codex",
                ["plugin", "marketplace", "upgrade", pin.marketplace, "--json"],
                dir
              ),
-           {:ok, _output} <-
-             command.run(
-               "codex",
-               ["plugin", "add", "#{pin.name}@#{pin.marketplace}", "--json"],
-               dir
-             ) do
+           :ok <- add_all(command, plugins, dir) do
         {:cont, :ok}
       else
+        _failure -> {:halt, {:error, @failure}}
+      end
+    end)
+  end
+
+  defp add_all(command, plugins, dir) do
+    Enum.reduce_while(plugins, :ok, fn plugin, :ok ->
+      case command.run(
+             "codex",
+             ["plugin", "add", "#{plugin.name}@#{plugin.marketplace}", "--json"],
+             dir
+           ) do
+        {:ok, _output} -> {:cont, :ok}
         _failure -> {:halt, {:error, @failure}}
       end
     end)
@@ -100,10 +118,13 @@ defmodule EhosApp.CodexPlugins do
   end
 
   # Filtering avoids contacting unrelated remote plugin catalogs during a local review.
-  defp installed_at?(pin, command, dir) do
+  defp installed_at?([pin | _] = plugins, command, dir) do
     case ask(command, ["plugin", "list", "--marketplace", pin.marketplace, "--json"], dir) do
-      {:ok, %{"installed" => installed}} when is_list(installed) -> installed?(pin, installed)
-      _failure -> false
+      {:ok, %{"installed" => installed}} when is_list(installed) ->
+        Enum.all?(plugins, &installed?(&1, installed))
+
+      _failure ->
+        false
     end
   end
 
