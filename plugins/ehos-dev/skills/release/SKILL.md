@@ -177,8 +177,9 @@ tag's release job publishes the release, and a re-run of the release workflow's 
     - Do not take the steps by hand when the latest run succeeded, or when its summary shows no
       checked SHA-256. Read why in its summary:
       - If a newer release is the latest, the pin moves to that release, not to X.Y.Z. Follow
-        the pull request or the issue of the newer release. If neither exists, start the workflow
-        on `main` with the version of the newer release, on the user's go.
+        the pull request or the issue of the newer release. If neither exists, read the run of
+        `release-ehosctl.yml` for the newer release. Wait while its `install` jobs run. If a job
+        failed, do as the bullet on a failed `install` job or job `pin` says.
       - Otherwise, nothing shows that the binary passed its checks. Start the workflow again, as
         the bullet above says.
     - Open the pull request by hand from `pin/ehosctl-X.Y.Z`, so that a later start of the
