@@ -8,6 +8,10 @@ defmodule Ehosctl.AssistantClientsTest do
   # EHOS's own sentences (eh-os `EhosWeb.AssistantClientsLive.refusal/1`).
   @forbidden "Listing an AI assistant client needs ehos.assistant_client.manage. Ask an " <>
                "administrator of EHOS for the role ehos.administrator."
+  @unknown_assistant "EHOS does not know an AI assistant of this name. Use one of claude, " <>
+                       "claude-code, chatgpt, or list the URL of its client."
+  @invalid_url "This is not the URL of a client's metadata document. Use an https URL with a " <>
+                 "path, such as https://claude.ai/oauth/mcp-oauth-client-metadata."
   @host_not_named "The installation does not name this host for AI assistant clients. Add the " <>
                     "host to the chart value governance.assistants.clientHosts, then list the URL."
 
@@ -188,35 +192,59 @@ defmodule Ehosctl.AssistantClientsTest do
          %{provider: provider, opts: opts} do
       assert ehosctl(["assistant-clients", "add", "claude-code", "--on-computer"], opts) ==
                {2, "",
-                "ehosctl: Give --on-computer only with a URL. EHOS knows if claude-code is a " <>
-                  "program on the person's computer.\n"}
+                "ehosctl: claude-code is not a URL, so ehosctl reads it as the name of an AI " <>
+                  "assistant. Give --on-computer only with a URL, which starts with https://. " <>
+                  "For a name, EHOS decides the kind.\n"}
 
       assert FakeProvider.requests(provider, "POST /api/v1/assistant-clients") == []
     end
 
-    test "says EHOS's refusal of a name it does not know", %{provider: provider, opts: opts} do
-      message = "EHOS does not know the AI assistant gemini. Give claude, claude-code or chatgpt."
-
+    test "says EHOS's refusal of a name it does not know, or whose host is not named",
+         %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/assistant-clients", 422, %{
         "error" => "unknown_assistant",
-        "message" => message
+        "message" => @unknown_assistant
       })
 
       assert ehosctl(["assistant-clients", "add", "gemini"], opts) ==
-               {2, "", "ehosctl: #{message}\n"}
+               {2, "", "ehosctl: #{@unknown_assistant}\n"}
+
+      api(provider, "POST", "/api/v1/assistant-clients", 422, %{
+        "error" => "host_not_named",
+        "message" => @host_not_named
+      })
+
+      assert ehosctl(["assistant-clients", "add", "chatgpt"], opts) ==
+               {2, "", "ehosctl: #{@host_not_named}\n"}
 
       assert json_requests(provider, "POST /api/v1/assistant-clients") == [
-               json_request("/api/v1/assistant-clients", %{"known" => "gemini"})
+               json_request("/api/v1/assistant-clients", %{"known" => "gemini"}),
+               json_request("/api/v1/assistant-clients", %{"known" => "chatgpt"})
              ]
+    end
+
+    test "says that an older EHOS may not know names, when it refuses a name as a URL",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/assistant-clients", 422, %{
+        "error" => "invalid_url",
+        "message" => @invalid_url
+      })
+
+      assert ehosctl(["assistant-clients", "add", "claude"], opts) ==
+               {2, "",
+                "ehosctl: #{@invalid_url} If the EHOS of the installation is older than this " <>
+                  "ehosctl, it does not know the names of AI assistants. Then give the URL of " <>
+                  "the client.\n"}
     end
 
     test "sends a URL that is not https:// as a URL", %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/assistant-clients", 422, %{
-        "error" => "invalid",
-        "message" => "The URL must start with https://."
+        "error" => "invalid_url",
+        "message" => @invalid_url
       })
 
-      {2, "", _stderr} = ehosctl(["assistant-clients", "add", "http://a.example/c.json"], opts)
+      assert ehosctl(["assistant-clients", "add", "http://a.example/c.json"], opts) ==
+               {2, "", "ehosctl: #{@invalid_url}\n"}
 
       assert [%{body: %{"url" => "http://a.example/c.json"}}] =
                json_requests(provider, "POST /api/v1/assistant-clients")
@@ -287,6 +315,19 @@ defmodule Ehosctl.AssistantClientsTest do
       assert length(
                FakeProvider.requests(provider, "DELETE /api/v1/assistant-clients/#{@web["id"]}")
              ) == 1
+    end
+
+    test "removes a client although EHOS gives known AI assistants it cannot read",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/assistant-clients", 200, %{
+        "assistant_clients" => [@web],
+        "known_assistants" => [%{hd(@known) | "title" => nil}]
+      })
+
+      api(provider, "DELETE", "/api/v1/assistant-clients/#{@web["id"]}", 200, @web)
+
+      assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
+               {0, "Removed #{@url}. EHOS ends each sign-in from it within 10 minutes.\n", ""}
     end
 
     test "says when no client has the URL, and removes nothing", %{provider: provider, opts: opts} do

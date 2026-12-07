@@ -8,8 +8,9 @@ defmodule Ehosctl.AssistantClients do
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
   `add` takes the name of an AI assistant that EHOS knows (eh-os D-219), or a URL. EHOS keeps
-  the catalogue of known assistants and says it with the list, so `ehosctl` holds no copy: it
-  sends a name as EHOS reads it, and prints the known assistants that are not listed yet.
+  the catalogue of known assistants and says it with the list: `ehosctl` sends a name as it was
+  typed, and EHOS decides on it. The help names the assistants EHOS knew when it was written;
+  the list prints the ones the installation knows and has not listed.
 
   `remove` names a client by its URL: `ehosctl` reads the list, finds the client of that URL, asks
   before it removes it, and removes it by its id. The id names that client alone: one removed
@@ -107,7 +108,10 @@ defmodule Ehosctl.AssistantClients do
   def call([], _parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    with {:ok, clients, known} <- listed(opts) do
+    with {:ok, clients, known} <- listed(opts),
+         true <- known?(known) || Api.unexpected(installation) do
+      known = known(known)
+
       {:ok,
        %{
          text: table(clients) <> not_listed(known, installation),
@@ -116,6 +120,7 @@ defmodule Ehosctl.AssistantClients do
     end
   end
 
+  # The known assistants as EHOS gives them, checked by the list alone: `remove` does without them.
   # A URL has a scheme; anything else is a name, which EHOS reads against its catalogue. A URL
   # that is not https:// is still sent as a URL, so that EHOS's refusal names the URL.
   def call([:add], %{args: %{client: client}} = parsed, opts) do
@@ -163,8 +168,9 @@ defmodule Ehosctl.AssistantClients do
   defp add_known(name, true, _opts),
     do:
       {:error, :invalid,
-       "Give --on-computer only with a URL. EHOS knows if #{Refusal.shown(name)} is a program " <>
-         "on the person's computer."}
+       "#{Refusal.shown(name)} is not a URL, so ehosctl reads it as the name of an AI assistant. " <>
+         "Give --on-computer only with a URL, which starts with https://. For a name, EHOS " <>
+         "decides the kind."}
 
   defp add_known(name, false, opts) do
     Api.write(
@@ -175,7 +181,8 @@ defmodule Ehosctl.AssistantClients do
         key: nil,
         valid?: &client?/1,
         only: &Map.take(&1, @fields),
-        look: @look
+        look: @look,
+        refused: &older/1
       ],
       &added(&1, name)
     )
@@ -186,9 +193,8 @@ defmodule Ehosctl.AssistantClients do
 
     with {:ok, %{"assistant_clients" => clients} = body} when is_list(clients) <-
            Api.read(installation, @path, opts),
-         true <- Enum.all?(clients, &client?/1) || Api.unexpected(installation),
-         true <- known?(body["known_assistants"]) || Api.unexpected(installation) do
-      {:ok, Enum.map(clients, &Map.take(&1, @fields)), known(body["known_assistants"])}
+         true <- Enum.all?(clients, &client?/1) || Api.unexpected(installation) do
+      {:ok, Enum.map(clients, &Map.take(&1, @fields)), body["known_assistants"]}
     else
       {:ok, _body} -> Api.unexpected(installation)
       error -> error
@@ -230,6 +236,14 @@ defmodule Ehosctl.AssistantClients do
            "can answer here. Answer on a terminal, or give --yes."}
     end
   end
+
+  # An EHOS before the catalogue reads no `known` and refuses an absent URL.
+  defp older(%{"error" => "invalid_url"}),
+    do:
+      " If the EHOS of the installation is older than this ehosctl, it does not know the " <>
+        "names of AI assistants. Then give the URL of the client."
+
+  defp older(_body), do: nil
 
   defp added(client),
     do: "Listed #{Refusal.shown(client["url"])}. People can now sign in to EHOS from it."
