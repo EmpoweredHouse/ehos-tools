@@ -149,26 +149,33 @@ tag's release job publishes the release, and a re-run of the release workflow's 
       `release-ehosctl.yml` starts `ehosctl-pin.yml` on `main`. That workflow checks the release
       and its binary. Then the release App opens the pull request "The template CI runs ehosctl
       X.Y.Z" from the branch `pin/ehosctl-X.Y.Z`. Do not open a second pull request by hand.
-    - If an `install` job or the job `pin` fails, `ehosctl-pin.yml` does not start, and no issue
+    - If an `install` job or the job `pin` fails, `ehosctl-pin.yml` does not start. No issue
       opens. Read the run. Then, on the user's go, run its failed jobs again within 30 days.
     - The person who released reviews the pin's pull request and merges it. Before the merge,
-      check these items:
+      check every item of its Review list:
       - the notes of the release change nothing that the generated CI reads;
+      - the fragment says what changed for an application, and no other unreleased fragment says
+        that the CI runs an older `ehosctl`;
       - the release App made every commit on `pin/ehosctl-X.Y.Z`, since a person with write
         access can push to it;
-      - no other unreleased fragment says that the CI runs an older `ehosctl`;
-      - no pin pull request for an older version is open. Close one on the user's go.
+      - no pin pull request for an older version is open. Close one on the user's go;
+      - the checks pass.
     - If `ehosctl-pin.yml` fails on `main`, it opens the issue "Move the template ehosctl pin to
       X.Y.Z" in place of the pull request. Read the cause in the run. Fix it. If
       `pin/ehosctl-X.Y.Z` exists with no open pull request, delete it on the user's go. Then, on
       the user's go, start the workflow again:
-      `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`.
-    - Open the pull request by hand only when the issue allows it. The issue allows it in one
-      case: the step of `collect` that checks the binary passed, and no error names
-      `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise, nothing shows that the
-      binary passed its checks. Pin the SHA-256 that the issue names, never one that you read from
-      `SHA256SUMS`. Open the pull request from `pin/ehosctl-X.Y.Z`, so that a later start of the
-      workflow opens no second one.
+      `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`. If it fails the same way,
+      find the cause.
+    - On the user's go, open the pull request by hand only when the issue allows it. The issue
+      allows it in one case: the step of `collect` that checks the binary passed, and no error
+      names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. In any other case, nothing shows
+      that the binary passed its checks: start the workflow again, as the bullet above says.
+      Pin the SHA-256 that the issue names, never one that you read from `SHA256SUMS`. Open the
+      pull request from `pin/ehosctl-X.Y.Z`, so that a later start of the workflow opens no
+      second one.
+    - A person who did not write the pull request by hand reviews it. Do the items of the Review
+      list above, except the commits of the release App. Check that the diff changes only the
+      files that the steps of the issue name.
     - CI keeps the release run's `ehosctl` artifact for 7 days from its build. After that,
       neither an approval of `publish` nor a re-run of `release-ehosctl.yml` can publish the tag,
       and a new run cannot replace it, since the tag names that run. The next version is the
