@@ -512,16 +512,28 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `PINNED_EHOSCTL_VERSION` and `PINNED_EHOSCTL_SHA256` in `ci.yml.eex`. It also adds a fragment
   of `ehos_app`. When an `ehos_app` release wrote the workflow that it replaces, it adds that
   workflow's hash to `@earlier_ci_workflows`, with its fixture. The person who released reviews
-  and merges it. A gate `verify` gains then reaches applications' CI with the next `ehos_app`.
-  Until that pull request merges, `Ehosctl.TemplateTest` fails each pull request that runs
-  `ehosctl`'s tests. If `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin
-  to X.Y.Z" with the steps to do by hand; after a fix, a person with write access can start it
-  again on `main` with the version. If an `install` job fails, nothing starts: run the failed jobs
-  again within 30 days. A run again starts nothing once a newer release is latest, since the run
-  of that release moves the pin. A later run on `main` that fails adds a comment to its issue.
-  The comment names the run and the SHA-256 that it checked, or says that it checked none. The
-  latest run decides the steps by hand.
-  The tag of a release also releases
+  it by the list in its description, and merges it. A gate `verify` gains then reaches
+  applications' CI with the next `ehos_app`. Until that pull request merges,
+  `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests. If
+  `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin to X.Y.Z", which
+  holds the steps by hand and when to take them; nothing else writes them down. A later run on
+  `main` that fails adds a comment to that issue, which names the run and the SHA-256 it checked,
+  or says that it checked none: the latest run decides the steps by hand. Nothing opens in these
+  cases:
+  - An `install` job or the job `pin` of `release-ehosctl.yml` fails or is cancelled:
+    `ehosctl-pin.yml` does not start. Run the failed or cancelled jobs again within 30 days.
+  - A run of `ehosctl-pin.yml` is cancelled: start it again on `main`,
+    `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`.
+  - The release run's `ehosctl` artifact is older than 7 days: neither `publish` nor a re-run can
+    publish the tag, and a new run cannot replace it, since the tag names that run. The tag stays,
+    and the next version is the release.
+
+  A run again starts nothing once a newer release is latest, since the run of that release moves
+  the pin. A `vX.Y.Z` tag on `main` that can no longer publish goes into `@unpublished` of
+  `Ehosctl.TemplateTest`, in a pull request as soon as that is known: after its artifact expired,
+  a fault in its commit that stops its release job, or a fault in the tag itself, such as a tag
+  made by hand. Never add a tag whose `publish` waits for approval while its artifact is kept:
+  once it publishes, the test would no longer ask for its pin. The tag of a release also releases
   `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
   installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there, which is that
   release's

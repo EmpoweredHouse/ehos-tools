@@ -224,6 +224,15 @@ defmodule ReleaseEhosctlTest do
                "is the latest release, and its Linux binary is the one it published\" of " <>
                "`collect` passed, " <>
                "and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation."
+
+    # The issue is the one place the steps by hand are written (CONTRIBUTING.md and the
+    # ehos-dev:release skill point to it), so it holds what a person checks around them too.
+    body = hd(refuse["steps"])["run"]
+    assert before_steps =~ "gh run list --workflow ehosctl-pin.yml --branch main"
+    assert before_steps =~ "gh release view --json tagName"
+    assert before_steps =~ "If a newer release is the latest, do not take these steps"
+    assert body =~ "4. Open the pull request from the branch `pin/ehosctl-@VERSION@`"
+    assert body =~ "5. A person who did not take these steps reviews the pull request"
   end
 
   # #1505: a later run that fails opens no second issue, so the issue would name the run and the
