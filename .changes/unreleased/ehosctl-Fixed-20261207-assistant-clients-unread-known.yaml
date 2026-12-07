@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    If `ehosctl assistant-clients` cannot read the AI assistants that EHOS knows, it shows the
+      listed clients and a warning, instead of an error. `--json` gives the warning in `warnings`.
+time: 2026-12-07T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1496

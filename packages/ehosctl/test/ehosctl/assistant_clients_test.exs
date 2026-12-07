@@ -130,16 +130,37 @@ defmodule Ehosctl.AssistantClientsTest do
       refute stdout =~ "governance.assistants.clientHosts"
     end
 
-    test "refuses known AI assistants it cannot read", %{provider: provider, opts: opts} do
+    test "shows the clients with a warning when it cannot read the known AI assistants",
+         %{provider: provider, opts: opts} do
+      warning =
+        "! ehosctl cannot show the AI assistants that EHOS knows.\n" <>
+          "  #{provider.issuer} answered with something ehosctl cannot read.\n"
+
       for known <- [%{}, [Map.delete(hd(@known), "host_named")], [%{hd(@known) | "name" => 1}]] do
         api(provider, "GET", "/api/v1/assistant-clients", 200, %{
-          "assistant_clients" => [],
+          "assistant_clients" => [@web],
           "known_assistants" => known
         })
 
         assert ehosctl(~w(assistant-clients), opts) ==
-                 {1, "",
-                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"}
+                 {0,
+                  """
+                   CLIENT URL                                         KIND  LISTED BY             LISTED
+                   https://claude.ai/oauth/mcp-oauth-client-metadata  web   admin@client.example  4 December 2026, 10:00 UTC
+                  """, warning}
+
+        {0, json, ""} = ehosctl(~w(assistant-clients --json), opts)
+
+        assert JSON.decode!(json) == %{
+                 "assistant_clients" => [@web],
+                 "warnings" => [
+                   %{
+                     "head" => "ehosctl cannot show the AI assistants that EHOS knows.",
+                     "explanation" =>
+                       "#{provider.issuer} answered with something ehosctl cannot read."
+                   }
+                 ]
+               }
       end
     end
 

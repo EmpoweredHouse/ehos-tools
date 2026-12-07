@@ -16,6 +16,9 @@ defmodule Ehosctl.AssistantClients do
   before it removes it, and removes it by its id. The id names that client alone: one removed
   and listed again meanwhile has another, and EHOS answers 404. `--json` prints EHOS's answer, kept to the five
   fields read.
+
+  A list of known assistants that `ehosctl` cannot read leaves the listed clients to show, with a
+  warning, which `--json` keeps under `warnings`.
   """
 
   @behaviour Ehosctl.Command
@@ -108,14 +111,17 @@ defmodule Ehosctl.AssistantClients do
   def call([], _parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    with {:ok, clients, known} <- listed(opts),
-         true <- known?(known) || Api.unexpected(installation) do
-      known = known(known)
+    with {:ok, clients, known} <- listed(opts) do
+      {known, warnings} = readable(known, installation)
 
       {:ok,
        %{
          text: table(clients) <> not_listed(known, installation),
-         json: maybe_put(%{assistant_clients: clients}, :known_assistants, known)
+         json:
+           %{assistant_clients: clients}
+           |> maybe_put(:known_assistants, known)
+           |> maybe_warnings(warnings),
+         warnings: warnings
        }}
     end
   end
@@ -269,8 +275,6 @@ defmodule Ehosctl.AssistantClients do
 
   defp client?(_client), do: false
 
-  # An EHOS before the catalogue (eh-os D-219) sends no `known_assistants`.
-  defp known?(nil), do: true
   defp known?(known) when is_list(known), do: Enum.all?(known, &known_assistant?/1)
   defp known?(_known), do: false
 
@@ -281,11 +285,27 @@ defmodule Ehosctl.AssistantClients do
 
   defp known_assistant?(_known), do: false
 
-  defp known(nil), do: nil
-  defp known(known), do: Enum.map(known, &Map.take(&1, @known_fields))
+  # Known assistants it cannot read leave the listed clients to show, with a warning: an
+  # administrator who checks the list after a change whose answer was lost still sees the clients.
+  # An EHOS before the catalogue (eh-os D-219) sends no `known_assistants`.
+  defp readable(nil, _installation), do: {nil, []}
+
+  defp readable(known, installation) do
+    if known?(known),
+      do: {Enum.map(known, &Map.take(&1, @known_fields)), []},
+      else:
+        {nil,
+         [
+           {"ehosctl cannot show the AI assistants that EHOS knows.",
+            installation |> Api.unexpected() |> elem(2) |> Failure.sentence()}
+         ]}
+  end
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  defp maybe_warnings(json, []), do: json
+  defp maybe_warnings(json, warnings), do: Map.put(json, :warnings, Output.warnings_json(warnings))
 
   defp time?(at) when is_binary(at),
     do: match?({:ok, _datetime, _offset}, DateTime.from_iso8601(at))
