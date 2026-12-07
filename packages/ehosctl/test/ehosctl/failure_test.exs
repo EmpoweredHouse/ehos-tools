@@ -17,5 +17,19 @@ defmodule Ehosctl.FailureTest do
                Failure.new("It failed.", advice: "Open the console.", to_do: [command])
              ) == "It failed. Open the console."
     end
+
+    test "leaves out a command that holds a backquote, which would end its span, and keeps the rest" do
+      quoted = "ehosctl env show 'a`b'"
+      plain = "ehosctl env show c"
+
+      assert Failure.sentence(Failure.new("It failed.", advice: "Run:", to_do: [quoted])) ==
+               "It failed."
+
+      assert Failure.sentence(Failure.new("It failed.", advice: "Open it.", to_do: [quoted])) ==
+               "It failed. Open it."
+
+      assert Failure.sentence(Failure.new("It failed.", advice: "Run:", to_do: [quoted, plain])) ==
+               "It failed. Run: `#{plain}`."
+    end
   end
 end

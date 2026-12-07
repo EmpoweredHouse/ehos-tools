@@ -118,15 +118,23 @@ defmodule Ehosctl.DataSession do
     end
   end
 
-  defp no_ca({name, _installation}, kind),
-    do:
-      Failure.new(
-        "ehosctl keeps no #{DataCa.label(kind)} for #{name}, so it cannot check a data session " <>
-          "there.",
-        reason: "If the installation runs no data gateway, it opens no data session.",
-        advice: "Sign in again, which keeps the CA:",
-        to_do: ["ehosctl login --installation #{name}"]
-      )
+  # The address `EHOSCTL_URL` gives keeps no CA, and nobody signs in to it (T-18).
+  defp no_ca({name, _installation} = installation, kind) do
+    if Config.from_url?(installation),
+      do:
+        Failure.new("EHOSCTL_URL names an installation that ehosctl keeps nothing for.",
+          advice: "Unset EHOSCTL_URL, and sign in with the address of the installation:",
+          to_do: ["ehosctl login URL"]
+        ),
+      else:
+        Failure.new(
+          "ehosctl keeps no #{DataCa.label(kind)} for #{name}, so it cannot check a data " <>
+            "session there.",
+          reason: "If the installation runs no data gateway, it opens no data session.",
+          advice: "Sign in again, which keeps the CA:",
+          to_do: [Config.command("ehosctl login", installation)]
+        )
+  end
 
   defp requested(installation, path, body, opts) do
     case Api.answer(installation, :post, path, body, opts) do

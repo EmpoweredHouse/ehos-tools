@@ -102,7 +102,8 @@ defmodule Ehosctl.Failure do
 
   @doc """
   `message` as text, as `to_string/1` gives a `t:t/0`: what failed and why, what each program
-  printed on the lines after it, and then each command to run in a sentence of its own.
+  printed on the lines after it, and then each command to run in a sentence of its own. A command
+  that holds a backquote is left out, since it would end the span the sentence writes it in.
 
       iex> Ehosctl.Failure.new("Nothing was set.",
       ...>   reason: "ehosctl does not read a value from a terminal.",
@@ -111,6 +112,10 @@ defmodule Ehosctl.Failure do
       ...> |> Ehosctl.Failure.sentence()
       "Nothing was set. ehosctl does not read a value from a terminal. Give the value through a " <>
         "pipe: `pbpaste | ehosctl secrets set smtp_password --app ledger --env ledger-try`."
+
+      iex> Ehosctl.Failure.new("It failed.", advice: "Run:", to_do: ["ehosctl env show 'a`b'"])
+      ...> |> Ehosctl.Failure.sentence()
+      "It failed."
   """
   @spec sentence(message()) :: String.t()
   def sentence(message) when is_binary(message), do: message
@@ -121,7 +126,7 @@ defmodule Ehosctl.Failure do
     Enum.join(
       [
         Enum.join([why(failure) | printed], "\n")
-        | to_do_sentences(pasted(failure.advice, failure.to_do))
+        | to_do_sentences(spanned(failure.advice, failure.to_do))
       ],
       " "
     )
@@ -146,6 +151,18 @@ defmodule Ehosctl.Failure do
 
       pasted ->
         {advice, pasted}
+    end
+  end
+
+  # A sentence writes each command between backquotes, so a command that holds one is left out
+  # as well, as `Ehosctl.Output.offered/2` leaves it out, with the advice that introduced it.
+  defp spanned(advice, to_do) do
+    {advice, commands} = pasted(advice, to_do)
+
+    case Enum.reject(commands, &String.contains?(&1, "`")) do
+      ^commands -> {advice, commands}
+      [] when is_binary(advice) -> {if(String.ends_with?(advice, ":"), do: nil, else: advice), []}
+      kept -> {advice, kept}
     end
   end
 
