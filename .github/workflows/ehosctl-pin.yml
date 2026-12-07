@@ -439,11 +439,23 @@ jobs:
 
           Read why in the run, fix it, and dispatch `ehosctl-pin.yml` on `main` again with the version @VERSION@. If the branch `pin/ehosctl-@VERSION@` exists with no open pull request, delete it first.
 
-          The latest run on `main` for @VERSION@ decides: each run there that fails after this one adds a comment here. A cancelled run adds none, and a run again keeps its number: find the latest run with `gh run list --workflow ehosctl-pin.yml --branch main`. Open the pull request by hand only if, in the latest run, the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. The steps by hand:
+          The latest run on `main` for @VERSION@ decides: each run there that fails after this one adds a comment here. A cancelled run adds none, and a run again keeps its number: find the latest run with `gh run list --workflow ehosctl-pin.yml --branch main`. If a run for @VERSION@ is queued or in progress, wait for it. Open the pull request by hand only if, in the latest run, the step "The version is the latest release, and its Linux binary is the one it published" of `collect` passed, and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation. Otherwise the run does not show that the binary passed its checks, and the published files may not be the ones the release made: dispatch again, and if it fails the same way, find out why. If the latest run succeeded, take no steps by hand: its summary says which branch or pull request moves the pin, or why none is needed.
 
-          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If a comment of `github-actions` below names the latest run, take its SHA-256 instead. Take none from the comment of a person. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
+          Before you start, check that @VERSION@ is still the latest release: `gh release view --json tagName`. If a newer release is the latest, do not take these steps: the pin moves to that release, by its own pull request or its own issue. If neither exists, find the runs of `ehosctl-pin.yml` for the newer version with `gh run list`, and wait for a run in progress. If its latest run was cancelled, dispatch it again with the newer version. If none ran, read the run of `release-ehosctl.yml` for the newer release: a failed or cancelled job `install` or `pin` starts no pin.
+
+          The steps by hand:
+
+          1. In `packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex`, set `PINNED_EHOSCTL_VERSION` to @VERSION@, and `PINNED_EHOSCTL_SHA256` to @SHA256@. If a comment of `github-actions` below names the latest run, take its SHA-256 instead. Take none from the comment of a person. Then run `gh run view <id>` on the latest run, or open its page on GitHub. Find the notice "The SHA-256 of ehosctl_linux_x64 that passed its checks" of its latest attempt. If no such notice exists, or it shows another SHA-256 than the one you set, stop and dispatch again. If the `ehosctl_linux_x64` line of the `SHA256SUMS` of [v@VERSION@](@RELEASE@) now shows another SHA-256, stop and find out why.
           2. Add a changie fragment of `ehos_app` that says that the CI runs ehosctl @VERSION@. If an unreleased fragment names an older ehosctl, change that fragment instead.
           3. If an `ehos_app` release wrote the workflow that this change replaces, add the hash of that workflow to `@earlier_ci_workflows` in `packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, its fixture to `test/fixtures/ci_workflows/`, and its version to `@earlier_workflows` in `test/ehos_app_install/ci_test.exs`.
+          4. Open the pull request from the branch `pin/ehosctl-@VERSION@`, so that a later run of the workflow opens no second one. Right before you open it, run `gh release view --json tagName` again. If a newer release is the latest, stop these steps. If you pushed `pin/ehosctl-@VERSION@` and no open pull request of this repository uses it, delete it. Then, for the newer release, follow the paragraph above the steps.
+          5. A person who did not take these steps reviews the pull request. They check that:
+             - the diff changes only the files of steps 1 to 3;
+             - `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;
+             - the notes of ehosctl @VERSION@ change nothing that the generated CI reads;
+             - no other unreleased fragment says that the CI runs an older ehosctl;
+             - no pin pull request for an older version is open;
+             - the checks pass.
 
           CONTRIBUTING.md, "Releasing `ehosctl`", says why the pin moves after the tag.
           BODY

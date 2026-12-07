@@ -62,6 +62,17 @@ ehos_diagrams: [
 Run `mix ehos_diagrams.gen` to write the outputs, and `mix ehos_diagrams.gen --check` in the
 host's gate.
 
+### What else the host changes
+
+- **`ehos_design` brings Phoenix LiveView into `:dev` and `:test`.** The generator reads only the
+  tokens and the fonts in the `priv/` of `ehos_design`, but Mix compiles all of `ehos_design`. In a
+  library, this adds Phoenix LiveView, premailex and floki to `:dev` and `:test`. A dependency of
+  the host in `:test` alone, such as `phoenix_html`, can then need `only: [:dev, :test]`.
+- **Leave out of `documents:` a page that still has a Mermaid block.** `--check` fails on a Mermaid
+  block in a page of `documents:`. Add each page when you convert its diagrams.
+- **Give ExDoc the outputs.** If ExDoc publishes the pages, add the directory of the outputs to
+  `assets:` in the `docs/0` function of `mix.exs`. Example: `assets: %{"docs/img" => "img"}`.
+
 ## Developing it
 
 `mix check` is the gate (`CONTRIBUTING.md`, "The gate"). The tests read `ehos_design` from

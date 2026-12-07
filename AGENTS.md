@@ -143,7 +143,7 @@ ehosctl init shop
   of that package, in the same pull request (`changie new --projects <package>`, with the kind,
   `Breaking` and the `Issue`), or the description says `No changelog: <why>`; CI's `changelog`
   check fails it otherwise. Never edit a `CHANGELOG.md` or a released file in `.changes/`: only a
-  release writes them. The kinds are Keep a Changelog's six.
+  release writes them. The kinds are Keep a Changelog's six. How: the `ehos-dev:changelog` skill.
 - **Never change a version outside a release.** `main` keeps each package's last released
   version, and the commit tells a build apart (eh-os D-205); only the release's pull request, which
   the release workflow opens, sets a new one. Only `ehosctl`'s release is marked latest, since mise
@@ -181,7 +181,9 @@ What a mistake here costs someone outside this repository.
 - **A generated project is someone's code.** What the installer writes into an existing project
   never overwrites what the developer owns, and what they removed or declined is not brought back.
 - **No push, issue, comment or pull request without the user's go**, and nothing sent to an
-  outside service that the user did not ask for.
+  outside service that the user did not ask for. This includes a start or a re-run of a workflow
+  that pushes, tags, publishes, or opens an issue or a pull request, such as `ehosctl-pin.yml`,
+  also where an issue, a test or `CONTRIBUTING.md` says to start it.
 
 ## Execution discipline
 

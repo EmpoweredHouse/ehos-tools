@@ -224,6 +224,54 @@ defmodule ReleaseEhosctlTest do
                "is the latest release, and its Linux binary is the one it published\" of " <>
                "`collect` passed, " <>
                "and no error of the run names `SHA256SUMS`, `ehosctl_linux_x64` or an attestation."
+
+    # The issue is the one place the steps by hand are written (CONTRIBUTING.md points to it),
+    # so it holds what a person checks around them too.
+    body = hd(refuse["steps"])["run"]
+
+    assert before_steps =~
+             "find the latest run with `gh run list --workflow ehosctl-pin.yml --branch main`. " <>
+               "If a run for @VERSION@ is queued or in progress, wait for it. Open the pull request"
+
+    assert before_steps =~
+             "If the latest run succeeded, take no steps by hand: its summary says which branch " <>
+               "or pull request moves the pin, or why none is needed."
+
+    assert before_steps =~ "gh release view --json tagName"
+    assert before_steps =~ "If a newer release is the latest, do not take these steps"
+
+    assert before_steps =~
+             "If its latest run was cancelled, dispatch it again with the newer version."
+
+    assert before_steps =~ "read the run of `release-ehosctl.yml` for the newer release"
+    assert body =~ "4. Open the pull request from the branch `pin/ehosctl-@VERSION@`"
+
+    # A comment or this issue can describe another attempt of a run: the run's own notice decides.
+    assert body =~
+             "Then run `gh run view <id>` on the latest run, or open its page on GitHub. Find the " <>
+               "notice \"The SHA-256 of ehosctl_linux_x64 that passed its checks\" of its latest " <>
+               "attempt. If no such notice exists, or it shows another SHA-256 than the one you set, " <>
+               "stop and dispatch again."
+
+    assert jobs(@pin)["collect"]["steps"]
+           |> Enum.map_join("\n", &(&1["run"] || ""))
+           |> String.contains?(
+             ~S|echo "::notice::The SHA-256 of ehosctl_linux_x64 that passed its checks: $sha"|
+           )
+
+    assert body =~
+             "opens no second one. Right before you open it, run " <>
+               "`gh release view --json tagName` again. If a newer release is the latest, stop these " <>
+               "steps. If you pushed `pin/ehosctl-@VERSION@` and no open pull request of this " <>
+               "repository uses it, delete it. Then, for the newer release, follow the paragraph " <>
+               "above the steps."
+
+    # CONTRIBUTING.md takes the steps only from the issue that a failed run's summary names.
+    assert body =~ ~S|echo "Move the pin by hand: $url" >> "$GITHUB_STEP_SUMMARY"|
+    assert body =~ ~S|this run added a comment to #$number." >> "$GITHUB_STEP_SUMMARY"|
+
+    assert body =~ "5. A person who did not take these steps reviews the pull request"
+    assert body =~ "- `PINNED_EHOSCTL_SHA256` is the SHA-256 that step 1 says to take;"
   end
 
   # #1505: a later run that fails opens no second issue, so the issue would name the run and the
