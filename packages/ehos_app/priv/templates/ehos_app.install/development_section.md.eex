@@ -374,7 +374,7 @@ moves to it. `ehosctl changelog <component>` prints what changed since the versi
 A later `ehos_app` is taken by pointing its dependency in `mix.exs` at the release: its `ref:` at
 the commit the release's tag names, and its requirement at the version (`"== X.Y.Z"`), as
 `ehosctl versions` prints them; then `mix deps.get` and `mix ehos_app.install`. The installer rewrites the sections
-it owns, like this one, moves `ehos_contract` and both plugins with it, and leaves
+it owns, like this one, moves `ehos_contract` and the plugins with it, and leaves
 everything else in the project as it is. `mix precommit` then shows what a newer engine asks of the
 contracts.
 
