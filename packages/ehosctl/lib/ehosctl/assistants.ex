@@ -78,12 +78,14 @@ defmodule Ehosctl.Assistants do
   def call([], _parsed, opts) do
     named = Keyword.fetch!(opts, :installation)
 
-    with {:ok, about} <- about(named, opts),
-         {:ok, sign_ins} <- sign_ins(named, opts) do
+    {about, warnings} = about(named, opts)
+
+    with {:ok, sign_ins} <- sign_ins(named, opts) do
       {:ok,
        %{
          text: about_text(about) <> table(sign_ins),
-         json: Map.put(about || %{}, "assistant_sign_ins", sign_ins)
+         json: Map.put(about || %{}, "assistant_sign_ins", sign_ins),
+         warnings: warnings
        }}
     end
   end
@@ -117,32 +119,38 @@ defmodule Ehosctl.Assistants do
     )
   end
 
-  # An EHOS before the route has none: the sign-ins show alone, with no word about it.
-  defp about(named, opts) do
-    case Api.read_if_routed(named, @about, opts) do
-      {:lacking, _message} -> {:ok, nil}
-      {:ok, body} -> about_read(body, named)
-      error -> error
-    end
-  end
+  # What a person needs to connect an AI assistant, and the warnings to print. An EHOS before the
+  # route has none: the sign-ins show alone, with no word about it. Any other failure is a
+  # warning, so that the sign-ins still show and a person can find the one to end.
+  defp about(named, opts), do: named |> Api.read_if_routed(@about, opts) |> about_read(named)
+
+  defp about_read({:lacking, _message}, _named), do: {nil, []}
 
   defp about_read(
-         %{"mcp_server" => server, "addresses" => addresses, "assistants" => assistants},
+         {:ok, %{"mcp_server" => server, "addresses" => addresses, "assistants" => assistants}},
          named
        )
        when is_boolean(server) and is_list(addresses) and is_list(assistants) do
     if Enum.all?(addresses, &address?/1) and Enum.all?(assistants, &assistant?/1),
       do:
-        {:ok,
-         %{
+        {%{
            "mcp_server" => server,
            "addresses" => Enum.map(addresses, &Map.take(&1, ~w(environment address))),
            "assistants" => Enum.map(assistants, &Map.take(&1, ~w(name title url on_computer)))
-         }},
-      else: Api.unexpected(named)
+         }, []},
+      else: unread(Api.unexpected(named))
   end
 
-  defp about_read(_body, named), do: Api.unexpected(named)
+  defp about_read({:ok, _body}, named), do: unread(Api.unexpected(named))
+  defp about_read(error, _named), do: unread(error)
+
+  defp unread(error),
+    do:
+      {nil,
+       [
+         {"ehosctl cannot show your MCP addresses and the AI assistants that the " <>
+            "installation lists.", error |> elem(2) |> Failure.sentence()}
+       ]}
 
   defp address?(%{"environment" => environment, "address" => address}),
     do: is_binary(environment) and is_binary(address)

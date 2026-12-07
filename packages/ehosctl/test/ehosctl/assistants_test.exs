@@ -234,8 +234,10 @@ defmodule Ehosctl.AssistantsTest do
                 """, ""}
     end
 
-    test "an answer of another shape is one ehosctl cannot read, and no sign-in is asked for",
+    test "an answer of another shape is a warning, and the sign-ins still show",
          %{provider: provider, opts: opts} do
+      serve(provider, [@read])
+
       about = %{"mcp_server" => true, "addresses" => @addresses, "assistants" => [@claude]}
 
       for body <- [
@@ -248,12 +250,29 @@ defmodule Ehosctl.AssistantsTest do
           ] do
         serve_about(provider, body)
 
-        assert ehosctl(["assistants"], opts) ==
-                 {1, "",
-                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"}
-      end
+        {0, stdout, stderr} = ehosctl(["assistants"], opts)
+        assert stdout =~ ~r/\A CLIENT /
 
-      assert FakeProvider.requests(provider, "GET /api/v1/me/assistant-sign-ins") == []
+        assert stderr ==
+                 "! ehosctl cannot show your MCP addresses and the AI assistants that the " <>
+                   "installation lists.\n  #{provider.issuer} answered with something ehosctl " <>
+                   "cannot read.\n"
+      end
+    end
+
+    test "a failure of the route is a warning, and the sign-ins still show",
+         %{provider: provider, opts: opts} do
+      # As a gateway in front of EHOS answers: no code of EHOS's own.
+      FakeProvider.stub_api(provider, "GET", "/api/v1/me/assistants", fn _ -> {503, %{}} end)
+
+      serve(provider, [@read])
+
+      {0, stdout, stderr} = ehosctl(["assistants"], opts)
+      assert stdout =~ ~r/\A CLIENT /
+
+      assert stderr ==
+               "! ehosctl cannot show your MCP addresses and the AI assistants that the " <>
+                 "installation lists.\n  #{provider.issuer} is unavailable (HTTP 503). Try again later.\n"
     end
   end
 
