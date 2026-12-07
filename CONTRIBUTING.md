@@ -515,10 +515,10 @@ describes. The `ehos-dev:release` skill says how to apply it.
   it by the list in its description, and merges it. A gate `verify` gains then reaches
   applications' CI with the next `ehos_app`. Until that pull request merges,
   `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests. If
-  `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin to X.Y.Z", which
-  holds the steps by hand and when to take them; nothing else writes them down. A later run on
-  `main` that fails adds a comment to that issue, which names the run and the SHA-256 it checked,
-  or says that it checked none: the latest run decides the steps by hand. Nothing opens in these
+  `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin to X.Y.Z". The issue
+  holds the steps by hand and says when to take them. No other file writes them down. A later
+  run on `main` that fails adds a comment to that issue. The comment names the run and the
+  SHA-256 that it checked, or says that it checked none. The latest run decides the steps by hand. Nothing opens in these
   cases:
   - An `install` job or the job `pin` of `release-ehosctl.yml` fails or is cancelled:
     `ehosctl-pin.yml` does not start. Run the failed or cancelled jobs again within 30 days.
