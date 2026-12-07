@@ -231,7 +231,7 @@ The workflow has one job for each stage:
 
 | Stage | Reusable workflow | When | Inputs | Outputs |
 | --- | --- | --- | --- | --- |
-| `open` | `ehos-release-open.yml` | A maintainer starts the workflow on `main` | `component`, and `version` to release a higher version than the fragments give | none |
+| `open` | `ehos-release-open.yml` | A maintainer starts the workflow on `main` with the action `open` or `refresh` | `component`; `version` to release a higher version than the fragments give; `refresh`, `true` for the action `refresh` | none |
 | `merged` | `ehos-release-merged.yml` | A push to `main`, or a run by hand with the action `tag` | `commit`, the merge commit of the release | `release`, `component`, `version`, `refused` |
 | `tag` | `ehos-release-tag.yml` | After the costly checks of the repository, when `release` is `true` | `commit`, `component`, `version`, `refused`, and `checks`, the result of those checks | none |
 
@@ -251,9 +251,9 @@ on:
       action:
         required: true
         type: choice
-        options: [open, tag]
+        options: [open, refresh, tag]
       component:
-        description: "open: the component"
+        description: "open, refresh: the component"
         required: false
         type: string
       version:
@@ -271,12 +271,15 @@ permissions: {}
 
 # One run at a time for a commit, so that a run by hand does not race the run of the push.
 concurrency:
-  group: release-${{ inputs.commit || github.sha }}
+  group: >-
+    ${{ (inputs.action == 'open' || inputs.action == 'refresh')
+    && format('release-open-{0}-{1}', github.ref, inputs.component)
+    || format('release-{0}', inputs.commit || github.sha) }}
   cancel-in-progress: false
 
 jobs:
   open:
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'open'
+    if: github.event_name == 'workflow_dispatch' && (inputs.action == 'open' || inputs.action == 'refresh')
     permissions:
       contents: read
       pull-requests: read
@@ -285,6 +288,7 @@ jobs:
     with:
       component: ${{ inputs.component }}
       version: ${{ inputs.version }}
+      refresh: ${{ inputs.action == 'refresh' }}
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -329,6 +333,22 @@ jobs:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 ```
 
+The action `refresh` runs the stage `open` with `refresh` set to `true`. The stage finds the open
+release pull request of the component and computes the release again on the current `main`. Then
+it force-pushes the branch of the pull request with the token of the App. The
+[README](../README.md#take-the-current-main-into-a-release-pull-request) tells when to use it. A
+stage pinned by an earlier `ehos_release` tag has no input `refresh`. If the caller passes it to
+such a stage, GitHub refuses the whole workflow file: no job runs, also on a push to `main`, so a
+merged release gets no tag. Add the action in the same change that moves the pin.
+
+The concurrency group of the workflow holds one open or refresh of each component at a time. Such
+a run does not wait for the runs of its commit. Without this group, two refreshes of a component
+can overlap. The run that started first can then push a release from an older `main` over the
+newer one, or write its older description after the newer push. If a third run of the component
+starts while one runs and one waits, GitHub cancels the run that waits. A run started again keeps
+the commit of its first start: the stage refuses it when the branch holds a release of a newer
+`main`.
+
 On a push to `main`, `github.sha` is the merge commit. On a run by hand with the action `tag`, give
 the merge commit in `commit`. The issue that a refusal opens tells an administrator to do this. If
 `commit` is empty, the run checks the head of `main`. If that commit is not the merge of a release,
@@ -367,6 +387,15 @@ fails or is skipped, so that the issue opens.
   exclude none of its tags.
 - **GitHub refuses to start a called job.** The calling job does not give the permissions that
   "Release a component" names.
+- **The action `refresh` fails with "has no open release pull request to refresh".** No pull
+  request into `main` from `release/<component>-X.Y.Z` is open. Start the workflow with the action
+  `open` instead.
+- **The action `refresh` fails because the version is below the floor that the fragments give.**
+  The fragments on `main` now need a higher version than the branch has. Close the pull request,
+  delete its branch, and start the workflow with the action `open`.
+- **The action `refresh` fails with "holds a release of a main that … does not contain".** The
+  run started on an older commit than the release on the branch, as a run started again keeps its
+  first commit. Start a new refresh on `main`.
 - **The stage `tag` opens an issue and makes no tag.** Read the reasons in the issue. Before you
   tag by hand, make sure that the tag does not exist already.
 
