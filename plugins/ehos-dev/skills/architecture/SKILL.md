@@ -69,14 +69,9 @@ the section is missing, stop and ask the user rather than guessing where the pag
      as what runs. Once the record is accepted, its decision becomes the target.
    - **A claim about who can read, write, sign or reach something** cites the code, chart, policy or
      test that shows it, or the issue that says it does not hold. Check every place that can grant
-     or refuse it, not only the one the change touched: the cluster's roles and admission policies,
-     OpenBao's policies, the database's grants and who runs migrations, the log store's credential,
-     network rules and what has none, the controllers the installation brings beyond the chart,
-     backups and the installation administrator. Ask both what an interface returns and what a
-     compromised component can have another do for it. eh-os's
-     `docs/architecture/authority/enforcement-points.md` and
-     `docs/architecture/cross-cutting/governance-plane-trust.md` list where this went wrong before:
-     every review of these pages found a sentence saying more protection than holds.
+     or refuse it, not only the one the change touched. eh-os's `CONTRIBUTING.md`, "Keeping the
+     architecture current", names these places. Ask both what an interface returns and what a
+     compromised component can have another do for it.
 4. **Move a badge only where the change makes it true**, by the rules in eh-os's section and the
    header of `maturity.yml`:
    - **Built** cites merged work: a stage's evidence, a release, or a merged pull request. To cite the

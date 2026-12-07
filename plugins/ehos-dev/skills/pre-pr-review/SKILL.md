@@ -38,18 +38,13 @@ repository, the eh-os change is a pull request of its own there.
 
 ## The two reviews
 
-At step 4. They were first run together on eh-os's Stage 4, step 8a (27 September 2026), and
-neither found what the other did; there the second round also found that the first fix for plain
-HTTP made every request loop behind a proxy that ends TLS in front of the Ingress.
+At step 4. Run both: each finds what the other does not.
 
 - **correctness**: as [references/correctness.md](references/correctness.md) says: each line,
   what was removed, callers and callees, Elixir, the conventions of the repository's `AGENTS.md`,
-  `CLAUDE.md` and `CONTRIBUTING.md`, depth, and reuse and cost. On the change where both reviews
-  were first run, it found that `up` reported a cluster from before D-45 as serving HTTPS and that
-  a kubectl warning broke the CA's base64.
+  `CLAUDE.md` and `CONTRIBUTING.md`, depth, and reuse and cost.
 - **security and performance**: as [references/security.md](references/security.md) says, with the
-  list in "Security and performance" as its first item. On that change, it found plain HTTP still
-  served with a session cookie not marked `Secure`, and a CA that could vouch for any name.
+  list in "Security and performance" as its first item.
 
 Give each subagent the absolute path of its reference file, and of `correctness.md`, which the
 security review also reads: this skill's own directory (Claude Code shows it when the skill
