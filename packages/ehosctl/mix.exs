@@ -91,6 +91,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Command,
           Ehosctl.Failure,
           Ehosctl.Output,
+          Ehosctl.InstallationLine,
           Ehosctl.PlatformReport,
           Ehosctl.Refusal,
           Ehosctl.Notice

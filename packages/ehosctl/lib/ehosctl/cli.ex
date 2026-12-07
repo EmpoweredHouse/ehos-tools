@@ -181,41 +181,26 @@ defmodule Ehosctl.CLI do
       env = Ehosctl.SystemEnv.current().all()
 
       with {:ok, config} <- Config.read(dir),
-           {:ok, installation} <-
-             Config.select(config, parsed.options[:installation], env) do
+           {:ok, {name, %{"url" => url}} = installation, from} <-
+             Config.selected(config, parsed.options[:installation], env) do
         opts =
           opts
           |> Keyword.put(:installation, installation)
           |> Keyword.put(:application, application(parsed))
           |> Config.trusting(installation)
 
-        announce(installation, json?)
+        # Before it runs, so a person at a terminal reads which installation, and why (T-52).
+        Ehosctl.InstallationLine.say(name, url, from, json?)
         {command.call(path, parsed, opts), installation}
       else
         error -> {error, nil}
       end
     else
-      {command.call(path, parsed, Config.trusting(opts, chosen(command, parsed, opts))), nil}
+      # A platform command says its installation once it settles the name
+      # (`Ehosctl.Server.installation/3`), unless under `--json`.
+      opts = opts |> Keyword.put(:json?, json?) |> Config.trusting(chosen(command, parsed, opts))
+      {command.call(path, parsed, opts), nil}
     end
-  end
-
-  # Before a governed command runs, a person at a terminal reads which installation it acts on:
-  # someone who works with several sees which one before the command changes anything. Only on
-  # stderr, and not under `--json`, in CI, nor without a terminal, so no output a script reads
-  # changes.
-  defp announce(installation, json?) do
-    env = Ehosctl.SystemEnv.current().all()
-
-    if not json? and (env["CI"] || "") == "" and Ehosctl.Terminal.current().error_terminal?() do
-      IO.puts(:stderr, announced(installation))
-    end
-  end
-
-  # An address `EHOSCTL_URL` gives has no name of its own: the variable is not one.
-  defp announced({name, %{"url" => url}} = installation) do
-    if Config.from_url?(installation),
-      do: "Installation: #{url} (from EHOSCTL_URL)",
-      else: "Installation: #{name} (#{url})"
   end
 
   # The application a command names, `deploy <application>`, `--app` or `--application`, which a

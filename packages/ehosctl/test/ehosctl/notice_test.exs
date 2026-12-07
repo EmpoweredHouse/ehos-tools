@@ -294,5 +294,6 @@ defmodule Ehosctl.NoticeTest do
 
   defp mock_error_terminal(tty?), do: stub(Ehosctl.TerminalMock, :error_terminal?, fn -> tty? end)
 
-  defp announced(provider), do: "Installation: local (#{provider.issuer})\n"
+  defp announced(provider),
+    do: "Installation: local (#{provider.issuer}), the current installation\n"
 end

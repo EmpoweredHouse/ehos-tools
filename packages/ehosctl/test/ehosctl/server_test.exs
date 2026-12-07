@@ -1293,6 +1293,48 @@ defmodule Ehosctl.ServerTest do
   end
 
   describe "server status, tunnel and down" do
+    test "say on stderr which installation they act on and why, when a person reads stderr", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      {0, _stdout, ""} = ehosctl(~w(server up --provider oci), opts)
+      made(home, "trial")
+      _up = platform_calls()
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, the only server on this computer\n"}
+
+      assert ehosctl(~w(server status --installation trial), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, from --installation\n"}
+
+      made(home, "acme")
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n",
+                "Installation: trial, no installation is named or current\n"}
+
+      :ok =
+        Config.write(
+          %Config{current: "trial", installations: %{"trial" => %{"url" => "https://ehos.t"}}},
+          opts[:config_dir]
+        )
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, the current installation\n"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "trial"})
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, from EHOSCTL_INSTALLATION\n"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "trial", "CI" => "true"})
+      assert ehosctl(~w(server status), opts) == {0, "✓ status done.\n", ""}
+    end
+
     test "plan against the release up kept, without asking GitHub", %{
       github: github,
       opts: opts,

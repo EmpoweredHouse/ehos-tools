@@ -480,7 +480,12 @@ defmodule Ehosctl.Server do
     servers = servers(opts)
 
     with {:ok, name, from} <- named(flag, servers, opts),
-         do: known(need, name, from, servers, opts)
+         {:ok, name} <- known(need, name, from, servers, opts) do
+      # Once the name is settled, so a person at a terminal reads which installation, and why
+      # (T-52).
+      Ehosctl.InstallationLine.say(name, nil, from, Keyword.get(opts, :json?, false))
+      {:ok, name}
+    end
   end
 
   # The name, and where it came from.

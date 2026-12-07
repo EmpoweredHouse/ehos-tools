@@ -225,7 +225,7 @@ defmodule Ehosctl.GovernedTest do
                 """}
     end
 
-    test "says on stderr which installation it acts on, when a person reads stderr",
+    test "says on stderr which installation it acts on and why, when a person reads stderr",
          %{tmp_dir: dir} do
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
 
@@ -234,7 +234,11 @@ defmodule Ehosctl.GovernedTest do
           assert governed(["whoami", "--installation", "staging"], dir) == {0, "staging at u2\n"}
         end)
 
-      assert stderr == "Installation: staging (u2)\n"
+      assert stderr == "Installation: staging (u2), from --installation\n"
+
+      stderr = capture_io(:stderr, fn -> assert {0, _stdout} = governed(["whoami"], dir) end)
+
+      assert stderr == "Installation: local (u1), the current installation\n"
 
       stderr =
         capture_io(:stderr, fn ->
@@ -243,6 +247,11 @@ defmodule Ehosctl.GovernedTest do
         end)
 
       assert stderr == ""
+
+      stub(Ehosctl.SystemEnvMock, :all, fn -> %{"EHOSCTL_INSTALLATION" => "staging"} end)
+      stderr = capture_io(:stderr, fn -> assert {0, _stdout} = governed(["whoami"], dir) end)
+
+      assert stderr == "Installation: staging (u2), from EHOSCTL_INSTALLATION\n"
     end
 
     test "says nothing of its installation when stderr is not a terminal", %{tmp_dir: dir} do
@@ -266,7 +275,7 @@ defmodule Ehosctl.GovernedTest do
           assert {0, _stdout} = governed(["whoami"], Path.join(dir, "none"))
         end)
 
-      assert stderr == "Installation: https://ehos.ci.example (from EHOSCTL_URL)\n"
+      assert stderr == "Installation: https://ehos.ci.example, from EHOSCTL_URL\n"
     end
 
     test "a --json after -- is an argument, so the error is in words", %{tmp_dir: dir} do
