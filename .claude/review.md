@@ -106,13 +106,12 @@ rarely fires. The steps for running a fork's change here existed for the CI App'
 kept a fork's code from a run whose `github.token` can write releases (#1169).
 
 Each area below names its paths. Read "Every change" for each change. Then read each area that
-holds a path the change touches: `git diff --name-only origin/<base>...HEAD` lists them. Also read
-an area whose code calls what the change changes. Add a new item to the area of the paths it is
-about, or to "Every change" when it applies to every change.
+names a path the change touches, the old path of a renamed file included:
+`git diff --name-only --no-renames origin/<base>...HEAD` lists them. Also read an area whose paths
+hold code that calls what the change changes. Add a new item to the area that names the paths it
+is about, or to "Every change" when it applies to every change.
 
 ### Every change
-
-Read for every change.
 
 - Documentation says what the code does. A commit message that claims a fix the code makes only
   in part costs the next round; the review compares the two.
@@ -154,6 +153,12 @@ Paths: every `*.ex`, `*.exs` and `*.eex` file.
   child traps exits. A goodbye written in `handle_info({:EXIT, …})` never runs (#935).
 - A process that holds a credential (a private key in `:ssl` options, a token) redacts it in
   `format_status/1`: a crash report prints the state and the last message (#935).
+- A secret never reaches the arguments of a program, `grep` included: any user on the host reads
+  `/proc/<pid>/cmdline`. A script on the server matches it with the shell's own `case`, and gives
+  it to the program that needs it in that program's environment (eh-os#1836). A command offered to
+  read a secret in the person's shell keeps it out of every environment: in a subshell, after
+  `unset v; set +a`, since an exported `v` or `allexport` sent the value into ehosctl's
+  environment and every program it starts (#315).
 - `Regex.replace/3` with a string replacement reads `\1` followed by digits as a larger group
   number: when the inserted text can start with a digit, replace with a function.
 - A test of a split, a limit or a timeout must be able to fail against what really happens. A
@@ -220,12 +225,18 @@ Paths: `packages/ehos_platform/`, and `packages/ehosctl/lib/ehosctl/server*.ex`.
   `EhosPlatform.Failure`, not a string. A clause `{:error, message} when is_binary(message)` before
   a catch-all drops it without a word: `Server.pin/1` let `up` succeed with the account not
   recorded (#979). Match the Failure too, and give the test a fake that answers one.
+- A script ehosctl runs on the server keeps what it read until it has read it all, so that a
+  failure prints no keys and no email addresses. It catches a failure inside `$(…)`
+  (`v=$(…) || exit`), which otherwise reads as an empty value. And since sh has no pipefail, it
+  captures what a command printed, with its own status, before any pipeline reads it (#1157,
+  eh-os#1836).
 
 ### The server's administrators (`EhosPlatform.Server.Administrators`, eh-os D-199)
 
 Paths: `packages/ehos_platform/lib/ehos_platform/server.ex`,
-`packages/ehos_platform/lib/ehos_platform/server/`, `packages/ehosctl/lib/ehosctl/server*.ex` and
-`packages/ehosctl/lib/ehosctl/secret_input.ex`.
+`packages/ehos_platform/lib/ehos_platform/server/`, `packages/ehosctl/lib/ehosctl/server*.ex`,
+`packages/ehosctl/lib/ehosctl/installation_copy.ex` and
+`packages/ehosctl/lib/ehosctl/state_passphrase.ex`.
 
 - A record copied from another workstation (`installation.json` in a handover) names another
   person: check it against the server before acting as them, as `tunnel` does.
@@ -242,21 +253,10 @@ Paths: `packages/ehos_platform/lib/ehos_platform/server.ex`,
   metadata, by text, as sshd and GCP's guest agent read them, not as ehosctl's parser does. A
   record ehosctl leaves in the file (`# ehos-administrator-removed:`) is read narrowly, since
   anyone who writes the file can forge one (ehos-tools#1155, #1157).
-- A script ehosctl runs on the server keeps what it read until it has read it all, so that a
-  failure prints no keys and no email addresses. It catches a failure inside `$(…)`
-  (`v=$(…) || exit`), which otherwise reads as an empty value. And since sh has no pipefail, it
-  captures what a command printed, with its own status, before any pipeline reads it (#1157,
-  eh-os#1836).
 - A change to what `up` keeps reaches every path that writes the folder before it: `adopt` writes
   the variables from what the cloud admits, which a person who left can have added, and once `up`
   kept the addresses SSH admits, it kept theirs too. Read what each writer of the folder promises
   of the next `up` (eh-os D-208, #1413).
-- A secret never reaches the arguments of a program, `grep` included: any user on the host reads
-  `/proc/<pid>/cmdline`. A script on the server matches it with the shell's own `case`, and gives
-  it to the program that needs it in that program's environment (eh-os#1836). A command offered to
-  read a secret in the person's shell keeps it out of every environment: in a subshell, after
-  `unset v; set +a`, since an exported `v` or `allexport` sent the value into ehosctl's
-  environment and every program it starts (#315).
 - A printed `ehosctl server up` keeps what the server has: `--ssh-from` replaces the SSH entries
   without a name with the blocks it is given (T-48), and a new SSH key makes the server again on
   AWS, Oracle and OVHcloud. A procedure that prints one gives the recorded blocks and the shared
@@ -272,7 +272,8 @@ Paths: `packages/ehos_platform/lib/ehos_platform/server.ex`,
 
 ### `ehosctl`'s commands
 
-Paths: `packages/ehosctl/`.
+Paths: `packages/ehosctl/`, `packages/ehos_platform/lib/ehos_platform/shell.ex` and
+`packages/ehos_platform/lib/ehos_platform/server.ex`.
 
 - A read that follows a decision needs its own capability, which the person who decided may not
   hold: a process owner approves a promotion with `ehos.release.approve` alone, and may not read
@@ -327,9 +328,11 @@ Paths: `packages/ehosctl/`.
 
 ### Pins, releases and workflows
 
-Paths: `.github/`, `packages/ehos_release/`, `.changie.yaml`, either `priv/pins.json`,
-`packages/ehosctl/lib/ehosctl/template.ex`, `packages/ehosctl/lib/ehosctl/build.ex`, and the
-dependencies or the version in a `mix.exs`.
+Paths: `.github/`, `packages/ehos_release/`, `packages/review/`, `.changie.yaml`, either
+`priv/pins.json`, `packages/ehosctl/lib/ehosctl/template.ex`,
+`packages/ehosctl/lib/ehosctl/build.ex`, the dependencies or the version in a `mix.exs`,
+`packages/ehos_app/lib/mix/tasks/ehos_app.install.ex`, `packages/ehos_app/priv/templates/`, and
+`CONTRIBUTING.md`, "Versions and releases".
 
 - A dependency from GitHub is pinned to a commit, with the tag it carries in a comment: a tag can
   move ([T-11]). Pins live where `AGENTS.md`, "Rules that are easy to break", says, and nowhere
