@@ -96,9 +96,8 @@ review it. Neither part is cut down for the other.
 - **Scope as two short lists:** what is in, and what is deliberately out, with why for each "out".
 - **Done when, as something checkable:** a test that passes, a page that shows something, a command
   and what it prints, a warning or a refusal, a CI job.
-- **Plain writing.** The problem before the solution, active voice, direct verbs, sentences that
-  each say one thing. No filler ("leverage", "robust", "seamless", "it's worth noting"), no "not X
-  but Y" constructions, no colon reveals, no bold scattered mid-sentence, no closing summary. Where
-  the `no-ai-slop` skill is installed, run its detect mode on a draft when in doubt.
+- **Plain writing**, by the sentence rules of `ehos-dev:voice`, "The sentences": the problem
+  before the solution, one fact or one instruction in a sentence, the active voice, no closing
+  summary.
 - **Decisions in the same plain form:** "We chose A. B would have meant …; C would have meant …."
 - **In English**, like everything else these repositories leave on GitHub.

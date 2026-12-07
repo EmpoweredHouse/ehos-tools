@@ -1,6 +1,6 @@
 ---
 name: voice
-description: Before you write or change text that a person reads about EHOS — a documentation page, a README, a guide, a changelog line, or a string in the console or in `ehosctl` (a label, help text, a placeholder, a button, a confirmation, an empty state, a success or error message) — write it as technical documentation, not as a narrative. The sentence rules come from ASD-STE100 (Simplified Technical English), the words come from the glossary of the component that owns each word, and each page has one type and one question. Use for all text a user, a client or a newcomer reads. Do not use for code comments to the next maintainer, for decision records, or for how a repository builds its reference pages from code.
+description: Use before you write or change text a person reads about EHOS: a page, a README, a guide, a changelog line, or a string in the console or `ehosctl`. Gives the sentence rules of ASD-STE100, the glossary words and the page types. Not for code comments or decision records.
 ---
 
 # Writing text that a person reads about EHOS
@@ -130,26 +130,10 @@ meaning. No other glossary defines the term again.
 
 ## The pictures
 
-A diagram explains a difficult thing faster than paragraphs. Use one when the text describes:
-
-- parts and the connections between them;
-- an order of steps between two or more actors;
-- the states of one thing;
-- a flow of information or of a decision.
-
-If a Concept page or an Overview page describes one of these without a diagram, add one.
-
-1. **One diagram answers one question.** Write the question, or the answer, as its title.
-2. **The picture and the text say the same thing, with the same words.** The picture has the key:
-   one short sentence for each number. The text of the page follows the same numbers and gives the
-   detail. It does not copy the sentences of the key.
-3. **Each diagram has a description of one sentence, with 25 words or fewer.** It is the
-   alternative text.
-4. **Do not draw the same diagram two times.** Link to the page that has it.
-5. **Do not draw a diagram to decorate a page.**
-
-Before you draw, load `ehos-dev:diagrams`. It gives the twelve types, the budget, the layout rules,
-and how to generate the picture.
+A diagram explains a difficult thing faster than paragraphs. If a Concept page or an Overview page
+describes parts and their connections, an order of steps between actors, the states of one thing
+or a flow, and has no diagram, add one. Before you draw, load `ehos-dev:diagrams`: it says when to
+draw, and how.
 
 ## The pages
 
@@ -205,57 +189,8 @@ A good example from the refusals page: "Your sign-in has expired. Run `ehosctl l
 
 ## Before and after
 
-The start of the promotions page of eh-os:
-
-> **Before:** "A version reaches production by **promotion** (D-105). A candidate is a deployment
-> that is active in an ephemeral environment of its application, where people can try it. […] The
-> approval decides production's deployment, from the candidate's image and manifest, against
-> production's own names, bindings and secrets (FM-23, FM-26, FM-27)."
->
-> **After:**
->
-> A promotion moves one version of an application to production. The
-> [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
-> defines the words of this page.
->
-> 1. Deploy the version to an ephemeral environment. An ephemeral environment is a temporary copy
->    of the application where people can try the version. This deployment is the *candidate*.
-> 2. Ask for a promotion of the candidate to one production environment.
-> 3. The process owner of the application approves or refuses the promotion.
->
-> If the process owner approves, EHOS deploys the image and the manifest of the candidate to
-> production. EHOS does not copy the names, the authority or the secrets of the ephemeral
-> environment: it checks and resolves them again for production.
-
-The source also says "bindings", alone. The glossary never shows that word alone, and the source
-does not say which kind it means. Do not guess: ask the owner of the page, as rule 10 of "What to
-say" tells you.
-
-The start of the contract guide of `ehos_contract`:
-
-> **Before:** "A business process is written down twice. First as a **domain**: the words its people
-> use, the contexts it is split into, who acts in it and which systems it depends on. Then, once per
-> process, as a **contract** […]"
->
-> **After:**
->
-> You describe a business in up to three kinds of Elixir module. The
-> [glossary](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/glossary.md)
-> defines each word in italics.
->
-> - A *domain* contains the words of the business, its contexts, its actors and the external systems
->   that it uses.
-> - A *contract* belongs to one context. It contains the units that decide, their commands and
->   events, the reactions to the events, and the queries.
-> - A *process module* describes one kind of run of the business, across one or more contracts,
->   and the promises of that run. A business with no run, such as a register of rooms, needs none.
->
-> The engine reads these modules. At compile time, it refuses a model that contradicts itself. At
-> run time, it records the events and compares them with the promises of each process.
-
-The "before" text describes one contract for each process, with its promises. The rest of that
-page says that a process module holds the promises. A rewrite is a good moment to find such a
-contradiction: check the model against the code before you write the new text.
+[references/examples.md](references/examples.md) has two pages of eh-os and `ehos_contract`
+before and after a rewrite by these rules. Read it before you rewrite a page.
 
 ## Before you publish
 

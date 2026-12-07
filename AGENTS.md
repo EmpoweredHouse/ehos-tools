@@ -143,7 +143,7 @@ ehosctl init shop
   of that package, in the same pull request (`changie new --projects <package>`, with the kind,
   `Breaking` and the `Issue`), or the description says `No changelog: <why>`; CI's `changelog`
   check fails it otherwise. Never edit a `CHANGELOG.md` or a released file in `.changes/`: only a
-  release writes them. The kinds are Keep a Changelog's six.
+  release writes them. The kinds are Keep a Changelog's six. How: the `ehos-dev:changelog` skill.
 - **Never change a version outside a release.** `main` keeps each package's last released
   version, and the commit tells a build apart (eh-os D-205); only the release's pull request, which
   the release workflow opens, sets a new one. Only `ehosctl`'s release is marked latest, since mise

@@ -468,7 +468,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `ehos_platform` that `ehosctl` ships names both projects. A pull request without one says why on
   a line of its description, `No changelog: <why>`, and the `changelog` check fails it otherwise.
   A user of `ehosctl` sees what goes into its binary, the files CI's `build` filter lists, and one
-  of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs and CI are not seen.
+  of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs and CI are not seen. The
+  `ehos-dev:changelog` skill says how to write the line.
 - **The changelog** is written by a release alone, from the fragments: `changie batch` writes
   `.changes/<package>/X.Y.Z.md`, and `changie merge` writes `CHANGELOG.md` from those files and
   `.changes/header.tpl.md`. Never edit either by hand: the `changelog` check fails a change to a
