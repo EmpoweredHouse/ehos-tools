@@ -100,7 +100,8 @@ Nothing beyond the procedure.
 ## What reviews of this repository keep finding
 
 Look for these on purpose; each one has already happened here. A mistake that a test or a check
-now catches is not listed: its test says it.
+now catches is not listed: its test says it. Before you remove an item, list what else it stops,
+as `ehos-core:retro`, "What can go", says: a guard rarely fires.
 
 **The installer (`packages/ehos_app`)**
 
@@ -179,26 +180,30 @@ now catches is not listed: its test says it.
   refusal code EHOS never sends (`no_application` for its `not_found`) made a test pass while a
   real EHOS failed the command (#917). A check for "warn" undid every rotation on a real server
   while the tests passed, since k3s's `token rotate` always warns (eh-os#1836).
-- An error's message is a string or an `Ehosctl.Failure`; in `ehos_platform`, an error of a
-  failed `tofu`, `helm`, `kubectl` or `ssh` is an `EhosPlatform.Failure`. Code that uses it as a
-  binary (`<>`, a `String` function, `is_binary/1`) fails on a Failure, and a clause
-  `{:error, message} when is_binary(message)` before a catch-all drops it without a word. Use
-  `Failure.added/2`, `Failure.said/1` or `Failure.sentence/1`, and give the test a fake that
-  answers a Failure, as `Ehosctl.HTTPImpl` does (#979).
+- An error's message is a string or an `Ehosctl.Failure`. Code that uses it as a binary (`<>`, a
+  `String` function, `is_binary/1`) fails on a Failure; use `Failure.added/2`, `Failure.said/1`
+  or `Failure.sentence/1`. A fake that answers a string where `Ehosctl.HTTPImpl` gives a Failure
+  hid a crash that printed no error at all (#979).
+- In `ehos_platform`, an error of a failed `tofu`, `helm`, `kubectl` or `ssh` is an
+  `EhosPlatform.Failure`, not a string. A clause `{:error, message} when is_binary(message)` before
+  a catch-all drops it without a word: `Server.pin/1` let `up` succeed with the account not
+  recorded (#979). Match the Failure too, and give the test a fake that answers one.
 - A command a person pastes, under `Next:` or `What to do:` or in a sentence such as a `look:`,
   runs in a shell only what ehosctl meant (#979, #1047, #1061, #1062, #1063, #1081, #1105):
   - Each value in it that ehosctl did not write itself, a name EHOS echoes above all, is quoted
     with `EhosPlatform.Shell.word/1`, never `Refusal.shown/1`, which escapes for a terminal and
     whose double quotes let a shell expand `$(…)`. A value in an address is a segment built with
-    `Api.segment/1`. A word to replace is in capitals, never `<word>`.
+    `Api.segment/1`. A word to replace is in capitals, never `<word>`. Never write a value into a
+    command but through `Shell.word/1`, which quotes every value that starts with `-`.
   - It passes `Output.pastable?/1`, which reads its words as a POSIX shell does: a value that holds
     `\` is left out, since fish reads it inside single quotes, and so is a quoted value that starts
     with `-`. So never quote an option of the command; a command printed as a program ran it
     (`init`'s steps) writes its own options unquoted.
   - It is printed only through `Output.next/1`, `what_to_do/2` or `Output.offered/2`, as
-    `{:command, command}` apart from the words, never between backquotes of its own. These leave
-    it out when a value is not `Output.printable?/1`, since `Output.render` prints such a line in
-    double quotes and doubles the `\` of `'\''`.
+    `{:command, command}` apart from the words, never between backquotes of its own: a backquote
+    in a value shown in the words would move where the command starts. These leave it out when a
+    value is not `Output.printable?/1`, since `Output.render` prints such a line in double quotes
+    and doubles the `\` of `'\''`. A `look:` is the bare command.
   - Advice that ends in a colon goes with its commands when none can be printed: advice a person
     needs without the command ends in a full stop (`Failure.pasted/2`).
   - A command left out of the words is left out of `--json` too: filter once, where the result is
@@ -217,7 +222,8 @@ now catches is not listed: its test says it.
   AWS, Oracle and OVHcloud. A procedure that prints one gives the recorded blocks and the shared
   key (#1105).
 - A date a person reads goes through `Output.date/1`, and a value that is not there is
-  `Output.none/0` (`<none>`). `Ehosctl.ValuesTest` and `Ehosctl.Case.ehosctl/2` fail on a raw
+  `Output.none/0` (`<none>`), never `none`, `-`, an empty cell or words in brackets.
+  `Ehosctl.ValuesTest` and `Ehosctl.Case.ehosctl/2` fail on a raw
   date, `(none)` and `(not set)`, but not on `none`, `-` or an empty cell, nor on a question asked
   through `Ehosctl.Terminal`: look for those, since a seed profile can be named `none`. A value
   that is there but not known, or that has a meaning (`never`, `n/a`), says so in words (#979).
@@ -263,8 +269,8 @@ now catches is not listed: its test says it.
   meant for a utility service's repository, refused every application whose `_build` is a link
   (#917). Find each caller of a function whose results or checks change, and test the other path.
 - New code follows [T-20] as `ehos-dev:elixir`, rules 1 to 4, says. `ConventionsCase` holds most
-  of it, but not in `ehos_app`, and not a function in `opts` for a test, nor a test that swaps an
-  implementation through `Application.put_env` or `System.put_env`: look for those. Not a finding:
+  of it, but not in `ehos_app`, and not randomness, a function in `opts` for a test, or a test
+  that swaps an implementation through `Application.put_env` or `System.put_env`: look for those. Not a finding:
   `mix.exs`, `config/*.exs` and a Mix task reading the environment, and the code the installer
   writes into a project. Code written before the rule is not either, even where a change touches
   it, until its area moves.
@@ -312,8 +318,9 @@ now catches is not listed: its test says it.
   leaves out (a planted `tofu/` or `kubeconfig` is code or a credential the next command runs),
   and writes beside the place and renames into it. What `--force` moves aside is put back when
   the write fails, and whatever it held elsewhere, such as a keychain item kept under its name,
-  goes with it. A secret kept by name in a keychain outlives the folder of that name, so a command
-  that moves or removes the folder says what happens to the item (#1105).
+  goes with it. A secret kept by name in a keychain outlives the folder of that name, and a later
+  installation of the same name reads a stale passphrase: a command that moves or removes the
+  folder says what happens to the item (#1105).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

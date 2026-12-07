@@ -215,7 +215,7 @@ test is written: Hammox's mocks, its name, its layout, `==` on the whole answer,
 
 - **A generated file** is asserted on the lines the test is about.
 - **Tests written before these rules** move with their area, as code does.
-- **A rewritten test** keeps every absence the old one refuted: a test that compares only the one
+- **A rewritten test** keeps each check that a thing is not there. A test that compares only the
   line the installer changes misses what the installer adds beside it.
 - **Installer tests** run on `Igniter.Test.phx_test_project/1` and assert the files and patches it
   produces.
@@ -398,10 +398,14 @@ workflow's actions, the toolchains in `.tool-versions`, changie, the browser tes
 Its Mix manager stays off while `main` requires no approving review: it would run a new release's
 code next to the App's token. Renovate keeps a Dependency Dashboard issue listing what it found.
 Try a change to a manager with a local lookup (`renovate --platform=local --dry-run=lookup`)
-against the files it reads, and read every file that holds the same pin. A pattern for
-`.tool-versions` matched `changie = ` in `mise.toml`, Hex's versioning wrote `== 1.8.17` for a
-bare version, Elixir lost its `-otp-28`, and the template's pins left `docs/commands/init.md`'s
-table behind, which `Ehosctl.TemplateTest` holds equal.
+against the files it reads. Then read every file that holds the same pin. Without these steps, a
+change to the managers made these errors:
+
+- A pattern for `.tool-versions` matched `changie = ` in `mise.toml`.
+- Hex's versioning wrote `== 1.8.17` for a bare version.
+- Elixir lost its `-otp-28`.
+- The template's pins left the table of `docs/commands/init.md` behind, which
+  `Ehosctl.TemplateTest` holds equal.
 
 ## Commits and pull requests
 
