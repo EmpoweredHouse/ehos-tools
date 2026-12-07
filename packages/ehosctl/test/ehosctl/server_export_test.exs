@@ -16,6 +16,15 @@ defmodule Ehosctl.ServerExportTest do
   @passphrase "correct horse battery staple"
   @now ~U[2026-12-03 10:00:00Z]
 
+  # What the exporter's own computer recorded of them: who they are on the server, and their key.
+  @exporters_place %{
+    "provider" => "gcp",
+    "administrator" => "jan",
+    "administrator_id" => "u-jan",
+    "administrator_key" => "SHA256:jan",
+    "ssh_key" => "~/.ssh/ehos_oci"
+  }
+
   setup %{tmp_dir: dir} do
     giver = Path.join(dir, "giver")
     receiver = Path.join(dir, "receiver")
@@ -690,7 +699,7 @@ defmodule Ehosctl.ServerExportTest do
                   State passphrase   Kept in macOS's keychain
                 You own the state now. Only the owner of the state runs ehosctl server up and down, and changes the addresses that SSH admits. Admit the public addresses of this computer under your name, and write a kubeconfig with a certificate of your own.
                   ehosctl server allow --installation office
-                  ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
+                  ehosctl server tunnel --installation office
                 Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
@@ -702,7 +711,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert JSON.decode!(File.read!(Path.join(imported, "installation.json"))) == %{
                "provider" => "gcp",
-               "administrator" => "jan"
+               "ssh_key" => "~/.ssh/ehos_office_admin"
              }
 
       for path <- [
@@ -747,16 +756,16 @@ defmodule Ehosctl.ServerExportTest do
                Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                  ehosctl server admin key --installation office
                Then write a kubeconfig with a certificate of your own:
-                 ehosctl server tunnel --installation office --ssh-key /keys/anna
+                 ehosctl server tunnel --installation office
                """
 
       refute stdout =~ "ehosctl server up --installation"
 
       assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
-               %{"provider" => "gcp", "administrator" => "jan", "owner" => false}
+               %{"provider" => "gcp", "owner" => false, "ssh_key" => "/keys/anna"}
     end
 
-    test "names the one key of ~/.ssh that opened the file in the next commands", %{
+    test "records the one key of ~/.ssh that opened the file, for the next commands", %{
       giver: giver,
       receiver: receiver,
       age: age
@@ -779,15 +788,19 @@ defmodule Ehosctl.ServerExportTest do
 
       {0, stdout, ""} = ehosctl(["server", "import", file], [])
 
-      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key #{key}\n"
+      assert stdout =~ "ehosctl server tunnel --installation office\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false, "ssh_key" => "~/.ssh/ehos_other_admin"}
     end
 
-    test "asks for the key when ~/.ssh has several and none of the installation", %{
-      giver: giver,
-      receiver: receiver,
-      age: age
-    } do
-      file = exported(giver, age)
+    test "asks for the key when ~/.ssh has several and none of the installation, and records none",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age, [], @exporters_place)
       stub_home(receiver)
       ssh = Path.join(receiver, ".ssh")
       File.mkdir_p!(ssh)
@@ -805,6 +818,57 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "KEY is the private key in ~/.ssh that the server admits: one of " <>
                  "~/.ssh/ehos_other_admin, ~/.ssh/ehos_shop_admin.\n"
+
+      # The exporter's key is not this computer's: a command logs in with the default key, or the
+      # one --ssh-key gives, until a tunnel records the one the server admits.
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false}
+    end
+
+    test "records the installation's own key for a file that opens with a passphrase", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age, [], @exporters_place)
+      sealed_with_passphrase(file)
+      stub_home(receiver)
+      key = Path.join(receiver, ".ssh/ehos_office_admin")
+      File.mkdir_p!(Path.dirname(key))
+      File.write!(key, "private")
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file], [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false, "ssh_key" => "~/.ssh/ehos_office_admin"}
+    end
+
+    test "records no key for a file that opens with a passphrase when ~/.ssh has none of it", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age, [], @exporters_place)
+      sealed_with_passphrase(file)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file], [])
+
+      assert stdout =~
+               "ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false}
     end
 
     test "says how to read the passphrase from the file when no keychain keeps it", %{
@@ -827,7 +891,7 @@ defmodule Ehosctl.ServerExportTest do
                  #{age} -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
                """
 
-      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key /keys/anna\n"
+      assert stdout =~ "ehosctl server tunnel --installation office\n"
       assert stdout =~ "Once you keep the passphrase, remove the file that you imported:"
       refute stdout =~ @passphrase
     end
@@ -916,7 +980,7 @@ defmodule Ehosctl.ServerExportTest do
                 Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
                 Then write a kubeconfig with a certificate of your own:
-                  ehosctl server tunnel --installation office --ssh-key /keys/anna
+                  ehosctl server tunnel --installation office
                 Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
@@ -1021,7 +1085,7 @@ defmodule Ehosctl.ServerExportTest do
                 Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
                 Then write a kubeconfig with a certificate of your own:
-                  ehosctl server tunnel --installation office --ssh-key /keys/anna
+                  ehosctl server tunnel --installation office
                 Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
@@ -1692,10 +1756,11 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
-    test "marks a copy of an Oracle Cloud installation that has no installation.json", %{
-      receiver: receiver,
-      age: age
-    } do
+    test "marks a copy of an Oracle Cloud installation that has no installation.json, with the key",
+         %{
+           receiver: receiver,
+           age: age
+         } do
       stub_home(receiver)
 
       vars =
@@ -1714,7 +1779,8 @@ defmodule Ehosctl.ServerExportTest do
                  "provider" => "oci",
                  "tenancy_ocid" => "ocid1.tenancy.oc1..aaa",
                  "region" => "eu-frankfurt-1",
-                 "owner" => false
+                 "owner" => false,
+                 "ssh_key" => "/keys/anna"
                }
     end
 
@@ -2003,8 +2069,9 @@ defmodule Ehosctl.ServerExportTest do
   end
 
   # A copy exported with a passphrase, as the file age would write but not encrypted.
-  defp exported(giver, age, flags \\ []) do
-    installation(giver)
+  defp exported(giver, age, flags \\ [], place \\ nil) do
+    dir = installation(giver)
+    if place, do: File.write!(Path.join(dir, "installation.json"), JSON.encode!(place))
     mock_check()
     mock_age_found(age)
 
@@ -2109,6 +2176,11 @@ defmodule Ehosctl.ServerExportTest do
   end
 
   # age opens the file: the copy without the header that `exported/2` put before it.
+  # The header of a file age encrypted with a passphrase, whose stanza is `scrypt`.
+  defp sealed_with_passphrase(file) do
+    File.write!(file, "age-encryption.org/v1\n-> scrypt abc 18\n" <> File.read!(file <> ".tgz"))
+  end
+
   defp mock_open(age, file) do
     Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-d", "-o", out | _rest], [] ->
       File.cp!(file <> ".tgz", out)

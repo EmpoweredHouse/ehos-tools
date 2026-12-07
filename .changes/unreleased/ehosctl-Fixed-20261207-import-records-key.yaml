@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: '`ehosctl server import` records in the copy the SSH key that you log in with: the key that `--ssh-key` gave, or the key in `~/.ssh` that opened the file. The next `ehosctl server tunnel` then needs no `--ssh-key`. The copy no longer keeps the SSH key of the person who exported it, or who that person is on the server.'
+time: 2026-12-07T23:05:48.392422+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1519
