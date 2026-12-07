@@ -100,8 +100,10 @@ Nothing beyond the procedure.
 ## What reviews of this repository keep finding
 
 Look for these on purpose; each one has already happened here. A mistake that a test or a check
-now catches is not listed: its test says it. Before you remove an item, list what else it stops,
-as `ehos-core:retro`, "What can go", says: a guard rarely fires.
+now catches is not listed: its test says it. Before you remove a rule, here or in `AGENTS.md` or
+`CONTRIBUTING.md`, list what else it stops, as `ehos-core:retro`, "What can go", says: a guard
+rarely fires. The steps for running a fork's change here existed for the CI App's key, and also
+kept a fork's code from a run whose `github.token` can write releases (#1169).
 
 **The installer (`packages/ehos_app`)**
 
@@ -193,17 +195,20 @@ as `ehos-core:retro`, "What can go", says: a guard rarely fires.
   - Each value in it that ehosctl did not write itself, a name EHOS echoes above all, is quoted
     with `EhosPlatform.Shell.word/1`, never `Refusal.shown/1`, which escapes for a terminal and
     whose double quotes let a shell expand `$(…)`. A value in an address is a segment built with
-    `Api.segment/1`. A word to replace is in capitals, never `<word>`. Never write a value into a
-    command but through `Shell.word/1`, which quotes every value that starts with `-`.
+    `Api.segment/1`. A word to replace is in capitals, never `<word>`.
   - It passes `Output.pastable?/1`, which reads its words as a POSIX shell does: a value that holds
     `\` is left out, since fish reads it inside single quotes, and so is a quoted value that starts
-    with `-`. So never quote an option of the command; a command printed as a program ran it
-    (`init`'s steps) writes its own options unquoted.
+    with `-`, which the command reads as an option. `pastable?` lets an unquoted word that starts
+    with `-` through, as the command's own option. So write each value into a command only through
+    `Shell.word/1`, which quotes every value that starts with `-`, and never quote an option of the
+    command. A command printed as a program ran it (`init`'s steps) writes its own options
+    unquoted.
   - It is printed only through `Output.next/1`, `what_to_do/2` or `Output.offered/2`, as
     `{:command, command}` apart from the words, never between backquotes of its own: a backquote
     in a value shown in the words would move where the command starts. These leave it out when a
-    value is not `Output.printable?/1`, since `Output.render` prints such a line in double quotes
-    and doubles the `\` of `'\''`. A `look:` is the bare command.
+    value is not `Output.printable?/1`: `Output.render` prints such a line in double quotes, where
+    a shell expands the `$(…)` that `Shell.word` kept in single quotes, and doubles the `\` of
+    `'\''`. A `look:` is the bare command.
   - Advice that ends in a colon goes with its commands when none can be printed: advice a person
     needs without the command ends in a full stop (`Failure.pasted/2`).
   - A command left out of the words is left out of `--json` too: filter once, where the result is
@@ -221,9 +226,9 @@ as `ehos-core:retro`, "What can go", says: a guard rarely fires.
   without a name with the blocks it is given (T-48), and a new SSH key makes the server again on
   AWS, Oracle and OVHcloud. A procedure that prints one gives the recorded blocks and the shared
   key (#1105).
-- A date a person reads goes through `Output.date/1`, and a value that is not there is
-  `Output.none/0` (`<none>`), never `none`, `-`, an empty cell or words in brackets.
-  `Ehosctl.ValuesTest` and `Ehosctl.Case.ehosctl/2` fail on a raw
+- A date a person reads goes through `Output.date/1`, which also takes `nil` and text that is not
+  ISO 8601, and a value that is not there is `Output.none/0` (`<none>`), never `none`, `-`, an
+  empty cell or words in brackets. `Ehosctl.ValuesTest` and `Ehosctl.Case.ehosctl/2` fail on a raw
   date, `(none)` and `(not set)`, but not on `none`, `-` or an empty cell, nor on a question asked
   through `Ehosctl.Terminal`: look for those, since a seed profile can be named `none`. A value
   that is there but not known, or that has a meaning (`never`, `n/a`), says so in words (#979).
@@ -270,10 +275,10 @@ as `ehos-core:retro`, "What can go", says: a guard rarely fires.
   (#917). Find each caller of a function whose results or checks change, and test the other path.
 - New code follows [T-20] as `ehos-dev:elixir`, rules 1 to 4, says. `ConventionsCase` holds most
   of it, but not in `ehos_app`, and not randomness, a function in `opts` for a test, or a test
-  that swaps an implementation through `Application.put_env` or `System.put_env`: look for those. Not a finding:
-  `mix.exs`, `config/*.exs` and a Mix task reading the environment, and the code the installer
-  writes into a project. Code written before the rule is not either, even where a change touches
-  it, until its area moves.
+  that swaps an implementation through `Application.put_env` or `System.put_env`: look for those.
+  Not a finding: `mix.exs`, `config/*.exs` and a Mix task reading the environment, and the code
+  the installer writes into a project. Code written before the rule is not either, even where a
+  change touches it, until its area moves.
 - A `use` an installer adds goes after the module's own `use`s: Igniter finds a repo by the first
   `use` in its module (`select_repo/2`), so a `use Boundary` above `use Ecto.Repo` made a second
   run find none (ehos-tools#506). A test case, which nothing finds by its `use`, may take one
