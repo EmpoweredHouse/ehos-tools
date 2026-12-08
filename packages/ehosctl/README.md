@@ -23,7 +23,8 @@ application deployed and in use, step by step, is the
 `ehosctl` is a single binary that carries its own Erlang runtime, so it needs nothing installed to
 run. It does need [mise](https://mise.jdx.dev/installing-mise.html), which `init` uses to provide
 the generated project's toolchain, and `verify` to run an application under its own. It runs on
-macOS and Linux, on arm64 and x64. Windows is not supported: see [Windows](#windows).
+macOS and Linux, on arm64 and x64. On Windows, try the Linux binary in WSL 2. Nobody has tested
+this yet: see [Windows](#windows).
 
 There are two ways to install it:
 
@@ -251,21 +252,9 @@ the project's PostgreSQL.
 
 ## Windows
 
-Windows is not supported, and no Windows binary is built. The route to try is WSL 2 with the Linux
-binary, which is not tested either. What stands in the way of a native build:
-
-- **The terminal is not handed over.** `init` and `verify` run each step through an Erlang port,
-  read what it prints, and keep ehosctl's own stdin for it, so that a step can ask a question. On
-  Windows a port's program always gets pipes for its stdin and stdout
-  ([`erts/emulator/sys/win32/sys.c`](https://github.com/erlang/otp/blob/OTP-28.5.0.7/erts/emulator/sys/win32/sys.c)),
-  so a step that asks a question would wait for an answer nobody can give.
-- **x64 only.** Burrito has one Windows target, x64, and OTP publishes no Windows arm64 build.
-- **Untested toolchain.** mise installs Erlang and Elixir on Windows from their official zips, and
-  `mix` is `mix.bat` there. None of this has been run end to end, and the generated project
-  (Phoenix with its asset tools, `phx.gen.release`) has not been tried on Windows either.
-
-Supporting it means solving the first point, adding a `windows_x64` target and a `windows-2025` job
-to `e2e` in CI, and building with `7z` installed, which Burrito needs for Windows targets.
+No Windows binary of `ehosctl` is built. On Windows, try the Linux binary in WSL 2. Nobody has
+tested this yet. The steps, and why there is no Windows binary, are in
+[Try ehosctl on Windows in WSL 2](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/windows.md).
 
 ## Building the binary
 
