@@ -23,7 +23,7 @@ application deployed and in use, step by step, is the
 `ehosctl` is a single binary that carries its own Erlang runtime, so it needs nothing installed to
 run. It does need [mise](https://mise.jdx.dev/installing-mise.html), which `init` uses to provide
 the generated project's toolchain, and `verify` to run an application under its own. It runs on
-macOS and Linux, on arm64 and x64. Windows is not supported: see [Windows](#windows).
+macOS and Linux, on arm64 and x64. On Windows, it runs in WSL 2: see [Windows](#windows).
 
 There are two ways to install it:
 
@@ -251,8 +251,52 @@ the project's PostgreSQL.
 
 ## Windows
 
-Windows is not supported, and no Windows binary is built. The route to try is WSL 2 with the Linux
-binary, which is not tested either. What stands in the way of a native build:
+No Windows binary of `ehosctl` is built. On Windows, run the Linux binary in WSL 2, the Linux
+that Windows runs in a light virtual machine. Nobody has tested this route end to end yet. If a
+step fails, open an [issue](https://github.com/EmpoweredHouse/ehos-tools/issues).
+
+### Run ehosctl in WSL 2
+
+Prerequisites: Windows 10 version 2004 or later, or Windows 11, and administrator rights.
+
+1. In PowerShell, as an administrator, install WSL 2 with Ubuntu 24.04:
+
+   ```powershell
+   wsl --install -d Ubuntu-24.04
+   ```
+
+   Restart Windows if it asks. The Ubuntu terminal opens and asks for a new user name and password.
+   CI tests `ehosctl` on Ubuntu 24.04, and mise installs a precompiled Erlang there.
+
+2. In the Ubuntu terminal, [install mise](https://mise.jdx.dev/installing-mise.html) and activate it
+   in your shell.
+
+3. Install `ehosctl` with mise, as on Linux:
+
+   ```sh
+   mise use -g github:EmpoweredHouse/ehos-tools
+   ```
+
+   mise picks `linux_x64` on an x64 PC and `linux_arm64` on an arm64 PC.
+
+4. Make Docker available in Ubuntu. Use one of these:
+
+   - Docker Desktop for Windows, with its WSL integration turned on for Ubuntu-24.04.
+   - Docker Engine, installed in Ubuntu as on any Ubuntu server.
+
+   `docker info` in the Ubuntu terminal then shows the server.
+
+5. Keep your projects in the Ubuntu home directory, for example `~/projects`. Do not put them on
+   the Windows disk, under `/mnt/c`. WSL reads the Windows disk slowly, and the file watchers of
+   Phoenix do not see the changes that Windows programs make there.
+
+6. Run `ehosctl init` in that directory, as on Linux.
+
+The browser on Windows opens the application of WSL at `http://localhost:4000`, because WSL 2
+forwards `localhost` to Windows. An editor on Windows can open the project in WSL: Visual Studio
+Code does this with its WSL extension.
+
+### Why there is no Windows binary
 
 - **The terminal is not handed over.** `init` and `verify` run each step through an Erlang port,
   read what it prints, and keep ehosctl's own stdin for it, so that a step can ask a question. On
@@ -264,8 +308,12 @@ binary, which is not tested either. What stands in the way of a native build:
   `mix` is `mix.bat` there. None of this has been run end to end, and the generated project
   (Phoenix with its asset tools, `phx.gen.release`) has not been tried on Windows either.
 
-Supporting it means solving the first point, adding a `windows_x64` target and a `windows-2025` job
-to `e2e` in CI, and building with `7z` installed, which Burrito needs for Windows targets.
+A Windows binary needs these changes:
+
+- a solution to the first point;
+- a `windows_x64` target;
+- a `windows-2025` job in the `e2e` workflow of CI;
+- `7z` on the build machine, which Burrito needs for Windows targets.
 
 ## Building the binary
 
