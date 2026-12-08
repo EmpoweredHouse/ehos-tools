@@ -546,9 +546,18 @@ defmodule Ehosctl.Config do
   The installation a command that also runs without one talks to, as `select/3` chooses it from
   the configuration in `opts[:config_dir]`, or `nil` when none is named and none is current. One
   named, by `flag` or `EHOSCTL_INSTALLATION` (in the environment, `Ehosctl.SystemEnv`), must be known.
+  When `opts[:chosen]` holds the installation `Ehosctl.CLI` chose and said on stderr for this
+  command, it is that one: neither `flag` nor the configuration is read again (T-52).
   """
   @spec chosen(name() | nil, keyword()) :: {:ok, {name(), installation()} | nil} | error()
   def chosen(flag, opts) do
+    case Keyword.fetch(opts, :chosen) do
+      {:ok, {_name, _installation} = installation} -> {:ok, installation}
+      :error -> chosen_read(flag, opts)
+    end
+  end
+
+  defp chosen_read(flag, opts) do
     case chosen_from(flag, opts) do
       {:ok, {installation, _from}} -> {:ok, installation}
       other -> other

@@ -111,6 +111,32 @@ defmodule Ehosctl.GovernedTest do
     def call([], _parsed, opts), do: {:ok, %{text: inspect(opts[:ca]), json: nil}}
   end
 
+  # Chooses its installation as `verify` does, after another process made staging current.
+  defmodule Switched do
+    @moduledoc false
+    @behaviour Ehosctl.Command
+
+    @impl true
+    def name, do: :switched
+    @impl true
+    def plane, do: :governed
+    @impl true
+    def group, do: :access
+    @impl true
+    def summary, do: "A command of this test."
+    @impl true
+    def chooses_installation?, do: true
+    @impl true
+    def spec, do: [about: "Say which installation."]
+    @impl true
+    def call([], parsed, opts) do
+      {:ok, config} = Config.read(opts[:config_dir])
+      :ok = Config.write(%{config | current: "staging"}, opts[:config_dir])
+      {:ok, {name, _installation}} = Config.chosen(parsed.options[:installation], opts)
+      {:ok, %{text: "#{name} #{inspect(opts[:ca])}", json: nil}}
+    end
+  end
+
   # Named as `ehosctl login`, which the person gives its installation: the CLI says none for it.
   defmodule Login do
     @moduledoc false
@@ -311,6 +337,18 @@ defmodule Ehosctl.GovernedTest do
         end)
 
       assert stderr == ""
+    end
+
+    test "that chooses its installation acts on the one it said, also if another became current",
+         %{tmp_dir: dir} do
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["switched"], dir, [Switched]) == {0, "local nil\n"}
+        end)
+
+      assert stderr == "Installation: local (u1), the current installation\n"
     end
 
     test "says nothing of its installation when stderr is not a terminal", %{tmp_dir: dir} do

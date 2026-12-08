@@ -201,7 +201,9 @@ defmodule Ehosctl.CLI do
       # (`Ehosctl.Server.installation/3`), unless under `--json`; one that chooses its own, here.
       opts = Keyword.put(opts, :json?, json?)
       installation = chosen(command, parsed, opts)
-      {command.call(path, parsed, Config.trusting(opts, installation)), installation}
+      # The command acts on the installation the line named: `Config.chosen/2` answers it.
+      opts = opts |> chosen_put(installation) |> Config.trusting(installation)
+      {command.call(path, parsed, opts), installation}
     end
   end
 
@@ -232,6 +234,9 @@ defmodule Ehosctl.CLI do
       _none -> nil
     end
   end
+
+  defp chosen_put(opts, nil), do: opts
+  defp chosen_put(opts, installation), do: Keyword.put(opts, :chosen, installation)
 
   # An optional callback of `Ehosctl.Command`, `false` when the command does not define it.
   defp optional?(command, callback) do
