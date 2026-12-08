@@ -1306,15 +1306,49 @@ defmodule Ehosctl.DeployTest do
       dir = Path.join(tmp_dir, "bundle")
       BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
 
+      # An EHOS that names nothing the document opens may not have read it: the person is told.
       assert ehosctl(bundle_preview(dir), opts) ==
                {0,
                 @preview_head <>
-                  @register_held <> @grows <> @needs_bound <> to_deploy_bundle(dir), ""}
+                  @register_held <> @grows <> @needs_bound <> to_deploy_bundle(dir),
+                "! EHOS names nothing that the assistant document opens to an AI assistant.\n" <>
+                  "  An EHOS that does not read the document in a preview names nothing " <>
+                  "either. Then EHOS checks the document when you deploy, and the deployment " <>
+                  "can also need ehos.application.register.\n"}
 
       assert [request] = FakeProvider.requests(provider, "POST /api/v1/deployments/preview")
       assert request.query == %{"environment" => "staging"}
       assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"assistant", @assistant}]
       assert FakeProvider.requests(provider, "POST /api/v1/deployments") == []
+
+      # One that names what it opens has read it, and nothing is said beside the preview.
+      diff = Map.put(preview()["diff"], "capabilities_opened", ["ledger.post"])
+      preview_answer(provider, 200, preview(%{"diff" => diff}))
+
+      assert {0, _stdout, ""} = ehosctl(bundle_preview(dir), opts)
+    end
+
+    test "with --bundle, offers to deploy the bundle in a command quoted for a shell, or none " <>
+           "where it would not paste as it is",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      diff = Map.put(preview()["diff"], "capabilities_opened", ["ledger.post"])
+      preview_answer(provider, 200, preview(%{"diff" => diff}))
+      serve_bundle_v3(provider, 200)
+
+      for {name, next} <- [
+            {"it's x$(id)", "--bundle '#{tmp_dir}/it'\\''s x$(id)' --image IMAGE"},
+            {~S{a\b}, nil},
+            {"x\e", nil}
+          ] do
+        dir = Path.join(tmp_dir, name)
+        BundleFixture.write(dir, @manifest, [], @assistant)
+
+        {0, stdout, ""} = ehosctl(bundle_preview(dir), opts)
+
+        if next,
+          do: assert(stdout =~ "ehosctl deploy ledger --env staging " <> next),
+          else: refute(stdout =~ "Next:")
+      end
     end
 
     test "with --bundle, sends the manifest alone when the bundle has no assistant document, " <>
@@ -1332,8 +1366,8 @@ defmodule Ehosctl.DeployTest do
 
       assert stderr ==
                "! #{provider.issuer} does not take assistant documents yet.\n" <>
-                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl sent the bundle without " <>
-                 "ehos.assistant.json. The application opens nothing to an AI assistant there " <>
+                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl leaves " <>
+                 "ehos.assistant.json out of what it sends. The application opens nothing to an AI assistant there " <>
                  "until the operator upgrades EHOS.\n"
 
       assert FakeProvider.requests(provider, "POST /api/v1/deployments/preview") == [
@@ -1771,7 +1805,9 @@ defmodule Ehosctl.DeployTest do
         preview(%{"mail_in_force" => "internal"}),
         preview(%{"digest" => "sha256:b2"}),
         preview(%{"in_force" => "the one before"}),
-        preview(%{"refusals" => [1]})
+        preview(%{"refusals" => [1]}),
+        preview(%{"diff" => Map.put(preview()["diff"], "capabilities_opened", "ledger.post")}),
+        preview(%{"diff" => Map.put(preview()["diff"], "capabilities_opened", [1])})
       ]
 
       for body <- unreadable do

@@ -886,8 +886,8 @@ defmodule Ehosctl.DeployBuildTest do
                "==> Sending with the application manifest: 1 graph document, " <>
                  "#{byte_size(@graph)} bytes in all.\n" <>
                  "! #{provider.issuer} does not take assistant documents yet.\n" <>
-                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl sent the bundle without " <>
-                 "ehos.assistant.json. The application opens nothing to an AI assistant there " <>
+                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl leaves " <>
+                 "ehos.assistant.json out of what it sends. The application opens nothing to an AI assistant there " <>
                  "until the operator upgrades EHOS.\n"
 
       assert [request] = requests(provider)

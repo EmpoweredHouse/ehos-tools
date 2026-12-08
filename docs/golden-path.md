@@ -315,7 +315,7 @@ gh run download "$(gh run list -w ci.yml -e push -b main -s success -L 1 --json 
   -n ehos-deployment -D _build/deploy
 ehosctl apps register _build/deploy/ehos.bundle/ehos.manifest.json   # the first time
 ehosctl env create shop-try --app shop                               # once, while it lives
-ehosctl deploy shop --env shop-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --preview
+ehosctl deploy shop --env shop-try --bundle _build/deploy/ehos.bundle --preview
 ehosctl deploy shop --env shop-try --image "$(cat _build/deploy/image)" --bundle _build/deploy/ehos.bundle
 ```
 

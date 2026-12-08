@@ -11,9 +11,10 @@ defmodule Ehosctl.Review do
   (eh-os D-112), which an older EHOS leaves out and which are then none, and, from an EHOS that
   reads `ehos.yaml/v5`, the hosts outside the installation the application reaches that are added
   and removed, each `host:port` (eh-os D-135), which an older EHOS leaves out and which are then
-  none, and, in a deployment's preview, `capabilities_opened`, what the assistant document opens
-  to an AI assistant that the deployment in force hides (eh-os D-214), which EHOS leaves out when
-  it names none. Neither `kept/1` nor `lines/1` holds it: the preview keeps and says it itself;
+  none, and, in a deployment's preview or a promotion's review, `capabilities_opened`, what the
+  assistant document opens to an AI assistant that the deployment in force hides (eh-os D-214),
+  which EHOS leaves out when it names none. Neither `kept/1` nor `lines/1` holds it: a preview
+  keeps and says it itself;
   `described` the roles added as they are described, and the capabilities or roles described
   otherwise under the same name, `grants_changed` those whose kind or principals change; and, from
   an EHOS that says it (eh-os#722), `grantable_grown`, the roles that grow or whose rule widens

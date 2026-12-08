@@ -71,7 +71,8 @@ defmodule Ehosctl.Deploy do
   What EHOS answers says where the deployment came from, by its kind (`Ehosctl.Source`).
 
   It needs `ehos.application.deploy` in the environment, and `ehos.application.register` too when
-  the manifest puts another authority in force. A refusal is printed in the deploy page's words.
+  the manifest puts another authority in force, or when the assistant document opens to an AI
+  assistant a capability that the deployment in force hides (eh-os D-214). A refusal is printed in the deploy page's words.
 
   EHOS answers once the cluster has the deployment's objects, while it is `activating`. `deploy`
   then waits (eh-os#413): it reads the application's deployments in the environment
@@ -101,8 +102,10 @@ defmodule Ehosctl.Deploy do
   D-140); the CPU and memory its containers ask for, and whether the environment's quota has room
   for it, from an EHOS that says them (eh-os D-143); what the assistant document opens to an AI
   assistant that the deployment in force hides, which also needs `ehos.application.register`
-  (eh-os D-214), from an EHOS that reads the document in a preview (an older one previews the
-  manifest alone); and every reason it would be refused. It
+  (eh-os D-214), from an EHOS that reads the document in a preview; and every reason it would be
+  refused. An older EHOS previews the manifest alone and names nothing that the document opens,
+  as a newer one does for a document that opens nothing, so when a document was sent and nothing
+  is named, a warning says that the deployment checks it. It
   exits 0 when there is none, and 1, `:failed`, with the preview printed, when there is one. The
   preview takes no image, so `--image` is refused with `--preview`.
   """
@@ -284,7 +287,7 @@ defmodule Ehosctl.Deploy do
 
         # EHOS's preview does not check the graph documents, so they are not sent (eh-os#2048).
         preview(
-          body(manifest, [], assistant),
+          {body(manifest, [], assistant), assistant != []},
           {application, env, deploy_command(parsed, opts)},
           json?,
           opts
@@ -1026,14 +1029,18 @@ defmodule Ehosctl.Deploy do
 
   ## Previewing
 
-  defp preview(body, {application, env, command}, json?, opts) do
+  defp preview({body, assistant_sent?}, {application, env, command}, json?, opts) do
     installation = Keyword.fetch!(opts, :installation)
     path = "/api/v1/deployments/preview?" <> URI.encode_query(environment: env)
 
     answer = Api.answer(installation, :post, path, body, opts)
 
     with {:ok, preview} <- previewed(answer, installation, application, env) do
-      output = %{text: preview_text(preview, command), json: preview, warnings: relay(preview)}
+      output = %{
+        text: preview_text(preview, command),
+        json: preview,
+        warnings: relay(preview) ++ unread(assistant_sent?, opened_names(preview))
+      }
 
       # A preview with refusals is still printed whole, on stdout, as the deploy page shows it
       # with its reasons: the exit code says the deployment would not be taken.
@@ -1195,7 +1202,7 @@ defmodule Ehosctl.Deploy do
       ~w(application known environment digest authority_digest in_force authority refusals)
     )
     |> Map.merge(Review.kept(preview))
-    |> put_in(["diff", "capabilities_opened"], opened(preview))
+    |> put_in(["diff", "capabilities_opened"], opened_names(preview))
     |> Map.merge(%{
       "register" => Map.take(preview["register"], ~w(needed held)),
       "needs" => Enum.map(preview["needs"], &Map.take(&1, ~w(need engine version bound refused))),
@@ -1260,7 +1267,7 @@ defmodule Ehosctl.Deploy do
               "ehos.application.register there. You hold it."
           ],
         authority(preview, env),
-        opened(opened(preview), env),
+        opened_section(opened_names(preview), env),
         needs(preview["needs"]),
         egress(Map.get(preview, "egress", [])),
         sign_in(preview["sign_in"], app, env),
@@ -1322,20 +1329,37 @@ defmodule Ehosctl.Deploy do
 
   # eh-os D-214: a deployment needs ehos.application.register when it puts another authority in
   # force, or when its assistant document opens what the deployment in force hides.
-  defp registers(%{"authority" => "unchanged"}, env),
-    do: "opens capabilities to an AI assistant in #{env}"
+  defp registers(preview, env) do
+    case {preview["authority"], opened_names(preview)} do
+      {"unchanged", [_ | _]} ->
+        "opens capabilities to an AI assistant in #{env}"
 
-  defp registers(%{"diff" => %{"capabilities_opened" => [_ | _]}}, env),
-    do: "puts another authority in force in #{env} and opens capabilities to an AI assistant"
+      {_changed, [_ | _]} ->
+        "puts another authority in force in #{env} and opens capabilities to an AI assistant"
 
-  defp registers(_preview, env), do: "puts another authority in force in #{env}"
+      _authority_alone ->
+        "puts another authority in force in #{env}"
+    end
+  end
 
   # Left out by EHOS when it opens nothing, and by an EHOS that does not read the document.
-  defp opened(preview), do: Map.get(preview["diff"], "capabilities_opened", [])
+  defp opened_names(preview), do: Map.get(preview["diff"], "capabilities_opened", [])
 
-  defp opened([], _env), do: nil
+  # The answer cannot tell an EHOS that read a document opening nothing from one that did not read
+  # it, so the person is told that the deployment checks it.
+  defp unread(true, []),
+    do: [
+      {"EHOS names nothing that the assistant document opens to an AI assistant.",
+       "An EHOS that does not read the document in a preview names nothing either. Then EHOS " <>
+         "checks the document when you deploy, and the deployment can also need " <>
+         "ehos.application.register."}
+    ]
 
-  defp opened(names, env),
+  defp unread(_sent?, _opened), do: []
+
+  defp opened_section([], _env), do: nil
+
+  defp opened_section(names, env),
     do: [
       "What its assistant document opens to an AI assistant, which the deployment in force in " <>
         "#{env} hides:",
