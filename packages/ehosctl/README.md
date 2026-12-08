@@ -23,7 +23,7 @@ application deployed and in use, step by step, is the
 `ehosctl` is a single binary that carries its own Erlang runtime, so it needs nothing installed to
 run. It does need [mise](https://mise.jdx.dev/installing-mise.html), which `init` uses to provide
 the generated project's toolchain, and `verify` to run an application under its own. It runs on
-macOS and Linux, on arm64 and x64. On Windows, it runs in WSL 2: see [Windows](#windows).
+macOS and Linux, on arm64 and x64. On Windows, use WSL 2, which is not tested yet: see [Windows](#windows).
 
 There are two ways to install it:
 
