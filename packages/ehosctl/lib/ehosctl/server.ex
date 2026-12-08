@@ -705,8 +705,8 @@ defmodule Ehosctl.Server do
         # The name it came to is not put into a command to copy: it is the one --yes refuses.
         {:error, :invalid,
          "ehosctl removed nothing. --yes needs --installation on the command line, with the " <>
-           "installation whose server it removes. A name from EHOSCTL_INSTALLATION, the " <>
-           "current installation or the only server on this computer (#{name} here) does not " <>
+           "installation whose server it removes. Without it, ehosctl came to #{name}, and a " <>
+           "name from EHOSCTL_INSTALLATION, the current installation or a default does not " <>
            "count."}
 
       parsed.flags[:yes] ->

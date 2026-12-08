@@ -111,6 +111,27 @@ defmodule Ehosctl.GovernedTest do
     def call([], _parsed, opts), do: {:ok, %{text: inspect(opts[:ca]), json: nil}}
   end
 
+  # Named as `ehosctl login`, which the person gives its installation: the CLI says none for it.
+  defmodule Login do
+    @moduledoc false
+    @behaviour Ehosctl.Command
+
+    @impl true
+    def name, do: :login
+    @impl true
+    def plane, do: :governed
+    @impl true
+    def group, do: :access
+    @impl true
+    def summary, do: "A command of this test."
+    @impl true
+    def chooses_installation?, do: true
+    @impl true
+    def spec, do: [about: "Sign in."]
+    @impl true
+    def call([], _parsed, _opts), do: {:ok, %{text: "signed in", json: nil}}
+  end
+
   setup %{tmp_dir: dir} do
     :ok =
       Config.write(
@@ -272,6 +293,13 @@ defmodule Ehosctl.GovernedTest do
       stderr =
         capture_io(:stderr, fn ->
           assert {0, _stdout} = governed(["chooser", "--json"], dir, [Chooser])
+        end)
+
+      assert stderr == ""
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["login"], dir, [Login]) == {0, "signed in\n"}
         end)
 
       assert stderr == ""

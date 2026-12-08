@@ -68,9 +68,9 @@ defmodule Ehosctl.ServerTest do
                   "machine. ehosctl changed nothing.\n"
 
   @yes_refused "ehosctl removed nothing. --yes needs --installation on the " <>
-                 "command line, with the installation whose server it removes. A name " <>
-                 "from EHOSCTL_INSTALLATION, the current installation or the only server " <>
-                 "on this computer (acme here) does not count.\n"
+                 "command line, with the installation whose server it removes. Without " <>
+                 "it, ehosctl came to acme, and a name from EHOSCTL_INSTALLATION, the " <>
+                 "current installation or a default does not count.\n"
 
   @link "https://ehos.192-0-2-7.sslip.io/people/log-in/" <> String.duplicate("aB3_-", 9)
   @invited_line "Invited ada@example.com. This link signs them in once, within 15 minutes:"

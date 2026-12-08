@@ -211,8 +211,8 @@ For a file with a passphrase, the copy records a key that `--ssh-key` gives only
 file on this computer.
 
 Otherwise the copy records no key, and the `tunnel` command gives `--ssh-key`. For several keys, it
-says `KEY` and lists the keys that it can be. For a passphrase, it names
-`~/.ssh/ehos_office_admin`.
+says `KEY` and lists the keys that it can be. For a file with a passphrase and no `--ssh-key`, it
+names `~/.ssh/ehos_office_admin`. Otherwise it says `KEY`.
 
 The copy does not record the sender as the administrator who logs in. The first `tunnel` finds who
 the person is from the line of their key on the server.

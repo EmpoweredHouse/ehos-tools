@@ -828,6 +828,30 @@ defmodule Ehosctl.ServerExportTest do
                %{"provider" => "gcp", "owner" => false, "ssh_key" => "/keys/ehos_office_admin"}
     end
 
+    test "records the key that --ssh-key gives with a passphrase when it is a file here", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age, [], @exporters_place)
+      sealed_with_passphrase(file)
+      stub_home(receiver)
+      key = Path.join(receiver, "keys/anna")
+      File.mkdir_p!(Path.dirname(key))
+      File.write!(key, "private")
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", key], [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false, "ssh_key" => "~/keys/anna"}
+    end
+
     test "records no key that --ssh-key gives with a passphrase when it is not a file here", %{
       giver: giver,
       receiver: receiver,

@@ -84,8 +84,9 @@ refusal on a computer with one server, and never overrides a current installatio
 
 - `Ehosctl.ServerTest`, "installation/2": the only server when nothing is named or current; not it
   when another installation is current; `trial` with none or several.
-- `Ehosctl.ServerTest`, `Ehosctl.ServerExportTest`, `Ehosctl.GovernedTest`: the line and its
-  source for each case, and none under `--json`, `CI` or without a terminal.
+- `Ehosctl.ServerTest`, `Ehosctl.GovernedTest`: the line and its source for each case, and none
+  under `--json`, `CI` or without a terminal; `Ehosctl.ServerExportTest`: none under `--json` for
+  a command that is not governed, as `Ehosctl.CLI` hands `--json` to every such command.
 
 ## Pros and cons of the options
 
