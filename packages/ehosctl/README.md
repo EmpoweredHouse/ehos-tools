@@ -23,8 +23,8 @@ application deployed and in use, step by step, is the
 `ehosctl` is a single binary that carries its own Erlang runtime, so it needs nothing installed to
 run. It does need [mise](https://mise.jdx.dev/installing-mise.html), which `init` uses to provide
 the generated project's toolchain, and `verify` to run an application under its own. It runs on
-macOS and Linux, on arm64 and x64. On Windows, try the Linux binary in WSL 2, which nobody has
-tested yet: see [Windows](#windows).
+macOS and Linux, on arm64 and x64. On Windows, try the Linux binary in WSL 2. Nobody has tested
+this yet: see [Windows](#windows).
 
 There are two ways to install it:
 
@@ -270,7 +270,7 @@ Prerequisites:
    wsl --install -d Ubuntu-24.04
    ```
 
-   Restart Windows if it asks. The Ubuntu terminal opens and asks for a new user name and password.
+   If Windows asks you to restart it, restart it. The Ubuntu terminal opens and asks for a new user name and password.
    CI tests `ehosctl` on Ubuntu 24.04, and mise installs a precompiled Erlang there.
 
 2. In the Ubuntu terminal, install the file watcher that Phoenix uses on Linux:
@@ -313,17 +313,28 @@ Prerequisites:
 8. Run `ehosctl init` in that directory, as on Linux.
 
 The browser on Windows opens the application at `http://localhost:4000`. WSL 2 forwards the
-connections to `localhost` on Windows into WSL. This is on by default. The setting
-`localhostForwarding=false` in `.wslconfig` turns it off.
+connections to `localhost` on Windows into WSL. This is on by default. If `localhost:4000` does
+not open, look in `%UserProfile%\.wslconfig`. Remove `localhostForwarding=false` from its `[wsl2]`
+section, then run `wsl --shutdown` in PowerShell.
 
 `ehosctl login` opens the sign-in page with `xdg-open`, which Ubuntu in WSL may not have. If no
-browser opens, open the URL that `ehosctl login` prints in the browser on Windows. The sign-in
-page then returns to `127.0.0.1` in WSL, which needs the same forwarding.
+browser opens, open the URL that `ehosctl login` prints in the browser on Windows. EHOS then sends
+the browser back to `127.0.0.1` in WSL, which needs the same forwarding. If the browser cannot
+reach `127.0.0.1`, run `ehosctl login` again: it listens on another port.
 
 Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
 file in your home directory that only you can read. With no keychain, `ehosctl server import`
-cannot keep the state passphrase, and prints how to read it from the copy. Set
-`EHOS_STATE_PASSPHRASE` to it for each `ehosctl server` command.
+cannot keep the state passphrase, and prints how to read it from the copy. Give it to ehosctl in
+`EHOS_STATE_PASSPHRASE`, for the commands that need it, such as `ehosctl server up` and
+`ehosctl doctor --installation`:
+
+```sh
+read -rs EHOS_STATE_PASSPHRASE
+export EHOS_STATE_PASSPHRASE
+```
+
+`read -rs` waits for the passphrase, pasted, without showing it or keeping it in your shell's
+history. The export lasts until you close that terminal.
 
 An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
 extension.
