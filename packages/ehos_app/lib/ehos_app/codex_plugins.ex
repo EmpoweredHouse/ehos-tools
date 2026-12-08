@@ -61,7 +61,8 @@ defmodule EhosApp.CodexPlugins do
 
   Missing Codex, malformed answers, different repositories, missing or disabled plugins, stale versions,
   and dirty or stale marketplace checkouts refuse review. A plugin its pin marks optional, as
-  `ehos-core`, is not required where the project's `.codex/config.toml` turns it off. `opts[:command]` selects `EhosApp.Command`.
+  `ehos-core`, is not required where the project's `.codex/config.toml` turns it off.
+  `opts[:command]` selects `EhosApp.Command`.
   The installed version is Codex's reported version, not a signature of locally modified cache files.
   """
   @spec check(Path.t(), keyword()) :: {:ok, [String.t()]} | {:error, String.t()}

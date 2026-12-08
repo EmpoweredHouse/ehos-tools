@@ -64,6 +64,7 @@ defmodule EhosApp.PluginPins do
   @doc """
   Returns each plugin's identity, release version, marketplace location, source commit and
   `ref`, the tag of its marketplace. Two plugins may share a marketplace, at one `ref` and commit.
+  A plugin marked `optional: true` may be turned off in a project.
   """
   @spec all() :: [map()]
   def all, do: @plugins

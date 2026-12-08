@@ -3073,8 +3073,9 @@ if Code.ensure_loaded?(Igniter) do
     its `:ref`, the tag of its marketplace, the `:commit` Codex pins, and `:former`, the `:name`,
     `:marketplace`, `:repo` and `:tag` an earlier version wrote, which an upgrade renames.
     `ehos-app`'s, and `ehos-core`'s, which comes from `ehos-app`'s marketplace at its tag and
-    commit (T-33), also have the `:path` of that marketplace's file. Each plugin's commit is the one
-    its tag names, which a test with the network checks.
+    commit (T-33), also have the `:path` of that marketplace's file, and `ehos-core` is
+    `:optional`, which a developer may turn off. Each plugin's commit is the one its tag names,
+    which a test with the network checks.
     """
     @spec plugins() :: [map()]
     def plugins, do: @plugins
