@@ -84,8 +84,8 @@ To sign in to the application on your own computer, [try it on a local EHOS](doc
 mise use -g github:EmpoweredHouse/ehos-tools
 ```
 
-`ehosctl` runs on macOS and Linux, on arm64 and x64. On Windows, it runs in WSL 2, which is not
-tested yet ([how](packages/ehosctl/README.md#windows)). The binaries are
+`ehosctl` runs on macOS and Linux, on arm64 and x64. On Windows, try the Linux binary in WSL 2,
+which nobody has tested yet ([how](packages/ehosctl/README.md#windows)). The binaries are
 also attached to each [release](https://github.com/empoweredhouse/ehos-tools/releases), with a
 `SHA256SUMS` file to check them against. [`ehosctl`'s README](packages/ehosctl/README.md#installing)
 has the rest: [a GitHub token for mise](packages/ehosctl/README.md#a-github-token-for-mise),

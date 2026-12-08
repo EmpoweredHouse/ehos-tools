@@ -23,7 +23,8 @@ application deployed and in use, step by step, is the
 `ehosctl` is a single binary that carries its own Erlang runtime, so it needs nothing installed to
 run. It does need [mise](https://mise.jdx.dev/installing-mise.html), which `init` uses to provide
 the generated project's toolchain, and `verify` to run an application under its own. It runs on
-macOS and Linux, on arm64 and x64. On Windows, use WSL 2, which is not tested yet: see [Windows](#windows).
+macOS and Linux, on arm64 and x64. On Windows, try the Linux binary in WSL 2, which nobody has
+tested yet: see [Windows](#windows).
 
 There are two ways to install it:
 
@@ -257,7 +258,11 @@ step fails, open an [issue](https://github.com/EmpoweredHouse/ehos-tools/issues)
 
 ### Run ehosctl in WSL 2
 
-Prerequisites: Windows 10 version 2004 or later, or Windows 11, and administrator rights.
+Prerequisites:
+
+- Windows 10 version 2004 or later, or Windows 11.
+- Administrator rights.
+- Hardware virtualization turned on in the firmware (BIOS or UEFI).
 
 1. In PowerShell, as an administrator, install WSL 2 with Ubuntu 24.04:
 
@@ -268,10 +273,25 @@ Prerequisites: Windows 10 version 2004 or later, or Windows 11, and administrato
    Restart Windows if it asks. The Ubuntu terminal opens and asks for a new user name and password.
    CI tests `ehosctl` on Ubuntu 24.04, and mise installs a precompiled Erlang there.
 
-2. In the Ubuntu terminal, [install mise](https://mise.jdx.dev/installing-mise.html) and activate it
-   in your shell.
+2. In the Ubuntu terminal, install the file watcher that Phoenix uses on Linux:
 
-3. Install `ehosctl` with mise, as on Linux:
+   ```sh
+   sudo apt install inotify-tools
+   ```
+
+   Without it, Phoenix does not reload the page when a file changes.
+
+3. Give git your name and email address. `init` makes the first commit of the project, and git
+   stops without them:
+
+   ```sh
+   git config --global user.name "Your Name"
+   git config --global user.email you@example.com
+   ```
+
+4. [Install mise](https://mise.jdx.dev/installing-mise.html) and activate it in your shell.
+
+5. Install `ehosctl` with mise, as on Linux:
 
    ```sh
    mise use -g github:EmpoweredHouse/ehos-tools
@@ -279,22 +299,32 @@ Prerequisites: Windows 10 version 2004 or later, or Windows 11, and administrato
 
    mise picks `linux_x64` on an x64 PC and `linux_arm64` on an arm64 PC.
 
-4. Make Docker available in Ubuntu. Use one of these:
+6. Make Docker available in Ubuntu. Use one of these:
 
    - Docker Desktop for Windows, with its WSL integration turned on for Ubuntu-24.04.
    - Docker Engine, installed in Ubuntu as on any Ubuntu server.
 
    `docker info` in the Ubuntu terminal then shows the server.
 
-5. Keep your projects in the Ubuntu home directory, for example `~/projects`. Do not put them on
+7. Keep your projects in the Ubuntu home directory, for example `~/projects`. Do not put them on
    the Windows disk, under `/mnt/c`. WSL reads the Windows disk slowly, and the file watchers of
    Phoenix do not see the changes that Windows programs make there.
 
-6. Run `ehosctl init` in that directory, as on Linux.
+8. Run `ehosctl init` in that directory, as on Linux.
 
-The browser on Windows opens the application of WSL at `http://localhost:4000`, because WSL 2
-forwards `localhost` to Windows. An editor on Windows can open the project in WSL: Visual Studio
-Code does this with its WSL extension.
+The browser on Windows opens the application at `http://localhost:4000`. WSL 2 forwards the
+connections to `localhost` on Windows into WSL. This is on by default; `localhostForwarding` in
+`.wslconfig` turns it off.
+
+`ehosctl login` opens the sign-in page with `xdg-open`, which Ubuntu in WSL may not have. If no
+browser opens, open the URL that `ehosctl login` prints in the browser on Windows.
+
+Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
+file in your home directory that only you can read. `ehosctl server import` refuses with no
+keychain: set `EHOS_STATE_PASSPHRASE` for each `ehosctl server` command instead.
+
+An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
+extension.
 
 ### Why there is no Windows binary
 
