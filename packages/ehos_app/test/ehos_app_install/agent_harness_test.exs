@@ -1697,6 +1697,25 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              }
     end
 
+    test "keeps ehos-core off where ehos-app is off and the ehos-tools marketplace has no source" do
+      settings = """
+      {
+        "extraKnownMarketplaces": {
+          "ehos-tools": {},
+          "ehos-app": {"source": {"source": "github", "repo": "EmpoweredHouse/ehos-tools", "ref": "ehos-app-v0.15.0", "path": ".claude-plugin/ehos-app.json"}}
+        },
+        "enabledPlugins": {"ehos-app@ehos-tools": true, "ehos-app@ehos-app": false}
+      }
+      """
+
+      plugins = settings |> with_settings() |> settings() |> Map.fetch!("enabledPlugins")
+
+      assert Map.take(plugins, ["ehos-app@ehos-app", "ehos-core@ehos-app"]) == %{
+               "ehos-app@ehos-app" => false,
+               "ehos-core@ehos-app" => false
+             }
+    end
+
     test "turns the plugin off from ehos-app where the developer enables it from an ehos-tools of their own" do
       settings = """
       {

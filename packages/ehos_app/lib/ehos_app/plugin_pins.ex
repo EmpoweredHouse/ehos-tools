@@ -25,9 +25,11 @@ defmodule EhosApp.PluginPins do
                pin: EhosApp.Pins.fetch!("ehos-app plugin"),
                tag: @plugin <> "-v"
              },
+             # A developer may turn ehos-core off: it holds no skill a review needs (T-33).
              %{
                name: "ehos-core",
                marketplace: @plugin,
+               optional: true,
                pin: EhosApp.Pins.fetch!("ehos-core plugin"),
                tag: @plugin <> "-v",
                tagged: EhosApp.Pins.fetch!("ehos-app plugin").version

@@ -105,6 +105,26 @@ defmodule EhosApp.CodexPluginsTest do
     assert message =~ "Cannot verify the pinned Codex plugins"
   end
 
+  test "requires ehos-core where the project's config cannot be read", %{dir: dir} do
+    File.write!(Path.join(dir, ".codex/config.toml"), "plugins = [")
+    installed = Enum.reject(Fixture.installed(), &(&1["pluginId"] == "ehos-core@ehos-app"))
+
+    stub(EhosApp.CommandMock, :run, fn
+      "codex", ["plugin", "list", "--marketplace", _marketplace, "--json"], _dir ->
+        {:ok, JSON.encode!(%{"installed" => installed})}
+
+      program, args, run_dir ->
+        Fixture.answer(program, args, run_dir)
+    end)
+
+    assert {:error, message} = CodexPlugins.check(dir, command: EhosApp.CommandMock)
+    assert message =~ "Cannot verify the pinned Codex plugins"
+  end
+
+  test "only ehos-core is optional" do
+    assert for(plugin <- CodexPlugins.pins(), plugin[:optional], do: plugin.name) == ["ehos-core"]
+  end
+
   test "refuses missing, disabled, stale and differently sourced installed plugins", %{dir: dir} do
     [first | rest] = Fixture.installed()
 

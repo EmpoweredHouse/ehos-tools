@@ -60,9 +60,8 @@ defmodule EhosApp.CodexPlugins do
   Verifies that the expected plugin versions are enabled and their marketplaces have the pinned commits.
 
   Missing Codex, malformed answers, different repositories, missing or disabled plugins, stale versions,
-  and dirty or stale marketplace checkouts refuse review. A plugin that shares a marketplace with the
-  one before it, as `ehos-core` with `ehos-app`, is not required where the project's
-  `.codex/config.toml` turns it off. `opts[:command]` selects `EhosApp.Command`.
+  and dirty or stale marketplace checkouts refuse review. A plugin its pin marks optional, as
+  `ehos-core`, is not required where the project's `.codex/config.toml` turns it off. `opts[:command]` selects `EhosApp.Command`.
   The installed version is Codex's reported version, not a signature of locally modified cache files.
   """
   @spec check(Path.t(), keyword()) :: {:ok, [String.t()]} | {:error, String.t()}
@@ -84,14 +83,15 @@ defmodule EhosApp.CodexPlugins do
     if File.regular?(Path.join(dir, ".codex/config.toml")), do: :ok, else: {:error, @failure}
   end
 
-  # Each marketplace's plugins that the project needs: the first always, and the others unless
-  # `.codex/config.toml` sets their `enabled` to false. `ehos-core` holds no skill a review needs,
-  # so a developer may turn it off, and `setup` does not add it back (T-33).
+  # Each marketplace's plugins that the project needs: every one but an optional plugin that
+  # `.codex/config.toml` turns off. `ehos-core` holds no skill a review needs, so a developer may
+  # turn it off, and `setup` does not add it back (T-33). A marketplace keeps its first plugin,
+  # which `installed_at?/3` asks Codex by.
   defp required(dir) do
     off = turned_off(dir)
 
-    for [first | others] <- marketplaces(),
-        do: [first | Enum.reject(others, &("#{&1.name}@#{&1.marketplace}" in off))]
+    for plugins <- marketplaces(),
+        do: Enum.reject(plugins, &(&1[:optional] && "#{&1.name}@#{&1.marketplace}" in off))
   end
 
   # A config that cannot be read turns nothing off, so every plugin stays required.

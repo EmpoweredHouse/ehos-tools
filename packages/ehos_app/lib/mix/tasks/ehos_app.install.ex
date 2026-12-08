@@ -3276,8 +3276,9 @@ if Code.ensure_loaded?(Igniter) do
 
     # Whether the developer's settings, before this run, turn the plugin off, under its
     # marketplace or its former one. Off under its marketplace and on under the former one, whose
-    # marketplace is still there, is what an earlier run wrote for a fork of the developer's, not
-    # a decline; an entry left under the former name with no such marketplace is no fork.
+    # marketplace is still there and readable, is what an earlier run wrote for a fork of the
+    # developer's, not a decline; an entry left under the former name with no such marketplace is
+    # no fork.
     defp declined?(settings, plugin) do
       plugins = settings["enabledPlugins"]
       former = former_key(plugin) && plugins[former_key(plugin)]
@@ -3289,7 +3290,7 @@ if Code.ensure_loaded?(Igniter) do
 
     defp former_marketplace?(settings, %{former: former}) do
       marketplaces = settings["extraKnownMarketplaces"]
-      object?(marketplaces) and object?(marketplaces[former.marketplace])
+      object?(marketplaces) and readable_marketplace?(marketplaces[former.marketplace])
     end
 
     defp plugin_names([name]), do: name
