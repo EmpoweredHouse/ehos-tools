@@ -270,7 +270,8 @@ Prerequisites:
    wsl --install -d Ubuntu-24.04
    ```
 
-   If Windows asks you to restart it, restart it. The Ubuntu terminal opens and asks for a new user name and password.
+   If Windows asks you to restart it, restart it. The Ubuntu terminal opens and asks for a new
+   user name and password.
    CI tests `ehosctl` on Ubuntu 24.04, and mise installs a precompiled Erlang there.
 
 2. In the Ubuntu terminal, install the file watcher that Phoenix uses on Linux:
@@ -320,21 +321,23 @@ section, then run `wsl --shutdown` in PowerShell.
 `ehosctl login` opens the sign-in page with `xdg-open`, which Ubuntu in WSL may not have. If no
 browser opens, open the URL that `ehosctl login` prints in the browser on Windows. EHOS then sends
 the browser back to `127.0.0.1` in WSL, which needs the same forwarding. If the browser cannot
-reach `127.0.0.1`, run `ehosctl login` again: it listens on another port.
+reach `127.0.0.1`, turn localhost forwarding on as above. If it is on, run `ehosctl login` again:
+it listens on another port.
 
 Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
 file in your home directory that only you can read. With no keychain, `ehosctl server import`
-cannot keep the state passphrase, and prints how to read it from the copy. Give it to ehosctl in
-`EHOS_STATE_PASSPHRASE`, for the commands that need it, such as `ehosctl server up` and
-`ehosctl doctor --installation`:
+cannot keep the state passphrase, and prints how to read it from the copy. Give the passphrase to
+each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation`:
 
 ```sh
+unset EHOS_STATE_PASSPHRASE
 read -rs EHOS_STATE_PASSPHRASE
-export EHOS_STATE_PASSPHRASE
+EHOS_STATE_PASSPHRASE="$EHOS_STATE_PASSPHRASE" ehosctl server up
 ```
 
-`read -rs` waits for the passphrase, pasted, without showing it or keeping it in your shell's
-history. The export lasts until you close that terminal.
+`read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
+it in its history. The last line gives it to that one command and does not export it. Run
+`unset EHOS_STATE_PASSPHRASE` when you are done.
 
 An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
 extension.
