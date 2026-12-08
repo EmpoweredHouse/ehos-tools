@@ -3,7 +3,9 @@
 This page is for a developer on Windows who wants to use `ehosctl`. No Windows binary of `ehosctl`
 is built. Run the Linux binary in WSL 2, the Linux that Windows runs in a light virtual machine.
 Nobody has tested this route end to end yet. If a step fails, open an
-[issue](https://github.com/EmpoweredHouse/ehos-tools/issues).
+[issue](https://github.com/EmpoweredHouse/ehos-tools/issues). The
+[glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
+defines the words of this page.
 
 ## Install ehosctl in WSL 2
 
@@ -78,22 +80,22 @@ it listens on another port.
 Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
 file in your home directory that only you can read. With no keychain, `ehosctl server import`
 cannot keep the state passphrase, and prints how to read it from the copy. Give the passphrase to
-each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation`:
+each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation`. In
+bash, the shell of Ubuntu:
 
 ```sh
-unset EHOS_STATE_PASSPHRASE
-read -rs EHOS_STATE_PASSPHRASE
-EHOS_STATE_PASSPHRASE="$EHOS_STATE_PASSPHRASE" ehosctl server up
+(unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up)
 ```
 
 `read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
-it in its history. The last line gives it to that one command and does not export it. Run
-`unset EHOS_STATE_PASSPHRASE` when you are done.
+it in its history. The parentheses start a subshell, which ends with the command. Only that one
+command gets the passphrase. `set +ax` keeps it out of the environment and out of a trace, and
+`IFS=` keeps the spaces at its start and end.
 
 An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
 extension.
 
-## Why there is no Windows binary
+## Background: why there is no Windows binary
 
 - **ehosctl cannot give the terminal to a step.** `init` and `verify` run each step through an
   Erlang port. ehosctl reads what the step prints, and keeps its own stdin for the step, so that

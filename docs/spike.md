@@ -266,7 +266,7 @@ Linux was tried after the spike, and CI was added to prove both platforms on eve
   `mise use -g github:EmpoweredHouse/ehos-tools` on all four. The end-to-end jobs read
   `ehos_contract` and this repository, both public, with no token (Open, point 1).
 - **Windows is not supported.** The reasons, starting with a port's program getting pipes for
-  its stdin on Windows, are in [`packages/ehosctl/README.md`](../packages/ehosctl/README.md#windows).
+  its stdin on Windows, are in [`windows.md`](windows.md#background-why-there-is-no-windows-binary).
 
 ## Not done yet
 
