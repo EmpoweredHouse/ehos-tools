@@ -36,11 +36,9 @@ defmodule EhosApp.CodexPlugins do
       end)
   end
 
-  # The pins grouped by marketplace, in order: two plugins of one marketplace, as `ehos-app` and
-  # `ehos-core`, share its repository and commit, and TOML refuses a table written twice.
-  defp marketplaces do
-    pins() |> Enum.chunk_by(& &1.marketplace)
-  end
+  # Two plugins of one marketplace, as `ehos-app` and `ehos-core`, share its repository and
+  # commit, and TOML refuses a table written twice.
+  defp marketplaces, do: EhosApp.PluginPins.by_marketplace()
 
   @doc """
   Installs the configured plugins with Codex and verifies the result.

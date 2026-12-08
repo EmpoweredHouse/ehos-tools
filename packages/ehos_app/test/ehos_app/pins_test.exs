@@ -126,4 +126,15 @@ defmodule EhosApp.PinsTest do
     %{ref: app_ref} = Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-app"))
     assert Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-core")).ref == app_ref
   end
+
+  test "groups the plugins by marketplace, each marketplace once" do
+    groups =
+      for plugins <- EhosApp.PluginPins.by_marketplace(),
+          do: {hd(plugins).marketplace, Enum.map(plugins, & &1.name)}
+
+    assert groups == [
+             {"ehos-app", ["ehos-app", "ehos-core"]},
+             {"ehos-contract", ["ehos-contract"]}
+           ]
+  end
 end

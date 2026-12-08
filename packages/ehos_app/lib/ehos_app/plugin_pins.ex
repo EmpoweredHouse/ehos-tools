@@ -65,4 +65,15 @@ defmodule EhosApp.PluginPins do
   """
   @spec all() :: [map()]
   def all, do: @plugins
+
+  @doc """
+  Returns the plugins grouped by marketplace, each group in `all/0`'s order and the groups in the
+  order of their first plugin: `ehos-app` and `ehos-core` share one marketplace, which a project's
+  settings name once.
+  """
+  @spec by_marketplace() :: [[map()]]
+  def by_marketplace do
+    for marketplace <- @plugins |> Enum.map(& &1.marketplace) |> Enum.uniq(),
+        do: Enum.filter(@plugins, &(&1.marketplace == marketplace))
+  end
 end
