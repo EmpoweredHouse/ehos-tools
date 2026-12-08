@@ -68,9 +68,9 @@ defmodule Ehosctl.ServerTest do
                   "machine. ehosctl changed nothing.\n"
 
   @yes_refused "ehosctl removed nothing. --yes needs --installation on the " <>
-                 "command line, with the installation whose server it removes. " <>
-                 "EHOSCTL_INSTALLATION and the current installation (acme here) do not " <>
-                 "count.\n"
+                 "command line, with the installation whose server it removes. A name " <>
+                 "from EHOSCTL_INSTALLATION, the current installation or the only server " <>
+                 "on this computer (acme here) does not count.\n"
 
   @link "https://ehos.192-0-2-7.sslip.io/people/log-in/" <> String.duplicate("aB3_-", 9)
   @invited_line "Invited ada@example.com. This link signs them in once, within 15 minutes:"
@@ -1554,7 +1554,10 @@ defmodule Ehosctl.ServerTest do
       made(home, "acme")
       mock_no_question()
 
-      # Neither the current installation nor EHOSCTL_INSTALLATION names it for --yes.
+      # Neither the only server, the current installation nor EHOSCTL_INSTALLATION names it for
+      # --yes.
+      assert ehosctl(~w(server down --yes), opts) == {2, "", @yes_refused}
+
       current!(opts, "acme")
       assert ehosctl(~w(server down --yes), opts) == {2, "", @yes_refused}
 

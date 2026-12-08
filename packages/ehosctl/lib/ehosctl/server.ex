@@ -697,16 +697,17 @@ defmodule Ehosctl.Server do
   # when GitHub deletes a repository: a `y` typed out of habit, or an installation mistaken for
   # the current one, removes nothing, and the command fails so a script sees it. `--yes` asks
   # nothing, and is taken only with `--installation` on the command line itself, so a script says
-  # in its own words which server it removes, never through EHOSCTL_INSTALLATION or the current
-  # installation (ehos-tools#430).
+  # in its own words which server it removes, never through EHOSCTL_INSTALLATION, the current
+  # installation or the only server (ehos-tools#430).
   defp confirmed(:down, name, parsed, opts) do
     cond do
       parsed.flags[:yes] and parsed.options[:installation] == nil ->
         # The name it came to is not put into a command to copy: it is the one --yes refuses.
         {:error, :invalid,
          "ehosctl removed nothing. --yes needs --installation on the command line, with the " <>
-           "installation whose server it removes. EHOSCTL_INSTALLATION and the current " <>
-           "installation (#{name} here) do not count."}
+           "installation whose server it removes. A name from EHOSCTL_INSTALLATION, the " <>
+           "current installation or the only server on this computer (#{name} here) does not " <>
+           "count."}
 
       parsed.flags[:yes] ->
         :ok
