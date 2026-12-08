@@ -352,6 +352,27 @@ defmodule Ehosctl.ServerExportTest do
       assert File.exists?(Path.join(giver, "office.age"))
     end
 
+    test "says its installation at a terminal, and not under --json", %{giver: giver, age: age} do
+      installation(giver)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      for _run <- 1..2 do
+        mock_check()
+        mock_age_found(age)
+
+        Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
+          File.cp!(tar, out)
+          0
+        end)
+      end
+
+      {0, _stdout, "Installation: office, from --installation\n"} =
+        ehosctl(~w(server export --installation office --passphrase --output a.age), [])
+
+      {0, _json, ""} =
+        ehosctl(~w(server export --installation office --passphrase --output b.age --json), [])
+    end
+
     test "does not write over a file, unless --force", %{giver: giver, age: age} do
       installation(giver)
       File.write!(Path.join(giver, "office.age"), "mine")
