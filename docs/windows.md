@@ -88,9 +88,10 @@ bash, the shell of Ubuntu:
 ```
 
 `read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
-it in its history. The parentheses start a subshell, which ends with the command. Only that one
-command gets the passphrase. `set +ax` keeps it out of the environment and out of a trace, and
-`IFS=` keeps the spaces at its start and end.
+it in its history. The parentheses start a subshell, which ends with the command. No other
+command of your shell gets the passphrase. `unset v` and `set +ax` keep the variable `v` out of the
+environment of ehosctl and out of a trace. `IFS=` keeps the spaces at the start and end of the
+passphrase.
 
 An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
 extension.
