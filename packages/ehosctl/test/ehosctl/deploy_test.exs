@@ -1,6 +1,8 @@
 defmodule Ehosctl.DeployTest do
   use Ehosctl.SignInCase
 
+  alias Ehosctl.BundleFixture
+
   doctest Ehosctl.Review
   doctest Ehosctl.Mail, only: [relay_warning: 2]
 
@@ -15,6 +17,7 @@ defmodule Ehosctl.DeployTest do
   # A domain's graph document as `mix ehos_contract.graph --output` writes it, in the client's
   # language.
   @graph ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "name": "ledger", "label": "Księga"}\n)
+  @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
 
   @deployments "/api/v1/applications/ledger/environments/staging/deployments"
   # An environment's name with `$(…)`, a single quote and ESC: a shell would expand the first in
@@ -295,9 +298,8 @@ defmodule Ehosctl.DeployTest do
 
       assert ehosctl(deploy(file, ["--preview"]), opts) ==
                {2, "",
-                "ehosctl: --preview does not accept --image: EHOS previews only the application " <>
-                  "manifest, and checks the image when you deploy. Remove --image from the " <>
-                  "preview.\n"}
+                "ehosctl: --preview does not accept --image: EHOS checks the image when you " <>
+                  "deploy. Remove --image from the preview.\n"}
 
       assert FakeProvider.requests(provider, "POST /api/v1/deployments") == []
       assert FakeProvider.requests(provider, "POST /api/v1/deployments/preview") == []
@@ -511,8 +513,8 @@ defmodule Ehosctl.DeployTest do
 
       assert ehosctl(preview_of(file, ["--graph", graph]), opts) ==
                {2, "",
-                "ehosctl: --preview does not accept --graph: EHOS previews only the application " <>
-                  "manifest. Give the graph documents when you deploy.\n"}
+                "ehosctl: --preview does not accept --graph: EHOS does not check the graph " <>
+                  "documents in a preview. Give the graph documents when you deploy.\n"}
     end
   end
 
@@ -1020,8 +1022,8 @@ defmodule Ehosctl.DeployTest do
 
       assert ehosctl(preview_of(file, ["--commit", @commit]), opts) ==
                {2, "",
-                "ehosctl: --preview does not accept --commit or --ref: EHOS previews only the " <>
-                  "application manifest. Give them when you deploy.\n"}
+                "ehosctl: --preview does not accept --commit or --ref: EHOS does not record " <>
+                  "them in a preview. Give them when you deploy.\n"}
 
       assert FakeProvider.requests(provider, "POST /api/v1/deployments") == []
       assert FakeProvider.requests(provider, "POST /api/v1/deployments/preview") == []
@@ -1293,6 +1295,107 @@ defmodule Ehosctl.DeployTest do
                    database  postgresql  cannot be bound: "no resource\e[2J"
 
                   """ <> to_deploy(file), ""}
+    end
+
+    # eh-os#2048: the preview reads the assistant document as the deployment does.
+    test "with --bundle, sends the manifest and the assistant document without the graph " <>
+           "documents, and offers to deploy the bundle",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      preview_answer(provider, 200, preview())
+      serve_bundle_v3(provider, 200)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
+
+      assert ehosctl(bundle_preview(dir), opts) ==
+               {0,
+                @preview_head <>
+                  @register_held <> @grows <> @needs_bound <> to_deploy_bundle(dir), ""}
+
+      assert [request] = FakeProvider.requests(provider, "POST /api/v1/deployments/preview")
+      assert request.query == %{"environment" => "staging"}
+      assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"assistant", @assistant}]
+      assert FakeProvider.requests(provider, "POST /api/v1/deployments") == []
+    end
+
+    test "with --bundle, sends the manifest alone when the bundle has no assistant document, " <>
+           "or EHOS does not read one",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      preview_answer(provider, 200, preview())
+      serve_bundle_v3(provider, 404)
+      plain = Path.join(tmp_dir, "plain")
+      BundleFixture.write(plain, @manifest, [{"domain.Ledger.json", @graph}])
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [], @assistant)
+
+      assert {0, _stdout, ""} = ehosctl(bundle_preview(plain), opts)
+      assert {0, _stdout, stderr} = ehosctl(bundle_preview(dir), opts)
+
+      assert stderr ==
+               "! #{provider.issuer} does not take assistant documents yet.\n" <>
+                 "  Its EHOS does not read ehos.bundle/v3, so ehosctl sent the bundle without " <>
+                 "ehos.assistant.json. The application opens nothing to an AI assistant there " <>
+                 "until the operator upgrades EHOS.\n"
+
+      assert FakeProvider.requests(provider, "POST /api/v1/deployments/preview") == [
+               posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview"),
+               posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview")
+             ]
+    end
+
+    test "names what the assistant document opens to an AI assistant, and why it needs " <>
+           "ehos.application.register, and keeps it under --json",
+         %{provider: provider, opts: opts, manifest: file} do
+      opened =
+        preview(%{
+          "diff" =>
+            Map.put(preview()["diff"], "capabilities_opened", ["ledger.post", "ledger.list"])
+        })
+
+      preview_answer(provider, 200, opened)
+
+      assert ehosctl(preview_of(file), opts) ==
+               {0,
+                @preview_head <>
+                  """
+                  This deployment puts another authority in force in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
+
+                  """ <>
+                  @grows <>
+                  """
+                  What its assistant document opens to an AI assistant, which the deployment in force in staging hides:
+                    ledger.post, ledger.list
+
+                  """ <> @needs_bound <> to_deploy(file), ""}
+
+      {0, stdout, ""} = ehosctl(preview_of(file, ["--json"]), opts)
+      assert JSON.decode!(stdout) == kept(opened)
+
+      empty =
+        Map.new(preview()["diff"], fn {key, value} ->
+          {key, if(is_map(value), do: %{}, else: [])}
+        end)
+
+      preview_answer(
+        provider,
+        200,
+        preview(%{
+          "authority" => "unchanged",
+          "diff" => Map.put(empty, "capabilities_opened", ["ledger.post"])
+        })
+      )
+
+      assert ehosctl(preview_of(file), opts) ==
+               {0,
+                @preview_head <>
+                  """
+                  This deployment opens capabilities to an AI assistant in staging, so it also needs ehos.application.register there. You hold it.
+
+                  This application manifest grants what the version in force grants. The deployment changes the authority of no one in staging.
+
+                  What its assistant document opens to an AI assistant, which the deployment in force in staging hides:
+                    ledger.post
+
+                  """ <> @needs_bound <> to_deploy(file), ""}
     end
 
     test "says a manifest that grants what is in force changes no one's authority",
@@ -1689,6 +1792,15 @@ defmodule Ehosctl.DeployTest do
   defp odd_deploy(file),
     do: ["deploy", "ledger", "--env", @odd, "--image", @image, "--manifest", file]
 
+  defp bundle_preview(dir),
+    do: ["deploy", "ledger", "--env", "staging", "--bundle", dir, "--preview"]
+
+  defp to_deploy_bundle(dir),
+    do: """
+    Next:
+      ehosctl deploy ledger --env staging --bundle #{EhosPlatform.Shell.word(dir)} --image IMAGE --installation local
+    """
+
   defp preview_of(file, extra \\ []),
     do: ["deploy", "ledger", "--env", "staging", "--manifest", file, "--preview" | extra]
 
@@ -1819,14 +1931,16 @@ defmodule Ehosctl.DeployTest do
   end
 
   # A preview as `--json` prints it: kept to what is read, so without the capabilities'
-  # descriptions, and with no grantable_grown from an EHOS that does not say it.
+  # descriptions, and with no grantable_grown or capabilities_opened from an EHOS that does not
+  # say it.
   defp kept(preview),
     do:
-      Map.update!(
-        preview,
+      preview
+      |> Map.update!(
         "described",
         &(&1 |> Map.delete("capabilities") |> Map.put("grantable_grown", []))
       )
+      |> update_in(["diff"], &Map.put_new(&1, "capabilities_opened", []))
 
   # What `deploy --preview` prints for `preview/0`, with `after_needs`, what a test is about,
   # after its needs, and `ending` last.

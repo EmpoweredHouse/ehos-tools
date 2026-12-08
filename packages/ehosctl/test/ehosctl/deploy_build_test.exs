@@ -932,7 +932,7 @@ defmodule Ehosctl.DeployBuildTest do
       assert requests(provider) == []
     end
 
-    test "is in place of --manifest and --graph, and not taken with --preview",
+    test "is in place of --manifest and --graph",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       dir = Path.join(tmp_dir, "bundle")
       BundleFixture.write(dir, @manifest, [])
@@ -953,25 +953,6 @@ defmodule Ehosctl.DeployBuildTest do
                "ehosctl: --bundle replaces --manifest and --graph: the bundle holds the " <>
                  "application manifest and the graph documents. Give --bundle, or --manifest and " <>
                  "--graph.\n"
-
-      {2, "", stderr} = ehosctl(deploy(["--bundle", dir, "--preview"]), opts)
-
-      assert stderr ==
-               "ehosctl: --preview does not accept --bundle: EHOS previews only the application " <>
-                 "manifest. Give `--manifest #{EhosPlatform.Shell.word(file)}` to preview it.\n"
-
-      # The path quoted for a shell, and left out where it would not paste as it is.
-      for {bundle, said} <- [
-            {"it's x$(id)",
-             ~S{Give `--manifest 'it'\''s x$(id)/ehos.manifest.json'` to preview it.}},
-            {~S{a\b}, "Give --manifest with the bundle's ehos.manifest.json to preview it."},
-            {"x\e", "Give --manifest with the bundle's ehos.manifest.json to preview it."}
-          ] do
-        assert ehosctl(deploy(["--bundle", bundle, "--preview"]), opts) ==
-                 {2, "",
-                  "ehosctl: --preview does not accept --bundle: EHOS previews only the " <>
-                    "application manifest. " <> said <> "\n"}
-      end
 
       {2, "", stderr} = ehosctl(deploy(["--image", @image]), opts)
 

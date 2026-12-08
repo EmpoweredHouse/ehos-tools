@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl deploy --preview` accepts `--bundle`. It sends the manifest and the assistant
+      document of the bundle, so the preview says which capabilities the document opens to an AI
+      assistant, and that the deployment then also needs `ehos.application.register`. `--json`
+      gives them in `diff.capabilities_opened`.
+time: 2026-12-08T15:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1525
