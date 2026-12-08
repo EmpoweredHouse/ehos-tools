@@ -4,8 +4,11 @@ body: |-
     The installer enables the `ehos-core` plugin beside `ehos-app` in `.claude/settings.json` and
       `.codex/config.toml`. `ehos-core` has the skills to plan a change and to look back on it. It comes
       from the `ehos-app` marketplace, at the same tag. An upgrade adds it to `.claude/settings.json`.
-      If the developer set it to `false`, it stays off. An upgrade does not change an existing
-      `.codex/config.toml`: the notice that the installer prints shows the settings to merge, with `ehos-core`.
+      If the developer set it, or `ehos-app`, to `false` there, it stays off. An upgrade changes an
+      existing `.codex/config.toml` only where it moves the first Codex configuration of `ehos_app`,
+      in which `ehos-app` came from the `ehos-tools` marketplace, and it adds `ehos-core` to it. For
+      any other `.codex/config.toml`, the notice that the installer prints shows the settings to
+      merge, with `ehos-core`.
 time: 2026-12-07T12:00:00.000000+01:00
 custom:
     Breaking: "No"
