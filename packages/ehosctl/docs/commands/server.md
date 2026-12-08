@@ -6,8 +6,10 @@ for the installation administrator. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page.
 
+The `server` commands read the state passphrase of the installation:
+[Give the state passphrase](#give-the-state-passphrase).
+
 ```sh
-export EHOS_STATE_PASSPHRASE=…        # encrypts the state of OpenTofu; keep it with your passwords
 ehosctl doctor                        # the tools, cloud account and GitHub token these commands need
 ehosctl server up --provider oci      # make the server; wait until k3s runs on it
 ehosctl server tunnel                 # an SSH tunnel to its Kubernetes API, and a kubeconfig
@@ -38,6 +40,34 @@ current installation, else `trial`. The files of its server are in `~/.ehos/<nam
 
 Each command that these commands suggest, such as the tunnel after `up`, names the installation. So
 it reaches the same server, whichever installation is current when you run it.
+
+## Give the state passphrase
+
+The state passphrase encrypts the state of OpenTofu in `~/.ehos/<name>/`. Keep it in your password
+manager. `ehosctl server` reads it from `EHOS_STATE_PASSPHRASE`. If the variable is not set, it
+reads the passphrase that `ehosctl server import` kept in the keychain.
+
+Give the passphrase to one command in a subshell. In zsh, the shell of macOS:
+
+```sh
+(unset v; set +ax; IFS= read -rs 'v?State passphrase: ' && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --provider oci)
+```
+
+In bash:
+
+```sh
+(unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --provider oci)
+```
+
+`read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
+it in its history. The parentheses start a subshell, which ends with the command. No other command
+of your shell gets the passphrase. `unset v` and `set +ax` keep the variable `v` out of the
+environment of ehosctl and out of a trace. `IFS=` keeps the spaces at the start and end of the
+passphrase.
+
+Do not type the passphrase on the command line, and do not export it. The shell keeps a command
+line in its history. An exported variable reaches each program that the shell starts after it,
+such as the build script of a dependency.
 
 ## Check this machine before the first server
 
@@ -256,8 +286,10 @@ that owns the installation uses it when no installation administrator is left, a
 `~/.ehos/<installation>/` is old or lost. After `adopt`, `up`, `tunnel`, `status`, `server admin`
 and `down` work on the server again.
 
+Give `adopt` a new state passphrase, not the passphrase of the old copy, as
+[Give the state passphrase](#give-the-state-passphrase) shows.
+
 ```sh
-export EHOS_STATE_PASSPHRASE=…   # a new passphrase, not the passphrase of the old copy
 ehosctl server adopt --installation <name> --provider gcp --gcp-project <project> --ssh-key ~/.ssh/<name>_owner
 ehosctl server adopt --installation <name> --provider oci [--oci-profile <profile>] --ssh-key ~/.ssh/<name>_owner
 ```
