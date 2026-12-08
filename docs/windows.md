@@ -81,11 +81,11 @@ command again, with the same address and options. ehosctl then listens on anothe
 Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
 file in your home directory that only you can read. With no keychain, `ehosctl server import`
 cannot keep the state passphrase, and prints how to read it from the copy. Give the passphrase to
-each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation NAME`. In
-bash, the shell of Ubuntu:
+each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation <name>`.
+In bash, the shell of Ubuntu, with the name of the installation in place of `<name>`:
 
 ```sh
-(unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up)
+(unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --installation <name>)
 ```
 
 `read -rsp` waits for you to paste the passphrase. It does not show it, and your shell does not keep
