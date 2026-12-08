@@ -1,6 +1,10 @@
 project: ehosctl
 kind: Changed
-body: A platform command (`ehosctl server`, `install`, `upgrade`) with no `--installation`, no `EHOSCTL_INSTALLATION` and no current installation uses the installation whose server is the only one on this computer. Before, it used `trial`, and refused when `trial` had no server. With several servers, it still uses `trial`.
+body: |-
+    A platform command (`ehosctl server`, `install`, `upgrade`) with no `--installation`, no
+    `EHOSCTL_INSTALLATION` and no current installation uses the installation whose server is the
+    only one on this computer. Before, it used `trial`, and refused when `trial` had no server. With
+    several servers, it still uses `trial`.
 time: 2026-12-08T00:13:53.679233+01:00
 custom:
     Breaking: "No"

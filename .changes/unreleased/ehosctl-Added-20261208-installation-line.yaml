@@ -1,6 +1,12 @@
 project: ehosctl
 kind: Added
-body: 'Every command at a terminal writes on stderr which installation it acts on and where the name came from: `--installation`, `EHOSCTL_INSTALLATION`, `EHOSCTL_URL`, the current installation, or the only server on this computer. Before, only a governed command wrote the installation, without where it came from, and a platform command wrote nothing. The line is not written with `--json` or in CI. The installations page tells how to set a different installation in each project with `mise.local.toml`.'
+body: |-
+    Every command at a terminal writes on stderr which installation it acts on and where the name
+    came from: `--installation`, `EHOSCTL_INSTALLATION`, `EHOSCTL_URL`, the current installation, or
+    the only server on this computer. Before, only a governed command wrote the installation,
+    without where it came from, and a platform command wrote nothing. The line is not written with
+    `--json` or in CI. The installations page tells how to set a different installation in each
+    project with `mise.local.toml`.
 time: 2026-12-08T00:22:11.212852+01:00
 custom:
     Breaking: "No"
