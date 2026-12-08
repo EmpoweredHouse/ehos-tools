@@ -756,13 +756,97 @@ defmodule Ehosctl.ServerExportTest do
                Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                  ehosctl server admin key --installation office
                Then write a kubeconfig with a certificate of your own:
-                 ehosctl server tunnel --installation office
+                 ehosctl server tunnel --installation office --ssh-key KEY
+               KEY is the private key that the server admits: one of /keys/anna, /keys/bob.
                """
 
       refute stdout =~ "ehosctl server up --installation"
 
+      # Of several keys, age does not say which one opened the file: none is recorded.
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false}
+    end
+
+    test "records the one key --ssh-key gives", %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age, [], @exporters_place)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(~w(server import #{file} --ssh-key /keys/../keys/anna), [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office\n"
+
       assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
                %{"provider" => "gcp", "owner" => false, "ssh_key" => "/keys/anna"}
+    end
+
+    test "records the installation's own key of several that --ssh-key gives", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age, [], @exporters_place)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} =
+        ehosctl(
+          ~w(server import #{file} --ssh-key /keys/anna --ssh-key /keys/ehos_office_admin),
+          []
+        )
+
+      assert stdout =~ "ehosctl server tunnel --installation office\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false, "ssh_key" => "/keys/ehos_office_admin"}
+    end
+
+    test "records no key that --ssh-key gives with a passphrase when it is not a file here", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age, [], @exporters_place)
+      sealed_with_passphrase(file)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(~w(server import #{file} --ssh-key ~/.ssh/typo), [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key KEY\n"
+      assert stdout =~ "KEY is the private key that the server admits.\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false}
+    end
+
+    test "records no key that --ssh-key gives when its path is not printable", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age, [], @exporters_place)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/an\u202Ena"], [])
+
+      assert stdout =~ "ehosctl server tunnel --installation office --ssh-key KEY\n"
+
+      assert JSON.decode!(File.read!(Path.join(receiver, ".ehos/office/installation.json"))) ==
+               %{"provider" => "gcp", "owner" => false}
     end
 
     test "records the one key of ~/.ssh that opened the file, for the next commands", %{
@@ -816,7 +900,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~ "ehosctl server tunnel --installation office --ssh-key KEY\n"
 
       assert stdout =~
-               "KEY is the private key in ~/.ssh that the server admits: one of " <>
+               "KEY is the private key that the server admits: one of " <>
                  "~/.ssh/ehos_other_admin, ~/.ssh/ehos_shop_admin.\n"
 
       # The exporter's key is not this computer's: a command logs in with the default key, or the

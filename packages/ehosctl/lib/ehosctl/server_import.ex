@@ -9,8 +9,8 @@ defmodule Ehosctl.ServerImport do
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it contacts
   nothing. It refuses an installation of the same name on this computer unless `--force`, which
   keeps the one there under another name. The copy is written beside its place and takes its name
-  only once it is whole. The copy records the key this computer logs in with, and nothing of who
-  the exporter is on the server: the first `ehosctl server tunnel` finds who this one is.
+  only once it is whole. The copy records the key this computer logs in with, and not the exporter
+  as the administrator it acts as: the first `ehosctl server tunnel` finds who this one is.
   """
 
   @behaviour Ehosctl.Command
@@ -411,24 +411,16 @@ defmodule Ehosctl.ServerImport do
   defp why(:shared), do: "other users can write to it"
   defp why(reason), do: to_string(:file.format_error(reason))
 
-  # The key this computer logs in with: the first that `--ssh-key` gave, else the one key of
-  # `~/.ssh` that opened the file, else the installation's own key when `~/.ssh` has it. It is
-  # `{:ask, shown}` when it is not known, with what the next commands name in its place: of several
-  # keys, age does not say which one opened the file (ehos-tools#1519).
-  defp receiver_key([given | _more], _sealed, _identities, _name),
-    do: {:recorded, shown(Path.expand(given))}
+  # The key this computer logs in with: the one key that `--ssh-key` gave or that opened the file
+  # from `~/.ssh`, else the installation's own key when it is among them, or in `~/.ssh` for a file
+  # sealed with a passphrase. It is `{:ask, shown}` when it is not known, with what the next
+  # commands name in its place: of several keys, age does not say which one opened the file. A key
+  # is recorded only when `EhosPlatform.Server` takes its path back, and, when age did not open
+  # the file with it, only when it is a file here (ehos-tools#1519).
+  defp receiver_key([_ | _] = given, sealed, _identities, name),
+    do: given |> Enum.map(&Path.expand/1) |> one_key(name) |> kept_key(sealed)
 
-  defp receiver_key([], :keys, [found], name) do
-    if Path.basename(found) == own_key(name),
-      do: {:recorded, Ehosctl.ServerAdminKey.path(name)},
-      else: {:recorded, shown(found)}
-  end
-
-  defp receiver_key([], :keys, found, name) do
-    if Enum.any?(found, &(Path.basename(&1) == own_key(name))),
-      do: {:recorded, Ehosctl.ServerAdminKey.path(name)},
-      else: {:ask, "KEY"}
-  end
+  defp receiver_key([], :keys, found, name), do: found |> one_key(name) |> kept_key(:keys)
 
   defp receiver_key([], :passphrase, [], name) do
     own = Path.join([Ehosctl.OS.current().home(), ".ssh", own_key(name)])
@@ -436,6 +428,17 @@ defmodule Ehosctl.ServerImport do
     if File.regular?(own),
       do: {:recorded, Ehosctl.ServerAdminKey.path(name)},
       else: {:ask, Ehosctl.ServerAdminKey.path(name)}
+  end
+
+  defp one_key([key], _name), do: key
+  defp one_key(keys, name), do: Enum.find(keys, &(Path.basename(&1) == own_key(name)))
+
+  defp kept_key(nil, _sealed), do: {:ask, "KEY"}
+
+  defp kept_key(key, sealed) do
+    if Shell.printable?(key) and (sealed == :keys or File.regular?(key)),
+      do: {:recorded, shown(key)},
+      else: {:ask, "KEY"}
   end
 
   defp own_key(name), do: "ehos_#{name}_admin"
@@ -691,9 +694,12 @@ defmodule Ehosctl.ServerImport do
   defp tunnel(n, {:ask, key}),
     do: "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
 
+  defp key_said({:ask, "KEY"}, %{identities: []}),
+    do: ["KEY is the private key that the server admits."]
+
   defp key_said({:ask, "KEY"}, imported),
     do: [
-      "KEY is the private key in ~/.ssh that the server admits: one of " <>
+      "KEY is the private key that the server admits: one of " <>
         "#{Enum.map_join(imported.identities, ", ", &shown/1)}."
     ]
 

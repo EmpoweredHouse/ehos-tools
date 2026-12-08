@@ -198,14 +198,24 @@ The command then prints the next commands:
   state, whose `allow` admits it.
 
 The copy records the key that the person logs in with, so the next commands need no `--ssh-key`.
-That key is the first one that `--ssh-key` gave, else the one key in `~/.ssh` that opened the file.
-If several keys opened it, or the file has a passphrase, the key is `~/.ssh/ehos_office_admin` when
-`~/.ssh` has it. Otherwise the copy records no key, and the `tunnel` command gives `--ssh-key`. For
-several keys, it says `KEY` and lists the keys that it can be. For a passphrase, it names
+The copy records one of these keys:
+
+- The key that `--ssh-key` gives, if it gives one key.
+- The one key in `~/.ssh` that opened the file, if `~/.ssh` has one key and `--ssh-key` gives none.
+- `ehos_office_admin`, if `--ssh-key` gives several keys or `~/.ssh` has several keys, and it is one
+  of them.
+- `~/.ssh/ehos_office_admin`, if the file has a passphrase, `--ssh-key` gives no key, and
+  `~/.ssh` has it.
+
+For a file with a passphrase, the copy records a key that `--ssh-key` gives only if the key is a
+file on this computer.
+
+Otherwise the copy records no key, and the `tunnel` command gives `--ssh-key`. For several keys, it
+says `KEY` and lists the keys that it can be. For a passphrase, it names
 `~/.ssh/ehos_office_admin`.
 
-The copy keeps nothing of who the sender is on the server. The first `tunnel` finds who the person
-is from the line of their key on the server.
+The copy does not record the sender as the administrator who logs in. The first `tunnel` finds who
+the person is from the line of their key on the server.
 
 ## Take the state over
 
