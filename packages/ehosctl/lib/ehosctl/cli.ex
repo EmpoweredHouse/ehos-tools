@@ -157,14 +157,15 @@ defmodule Ehosctl.CLI do
 
       # After the command has printed, so the notice never comes before its output, and
       # whatever it does, the command's exit code is the one returned.
-      if notice, do: notice(notice, command, parsed, installation, opts, json?)
+      if notice, do: notice(notice, command, installation, opts, json?)
 
       code
     end
   end
 
-  defp notice(notice, command, parsed, installation, opts, json?) do
-    installation = installation || chosen(command, parsed, opts)
+  # `installation` is the one the command was handed or chose (`run/5`), so the notice reads no
+  # configuration again.
+  defp notice(notice, command, installation, opts, json?) do
     context = %{command: command.name(), json?: json?, installation: installation}
     opts = Config.trusting(opts, installation)
     Ehosctl.Notice.after_command(context, Keyword.merge(opts, notice))
@@ -216,8 +217,9 @@ defmodule Ehosctl.CLI do
 
   defp chooses_installation?(command), do: optional?(command, :chooses_installation?)
 
-  # For the notice, the installation a command that chooses its own talked to, as `verify`
-  # chooses it; `nil` for `login`, whose installation is its URL's, and when none can be told.
+  # The installation a command that chooses its own talks to, as `verify` chooses it, said on
+  # stderr before it runs; `nil` for `login`, whose installation is its URL's, and when none can be
+  # told.
   defp chosen(command, parsed, opts) do
     with true <- command.plane() == :governed and chooses_installation?(command),
          false <- command.name() == :login,
