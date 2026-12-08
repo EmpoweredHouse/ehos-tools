@@ -21,7 +21,7 @@
     "repository": "EmpoweredHouse/ehos-tools",
     "path": ".claude-plugin/ehos-app.json",
     "ref": "d45f0cae0a2200328f2c3bc8131eda3500e9ce94",
-    "version": "0.15.0"
+    "version": "0.16.0"
   },
   "ehos-contract plugin": {
     "repository": "EmpoweredHouse/ehos_contract",

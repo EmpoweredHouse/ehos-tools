@@ -6,6 +6,7 @@
 #
 #     elixir measure-prose.exs docs/contract.md docs/refusals.md
 #     elixir measure-prose.exs --long docs/contract.md
+#     elixir measure-prose.exs --in-short plan.md pull-request.md
 #
 # "Codes" counts every code in running text; "Sentences a code carries" counts the sentences
 # with a code outside the parenthesis that closes them. `--long` lists each long sentence and
@@ -14,6 +15,12 @@
 # or a backquote, and an
 # instruction is a sentence whose first word is an imperative verb of the list below. A
 # number in a how-to's steps is not a code: read each hit.
+#
+# `--in-short` measures only the section `## In short` of each file, the opening of a plan, a
+# decision record, an issue or a pull request (`ehos-dev:voice`, "In short"). It fails, with exit
+# status 1, when a file has no such section, or when the section has more than one paragraph,
+# more than 120 words, a long sentence or a code. It lists the text in backquotes, to read: a
+# command a person types is allowed there, a module name or a path is not.
 
 defmodule MeasureProse do
   @imperatives ~w(add ask build call change check choose configure copy create declare define
@@ -32,13 +39,87 @@ defmodule MeasureProse do
   # refuses.
   @mermaid ~r/^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:`{3,}|~{3,})[ \t]*mermaid[ \t]*$/im
 
-  @doc "Prints the table for the pages in `args`, and with `--long` each sentence it counts."
+  # The opening of `ehos-dev:voice`, "In short": one paragraph a reader reads in 60 seconds.
+  @in_short_words 120
+
+  @doc """
+  Prints the table for the pages in `args`, and with `--long` each sentence it counts. With
+  `--in-short`, measures the section `## In short` of each file instead, and halts with status 1
+  when one fails.
+  """
   @spec main([String.t()]) :: :ok
   def main(args) do
     # Erlang keeps stdout in latin1 when it is not a terminal.
     :io.setopts(:standard_io, encoding: :unicode)
-    {opts, pages} = OptionParser.parse!(args, strict: [long: :boolean])
+    {opts, pages} = OptionParser.parse!(args, strict: [long: :boolean, in_short: :boolean])
 
+    if opts[:in_short], do: in_short(pages), else: pages(pages, opts)
+  end
+
+  defp in_short(pages) do
+    rows = Enum.map(pages, &measure_in_short/1)
+
+    IO.puts("| File | Words | Paragraphs | Long | Codes | Verdict |")
+    IO.puts("| --- | --- | --- | --- | --- | --- |")
+
+    for {page, m} <- rows do
+      IO.puts(
+        "| `#{page}` | #{m.words} | #{m.paragraphs} | #{length(m.long)} | #{length(m.codes)} | " <>
+          "#{verdict(m)} |"
+      )
+    end
+
+    for {page, m} <- rows, m.long != [] or m.codes != [] or m.quoted != [] do
+      IO.puts("\n## #{page}")
+      for {kind, words, s} <- m.long, do: IO.puts("- long #{kind}, #{words} words: #{s}")
+      for s <- m.codes, do: IO.puts("- code: #{s}")
+      for q <- m.quoted, do: IO.puts("- in backquotes, read it: #{q}")
+    end
+
+    if Enum.all?(rows, fn {_page, m} -> verdict(m) == "pass" end), do: :ok, else: System.halt(1)
+  end
+
+  defp verdict(%{found: false}), do: "no `## In short`"
+
+  defp verdict(m) do
+    faults =
+      [
+        m.paragraphs != 1 && "#{m.paragraphs} paragraphs",
+        m.words > @in_short_words && "more than #{@in_short_words} words",
+        m.long != [] && "long sentences",
+        m.codes != [] && "codes"
+      ]
+      |> Enum.filter(& &1)
+
+    if faults == [], do: "pass", else: Enum.join(faults, ", ")
+  end
+
+  # The lines after `## In short`, to the next heading of level 1 or 2.
+  defp measure_in_short(page) do
+    lines = page |> File.read!() |> String.replace("\r\n", "\n") |> String.split("\n")
+
+    case Enum.split_while(lines, &(not Regex.match?(~r/^##\s+In short\s*$/iu, &1))) do
+      {_before, []} ->
+        {page, %{found: false, words: 0, paragraphs: 0, long: [], codes: [], quoted: []}}
+
+      {_before, [_heading | rest]} ->
+        section = rest |> Enum.take_while(&(not Regex.match?(~r/^\#{1,2}\s/u, &1))) |> Enum.join("\n")
+        units = prose(section)
+        sentences = Enum.flat_map(units, &sentences/1)
+
+        {page,
+         %{
+           found: true,
+           words: units |> Enum.map(&words/1) |> Enum.sum(),
+           paragraphs: length(units),
+           long: long(sentences),
+           codes: for(s <- sentences, Regex.match?(@code, s), do: s),
+           quoted: units |> Enum.flat_map(&Regex.scan(~r/`[^`]+`/u, &1)) |> List.flatten()
+         }}
+    end
+  end
+
+  defp pages(pages, opts) do
     rows = Enum.map(pages, &measure/1)
 
     IO.puts("| Page | Sentences | Long | Codes | Sentences a code carries | Mermaid |")
@@ -68,13 +149,7 @@ defmodule MeasureProse do
   defp measure(page) do
     text = File.read!(page)
     sentences = text |> prose() |> Enum.flat_map(&sentences/1)
-
-    long =
-      for s <- sentences,
-          words = words(s),
-          kind = if(instruction?(s), do: :instruction, else: :description),
-          words > if(kind == :instruction, do: 20, else: 25),
-          do: {kind, words, s}
+    long = long(sentences)
 
     codes = for s <- sentences, carried?(s), do: s
     mentions = sentences |> Enum.flat_map(&Regex.scan(@code, &1)) |> length()
@@ -88,6 +163,14 @@ defmodule MeasureProse do
        mentions: mentions,
        mermaid: mermaid
      }}
+  end
+
+  defp long(sentences) do
+    for s <- sentences,
+        words = words(s),
+        kind = if(instruction?(s), do: :instruction, else: :description),
+        words > if(kind == :instruction, do: 20, else: 25),
+        do: {kind, words, s}
   end
 
   # The page as units of prose: paragraphs and list items, each joined into one line.

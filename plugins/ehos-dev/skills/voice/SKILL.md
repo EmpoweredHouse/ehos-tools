@@ -1,6 +1,6 @@
 ---
 name: voice
-description: Use before you write or change text a person reads about EHOS: a page, a README, a guide, a changelog line, or a string in the console or `ehosctl`. Gives the sentence rules of ASD-STE100, the glossary words and the page types. Not for code comments or decision records.
+description: Use before you write or change text a person reads about EHOS: a page, a README, a guide, a changelog line, or a string in the console or `ehosctl`. Gives the sentence rules of ASD-STE100, the glossary words and the page types, and "In short", the opening paragraph of every plan, decision record, issue and pull request. Not for code comments, nor for the body of a decision record below its "In short".
 ---
 
 # Writing text that a person reads about EHOS
@@ -187,6 +187,44 @@ and how.
 
 A good example from the refusals page: "Your sign-in has expired. Run `ehosctl login`."
 
+## In short: the opening of a plan, a record, an issue and a pull request
+
+A maintainer reads hundreds of pull requests and tens of decision records each month. Each one
+must say in 1 minute what it is about. So every plan, decision record, issue and pull request
+starts with a section `## In short`: one paragraph that a reader reads in 60 seconds or less.
+
+1. **Say three things, in this order:** the problem (what goes wrong or is missing, for whom, with
+   one concrete example), what the work changes, and what it gives.
+2. **Write one paragraph of 120 words or fewer.** The goal is understanding, not the fewest words:
+   use the words the explanation needs, up to the limit.
+3. **Write for the reader who knows least.** Do not write module or function names, file paths,
+   codes, issue numbers or step numbers. A command that a person types, such as `ehosctl login`,
+   is a word of that person.
+4. **Obey the sentence rules above.** Short sentences are better than long ones: the paragraph can
+   have more sentences than a paragraph of a page.
+5. **Do not tell history**, and do not repeat the technical part. The sections after it hold the
+   detail, with no such limit.
+
+Before you publish, measure it:
+`elixir <the directory of this skill>/measure-prose.exs --in-short <file>…`. It fails a file whose
+`## In short` has more than one paragraph, more than 120 words, a long sentence or a code, and it
+lists the text in backquotes for you to read. For an issue or a pull request, write the text to a
+file first.
+
+An example, for a pull request:
+
+```markdown
+## In short
+
+A developer who signs in with an expired token sees "unauthorized", with no reason and no next
+step. The developer then asks the team for help. After this change, `ehosctl` reads the reason
+that EHOS gives for a refusal, and says that the sign-in has expired. It also tells the
+developer to run `ehosctl login`. The developer can continue without help from the team.
+```
+
+A decision record keeps its technical form below its "In short": the record is for a technical
+reader who decides whether to trust what was built.
+
 ## Before and after
 
 [references/examples.md](references/examples.md) has two pages of eh-os and `ehos_contract`
@@ -194,7 +232,7 @@ before and after a rewrite by these rules. Read it before you rewrite a page.
 
 ## Before you publish
 
-Check each item. To count, run `measure-prose.exs`, beside this file:
+Check each item. A plan, a record, an issue or a pull request also passes `--in-short` ("In short"). To count, run `measure-prose.exs`, beside this file:
 `elixir <the directory of this skill>/measure-prose.exs --long <page>…`. It lists the long
 sentences and the sentences that a code carries. Its counts are estimates: read each hit. The other
 items need you to read the page.

@@ -84,7 +84,9 @@ review it. Neither part is cut down for the other.
 - **"In short" first, for anyone.** What goes wrong today or what is missing, for whom, with one
   example (an application, a person signing in, an operator deploying, a clinic using a contract),
   and what will be different once the step is done. No module or function names, codes or file
-  paths in this section; a reader who stops here knows what the step is for.
+  paths in this section; a reader who stops here knows what the step is for. It is one paragraph
+  of 120 words or fewer, as `ehos-dev:voice`, "In short", says: measure it with its
+  `measure-prose.exs --in-short` before you open the issue.
 - **The technical part has no such limit.** Modules, files, endpoints, records, refusal and rule
   codes, the order of the work — whatever an engineer needs. A code still never stands alone: its
   meaning first, then the code, linked where it has a page: "a sign-in lasts at most 12 hours

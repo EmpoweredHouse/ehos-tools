@@ -9,7 +9,7 @@ consulted: []
 
 ## In short
 
-The review gate tells a person how to install the plugins that a repository asks for. Its advice installed them for one folder. Claude Code starts each desktop session in a new folder, so the next session did not have the skills, and the gate did not see it. Now the gate tells the person to install each plugin for their whole machine and to switch it off there. Each repository then switches on only the plugins that it asks for. The gate also refuses a plugin that the repository asks for when the machine has no install that its sessions load.
+The review gate tells a person how to install the plugins that a repository asks for. Its advice installed them for one folder. Claude Code starts each desktop session in a new folder. The next session did not have the skills, and the gate did not see it. Now the gate tells the person to install each plugin for their whole machine and to switch it off there. Each repository then switches on only the plugins that it asks for. The gate also refuses a plugin that the repository asks for when the machine has no install that its sessions load.
 
 ## Context and problem statement
 
