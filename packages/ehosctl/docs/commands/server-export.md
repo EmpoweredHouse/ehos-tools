@@ -197,8 +197,8 @@ The command then prints the next commands:
 - For a copy, a `tunnel` alone. The person sends their public IPv4 address to the owner of the
   state, whose `allow` admits it.
 
-The copy records the key that the person logs in with, so the next commands need no `--ssh-key`.
-The copy records one of these keys:
+A copy records the key that the person logs in with, so the next commands need no `--ssh-key`.
+A copy records one of these keys:
 
 - The key that `--ssh-key` gives, if it gives one key.
 - The one key in `~/.ssh` that opened the file, if `~/.ssh` has one key and `--ssh-key` gives none.
@@ -213,6 +213,9 @@ file on this computer.
 Otherwise the copy records no key, and the `tunnel` command gives `--ssh-key`. For several keys, it
 says `KEY` and lists the keys that it can be. For a file with a passphrase and no `--ssh-key`, it
 names `~/.ssh/ehos_office_admin`. Otherwise it says `KEY`.
+
+After a hand-over, the copy records no key. The `tunnel` command names the key with `--ssh-key`.
+The next `up` logs in with that key on a connection of its own, and then records it.
 
 The copy does not record the sender as the administrator who logs in. The first `tunnel` finds who
 the person is from the line of their key on the server.

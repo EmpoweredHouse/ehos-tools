@@ -90,7 +90,7 @@ defmodule Ehosctl.ServerImport do
          {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
          owner? = manifest["owner"] == true,
          name = manifest["installation"],
-         key = receiver_key(parsed.options.ssh_key, sealed, identities, name),
+         key = owners_key(receiver_key(parsed.options.ssh_key, sealed, identities, name), owner?),
          :ok <- placed(home, name, marked(entries, owner?, key), {kept, previous}) do
       imported = %{
         name: name,
@@ -429,6 +429,12 @@ defmodule Ehosctl.ServerImport do
       do: {:recorded, Ehosctl.ServerAdminKey.path(name)},
       else: {:ask, Ehosctl.ServerAdminKey.path(name)}
   end
+
+  # A copy that owns the state records no key: `up` treats a recorded key as one it logged in
+  # with, and logs in afresh only with another, so the key is recorded once `up` has (eh-os D-199).
+  # The next commands name it with `--ssh-key` until then.
+  defp owners_key({:recorded, key}, true), do: {:ask, key}
+  defp owners_key(key, _owner?), do: key
 
   defp one_key([key], _name), do: key
   defp one_key(keys, name), do: Enum.find(keys, &(Path.basename(&1) == own_key(name)))
