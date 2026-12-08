@@ -219,6 +219,7 @@ defmodule Ehosctl.NoticeTest do
     end
 
     test "after verify, judges the installation verify chose", %{
+      provider: provider,
       opts: opts,
       notice: notice,
       tmp_dir: tmp_dir
@@ -226,9 +227,11 @@ defmodule Ehosctl.NoticeTest do
       dir = Path.join(tmp_dir, "not-an-application")
       opts = Keyword.put(opts, :dir, dir)
 
+      # verify names the installation it chose before it acts, at a terminal as here.
       assert ehosctl(["verify"], Keyword.put(opts, :notice, notice)) ==
                {2, "",
-                "\e[31mehosctl:\e[0m #{dir} is not the directory of an application.\n" <>
+                announced(provider) <>
+                  "\e[31mehosctl:\e[0m #{dir} is not the directory of an application.\n" <>
                   "  It has no mix.exs and no ehos.yaml and no .tool-versions as a regular file.\n" <>
                   "What to do:\n" <>
                   "  Run ehosctl verify in the directory that holds mix.exs, ehos.yaml and " <>

@@ -549,6 +549,19 @@ defmodule Ehosctl.Config do
   """
   @spec chosen(name() | nil, keyword()) :: {:ok, {name(), installation()} | nil} | error()
   def chosen(flag, opts) do
+    case chosen_from(flag, opts) do
+      {:ok, {installation, _from}} -> {:ok, installation}
+      other -> other
+    end
+  end
+
+  @doc """
+  `chosen/2`'s installation, and where it came from, for the line a command prints before it acts
+  (`Ehosctl.InstallationLine`, T-52).
+  """
+  @spec chosen_from(name() | nil, keyword()) ::
+          {:ok, {{name(), installation()}, Ehosctl.InstallationLine.from()} | nil} | error()
+  def chosen_from(flag, opts) do
     env = Ehosctl.SystemEnv.current().all()
     config_dir = Keyword.get_lazy(opts, :config_dir, fn -> dir(env) end)
 
@@ -556,8 +569,8 @@ defmodule Ehosctl.Config do
       flag != nil or present?(env["EHOSCTL_INSTALLATION"]) or present?(env["EHOSCTL_URL"])
 
     with {:ok, config} <- read(config_dir) do
-      case select(config, flag, env) do
-        {:ok, installation} -> {:ok, installation}
+      case selected(config, flag, env) do
+        {:ok, installation, from} -> {:ok, {installation, from}}
         {:error, :not_signed_in, _message} when not named? -> {:ok, nil}
         error -> error
       end

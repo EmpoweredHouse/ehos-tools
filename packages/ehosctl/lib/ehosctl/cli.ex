@@ -197,9 +197,10 @@ defmodule Ehosctl.CLI do
       end
     else
       # A platform command says its installation once it settles the name
-      # (`Ehosctl.Server.installation/3`), unless under `--json`.
-      opts = opts |> Keyword.put(:json?, json?) |> Config.trusting(chosen(command, parsed, opts))
-      {command.call(path, parsed, opts), nil}
+      # (`Ehosctl.Server.installation/3`), unless under `--json`; one that chooses its own, here.
+      opts = Keyword.put(opts, :json?, json?)
+      installation = chosen(command, parsed, opts)
+      {command.call(path, parsed, Config.trusting(opts, installation)), installation}
     end
   end
 
@@ -220,8 +221,10 @@ defmodule Ehosctl.CLI do
   defp chosen(command, parsed, opts) do
     with true <- command.plane() == :governed and chooses_installation?(command),
          false <- command.name() == :login,
-         {:ok, {_name, _installation} = chosen} <-
-           Config.chosen(parsed.options[:installation], opts) do
+         {:ok, {{name, %{"url" => url}} = chosen, from}} <-
+           Config.chosen_from(parsed.options[:installation], opts) do
+      # Before it runs, as for a governed command handed its installation (T-52).
+      Ehosctl.InstallationLine.say(name, url, from, opts[:json?] == true)
       chosen
     else
       _none -> nil

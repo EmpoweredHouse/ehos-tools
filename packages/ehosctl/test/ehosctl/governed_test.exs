@@ -86,7 +86,7 @@ defmodule Ehosctl.GovernedTest do
     @impl true
     def summary, do: "A command of this test."
     @impl true
-    def spec, do: [about: "Say which CA."]
+    def spec, do: [about: "Say which CA.", flags: Ehosctl.Output.json_flag()]
     @impl true
     def call([], _parsed, opts), do: {:ok, %{text: inspect(opts[:ca]), json: nil}}
   end
@@ -106,7 +106,7 @@ defmodule Ehosctl.GovernedTest do
     @impl true
     def chooses_installation?, do: true
     @impl true
-    def spec, do: [about: "Say which CA."]
+    def spec, do: [about: "Say which CA.", flags: Ehosctl.Output.json_flag()]
     @impl true
     def call([], _parsed, opts), do: {:ok, %{text: inspect(opts[:ca]), json: nil}}
   end
@@ -252,6 +252,37 @@ defmodule Ehosctl.GovernedTest do
       stderr = capture_io(:stderr, fn -> assert {0, _stdout} = governed(["whoami"], dir) end)
 
       assert stderr == "Installation: staging (u2), from EHOSCTL_INSTALLATION\n"
+    end
+
+    test "that chooses its installation says it on stderr too, as verify does", %{tmp_dir: dir} do
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert {0, _stdout} = governed(["chooser", "--installation", "staging"], dir, [Chooser])
+        end)
+
+      assert stderr == "Installation: staging (u2), from --installation\n"
+
+      stderr =
+        capture_io(:stderr, fn -> assert {0, _stdout} = governed(["chooser"], dir, [Chooser]) end)
+
+      assert stderr == "Installation: local (u1), the current installation\n"
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert {0, _stdout} = governed(["chooser", "--json"], dir, [Chooser])
+        end)
+
+      assert stderr == ""
+
+      # None chosen: the command runs without one, and says none.
+      stderr =
+        capture_io(:stderr, fn ->
+          assert {0, _stdout} = governed(["chooser"], Path.join(dir, "none"), [Chooser])
+        end)
+
+      assert stderr == ""
     end
 
     test "says nothing of its installation when stderr is not a terminal", %{tmp_dir: dir} do

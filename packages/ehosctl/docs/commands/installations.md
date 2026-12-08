@@ -29,7 +29,9 @@ tells more.
 
 ## See which installation a command uses
 
-Before a command acts, it writes one line on stderr: the installation, and where the name came from.
+Before a command acts on an installation, it writes one line on stderr: the installation, and
+where the name came from. `ehosctl login` does not write the line, because you give it the
+installation.
 
 ```text
 Installation: staging (https://ehos.staging.example.com), from EHOSCTL_INSTALLATION

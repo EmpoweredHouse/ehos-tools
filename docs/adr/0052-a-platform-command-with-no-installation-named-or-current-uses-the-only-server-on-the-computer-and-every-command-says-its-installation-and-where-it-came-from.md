@@ -61,8 +61,10 @@ refusal on a computer with one server, and never overrides a current installatio
 - **The line.** Before it acts, every command that talks to an installation prints on stderr the
   installation and where it came from: `--installation`, `EHOSCTL_INSTALLATION`, `EHOSCTL_URL`, the
   current installation, the only server on this computer, or `trial` when no installation is named
-  or current. A platform command prints it once its name is settled. It is printed only at a
-  terminal, and not under `--json` or in CI (`CI` set), as the governed line was.
+  or current. A platform command prints it once its name is settled; a governed command that
+  chooses its installation itself (`verify`, `changelog`, `versions`) prints it when one is chosen.
+  `login` does not, since the person gives it the installation. It is printed only at a terminal,
+  and not under `--json` or in CI (`CI` set), as the governed line was.
 
 ### Consequences
 
@@ -82,8 +84,8 @@ refusal on a computer with one server, and never overrides a current installatio
 
 - `Ehosctl.ServerTest`, "installation/2": the only server when nothing is named or current; not it
   when another installation is current; `trial` with none or several.
-- `Ehosctl.ServerTest`, `Ehosctl.GovernedTest`: the line and its source for each case, and none
-  under `--json`, `CI` or without a terminal.
+- `Ehosctl.ServerTest`, `Ehosctl.ServerExportTest`, `Ehosctl.GovernedTest`: the line and its
+  source for each case, and none under `--json`, `CI` or without a terminal.
 
 ## Pros and cons of the options
 
