@@ -276,7 +276,7 @@ Prerequisites:
 2. In the Ubuntu terminal, install the file watcher that Phoenix uses on Linux:
 
    ```sh
-   sudo apt install inotify-tools
+   sudo apt update && sudo apt install -y inotify-tools
    ```
 
    Without it, Phoenix does not reload the page when a file changes.
@@ -313,15 +313,17 @@ Prerequisites:
 8. Run `ehosctl init` in that directory, as on Linux.
 
 The browser on Windows opens the application at `http://localhost:4000`. WSL 2 forwards the
-connections to `localhost` on Windows into WSL. This is on by default; `localhostForwarding` in
-`.wslconfig` turns it off.
+connections to `localhost` on Windows into WSL. This is on by default. The setting
+`localhostForwarding=false` in `.wslconfig` turns it off.
 
 `ehosctl login` opens the sign-in page with `xdg-open`, which Ubuntu in WSL may not have. If no
-browser opens, open the URL that `ehosctl login` prints in the browser on Windows.
+browser opens, open the URL that `ehosctl login` prints in the browser on Windows. The sign-in
+page then returns to `127.0.0.1` in WSL, which needs the same forwarding.
 
 Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
-file in your home directory that only you can read. `ehosctl server import` refuses with no
-keychain: set `EHOS_STATE_PASSPHRASE` for each `ehosctl server` command instead.
+file in your home directory that only you can read. With no keychain, `ehosctl server import`
+cannot keep the state passphrase, and prints how to read it from the copy. Set
+`EHOS_STATE_PASSPHRASE` to it for each `ehosctl server` command.
 
 An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
 extension.
