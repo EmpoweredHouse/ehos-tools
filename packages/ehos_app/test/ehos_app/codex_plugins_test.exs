@@ -39,6 +39,72 @@ defmodule EhosApp.CodexPluginsTest do
     assert CodexPlugins.setup(dir, command: EhosApp.CommandMock) == {:ok, []}
   end
 
+  # ehos-core holds no skill a review needs: a developer may turn it off (T-33).
+  test "accepts ehos-core turned off in the project's config, and setup does not add it", %{
+    dir: dir
+  } do
+    File.write!(
+      Path.join(dir, ".codex/config.toml"),
+      String.replace(
+        CodexPlugins.config(),
+        ~s([plugins."ehos-core@ehos-app"]\nenabled = true),
+        ~s([plugins."ehos-core@ehos-app"]\nenabled = false)
+      )
+    )
+
+    installed = Enum.reject(Fixture.installed(), &(&1["pluginId"] == "ehos-core@ehos-app"))
+
+    for [pin | _] = plugins <- EhosApp.PluginPins.by_marketplace() do
+      expect(EhosApp.CommandMock, :run, fn "codex",
+                                           ["plugin", "marketplace", "upgrade", name, "--json"],
+                                           ^dir ->
+        assert name == pin.marketplace
+        {:ok, "{}"}
+      end)
+
+      for plugin <- plugins, plugin.name != "ehos-core" do
+        expect(EhosApp.CommandMock, :run, fn "codex", ["plugin", "add", id, "--json"], ^dir ->
+          assert id == "#{plugin.name}@#{plugin.marketplace}"
+          {:ok, "{}"}
+        end)
+      end
+    end
+
+    stub(EhosApp.CommandMock, :run, fn
+      "codex", ["plugin", "list", "--marketplace", _marketplace, "--json"], _dir ->
+        {:ok, JSON.encode!(%{"installed" => installed})}
+
+      program, args, run_dir ->
+        Fixture.answer(program, args, run_dir)
+    end)
+
+    assert CodexPlugins.setup(dir, command: EhosApp.CommandMock) == {:ok, []}
+  end
+
+  test "requires ehos-app even where the project's config turns it off", %{dir: dir} do
+    File.write!(
+      Path.join(dir, ".codex/config.toml"),
+      String.replace(
+        CodexPlugins.config(),
+        ~s([plugins."ehos-app@ehos-app"]\nenabled = true),
+        ~s([plugins."ehos-app@ehos-app"]\nenabled = false)
+      )
+    )
+
+    installed = Enum.reject(Fixture.installed(), &(&1["pluginId"] == "ehos-app@ehos-app"))
+
+    stub(EhosApp.CommandMock, :run, fn
+      "codex", ["plugin", "list", "--marketplace", _marketplace, "--json"], _dir ->
+        {:ok, JSON.encode!(%{"installed" => installed})}
+
+      program, args, run_dir ->
+        Fixture.answer(program, args, run_dir)
+    end)
+
+    assert {:error, message} = CodexPlugins.check(dir, command: EhosApp.CommandMock)
+    assert message =~ "Cannot verify the pinned Codex plugins"
+  end
+
   test "refuses missing, disabled, stale and differently sourced installed plugins", %{dir: dir} do
     [first | rest] = Fixture.installed()
 

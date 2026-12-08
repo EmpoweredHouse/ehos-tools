@@ -9,7 +9,8 @@ body: |-
       `main` before 0.39.0, in which `ehos-app` came from the `ehos-tools` marketplace. It adds
       `ehos-core` to that configuration, off where `ehos-app` is off. For any other
       `.codex/config.toml`, the notice that the installer prints shows the settings to merge, with
-      `ehos-core`.
+      `ehos-core`. If `.codex/config.toml` turns `ehos-core` off, `mix ehos_app.codex.setup` does not
+      add it, and the review gate accepts it.
 time: 2026-12-07T12:00:00.000000+01:00
 custom:
     Breaking: "No"

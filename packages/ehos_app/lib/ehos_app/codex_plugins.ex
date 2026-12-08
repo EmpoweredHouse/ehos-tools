@@ -51,7 +51,7 @@ defmodule EhosApp.CodexPlugins do
     command = Keyword.get(opts, :command, EhosApp.CommandImpl)
 
     with :ok <- configured(dir),
-         :ok <- install_all(command, dir) do
+         :ok <- install_all(command, required(dir), dir) do
       check(dir, opts)
     end
   end
@@ -60,7 +60,9 @@ defmodule EhosApp.CodexPlugins do
   Verifies that the expected plugin versions are enabled and their marketplaces have the pinned commits.
 
   Missing Codex, malformed answers, different repositories, missing or disabled plugins, stale versions,
-  and dirty or stale marketplace checkouts refuse review. `opts[:command]` selects `EhosApp.Command`.
+  and dirty or stale marketplace checkouts refuse review. A plugin that shares a marketplace with the
+  one before it, as `ehos-core` with `ehos-app`, is not required where the project's
+  `.codex/config.toml` turns it off. `opts[:command]` selects `EhosApp.Command`.
   The installed version is Codex's reported version, not a signature of locally modified cache files.
   """
   @spec check(Path.t(), keyword()) :: {:ok, [String.t()]} | {:error, String.t()}
@@ -68,7 +70,7 @@ defmodule EhosApp.CodexPlugins do
     command = Keyword.get(opts, :command, EhosApp.CommandImpl)
 
     with :ok <- configured(dir),
-         true <- Enum.all?(marketplaces(), &installed_at?(&1, command, dir)),
+         true <- Enum.all?(required(dir), &installed_at?(&1, command, dir)),
          {:ok, %{"marketplaces" => marketplaces}} when is_list(marketplaces) <-
            ask(command, ["plugin", "marketplace", "list", "--json"], dir),
          true <- Enum.all?(marketplaces(), &held?(hd(&1), marketplaces, command)) do
@@ -82,8 +84,28 @@ defmodule EhosApp.CodexPlugins do
     if File.regular?(Path.join(dir, ".codex/config.toml")), do: :ok, else: {:error, @failure}
   end
 
-  defp install_all(command, dir) do
-    Enum.reduce_while(marketplaces(), :ok, fn [pin | _] = plugins, :ok ->
+  # Each marketplace's plugins that the project needs: the first always, and the others unless
+  # `.codex/config.toml` sets their `enabled` to false. `ehos-core` holds no skill a review needs,
+  # so a developer may turn it off, and `setup` does not add it back (T-33).
+  defp required(dir) do
+    off = turned_off(dir)
+
+    for [first | others] <- marketplaces(),
+        do: [first | Enum.reject(others, &("#{&1.name}@#{&1.marketplace}" in off))]
+  end
+
+  # A config that cannot be read turns nothing off, so every plugin stays required.
+  defp turned_off(dir) do
+    with {:ok, content} <- File.read(Path.join(dir, ".codex/config.toml")),
+         {:ok, %{"plugins" => plugins}} when is_map(plugins) <- Toml.decode(content) do
+      for {id, %{"enabled" => false}} <- plugins, do: id
+    else
+      _other -> []
+    end
+  end
+
+  defp install_all(command, marketplaces, dir) do
+    Enum.reduce_while(marketplaces, :ok, fn [pin | _] = plugins, :ok ->
       with {:ok, _output} <-
              command.run(
                "codex",
