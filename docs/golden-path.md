@@ -319,7 +319,8 @@ ehosctl deploy shop --env shop-try --bundle _build/deploy/ehos.bundle --preview
 ehosctl deploy shop --env shop-try --image "$(cat _build/deploy/image)" --bundle _build/deploy/ehos.bundle
 ```
 
-`gh run download` refuses to write over an earlier download, hence the `rm`. `--bundle` sends what
+`gh run download` refuses to write over an earlier download, hence the `rm`. The preview sends
+only the manifest and the assistant document of the bundle. The deployment's `--bundle` sends what
 `ehosctl verify` wrote in CI beside the image: the manifest and each of shop's graph documents, its
 domain's, which EHOS draws in the environment's landscape of applications, and each contract's and
 process module's, which the console shows inside shop. A project made before `ehos_app` 0.22.0

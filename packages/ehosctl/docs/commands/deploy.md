@@ -209,12 +209,15 @@ before you confirm:
 
 The exit code is 0 if EHOS would accept the deployment. It is 1 if EHOS would refuse it. In both
 cases, `ehosctl` prints the whole preview. `--json` prints the preview with its `refusals`, empty
-or not, and with what the assistant document opens in `diff.capabilities_opened`.
+or not, with what the assistant document opens in `diff.capabilities_opened`, and with each
+warning in `warnings`.
 
 To preview a bundle, give `--bundle` in place of `--manifest`. `ehosctl` sends the application
 manifest and the assistant document of the bundle, but not its graph documents, which the preview
 does not check. If the preview names nothing that the assistant document opens, `ehosctl` warns
-you: an older EHOS does not read the document in a preview, and checks it only when you deploy.
+you, in `warnings` under `--json`: an older EHOS does not read the document in a preview, and
+checks it only when you deploy. An empty `capabilities_opened` alone does not show that EHOS read
+the document.
 
 The preview does not accept `--image`, `--graph`, `--commit` or `--ref`: EHOS checks the image
 when you deploy. The preview needs `ehos.application.deploy` in the environment, as a deployment

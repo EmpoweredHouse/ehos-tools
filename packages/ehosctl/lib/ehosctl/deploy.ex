@@ -72,7 +72,8 @@ defmodule Ehosctl.Deploy do
 
   It needs `ehos.application.deploy` in the environment, and `ehos.application.register` too when
   the manifest puts another authority in force, or when the assistant document opens to an AI
-  assistant a capability that the deployment in force hides (eh-os D-214). A refusal is printed in the deploy page's words.
+  assistant a capability that the deployment in force hides (eh-os D-214). A refusal is printed
+  in the deploy page's words.
 
   EHOS answers once the cluster has the deployment's objects, while it is `activating`. `deploy`
   then waits (eh-os#413): it reads the application's deployments in the environment
@@ -1036,10 +1037,14 @@ defmodule Ehosctl.Deploy do
     answer = Api.answer(installation, :post, path, body, opts)
 
     with {:ok, preview} <- previewed(answer, installation, application, env) do
+      warnings = relay(preview) ++ unread(assistant_sent?, opened_names(preview))
+
+      # Under `--json` the warnings are in the document, as stderr then holds a refusal's alone:
+      # an empty `capabilities_opened` does not say whether EHOS read the assistant document.
       output = %{
         text: preview_text(preview, command),
-        json: preview,
-        warnings: relay(preview) ++ unread(assistant_sent?, opened_names(preview))
+        json: Map.put(preview, "warnings", Output.warnings_json(warnings)),
+        warnings: warnings
       }
 
       # A preview with refusals is still printed whole, on stdout, as the deploy page shows it

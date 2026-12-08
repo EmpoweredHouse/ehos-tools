@@ -1241,7 +1241,20 @@ defmodule Ehosctl.DeployTest do
                 ), relay_warning("smtp-relay.example.com:465, smtp-relay.example.com:587 are")}
 
       {0, json, ""} = ehosctl(preview_of(file, ["--json"]), opts)
-      assert JSON.decode!(json) == kept(preview(%{"egress" => hosts}))
+      # The warning is in the document, as stderr holds nothing but a refusal under --json.
+      {head, explanation} =
+        Ehosctl.Mail.relay_warning(
+          ["smtp-relay.example.com:465", "smtp-relay.example.com:587"],
+          "ledger"
+        )
+
+      assert JSON.decode!(json) ==
+               kept(
+                 preview(%{
+                   "egress" => hosts,
+                   "warnings" => [%{"head" => head, "explanation" => explanation}]
+                 })
+               )
 
       # No host marked, no line.
       preview_answer(provider, 200, preview(%{"egress" => [hd(hosts)]}))
@@ -1321,6 +1334,20 @@ defmodule Ehosctl.DeployTest do
       assert BundleFixture.parts(request) == [{"manifest", @manifest}, {"assistant", @assistant}]
       assert FakeProvider.requests(provider, "POST /api/v1/deployments") == []
 
+      # Under --json the warning is in the document.
+      {0, stdout, ""} = ehosctl(bundle_preview(dir) ++ ["--json"], opts)
+
+      assert JSON.decode!(stdout)["warnings"] == [
+               %{
+                 "head" =>
+                   "EHOS names nothing that the assistant document opens to an AI assistant.",
+                 "explanation" =>
+                   "An EHOS that does not read the document in a preview names nothing either. " <>
+                     "Then EHOS checks the document when you deploy, and the deployment can also " <>
+                     "need ehos.application.register."
+               }
+             ]
+
       # One that names what it opens has read it, and nothing is said beside the preview.
       diff = Map.put(preview()["diff"], "capabilities_opened", ["ledger.post"])
       preview_answer(provider, 200, preview(%{"diff" => diff}))
@@ -1343,11 +1370,24 @@ defmodule Ehosctl.DeployTest do
         dir = Path.join(tmp_dir, name)
         BundleFixture.write(dir, @manifest, [], @assistant)
 
-        {0, stdout, ""} = ehosctl(bundle_preview(dir), opts)
+        offered =
+          if next,
+            do: "Next:\n  ehosctl deploy ledger --env staging #{next} --installation local\n",
+            else: ""
 
-        if next,
-          do: assert(stdout =~ "ehosctl deploy ledger --env staging " <> next),
-          else: refute(stdout =~ "Next:")
+        assert ehosctl(bundle_preview(dir), opts) ==
+                 {0,
+                  @preview_head <>
+                    """
+                    This deployment puts another authority in force in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
+
+                    """ <>
+                    @grows <>
+                    """
+                    What its assistant document opens to an AI assistant, which the deployment in force in staging hides:
+                      ledger.post
+
+                    """ <> String.trim_trailing(@needs_bound, "\n") <> "\n" <> sep(offered), ""}
       end
     end
 
@@ -1828,6 +1868,10 @@ defmodule Ehosctl.DeployTest do
   defp odd_deploy(file),
     do: ["deploy", "ledger", "--env", @odd, "--image", @image, "--manifest", file]
 
+  # The blank line before an offered command, and none when nothing is offered.
+  defp sep(""), do: ""
+  defp sep(offered), do: "\n" <> offered
+
   defp bundle_preview(dir),
     do: ["deploy", "ledger", "--env", "staging", "--bundle", dir, "--preview"]
 
@@ -1977,6 +2021,7 @@ defmodule Ehosctl.DeployTest do
         &(&1 |> Map.delete("capabilities") |> Map.put("grantable_grown", []))
       )
       |> update_in(["diff"], &Map.put_new(&1, "capabilities_opened", []))
+      |> Map.put_new("warnings", [])
 
   # What `deploy --preview` prints for `preview/0`, with `after_needs`, what a test is about,
   # after its needs, and `ending` last.
