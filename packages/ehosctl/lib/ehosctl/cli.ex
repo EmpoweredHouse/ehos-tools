@@ -200,9 +200,11 @@ defmodule Ehosctl.CLI do
       # A platform command says its installation once it settles the name
       # (`Ehosctl.Server.installation/3`), unless under `--json`; one that chooses its own, here.
       opts = Keyword.put(opts, :json?, json?)
-      installation = chosen(command, parsed, opts)
-      # The command acts on the installation the line named: `Config.chosen/2` answers it.
-      opts = opts |> chosen_put(installation) |> Config.trusting(installation)
+      chosen = chosen(command, parsed, opts)
+      installation = chosen_installation(chosen)
+      # The command acts on the installation the line named, or on none when none was chosen:
+      # `Config.chosen/2` answers what was read here.
+      opts = opts |> chosen_put(chosen) |> Config.trusting(installation)
       {command.call(path, parsed, opts), installation}
     end
   end
@@ -220,23 +222,34 @@ defmodule Ehosctl.CLI do
   defp chooses_installation?(command), do: optional?(command, :chooses_installation?)
 
   # The installation a command that chooses its own talks to, as `verify` chooses it, said on
-  # stderr before it runs; `nil` for `login`, whose installation is its URL's, and when none can be
-  # told.
+  # stderr before it runs: `{:ok, nil}` when none is named or current, and `:unread` for any other
+  # command, for `login`, whose installation is its URL's, and when the configuration refuses, so
+  # the command reads it and says why.
   defp chosen(command, parsed, opts) do
     with true <- command.plane() == :governed and chooses_installation?(command),
          false <- command.name() == :login,
-         {:ok, {{name, %{"url" => url}} = chosen, from}} <-
-           Config.chosen_from(parsed.options[:installation], opts) do
-      # Before it runs, as for a governed command handed its installation (T-52).
-      Ehosctl.InstallationLine.say(name, url, from, opts[:json?] == true)
-      chosen
+         {:ok, chosen} <- Config.chosen_from(parsed.options[:installation], opts) do
+      said(chosen, opts)
     else
-      _none -> nil
+      _unread -> :unread
     end
   end
 
-  defp chosen_put(opts, nil), do: opts
-  defp chosen_put(opts, installation), do: Keyword.put(opts, :chosen, installation)
+  defp said(nil, _opts), do: {:ok, nil}
+
+  # Before it runs, as for a governed command handed its installation (T-52).
+  defp said({{name, %{"url" => url}} = installation, from}, opts) do
+    Ehosctl.InstallationLine.say(name, url, from, opts[:json?] == true)
+    {:ok, installation}
+  end
+
+  defp chosen_put(opts, {:ok, _installation_or_nil} = chosen),
+    do: Keyword.put(opts, :chosen, chosen)
+
+  defp chosen_put(opts, :unread), do: opts
+
+  defp chosen_installation({:ok, installation}), do: installation
+  defp chosen_installation(:unread), do: nil
 
   # An optional callback of `Ehosctl.Command`, `false` when the command does not define it.
   defp optional?(command, callback) do

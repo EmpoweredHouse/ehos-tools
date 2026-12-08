@@ -132,8 +132,8 @@ defmodule Ehosctl.GovernedTest do
     def call([], parsed, opts) do
       {:ok, config} = Config.read(opts[:config_dir])
       :ok = Config.write(%{config | current: "staging"}, opts[:config_dir])
-      {:ok, {name, _installation}} = Config.chosen(parsed.options[:installation], opts)
-      {:ok, %{text: "#{name} #{inspect(opts[:ca])}", json: nil}}
+      {:ok, chosen} = Config.chosen(parsed.options[:installation], opts)
+      {:ok, %{text: "#{inspect(chosen && elem(chosen, 0))} #{inspect(opts[:ca])}", json: nil}}
     end
   end
 
@@ -345,10 +345,21 @@ defmodule Ehosctl.GovernedTest do
 
       stderr =
         capture_io(:stderr, fn ->
-          assert governed(["switched"], dir, [Switched]) == {0, "local nil\n"}
+          assert governed(["switched"], dir, [Switched]) == {0, ~s("local" nil\n)}
         end)
 
       assert stderr == "Installation: local (u1), the current installation\n"
+
+      # With none current when the CLI read, the command acts on none, as no line named one.
+      {:ok, config} = Config.read(dir)
+      :ok = Config.write(%{config | current: nil}, dir)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["switched"], dir, [Switched]) == {0, "nil nil\n"}
+        end)
+
+      assert stderr == ""
     end
 
     test "says nothing of its installation when stderr is not a terminal", %{tmp_dir: dir} do
