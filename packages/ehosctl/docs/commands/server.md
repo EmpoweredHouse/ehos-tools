@@ -6,7 +6,7 @@ for the installation administrator. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page.
 
-The `server` commands read the state passphrase of the installation:
+The `server` commands other than `import` read the state passphrase of the installation:
 [Give the state passphrase](#give-the-state-passphrase).
 
 ```sh
@@ -58,6 +58,8 @@ In bash:
 ```sh
 (unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --provider oci)
 ```
+
+Put the command that you run in place of `ehosctl server up --provider oci`.
 
 `read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
 it in its history. The parentheses start a subshell, which ends with the command. No other command
@@ -316,7 +318,8 @@ Prerequisites:
 
   If the group is in an identity domain other than `Default`, write it as
   `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
-- A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
+- A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`
+  ([Give the state passphrase](#give-the-state-passphrase)).
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
 

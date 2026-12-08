@@ -22,7 +22,7 @@ cloud credential.
 - mise is on both computers. `export` and `import` run age 1.3.2. If mise has not installed it,
   the command installs it with mise first.
 - `EHOS_STATE_PASSPHRASE` is set on the computer that exports, or its keychain holds the state
-  passphrase.
+  passphrase ([Give the state passphrase](server.md#give-the-state-passphrase)).
 
 If mise cannot install age, the command stops and shows what mise printed. If mise could not
 reach a server, try again from another network. If mise is old, update it.

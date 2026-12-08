@@ -59,7 +59,8 @@ own. `install` and `upgrade` refuse such a server and change nothing, unless you
    minute.
 3. It installs the Traefik of EHOS before the chart.
 
-`--switch-traefik` needs `EHOS_STATE_PASSPHRASE`. It also needs `--ssh-key` if another key made the
+`--switch-traefik` needs `EHOS_STATE_PASSPHRASE`
+([Give the state passphrase](server.md#give-the-state-passphrase)). It also needs `--ssh-key` if another key made the
 server than the key that `ehosctl server up` recorded, or than `~/.ssh/ehos_oci` when it recorded
 none.
 

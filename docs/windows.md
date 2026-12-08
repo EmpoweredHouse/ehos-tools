@@ -88,11 +88,8 @@ In bash, the shell of Ubuntu, with the name of the installation in place of `<na
 (unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --installation <name>)
 ```
 
-`read -rsp` waits for you to paste the passphrase. It does not show it, and your shell does not keep
-it in its history. The parentheses start a subshell, which ends with the command. No other
-command of your shell gets the passphrase. `unset v` and `set +ax` keep the variable `v` out of the
-environment of ehosctl and out of a trace. `IFS=` keeps the spaces at the start and end of the
-passphrase.
+[Give the state passphrase](../packages/ehosctl/docs/commands/server.md#give-the-state-passphrase)
+tells what each part of this command does.
 
 An editor on Windows can open the project in WSL: Visual Studio Code does this with its WSL
 extension.
