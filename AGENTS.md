@@ -239,7 +239,7 @@ What a mistake here costs someone outside this repository.
 - **On Windows, a port's program always gets pipes.** `Ehosctl.Runner.streamed/5`, which runs
   the steps of `init` and the gates of `verify`, relies on its program keeping ehosctl's stdin, so
   that a question can be answered. That is one reason there is no Windows binary. The Linux
-  binary may run in WSL 2, which nobody has tested (`packages/ehosctl/README.md#windows`).
+  binary may run in WSL 2, which nobody has tested (`docs/windows.md`).
 
 ## Trying a change end to end
 
