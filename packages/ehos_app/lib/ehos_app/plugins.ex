@@ -34,9 +34,9 @@ defmodule EhosApp.Plugins do
   @doc """
   Returns `{:ok, notes}` when this machine holds each marketplace that `dir`'s
   `.claude/settings.json` pins by `ref`, from the same repository, at that `ref` or at a later
-  version of the same tag, and each plugin it enables whose name the `ref` carries (`ehos-dev`
-  in `ehos-dev-v0.12.0`) installed at that version or later. `notes`
-  say which marketplaces the machine holds at a later tag than the pin.
+  version of the same tag, and each plugin of it that the settings enable installed for the user
+  or for `dir`; the plugin whose name the `ref` carries (`ehos-dev` in `ehos-dev-v0.12.0`) at that
+  version or later. `notes` say which marketplaces the machine holds at a later tag than the pin.
 
   `dir` is the top of a working tree. Returns `{:ok, []}` too when it has no
   `.claude/settings.json`, when it pins no marketplace, and when `claude` is not installed, as in
@@ -55,7 +55,7 @@ defmodule EhosApp.Plugins do
          {:ok, held} <- ask(claude, @marketplaces, dir),
          {:ok, notes} <- marketplaces_held(pins, held),
          {:ok, installed} <- ask(claude, @plugins, dir),
-         :ok <- plugins_installed(pins, installed) do
+         :ok <- plugins_installed(pins, installed, dir) do
       {:ok, notes}
     else
       {:ok, []} -> {:ok, []}
@@ -219,10 +219,12 @@ defmodule EhosApp.Plugins do
       entry ->
         "This machine has the marketplace #{pin.marketplace} #{held_at(entry)}, and this " <>
           "repository pins it at #{pin.ref} from #{pin.location}. Claude Code loads the plugins " <>
-          "of the tag the machine has. To move the machine to the pinned tag:\n\n" <>
+          "of the tag the machine has. A later tag than the pin passes too, so never move the " <>
+          "machine to an older tag. To move the machine to the pinned tag:\n\n" <>
           "1. In a directory outside every checkout, run " <>
-          "`claude plugin marketplace remove #{pin.marketplace}`. In a checkout, this command " <>
-          "also deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
+          "`claude plugin marketplace remove #{pin.marketplace}`. It uninstalls the plugins of " <>
+          "the marketplace in every project on this machine. In a checkout, it also deletes the " <>
+          "marketplace from the checkout's `.claude/settings.json`.\n" <>
           steps(pin, 2)
     end
   end
@@ -258,58 +260,99 @@ defmodule EhosApp.Plugins do
 
   defp install_step([]), do: nil
 
+  # T-52: installed for the user, a plugin reaches every worktree; disabled for the user, it loads
+  # only where a repository's settings enable it.
   defp install_step(enabled) do
-    installs = Enum.map_join(enabled, " and ", &"`claude plugin install #{&1} --scope project`")
-    "In this checkout, run #{installs}."
+    commands =
+      enabled
+      |> Enum.flat_map(&["`claude plugin install #{&1} --scope user`", disable(&1)])
+      |> sentence_list()
+
+    "Run #{commands}. Installed for the user, a plugin reaches every checkout on this machine; " <>
+      "disabled for the user, it loads only in a repository that enables it."
   end
 
-  defp plugins_installed(pins, installed) do
-    missing =
-      for pin <- pins,
-          {id, version} <- versioned(pin),
-          versions = installed_versions(installed, id),
-          Enum.all?(versions, &older?(&1, version)),
-          do: {id, version, versions}
+  defp sentence_list([only]), do: only
 
-    case missing do
+  defp sentence_list(items) do
+    {init, [last]} = Enum.split(items, -1)
+    Enum.join(init, ", ") <> " and " <> last
+  end
+
+  defp disable(id), do: "`claude plugin disable #{id} --scope user`"
+
+  defp plugins_installed(pins, installed, dir) do
+    case for(pin <- pins, id <- pin.enabled, fault = fault(pin, id, installed, dir), do: fault) do
       [] -> :ok
-      _missing -> {:error, Enum.map_join(missing, "\n\n", &plugin_message/1)}
+      faults -> {:error, Enum.map_join(faults, "\n\n", &plugin_message/1)}
     end
   end
 
-  # The plugin whose version the tag names: `ehos-dev@ehos-tools` at 0.12.0 for
-  # `ehos-dev-v0.12.0`. A plugin the tag does not name, such as `diagram-design`, has no version
-  # to compare.
-  defp versioned(pin) do
-    for id <- pin.enabled,
-        [plugin, _marketplace] = String.split(id, "@", parts: 2),
-        %{"plugin" => ^plugin, "version" => version} <- [
-          Regex.named_captures(@versioned_ref, pin.ref)
-        ],
-        do: {id, version}
+  defp fault(pin, id, installed, dir) do
+    installs = loaded_installs(installed, id, dir)
+    version = tag_version(pin, id)
+
+    cond do
+      installs == [] ->
+        {:missing, id}
+
+      version && Enum.all?(installs, &older?(&1["version"], version)) ->
+        {:older, id, version, installs}
+
+      true ->
+        nil
+    end
   end
 
-  # Every install of the plugin on this machine, whichever checkout it was made in. A session in
-  # a checkout with no install of its own still loads the plugin, so an install for this checkout
-  # alone would refuse every new worktree; which install it loads, `claude` does not say.
-  defp installed_versions(installed, id) do
-    for %{"id" => ^id, "version" => version} <- installed,
-        is_binary(version),
-        uniq: true,
-        do: version
+  # The version the tag names for the plugin of its name: 0.12.0 for `ehos-dev@ehos-tools` and
+  # `ehos-dev-v0.12.0`. A plugin the tag does not name, such as `diagram-design`, has none.
+  defp tag_version(pin, id) do
+    [plugin, _marketplace] = String.split(id, "@", parts: 2)
+
+    case Regex.named_captures(@versioned_ref, pin.ref) do
+      %{"plugin" => ^plugin, "version" => version} -> version
+      _other -> nil
+    end
   end
+
+  # T-52: the installs a session in `dir` loads, for the user or for `dir` itself. An install for
+  # another checkout, such as an earlier worktree, does not reach a new one.
+  defp loaded_installs(installed, id, dir) do
+    for %{"id" => ^id, "version" => version} = install <- installed,
+        is_binary(version),
+        loaded?(install, dir),
+        do: install
+  end
+
+  defp loaded?(%{"scope" => scope}, _dir) when scope in ["user", "managed"], do: true
+
+  defp loaded?(%{"projectPath" => path}, dir) when is_binary(path),
+    do: Path.expand(path) == Path.expand(dir)
+
+  defp loaded?(_install, _dir), do: false
 
   defp older?(held, pinned) do
     compare_versions(held, pinned) == :lt
   end
 
-  defp plugin_message({id, version, held}) do
-    "This machine has #{held_text(held)} of #{id}, and this repository pins " <>
-      "#{version}. In this checkout, run `claude plugin install #{id} --scope project`, then " <>
-      "restart Claude Code."
+  defp plugin_message({:missing, id}) do
+    "This repository enables #{id}, and this machine has no install of it that a session in " <>
+      "this checkout loads: an install for another checkout does not count. Run " <>
+      "`claude plugin install #{id} --scope user` and #{disable(id)}, then restart Claude Code."
   end
 
-  defp held_text([]), do: "no version"
+  defp plugin_message({:older, id, version, installs}) do
+    versions = installs |> Enum.map(& &1["version"]) |> Enum.uniq()
+
+    "This machine has #{held_text(versions)} of #{id}, and this repository pins " <>
+      "#{version}. #{upgrade(id, installs)}, then restart Claude Code."
+  end
+
+  defp upgrade(id, installs) do
+    if Enum.any?(installs, &(&1["scope"] == "user")),
+      do: "Run `claude plugin update #{id} --scope user`",
+      else: "Run `claude plugin install #{id} --scope user` and #{disable(id)}"
+  end
 
   defp held_text(versions) do
     if Enum.all?(versions, &Regex.match?(@name, &1)),

@@ -20,9 +20,10 @@ is, a `git commit` whose message names it; write such text through a file (`git 
 It does not see a push to an open pull request, or one opened through the API.
 
 `mix review record` and the gate also refuse while this machine holds an older tag of a
-marketplace than `.claude/settings.json` pins, or only an older version of its plugin
-(`mix review plugins`, T-22): the reviews ran with older skills than the ones this
-repository asks for. A later tag passes. A `SessionStart` hook runs the same check at the start of
+marketplace than `.claude/settings.json` pins, only an older version of its plugin, or no install
+that a session in this checkout loads of a plugin the settings enable (`mix review plugins`,
+T-22, T-52): the reviews ran with older skills than the ones this repository asks for, or
+without some of them. A later tag passes. A `SessionStart` hook runs the same check at the start of
 each session and prints the commands that move the machine.
 
 ## Documentation alone

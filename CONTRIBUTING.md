@@ -587,20 +587,25 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-vX.Y.Z`, which declares the
   marketplace in your user settings at that tag, for every repository on the machine. Take these
   steps only to move to a later tag than the machine has: a later tag serves a repository that pins
-  an earlier one too, and moving back would refuse the other. The removal uninstalls the plugins,
-  so in each checkout you work in, run
-  `claude plugin install ehos-dev@ehos-tools --scope project`, and the same for
-  `ehos-core@ehos-tools` and `diagram-design@ehos-tools`. Then restart Claude Code, and check
-  the version with `claude plugin list`. If `git diff .claude/settings.json` shows a change that
-  these commands made, undo that change alone, and keep any change of your own. The review gate
-  checks this (T-22): it refuses to record a review, or to open a pull request, while the machine
-  holds an older tag than the repository pins, or only an older version of its plugin, and prints
-  the commands that fix it. Here, a `SessionStart` hook runs the same check,
-  `mix review plugins`, at the start of each session. That check compares the marketplace's tag
-  and the installed version of `ehos-dev` alone, and does not show whether `ehos-core` is
-  installed. If a session does not know `ehos-core:plan`, run
-  `claude plugin install ehos-core@ehos-tools --scope project` in the checkout, then restart
-  Claude Code, since `/reload-plugins` does not load it (#1227).
+  an earlier one too, and moving back would refuse the other. The removal uninstalls the
+  marketplace's plugins in every project on the machine, not only in the checkout you are in. So
+  install each of them again for your user, and disable it there:
+  `claude plugin install ehos-dev@ehos-tools --scope user`, then
+  `claude plugin disable ehos-dev@ehos-tools --scope user`, and the same two for
+  `ehos-core@ehos-tools` and `diagram-design@ehos-tools`. An install for the user reaches every
+  worktree, and each Claude Code desktop session runs in a new one; an install for a project or
+  a checkout does not reach the next worktree. Disabled for the user, a plugin loads only in a
+  repository whose `.claude/settings.json` enables it, so `ehos-dev` stays out of applications
+  ([T-52](docs/adr/0052-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md)).
+  Then restart Claude Code: `/reload-plugins` does not load a plugin that was not loaded before
+  (#1227). Check the versions with `claude plugin list`. If `git diff .claude/settings.json` shows
+  a change that these commands made, undo that change alone, and keep any change of your own. The
+  review gate checks this (T-22, T-52): it refuses to record a review, or to open a pull request,
+  while the machine holds an older tag than the repository pins, an older version of the plugin
+  the tag names, or no install that a session in the checkout loads of a plugin the repository
+  enables, and prints the commands that fix it. Here, a `SessionStart` hook runs the same check,
+  `mix review plugins`, at the start of each session. It does not compare the version of
+  `ehos-core` or `diagram-design`, since the tag names only `ehos-dev`'s.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin, and
   in the same pull request the `version` of `ehos-app plugin` in `packages/ehos_app/priv/pins.json`,
@@ -612,8 +617,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
   outside every checkout; start Claude Code in the application's checkout and accept its offer to
   add the marketplace that `.claude/settings.json` declares, since the command line cannot add a
   marketplace read from a file of its repository; then run
-  `claude plugin install ehos-app@ehos-app --scope project` and restart. The review gate of the
-  application prints these steps. A plugin
+  `claude plugin install ehos-app@ehos-app --scope user` and
+  `claude plugin disable ehos-app@ehos-app --scope user`, and restart (T-52). The review gate of
+  the application prints these steps. A plugin
   added to or removed from `.claude-plugin/marketplace.json` is added to or removed from
   `.claude-plugin/ehos-app.json` and `.agents/plugins/marketplace.json` only if applications
   should have it.

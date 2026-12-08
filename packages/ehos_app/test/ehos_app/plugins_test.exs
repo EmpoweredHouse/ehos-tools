@@ -34,12 +34,26 @@ defmodule EhosApp.PluginsTest do
     "ref" => "ehos-dev-v0.12.0"
   }
 
-  @install "`claude plugin install diagram-design@ehos-tools --scope project` and " <>
-             "`claude plugin install ehos-dev@ehos-tools --scope project`"
+  @install "Run `claude plugin install diagram-design@ehos-tools --scope user`, " <>
+             "`claude plugin disable diagram-design@ehos-tools --scope user`, " <>
+             "`claude plugin install ehos-dev@ehos-tools --scope user` and " <>
+             "`claude plugin disable ehos-dev@ehos-tools --scope user`. Installed for the user, a " <>
+             "plugin reaches every checkout on this machine; disabled for the user, it loads only " <>
+             "in a repository that enables it."
 
-  test "passes a machine that holds the pinned tag and its plugin installed for this checkout", %{
-    tmp_dir: dir
-  } do
+  @remove "1. In a directory outside every checkout, run " <>
+            "`claude plugin marketplace remove ehos-tools`. It uninstalls the plugins of the " <>
+            "marketplace in every project on this machine. In a checkout, it also deletes the " <>
+            "marketplace from the checkout's `.claude/settings.json`.\n"
+
+  @behind "Claude Code loads the plugins of the tag the machine has. A later tag than the pin " <>
+            "passes too, so never move the machine to an older tag. To move the machine to the " <>
+            "pinned tag:\n\n"
+
+  test "passes a machine that holds the pinned tag and its plugins installed for this checkout",
+       %{
+         tmp_dir: dir
+       } do
     write_settings!(dir, @settings)
     mock_marketplaces(dir, [@held])
     mock_plugins(dir, installed(dir, "0.12.0"))
@@ -47,11 +61,14 @@ defmodule EhosApp.PluginsTest do
     assert Plugins.check(dir, claude: ClaudeMock) == {:ok, []}
   end
 
-  test "passes a plugin installed for the user", %{tmp_dir: dir} do
+  test "passes plugins installed for the user", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
     mock_marketplaces(dir, [@held])
 
-    mock_plugins(dir, [%{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0", "scope" => "user"}])
+    mock_plugins(dir, [
+      %{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0", "scope" => "user"},
+      %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "user"}
+    ])
 
     assert Plugins.check(dir, claude: ClaudeMock) == {:ok, []}
   end
@@ -81,14 +98,11 @@ defmodule EhosApp.PluginsTest do
     assert Plugins.check(dir, claude: ClaudeMock) ==
              {:error,
               "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0, and this " <>
-                "repository pins it at ehos-dev-v0.12.0 from EmpoweredHouse/ehos-tools. Claude " <>
-                "Code loads the plugins of the tag the machine has. To move the machine to the " <>
-                "pinned tag:\n\n" <>
-                "1. In a directory outside every checkout, run " <>
-                "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
-                "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
+                "repository pins it at ehos-dev-v0.12.0 from EmpoweredHouse/ehos-tools. " <>
+                @behind <>
+                @remove <>
                 "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-                "3. In this checkout, run #{@install}.\n" <>
+                "3. #{@install}\n" <>
                 "4. Restart Claude Code."}
   end
 
@@ -119,7 +133,7 @@ defmodule EhosApp.PluginsTest do
               "This machine does not have the marketplace ehos-tools, which this repository pins " <>
                 "at ehos-dev-v0.12.0. To add it:\n\n" <>
                 "1. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-                "2. In this checkout, run #{@install}.\n" <>
+                "2. #{@install}\n" <>
                 "3. Restart Claude Code."}
   end
 
@@ -147,15 +161,18 @@ defmodule EhosApp.PluginsTest do
     assert Plugins.check(dir, claude: ClaudeMock) ==
              {:error,
               "This machine has the marketplace ehos-app at ehos-app-v0.11.0, and this " <>
-                "repository pins it at ehos-app-v0.12.0 from EmpoweredHouse/ehos-tools. Claude " <>
-                "Code loads the plugins of the tag the machine has. To move the machine to the " <>
-                "pinned tag:\n\n" <>
+                "repository pins it at ehos-app-v0.12.0 from EmpoweredHouse/ehos-tools. " <>
+                @behind <>
                 "1. In a directory outside every checkout, run " <>
-                "`claude plugin marketplace remove ehos-app`. In a checkout, this command also " <>
-                "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
+                "`claude plugin marketplace remove ehos-app`. It uninstalls the plugins of the " <>
+                "marketplace in every project on this machine. In a checkout, it also deletes the " <>
+                "marketplace from the checkout's `.claude/settings.json`.\n" <>
                 "2. Start Claude Code in this checkout, and accept its offer to add the " <>
                 "marketplace that `.claude/settings.json` declares.\n" <>
-                "3. In this checkout, run `claude plugin install ehos-app@ehos-app --scope project`.\n" <>
+                "3. Run `claude plugin install ehos-app@ehos-app --scope user` and " <>
+                "`claude plugin disable ehos-app@ehos-app --scope user`. Installed for the user, a " <>
+                "plugin reaches every checkout on this machine; disabled for the user, it loads " <>
+                "only in a repository that enables it.\n" <>
                 "4. Restart Claude Code."}
   end
 
@@ -181,19 +198,51 @@ defmodule EhosApp.PluginsTest do
     assert Plugins.check(dir, claude: ClaudeMock) ==
              {:error,
               "This machine has version 0.11.0 of ehos-dev@ehos-tools, and this repository pins " <>
-                "0.12.0. In this checkout, run " <>
-                "`claude plugin install ehos-dev@ehos-tools --scope project`, then restart " <>
-                "Claude Code."}
+                "0.12.0. Run `claude plugin install ehos-dev@ehos-tools --scope user` and " <>
+                "`claude plugin disable ehos-dev@ehos-tools --scope user`, then restart Claude Code."}
   end
 
-  test "counts the plugin installed for another checkout, since every session loads it", %{
-    tmp_dir: dir
-  } do
+  test "has an older plugin installed for the user updated there", %{tmp_dir: dir} do
+    write_settings!(dir, @settings)
+    mock_marketplaces(dir, [@held])
+
+    mock_plugins(dir, [
+      %{"id" => "ehos-dev@ehos-tools", "version" => "0.11.0", "scope" => "user"},
+      %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "user"}
+    ])
+
+    assert Plugins.check(dir, claude: ClaudeMock) ==
+             {:error,
+              "This machine has version 0.11.0 of ehos-dev@ehos-tools, and this repository pins " <>
+                "0.12.0. Run `claude plugin update ehos-dev@ehos-tools --scope user`, then " <>
+                "restart Claude Code."}
+  end
+
+  test "refuses a plugin installed only for another checkout, since a session here does not load it",
+       %{tmp_dir: dir} do
     write_settings!(dir, @settings)
     mock_marketplaces(dir, [@held])
     mock_plugins(dir, installed(Path.join(dir, "another-checkout"), "0.12.0"))
 
-    assert Plugins.check(dir, claude: ClaudeMock) == {:ok, []}
+    assert Plugins.check(dir, claude: ClaudeMock) ==
+             {:error,
+              Enum.map_join(
+                ["diagram-design@ehos-tools", "ehos-dev@ehos-tools"],
+                "\n\n",
+                &missing/1
+              )}
+  end
+
+  test "refuses an enabled plugin the tag does not name when the machine has not installed it", %{
+    tmp_dir: dir
+  } do
+    write_settings!(dir, @settings)
+    mock_marketplaces(dir, [@held])
+
+    mock_plugins(dir, [%{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0", "scope" => "user"}])
+
+    assert Plugins.check(dir, claude: ClaudeMock) ==
+             {:error, missing("diagram-design@ehos-tools")}
   end
 
   test "reads a tag with a prerelease, and one Version cannot read as no later", %{tmp_dir: dir} do
@@ -297,6 +346,13 @@ defmodule EhosApp.PluginsTest do
 
     assert Plugins.check(dir, claude: ClaudeMock) ==
              {:error, "cannot read .claude/settings.json: it is not a JSON object"}
+  end
+
+  defp missing(id) do
+    "This repository enables #{id}, and this machine has no install of it that a session in " <>
+      "this checkout loads: an install for another checkout does not count. Run " <>
+      "`claude plugin install #{id} --scope user` and `claude plugin disable #{id} --scope user`, " <>
+      "then restart Claude Code."
   end
 
   defp installed(dir, version) do
