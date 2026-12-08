@@ -1677,6 +1677,26 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              }
     end
 
+    # An entry left under the former name with no marketplace of that name is no fork: the
+    # developer's ehos-app@ehos-app false is a decline (T-33).
+    test "keeps ehos-core off where ehos-app is off and an entry under ehos-tools has no marketplace" do
+      settings = """
+      {
+        "extraKnownMarketplaces": {
+          "ehos-app": {"source": {"source": "github", "repo": "EmpoweredHouse/ehos-tools", "ref": "ehos-app-v0.15.0", "path": ".claude-plugin/ehos-app.json"}}
+        },
+        "enabledPlugins": {"ehos-app@ehos-tools": true, "ehos-app@ehos-app": false}
+      }
+      """
+
+      plugins = settings |> with_settings() |> settings() |> Map.fetch!("enabledPlugins")
+
+      assert Map.take(plugins, ["ehos-app@ehos-app", "ehos-core@ehos-app"]) == %{
+               "ehos-app@ehos-app" => false,
+               "ehos-core@ehos-app" => false
+             }
+    end
+
     test "turns the plugin off from ehos-app where the developer enables it from an ehos-tools of their own" do
       settings = """
       {
