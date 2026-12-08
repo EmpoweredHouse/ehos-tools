@@ -6,7 +6,7 @@ for the installation administrator. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page.
 
-The `server` commands other than `import` read the state passphrase of the installation:
+Most `server` commands read the state passphrase of the installation:
 [Give the state passphrase](#give-the-state-passphrase).
 
 ```sh
