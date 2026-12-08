@@ -304,7 +304,8 @@ Step 5 was done in #1518, with two readings of this record. An application's par
 `DEVELOPMENT.md` are at the line budgets the application's own harness test holds them to. And
 for Codex, an upgrade names `ehos-core` in the settings it prints to merge, and leaves an
 existing `.codex/config.toml` as it is, as T-31 decided for every pin; the one it rewrites, the
-configuration T-31's own release wrote, gets `ehos-core` with the move.
+configuration T-31 first wrote on `main` before its release, gets `ehos-core` with the move, off
+where the developer turned `ehos-app` off.
 
 Revisit if Claude Code or Codex let a plugin depend on another, so that a domain plugin can pull
 `ehos-core` itself; or if the benchmark costs more than the misses it prevents.

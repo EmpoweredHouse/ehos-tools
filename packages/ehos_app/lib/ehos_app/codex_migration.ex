@@ -44,7 +44,7 @@ defmodule EhosApp.CodexMigration do
            Toml.decode(content),
          true <- Enum.all?(moves, &movable?(&1, markets, plugins)) do
       expected = Enum.reduce(moves, config, &expected/2)
-      revised = Enum.reduce(moves, content, &revise/2)
+      revised = Enum.reduce(moves, content, &revise(&1, &2, on?(&1, plugins)))
 
       if Toml.decode(revised) == {:ok, expected}, do: {:ok, revised}, else: :manual
     else
@@ -89,14 +89,18 @@ defmodule EhosApp.CodexMigration do
           plugins
           |> Map.delete(move.from.plugin)
           |> Map.put(new_plugin(move), plugins[move.from.plugin])
-          |> Map.merge(Map.new(move.companions, &{&1, %{"enabled" => true}}))
+          |> Map.merge(Map.new(move.companions, &{&1, %{"enabled" => on?(move, plugins)}}))
     }
   end
 
+  # A companion is on unless the developer turned the moved plugin off: `ehos-core` took over
+  # part of `ehos-app`'s skills (`plan`, `retro`), as `.claude/settings.json` has it.
+  defp on?(move, plugins), do: not match?(%{"enabled" => false}, plugins[move.from.plugin])
+
   # A companion's table goes after the moved plugin's: its header and the lines up to the next
   # blank line or table.
-  defp revise(move, content) do
-    companions = Enum.map_join(move.companions, &~s(\n[plugins."#{&1}"]\nenabled = true\n))
+  defp revise(move, content, on?) do
+    companions = Enum.map_join(move.companions, &~s(\n[plugins."#{&1}"]\nenabled = #{on?}\n))
 
     content
     |> String.replace(

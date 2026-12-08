@@ -3275,13 +3275,15 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Whether the developer's settings, before this run, turn the plugin off, under its
-    # marketplace or its former one.
+    # marketplace or its former one. Off under its marketplace and on under the former one is
+    # what an earlier run wrote for a fork of the developer's, not a decline.
     defp declined?(settings, plugin) do
       plugins = settings["enabledPlugins"]
+      former = former_key(plugin) && plugins[former_key(plugin)]
 
       object?(plugins) and
-        (plugins["#{plugin.name}@#{plugin.marketplace}"] == false or
-           (former_key(plugin) != nil and plugins[former_key(plugin)] == false))
+        ((plugins["#{plugin.name}@#{plugin.marketplace}"] == false and former != true) or
+           former == false)
     end
 
     defp plugin_names([name]), do: name
@@ -3487,12 +3489,12 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # What the kept marketplace has to publish, where the template enables more than one plugin
-    # from it: the run enables `ehos-core` there too, which a fork may not have.
+    # Where the template takes more than one plugin from the kept marketplace: a fork of the
+    # developer's may not have `ehos-core`, which the run may have enabled there.
     defp kept_publishes(marketplace) do
       case enabled_from(marketplace) do
         [_id] -> ""
-        ids -> " That source has to publish #{plugin_names(ids)}."
+        _ids -> "\nThat source has to publish each of them that is enabled."
       end
     end
 

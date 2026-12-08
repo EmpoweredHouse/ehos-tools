@@ -19,7 +19,7 @@ defmodule EhosApp.CodexPluginsTest do
   end
 
   test "setup invokes Codex's own marketplace and plugin installers before checking", %{dir: dir} do
-    for [pin | _] = plugins <- Enum.chunk_by(CodexPlugins.pins(), & &1.marketplace) do
+    for [pin | _] = plugins <- EhosApp.PluginPins.by_marketplace() do
       expect(EhosApp.CommandMock, :run, fn "codex",
                                            ["plugin", "marketplace", "upgrade", name, "--json"],
                                            ^dir ->

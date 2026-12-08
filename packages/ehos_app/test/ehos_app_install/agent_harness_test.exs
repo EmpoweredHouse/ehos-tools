@@ -975,13 +975,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       upgraded = project |> with_file(".codex/config.toml", customize.(old)) |> run_installer()
 
-      # ehos-core is new to the config, so it comes enabled (T-33).
+      # ehos-core is new to the config, and off with ehos-app, which the developer turned off
+      # (T-33).
       assert content(upgraded, ".codex/config.toml") ==
-               EhosApp.CodexPlugins.config()
-               |> customize.()
-               |> String.replace(
-                 ~s([plugins."ehos-core@ehos-app"]\nenabled = false),
-                 ~s([plugins."ehos-core@ehos-app"]\nenabled = true)
+               EhosApp.CodexPlugins.config() |> customize.()
+    end
+
+    test "adds ehos-core enabled where the moved ehos-app is on and another plugin is off", %{
+      new_project: project
+    } do
+      old =
+        "test/fixtures/codex-t31.toml"
+        |> File.read!()
+        |> String.replace(
+          ~s([plugins."eh-os-contract@eh-os-contract"]\nenabled = true),
+          ~s([plugins."eh-os-contract@eh-os-contract"]\nenabled = false)
+        )
+
+      upgraded = project |> with_file(".codex/config.toml", old) |> run_installer()
+
+      assert content(upgraded, ".codex/config.toml") ==
+               String.replace(
+                 EhosApp.CodexPlugins.config(),
+                 ~s([plugins."ehos-contract@ehos-contract"]\nenabled = true),
+                 ~s([plugins."ehos-contract@ehos-contract"]\nenabled = false)
                )
     end
 
@@ -1625,6 +1642,41 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              }
     end
 
+    # What an earlier run wrote for a fork of the developer's is not a decline of ehos-app, so
+    # ehos-core comes on, as it does where this run turns ehos-app off for the fork (T-33).
+    test "enables ehos-core where an earlier run turned ehos-app off for an ehos-tools of the developer's" do
+      settings = """
+      {
+        "extraKnownMarketplaces": {
+          "ehos-tools": {"source": {"source": "github", "repo": "MyOrg/ehos-tools", "ref": "ehos-app-v0.1.0"}},
+          "ehos-app": {"source": {"source": "github", "repo": "EmpoweredHouse/ehos-tools", "ref": "ehos-app-v0.15.0", "path": ".claude-plugin/ehos-app.json"}}
+        },
+        "enabledPlugins": {"ehos-app@ehos-tools": true, "ehos-app@ehos-app": false}
+      }
+      """
+
+      assert settings |> with_settings() |> settings() == %{
+               "extraKnownMarketplaces" => %{
+                 "ehos-tools" => %{
+                   "source" => %{
+                     "source" => "github",
+                     "repo" => "MyOrg/ehos-tools",
+                     "ref" => "ehos-app-v0.1.0"
+                   }
+                 },
+                 "ehos-app" => app_marketplace(),
+                 "ehos-contract" => contract_marketplace()
+               },
+               "enabledPlugins" => %{
+                 "ehos-app@ehos-tools" => true,
+                 "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
+                 "ehos-contract@ehos-contract" => true
+               },
+               "hooks" => review_hooks()
+             }
+    end
+
     test "turns the plugin off from ehos-app where the developer enables it from an ehos-tools of their own" do
       settings = """
       {
@@ -1885,8 +1937,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   # ehos-core comes from ehos-app's marketplace (T-33).
   defp kept_plugins(%{name: "ehos-app"}),
     do:
-      "ehos-app@ehos-app and ehos-core@ehos-app, where they are enabled, come from there. " <>
-        "That source has to publish ehos-app@ehos-app and ehos-core@ehos-app."
+      "ehos-app@ehos-app and ehos-core@ehos-app, where they are enabled, come from there.\n" <>
+        "That source has to publish each of them that is enabled."
 
   defp kept_plugins(plugin),
     do: "#{plugin.name}@#{plugin.marketplace}, where it is enabled, comes from there."
