@@ -62,7 +62,8 @@ Prerequisites:
    the Windows disk, under `/mnt/c`. WSL reads the Windows disk slowly, and the file watchers of
    Phoenix do not see the changes that Windows programs make there.
 
-8. Run `ehosctl init` in that directory, as on Linux.
+8. Run `ehosctl init shop` in that directory, as on Linux. Replace `shop` with the name of your
+   application.
 
 ## If something does not work
 
@@ -74,13 +75,13 @@ section, then run `wsl --shutdown` in PowerShell.
 `ehosctl login` opens the sign-in page with `xdg-open`, which Ubuntu in WSL may not have. If no
 browser opens, open the URL that `ehosctl login` prints in the browser on Windows. EHOS then sends
 the browser back to `127.0.0.1` in WSL, which needs the same forwarding. If the browser cannot
-reach `127.0.0.1`, turn localhost forwarding on as above. If it is on, run `ehosctl login` again:
-it listens on another port.
+reach `127.0.0.1`, turn localhost forwarding on as above. If it is on, run the same `ehosctl login`
+command again, with the same address and options. ehosctl then listens on another port.
 
 Ubuntu in WSL usually has no keychain that ehosctl can use. ehosctl then keeps the sign-in in a
 file in your home directory that only you can read. With no keychain, `ehosctl server import`
 cannot keep the state passphrase, and prints how to read it from the copy. Give the passphrase to
-each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation`. In
+each command that needs it, such as `ehosctl server up` and `ehosctl doctor --installation NAME`. In
 bash, the shell of Ubuntu:
 
 ```sh
