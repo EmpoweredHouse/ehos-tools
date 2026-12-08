@@ -87,7 +87,7 @@ bash, the shell of Ubuntu:
 (unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up)
 ```
 
-`read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
+`read -rsp` waits for you to paste the passphrase. It does not show it, and your shell does not keep
 it in its history. The parentheses start a subshell, which ends with the command. No other
 command of your shell gets the passphrase. `unset v` and `set +ax` keep the variable `v` out of the
 environment of ehosctl and out of a trace. `IFS=` keeps the spaces at the start and end of the
