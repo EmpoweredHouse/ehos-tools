@@ -4,9 +4,8 @@ body: |-
     `ehosctl server import` records in the copy the SSH key that you log in with: the key that
     `--ssh-key` gave, or the key in `~/.ssh` that opened the file. The next `ehosctl server tunnel`
     then needs no `--ssh-key`. Of several keys, it records the installation's own
-    `ehos_<NAME>_admin` if it is one of them, and otherwise no key. A hand-over records no key:
-    the next `ehosctl server up` records it. The copy no longer keeps the SSH key of the person who
-    exported it, or who that person is on the server.
+    `ehos_<NAME>_admin` if it is one of them, and otherwise no key. The copy no longer keeps the SSH key of the person who exported it,
+    or who that person is on the server.
 time: 2026-12-07T23:05:48.392422+01:00
 custom:
     Breaking: "No"

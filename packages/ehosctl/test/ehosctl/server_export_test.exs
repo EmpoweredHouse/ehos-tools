@@ -720,7 +720,7 @@ defmodule Ehosctl.ServerExportTest do
                   State passphrase   Kept in macOS's keychain
                 You own the state now. Only the owner of the state runs ehosctl server up and down, and changes the addresses that SSH admits. Admit the public addresses of this computer under your name, and write a kubeconfig with a certificate of your own.
                   ehosctl server allow --installation office
-                  ehosctl server tunnel --installation office --ssh-key ~/.ssh/ehos_office_admin
+                  ehosctl server tunnel --installation office
                 Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
@@ -730,9 +730,9 @@ defmodule Ehosctl.ServerExportTest do
 
       imported = Path.join(receiver, ".ehos/office")
 
-      # A copy that owns the state records no key: `up` records it once it logged in with it.
       assert JSON.decode!(File.read!(Path.join(imported, "installation.json"))) == %{
-               "provider" => "gcp"
+               "provider" => "gcp",
+               "ssh_key" => "~/.ssh/ehos_office_admin"
              }
 
       for path <- [
