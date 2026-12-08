@@ -3237,24 +3237,30 @@ if Code.ensure_loaded?(Igniter) do
     # developer's that was kept; `{:error, :shape}` when a part the installer reads is not an
     # object.
     defp with_plugins(settings) do
-      @plugins
-      |> Enum.chunk_by(& &1.marketplace)
+      EhosApp.PluginPins.by_marketplace()
       |> Enum.reduce_while({settings, []}, fn [plugin | others], {settings, kept} ->
         case with_plugin(settings, plugin) do
           {:error, :shape} ->
             {:halt, {:error, :shape}}
 
-          {settings, notices} ->
-            companions = Enum.reduce(others, settings, &with_companion(&2, &1, plugin))
+          {next, notices} ->
+            on? =
+              next["enabledPlugins"]["#{plugin.name}@#{plugin.marketplace}"] != false or
+                not declined?(settings, plugin)
+
+            companions = Enum.reduce(others, next, &with_companion(&2, &1, plugin, on?))
             {:cont, {companions, kept ++ notices}}
         end
       end)
     end
 
     # A plugin from another plugin's marketplace, as `ehos-core` from `ehos-app`'s (T-33): the
-    # first plugin has set the marketplace up, so only its entry is added, after that plugin's,
-    # and on unless the developer turned it off.
-    defp with_companion(settings, plugin, first) do
+    # first plugin has set the marketplace up, so only its entry is added, after that plugin's.
+    # It is off where the first plugin stays off because the developer had turned it off, since
+    # `ehos-core` took over part of its skills (`plan`, `retro`), and on otherwise, also where
+    # the installer turned the first plugin off for a fork of the developer's. An entry of the
+    # developer's stays as it is.
+    defp with_companion(settings, plugin, first, on?) do
       key = "#{plugin.name}@#{plugin.marketplace}"
       plugins = settings["enabledPlugins"]
 
@@ -3263,9 +3269,19 @@ if Code.ensure_loaded?(Igniter) do
           put(
             settings,
             "enabledPlugins",
-            put_after(plugins, "#{first.name}@#{first.marketplace}", key, true)
+            put_after(plugins, "#{first.name}@#{first.marketplace}", key, on?)
           ),
         else: settings
+    end
+
+    # Whether the developer's settings, before this run, turn the plugin off, under its
+    # marketplace or its former one.
+    defp declined?(settings, plugin) do
+      plugins = settings["enabledPlugins"]
+
+      object?(plugins) and
+        (plugins["#{plugin.name}@#{plugin.marketplace}"] == false or
+           (former_key(plugin) != nil and plugins[former_key(plugin)] == false))
     end
 
     defp plugin_names([name]), do: name
@@ -3458,8 +3474,8 @@ if Code.ensure_loaded?(Igniter) do
          .claude/settings.json names the marketplace #{plugin.marketplace} as
          #{source["repo"] || source["url"] || "another source"} at #{ref || "no ref"}, which is
          not an earlier release of the #{plugin.name} plugin from #{plugin.repo}, so the
-         installer kept it: #{kept_plugins(plugin.marketplace)} from there. This version of
-         ehos_app pins #{plugin.ref}.
+         installer kept it: #{kept_plugins(plugin.marketplace)} from there.#{kept_publishes(plugin.marketplace)}
+         This version of ehos_app pins #{plugin.ref}.
          """}
       end
     end
@@ -3468,6 +3484,15 @@ if Code.ensure_loaded?(Igniter) do
       case enabled_from(marketplace) do
         [id] -> "#{id}, where it is enabled, comes"
         ids -> "#{plugin_names(ids)}, where they are enabled, come"
+      end
+    end
+
+    # What the kept marketplace has to publish, where the template enables more than one plugin
+    # from it: the run enables `ehos-core` there too, which a fork may not have.
+    defp kept_publishes(marketplace) do
+      case enabled_from(marketplace) do
+        [_id] -> ""
+        ids -> " That source has to publish #{plugin_names(ids)}."
       end
     end
 

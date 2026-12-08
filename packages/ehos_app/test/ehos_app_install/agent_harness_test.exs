@@ -1220,7 +1220,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
-                 "ehos-core@ehos-app" => true,
+                 "ehos-core@ehos-app" => false,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1618,7 +1618,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "ehos-dev@ehos-tools" => true,
                  "ehos-app@ehos-tools" => false,
                  "ehos-app@ehos-app" => false,
-                 "ehos-core@ehos-app" => true,
+                 "ehos-core@ehos-app" => false,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1758,7 +1758,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
-                 "ehos-core@ehos-app" => true,
+                 "ehos-core@ehos-app" => false,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1884,18 +1884,20 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   # What the installer says when it keeps a marketplace that is not its plugin's earlier release.
   # ehos-core comes from ehos-app's marketplace (T-33).
   defp kept_plugins(%{name: "ehos-app"}),
-    do: "ehos-app@ehos-app and ehos-core@ehos-app, where they are enabled, come"
+    do:
+      "ehos-app@ehos-app and ehos-core@ehos-app, where they are enabled, come from there. " <>
+        "That source has to publish ehos-app@ehos-app and ehos-core@ehos-app."
 
   defp kept_plugins(plugin),
-    do: "#{plugin.name}@#{plugin.marketplace}, where it is enabled, comes"
+    do: "#{plugin.name}@#{plugin.marketplace}, where it is enabled, comes from there."
 
   defp kept_notice(plugin, repo, ref) do
     """
     .claude/settings.json names the marketplace #{plugin.marketplace} as
     #{repo} at #{ref}, which is
     not an earlier release of the #{plugin.name} plugin from #{plugin.repo}, so the
-    installer kept it: #{kept_plugins(plugin)} from there. This version of
-    ehos_app pins #{plugin.ref}.
+    installer kept it: #{kept_plugins(plugin)}
+    This version of ehos_app pins #{plugin.ref}.
     """
   end
 
