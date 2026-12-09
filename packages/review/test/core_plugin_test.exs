@@ -22,7 +22,7 @@ defmodule CorePluginTest do
     assert shared == [], "move each to ehos-core alone, or rename it: #{Enum.join(shared, ", ")}"
   end
 
-  test "every skill and file of a domain plugin that ehos-core names exists" do
+  test "every skill, agent and file of a plugin that ehos-core names exists" do
     missing =
       for path <- Path.wildcard(Path.join(@core, "**/*.md")),
           text = File.read!(path),
@@ -71,8 +71,11 @@ defmodule CorePluginTest do
         do: {:file, file}
   end
 
+  # A plugin's agent, such as `ehos-core:reader`, has the same form of name as a skill.
   defp exists?({:skill, plugin, skill}),
-    do: File.regular?(Path.join([@plugins, plugin, "skills", skill, "SKILL.md"]))
+    do:
+      File.regular?(Path.join([@plugins, plugin, "skills", skill, "SKILL.md"])) or
+        File.regular?(Path.join([@plugins, plugin, "agents", skill <> ".md"]))
 
   defp exists?({:file, file}), do: File.exists?(file)
 
