@@ -3895,23 +3895,36 @@ if Code.ensure_loaded?(Igniter) do
 
     # docs/platform-issues.md is the developer's once written, but the sentence that names who keeps
     # it named `ehos-app`'s retro, which ehos-app 0.16.0 no longer has (ehos-tools#1518). Only that
-    # sentence, as the installer wrote it, changes.
+    # sentence, as the installer wrote it, changes; a file that names the skill otherwise gets a
+    # notice. A real upgrade has not read the file yet, so it is read first.
     @former_platform_issues_retro "`/ehos-app:retro` keeps it."
 
     defp platform_issues_retro(igniter) do
       path = "docs/platform-issues.md"
+      igniter = Igniter.include_existing_file(igniter, path, required?: false)
+      content = file_content(igniter, path)
 
-      if Igniter.exists?(igniter, path) and
-           file_content(igniter, path) =~ @former_platform_issues_retro do
-        Igniter.update_file(igniter, path, fn source ->
-          Rewrite.Source.update(
-            source,
-            :content,
-            &String.replace(&1, @former_platform_issues_retro, "`/ehos-core:retro` keeps it.")
-          )
-        end)
-      else
-        igniter
+      cond do
+        not String.contains?(content, "ehos-app:retro") ->
+          igniter
+
+        String.contains?(content, @former_platform_issues_retro) and linked?(path) ->
+          left_linked(igniter, path, "an earlier version of ehos_app")
+
+        String.contains?(content, @former_platform_issues_retro) ->
+          Igniter.update_file(igniter, path, fn source ->
+            Rewrite.Source.update(
+              source,
+              :content,
+              &String.replace(&1, @former_platform_issues_retro, "`/ehos-core:retro` keeps it.")
+            )
+          end)
+
+        true ->
+          Igniter.add_notice(igniter, """
+          #{path} names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
+          `/ehos-core:retro` in its place: it keeps that file now.
+          """)
       end
     end
 

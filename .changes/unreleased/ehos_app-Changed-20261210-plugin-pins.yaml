@@ -3,8 +3,10 @@ kind: Changed
 body: |-
     The installer pins the `ehos-app` plugin at 0.16.0 and the `ehos-core` plugin at 0.2.0. An
       application gets them at its next upgrade. With them, `/ehos-core:plan` reads the
-      application's `docs/planning.md`. An upgrade changes the sentence in `docs/platform-issues.md`
-      that names `/ehos-app:retro` to name `/ehos-core:retro`. The rest of that file stays as it is.
+      application's `docs/planning.md`. An upgrade replaces `/ehos-app:retro` with `/ehos-core:retro`
+      in the sentence of `docs/platform-issues.md` that an earlier version wrote. The rest of that
+      file stays as it is. If the file names `/ehos-app:retro` in other words, a notice says to
+      change it.
 time: 2026-12-10T09:00:00.000000+01:00
 custom:
     Breaking: "No"
