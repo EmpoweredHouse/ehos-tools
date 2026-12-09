@@ -390,7 +390,7 @@ defmodule Ehosctl.Server do
 
     with {:ok, name} <- installation(options[:installation], opts, need),
          {:ok, message} <-
-           locked(subcommand, home(opts), name, fn ->
+           locked(subcommand, parsed, home(opts), name, fn ->
              ran(subcommand, name, server, parsed, opts)
            end) do
       {:ok, %{text: message, json: nil}}
@@ -410,16 +410,23 @@ defmodule Ehosctl.Server do
 
   # T-47: the commands that change the state hold the installation's lock from before their first
   # question or download to their end, so `export --hand-over` never hands over a state that one
-  # of them changes after it.
-  defp locked(subcommand, home, name, fun) when subcommand in [:up, :down, :adopt],
+  # of them changes after it. T-54: so does `tunnel`, which reads `installation.json` and writes it
+  # back whole, and refreshes the state; a hand-over's mark written in between would be lost.
+  # `tunnel --close` reads nothing that it writes again.
+  defp locked(subcommand, _parsed, home, name, fun) when subcommand in [:up, :down, :adopt],
     do: with_lock(home, name, fun)
 
-  defp locked(_subcommand, _home, _name, fun), do: fun.()
+  defp locked(:tunnel, parsed, home, name, fun) do
+    if parsed.flags[:close], do: fun.(), else: with_lock(home, name, fun)
+  end
+
+  defp locked(_subcommand, _parsed, _home, _name, fun), do: fun.()
 
   @doc """
   Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
   returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, `allow`
-  and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), and
+  and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), `tunnel` but for
+  `--close` for its whole run, `import` while it puts the copy in place (T-54), and
   `export --hand-over` until it has marked the folder as handed over. A command that finds it
   refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
   stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
@@ -434,7 +441,8 @@ defmodule Ehosctl.Server do
   def with_lock(home, name, fun) do
     busy =
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove or export --hand-over. When it has finished, run this command again."
+        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "this command again."
 
     with :ok <- home_made(home),
          do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
