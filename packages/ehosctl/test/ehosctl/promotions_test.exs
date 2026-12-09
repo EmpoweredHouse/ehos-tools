@@ -385,6 +385,7 @@ defmodule Ehosctl.PromotionsTest do
           "candidate_active" => false,
           "requester_can_deploy" => false,
           "register" => %{"needed" => true, "held" => false},
+          "assistants_opened_earlier" => ["ledger.void"],
           "breaks" => ["billing subscribes to ledger.entries, which it would stop publishing"],
           "breaks_held" => false,
           "promotion" => Map.put(review()["promotion"], "break_reason", "billing moves to v2")
@@ -417,7 +418,10 @@ defmodule Ehosctl.PromotionsTest do
 
                The person who asked for this promotion can no longer deploy in production. EHOS records the deployment as theirs, so nobody can approve it. Ask for the promotion again.
 
-               This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.\
+               This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
+
+               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+                 - ledger.void\
                """
     end
 
