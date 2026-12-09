@@ -146,8 +146,9 @@ A plugin is the exception: it has no changelog and no release workflow.
 1. **Raise `version`** in the plugin's `.claude-plugin/plugin.json`, in the pull request that
    changes the plugin. In ehos-tools, CI's `changelog` check fails a change to a plugin under a
    version that already has its tag (`mix review.plugins`). A change to `ehos-core` raises
-   `ehos-dev`'s and `ehos-app`'s versions too, and a change to `ehos-app` its version in
-   `packages/ehos_app/priv/pins.json`; ehos-tools' `CONTRIBUTING.md` has the steps.
+   `ehos-dev`'s and `ehos-app`'s versions too; ehos-tools' `CONTRIBUTING.md` has the steps. Do not
+   move a pin in `packages/ehos_app/priv/pins.json` in this pull request: a test with the network
+   fails until the pinned version has its tag.
 2. **Tag the merge commit**, on the user's go for the tag. `<tag>` is the plugin's tag from the
    table: `<plugin>-vX.Y.Z`, and `ehos-contract-plugin-vX.Y.Z` in ehos_contract. Take the SHA from
    the merged pull request (`gh pr view <n> --json mergeCommit`), check that
@@ -161,7 +162,10 @@ A plugin is the exception: it has no changelog and no release workflow.
    ehos_contract: each moves the `ref` of its marketplace to the new `ehos-dev` tag, in a pull
    request of its own, in `.claude/settings.json` (in ehos_contract,
    `.claude/settings.team.json`). `ehos-app` and `ehos-contract` reach applications through the
-   pin of `ehos_app`'s installer. The repository's `CONTRIBUTING.md` says how a machine that
+   pin of `ehos_app`'s installer. After the tags of `ehos-app` and `ehos-core` are pushed, a pull
+   request of its own moves the `ehos-app plugin` and `ehos-core plugin` pins in
+   `packages/ehos_app/priv/pins.json` to the tag's commit and the new versions, with a line in
+   `ehos_app`'s changelog. Merge it before `ehos_app` is released. The repository's `CONTRIBUTING.md` says how a machine that
    already has the marketplace takes the new tag.
 
 ## `release.json`
