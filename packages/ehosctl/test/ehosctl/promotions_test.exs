@@ -247,7 +247,8 @@ defmodule Ehosctl.PromotionsTest do
         Map.drop(
           review(),
           ~w(compare changes build mail_relay readers_said breaks breaks_held source addresses
-             callers services_hosts kind service_callers assistants assistants_opened_earlier)
+             callers services_hosts kind service_callers assistants assistants_opened_earlier
+             assistants_changed)
         )
 
       api(provider, "GET", @review_path, 200, older)
@@ -386,6 +387,9 @@ defmodule Ehosctl.PromotionsTest do
           "requester_can_deploy" => false,
           "register" => %{"needed" => true, "held" => false},
           "assistants_opened_earlier" => ["ledger.void"],
+          "assistants_changed" => true,
+          "described" =>
+            Map.put(review()["described"], "grants_changed", [regranted(), regranted_to_others()]),
           "breaks" => ["billing subscribes to ledger.entries, which it would stop publishing"],
           "breaks_held" => false,
           "promotion" => Map.put(review()["promotion"], "break_reason", "billing moves to v2")
@@ -411,6 +415,8 @@ defmodule Ehosctl.PromotionsTest do
 
                The version in force in production changed after the request. Nobody can approve this promotion now. Ask for the promotion again.
 
+               What ledger opens to AI assistants in production changed after the request. Nobody can approve this promotion now. Ask for the promotion again.
+
                production does not accept this candidate now, for these reasons:
                  - ledger needs a database
 
@@ -421,8 +427,40 @@ defmodule Ehosctl.PromotionsTest do
                This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
 
                This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
-                 - ledger.void\
+                 - ledger.void
+
+               These capabilities change their kind or who can use them. This changes what people can do in production through a role that holds them:
+                 - ledger.post: Post an entry (command) becomes Post or void an entry (command)
+                     used by clerk, then by clerk, auditor
+                 - ledger.close: Close the books
+                     used by clerk, then by <none>\
                """
+    end
+
+    test "says in the past what an approval changed in the capabilities, and nothing for a refusal",
+         %{provider: provider, opts: opts} do
+      for {state, said} <- [
+            {"approved",
+             "These capabilities changed their kind or who can use them. This changed what people can do in production through a role that holds them:"},
+            {"refused", nil}
+          ] do
+        api(
+          provider,
+          "GET",
+          @review_path,
+          200,
+          Map.merge(review(), %{
+            "promotion" => Map.put(review()["promotion"], "state", state),
+            "described" => Map.put(review()["described"], "grants_changed", [regranted()])
+          })
+        )
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+        if said,
+          do: assert(stdout =~ said <> "\n  - ledger.post: "),
+          else: refute(stdout =~ "their kind or who can use them")
+      end
     end
 
     test "says a decided promotion's reason, and a self-approval", %{
@@ -695,7 +733,8 @@ defmodule Ehosctl.PromotionsTest do
             put_in(review(), ["assistants", Access.at(0), "to", "confirm"], "yes"),
             put_in(review(), ["assistants", Access.at(0), "from", "exposure"], nil),
             Map.put(review(), "assistants_opened_earlier", nil),
-            Map.put(review(), "assistants_opened_earlier", [1])
+            Map.put(review(), "assistants_opened_earlier", [1]),
+            Map.put(review(), "assistants_changed", nil)
           ] do
         api(provider, "GET", @review_path, 200, review)
 
@@ -862,9 +901,30 @@ defmodule Ehosctl.PromotionsTest do
           }
         }
       ],
-      "assistants_opened_earlier" => []
+      "assistants_opened_earlier" => [],
+      "assistants_changed" => false
     }
   end
+
+  # A capability whose label and principals change.
+  defp regranted,
+    do: %{
+      "name" => "ledger.post",
+      "from" => %{"label" => "Post an entry", "kind" => "command", "principals" => ["clerk"]},
+      "to" => %{
+        "label" => "Post or void an entry",
+        "kind" => "command",
+        "principals" => ["clerk", "auditor"]
+      }
+    }
+
+  # A capability whose principals alone change: said with its label, as the console says it.
+  defp regranted_to_others,
+    do: %{
+      "name" => "ledger.close",
+      "from" => %{"label" => "Close the books", "kind" => "command", "principals" => ["clerk"]},
+      "to" => %{"label" => "Close the books", "kind" => "command", "principals" => []}
+    }
 
   # A promotion of the utility service invoice-pdf, its first to production, that adds no host, as
   # EHOS reviews it with its callers there.

@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl promotions show` and `ehosctl approve` show two notices that the console shows. One
+      says that what the application opens to AI assistants in production changed after the
+      request, so nobody can approve the promotion. The other lists the capabilities whose kind or
+      users change. `--json` gives `assistants_changed`.
+time: 2026-12-09T14:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1535
