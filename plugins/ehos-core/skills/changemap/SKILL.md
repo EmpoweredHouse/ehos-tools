@@ -37,10 +37,11 @@ say in the map where it is, as a fact.
 
 ## 1. Pin the change
 
-1. The base is the pull request's base (`gh pr view <url> --json baseRefName,title,body`, with the
-   pull request's URL, or its number and `--repo <owner>/<repo>`, so `GH_REPO` or another default
-   cannot pick another repository's), not always `main`. For a branch with no pull request, ask for
-   the base if it is not `main`.
+1. The base is the pull request's base (`gh pr view '<url>' --json baseRefName,title,body`, with the
+   pull request's URL in single quotes, or its number and `--repo '<owner>/<repo>'`, so `GH_REPO` or
+   another default cannot pick another repository's), not always `main`. Take the URL only if it is
+   `https://github.com/<owner>/<repo>/pull/<n>` with nothing else in it. For a branch with no pull
+   request, ask for the base if it is not `main`.
 2. Fetch the base and the change into refs of your own, from the remote whose URL is the pull
    request's repository (`git remote -v`; usually `origin`). A ref of your own works for a pull
    request from a fork and in a checkout that fetches one branch only, which makes no
