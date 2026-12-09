@@ -1098,6 +1098,28 @@ defmodule Ehosctl.ServerExportTest do
       assert Ehosctl.Server.with_lock(home, "office", fn -> :ran end) == :ran
     end
 
+    # The installation's lock makes ~/.ehos the user's alone before it is taken, as every
+    # `ehosctl server` command that holds it does: what others could write there is shut out
+    # before the copy is written.
+    test "makes a ~/.ehos that others may write to the user's alone, and imports", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      home = Path.join(receiver, ".ehos")
+      File.mkdir_p!(home)
+      File.chmod!(home, 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {0, _stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert (File.stat!(home).mode &&& 0o777) == 0o700
+      assert File.read!(Path.join(home, "office/terraform.tfstate")) == "state"
+    end
+
     test "refuses at once, with --force or without, while another command holds the " <>
            "installation's lock, and moves nothing",
          %{giver: giver, receiver: receiver, age: age} do

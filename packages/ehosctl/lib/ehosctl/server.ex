@@ -412,13 +412,12 @@ defmodule Ehosctl.Server do
   # question or download to their end, so `export --hand-over` never hands over a state that one
   # of them changes after it. T-54: so does `tunnel`, which reads `installation.json` and writes it
   # back whole, and refreshes the state; a hand-over's mark written in between would be lost.
-  # `tunnel --close` reads nothing that it writes again.
+  # `tunnel --close` writes neither.
   defp locked(subcommand, _parsed, home, name, fun) when subcommand in [:up, :down, :adopt],
     do: with_lock(home, name, fun)
 
-  defp locked(:tunnel, parsed, home, name, fun) do
-    if parsed.flags[:close], do: fun.(), else: with_lock(home, name, fun)
-  end
+  defp locked(:tunnel, %{flags: %{close: true}}, _home, _name, fun), do: fun.()
+  defp locked(:tunnel, _parsed, home, name, fun), do: with_lock(home, name, fun)
 
   defp locked(_subcommand, _parsed, _home, _name, fun), do: fun.()
 
