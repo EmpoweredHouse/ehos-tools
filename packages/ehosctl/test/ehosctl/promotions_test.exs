@@ -317,10 +317,11 @@ defmodule Ehosctl.PromotionsTest do
 
       assert stdout =~
                """
-                 The candidate opens these capabilities to AI assistants, and an earlier deployment in production hides them:
-                   - ledger.void
-                   - "ledger\\e[2Jx"
-                 That deployment is in force again if the newer ones fail, so the approval needs ehos.application.register in production. What it changes for AI assistants compares with the newest deployment only.
+
+               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+                 - ledger.void
+                 - "ledger\\e[2Jx"
+
                """
 
       refute stdout =~ "\e[2J"
@@ -333,7 +334,7 @@ defmodule Ehosctl.PromotionsTest do
       api(provider, "GET", @review_path, 200, review())
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
-      refute stdout =~ "earlier deployment"
+      refute stdout =~ "An earlier deployment"
     end
 
     test "says when the candidate changes nothing for AI assistants",
