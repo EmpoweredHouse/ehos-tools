@@ -155,8 +155,9 @@ repository names for those files.
 
 ## 6. Report
 
-Put the report where the repository keeps the plan's record (see "First, read"), on the user's go
-where the repository asks for one, and give the user the link. It holds:
+Put the report where the repository keeps the plan's record (see "First, read"), and give the
+user the link. Where that place is outside this checkout, such as an issue, post it only on the
+user's go. It holds:
 
 1. Two sentences: what was attacked, and what changed because of it.
 2. Each finding at high or medium severity: the claim, the evidence, the outcome, and the change
