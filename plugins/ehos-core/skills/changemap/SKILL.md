@@ -37,8 +37,10 @@ say in the map where it is, as a fact.
 
 ## 1. Pin the change
 
-1. The base is the pull request's base (`gh pr view <n> --json baseRefName,title,body`), not
-   always `main`. For a branch with no pull request, ask for the base if it is not `main`.
+1. The base is the pull request's base (`gh pr view <url> --json baseRefName,title,body`, with the
+   pull request's URL, or its number and `--repo <owner>/<repo>`, so `GH_REPO` or another default
+   cannot pick another repository's), not always `main`. For a branch with no pull request, ask for
+   the base if it is not `main`.
 2. Fetch the base and the change into refs of your own, from the remote whose URL is the pull
    request's repository (`git remote -v`; usually `origin`). A ref of your own works for a pull
    request from a fork and in a checkout that fetches one branch only, which makes no
@@ -49,9 +51,10 @@ say in the map where it is, as a fact.
      git fetch origin '+refs/heads/<base>:refs/changemap/base' '+pull/<n>/head:refs/changemap/pr/<n>'
      ```
 
-   - **A branch with no pull request that exists locally**, and `<head>` is `refs/heads/<branch>`,
-     so commits not yet pushed are in the map; where `origin/<branch>` exists and differs, the map
-     says so:
+   - **A branch with no pull request that exists locally**, and `<head>` is the commit
+     `git rev-parse 'refs/heads/<branch>'` gives, read once, so commits not yet pushed are in the
+     map and a commit made meanwhile does not mix two revisions; where `origin/<branch>` exists
+     and differs, the map says so:
 
      ```bash
      git fetch origin '+refs/heads/<base>:refs/changemap/base'
@@ -79,8 +82,9 @@ say in the map where it is, as a fact.
 Check out nothing, and change no file. The pull request's author chose its file names, so never
 put a path from the change into a command. Name what to read by the repository's own parts
 instead, the directories its map names, and write each part's change into a file of your scratch
-directory: `git diff --unified=100000 '<from>...<head>' -- <directory of the part> >
-<scratch>/<part>.diff`. The large context makes each changed file whole in that diff.
+directory: `git diff --no-renames --unified=100000 '<from>...<head>' -- <directory of the part> >
+<scratch>/<part>.diff`. The large context makes each changed file whole in that diff, and
+`--no-renames` shows a file moved without an edit as removed and added, with its text.
 
 - **Up to 10 changed files**: read those files yourself.
 - **More**: one subagent for each part, started as `ehos-core:reader`, a subagent of this plugin

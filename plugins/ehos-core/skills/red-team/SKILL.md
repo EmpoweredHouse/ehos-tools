@@ -101,8 +101,8 @@ it attacks what is written, not what was meant. Its prompt:
 > next, in the same conversation. Do not change any file.
 
 Send round 1 to the same Blue subagent (in Claude Code, with SendMessage). If your harness cannot
-continue a subagent, start Blue again with its map, the target and the intent; do the same for
-Red in round 2.
+continue a subagent, start Blue again with its map, the target and the intent. For Red in round
+2, start it again with the target, its findings and Blue's answers, never the intent.
 
 A weakness Blue names that Red did not find becomes a finding of its own (B1, B2, …), and goes
 through steps 4 and 5 like Red's.
