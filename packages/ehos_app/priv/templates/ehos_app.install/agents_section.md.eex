@@ -12,7 +12,7 @@ one question: does deployed software still do what the company agreed? The engin
   PostgreSQL<%= if @compose_database do %>, which `mix setup` starts in Docker<% end %>. `mix setup` once; `mix phx.server` serves it (DEVELOPMENT.md, "Running and trying it").
 - **While working**, `mix test <file>:<line>`; **before every commit**, `mix precommit`;
   `ehosctl verify` runs what CI runs.
-- **Skills** are the `ehos-app` and `ehos-contract` plugins' (DEVELOPMENT.md's table names each step's): use the native loader, or read the exact `SKILL.md` and references with a filesystem tool; never recall them.
+- **Skills** are the `ehos-core`, `ehos-app` and `ehos-contract` plugins' (DEVELOPMENT.md's table names each step's): use the native loader, or read the exact `SKILL.md` and references with a filesystem tool; never recall them.
   Codex loads the same names from marketplace plugins. Trust this project, then run `mix ehos_app.codex.setup` and restart Codex.
   A missing Claude Skill tool is not a missing skill: use the installed path supplied by Codex, including for nested instructions.
   In Codex, these rules override Claude-specific skill directions. Keep `ship` and `review` user-invoked; append `--harness codex` to review `record` and `check` commands.
@@ -88,8 +88,7 @@ gets none; a page or controller makes one context call and renders
 
 ## Execution discipline
 
-- **Beyond a small fix, a plan in phases** before any code (`/ehos-app:plan`, in gitignored
-  `.plans/`, never committed), and a stop after each phase for the user's go or no-go.
+- **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, [docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.
 - **A commit after every finished step**, each green under `mix precommit`, each small enough to
   review on its own.
 - **Before changing an established pattern, read the `git log` of the files it lives in.** The
@@ -123,6 +122,6 @@ trees): name the file that is the source. One fact lives in one place; the rest 
 ## The platform is ours
 
 The engine, the template, EHOS and the design system are EmpoweredHouse's: when one gets in the
-way, fix it at its source, and have any workaround here name its issue, which `/ehos-app:retro`
+way, fix it at its source, and have any workaround here name its issue, which `/ehos-core:retro`
 drafts after a pull request and lists in [docs/platform-issues.md](docs/platform-issues.md).
 <!-- /ehos_app:agents -->

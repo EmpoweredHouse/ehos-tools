@@ -108,11 +108,13 @@ jobs:
               - packages/ehos_app/**
               # The release's pin sources, which EhosApp.PinsTest holds to name priv/pins.json.
               - .github/ehos-release.json
-              # The marketplaces an application takes its plugins from, and the ehos-app plugin's
-              # version and skills, which its tests hold the installer's pins and Codex's settings to.
+              # The marketplaces an application takes its plugins from, the ehos-app plugin's
+              # version and skills, and ehos-core's version, which its tests hold the installer's
+              # pins and Codex's settings to (EhosApp.PinsTest reads ehos-core's plugin.json).
               - .claude-plugin/**
               - .agents/plugins/**
               - plugins/ehos-app/**
+              - plugins/ehos-core/.claude-plugin/plugin.json
               - packages/ehos_design/priv/static/**
               - .tool-versions
               - .credo.exs
@@ -159,11 +161,11 @@ jobs:
               - .github/workflows/ci.yml
             review:
               - packages/review/**
-              # ProcedureTest reads both plugins' copies of pre-pr-review's procedure.
-              - plugins/*/skills/pre-pr-review/references/procedure.md
-              # PullRequestSkillTest reads both plugins' copies of pull-request's description and
-              # template, and the two templates that are copies of it.
-              - plugins/*/skills/pull-request/references/**
+              # CorePluginTest and PluginLinksTest read every plugin's skills; ProcedureTest both
+              # plugins' copies of pre-pr-review's procedure and correctness review, and every
+              # plugin's Markdown; PullRequestSkillTest both copies of pull-request's description
+              # and template, and the two templates that copy it.
+              - plugins/**
               - .github/pull_request_template.md
               - packages/ehos_app/priv/templates/ehos_app.install/pull_request_template.md.eex
               # WorkflowSecretsTest reads every workflow.

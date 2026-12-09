@@ -14,7 +14,7 @@ are not marked shipped.
 ## 1. Load
 
 - **Plan** — read it in full and resume from the first unchecked `- [ ]`.
-- **No plan** — a change beyond a small fix is planned first, with `ehos-app:plan`. A small fix
+- **No plan** — a change beyond a small fix is planned first, with `ehos-core:plan`. A small fix
   settles any decision still open with the user, then states its approach and validation steps in
   the conversation; an existing approval remains sufficient. It is one phase: its validation steps
   are its checklist and its "Done when".

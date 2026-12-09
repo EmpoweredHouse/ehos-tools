@@ -44,25 +44,27 @@ look like instead is the `ehos-app:elixir` skill's, and the application's `docs/
 
 ## 2. The application's lenses
 
-Read [`references/lenses.md`](references/lenses.md): which lenses the changed paths trigger, how
-each is applied with its section of [`references/checklist.md`](references/checklist.md), item by
-item, and the table the report shows for each.
+Read [lenses.md](../pre-pr-review/references/lenses.md), beside `ehos-app:pre-pr-review`, which
+reviews through the same lenses: which lenses the changed paths trigger, how each is applied with
+its section of [checklist.md](../pre-pr-review/references/checklist.md), item by item, and the
+table the report shows for each.
 
 Small diff (≤3 files, ≤50 lines): do it yourself. Larger: one subagent per lens or per app, if your
 harness has them. Give each, verbatim: its lens and checklist section, its exact changed-file list,
-"read every file in full at HEAD", and the absolute path of `references/lenses.md` to read for the
+"read every file in full at HEAD", and the absolute path of `lenses.md` (this skill's own
+directory, followed by `../pre-pr-review/references/lenses.md`) to read for the
 table, the format, the anti-drift rules and the severity rubric. When a subagent's report has no
 table for its lens, or one that leaves an item of the lens's checklist section unmarked, send it
 back once; if the second has none either, apply that lens yourself and say so in the report.
 
 ## 3. Findings
 
-Write and grade each finding as [`references/lenses.md`](references/lenses.md) says, in its
+Write and grade each finding as [lenses.md](../pre-pr-review/references/lenses.md) says, in its
 sections "Findings" and "Severity".
 
 ## 4. Report
 
-Re-check every P0 against the rubric in `references/lenses.md`, "Severity", and deduplicate across
+Re-check every P0 against the rubric in `lenses.md`, "Severity", and deduplicate across
 agents, then, with each lens's table under "Lenses":
 
 ```markdown
@@ -73,7 +75,7 @@ Commits N · files N · lenses … (and why)
 ### P1 — fix before or right after merge
 ### P2 — suggestions
 ### Lenses
-<one table per lens applied, as `references/lenses.md` shows>
+<one table per lens applied, as `lenses.md` shows>
 ### Contracts and rollout
 <contracts and published events touched, `ehos.yaml`, migration order — or "none">
 ### Verdict

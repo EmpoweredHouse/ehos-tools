@@ -1,0 +1,12 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The documents of an application name `/ehos-core:plan` and `/ehos-core:retro`. The `ehos-app` plugin
+      does not have its own `plan` and `retro` skills now. The installer writes `docs/planning.md`: the
+      part of a plan that is specific to the application, which `/ehos-core:plan` reads. An upgrade
+      rewrites its section. If the `AGENTS.md` of the application has no row for it, the installer
+      prints the row to add.
+time: 2026-12-07T13:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1518

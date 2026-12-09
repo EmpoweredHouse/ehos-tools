@@ -1,0 +1,56 @@
+<!-- ehos_app:planning -->
+# Planning a change
+
+`ehos_app`, the template the application was generated from, writes this section, and an upgrade
+of the template rewrites it. Write this application's own part below it.
+
+A change beyond a small fix (more than one commit, or a change to a rule, an interface or the file
+layout) is planned before any code, with `/ehos-core:plan`. That skill is the method, shared with
+every EHOS repository; this file is the application's part of it, which the skill reads.
+
+## Where a plan is kept
+
+In gitignored `.plans/`, as `.plans/YYYY-MM-DD-<slug>.md`, the slug three to five words in
+kebab-case: `/ehos-app:ship` names the branch from it. A plan is never committed. When it ships,
+its decisions go under **Decisions** in the topic doc of their area, and its gotchas into the
+nested `AGENTS.md` of their directory.
+
+## What a plan reads
+
+Beyond `AGENTS.md`'s "Before you change anything", the contracts:
+`mix ehos_contract.view --details` prints the domain and every contract. The plan names what the
+change does to them (the commands and their `by:`, the events, the invariants, the queries and
+read models, the publications, the promises), or that it touches none.
+
+A page that changes data issues a command as the person signed in, through a context function
+that calls `EhosContract.call/3` (`/ehos-app:elixir`'s `references/data.md`, "A page that issues a
+command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`.
+
+## The decisions that recur here
+
+- Whether a business fact is a new event in a contract, or a change to one: a published event is a
+  contract with other applications.
+- Which actor may issue a command: its `by:`, which becomes the capability EHOS grants.
+- Whether `ehos.yaml` changes: what the application needs from EHOS.
+- Whether a migration can run before the new release starts, and whether a drop needs two deploys.
+- Whether the process owner has to agree to the change to the contract first.
+
+## The phases
+
+Each phase ends in a commit green under `mix precommit`, and `/ehos-app:ship` stops after it for
+the user's go.
+
+When the change touches a contract, the contract is the first phase: the domain and the contract
+edited, a scenario for every new command and a `rejected` one for every new invariant, and
+`mix compile --warnings-as-errors`, `mix ehos_contract.check` and the scenarios green, before any
+phase that implements it ([DEVELOPMENT.md](../DEVELOPMENT.md), steps 2 and 3). For a contract
+already deployed, the phase says what the change does to stored events.
+
+## The plan's own sections
+
+After its phases, a plan here has two sections of its own:
+
+- `## Contract`: what changes in which contract, and what it does to stored events, or "none".
+- `## Rollout`: the migrations, a drop in two deploys, a changed `ehos.yaml`, only where one
+  applies.
+<!-- /ehos_app:planning -->
