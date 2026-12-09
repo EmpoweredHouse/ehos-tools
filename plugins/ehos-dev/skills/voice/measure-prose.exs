@@ -18,8 +18,8 @@
 #
 # `--in-short` measures only the section `## In short` of each file, the opening of a plan, a
 # decision record, an issue or a pull request (`ehos-dev:voice`, "In short"). It fails, with exit
-# status 1, when a file has no such section, or when the section has more than one paragraph,
-# more than 120 words or a long sentence. It lists, to read, each sentence with a code and the
+# status 1, when it names no file, when a file has no such section outside a fence, or when the
+# section has more than one paragraph, more than 120 words or a long sentence. It lists, to read, each sentence with a code and the
 # text in backquotes: the pattern for codes also matches words such as "P-256", and a command a
 # person types is allowed there, while a module name or a path is not.
 
@@ -55,6 +55,11 @@ defmodule MeasureProse do
     {opts, pages} = OptionParser.parse!(args, strict: [long: :boolean, in_short: :boolean])
 
     if opts[:in_short], do: in_short(pages), else: pages(pages, opts)
+  end
+
+  defp in_short([]) do
+    IO.puts(:stderr, "Name at least one file to measure.")
+    System.halt(1)
   end
 
   defp in_short(pages) do
@@ -94,16 +99,24 @@ defmodule MeasureProse do
     if faults == [], do: "pass", else: Enum.join(faults, ", ")
   end
 
-  # The lines after `## In short`, to the next heading of level 1 or 2.
+  # The lines after `## In short`, to the next heading of level 1 or 2, both read outside fences:
+  # a fenced example of the section is not the section, and a `#` comment in a fence ends nothing.
   defp measure_in_short(page) do
-    lines = page |> File.read!() |> String.replace("\r\n", "\n") |> String.split("\n")
+    lines =
+      page
+      |> File.read!()
+      |> String.replace("\r\n", "\n")
+      |> String.split("\n")
+      |> outside_fences()
 
     case Enum.split_while(lines, &(not Regex.match?(~r/^##\s+In short\s*$/iu, &1))) do
       {_before, []} ->
         {page, %{found: false, words: 0, paragraphs: 0, long: [], codes: [], quoted: []}}
 
       {_before, [_heading | rest]} ->
-        section = rest |> Enum.take_while(&(not Regex.match?(~r/^\#{1,2}\s/u, &1))) |> Enum.join("\n")
+        section =
+          rest |> Enum.take_while(&(not Regex.match?(~r/^\#{1,2}\s/u, &1))) |> Enum.join("\n")
+
         units = prose(section)
         sentences = Enum.flat_map(units, &sentences/1)
 
