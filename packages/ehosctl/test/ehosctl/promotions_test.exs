@@ -437,29 +437,40 @@ defmodule Ehosctl.PromotionsTest do
                """
     end
 
-    test "says in the past what an approval changed in the capabilities, and nothing for a refusal",
+    test "says in the past what an approval changed in the capabilities",
          %{provider: provider, opts: opts} do
-      for {state, said} <- [
-            {"approved",
-             "These capabilities changed their kind or who can use them. This changed what people can do in production through a role that holds them:"},
-            {"refused", nil}
-          ] do
-        api(
-          provider,
-          "GET",
-          @review_path,
-          200,
-          Map.merge(review(), %{
-            "promotion" => Map.put(review()["promotion"], "state", state),
-            "described" => Map.put(review()["described"], "grants_changed", [regranted()])
-          })
-        )
+      kindless = %{
+        "name" => "ledger.void",
+        "from" => %{"label" => "Void an entry", "kind" => nil, "principals" => ["clerk"]},
+        "to" => %{"label" => "Void an entry", "kind" => "command", "principals" => ["clerk"]}
+      }
+
+      api(
+        provider,
+        "GET",
+        @review_path,
+        200,
+        regranted_review("approved", [regranted(), kindless])
+      )
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert notice(stdout, "These capabilities") ==
+               """
+               These capabilities changed their kind or who can use them. This changed what people can do in production through a role that holds them:
+                 - ledger.post: Post an entry (command) becomes Post or void an entry (command)
+                     used by clerk, then by clerk, auditor
+                 - ledger.void: Void an entry becomes Void an entry (command)\
+               """
+    end
+
+    test "says nothing of what a promotion refused or withdrawn would have changed in the capabilities",
+         %{provider: provider, opts: opts} do
+      for state <- ["refused", "withdrawn"] do
+        api(provider, "GET", @review_path, 200, regranted_review(state, [regranted()]))
 
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
-
-        if said,
-          do: assert(stdout =~ said <> "\n  - ledger.post: "),
-          else: refute(stdout =~ "their kind or who can use them")
+        assert notice(stdout, "These capabilities") == nil
       end
     end
 
@@ -905,6 +916,17 @@ defmodule Ehosctl.PromotionsTest do
       "assistants_changed" => false
     }
   end
+
+  defp regranted_review(state, changes),
+    do:
+      Map.merge(review(), %{
+        "promotion" => Map.put(review()["promotion"], "state", state),
+        "described" => Map.put(review()["described"], "grants_changed", changes)
+      })
+
+  # The paragraph of `stdout` that starts with `start`, or nil.
+  defp notice(stdout, start),
+    do: stdout |> String.split("\n\n") |> Enum.find(&String.starts_with?(&1, start))
 
   # A capability whose label and principals change.
   defp regranted,
