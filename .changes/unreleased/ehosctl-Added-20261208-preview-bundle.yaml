@@ -4,9 +4,9 @@ body: |-
     `ehosctl deploy --preview` accepts `--bundle`. It sends the manifest and the assistant
       document of the bundle, so the preview says which capabilities the document opens to an AI
       assistant, and that the deployment then also needs `ehos.application.register`. `--json`
-      gives them in `diff.capabilities_opened`, and the preview's warnings in `warnings`. If EHOS
-      names nothing that the document opens, `ehosctl` warns that an older EHOS does not read the
-      document in a preview and checks it only when you deploy.
+      gives them in `diff.capabilities_opened`, and the preview's warnings in `warnings`. If the
+      preview leaves out `capabilities_opened`, `ehosctl` warns that an older EHOS does not read
+      the document in a preview and checks it only when you deploy.
 time: 2026-12-08T15:30:00.000000+01:00
 custom:
     Breaking: "No"

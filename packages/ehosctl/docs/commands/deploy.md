@@ -215,10 +215,10 @@ warning in `warnings`.
 To preview a bundle, give `--bundle` in place of `--manifest`. `ehosctl` sends the application
 manifest and the assistant document of the bundle, but not its graph documents, which the preview
 does not check. If the installation does not take assistant documents, `ehosctl` leaves the
-document out and warns you, in `warnings` under `--json`. If the preview names nothing that the assistant document opens, `ehosctl` warns
-you, in `warnings` under `--json`: an older EHOS does not read the document in a preview, and
-checks it only when you deploy. An empty `capabilities_opened` alone does not show that EHOS read
-the document.
+document out and warns you, in `warnings` under `--json`. An EHOS that reads the document in a
+preview gives `capabilities_opened`, as `[]` when the document opens nothing. If the answer leaves
+it out, `ehosctl` warns you, in `warnings` under `--json`: an older EHOS does not read the document
+in a preview, and checks it only when you deploy.
 
 The preview does not accept `--image`, `--graph`, `--commit` or `--ref`: EHOS checks the image
 when you deploy. The preview needs `ehos.application.deploy` in the environment, as a deployment
