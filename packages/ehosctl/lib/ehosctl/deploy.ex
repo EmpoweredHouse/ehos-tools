@@ -104,9 +104,9 @@ defmodule Ehosctl.Deploy do
   for it, from an EHOS that says them (eh-os D-143); what the assistant document opens to an AI
   assistant that the deployment in force hides, which also needs `ehos.application.register`
   (eh-os D-214), from an EHOS that reads the document in a preview; and every reason it would be
-  refused. An older EHOS previews the manifest alone and names nothing that the document opens,
-  as a newer one does for a document that opens nothing, so when a document was sent and nothing
-  is named, a warning says that the deployment checks it. It
+  refused. An older EHOS previews the manifest alone and leaves `capabilities_opened` out, which a
+  newer one gives as `[]` for a document that opens nothing (eh-os#2264), so when a document was
+  sent and the answer leaves it out, a warning says that the deployment checks it. It
   exits 0 when there is none, and 1, `:failed`, with the preview printed, when there is one. The
   preview takes no image, so `--image` is refused with `--preview`.
   """
@@ -1034,13 +1034,12 @@ defmodule Ehosctl.Deploy do
 
     answer = Api.answer(installation, :post, path, body, opts)
 
-    with {:ok, preview} <- previewed(answer, installation, application, env) do
+    with {:ok, preview, opened_given?} <- previewed(answer, installation, application, env) do
       # The assistant document left out is said with the others, so `--json` keeps it too.
       warnings =
-        List.wrap(left_out) ++ relay(preview) ++ unread(assistant_sent?, opened_names(preview))
+        List.wrap(left_out) ++ relay(preview) ++ unread(assistant_sent?, opened_given?)
 
-      # Under `--json` the warnings are in the document, as stderr then holds a refusal's alone:
-      # an empty `capabilities_opened` does not say whether EHOS read the assistant document.
+      # Under `--json` the warnings are in the document, as stderr then holds a refusal's alone.
       output = %{
         text: preview_text(preview, command),
         json: Map.put(preview, "warnings", Output.warnings_json(warnings)),
@@ -1062,8 +1061,9 @@ defmodule Ehosctl.Deploy do
 
   # The preview of the application and the environment asked for, and no other.
   defp previewed({:ok, %{status: 200, body: body}}, installation, application, env) do
+    # Whether EHOS gave `capabilities_opened`, which `kept/1` gives always.
     if preview?(body, application, env),
-      do: {:ok, kept(body)},
+      do: {:ok, kept(body), is_map_key(body["diff"], "capabilities_opened")},
       else: Api.unexpected(installation)
   end
 
@@ -1347,20 +1347,20 @@ defmodule Ehosctl.Deploy do
     end
   end
 
-  # Left out by EHOS when it opens nothing, and by an EHOS that does not read the document.
+  # Left out by an EHOS that does not read the document in a preview, and when none was sent.
   defp opened_names(preview), do: Map.get(preview["diff"], "capabilities_opened", [])
 
-  # The answer cannot tell an EHOS that read a document opening nothing from one that did not read
-  # it, so the person is told that the deployment checks it.
-  defp unread(true, []),
+  # An EHOS that read the document gives `capabilities_opened`, an empty list included
+  # (eh-os#2264); one that did not read it leaves the key out, so the person is told that the
+  # deployment checks it.
+  defp unread(true = _sent?, false = _opened_given?),
     do: [
-      {"EHOS names nothing that the assistant document opens to an AI assistant.",
-       "An EHOS that does not read the document in a preview names nothing either. Then EHOS " <>
-         "checks the document when you deploy, and the deployment can also need " <>
-         "ehos.application.register."}
+      {"EHOS did not say what the assistant document opens to an AI assistant.",
+       "This version of EHOS does not read the document in a preview. EHOS checks the document when you " <>
+         "deploy, and the deployment can also need ehos.application.register."}
     ]
 
-  defp unread(_sent?, _opened), do: []
+  defp unread(_sent?, _opened_given?), do: []
 
   defp opened_section([], _env), do: nil
 

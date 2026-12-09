@@ -1319,15 +1319,15 @@ defmodule Ehosctl.DeployTest do
       dir = Path.join(tmp_dir, "bundle")
       BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], @assistant)
 
-      # An EHOS that names nothing the document opens may not have read it: the person is told.
+      # An EHOS that leaves out what the document opens did not read it: the person is told.
       assert ehosctl(bundle_preview(dir), opts) ==
                {0,
                 @preview_head <>
                   @register_held <> @grows <> @needs_bound <> to_deploy_bundle(dir),
-                "! EHOS names nothing that the assistant document opens to an AI assistant.\n" <>
-                  "  An EHOS that does not read the document in a preview names nothing " <>
-                  "either. Then EHOS checks the document when you deploy, and the deployment " <>
-                  "can also need ehos.application.register.\n"}
+                "! EHOS did not say what the assistant document opens to an AI assistant.\n" <>
+                  "  This version of EHOS does not read the document in a preview. EHOS " <>
+                  "checks the document when you deploy, and the deployment can also need " <>
+                  "ehos.application.register.\n"}
 
       assert [request] = FakeProvider.requests(provider, "POST /api/v1/deployments/preview")
       assert request.query == %{"environment" => "staging"}
@@ -1340,11 +1340,11 @@ defmodule Ehosctl.DeployTest do
       assert JSON.decode!(stdout)["warnings"] == [
                %{
                  "head" =>
-                   "EHOS names nothing that the assistant document opens to an AI assistant.",
+                   "EHOS did not say what the assistant document opens to an AI assistant.",
                  "explanation" =>
-                   "An EHOS that does not read the document in a preview names nothing either. " <>
-                     "Then EHOS checks the document when you deploy, and the deployment can also " <>
-                     "need ehos.application.register."
+                   "This version of EHOS does not read the document in a preview. EHOS checks " <>
+                     "the document when you deploy, and the deployment can also need " <>
+                     "ehos.application.register."
                }
              ]
 
@@ -1353,6 +1353,19 @@ defmodule Ehosctl.DeployTest do
       preview_answer(provider, 200, preview(%{"diff" => diff}))
 
       assert {0, _stdout, ""} = ehosctl(bundle_preview(dir), opts)
+
+      # eh-os#2264: one that names an empty list read a document that opens nothing.
+      diff = Map.put(preview()["diff"], "capabilities_opened", [])
+      preview_answer(provider, 200, preview(%{"diff" => diff}))
+
+      assert {0, stdout, ""} = ehosctl(bundle_preview(dir), opts)
+
+      assert stdout ==
+               @preview_head <>
+                 @register_held <> @grows <> @needs_bound <> to_deploy_bundle(dir)
+
+      assert {0, stdout, ""} = ehosctl(bundle_preview(dir) ++ ["--json"], opts)
+      assert JSON.decode!(stdout)["warnings"] == []
     end
 
     test "with --bundle, offers to deploy the bundle in a command quoted for a shell, or none " <>
