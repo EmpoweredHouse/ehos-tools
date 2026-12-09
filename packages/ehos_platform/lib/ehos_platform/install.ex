@@ -1,7 +1,7 @@
 defmodule EhosPlatform.Install do
   @moduledoc """
   Installs EHOS into a Kubernetes cluster named by a kubeconfig context (D-79): the code that
-  `mix ehos.cluster up` runs after it creates k3d, and that `mix ehos.install` runs on a server.
+  `mix ehos.cluster up` runs after it creates k3d, and that `ehosctl install` runs on a server.
 
   An installation is two steps (D-30): the prerequisite releases, then the distribution chart.
 
@@ -192,8 +192,8 @@ defmodule EhosPlatform.Install do
   @repository "ghcr.io/empoweredhouse/ehos"
 
   @doc """
-  Installs, or upgrades, EHOS on an installation's server (`mix ehos.install`), through the
-  kubeconfig `mix ehos.server tunnel` wrote in `~/.ehos/<name>` and its context `ehos-<name>`.
+  Installs, or upgrades, EHOS on an installation's server (`ehosctl install`), through the
+  kubeconfig `ehosctl server tunnel` wrote in `~/.ehos/<name>` and its context `ehos-<name>`.
 
   The console's host is `ehos.<a-b-c-d>.sslip.io`, from the address the tunnel goes to, so no
   domain is needed: sslip.io answers every name under it with that address. The image is the
@@ -1183,7 +1183,7 @@ defmodule EhosPlatform.Install do
   What runs on an installation's server, as `installed/1` reads it from the Helm release:
 
     * `:running` — `:none` where no revision of EHOS was ever deployed, `:unknown` where one was by
-      something that recorded nothing, such as `mix ehos.install` before eh-os Stage 13, or what
+      something that recorded nothing, such as an installer of an earlier release, or what
       `server/1` recorded: a map of `"version"`, `"image"` and `"chart"`;
     * `:digest` — the image's digest that revision runs, `sha256:…`, or `nil`;
     * `:host` — the console's host that revision serves, or `nil`;
