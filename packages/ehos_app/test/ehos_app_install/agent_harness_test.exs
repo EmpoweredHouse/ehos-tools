@@ -18,6 +18,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   | Our own issue | Nothing yet |
   """
 
+  @platform_issues_retro_notice """
+  docs/platform-issues.md names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
+  `/ehos-core:retro` in its place: it keeps that file now.
+  """
+
   # Phoenix 1.8's AGENTS.md, as `phx.new` assembles it: its own lines, then the usage rules of
   # the packages it uses between markers.
   @phoenix_agents """
@@ -1473,6 +1478,35 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert content(igniter, "docs/platform-issues.md") ==
                String.replace(@earlier_platform_issues, "ehos-app:retro", "ehos-core:retro")
+
+      assert notices_with(igniter, "docs/platform-issues.md names") == []
+
+      again =
+        igniter |> apply_igniter!() |> unread("docs/platform-issues.md") |> run_installer()
+
+      assert content(again, "docs/platform-issues.md") ==
+               content(igniter, "docs/platform-issues.md")
+    end
+
+    test "names ehos-core's retro in the sentence an earlier version wrote, and tells of another mention" do
+      earlier = @earlier_platform_issues <> "\nRun `/ehos-app:retro` after each pull request.\n"
+
+      igniter =
+        "docs/platform-issues.md"
+        |> project_with(earlier)
+        |> unread("docs/platform-issues.md")
+        |> run_installer()
+
+      assert content(igniter, "docs/platform-issues.md") ==
+               String.replace(
+                 earlier,
+                 "`/ehos-app:retro` keeps it.",
+                 "`/ehos-core:retro` keeps it."
+               )
+
+      assert notices_with(igniter, "docs/platform-issues.md names") == [
+               @platform_issues_retro_notice
+             ]
     end
 
     test "leaves a docs/platform-issues.md that does not name ehos-app's retro as it is" do
@@ -1498,10 +1532,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert content(igniter, "docs/platform-issues.md") == own
 
       assert notices_with(igniter, "docs/platform-issues.md names") == [
-               """
-               docs/platform-issues.md names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
-               `/ehos-core:retro` in its place: it keeps that file now.
-               """
+               @platform_issues_retro_notice
              ]
     end
 
