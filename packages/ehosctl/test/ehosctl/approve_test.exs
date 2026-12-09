@@ -36,7 +36,7 @@ defmodule Ehosctl.ApproveTest do
       # comes after the whole review, set apart from it by an empty line.
       assert plain(stderr) ==
                """
-               Installation: local (#{provider.issuer})
+               Installation: local (#{provider.issuer}), the current installation
                Promote sha256:a1a1a1a1a1a1 from ledger-try to production
 
                ! EHOS did not check that the candidate does what it must do.
@@ -107,7 +107,7 @@ defmodule Ehosctl.ApproveTest do
              )
 
       assert stdout =~ "\n  Version in force now   <none>\n"
-      assert stderr == "Installation: local (#{provider.issuer})\n"
+      assert stderr == "Installation: local (#{provider.issuer}), the current installation\n"
     end
 
     test "--no-wait returns once EHOS decides the deployment", %{provider: provider, opts: opts} do

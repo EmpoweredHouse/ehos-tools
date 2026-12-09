@@ -5,7 +5,7 @@ decision-makers: [emil]
 consulted: []
 ---
 
-# T-52 · The plugins are installed for the user and disabled there, and the gate counts only an install for the user or for the checkout it checks
+# T-53 · The plugins are installed for the user and disabled there, and the gate counts only an install for the user or for the checkout it checks
 
 ## In short
 

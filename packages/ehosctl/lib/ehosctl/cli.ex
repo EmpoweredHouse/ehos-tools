@@ -157,14 +157,15 @@ defmodule Ehosctl.CLI do
 
       # After the command has printed, so the notice never comes before its output, and
       # whatever it does, the command's exit code is the one returned.
-      if notice, do: notice(notice, command, parsed, installation, opts, json?)
+      if notice, do: notice(notice, command, installation, opts, json?)
 
       code
     end
   end
 
-  defp notice(notice, command, parsed, installation, opts, json?) do
-    installation = installation || chosen(command, parsed, opts)
+  # `installation` is the one the command was handed or chose (`run/5`), so the notice reads no
+  # configuration again.
+  defp notice(notice, command, installation, opts, json?) do
     context = %{command: command.name(), json?: json?, installation: installation}
     opts = Config.trusting(opts, installation)
     Ehosctl.Notice.after_command(context, Keyword.merge(opts, notice))
@@ -181,41 +182,31 @@ defmodule Ehosctl.CLI do
       env = Ehosctl.SystemEnv.current().all()
 
       with {:ok, config} <- Config.read(dir),
-           {:ok, installation} <-
-             Config.select(config, parsed.options[:installation], env) do
+           {:ok, {name, %{"url" => url}} = installation, from} <-
+             Config.selected(config, parsed.options[:installation], env) do
         opts =
           opts
           |> Keyword.put(:installation, installation)
           |> Keyword.put(:application, application(parsed))
           |> Config.trusting(installation)
 
-        announce(installation, json?)
+        # Before it runs, so a person at a terminal reads which installation, and why (T-52).
+        Ehosctl.InstallationLine.say(name, url, from, json?)
         {command.call(path, parsed, opts), installation}
       else
         error -> {error, nil}
       end
     else
-      {command.call(path, parsed, Config.trusting(opts, chosen(command, parsed, opts))), nil}
+      # A platform command says its installation once it settles the name
+      # (`Ehosctl.Server.installation/3`), unless under `--json`; one that chooses its own, here.
+      opts = Keyword.put(opts, :json?, json?)
+      chosen = chosen(command, parsed, opts)
+      installation = chosen_installation(chosen)
+      # The command acts on the installation the line named, or on none when none was chosen:
+      # `Config.chosen/2` answers what was read here.
+      opts = opts |> chosen_put(chosen) |> Config.trusting(installation)
+      {command.call(path, parsed, opts), installation}
     end
-  end
-
-  # Before a governed command runs, a person at a terminal reads which installation it acts on:
-  # someone who works with several sees which one before the command changes anything. Only on
-  # stderr, and not under `--json`, in CI, nor without a terminal, so no output a script reads
-  # changes.
-  defp announce(installation, json?) do
-    env = Ehosctl.SystemEnv.current().all()
-
-    if not json? and (env["CI"] || "") == "" and Ehosctl.Terminal.current().error_terminal?() do
-      IO.puts(:stderr, announced(installation))
-    end
-  end
-
-  # An address `EHOSCTL_URL` gives has no name of its own: the variable is not one.
-  defp announced({name, %{"url" => url}} = installation) do
-    if Config.from_url?(installation),
-      do: "Installation: #{url} (from EHOSCTL_URL)",
-      else: "Installation: #{name} (#{url})"
   end
 
   # The application a command names, `deploy <application>`, `--app` or `--application`, which a
@@ -230,18 +221,35 @@ defmodule Ehosctl.CLI do
 
   defp chooses_installation?(command), do: optional?(command, :chooses_installation?)
 
-  # For the notice, the installation a command that chooses its own talked to, as `verify`
-  # chooses it; `nil` for `login`, whose installation is its URL's, and when none can be told.
+  # The installation a command that chooses its own talks to, as `verify` chooses it, said on
+  # stderr before it runs: `{:ok, nil}` when none is named or current, and `:unread` for any other
+  # command, for `login`, whose installation is its URL's, and when the configuration refuses, so
+  # the command reads it and says why.
   defp chosen(command, parsed, opts) do
     with true <- command.plane() == :governed and chooses_installation?(command),
          false <- command.name() == :login,
-         {:ok, {_name, _installation} = chosen} <-
-           Config.chosen(parsed.options[:installation], opts) do
-      chosen
+         {:ok, chosen} <- Config.chosen_from(parsed.options[:installation], opts) do
+      said(chosen, opts)
     else
-      _none -> nil
+      _unread -> :unread
     end
   end
+
+  defp said(nil, _opts), do: {:ok, nil}
+
+  # Before it runs, as for a governed command handed its installation (T-52).
+  defp said({{name, %{"url" => url}} = installation, from}, opts) do
+    Ehosctl.InstallationLine.say(name, url, from, opts[:json?] == true)
+    {:ok, installation}
+  end
+
+  defp chosen_put(opts, {:ok, _installation_or_nil} = chosen),
+    do: Keyword.put(opts, :chosen, chosen)
+
+  defp chosen_put(opts, :unread), do: opts
+
+  defp chosen_installation({:ok, installation}), do: installation
+  defp chosen_installation(:unread), do: nil
 
   # An optional callback of `Ehosctl.Command`, `false` when the command does not define it.
   defp optional?(command, callback) do

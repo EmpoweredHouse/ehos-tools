@@ -1,0 +1,13 @@
+project: ehosctl
+kind: Changed
+body: |-
+    A platform command (`ehosctl server`, `install`, `upgrade`) with no `--installation`, no
+    `EHOSCTL_INSTALLATION` and no current installation uses the installation whose server is the
+    only one on this computer. Before, it used `trial`, and refused when `trial` had no server. With
+    several servers, it still uses `trial`. `ehosctl server up` does not use the only server of
+    another installation: with no name, it makes again only the server of the current installation
+    or of `trial`, as before.
+time: 2026-12-08T00:13:53.679233+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1519

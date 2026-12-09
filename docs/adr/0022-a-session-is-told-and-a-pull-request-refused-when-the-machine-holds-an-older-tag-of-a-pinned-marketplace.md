@@ -7,7 +7,7 @@ consulted: []
 
 # T-22 · A session is told, and a pull request refused, when the machine holds an older tag of a marketplace the repository pins
 
-Amended by [T-52](0052-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md): the gate advises an install for the user, disabled there, and counts only an install for the user or for the checkout it checks; an enabled plugin with no such install refuses.
+Amended by [T-53](0053-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md): the gate advises an install for the user, disabled there, and counts only an install for the user or for the checkout it checks; an enabled plugin with no such install refuses.
 
 ## Context and problem statement
 

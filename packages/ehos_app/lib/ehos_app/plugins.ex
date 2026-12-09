@@ -260,7 +260,7 @@ defmodule EhosApp.Plugins do
 
   defp install_step([]), do: nil
 
-  # T-52: installed for the user, a plugin reaches every worktree; disabled for the user, it loads
+  # T-53: installed for the user, a plugin reaches every worktree; disabled for the user, it loads
   # only where a repository's settings enable it.
   defp install_step(enabled) do
     commands =
@@ -315,7 +315,7 @@ defmodule EhosApp.Plugins do
     end
   end
 
-  # T-52: the installs a session in `dir` loads, for the user or for `dir` itself. An install for
+  # T-53: the installs a session in `dir` loads, for the user or for `dir` itself. An install for
   # another checkout, such as an earlier worktree, does not reach a new one.
   defp loaded_installs(installed, id, dir) do
     for %{"id" => ^id, "version" => version} = install <- installed,

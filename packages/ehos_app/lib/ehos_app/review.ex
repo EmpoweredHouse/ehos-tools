@@ -80,7 +80,7 @@ defmodule EhosApp.Review do
   would not cover, when `git` is not installed, and when `dir` is not in a git repository or
   git fails, with git's own output. Refuses, too, while this machine holds older plugins than the
   working tree's `.claude/settings.json` pins, or no install that a session in the working tree
-  loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-52): the reviews ran
+  loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-53): the reviews ran
   with older skills than the ones the repository asks for, or without some of them. With `harness:
   :codex`, verifies marketplace plugins with `EhosApp.CodexPlugins.check/2` instead.
   """
@@ -228,7 +228,7 @@ defmodule EhosApp.Review do
 
   A command that opens a pull request is refused, too, while the machine holds older plugins than
   the `.claude/settings.json` of the session's project pins, or no install that a session there
-  loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-52): the reviews
+  loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-53): the reviews
   would run with older skills than the ones it asks for, or without some of them. The gate
   reads the pins of the project the session started in (`:project`), not of the session's current
   directory or one the command changes into: the session trusted that project's settings, and the

@@ -68,9 +68,9 @@ defmodule Ehosctl.ServerTest do
                   "machine. ehosctl changed nothing.\n"
 
   @yes_refused "ehosctl removed nothing. --yes needs --installation on the " <>
-                 "command line, with the installation whose server it removes. " <>
-                 "EHOSCTL_INSTALLATION and the current installation (acme here) do not " <>
-                 "count.\n"
+                 "command line, with the installation whose server it removes. Without " <>
+                 "it, ehosctl came to acme, and a name from EHOSCTL_INSTALLATION, the " <>
+                 "current installation or a default does not count.\n"
 
   @link "https://ehos.192-0-2-7.sslip.io/people/log-in/" <> String.duplicate("aB3_-", 9)
   @invited_line "Invited ada@example.com. This link signs them in once, within 15 minutes:"
@@ -108,6 +108,72 @@ defmodule Ehosctl.ServerTest do
       stub_env(%{"EHOSCTL_INSTALLATION" => "staging"})
       assert Ehosctl.Server.installation(nil, opts) == {:ok, "staging"}
       assert Ehosctl.Server.installation("check", opts) == {:ok, "check"}
+    end
+
+    test "is the only server on this computer when no installation is named or current", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      assert Ehosctl.Server.installation(nil, opts) == {:ok, "acme"}
+    end
+
+    test "is not the only server for up, which refuses as before but for trial's", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      # After `down` the folder stays: a bare `up` that took it would make the server again.
+      assert Ehosctl.Server.installation(nil, opts, :up) ==
+               {:error, :invalid,
+                "This computer has no server for the installation trial (no installation is " <>
+                  "named or current). It has a server for the installation acme. `up` makes a " <>
+                  "new server only for a name that you give. Run it again with --installation " <>
+                  "acme to change that server, or with --installation trial --provider PROVIDER " <>
+                  "(aws, gcp, oci, ovh) to make a new server."}
+
+      {0, help, ""} = ehosctl(~w(server up --help), opts)
+      assert help =~ "installation, else trial.\n"
+      refute help =~ "only server"
+
+      # The only server under `trial` is the one a bare `up` makes again, as before.
+      File.rm_rf!(Path.join(home, "acme"))
+      made(home, "trial")
+      assert Ehosctl.Server.installation(nil, opts, :up) == {:ok, "trial"}
+    end
+
+    test "is not the only server on this computer when another installation is current", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      :ok =
+        Config.write(
+          %Config{current: "office", installations: %{"office" => %{"url" => "https://ehos.o"}}},
+          opts[:config_dir]
+        )
+
+      assert Ehosctl.Server.installation(nil, opts) ==
+               {:error, :invalid,
+                "This computer has no server for the installation office (the current " <>
+                  "installation). It has a server for the installation acme. Run the command " <>
+                  "again with --installation acme."}
+    end
+
+    test "is trial when this computer has no server, or several", %{opts: opts, home: home} do
+      assert {:error, :failed, _no_server} = Ehosctl.Server.installation(nil, opts)
+      assert Ehosctl.Server.installation(nil, opts, :up) == {:ok, "trial"}
+
+      for name <- ~w(acme staging), do: made(home, name)
+
+      assert Ehosctl.Server.installation(nil, opts) ==
+               {:error, :invalid,
+                "This computer has no server for the installation trial (no installation is " <>
+                  "named or current). It has servers for the installations acme, staging. Run " <>
+                  "the command again with --installation and one of them."}
     end
 
     test "is looked for in ~/.ehos when no home is given", %{opts: opts, tmp_dir: dir} do
@@ -567,18 +633,20 @@ defmodule Ehosctl.ServerTest do
     end
 
     test "makes no new trial server, when no installation is named or current, while " <>
-           "another has one",
+           "others have one",
          %{opts: opts, home: home, github: github, tmp_dir: dir} do
       serve_releases(github, [release("0.6.0", modules(dir))])
       made(home, "acme")
+      made(home, "office")
 
       assert ehosctl(~w(server up --provider oci), opts) ==
                {2, "",
                 "ehosctl: This computer has no server for the installation trial (no " <>
-                  "installation is named or current). It has a server for the installation " <>
-                  "acme. `up` makes a new server only for a name that you give. Run it again " <>
-                  "with --installation acme to change that server, or with --installation " <>
-                  "trial --provider PROVIDER (aws, gcp, oci, ovh) to make a new server.\n"}
+                  "installation is named or current). It has servers for the installations " <>
+                  "acme, office. `up` makes a new server only for a name that you give. Run it " <>
+                  "again with --installation and one of them to change that server, or with " <>
+                  "--installation trial --provider PROVIDER (aws, gcp, oci, ovh) to make a new " <>
+                  "server.\n"}
 
       assert platform_calls() == []
 
@@ -1249,6 +1317,48 @@ defmodule Ehosctl.ServerTest do
   end
 
   describe "server status, tunnel and down" do
+    test "say on stderr which installation they act on and why, when a person reads stderr", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      {0, _stdout, ""} = ehosctl(~w(server up --provider oci), opts)
+      made(home, "trial")
+      _up = platform_calls()
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, the only server on this computer\n"}
+
+      assert ehosctl(~w(server status --installation trial), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, from --installation\n"}
+
+      made(home, "acme")
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n",
+                "Installation: trial, no installation is named or current\n"}
+
+      :ok =
+        Config.write(
+          %Config{current: "trial", installations: %{"trial" => %{"url" => "https://ehos.t"}}},
+          opts[:config_dir]
+        )
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, the current installation\n"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "trial"})
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, from EHOSCTL_INSTALLATION\n"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "trial", "CI" => "true"})
+      assert ehosctl(~w(server status), opts) == {0, "✓ status done.\n", ""}
+    end
+
     test "plan against the release up kept, without asking GitHub", %{
       github: github,
       opts: opts,
@@ -1468,7 +1578,10 @@ defmodule Ehosctl.ServerTest do
       made(home, "acme")
       mock_no_question()
 
-      # Neither the current installation nor EHOSCTL_INSTALLATION names it for --yes.
+      # Neither the only server, the current installation nor EHOSCTL_INSTALLATION names it for
+      # --yes.
+      assert ehosctl(~w(server down --yes), opts) == {2, "", @yes_refused}
+
       current!(opts, "acme")
       assert ehosctl(~w(server down --yes), opts) == {2, "", @yes_refused}
 
@@ -1890,7 +2003,7 @@ defmodule Ehosctl.ServerTest do
 
                  --installation        The installation of the server. By default
                                        EHOSCTL_INSTALLATION, else the current installation,
-                                       else trial.
+                                       else the only server on this computer, else trial.
 
              Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 

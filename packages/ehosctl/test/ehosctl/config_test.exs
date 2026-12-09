@@ -373,6 +373,22 @@ defmodule Ehosctl.ConfigTest do
     assert Config.select(config(), nil, %{"EHOSCTL_INSTALLATION" => ""}) == local
   end
 
+  test "says where the installation it talks to came from" do
+    local = {"local", %{"url" => "http://ehos.localhost"}}
+    staging = {"staging", %{"url" => "https://ehos.staging.example.com"}}
+    env = %{"EHOSCTL_INSTALLATION" => "staging"}
+
+    assert Config.selected(config(), "local", env) == {:ok, local, :flag}
+    assert Config.selected(config(), nil, env) == {:ok, staging, :env}
+    assert Config.selected(config(), nil, %{}) == {:ok, local, :current}
+
+    assert Config.selected(config(), nil, %{"EHOSCTL_URL" => "https://ehos.ci.example"}) ==
+             {:ok, {"EHOSCTL_URL", %{"url" => "https://ehos.ci.example", "via" => "EHOSCTL_URL"}},
+              :url}
+
+    assert {:error, :not_signed_in, _unknown} = Config.selected(config(), "nope", %{})
+  end
+
   test "without an installation to talk to, is not signed in" do
     assert Config.select(config(nil), nil, %{}) ==
              {:error, :not_signed_in,

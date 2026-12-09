@@ -602,11 +602,11 @@ describes. The `ehos-dev:release` skill says how to apply it.
   enables its plugins in a `.claude/settings.local.json` that each worktree needs its own copy of,
   as its `CONTRIBUTING.md` says: after these commands, a worktree there without that copy loads
   none of them
-  ([T-52](docs/adr/0052-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md)).
+  ([T-53](docs/adr/0053-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md)).
   Then restart Claude Code: `/reload-plugins` does not load a plugin that was not loaded before
   (#1227). Check the versions with `claude plugin list`. If `git diff .claude/settings.json` shows
   a change that these commands made, undo that change alone, and keep any change of your own. The
-  review gate checks this (T-22, T-52): it refuses to record a review, or to open a pull request,
+  review gate checks this (T-22, T-53): it refuses to record a review, or to open a pull request,
   while the machine holds an older tag than the repository pins, only older versions of the plugin
   the tag names in every install that a session in the checkout loads, or no install that a session
   in the checkout loads of a plugin the repository enables, and prints the commands that fix it.
@@ -629,7 +629,7 @@ describes. The `ehos-dev:release` skill says how to apply it.
   accept its offer to add the marketplace that `.claude/settings.json` declares, since the command
   line cannot add a marketplace read from a file of its repository; then run `claude plugin install
   ehos-app@ehos-app --scope user` and `claude plugin disable ehos-app@ehos-app --scope user`, and
-  the same two for `ehos-core@ehos-app`, which the removal uninstalls too, and restart (T-52). The
+  the same two for `ehos-core@ehos-app`, which the removal uninstalls too, and restart (T-53). The
   review gate of the application prints these steps. A plugin added to or removed from
   `.claude-plugin/marketplace.json` is added to or removed from `.claude-plugin/ehos-app.json` and
   `.agents/plugins/marketplace.json` only if applications should have it.
