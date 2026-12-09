@@ -34,8 +34,9 @@ made as it is.
   current installation then has the name of the host, so give `--installation trial`.
 - `up` makes a new server under the name that you give. Without `--installation`, it makes one under
   the current installation or `trial` only when no other installation has a server. Otherwise it
-  asks for `--installation`. With one server on this computer and no installation current, `up`
-  changes that server.
+  asks for `--installation`. `up` does not take the only server of another installation: give its
+  name to change it. After `down`, the folder of the installation stays. So a bare `up` makes the
+  server again only for the current installation or for `trial`.
 - The OpenTofu module refuses a name longer than 16 characters, so such a name cannot be the name of
   a new server.
 

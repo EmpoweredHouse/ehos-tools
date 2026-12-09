@@ -117,7 +117,31 @@ defmodule Ehosctl.ServerTest do
       made(home, "acme")
 
       assert Ehosctl.Server.installation(nil, opts) == {:ok, "acme"}
-      assert Ehosctl.Server.installation(nil, opts, :up) == {:ok, "acme"}
+    end
+
+    test "is not the only server for up, which refuses as before but for trial's", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      # After `down` the folder stays: a bare `up` that took it would make the server again.
+      assert Ehosctl.Server.installation(nil, opts, :up) ==
+               {:error, :invalid,
+                "This computer has no server for the installation trial (no installation is " <>
+                  "named or current). It has a server for the installation acme. `up` makes a " <>
+                  "new server only for a name that you give. Run it again with --installation " <>
+                  "acme to change that server, or with --installation trial --provider PROVIDER " <>
+                  "(aws, gcp, oci, ovh) to make a new server."}
+
+      {0, help, ""} = ehosctl(~w(server up --help), opts)
+      assert help =~ "installation, else trial.\n"
+      refute help =~ "only server"
+
+      # The only server under `trial` is the one a bare `up` makes again, as before.
+      File.rm_rf!(Path.join(home, "acme"))
+      made(home, "trial")
+      assert Ehosctl.Server.installation(nil, opts, :up) == {:ok, "trial"}
     end
 
     test "is not the only server on this computer when another installation is current", %{

@@ -24,8 +24,8 @@ A governed command talks to the first installation in this list:
 
 A platform command (`ehosctl server`, `install`, `upgrade`) uses the same order, without
 `EHOSCTL_URL`. If no installation is named or current, it uses the only installation that has a
-server on this computer. Otherwise it uses `trial`. [Servers](server.md#choose-the-installation)
-tells more.
+server on this computer. Otherwise it uses `trial`. `ehosctl server up` does not use the only
+server: give its name. [Servers](server.md#choose-the-installation) tells more.
 
 ## See which installation a command uses
 

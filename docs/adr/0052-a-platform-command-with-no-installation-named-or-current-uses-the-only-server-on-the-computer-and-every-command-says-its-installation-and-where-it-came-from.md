@@ -54,8 +54,9 @@ refusal on a computer with one server, and never overrides a current installatio
 - **The order of a platform command** is `--installation`, else `EHOSCTL_INSTALLATION`, else the
   current installation, else the one installation whose server's state is in `~/.ehos`, else
   `trial`. With several servers and nothing current it is `trial`, refused as before unless `trial`
-  is one of them. `up` takes the only server as it takes the current one: it changes that server,
-  and makes a new one only under a name given. `adopt` still needs `--installation`, and
+  is one of them. `up` does not take the only server: with no name given, it takes the current
+  installation or `trial` as before. After `down` the installation's folder stays, so a bare `up`
+  would make again the server that `down` removed. `adopt` still needs `--installation`, and
   `down --yes` still takes only `--installation` from the command line.
 - **The order of a governed command** is T-07's and does not change.
 - **The line.** Before it acts, every command that talks to an installation prints on stderr the
@@ -74,16 +75,18 @@ refusal on a computer with one server, and never overrides a current installatio
   `mise.local.toml` (`EHOSCTL_INSTALLATION`) sees which one applies, and why, on every command.
 - Bad, because a second server on the computer changes what a bare command does: it is refused, and
   names the servers. Mitigation: the refusal says to give `--installation`, as before.
-- Bad, because `up` with no name can now change the only server on a computer where it was refused.
-  Mitigation: the line names that server before `up` acts, and `up` already changed the current
-  installation's server the same way.
+- Bad, because `up` still needs `--installation` on a computer with one server and nothing current.
+  It is the one command that can make a server again after `down`, so it does not take the only
+  server of another installation: a bare `up` makes again only the current installation's server, or
+  `trial`'s, as before.
 - Neutral: the line is one more line on stderr at a terminal; output on stdout, `--json` and exit
   codes do not change.
 
 ### Confirmation
 
 - `Ehosctl.ServerTest`, "installation/2": the only server when nothing is named or current; not it
-  when another installation is current; `trial` with none or several.
+  when another installation is current; `trial` with none or several; not it for `up`, which
+  refuses as before but for `trial`'s server.
 - `Ehosctl.ServerTest`, `Ehosctl.GovernedTest`: the line and its source for each case, and none
   under `--json`, `CI` or without a terminal; `Ehosctl.ServerExportTest`: none under `--json` for
   a command that is not governed, as `Ehosctl.CLI` hands `--json` to every such command.
@@ -92,7 +95,7 @@ refusal on a computer with one server, and never overrides a current installatio
 
 ### The only server, when nothing is named or current
 
-- Good, because the common case, one server and no sign-in yet, needs no flag.
+- Good, because the common case, one server and no sign-in yet, needs no flag, but for `up`.
 - Good, because a current installation always wins, as ehos-tools#194 asks.
 - Bad, because a person who signed in under another name than their server's still gives
   `--installation`.
