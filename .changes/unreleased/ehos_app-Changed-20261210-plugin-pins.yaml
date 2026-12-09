@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The installer pins the `ehos-app` plugin at 0.16.0 and the `ehos-core` plugin at 0.2.0. An
+      application gets them at its next upgrade. With them, `/ehos-core:plan` reads the
+      application's `docs/planning.md`, and `ehos-app` has no `plan` and `retro` skills of its own.
+time: 2026-12-10T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1518

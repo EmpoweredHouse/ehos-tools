@@ -109,12 +109,15 @@ defmodule EhosApp.EhosContractReleaseTest do
 
     git!(["init", "--quiet"], dir)
 
+    # The commit's tree alone: `git show` fetches the two files it reads. The whole commit takes a
+    # minute, past ExUnit's timeout.
     git!(
       [
         "fetch",
         "--quiet",
         "--depth",
         "1",
+        "--filter=blob:none",
         "https://github.com/EmpoweredHouse/ehos-tools.git",
         commit
       ],
