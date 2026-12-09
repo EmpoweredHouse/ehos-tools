@@ -1447,6 +1447,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert notices_with(install, "docs/planning.md is") == []
     end
 
+    # ehos-tools#1518: ehos-app 0.16.0 has no retro, so the sentence an earlier version wrote names
+    # ehos-core's; the rest of the developer's file stays as it is.
+    test "names ehos-core's retro in the docs/platform-issues.md an earlier version wrote" do
+      earlier =
+        "# Platform issues\n\nWhat changes here once each is fixed. `/ehos-app:retro` keeps it.\n\n" <>
+          "- Our own issue\n"
+
+      igniter = project_with("docs/platform-issues.md", earlier) |> run_installer()
+
+      assert content(igniter, "docs/platform-issues.md") ==
+               "# Platform issues\n\nWhat changes here once each is fixed. `/ehos-core:retro` keeps it.\n\n" <>
+                 "- Our own issue\n"
+
+      assert project_with("docs/platform-issues.md", "# Ours\n")
+             |> run_installer()
+             |> content("docs/platform-issues.md") == "# Ours\n"
+    end
+
     # ehos-tools#706: the file and the section's link reach an earlier project, the row does not.
     test "tells a project whose own AGENTS.md has no row for docs/platform-issues.md to add one",
          %{install: install} do

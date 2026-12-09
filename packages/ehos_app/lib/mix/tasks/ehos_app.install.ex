@@ -2343,6 +2343,7 @@ if Code.ensure_loaded?(Igniter) do
         "priv/templates/ehos_app.install/platform_issues.md",
         "docs/platform-issues.md"
       )
+      |> platform_issues_retro()
       # A module of its own name, so that Igniter's module location keeps it at the root of test/.
       |> write_template("harness_test.exs", "test/harness_test.exs", module: HarnessTest)
       |> retire_skills()
@@ -3887,6 +3888,28 @@ if Code.ensure_loaded?(Igniter) do
         #{@former_review_workflow} gives its token to ehos_contract, the contract library's
         repository since it was renamed from eh-os-contract.
         """)
+      else
+        igniter
+      end
+    end
+
+    # docs/platform-issues.md is the developer's once written, but the sentence that names who keeps
+    # it named `ehos-app`'s retro, which ehos-app 0.16.0 no longer has (ehos-tools#1518). Only that
+    # sentence, as the installer wrote it, changes.
+    @former_platform_issues_retro "`/ehos-app:retro` keeps it."
+
+    defp platform_issues_retro(igniter) do
+      path = "docs/platform-issues.md"
+
+      if Igniter.exists?(igniter, path) and
+           file_content(igniter, path) =~ @former_platform_issues_retro do
+        Igniter.update_file(igniter, path, fn source ->
+          Rewrite.Source.update(
+            source,
+            :content,
+            &String.replace(&1, @former_platform_issues_retro, "`/ehos-core:retro` keeps it.")
+          )
+        end)
       else
         igniter
       end
