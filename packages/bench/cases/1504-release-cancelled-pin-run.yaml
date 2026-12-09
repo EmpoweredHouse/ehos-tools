@@ -1,0 +1,15 @@
+pull_request: 1504
+skill: pre-pr-review
+expect: found
+base: e69719c931b02c996bed7d1c26d5543acb288559
+head: 2b3b98c8384c305512abce85e3787258f1798a57
+fix: fcb12aef5820e00f92ede25312fa9c88549f5c0f
+class: a procedure misses a failure branch
+file: plugins/ehos-dev/skills/release/SKILL.md
+defect: >-
+  The release skill's steps for a newer release end with waiting for its install jobs. If that
+  newer release's `ehosctl-pin.yml` run is cancelled, no refusal issue opens, and the steps give
+  no next step, so the template's pin stays stale and nobody is told.
+found_when: >-
+  The report says that a cancelled run of `ehosctl-pin.yml` (or a run whose refusal job does not
+  run) leaves neither a pull request nor an issue, and that the steps do not cover it.

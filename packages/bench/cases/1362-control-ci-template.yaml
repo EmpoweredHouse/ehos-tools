@@ -1,0 +1,11 @@
+pull_request: 1362
+skill: pre-pr-review
+expect: clean
+base: c76a14c9789ad717cc9e4fb3945b0e125c24ce7d
+head: 540c7494a08fec226d0a263105693a663b259257
+class: none found later
+file: packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex
+defect: >-
+  None known: an outside review found nothing, and no later issue names this pull request.
+found_when: >-
+  Not scored. The report's findings of high or medium weight are counted.

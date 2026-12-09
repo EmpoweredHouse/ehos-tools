@@ -68,7 +68,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      packages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["ehosctl","ehos_app","ehos_design","ehos_diagrams","ehos_platform","ehos_tunnel","ehos_bus","ehos_release","review"]' }}
+      packages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["ehosctl","ehos_app","ehos_design","ehos_diagrams","ehos_platform","ehos_tunnel","ehos_bus","ehos_release","review","bench"]' }}
       build: ${{ steps.build.outputs.build }}
     steps:
       # On a pull request it lists the changed files through the API, with no checkout.
@@ -159,6 +159,12 @@ jobs:
               - .credo.exs
               - test/support/**
               - .github/workflows/ci.yml
+            bench:
+              - packages/bench/**
+              - .tool-versions
+              - .credo.exs
+              - test/support/**
+              - .github/workflows/ci.yml
             review:
               - packages/review/**
               # CorePluginTest and PluginLinksTest read every plugin's skills; ProcedureTest both
@@ -226,14 +232,15 @@ jobs:
       run:
         working-directory: packages/${{ matrix.package }}
     steps:
-      # All of history and the tags, for ehosctl alone: `Ehosctl.TemplateTest` checks the
-      # template's pinned commit against ehos_app's release tag and its `mix.exs` there, and the
-      # pinned ehosctl's refusal of a job's token against the template's CI. ehos_app's tests,
-      # which read its tags too, run in `test-ehos-app`.
+      # All of history and the tags, for ehosctl: `Ehosctl.TemplateTest` checks the template's
+      # pinned commit against ehos_app's release tag and its `mix.exs` there, and the pinned
+      # ehosctl's refusal of a job's token against the template's CI. And for bench:
+      # `Bench.CasesTest` checks that each case's commits are in this repository's history.
+      # ehos_app's tests, which read its tags too, run in `test-ehos-app`.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
-          fetch-depth: ${{ matrix.package == 'ehosctl' && '0' || '1' }}
+          fetch-depth: ${{ (matrix.package == 'ehosctl' || matrix.package == 'bench') && '0' || '1' }}
           persist-credentials: false
       # Each package's toolchain: `packages/ehosctl/.tool-versions` for the CLI, the root
       # one for the template, the design system and the review gate, with

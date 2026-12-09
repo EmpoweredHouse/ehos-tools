@@ -1,0 +1,74 @@
+defmodule Mix.Tasks.Bench do
+  @shortdoc "Runs the benchmark of the way of working on a change"
+
+  @moduledoc """
+  Runs the procedure of the way of working that the cases test, before and after a change, and
+  says what each side caught and what the run cost (`Bench`, T-33).
+
+      $ mix bench plan    # what a run would review, and with which plugins; spends nothing
+      $ mix bench run     # runs it with your Claude credential, and prints the Benchmark: line
+
+  Options:
+
+    * `--base <rev>` - the side before, whose settings and cases the run uses (`origin/main`)
+    * `--head <rev>` - the side after (`HEAD`), committed: the working tree is not read
+    * `--runs <n>` - the runs of each case on each side, in place of the settings'; the ceiling
+      still bounds the run
+
+  Run it in `packages/bench`. The worktrees and the reports go to a directory of their own under
+  the system's temporary directory, outside every checkout, so that no `CLAUDE.md` of this one is
+  read by a review; the reports stay there.
+  """
+
+  use Mix.Task
+
+  @switches [base: :string, head: :string, runs: :integer]
+
+  @impl Mix.Task
+  def run(args) do
+    {opts, command} = OptionParser.parse!(args, strict: @switches)
+    dir = Path.expand("../..")
+    work = Path.join(System.tmp_dir!(), "ehos-tools-bench")
+
+    case {command, Bench.plan(dir, work, opts)} do
+      {_command, {:error, message}} ->
+        Mix.raise(message)
+
+      {["plan"], {:ok, plan}} ->
+        Mix.shell().info(describe(plan))
+
+      {["run"], {:ok, plan}} ->
+        report(plan, Bench.run(plan, dir: dir))
+
+      _other ->
+        Mix.raise("Usage: mix bench plan | run [--base <rev>] [--head <rev>] [--runs <n>]")
+    end
+  end
+
+  defp describe(plan) do
+    sides =
+      for side <- plan.sides,
+          do: "  #{side.name}: #{side.commit}, #{side.skill_id}, #{Enum.join(side.plugins, " ")}"
+
+    cases = for c <- plan.cases, do: "  #{c.name} (#{c.expect})"
+    s = plan.settings
+
+    Enum.join(
+      ["Sides:"] ++
+        sides ++
+        ["Sample (seed #{plan.seed}), #{plan.runs} run(s) of each on each side:"] ++
+        cases ++
+        [
+          "Model #{s.model}, judge #{s.judge_model}; at most $#{s.run_budget_usd} and " <>
+            "#{s.run_timeout_minutes} min a review, $#{s.ceiling_usd} in all."
+        ],
+      "\n"
+    )
+  end
+
+  defp report(plan, results) do
+    for line <- Bench.Report.verdicts(results), do: Mix.shell().info(line)
+    Mix.shell().info("Reports: #{Path.join(plan.work, "reports")}")
+    Mix.shell().info(Bench.Report.line(plan, results))
+  end
+end

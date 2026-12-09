@@ -1,0 +1,320 @@
+defmodule Bench do
+  @moduledoc """
+  The benchmark that judges a change to a procedure of the way of working (T-33, "A judge for the
+  method"): it runs the procedure before and after a change on a sample of cases from this
+  repository's history, has a judge score each report, and says what each side caught and what
+  the run cost.
+
+  A run reads its settings and its cases from the base commit alone, never from the working tree,
+  so a change cannot choose the cases or the budget it is judged by. The two sides are the base
+  and the head: each is checked out in a worktree of its own, and the procedure is loaded from
+  there with `--plugin-dir`, with no other plugin and no settings of the machine. Each case is
+  checked out at its `head`, and the review reads the range `base..head` there.
+
+  `plan/3` builds what a run would do, as data; `run/2` does it, in the repository its `:dir`
+  option names. Both take the collaborators in `opts`: `:git` (`Bench.GitImpl`) and `:claude`
+  (`Bench.ClaudeImpl`).
+  """
+
+  alias Bench.{Case, Outcome, Prompt, Sample, Settings, Verdict}
+
+  @settings "packages/bench/settings.yaml"
+  @cases "packages/bench/cases"
+
+  defmodule Side do
+    @moduledoc """
+    One side of a run: `:before`, the base, or `:after`, the head; the commit, the skill's id as
+    its plugin names it there, and the plugins loaded, by their path in the side's tree.
+    """
+    @enforce_keys [:name, :commit, :skill_id, :plugins]
+    defstruct @enforce_keys
+
+    @typedoc "A side of a run."
+    @type t :: %__MODULE__{
+            name: :before | :after,
+            commit: String.t(),
+            skill_id: String.t(),
+            plugins: [String.t()]
+          }
+  end
+
+  defmodule Plan do
+    @moduledoc "What a run will do: its settings, its two sides, its sample and its seed."
+    @enforce_keys [:settings, :base, :sides, :cases, :seed, :runs, :work]
+    defstruct @enforce_keys
+
+    @typedoc "A run, before it runs."
+    @type t :: %__MODULE__{
+            settings: Bench.Settings.t(),
+            base: String.t(),
+            sides: [Bench.Side.t()],
+            cases: [Bench.Case.t()],
+            seed: non_neg_integer(),
+            runs: pos_integer(),
+            work: Path.t()
+          }
+  end
+
+  defmodule Result do
+    @moduledoc "One review of one case on one side, its judge's verdict, and what both cost."
+    @enforce_keys [:case, :side, :run, :review, :judge, :verdict]
+    defstruct @enforce_keys
+
+    @typedoc "One review and its verdict."
+    @type t :: %__MODULE__{
+            case: Bench.Case.t(),
+            side: :before | :after,
+            run: pos_integer(),
+            review: Bench.Outcome.t() | nil,
+            judge: Bench.Outcome.t() | nil,
+            verdict: Bench.Verdict.t() | :skipped
+          }
+  end
+
+  @typedoc "The collaborators and the choices of a run."
+  @type option ::
+          {:git, module()}
+          | {:claude, module()}
+          | {:base, String.t()}
+          | {:head, String.t()}
+          | {:runs, pos_integer()}
+          | {:dir, Path.t()}
+
+  @doc """
+  Plans a run in the repository at `dir`, its worktrees and reports under `work`.
+
+  The options `:base` (default `origin/main`) and `:head` (default `HEAD`) name the two sides;
+  `:runs` replaces the settings' runs for each case on each side, which the ceiling still bounds.
+  Returns `{:error, message}` when the base has no settings or no case for the skill, or a side
+  has the skill in none of the settings' plugins.
+  """
+  @spec plan(Path.t(), Path.t(), [option()]) :: {:ok, Plan.t()} | {:error, String.t()}
+  def plan(dir, work, opts \\ []) do
+    git = Keyword.get(opts, :git, Bench.GitImpl)
+    base = git.commit(dir, Keyword.get(opts, :base, "origin/main"))
+    head = git.commit(dir, Keyword.get(opts, :head, "HEAD"))
+
+    with {:ok, settings} <- settings(git, dir, base),
+         {:ok, cases} <- cases(git, dir, base, settings.skill),
+         {:ok, before} <- side(git, dir, :before, base, settings),
+         {:ok, later} <- side(git, dir, :after, head, settings) do
+      seed = Sample.seed(base)
+
+      {:ok,
+       %Plan{
+         settings: settings,
+         base: base,
+         sides: [before, later],
+         cases: Sample.take(cases, settings.sample, seed),
+         seed: seed,
+         runs: Keyword.get(opts, :runs, settings.runs),
+         work: work
+       }}
+    end
+  end
+
+  @doc """
+  The arguments of `claude` for a review of `bench_case` on `side`, the side's tree checked out
+  at `tree` and the case at `checkout`.
+
+  Only the side's plugins load: no settings of the machine (`--setting-sources ""`), so no other
+  plugin, hook or permission. The tools are the ones a review needs, Bash only for `git`, and
+  anything else is refused without a prompt (`--permission-mode dontAsk`).
+  """
+  @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t()) :: [String.t()]
+  def review_args(%Plan{settings: settings}, %Side{} = side, tree, checkout, %Case{} = bench_case) do
+    plugin_dirs = Enum.flat_map(side.plugins, &["--plugin-dir", Path.join(tree, &1)])
+
+    ["-p", Prompt.review(side.skill_id, checkout, bench_case.base, bench_case.head)] ++
+      common(settings.model) ++
+      plugin_dirs ++
+      [
+        "--tools",
+        "Bash,Read,Grep,Glob,Skill,Agent",
+        "--allowedTools",
+        "Bash(git *),Read,Grep,Glob,Skill,Agent",
+        "--permission-mode",
+        "dontAsk",
+        "--max-budget-usd",
+        to_string(settings.run_budget_usd)
+      ]
+  end
+
+  @doc """
+  The arguments of `claude` for the judge of a report on `bench_case`: no tool, no plugin.
+  """
+  @spec judge_args(Plan.t(), Case.t(), String.t()) :: [String.t()]
+  def judge_args(%Plan{settings: settings}, %Case{} = bench_case, report) do
+    prompt =
+      case bench_case.expect do
+        :found -> Prompt.judge(bench_case, report)
+        :clean -> Prompt.count(report)
+      end
+
+    ["-p", prompt] ++ common(settings.judge_model) ++ ["--tools", ""]
+  end
+
+  @doc """
+  Runs `plan`: checks each side and each case out under the plan's `work`, reviews each case on
+  each side, and has each report judged, while the ceiling allows. A review or a judge that would
+  start once the run has spent the ceiling is skipped, and so is everything after it.
+
+  Each report is written to `work/reports/<case>-<side>-<run>.md`, so a person can read what the
+  judge read. The worktrees are removed at the end, whatever happened.
+  """
+  @spec run(Plan.t(), [option()]) :: [Result.t()]
+  def run(%Plan{} = plan, opts \\ []) do
+    git = Keyword.get(opts, :git, Bench.GitImpl)
+    dir = Keyword.fetch!(opts, :dir)
+    trees = for side <- plan.sides, into: %{}, do: {side.name, tree(plan, side)}
+    checkouts = for c <- plan.cases, into: %{}, do: {c.name, checkout(plan, c)}
+    File.mkdir_p!(Path.join(plan.work, "reports"))
+
+    try do
+      for {name, path} <- trees,
+          side = side(plan, name),
+          do: git.add_worktree(dir, path, side.commit)
+
+      for c <- plan.cases, do: git.add_worktree(dir, checkouts[c.name], c.head)
+
+      plan
+      |> reviews()
+      |> Enum.map_reduce(0, &review(plan, &1, &2, trees, checkouts, opts))
+      |> elem(0)
+    after
+      for path <- Map.values(trees) ++ Map.values(checkouts), do: git.remove_worktree(dir, path)
+    end
+  end
+
+  @doc "What a run cost in all, from its results: US dollars, milliseconds and tokens."
+  @spec cost([Result.t()]) :: %{usd: number(), ms: non_neg_integer(), tokens: non_neg_integer()}
+  def cost(results) do
+    outcomes = for r <- results, o <- [r.review, r.judge], o != nil, do: o
+
+    %{
+      usd: outcomes |> Enum.map(& &1.cost_usd) |> Enum.sum(),
+      ms: outcomes |> Enum.map(& &1.duration_ms) |> Enum.sum(),
+      tokens: outcomes |> Enum.map(& &1.tokens) |> Enum.sum()
+    }
+  end
+
+  defp reviews(plan) do
+    for c <- plan.cases, side <- plan.sides, run <- 1..plan.runs//1, do: {c, side, run}
+  end
+
+  defp review(plan, {c, side, run}, spent, _trees, _checkouts, _opts)
+       when spent >= plan.settings.ceiling_usd,
+       do: {skipped(c, side, run), spent}
+
+  defp review(plan, {c, side, run}, spent, trees, checkouts, opts) do
+    claude = Keyword.get(opts, :claude, Bench.ClaudeImpl)
+    timeout = plan.settings.run_timeout_minutes * 60_000
+    args = review_args(plan, side, trees[side.name], checkouts[c.name], c)
+    outcome = call(claude, args, checkouts[c.name], timeout)
+    File.write!(report_path(plan, c, side, run), outcome.text)
+    spent = spent + outcome.cost_usd
+
+    {judge, verdict} = judge(plan, c, outcome, spent, claude, timeout)
+
+    result = %Result{
+      case: c,
+      side: side.name,
+      run: run,
+      review: outcome,
+      judge: judge,
+      verdict: verdict
+    }
+
+    {result, spent + if(judge, do: judge.cost_usd, else: 0)}
+  end
+
+  defp judge(_plan, _case, %Outcome{error: error}, _spent, _claude, _timeout) when error != nil,
+    do: {nil, {:error, error}}
+
+  defp judge(plan, _case, _outcome, spent, _claude, _timeout)
+       when spent >= plan.settings.ceiling_usd,
+       do: {nil, :skipped}
+
+  defp judge(plan, c, outcome, _spent, claude, timeout) do
+    judge = call(claude, judge_args(plan, c, outcome.text), plan.work, timeout)
+
+    verdict =
+      if judge.error, do: {:error, judge.error}, else: Verdict.parse(c.expect, judge.text)
+
+    {judge, verdict}
+  end
+
+  defp call(claude, args, cd, timeout) do
+    case claude.run(args, cd, timeout) do
+      {:ok, json} -> Outcome.parse(json)
+      {:error, message} -> Outcome.failed(message)
+    end
+  end
+
+  defp skipped(c, side, run),
+    do: %Result{case: c, side: side.name, run: run, review: nil, judge: nil, verdict: :skipped}
+
+  defp common(model),
+    do: [
+      "--output-format",
+      "json",
+      "--model",
+      model,
+      "--setting-sources",
+      "",
+      "--no-session-persistence"
+    ]
+
+  defp settings(git, dir, base) do
+    case git.file(dir, base, @settings) do
+      nil -> {:error, "#{short(base)} has no #{@settings}: the benchmark is not on the base yet"}
+      text -> Settings.parse(text)
+    end
+  end
+
+  defp cases(git, dir, base, skill) do
+    loaded =
+      for file <- git.list(dir, base, @cases),
+          String.ends_with?(file, ".yaml"),
+          do: Case.parse(Path.rootname(file), git.file(dir, base, Path.join(@cases, file)))
+
+    case Enum.find(loaded, &match?({:error, _message}, &1)) do
+      nil -> for_skill(Enum.map(loaded, &elem(&1, 1)), skill, base)
+      error -> error
+    end
+  end
+
+  defp for_skill(cases, skill, base) do
+    case Enum.filter(cases, &(&1.skill == skill)) do
+      [] -> {:error, "#{short(base)} has no case for #{skill} in #{@cases}"}
+      cases -> {:ok, cases}
+    end
+  end
+
+  defp side(git, dir, name, commit, %Settings{skill: skill, plugins: plugins}) do
+    present = Enum.filter(plugins, &(git.list(dir, commit, "plugins/#{&1}") != []))
+    owner = Enum.find(present, &(skill in git.list(dir, commit, "plugins/#{&1}/skills")))
+
+    if owner,
+      do:
+        {:ok,
+         %Side{
+           name: name,
+           commit: commit,
+           skill_id: "#{owner}:#{skill}",
+           plugins: Enum.map(present, &"plugins/#{&1}")
+         }},
+      else: {:error, "#{short(commit)} has #{skill} in none of #{Enum.join(plugins, ", ")}"}
+  end
+
+  defp side(plan, name), do: Enum.find(plan.sides, &(&1.name == name))
+
+  defp tree(plan, side), do: Path.join([plan.work, "sides", Atom.to_string(side.name)])
+
+  defp checkout(plan, c), do: Path.join([plan.work, "cases", c.name])
+
+  defp report_path(plan, c, side, run),
+    do: Path.join([plan.work, "reports", "#{c.name}-#{side.name}-#{run}.md"])
+
+  defp short(commit), do: binary_part(commit, 0, 12)
+end
