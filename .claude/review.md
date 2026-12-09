@@ -59,11 +59,17 @@ builds the binary and runs `init` with it (`AGENTS.md`, "Trying a change end to 
 
 `init` runs none of a `server` command. A change to what one does on a server or in a cloud
 account, or to the `ehos_platform` code it runs, runs that command from the binary on a new server
-of one provider this machine can reach, as #1475 did on Oracle Cloud, on the user's go: it costs
-money. Give every command `--installation` with a name that has no folder in `~/.ehos/`, and run
-`down` after, a failed `up` included. Never use a real installation, or a local k3d cluster that
-other work shares. The pull request names the provider and what the command did, with no address,
-account ID or email; or the provider it could not reach and why; and a server `down` left.
+of one provider this machine can reach, as #1475 did on Oracle Cloud:
+
+- Only on the user's go: it costs money. With no go, or no user to ask, the pull request says so.
+- Every command takes `--installation` with a name of this run's own, such as `review-` and the
+  date, used by no folder in `~/.ehos/` and no server in the account. `adopt` runs only on a server
+  this run's `up` made. Never use a real installation, or a local k3d cluster that other work
+  shares.
+- After the run, a failed `up` included, `server down --installation NAME --yes` removes it. If
+  `down` fails, stop and tell the user the name and the provider: the server still costs money.
+- The pull request names the provider, the commands and what each did, and quotes nothing else of
+  their output; or it names the provider it could not reach and why.
 
 ## A finding skipped
 
