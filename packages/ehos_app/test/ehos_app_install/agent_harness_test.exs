@@ -41,7 +41,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     {"ARCHITECTURE.md", "architecture"},
     {"TESTING.md", "testing"},
     {"DEVELOPMENT.md", "development"},
-    {"docs/elixir.md", "elixir"}
+    {"docs/elixir.md", "elixir"},
+    {"docs/planning.md", "planning"}
   ]
 
   # The line budgets `test/harness_test.exs` holds the managed files to.
@@ -49,7 +50,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     "ARCHITECTURE.md" => 400,
     "DEVELOPMENT.md" => 400,
     "TESTING.md" => 300,
-    "docs/elixir.md" => 400
+    "docs/elixir.md" => 400,
+    "docs/planning.md" => 400
   }
 
   # The row of AGENTS.md's "Where to read" for the web layer, without Phoenix's rules and with.
@@ -75,9 +77,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       | Writing Elixir and its tests | [docs/elixir.md](docs/elixir.md) |
   """
 
+  @planning_doc_notice """
+  docs/planning.md is this application's part of a plan, which /ehos-core:plan reads, and
+  AGENTS.md's section names it. Add it to AGENTS.md's "Where to read", below the section:
+
+      | Planning a change beyond a small fix | [docs/planning.md](docs/planning.md) |
+  """
+
   @platform_issues_notice """
   docs/platform-issues.md lists what this application asked of the platform, and AGENTS.md's
-  section has /ehos-app:retro keep it. Add it to AGENTS.md's "Where to read", below the
+  section has /ehos-core:retro keep it. Add it to AGENTS.md's "Where to read", below the
   section:
 
       | What this application asked of the platform, and what changes here once it is fixed | [docs/platform-issues.md](docs/platform-issues.md) |
@@ -310,8 +319,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert subsection(section, "## Execution discipline") == """
              ## Execution discipline
 
-             - **Beyond a small fix, a plan in phases** before any code (`/ehos-app:plan`, in gitignored
-               `.plans/`, never committed), and a stop after each phase for the user's go or no-go.
+             - **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, [docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.
              - **A commit after every finished step**, each green under `mix precommit`, each small enough to
                review on its own.
              - **Before changing an established pattern, read the `git log` of the files it lives in.** The
@@ -361,6 +369,40 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       refute testing =~ "`async` test never changes `Application` env"
     end
 
+    # ehos-core:plan reads an application's part of a plan from the docs the template writes, and
+    # ehos-app has no plan or retro of its own (T-33, #1518).
+    test "gives /ehos-core:plan the application's part of a plan, and names ehos-core's skills",
+         %{new_project: new_project} do
+      planning = content(new_project, "docs/planning.md")
+
+      assert lines_with(content(new_project, "AGENTS.md"), "docs/planning.md") == [
+               "- **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, " <>
+                 "[docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.",
+               "| Planning a change beyond a small fix | [docs/planning.md](docs/planning.md) |"
+             ]
+
+      for fact <- [
+            "`.plans/YYYY-MM-DD-<slug>.md`",
+            "`mix ehos_contract.view --details`",
+            "Each phase ends in a commit green under `mix precommit`",
+            "## The decisions that recur here",
+            "the contract is the first phase",
+            "`EhosContract.Auth.Testing.sign_in/3`",
+            "`## Contract`",
+            "`## Rollout`"
+          ] do
+        assert planning =~ fact
+      end
+
+      named =
+        for {path, source} <- new_project.rewrite.sources,
+            content = Rewrite.Source.get(source, :content),
+            String.contains?(content, ["ehos-app:plan", "ehos-app:retro"]),
+            do: path
+
+      assert named == []
+    end
+
     # ehos-tools#706: what gets in the way is fixed where the platform is, and listed where the
     # application keeps it, which an upgrade never rewrites.
     test "says the platform is ours, and lists what the application asked of it",
@@ -369,13 +411,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       section = section_of(agents, "agents")
 
-      assert lines_with(section, "/ehos-app:retro") == [
-               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-app:retro`"
+      assert lines_with(section, "/ehos-core:retro") == [
+               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-core:retro`"
              ]
 
       # A workaround the platform's defect needs is allowed, named by its issue, not forbidden.
       assert lines_with(section, "workaround") == [
-               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-app:retro`"
+               "way, fix it at its source, and have any workaround here name its issue, which `/ehos-core:retro`"
              ]
 
       # The rule on plans, merged into one line to keep the section's length, says they are history.
@@ -389,16 +431,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "[docs/platform-issues.md](docs/platform-issues.md) |"
              ]
 
-      assert lines_with(content(new_project, "DEVELOPMENT.md"), "/ehos-app:retro") == [
-               "| 5 | after the pull request, or a workaround | `/ehos-app:retro` |",
-               "pull request, `/ehos-app:retro` files what got in the way where the platform can fix it."
+      assert lines_with(content(new_project, "DEVELOPMENT.md"), "/ehos-core:retro") == [
+               "| 5 | after the pull request, or a workaround | `/ehos-core:retro` |",
+               "pull request, `/ehos-core:retro` files what got in the way where the platform can fix it."
              ]
 
       assert content(new_project, "docs/platform-issues.md") == """
              # Platform issues
 
              What this application asked of the platform it runs on (`AGENTS.md`, "The platform is ours"), and
-             what changes here once each is fixed. `/ehos-app:retro` keeps it. It holds what an issue means
+             what changes here once each is fixed. `/ehos-core:retro` keeps it. It holds what an issue means
              here, not its state: `gh issue view <link>` says that.
 
              A row that ends with one of this repository's pull requests, in italics, names a workaround that
@@ -840,8 +882,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert notices_with(igniter, "* .agents/skills/") == [
                """
-               The skills are the ehos-app plugin's now, which .claude/settings.json enables:
-               /ehos-app:plan, /ehos-app:ship, /ehos-app:review and
+               The skills are the plugins' now, which .claude/settings.json enables:
+               /ehos-core:plan, /ehos-app:ship, /ehos-app:review and
                /ehos-app:elixir-anti-patterns-review. The installer removed the copies an earlier
                version wrote, and kept these, which were changed since or are reached through a link
                to a directory other projects may share:
@@ -871,7 +913,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
     end
 
-    test "enables the ehos-app and ehos-contract plugins in .claude/settings.json, at their tags, and the review gate",
+    test "enables the ehos-app, ehos-core and ehos-contract plugins in .claude/settings.json, at their tags, and the review gate",
          %{new_project: new_project} do
       %{ref: app} = plugin("ehos-app")
       %{ref: contract} = plugin("ehos-contract")
@@ -903,6 +945,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins": {
                  "ehos-app@ehos-app": true,
+                 "ehos-core@ehos-app": true,
                  "ehos-contract@ehos-contract": true
                },
              """
@@ -910,7 +953,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert content(new_project, ".codex/config.toml") == EhosApp.CodexPlugins.config()
       assert content(new_project, "AGENTS.md") =~ "read the exact `SKILL.md` and references"
       assert content(new_project, "DEVELOPMENT.md") =~ "mix ehos_app.review check"
-      assert content(new_project, "DEVELOPMENT.md") =~ "both plugins and nested instructions"
+      assert content(new_project, "DEVELOPMENT.md") =~ "the three plugins and nested instructions"
       refute Map.has_key?(new_project.rewrite.sources, ".agents/ehos-skills.json")
     end
 
@@ -931,7 +974,54 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       end
 
       upgraded = project |> with_file(".codex/config.toml", customize.(old)) |> run_installer()
-      assert content(upgraded, ".codex/config.toml") == customize.(EhosApp.CodexPlugins.config())
+
+      # ehos-core is new to the config, and off with ehos-app, which the developer turned off
+      # (T-33).
+      assert content(upgraded, ".codex/config.toml") ==
+               EhosApp.CodexPlugins.config() |> customize.()
+    end
+
+    test "adds ehos-core enabled where the moved ehos-app is on and another plugin is off", %{
+      new_project: project
+    } do
+      old =
+        "test/fixtures/codex-t31.toml"
+        |> File.read!()
+        |> String.replace(
+          ~s([plugins."eh-os-contract@eh-os-contract"]\nenabled = true),
+          ~s([plugins."eh-os-contract@eh-os-contract"]\nenabled = false)
+        )
+
+      upgraded = project |> with_file(".codex/config.toml", old) |> run_installer()
+
+      assert content(upgraded, ".codex/config.toml") ==
+               String.replace(
+                 EhosApp.CodexPlugins.config(),
+                 ~s([plugins."ehos-contract@ehos-contract"]\nenabled = true),
+                 ~s([plugins."ehos-contract@ehos-contract"]\nenabled = false)
+               )
+    end
+
+    # An existing config is the developer's (T-31): the notice says what to merge, ehos-core
+    # with it (T-33).
+    test "names ehos-core in the settings to merge into a config an earlier version wrote",
+         %{new_project: project} do
+      earlier =
+        EhosApp.CodexPlugins.config()
+        |> String.replace(~s([plugins."ehos-core@ehos-app"]\nenabled = true\n\n), "")
+        |> String.replace(Install.plugin().commit, String.duplicate("0", 40))
+
+      refute earlier =~ "ehos-core"
+
+      igniter = project |> with_file(".codex/config.toml", earlier) |> run_installer()
+
+      assert content(igniter, ".codex/config.toml") == earlier
+
+      assert [notice] =
+               Enum.filter(igniter.notices, &String.contains?(&1, "Kept .codex/config.toml"))
+
+      assert notice =~ EhosApp.CodexPlugins.config()
+      assert notice =~ ~s([plugins."ehos-core@ehos-app"]\nenabled = true)
     end
 
     test "preserves project-owned Codex configuration and skills", %{new_project: project} do
@@ -996,9 +1086,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       igniter |> run_installer() |> assert_unchanged()
     end
 
-    # The plugin is released by the tag the installer pins, so the two move together (T-15).
-    test "pins the plugin by the tag of the version its plugin.json says" do
-      %{name: name, ref: ref} = Install.plugin()
+    # The installer pins the plugin by a released tag (T-15). plugin.json may be ahead of it from
+    # the merge that raises it until the pull request that moves the pin to its tag; a network test
+    # holds the tag to the pinned commit.
+    test "pins the plugin by the tag of a version no later than its plugin.json says" do
+      %{name: name, ref: ref, version: pinned} = Install.plugin()
 
       version =
         "../../plugins/#{name}/.claude-plugin/plugin.json"
@@ -1006,7 +1098,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
         |> JSON.decode!()
         |> Map.fetch!("version")
 
-      assert ref == "#{name}-v#{version}"
+      assert ref == "#{name}-v#{pinned}"
+
+      assert Version.compare(pinned, version) in [:lt, :eq],
+             "the pin #{pinned} is ahead of plugin.json's #{version}"
     end
 
     # Claude Code registers a marketplace under the name in its file, which has to be the key the
@@ -1053,12 +1148,39 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
              }
 
       igniter |> run_installer() |> assert_unchanged()
+    end
+
+    # An application an earlier version generated enables ehos-app and ehos-contract alone; the
+    # way of working comes with the next installer (T-33).
+    test "enables ehos-core in an application an earlier version generated, after ehos-app",
+         %{new_project: new_project} do
+      new_settings = content(new_project, ".claude/settings.json")
+      earlier = String.replace(new_settings, ~s|\n    "ehos-core@ehos-app": true,|, "")
+      refute earlier =~ "ehos-core"
+
+      igniter = with_settings(earlier)
+      assert content(igniter, ".claude/settings.json") == new_settings
+
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged()
+    end
+
+    test "keeps ehos-core off where the developer turned it off", %{new_project: new_project} do
+      off =
+        new_project
+        |> content(".claude/settings.json")
+        |> String.replace(~s|"ehos-core@ehos-app": true|, ~s|"ehos-core@ehos-app": false|)
+
+      igniter = with_settings(off)
+      assert content(igniter, ".claude/settings.json") == off
+
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged()
     end
 
     # 0.9 named the plugin's marketplace ehos-tools, which EHOS's own repositories pin at another
@@ -1072,6 +1194,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
         |> String.replace(~s|"ehos-app": {|, ~s|"ehos-tools": {|)
         |> String.replace(Install.plugin().ref, "ehos-app-v0.1.0")
         |> String.replace(~s|,\n        "path": ".claude-plugin/ehos-app.json"|, "")
+        |> String.replace(~s|\n    "ehos-core@ehos-app": true,|, "")
         |> String.replace("ehos-app@ehos-app", "ehos-app@ehos-tools")
 
       assert Map.take(JSON.decode!(written_by_09), ["extraKnownMarketplaces", "enabledPlugins"]) ==
@@ -1119,6 +1242,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => false,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1142,6 +1266,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-dev@ehos-tools" => false,
                  "ehos-contract@ehos-contract" => true
                },
@@ -1166,6 +1291,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1189,6 +1315,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1308,6 +1435,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert notices_with(igniter, "docs/elixir.md says") == [@elixir_doc_notice]
       assert notices_with(install, "Add it to AGENTS.md's \"Where to read\"") == []
+    end
+
+    # #1518: ehos-core:plan reads the application's part of a plan there.
+    test "tells a project whose own AGENTS.md has no row for docs/planning.md to add one",
+         %{install: install} do
+      igniter = project_with("AGENTS.md", "# Our rules\n") |> run_installer()
+
+      assert notices_with(igniter, "docs/planning.md is") == [@planning_doc_notice]
+      assert Igniter.exists?(igniter, "docs/planning.md")
+      assert notices_with(install, "docs/planning.md is") == []
     end
 
     # ehos-tools#706: the file and the section's link reach an earlier project, the row does not.
@@ -1503,9 +1640,84 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "ehos-dev@ehos-tools" => true,
                  "ehos-app@ehos-tools" => false,
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => false,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
+             }
+    end
+
+    # What an earlier run wrote for a fork of the developer's is not a decline of ehos-app, so
+    # ehos-core comes on, as it does where this run turns ehos-app off for the fork (T-33).
+    test "enables ehos-core where an earlier run turned ehos-app off for an ehos-tools of the developer's" do
+      settings = """
+      {
+        "extraKnownMarketplaces": {
+          "ehos-tools": {"source": {"source": "github", "repo": "MyOrg/ehos-tools", "ref": "ehos-app-v0.1.0"}},
+          "ehos-app": {"source": {"source": "github", "repo": "EmpoweredHouse/ehos-tools", "ref": "ehos-app-v0.15.0", "path": ".claude-plugin/ehos-app.json"}}
+        },
+        "enabledPlugins": {"ehos-app@ehos-tools": true, "ehos-app@ehos-app": false}
+      }
+      """
+
+      assert settings |> with_settings() |> settings() == %{
+               "extraKnownMarketplaces" => %{
+                 "ehos-tools" => %{
+                   "source" => %{
+                     "source" => "github",
+                     "repo" => "MyOrg/ehos-tools",
+                     "ref" => "ehos-app-v0.1.0"
+                   }
+                 },
+                 "ehos-app" => app_marketplace(),
+                 "ehos-contract" => contract_marketplace()
+               },
+               "enabledPlugins" => %{
+                 "ehos-app@ehos-tools" => true,
+                 "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
+                 "ehos-contract@ehos-contract" => true
+               },
+               "hooks" => review_hooks()
+             }
+    end
+
+    # An entry left under the former name with no marketplace of that name is no fork: the
+    # developer's ehos-app@ehos-app false is a decline (T-33).
+    test "keeps ehos-core off where ehos-app is off and an entry under ehos-tools has no marketplace" do
+      settings = """
+      {
+        "extraKnownMarketplaces": {
+          "ehos-app": {"source": {"source": "github", "repo": "EmpoweredHouse/ehos-tools", "ref": "ehos-app-v0.15.0", "path": ".claude-plugin/ehos-app.json"}}
+        },
+        "enabledPlugins": {"ehos-app@ehos-tools": true, "ehos-app@ehos-app": false}
+      }
+      """
+
+      plugins = settings |> with_settings() |> settings() |> Map.fetch!("enabledPlugins")
+
+      assert Map.take(plugins, ["ehos-app@ehos-app", "ehos-core@ehos-app"]) == %{
+               "ehos-app@ehos-app" => false,
+               "ehos-core@ehos-app" => false
+             }
+    end
+
+    test "keeps ehos-core off where ehos-app is off and the ehos-tools marketplace has no source" do
+      settings = """
+      {
+        "extraKnownMarketplaces": {
+          "ehos-tools": {},
+          "ehos-app": {"source": {"source": "github", "repo": "EmpoweredHouse/ehos-tools", "ref": "ehos-app-v0.15.0", "path": ".claude-plugin/ehos-app.json"}}
+        },
+        "enabledPlugins": {"ehos-app@ehos-tools": true, "ehos-app@ehos-app": false}
+      }
+      """
+
+      plugins = settings |> with_settings() |> settings() |> Map.fetch!("enabledPlugins")
+
+      assert Map.take(plugins, ["ehos-app@ehos-app", "ehos-core@ehos-app"]) == %{
+               "ehos-app@ehos-app" => false,
+               "ehos-core@ehos-app" => false
              }
     end
 
@@ -1536,6 +1748,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-tools" => true,
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => true,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1575,6 +1788,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
+                 "ehos-core@ehos-app" => true,
                  "ehos-dev@ehos-tools" => true,
                  "ehos-contract@ehos-contract" => true
                },
@@ -1640,6 +1854,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                },
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
+                 "ehos-core@ehos-app" => false,
                  "ehos-contract@ehos-contract" => true
                },
                "hooks" => review_hooks()
@@ -1763,13 +1978,22 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   end
 
   # What the installer says when it keeps a marketplace that is not its plugin's earlier release.
+  # ehos-core comes from ehos-app's marketplace (T-33).
+  defp kept_plugins(%{name: "ehos-app"}),
+    do:
+      "ehos-app@ehos-app and ehos-core@ehos-app, where they are enabled, come from there.\n" <>
+        "That source has to publish each of them that is enabled."
+
+  defp kept_plugins(plugin),
+    do: "#{plugin.name}@#{plugin.marketplace}, where it is enabled, comes from there."
+
   defp kept_notice(plugin, repo, ref) do
     """
     .claude/settings.json names the marketplace #{plugin.marketplace} as
     #{repo} at #{ref}, which is
     not an earlier release of the #{plugin.name} plugin from #{plugin.repo}, so the
-    installer kept it: #{plugin.name}@#{plugin.marketplace}, where it is enabled, comes
-    from there. This version of ehos_app pins #{plugin.ref}.
+    installer kept it: #{kept_plugins(plugin)}
+    This version of ehos_app pins #{plugin.ref}.
     """
   end
 
@@ -1779,7 +2003,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     .claude/settings.json is not JSON the installer can read: an object, whose
     extraKnownMarketplaces, each marketplace there, its source, and enabledPlugins are
     objects too, and whose hooks are an object whose PreToolUse is a list of objects. The
-    installer left it alone, so the plugins ehos-app and ehos-contract
+    installer left it alone, so the plugins ehos-app, ehos-core and ehos-contract
     are not enabled and the review gate is not set up. Add to it:
 
     """ <> content(new_project, ".claude/settings.json") <> "\n"

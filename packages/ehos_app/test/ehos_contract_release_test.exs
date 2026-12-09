@@ -94,5 +94,55 @@ defmodule EhosApp.EhosContractReleaseTest do
     assert tagged == commit, "#{ref} names #{tagged}, and Codex is pinned at #{commit}"
   end
 
+  # Codex reports the version in the plugin's plugin.json, and the review gate compares it with the
+  # pin: each plugin from ehos-tools is held to the version at its pinned commit. ehos-core has
+  # no tag of its own to hold it, and plugin.json on main may be ahead of a pin (T-33).
+  @tag :tmp_dir
+  test "pins each ehos-tools plugin at the version its plugin.json has at the pinned commit", %{
+    tmp_dir: dir
+  } do
+    plugins =
+      Enum.filter(Mix.Tasks.EhosApp.Install.plugins(), &(&1.repo == "EmpoweredHouse/ehos-tools"))
+
+    [%{commit: commit} | _] = plugins
+    assert Enum.all?(plugins, &(&1.commit == commit))
+
+    git!(["init", "--quiet"], dir)
+
+    git!(
+      [
+        "fetch",
+        "--quiet",
+        "--depth",
+        "1",
+        "https://github.com/EmpoweredHouse/ehos-tools.git",
+        commit
+      ],
+      dir
+    )
+
+    versions =
+      for %{name: name} <- plugins,
+          into: %{},
+          do:
+            {name,
+             ["show", "FETCH_HEAD:plugins/#{name}/.claude-plugin/plugin.json"]
+             |> git!(dir)
+             |> JSON.decode!()
+             |> Map.fetch!("version")}
+
+    assert versions == Map.new(plugins, &{&1.name, &1.version})
+  end
+
+  defp git!(args, dir) do
+    {output, status} = System.cmd("git", args, cd: dir, stderr_to_stdout: true, env: caller_git())
+
+    assert status == 0,
+           "git #{hd(args)} failed:\n" <>
+             String.replace(output, ~r/x-access-token:[^@\s]+@/, "x-access-token:[token]@")
+
+    output
+  end
+
   defp caller_git, do: :persistent_term.get(:ehos_app_caller_git)
 end

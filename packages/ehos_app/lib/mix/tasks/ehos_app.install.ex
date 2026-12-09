@@ -38,8 +38,9 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
       * `.tool-versions`, pinning the Erlang and Elixir the project was generated with
       * the agent harness: `AGENTS.md` (Phoenix's own moves to `docs/phoenix.md`), with
         nested ones for the contracts and the web layer, `VISION.md`, `ARCHITECTURE.md`,
-        `TESTING.md`, `docs/elixir.md` (how Elixir is written), a `README.md`, `.claude/settings.json` enabling the `ehos-app` plugin
-        and its skills, `docs/platform-issues.md` (what the application asked of the platform),
+        `TESTING.md`, `docs/elixir.md` (how Elixir is written), `docs/planning.md` (the
+        application's part of a plan), a `README.md`, `.claude/settings.json` enabling the
+        `ehos-core` and `ehos-app` plugins and their skills, `docs/platform-issues.md` (what the application asked of the platform),
         a CodeRabbit configuration, a pull request template, and
         `test/harness_test.exs`, which keeps the docs honest
       * the review gate: a hook in `.claude/settings.json` that refuses to open a pull request
@@ -2333,6 +2334,7 @@ if Code.ensure_loaded?(Igniter) do
       |> managed_on_top("TESTING.md", "testing", assigns)
       |> managed("DEVELOPMENT.md", "development", "development.md", assigns)
       |> managed("docs/elixir.md", "elixir", "elixir.md", assigns)
+      |> managed("docs/planning.md", "planning", "planning.md", assigns)
       |> pull_request_template()
       |> review_workflow_secrets()
       |> write_template("review.yml", ".github/workflows/review.yml", [])
@@ -2873,10 +2875,17 @@ if Code.ensure_loaded?(Igniter) do
 
            | Writing Elixir and its tests | [docs/elixir.md](docs/elixir.md) |
        """},
+      {"docs/planning.md",
+       """
+       docs/planning.md is this application's part of a plan, which /ehos-core:plan reads, and
+       AGENTS.md's section names it. Add it to AGENTS.md's "Where to read", below the section:
+
+           | Planning a change beyond a small fix | [docs/planning.md](docs/planning.md) |
+       """},
       {"docs/platform-issues.md",
        """
        docs/platform-issues.md lists what this application asked of the platform, and AGENTS.md's
-       section has /ehos-app:retro keep it. Add it to AGENTS.md's "Where to read", below the
+       section has /ehos-core:retro keep it. Add it to AGENTS.md's "Where to read", below the
        section:
 
            | What this application asked of the platform, and what changes here once it is fixed | [docs/platform-issues.md](docs/platform-issues.md) |
@@ -3061,10 +3070,12 @@ if Code.ensure_loaded?(Igniter) do
     @doc """
     Every plugin the project's `.claude/settings.json` enables, as a map: its
     `:name`, its `:marketplace`, the GitHub `:repo` that publishes it, the `:version` pinned and
-    its `:ref`, the tag of that version, the `:commit` Codex pins, and `:former`, the `:name`,
+    its `:ref`, the tag of its marketplace, the `:commit` Codex pins, and `:former`, the `:name`,
     `:marketplace`, `:repo` and `:tag` an earlier version wrote, which an upgrade renames.
-    `ehos-app`'s also has the `:path` of its marketplace's file. Each plugin's commit is the one
-    its tag names, which a test with the network checks.
+    `ehos-app`'s, and `ehos-core`'s, which comes from `ehos-app`'s marketplace at its tag and
+    commit (T-33), also have the `:path` of that marketplace's file, and `ehos-core` is
+    `:optional`, which a developer may turn off. Each plugin's commit is the one its tag names,
+    which a test with the network checks.
     """
     @spec plugins() :: [map()]
     def plugins, do: @plugins
@@ -3129,7 +3140,7 @@ if Code.ensure_loaded?(Igniter) do
             #{path} is not JSON the installer can read: an object, whose
             extraKnownMarketplaces, each marketplace there, its source, and enabledPlugins are
             objects too, and whose hooks are an object whose PreToolUse is a list of objects. The
-            installer left it alone, so the plugins #{Enum.map_join(@plugins, " and ", & &1.name)}
+            installer left it alone, so the plugins #{plugin_names(Enum.map(@plugins, & &1.name))}
             are not enabled and the review gate is not set up. Add to it:
 
             #{object([]) |> with_template() |> elem(0) |> encode_settings()}
@@ -3227,13 +3238,70 @@ if Code.ensure_loaded?(Igniter) do
     # developer's that was kept; `{:error, :shape}` when a part the installer reads is not an
     # object.
     defp with_plugins(settings) do
-      Enum.reduce_while(@plugins, {settings, []}, fn plugin, {settings, kept} ->
+      EhosApp.PluginPins.by_marketplace()
+      |> Enum.reduce_while({settings, []}, fn [plugin | others], {settings, kept} ->
         case with_plugin(settings, plugin) do
-          {:error, :shape} -> {:halt, {:error, :shape}}
-          {settings, notices} -> {:cont, {settings, kept ++ notices}}
+          {:error, :shape} ->
+            {:halt, {:error, :shape}}
+
+          {next, notices} ->
+            on? =
+              next["enabledPlugins"]["#{plugin.name}@#{plugin.marketplace}"] != false or
+                not declined?(settings, plugin)
+
+            companions = Enum.reduce(others, next, &with_companion(&2, &1, plugin, on?))
+            {:cont, {companions, kept ++ notices}}
         end
       end)
     end
+
+    # A plugin from another plugin's marketplace, as `ehos-core` from `ehos-app`'s (T-33): the
+    # first plugin has set the marketplace up, so only its entry is added, after that plugin's.
+    # It is off where the first plugin stays off because the developer had turned it off, since
+    # `ehos-core` took over part of its skills (`plan`, `retro`), and on otherwise, also where
+    # the installer turned the first plugin off for a fork of the developer's. An entry of the
+    # developer's stays as it is.
+    defp with_companion(settings, plugin, first, on?) do
+      key = "#{plugin.name}@#{plugin.marketplace}"
+      plugins = settings["enabledPlugins"]
+
+      if plugins[key] == nil,
+        do:
+          put(
+            settings,
+            "enabledPlugins",
+            put_after(plugins, "#{first.name}@#{first.marketplace}", key, on?)
+          ),
+        else: settings
+    end
+
+    # Whether the developer's settings, before this run, turn the plugin off, under its
+    # marketplace or its former one. Off under its marketplace and on under the former one, whose
+    # marketplace is still there and readable, is what an earlier run wrote for a fork of the
+    # developer's, not a decline; an entry left under the former name with no such marketplace is
+    # no fork.
+    defp declined?(settings, plugin) do
+      plugins = settings["enabledPlugins"]
+      former = former_key(plugin) && plugins[former_key(plugin)]
+
+      object?(plugins) and
+        ((plugins["#{plugin.name}@#{plugin.marketplace}"] == false and
+            not (former == true and former_marketplace?(settings, plugin))) or former == false)
+    end
+
+    defp former_marketplace?(settings, %{former: former}) do
+      marketplaces = settings["extraKnownMarketplaces"]
+      object?(marketplaces) and readable_marketplace?(marketplaces[former.marketplace])
+    end
+
+    defp plugin_names([name]), do: name
+
+    defp plugin_names(names),
+      do: Enum.join(Enum.drop(names, -1), ", ") <> " and " <> List.last(names)
+
+    # The plugins the template enables from a marketplace, as `name@marketplace`.
+    defp enabled_from(marketplace),
+      do: for(%{marketplace: ^marketplace} = p <- @plugins, do: "#{p.name}@#{marketplace}")
 
     defp with_plugin(settings, plugin) do
       {settings, moved} = former(settings, plugin)
@@ -3416,9 +3484,25 @@ if Code.ensure_loaded?(Igniter) do
          .claude/settings.json names the marketplace #{plugin.marketplace} as
          #{source["repo"] || source["url"] || "another source"} at #{ref || "no ref"}, which is
          not an earlier release of the #{plugin.name} plugin from #{plugin.repo}, so the
-         installer kept it: #{plugin.name}@#{plugin.marketplace}, where it is enabled, comes
-         from there. This version of ehos_app pins #{plugin.ref}.
+         installer kept it: #{kept_plugins(plugin.marketplace)} from there.#{kept_publishes(plugin.marketplace)}
+         This version of ehos_app pins #{plugin.ref}.
          """}
+      end
+    end
+
+    defp kept_plugins(marketplace) do
+      case enabled_from(marketplace) do
+        [id] -> "#{id}, where it is enabled, comes"
+        ids -> "#{plugin_names(ids)}, where they are enabled, come"
+      end
+    end
+
+    # Where the template takes more than one plugin from the kept marketplace: a fork of the
+    # developer's may not have `ehos-core`, which the run may have enabled there.
+    defp kept_publishes(marketplace) do
+      case enabled_from(marketplace) do
+        [_id] -> ""
+        _ids -> "\nThat source has to publish each of them that is enabled."
       end
     end
 
@@ -3449,6 +3533,14 @@ if Code.ensure_loaded?(Igniter) do
         not List.keymember?(values, to, 0) -> rename(object, from, to)
         object[from] == true -> object |> put(to, true) |> delete(from)
         true -> delete(object, from)
+      end
+    end
+
+    # Adds a key right after another, or at the end where that one is not there.
+    defp put_after(%Jason.OrderedObject{values: values} = object, after_key, key, value) do
+      case Enum.find_index(values, &(elem(&1, 0) == after_key)) do
+        nil -> put(object, key, value)
+        index -> %{object | values: List.insert_at(values, index + 1, {key, value})}
       end
     end
 
@@ -3530,8 +3622,8 @@ if Code.ensure_loaded?(Igniter) do
 
           kept ->
             Igniter.add_notice(igniter, """
-            The skills are the #{@plugin} plugin's now, which .claude/settings.json enables:
-            /#{@plugin}:plan, /#{@plugin}:ship, /#{@plugin}:review and
+            The skills are the plugins' now, which .claude/settings.json enables:
+            /ehos-core:plan, /#{@plugin}:ship, /#{@plugin}:review and
             /#{@plugin}:elixir-anti-patterns-review. The installer removed the copies an earlier
             version wrote, and kept these, which were changed since or are reached through a link
             to a directory other projects may share:

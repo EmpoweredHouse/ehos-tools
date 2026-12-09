@@ -2,7 +2,9 @@ defmodule EhosApp.CodexMigration do
   @moduledoc """
   Moves T-31's plugins to their current Codex marketplaces on upgrade: `ehos-app` to its own
   marketplace (T-32), and the contract's plugin from `eh-os-contract` to `ehos-contract`, the
-  name the contract library took in `ehos_app` 0.38.0.
+  name the contract library took in `ehos_app` 0.38.0. A plugin that comes from a moved
+  plugin's new marketplace, as `ehos-core` from `ehos-app`'s (ehos-tools T-33), is added enabled
+  beside it.
   """
 
   # Each move: `from:`, what T-31's release wrote for a plugin, which the upgrade looks for word for
@@ -36,13 +38,13 @@ defmodule EhosApp.CodexMigration do
   """
   @spec migrate(String.t()) :: {:ok, String.t()} | :manual
   def migrate(content) do
-    moves = Enum.map(@moves, &Map.put(&1, :pin, pin(&1.to)))
+    moves = Enum.map(@moves, &Map.merge(&1, %{pin: pin(&1.to), companions: companions(&1.to)}))
 
     with {:ok, %{"marketplaces" => markets, "plugins" => plugins} = config} <-
            Toml.decode(content),
          true <- Enum.all?(moves, &movable?(&1, markets, plugins)) do
       expected = Enum.reduce(moves, config, &expected/2)
-      revised = Enum.reduce(moves, content, &revise/2)
+      revised = Enum.reduce(moves, content, &revise(&1, &2, on?(&1, plugins)))
 
       if Toml.decode(revised) == {:ok, expected}, do: {:ok, revised}, else: :manual
     else
@@ -52,12 +54,22 @@ defmodule EhosApp.CodexMigration do
 
   defp pin(name), do: Enum.find(EhosApp.PluginPins.all(), &(&1.name == name))
 
+  # The other plugins of the pin's marketplace, as `name@marketplace`.
+  defp companions(name) do
+    %{marketplace: marketplace} = pin(name)
+
+    for %{marketplace: ^marketplace, name: other} <- EhosApp.PluginPins.all(),
+        other != name,
+        do: "#{other}@#{marketplace}"
+  end
+
   # The old entries are exactly what T-31 wrote, the new names are free, and no other plugin
   # shares the old marketplace.
   defp movable?(move, markets, plugins) when is_map(markets) and is_map(plugins) do
     markets[move.from.marketplace] == old_source(move) and Map.has_key?(plugins, move.from.plugin) and
       not Map.has_key?(markets, move.pin.marketplace) and
       not Map.has_key?(plugins, new_plugin(move)) and
+      not Enum.any?(move.companions, &Map.has_key?(plugins, &1)) and
       not Enum.any?(
         Map.keys(Map.delete(plugins, move.from.plugin)),
         &String.ends_with?(&1, "@" <> move.from.marketplace)
@@ -77,18 +89,27 @@ defmodule EhosApp.CodexMigration do
           plugins
           |> Map.delete(move.from.plugin)
           |> Map.put(new_plugin(move), plugins[move.from.plugin])
+          |> Map.merge(Map.new(move.companions, &{&1, %{"enabled" => on?(move, plugins)}}))
     }
   end
 
-  defp revise(move, content) do
+  # A companion is on unless the developer turned the moved plugin off: `ehos-core` took over
+  # part of `ehos-app`'s skills (`plan`, `retro`), as `.claude/settings.json` has it.
+  defp on?(move, plugins), do: not match?(%{"enabled" => false}, plugins[move.from.plugin])
+
+  # A companion's table goes after the moved plugin's: its header and the lines up to the next
+  # blank line or table.
+  defp revise(move, content, on?) do
+    companions = Enum.map_join(move.companions, &~s(\n[plugins."#{&1}"]\nenabled = #{on?}\n))
+
     content
     |> String.replace(
       ~r/^\[marketplaces\.#{Regex.escape(move.from.marketplace)}\]/m,
       "[marketplaces.#{move.pin.marketplace}]"
     )
     |> String.replace(
-      ~r/^\[plugins\."#{Regex.escape(move.from.plugin)}"\]/m,
-      ~s([plugins."#{new_plugin(move)}"])
+      ~r/^\[plugins\."#{Regex.escape(move.from.plugin)}"\]\n((?:[^\[\n].*\n)*)/m,
+      ~s([plugins."#{new_plugin(move)}"]\n\\1) <> companions
     )
     |> String.replace(
       ~r/^source = "#{Regex.escape(move.from.source)}"/m,

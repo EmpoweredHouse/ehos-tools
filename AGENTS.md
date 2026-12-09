@@ -46,7 +46,8 @@ ehosctl init shop
                  ├─ health, ehos.yaml, runtime config from EHOS's variables, LICENSE
                  ├─ .tool-versions, CI workflow
                  ├─ the agent harness: AGENTS.md, VISION.md and the other docs,
-                 │  .claude/settings.json enabling the ehos-app plugin (T-15), test/harness_test.exs
+                 │  .claude/settings.json enabling the ehos-app plugin (T-15) and ehos-core (T-33),
+                 │  test/harness_test.exs
                  └─ phx.gen.release, then ehos_app.dockerfile (Tailwind's fetch)
 ```
 

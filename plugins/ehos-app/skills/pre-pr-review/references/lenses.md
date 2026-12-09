@@ -3,8 +3,7 @@
 How a change is reviewed through this application's own lenses: which lenses a change triggers,
 how each is applied, how a finding is written and how severe it is. `ehos-app:review` and
 `ehos-app:pre-pr-review` both review this way. A reviewer reads this file and
-[checklist.md](checklist.md) beside it with its file-reading tool, never by invoking
-`ehos-app:review`, which only a user starts: the Skill tool refuses it to a model.
+[checklist.md](checklist.md) beside it with its file-reading tool.
 
 ## Choosing the lenses
 
