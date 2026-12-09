@@ -53,7 +53,8 @@ that `tunnel` writes beside `installation.json`.
 - `ehosctl server tunnel` holds the lock for its whole run, once its installation is settled, as
   `up` does. `tunnel --close` holds none: it asks the tunnel's SSH process to stop and removes the
   tunnel's record, and writes neither `installation.json` nor the state. A close while a tunnel
-  opens can leave the record of a closed tunnel, which the next `tunnel` replaces.
+  opens can leave the record of a closed tunnel, and that `tunnel` says the tunnel is open: the
+  next `tunnel` replaces the record.
 - `ehosctl server import` holds the lock of the name in the file, with or without `--force`, from
   right after `age` opens the file to after the copy and its passphrase are in place. The name is
   known only once the file is open, and `age` may ask for a passphrase at the terminal: that wait is
@@ -67,15 +68,16 @@ that `tunnel` writes beside `installation.json`.
 ### Consequences
 
 - Good, because a hand-over, an import and a tunnel of one installation now exclude each other and
-  every command of T-47 and T-48, for their whole run: the mark is never written over, the folder
+  every command of T-47 and T-48, while each holds the lock: the mark is never written over, the folder
   never moves under a command that holds the lock, and a hand-over marks the copy it exported.
 - Good, because the rule is one sentence: a command that reads and then writes `installation.json`
   or the state, or moves the folder, holds the lock, `status` excepted.
 - Bad, because other commands still write in the folder without the lock, and `import --force` can
   move it under them: `status` the state; `ehosctl install` and `upgrade` the record of what they
-  installed; `tunnel --close` the tunnel's record; and `admin`, `doctor` and `export` without
-  `--hand-over` OpenTofu's working directory, `tofu/`, which `tofu init` makes again. Mitigation:
-  none writes `installation.json`; the follow-up of `status` weighs the others.
+  installed; `tunnel --close` the tunnel's record; `status`, `admin`, `doctor` and `export`
+  without `--hand-over` the kept release, `release/` and `release.next/`, which `up` plans from;
+  and the last four OpenTofu's working directory, `tofu/`, which `tofu init` makes again. Mitigation:
+  none writes `installation.json`; a follow-up weighs the others.
 - Bad, because `tunnel` refuses while an `up` of the same installation runs. Before, OpenTofu's own
   lock refused it while `up` planned or applied, but not while `up` downloaded a release, asked a
   question or waited after the apply. Mitigation: the refusal says to run the command again when the

@@ -1099,8 +1099,8 @@ defmodule Ehosctl.ServerExportTest do
     end
 
     # The installation's lock makes ~/.ehos the user's alone before it is taken, as every
-    # `ehosctl server` command that holds it does: what others could write there is shut out
-    # before the copy is written.
+    # `ehosctl server` command that holds it does: others can write nothing more there from
+    # then on.
     test "makes a ~/.ehos that others may write to the user's alone, and imports", %{
       giver: giver,
       receiver: receiver,
