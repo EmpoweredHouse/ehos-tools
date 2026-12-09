@@ -104,9 +104,9 @@ defmodule Ehosctl.Deploy do
   for it, from an EHOS that says them (eh-os D-143); what the assistant document opens to an AI
   assistant that the deployment in force hides, which also needs `ehos.application.register`
   (eh-os D-214), from an EHOS that reads the document in a preview; and every reason it would be
-  refused. An older EHOS previews the manifest alone and names nothing that the document opens,
-  as a newer one does for a document that opens nothing, so when a document was sent and nothing
-  is named, a warning says that the deployment checks it. It
+  refused. An older EHOS previews the manifest alone and leaves `capabilities_opened` out, which a
+  newer one gives as `[]` for a document that opens nothing (eh-os#2264), so when a document was
+  sent and the answer leaves it out, a warning says that the deployment checks it. It
   exits 0 when there is none, and 1, `:failed`, with the preview printed, when there is one. The
   preview takes no image, so `--image` is refused with `--preview`.
   """
@@ -1347,7 +1347,7 @@ defmodule Ehosctl.Deploy do
     end
   end
 
-  # Left out by an EHOS that does not read the document in a preview, and of a preview of none.
+  # Left out by an EHOS that does not read the document in a preview, and when none was sent.
   defp opened_names(preview), do: Map.get(preview["diff"], "capabilities_opened", [])
 
   # An EHOS that read the document gives `capabilities_opened`, an empty list included
@@ -1356,7 +1356,7 @@ defmodule Ehosctl.Deploy do
   defp unread(true = _sent?, false = _opened_given?),
     do: [
       {"EHOS did not say what the assistant document opens to an AI assistant.",
-       "This EHOS does not read the document in a preview. EHOS checks the document when you " <>
+       "This version of EHOS does not read the document in a preview. EHOS checks the document when you " <>
          "deploy, and the deployment can also need ehos.application.register."}
     ]
 

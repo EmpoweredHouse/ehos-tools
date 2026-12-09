@@ -218,7 +218,8 @@ does not check. If the installation does not take assistant documents, `ehosctl`
 document out and warns you, in `warnings` under `--json`. An EHOS that reads the document in a
 preview gives `capabilities_opened`, as `[]` when the document opens nothing. If the answer leaves
 it out, `ehosctl` warns you, in `warnings` under `--json`: an older EHOS does not read the document
-in a preview, and checks it only when you deploy.
+in a preview, and checks it only when you deploy. Under `--json`, `capabilities_opened` is then
+`[]`, and only the warning shows that EHOS did not read the document.
 
 The preview does not accept `--image`, `--graph`, `--commit` or `--ref`: EHOS checks the image
 when you deploy. The preview needs `ehos.application.deploy` in the environment, as a deployment

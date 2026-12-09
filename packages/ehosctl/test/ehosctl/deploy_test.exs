@@ -1325,8 +1325,8 @@ defmodule Ehosctl.DeployTest do
                 @preview_head <>
                   @register_held <> @grows <> @needs_bound <> to_deploy_bundle(dir),
                 "! EHOS did not say what the assistant document opens to an AI assistant.\n" <>
-                  "  This EHOS does not read the document in a preview. EHOS checks the " <>
-                  "document when you deploy, and the deployment can also need " <>
+                  "  This version of EHOS does not read the document in a preview. EHOS " <>
+                  "checks the document when you deploy, and the deployment can also need " <>
                   "ehos.application.register.\n"}
 
       assert [request] = FakeProvider.requests(provider, "POST /api/v1/deployments/preview")
@@ -1342,8 +1342,8 @@ defmodule Ehosctl.DeployTest do
                  "head" =>
                    "EHOS did not say what the assistant document opens to an AI assistant.",
                  "explanation" =>
-                   "This EHOS does not read the document in a preview. EHOS checks the document " <>
-                     "when you deploy, and the deployment can also need " <>
+                   "This version of EHOS does not read the document in a preview. EHOS checks " <>
+                     "the document when you deploy, and the deployment can also need " <>
                      "ehos.application.register."
                }
              ]
