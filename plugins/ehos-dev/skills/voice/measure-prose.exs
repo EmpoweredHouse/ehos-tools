@@ -200,9 +200,11 @@ defmodule MeasureProse do
     text
     |> String.replace("\r\n", "\n")
     |> String.replace(~r/\A---\n(?:.*?\n)??---\n/su, "")
-    |> String.replace(~r/<!--.*?-->/su, "")
     |> String.split("\n")
     |> outside_fences()
+    |> Enum.join("\n")
+    |> blank_comments()
+    |> String.split("\n")
     |> Enum.map(&String.replace(&1, ~r/^\s*(?:>\s?)+/u, ""))
     |> Enum.reject(&Regex.match?(~r/^\s*(\||\#{1,6}\s|!\[|<a id=)/u, &1))
     |> Enum.chunk_while([], &chunk/2, fn acc -> {:cont, Enum.reverse(acc), []} end)
