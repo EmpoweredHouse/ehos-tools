@@ -604,8 +604,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin; then
   tag its merge commit `ehos-app-vX.Y.Z` and push the tag. A second pull request moves the `ehos-app
-  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit, with a line in
-  `ehos_app`'s changelog, since a test with the network holds the pin to a tag that exists and to
+  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit, and the `ehos-core
+  plugin` pin to the same commit at the version its `plugin.json` has there, with a changie
+  fragment of `ehos_app`, since a test with the network holds each pin to a tag that exists and to
   the version `plugin.json` has at that commit; merge it before `ehos_app` is released. Until then a
   test lets `plugin.json` be ahead of the pin. An application takes it with the next `ehos_app` it
   moves to, whose installer moves the `ref` of the `ehos-app` marketplace in its
@@ -627,9 +628,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
   merge, put the three tags on its merge commit, `ehos-core-vX.Y.Z`, `ehos-dev-vX.Y.Z` and
   `ehos-app-vX.Y.Z`, and push them, on the user's go; then take each domain plugin's further steps
   above. The pull request that moves the `ehos-app plugin` pin moves the `ehos-core plugin` pin
-  beside it, to the same commit and `ehos-core`'s new version, with a line in `ehos_app`'s
-  changelog. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark T-33
-  describes exists, the pull request says so in its description (`.claude/review.md`, "The pull
+  beside it, to the same commit and `ehos-core`'s new version, with a changie fragment of
+  `ehos_app`. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark
+  T-33 describes exists, the pull request says so in its description (`.claude/review.md`, "The pull
   request").
 - **Moving `diagram-design`.** The marketplace lists Cathryn Lavery's `diagram-design` from its own
   repository, pinned to one commit (`sha` in `.claude-plugin/marketplace.json`), since it has no
