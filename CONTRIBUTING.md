@@ -546,7 +546,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   change to it is tried by hand first, from a repository that calls it at the branch's commit.
 - **Releasing `ehos_app`.** Before you start its release, point the `ref` and `version` of
   `ehos-app plugin` in `packages/ehos_app/priv/pins.json` at the commit the pinned
-  `ehos-app-vX.Y.Z` tag names (`git rev-parse ehos-app-vX.Y.Z^{commit}`): Codex installs the plugin
+  `ehos-app-vX.Y.Z` tag names (`git rev-parse ehos-app-vX.Y.Z^{commit}`), and `ehos-core plugin` at
+  the same commit and the version its `plugin.json` has there: Codex installs the plugin
   by that commit, and refuses a review while its version is not the one pinned. The release refuses
   a commit in that file that no protected tag names. `ehosctl` installs `packages/ehos_app` at the
   commit its tag names (`git rev-parse ehos_app-vX.Y.Z^{commit}`), so after the tag set the `ref`
@@ -604,9 +605,11 @@ describes. The `ehos-dev:release` skill says how to apply it.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin; then
   tag its merge commit `ehos-app-vX.Y.Z` and push the tag. A second pull request moves the `ehos-app
-  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit, with a line in
-  `ehos_app`'s changelog, since a test with the network holds the pin to a tag that exists and to
-  the version `plugin.json` has at that commit; merge it before `ehos_app` is released. Until then a
+  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit. It moves the
+  `ehos-core plugin` pin to the same commit, at the version its `plugin.json` has there. It adds a
+  changie fragment of `ehos_app`. A test with the network holds the `ehos-app` pin to its tag, and
+  both pins to the versions their `plugin.json` has at that commit. Merge the pull request before
+  `ehos_app` is released. Until then a
   test lets `plugin.json` be ahead of the pin. An application takes it with the next `ehos_app` it
   moves to, whose installer moves the `ref` of the `ehos-app` marketplace in its
   `.claude/settings.json`. That `ref` reaches a machine only when Claude Code adds the marketplace.
@@ -627,9 +630,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
   merge, put the three tags on its merge commit, `ehos-core-vX.Y.Z`, `ehos-dev-vX.Y.Z` and
   `ehos-app-vX.Y.Z`, and push them, on the user's go; then take each domain plugin's further steps
   above. The pull request that moves the `ehos-app plugin` pin moves the `ehos-core plugin` pin
-  beside it, to the same commit and `ehos-core`'s new version, with a line in `ehos_app`'s
-  changelog. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark T-33
-  describes exists, the pull request says so in its description (`.claude/review.md`, "The pull
+  beside it, to the same commit and `ehos-core`'s new version, with a changie fragment of
+  `ehos_app`. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark
+  T-33 describes exists, the pull request says so in its description (`.claude/review.md`, "The pull
   request").
 - **Moving `diagram-design`.** The marketplace lists Cathryn Lavery's `diagram-design` from its own
   repository, pinned to one commit (`sha` in `.claude-plugin/marketplace.json`), since it has no
