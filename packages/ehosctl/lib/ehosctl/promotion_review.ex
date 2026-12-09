@@ -13,8 +13,8 @@ defmodule Ehosctl.PromotionReview do
   `there`; to anyone else it is null or empty, and said so. The keys a later EHOS added are read
   when given and said as none when not: `readers_said`, `breaks` and `breaks_held` (eh-os D-132),
   `source` and `addresses` (D-129), `mail_relay` (D-141), `compare`, `changes` and `build`
-  (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), and `assistants`
-  and `assistants_opened_earlier` (D-214). `--json` keeps
+  (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), and `assistants`,
+  `assistants_opened_earlier` and `assistants_changed` (D-214). `--json` keeps
   each as EHOS gave it, and leaves out the ones it did not give.
 
   A promotion's own record, as each of EHOS's answers gives it, is `promotion?/1`'s and
@@ -50,7 +50,7 @@ defmodule Ehosctl.PromotionReview do
             @texts ++
             ~w(promotion in_force compare changes build authority register breaks_held
                requester_can_deploy source diff described callers services_hosts kind
-               service_callers assistants)
+               service_callers assistants assistants_changed)
 
   @doc """
   The review of promotion `id`, in either case, checked and kept, or EHOS's refusal. An answer of
@@ -120,11 +120,19 @@ defmodule Ehosctl.PromotionReview do
 
   defp review?(_review), do: false
 
+  # Flags a later EHOS added: absent from an older one, and then false.
+  defp later_flags?(review),
+    do:
+      Enum.all?(
+        ~w(breaks_held assistants_changed),
+        &(Map.get(review, &1, false) in [true, false])
+      )
+
   defp texts_or_nil?(review),
     do: Enum.all?(~w(in_force authority build), &nil_or_text?(review[&1]))
 
   defp parts?(review) do
-    Map.get(review, "breaks_held", false) in [true, false] and
+    later_flags?(review) and
       review["requester_can_deploy"] in [nil, true, false] and register?(review["register"]) and
       compare?(review["compare"]) and changes?(review["changes"]) and
       callers?(review["callers"]) and services_hosts?(Map.get(review, "services_hosts", [])) and
@@ -301,10 +309,10 @@ defmodule Ehosctl.PromotionReview do
   # order but for three: ehosctl puts `callers` and `service_callers` after the readers a
   # promotion breaks (`breaks`), as all are about other applications, and `services_hosts`,
   # which the console does not show yet, last.
-  @notices ~w(not_verified breaks callers service_callers readers_said changed refusals
-              candidate_gone requester_cannot_deploy self_approval self_approved
-              authority_unchanged not_applied register_needed assistants_opened_earlier
-              mail_relay services_hosts)a
+  @notices ~w(not_verified breaks callers service_callers readers_said changed
+              assistants_changed refusals candidate_gone requester_cannot_deploy self_approval
+              self_approved authority_unchanged not_applied register_needed
+              assistants_opened_earlier grants_changed mail_relay services_hosts)a
 
   defp notices(review, promotion, to) do
     @notices
@@ -356,6 +364,13 @@ defmodule Ehosctl.PromotionReview do
     do:
       "The version in force in #{to} changed after the request. Nobody can approve this " <>
         "promotion now. Ask for the promotion again."
+
+  # eh-os D-214: the assistant document in force there is no longer the one the request was bound
+  # to, which refuses the approval.
+  defp notice(:assistants_changed, %{"assistants_changed" => true}, promotion, to),
+    do:
+      "What #{Refusal.shown(promotion["application"])} opens to AI assistants in #{to} changed " <>
+        "after the request. Nobody can approve this promotion now. Ask for the promotion again."
 
   defp notice(:refusals, review, _promotion, to),
     do: listed("#{to} does not accept this candidate now, for these reasons:", review["refusals"])
@@ -420,6 +435,16 @@ defmodule Ehosctl.PromotionReview do
              "not show them.",
            capabilities
          )
+
+  # Told of a promotion that waits or put its version in force, not of one that changed nothing.
+  defp notice(
+         :grants_changed,
+         %{"described" => %{"grants_changed" => [_ | _] = changes}},
+         %{"state" => state},
+         to
+       )
+       when state in ["requested", "approved"],
+       do: Enum.join([grants_changed(state, to) | Enum.flat_map(changes, &regranted/1)], "\n")
 
   defp notice(:mail_relay, review, promotion, _to) do
     relays = review |> Map.get("mail_relay", []) |> Enum.map(&Refusal.shown/1)
@@ -559,6 +584,44 @@ defmodule Ehosctl.PromotionReview do
 
   defp unchecked(heading, items),
     do: Output.warning(heading, Enum.map_join(items, "\n", &("- " <> Refusal.shown(&1))))
+
+  defp grants_changed("requested", to),
+    do:
+      "These capabilities change their kind or who can use them. This changes what people can " <>
+        "do in #{to} through a role that holds them:"
+
+  defp grants_changed("approved", to),
+    do:
+      "These capabilities changed their kind or who can use them. This changed what people can " <>
+        "do in #{to} through a role that holds them:"
+
+  # As the console says it: the label and kind before and after when either changed, and the
+  # principals before and after when they changed.
+  defp regranted(%{"name" => name, "from" => from, "to" => to}) do
+    [
+      "  - #{Refusal.shown(name)}: " <> relabelled(from, to)
+      | if(from["principals"] == to["principals"],
+          do: [],
+          else: ["      used by #{principals(from)}, then by #{principals(to)}"]
+        )
+    ]
+  end
+
+  defp relabelled(from, to) do
+    if {from["label"], from["kind"]} == {to["label"], to["kind"]},
+      do: Refusal.named(to["label"]),
+      else: "#{described(from)} becomes #{described(to)}"
+  end
+
+  defp described(%{"kind" => kind} = description) when is_binary(kind),
+    do: "#{Refusal.named(description["label"])} (#{Refusal.shown(kind)})"
+
+  defp described(description), do: Refusal.named(description["label"])
+
+  defp principals(%{"principals" => [_ | _] = principals}),
+    do: Enum.map_join(principals, ", ", &Refusal.shown/1)
+
+  defp principals(_description), do: Output.none()
 
   defp listed(_heading, []), do: nil
 
