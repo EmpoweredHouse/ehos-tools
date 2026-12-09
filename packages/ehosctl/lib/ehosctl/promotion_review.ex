@@ -14,7 +14,7 @@ defmodule Ehosctl.PromotionReview do
   when given and said as none when not: `readers_said`, `breaks` and `breaks_held` (eh-os D-132),
   `source` and `addresses` (D-129), `mail_relay` (D-141), `compare`, `changes` and `build`
   (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), and `assistants`
-  (D-214). `--json` keeps
+  and `assistants_opened_earlier` (D-214). `--json` keeps
   each as EHOS gave it, and leaves out the ones it did not give.
 
   A promotion's own record, as each of EHOS's answers gives it, is `promotion?/1`'s and
@@ -44,7 +44,7 @@ defmodule Ehosctl.PromotionReview do
                 decided_at inserted_at application environment candidate_environment
                 requested_by decided_by)
   @flags ~w(there four_eyes self may_approve may_withdraw approvable changed candidate_active)
-  @texts ~w(refusals readers_said breaks addresses mail_relay)
+  @texts ~w(refusals readers_said breaks addresses mail_relay assistants_opened_earlier)
   @assistant_side ~w(exposure confirm guidance opened_by)
   @review @flags ++
             @texts ++
@@ -303,7 +303,8 @@ defmodule Ehosctl.PromotionReview do
   # which the console does not show yet, last.
   @notices ~w(not_verified breaks callers service_callers readers_said changed refusals
               candidate_gone requester_cannot_deploy self_approval self_approved
-              authority_unchanged not_applied register_needed mail_relay services_hosts)a
+              authority_unchanged not_applied register_needed assistants_opened_earlier
+              mail_relay services_hosts)a
 
   defp notices(review, promotion, to) do
     @notices
@@ -402,6 +403,23 @@ defmodule Ehosctl.PromotionReview do
     do:
       "This promotion changes the authority of the application. To approve it, you also need " <>
         "the right to register the application in #{to}. Ask for the role ehos.registrar there."
+
+  # eh-os D-214: what the candidate opens to an AI assistant that only an earlier deployment there
+  # hides. The list of changes, against the newest deployment, does not show it opened.
+  defp notice(
+         :assistants_opened_earlier,
+         %{"assistants_opened_earlier" => [_ | _] = capabilities},
+         _promotion,
+         to
+       ),
+       do:
+         listed(
+           "This promotion opens these capabilities to AI assistants. An earlier deployment in " <>
+             "#{to} hides them. If the newer deployments fail, that deployment is in force " <>
+             "again. The list of changes compares with the newest deployment only, so it does " <>
+             "not show them.",
+           capabilities
+         )
 
   defp notice(:mail_relay, review, promotion, _to) do
     relays = review |> Map.get("mail_relay", []) |> Enum.map(&Refusal.shown/1)

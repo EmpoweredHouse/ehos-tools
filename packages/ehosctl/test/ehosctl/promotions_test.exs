@@ -247,7 +247,7 @@ defmodule Ehosctl.PromotionsTest do
         Map.drop(
           review(),
           ~w(compare changes build mail_relay readers_said breaks breaks_held source addresses
-             callers services_hosts kind service_callers assistants)
+             callers services_hosts kind service_callers assistants assistants_opened_earlier)
         )
 
       api(provider, "GET", @review_path, 200, older)
@@ -303,6 +303,40 @@ defmodule Ehosctl.PromotionsTest do
              ]
     end
 
+    test "names what the candidate opens to AI assistants that only an earlier deployment hides",
+         %{provider: provider, opts: opts} do
+      api(
+        provider,
+        "GET",
+        @review_path,
+        200,
+        Map.put(review(), "assistants_opened_earlier", ["ledger.void", "ledger\e[2Jx"])
+      )
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert stdout =~
+               """
+
+               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+                 - ledger.void
+                 - "ledger\\e[2Jx"
+
+               """
+
+      refute stdout =~ "\e[2J"
+
+      {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
+
+      assert JSON.decode!(json)["review"]["assistants_opened_earlier"] ==
+               ["ledger.void", "ledger\e[2Jx"]
+
+      api(provider, "GET", @review_path, 200, review())
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      refute stdout =~ "An earlier deployment"
+    end
+
     test "says when the candidate changes nothing for AI assistants",
          %{provider: provider, opts: opts} do
       api(provider, "GET", @review_path, 200, Map.put(review(), "assistants", []))
@@ -351,6 +385,7 @@ defmodule Ehosctl.PromotionsTest do
           "candidate_active" => false,
           "requester_can_deploy" => false,
           "register" => %{"needed" => true, "held" => false},
+          "assistants_opened_earlier" => ["ledger.void"],
           "breaks" => ["billing subscribes to ledger.entries, which it would stop publishing"],
           "breaks_held" => false,
           "promotion" => Map.put(review()["promotion"], "break_reason", "billing moves to v2")
@@ -383,7 +418,10 @@ defmodule Ehosctl.PromotionsTest do
 
                The person who asked for this promotion can no longer deploy in production. EHOS records the deployment as theirs, so nobody can approve it. Ask for the promotion again.
 
-               This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.\
+               This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
+
+               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+                 - ledger.void\
                """
     end
 
@@ -655,7 +693,9 @@ defmodule Ehosctl.PromotionsTest do
             Map.put(review(), "assistants", %{}),
             Map.put(review(), "assistants", [%{"capability" => "ledger.post"}]),
             put_in(review(), ["assistants", Access.at(0), "to", "confirm"], "yes"),
-            put_in(review(), ["assistants", Access.at(0), "from", "exposure"], nil)
+            put_in(review(), ["assistants", Access.at(0), "from", "exposure"], nil),
+            Map.put(review(), "assistants_opened_earlier", nil),
+            Map.put(review(), "assistants_opened_earlier", [1])
           ] do
         api(provider, "GET", @review_path, 200, review)
 
@@ -821,7 +861,8 @@ defmodule Ehosctl.PromotionsTest do
             "opened_by" => "contract"
           }
         }
-      ]
+      ],
+      "assistants_opened_earlier" => []
     }
   end
 
