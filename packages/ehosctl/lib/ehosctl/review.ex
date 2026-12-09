@@ -11,7 +11,10 @@ defmodule Ehosctl.Review do
   (eh-os D-112), which an older EHOS leaves out and which are then none, and, from an EHOS that
   reads `ehos.yaml/v5`, the hosts outside the installation the application reaches that are added
   and removed, each `host:port` (eh-os D-135), which an older EHOS leaves out and which are then
-  none;
+  none, and, in a deployment's preview or a promotion's review, `capabilities_opened`, what the
+  assistant document opens to an AI assistant that the deployment in force hides (eh-os D-214),
+  which EHOS leaves out when it names none. Neither `kept/1` nor `lines/1` holds it: a preview
+  keeps and says it itself;
   `described` the roles added as they are described, and the capabilities or roles described
   otherwise under the same name, `grants_changed` those whose kind or principals change; and, from
   an EHOS that says it (eh-os#722), `grantable_grown`, the roles that grow or whose rule widens
@@ -27,6 +30,9 @@ defmodule Ehosctl.Review do
   @grant_maps ~w(grants_widened grants_narrowed)
   # eh-os D-135: each `host:port`; absent from an EHOS that predates `needs.egress`, and then none.
   @egress_lists ~w(egress_added egress_removed)
+  # eh-os D-214: what an assistant document opens that the deployment in force hides; absent when
+  # it opens nothing, and from an EHOS that predates assistant documents, and then none.
+  @opened_lists ~w(capabilities_opened)
 
   @doc """
   Whether `answer`'s `diff` and `described` are as a version's review gives them, with every name
@@ -39,7 +45,7 @@ defmodule Ehosctl.Review do
   def changes?(%{"diff" => %{} = diff, "described" => %{} = described}) do
     Enum.all?(@diff_lists, &names?(diff[&1])) and Enum.all?(@diff_maps, &grown?(diff[&1])) and
       Enum.all?(@grant_maps, &grown?(Map.get(diff, &1, %{}))) and
-      Enum.all?(@egress_lists, &names?(Map.get(diff, &1, []))) and
+      Enum.all?(@egress_lists ++ @opened_lists, &names?(Map.get(diff, &1, []))) and
       all?(described["roles_added"], &role?/1) and
       all?(described["redescribed"], &redescribed?/1) and
       all?(described["grants_changed"], &redescribed?/1) and

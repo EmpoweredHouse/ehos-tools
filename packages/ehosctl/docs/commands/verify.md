@@ -91,7 +91,8 @@ eh-os, "Checking a file"). `verify` prints each error that EHOS finds, with its 
 
 If no installation is chosen, `verify` says that EHOS did not check, and still passes. CI has no
 sign-in. In a GitHub Actions job, EHOS does not check either, because the credential of the job can
-only deploy. There, `ehosctl deploy --preview` checks the application manifest.
+only deploy. There, `ehosctl deploy --preview` checks the application manifest, and with `--bundle` also the
+assistant document.
 
 ## Check a utility service
 

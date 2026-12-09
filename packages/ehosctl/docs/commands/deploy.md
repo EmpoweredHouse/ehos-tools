@@ -197,7 +197,9 @@ before you confirm:
 - that the deployment registers the application, if EHOS does not know it yet;
 - what the authority adds and removes, in the words of `ehosctl apps review`, or that it changes the
   authority of no one;
-- that the deployment also needs `ehos.application.register`, if you hold it;
+- that the deployment also needs `ehos.application.register`, if you hold it, and why;
+- what the assistant document of a bundle opens to an AI assistant that the deployment in force
+  hides;
 - the resource that each need would bind to, or why it cannot bind;
 - the hosts outside the installation that the application reaches;
 - what the deployment changes in sign-in and in reading the people of the company;
@@ -207,11 +209,20 @@ before you confirm:
 
 The exit code is 0 if EHOS would accept the deployment. It is 1 if EHOS would refuse it. In both
 cases, `ehosctl` prints the whole preview. `--json` prints the preview with its `refusals`, empty
-or not.
+or not, with what the assistant document opens in `diff.capabilities_opened`, and with each
+warning in `warnings`.
 
-The preview takes only the application manifest. It does not accept `--image`, `--graph`,
-`--bundle`, `--commit` or `--ref`: EHOS checks the image when you deploy. The preview needs
-`ehos.application.deploy` in the environment, as a deployment does.
+To preview a bundle, give `--bundle` in place of `--manifest`. `ehosctl` sends the application
+manifest and the assistant document of the bundle, but not its graph documents, which the preview
+does not check. If the installation does not take assistant documents, `ehosctl` leaves the
+document out and warns you, in `warnings` under `--json`. If the preview names nothing that the assistant document opens, `ehosctl` warns
+you, in `warnings` under `--json`: an older EHOS does not read the document in a preview, and
+checks it only when you deploy. An empty `capabilities_opened` alone does not show that EHOS read
+the document.
+
+The preview does not accept `--image`, `--graph`, `--commit` or `--ref`: EHOS checks the image
+when you deploy. The preview needs `ehos.application.deploy` in the environment, as a deployment
+does.
 
 ### Mail
 
