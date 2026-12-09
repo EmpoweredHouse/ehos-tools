@@ -604,19 +604,19 @@ describes. The `ehos-dev:release` skill says how to apply it.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin; then
   tag its merge commit `ehos-app-vX.Y.Z` and push the tag. A second pull request moves the `ehos-app
-  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit, since a test with
-  the network holds the pin to a tag that exists; merge it before `ehos_app` is released. Until
-  then a test lets `plugin.json` be ahead of the pin. An application takes it with the next `ehos_app` it moves to, whose
-  installer moves the `ref` of the `ehos-app` marketplace in its `.claude/settings.json`. That
-  `ref` reaches a machine only when Claude Code adds the marketplace. A machine that has
-  `ehos-app` moves to the new tag in three steps: run `claude plugin marketplace remove ehos-app`
-  outside every checkout; start Claude Code in the application's checkout and accept its offer to
-  add the marketplace that `.claude/settings.json` declares, since the command line cannot add a
-  marketplace read from a file of its repository; then run
-  `claude plugin install ehos-app@ehos-app --scope project` and restart. The review gate of the
-  application prints these steps. A plugin
-  added to or removed from `.claude-plugin/marketplace.json` is added to or removed from
-  `.claude-plugin/ehos-app.json` and `.agents/plugins/marketplace.json` only if applications
+  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit, with a line in
+  `ehos_app`'s changelog, since a test with the network holds the pin to a tag that exists and to
+  the version `plugin.json` has at that commit; merge it before `ehos_app` is released. Until then a
+  test lets `plugin.json` be ahead of the pin. An application takes it with the next `ehos_app` it
+  moves to, whose installer moves the `ref` of the `ehos-app` marketplace in its
+  `.claude/settings.json`. That `ref` reaches a machine only when Claude Code adds the marketplace.
+  A machine that has `ehos-app` moves to the new tag in three steps: run `claude plugin marketplace
+  remove ehos-app` outside every checkout; start Claude Code in the application's checkout and
+  accept its offer to add the marketplace that `.claude/settings.json` declares, since the command
+  line cannot add a marketplace read from a file of its repository; then run `claude plugin install
+  ehos-app@ehos-app --scope project` and restart. The review gate of the application prints these
+  steps. A plugin added to or removed from `.claude-plugin/marketplace.json` is added to or removed
+  from `.claude-plugin/ehos-app.json` and `.agents/plugins/marketplace.json` only if applications
   should have it.
 - **Releasing the `ehos-core` plugin.** `ehos-core` reaches a repository through the `ref` of a
   domain plugin's tag, since all three marketplaces list it. eh-os, ehos-tools and ehos_contract

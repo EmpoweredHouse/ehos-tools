@@ -124,7 +124,8 @@ defmodule EhosApp.PinsTest do
       |> JSON.decode!()
       |> Map.fetch!("version")
 
-    assert Version.compare(core.version, version) in [:lt, :eq]
+    assert Version.compare(core.version, version) in [:lt, :eq],
+           "the pin #{core.version} is ahead of plugin.json's #{version}"
 
     %{ref: app_ref} = Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-app"))
     assert Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-core")).ref == app_ref

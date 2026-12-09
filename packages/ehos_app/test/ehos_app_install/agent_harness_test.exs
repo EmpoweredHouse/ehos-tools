@@ -1099,7 +1099,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
         |> Map.fetch!("version")
 
       assert ref == "#{name}-v#{pinned}"
-      assert Version.compare(pinned, version) in [:lt, :eq]
+
+      assert Version.compare(pinned, version) in [:lt, :eq],
+             "the pin #{pinned} is ahead of plugin.json's #{version}"
     end
 
     # Claude Code registers a marketplace under the name in its file, which has to be the key the
