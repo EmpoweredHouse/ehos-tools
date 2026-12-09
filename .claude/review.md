@@ -28,16 +28,20 @@ each session and prints the commands that move the machine.
 ## Documentation alone
 
 Markdown that no code reads and that sets no rule a review or an agent follows: `README.md`,
-and `docs/` except `docs/adr/README.md`.
+and `docs/` except `docs/adr/`. In `docs/adr/`, a fix of a typo or a link in a record is
+documentation alone, and so is a row of the table of records in its `README.md`.
 
 Everything else is reviewed, though some of it starts no package's `check` job in CI. That is
 anything not Markdown (`.claude/settings.json` and its hook, `.tool-versions`, `.gitattributes`,
 every file under `.github/workflows/`, `release-package.yml` included); everything under
 `packages/`, whose READMEs, changelogs, templates and `SOURCE.md` its code, its workflows or ExDoc
 read; everything under `plugins/` and `.claude-plugin/`, since the `ehos-dev` plugin is what eh-os,
-ehos-tools and ehos_contract run; and what sets the rules a review checks against: `AGENTS.md`,
+ehos-tools and ehos_contract run; what sets the rules a review checks against: `AGENTS.md`,
 `CONTRIBUTING.md`, `.claude/skills/`, `docs/adr/README.md` (its "Writing a record") and this
-file.
+file; and a new or changed decision record, which the correctness review reads against the code it
+decides, or against the code there is when none is written yet. T-48 merged unreviewed, and
+CodeRabbit then found six gaps in it, in four rounds, before its code changed it twice (#1446,
+#1468).
 
 ## Security and performance
 
@@ -54,6 +58,13 @@ dot directory (`AGENTS.md`, "Traps already found").
 
 A change to `ehos_app` generates a project and runs its `mix precommit`; a change to `ehosctl`
 builds the binary and runs `init` with it (`AGENTS.md`, "Trying a change end to end").
+
+`init` runs none of a `server` command. A change to one, or to the `ehos_platform` code it runs,
+runs that command from the binary against a test installation on a new server of one provider
+this machine can reach, and removes the server with `down` after. #1475 ran `up`, two `allow`s
+and a second `up` on Oracle Cloud, then read the security list there. The pull request names the
+provider and what the command did, or the provider it could not reach and why. Never use a real
+installation or the shared local k3d cluster.
 
 ## A finding skipped
 
