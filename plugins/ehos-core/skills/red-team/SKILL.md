@@ -69,12 +69,16 @@ This skill is the method; the facts are the repository's, and they win where the
 
 ## 2. Launch Red and Blue
 
-Start two read-only subagents in parallel. If your harness has no subagents, run Red first,
-from the target and the code only, write its findings down, and then run Blue; say in the report
-that one session played both sides.
+Write the target and the seams into a file of your scratch directory, and the author's intent
+into another. Start two subagents in parallel, and give each only the tools that read: in Claude
+Code, Read, Grep and Glob, and `git -C <checkout>` for `log`, `show` and `diff`. No `gh`, no tool
+that writes, and no other command: a subagent that holds them can read the issue's discussion
+or post as the user, and you would not see it. A check that needs a command or a test is yours,
+in step 4. If your harness has no subagents, run Red first, from the target and the code only,
+write its findings down, and then run Blue; say in the report that one session played both sides.
 
-**Red** gets the target, the paths of the code and the records, and the seams. It does not get the
-author's intent, so it attacks what is written, not what was meant. Its prompt:
+**Red** gets the file with the target and the seams, and the paths of the code and the records. It
+does not get the author's intent, so it attacks what is written, not what was meant. Its prompt:
 
 > You are the red team for the plan (or decision record) below. Find what is wrong with it: a
 > fact about the code that is false, a decision that fails one of its own drivers, a cheaper
@@ -87,11 +91,17 @@ author's intent, so it attacks what is written, not what was meant. Its prompt:
 > only the target given and the code, not the discussion around the target. Do not change any
 > file.
 
-**Blue** gets the target, the code, and the author's intent. Its prompt:
+**Blue** gets the file with the target, the file with the author's intent, and the paths of the
+code. Its prompt:
 
 > You are the blue team for the plan (or decision record) below, written with the intent given
 > here. Map what it protects: the invariants, the trade-offs it makes on purpose, and the
-> weaknesses you already see. Then wait for the red team's questions. Do not change any file.
+> weaknesses you already see, and return that map. The red team's questions come next, in the
+> same conversation. Do not change any file.
+
+Send round 1 to the same Blue subagent (in Claude Code, with SendMessage). If your harness cannot
+continue a subagent, start Blue again with its map, the target and the intent; do the same for
+Red in round 2.
 
 A weakness Blue names that Red did not find becomes a finding of its own (B1, B2, …), and goes
 through steps 4 and 5 like Red's.
@@ -106,16 +116,18 @@ through steps 4 and 5 like Red's.
 - **When a side answers vaguely**, ask a narrower question that shows the gap in its reasoning:
   not "Is the judge enough?" but "Which line of the test fails if the plugin loads in no
   session?". This is the Socratic method of Jane Street's
-  [socratic-tutor](https://github.com/janestreet/agent_skills/tree/master/socratic-tutor) (MIT).
+  [socratic-tutor](https://github.com/janestreet/agent_skills/tree/45a7e47ad18b692e0df94df5619bc38b482f3d51/socratic-tutor)
+  (MIT), which `ehos-core:socratic-tutor` carries.
 - Do not let Blue defend a real defect because the author wrote it, and do not let Red keep a
   claim that the code or a record already answers.
-- Stop after round 2, also when the two sides still disagree.
+- Stop after the last round, also when the two sides still disagree: round 2, or round 1 for a
+  record checked alone.
 
 ## 4. Check what survives
 
 A claim is proved, not argued.
 
-1. For each finding that is still open after round 2, and each one at high severity, run the
+1. For each finding that is still open after the last round, and each one at high severity, run the
    smallest read-only check that settles it: read the code path, run a test or a command, read the
    documentation of the tool at the version the repository pins.
 2. If no check can settle it in this session, mark it **unverified** and say what would settle it.
