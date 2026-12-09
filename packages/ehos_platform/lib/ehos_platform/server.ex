@@ -2,7 +2,8 @@ defmodule EhosPlatform.Server do
   @moduledoc """
   Makes, reaches and removes the server under an installation (D-77), behind `ehosctl server`, the
   one program that runs `up` and `down` with this module. eh-os's `mix ehos.server.check` makes and
-  removes a server by running a released `ehosctl`, not by calling this module.
+  removes a server by running a released `ehosctl`. It calls this module only to read the server's
+  state and to run commands on it.
 
   The server is described by its provider's OpenTofu module, `deploy/tofu/<provider>` in the
   `EhosPlatform.Source` the caller gives as `:source`: Oracle Cloud, AWS or GCP (D-83,

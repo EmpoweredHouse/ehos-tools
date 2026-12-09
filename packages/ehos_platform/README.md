@@ -6,12 +6,12 @@ use it ([eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/
 - **eh-os's own tooling.** `mix ehos.cluster` uses `EhosPlatform.Install` to install EHOS in a
   developer's local cluster. CI's Cluster job installs every pull request's EHOS with it.
   `mix ehos.server.check` makes no server with this package. It runs a released `ehosctl` to make,
-  check and remove a server, and uses the package to read what the server serves.
+  check and remove a server, and calls the package only to read the server's state and to run commands on it.
 - **`ehosctl`'s platform plane.** `ehosctl server`, `ehosctl install` and `ehosctl server invite`
   are what an operator runs to make and keep an installation
   ([eh-os D-87](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 
-`ehosctl` is the only program that makes, changes or removes a server with `EhosPlatform.Server`.
+`ehosctl` is the only program that runs `up` and `down` with `EhosPlatform.Server`.
 The state, the tunnel and what is installed are kept in one place, `~/.ehos/<name>`. The package
 depends on nothing of EHOS's, and EHOS's code does not depend on it.
 

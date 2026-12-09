@@ -253,7 +253,8 @@ defmodule EhosPlatform.Install do
     * `:installed` — what is installed, as `installed/1` reads it back: a map of `version`,
       `image` and `chart`, written into the Helm release's values (eh-os D-92). None writes none.
     * `:server_command` — how the operator runs the server's commands, for the sentences that
-      name them: `mix ehos.server` unless given (`ehosctl server` for `ehosctl`).
+      name them. `ehosctl` gives `ehosctl server`. Unless given, it is `mix ehos.server`, a task that
+      eh-os does not have.
     * `:name_option` and `:name_in_commands` — as for `EhosPlatform.Server`: whether a command
       those sentences suggest names the installation, and with which option (`--name` unless
       given). Defaults to false.
@@ -1183,7 +1184,7 @@ defmodule EhosPlatform.Install do
   What runs on an installation's server, as `installed/1` reads it from the Helm release:
 
     * `:running` — `:none` where no revision of EHOS was ever deployed, `:unknown` where one was by
-      something that recorded nothing, such as an installer of an earlier release, or what
+      something that recorded nothing, such as an earlier release of the installer, or what
       `server/1` recorded: a map of `"version"`, `"image"` and `"chart"`;
     * `:digest` — the image's digest that revision runs, `sha256:…`, or `nil`;
     * `:host` — the console's host that revision serves, or `nil`;
