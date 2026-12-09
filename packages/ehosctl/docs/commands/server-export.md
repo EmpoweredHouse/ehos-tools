@@ -220,7 +220,11 @@ the person is from the line of their key on the server.
 `import` refuses while another `ehosctl server` command of the same installation runs on this
 computer, such as `up`, `tunnel` or `export --hand-over`. It then moves nothing and imports
 nothing. When the other command has finished, run `import` again. `import` holds the lock file
-`~/.ehos/<installation>.lock` after age opens the file, until the copy is in its place.
+`~/.ehos/<installation>.lock` after age opens the file, until the copy is in its place. An earlier
+version of `ehosctl` does not hold this lock. Do not run an import of an earlier version while
+another import of the same installation runs. With `--force`, each can write over the state
+passphrase that the other keeps in the keychain. The keychain can then keep no copy of the
+passphrase of one installation.
 
 ## Take the state over
 
