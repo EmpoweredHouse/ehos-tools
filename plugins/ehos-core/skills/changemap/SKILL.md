@@ -39,26 +39,31 @@ say in the map where it is, as a fact.
 
 1. The base is the pull request's base (`gh pr view <n> --json baseRefName,title,body`), not
    always `main`. For a branch with no pull request, ask for the base if it is not `main`.
-2. Fetch the change into a ref of its own, which also works for a pull request from a fork:
-   `git fetch origin <base> pull/<n>/head:refs/changemap/<n>`. Below, `<head>` is that ref, or
-   `origin/<branch>` for a branch with no pull request. Then `git log --oneline
-   origin/<base>..<head>` and `git diff --stat origin/<base>...<head>`.
+2. Fetch the change into a ref of its own, which also works for a pull request from a fork,
+   from the remote whose URL is the pull request's repository (`git remote -v`; usually
+   `origin`): `git fetch origin <base> +pull/<n>/head:refs/changemap/<n>`. The `+` takes the
+   head again after the author force-pushed. Below, `<head>` is that ref. For a branch with no
+   pull request, `git fetch origin <base> <branch>`, and `<head>` is `origin/<branch>`. Then
+   `git log --oneline origin/<base>..<head>` and `git diff --stat origin/<base>...<head>`.
+   Delete the ref when the map is written: `git update-ref -d refs/changemap/<n>`.
 3. Read the pull request's description and its issue, if it links one: the map says what the
    change does, and the description says what the author meant. Where they differ, the map says
    so as a fact, not as a finding.
 
 ## 2. Read the files
 
-Read a file at the head with `git show <head>:<file>` and its diff with
-`git diff origin/<base>...<head> -- <file>`. Check out nothing, and change no file.
+Check out nothing, and change no file. The pull request's author chose its file names, so never
+put a path from the change into a command. Name what to read by the repository's own parts
+instead, the directories its map names, and write each part's change into a file of your scratch
+directory: `git diff --unified=100000 origin/<base>...<head> -- <directory of the part> >
+<scratch>/<part>.diff`. The large context makes each changed file whole in that diff.
 
-- **Up to 10 changed files**: read each yourself.
-- **More**: one subagent for each part the repository names, if your harness has subagents.
-  First write each part's files at the head and their diffs into files of your scratch directory.
-  Give each subagent those paths and only the tools that read them (in Claude Code, Read and
-  Grep): no shell and no `gh`, so it can neither reach the network nor act for the user. Each
-  returns one row for each file and the boundaries its part crosses. Without subagents, read
-  part by part.
+- **Up to 10 changed files**: read those files yourself.
+- **More**: one subagent for each part, started as `ehos-core:reader`, a subagent of this plugin
+  that has only Read, Grep and Glob: no shell and no `gh`, so it can neither reach the network
+  nor act for the user. Give each the path of its part's file. Each returns one row for each file
+  and the boundaries its part crosses. If your harness cannot start a subagent with only those
+  tools, read part by part yourself.
 
 ## 3. Trace the flow
 

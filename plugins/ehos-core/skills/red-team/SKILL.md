@@ -69,35 +69,36 @@ This skill is the method; the facts are the repository's, and they win where the
 
 ## 2. Launch Red and Blue
 
-Write the target and the seams into a file of your scratch directory, and the author's intent
-into another. Start two subagents in parallel, and give each only the tools that read: in Claude
-Code, Read, Grep and Glob, and `git -C <checkout>` for `log`, `show` and `diff`. No `gh`, no tool
-that writes, and no other command: a subagent that holds them can read the issue's discussion
-or post as the user, and you would not see it. A check that needs a command or a test is yours,
-in step 4. If your harness has no subagents, run Red first, from the target and the code only,
-write its findings down, and then run Blue; say in the report that one session played both sides.
+Write into files of your scratch directory what the two sides read: the target and the seams in
+one, the author's intent in another, the output of each `git log`, `git show` or `git diff` the
+target needs, and each record it cites from another repository. Start both sides in parallel as
+`ehos-core:reader`, a subagent of this plugin that has only Read, Grep and Glob: no shell, no
+`gh`, nothing that writes. A subagent with a shell could read the issue's discussion or post as
+the user, and you would not see it. A check that needs a command or a test is yours, in step 4.
+If your harness cannot start a subagent with only those tools, run Red first in this session,
+from the target and the code only, write its findings down, and then run Blue; say in the report
+that one session played both sides.
 
-**Red** gets the file with the target and the seams, and the paths of the code and the records. It
-does not get the author's intent, so it attacks what is written, not what was meant. Its prompt:
+**Red** gets the paths of the file with the target and the seams, of the other files you wrote
+for it, and of the code and the records in the checkout. It does not get the author's intent, so
+it attacks what is written, not what was meant. Its prompt:
 
-> You are the red team for the plan (or decision record) below. Find what is wrong with it: a
-> fact about the code that is false, a decision that fails one of its own drivers, a cheaper
+> You are the red team for the plan (or decision record) in `<target file>`. Find what is wrong with
+> it: a fact about the code that is false, a decision that fails one of its own drivers, a cheaper
 > option nobody considered, a judge that passes while the outcome fails, a phase that cannot pass
-> the gate alone, a consequence that is not written. Read the code; do not guess. For each
-> finding give: the seam, the claim in one sentence, the evidence (file and line, a command and
-> its output, a document), what goes wrong and for whom, a severity (high: the work fails its
-> outcome or costs more than a day to undo; medium: it costs rework; low: it costs a little), and
-> one sharp question the author must answer. Give at most 10 findings, the strongest first. Read
-> only the target given and the code, not the discussion around the target. Do not change any
-> file.
+> the gate alone, a consequence that is not written. Read the code; do not guess. For each finding
+> give: the seam, the claim in one sentence, the evidence (a file and line, from the checkout or the
+> files you were given), what goes wrong and for whom, a severity (high: the work fails its outcome
+> or costs more than a day to undo; medium: it costs rework; low: it costs a little), and one sharp
+> question the author must answer. Give at most 10 findings, the strongest first. Read only the
+> target given and the code, not the discussion around the target. Do not change any file.
 
-**Blue** gets the file with the target, the file with the author's intent, and the paths of the
-code. Its prompt:
+**Blue** gets the same paths, and the path of the file with the author's intent. Its prompt:
 
-> You are the blue team for the plan (or decision record) below, written with the intent given
-> here. Map what it protects: the invariants, the trade-offs it makes on purpose, and the
-> weaknesses you already see, and return that map. The red team's questions come next, in the
-> same conversation. Do not change any file.
+> You are the blue team for the plan (or decision record) in `<target file>`, written with the
+> intent in `<intent file>`. Map what it protects: the invariants, the trade-offs it makes on
+> purpose, and the weaknesses you already see, and return that map. The red team's questions come
+> next, in the same conversation. Do not change any file.
 
 Send round 1 to the same Blue subagent (in Claude Code, with SendMessage). If your harness cannot
 continue a subagent, start Blue again with its map, the target and the intent; do the same for
