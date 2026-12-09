@@ -359,6 +359,12 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
   calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
   the tools it uses, the ones its own steps call for included (#1176).
+- Naming the tools is not limiting them. Claude Code's Agent tool takes no list of tools: a
+  subagent has the tools of its type, and the built-in types keep a shell. A skill that limits a
+  subagent starts it as an agent type that a plugin ships with only those tools, such as
+  `ehos-core:reader`, and says what to do where the harness cannot. A shell allowed for one
+  command is a shell: `git -C … diff --output` writes a file and `-c core.pager=…` runs a program
+  (#1530).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md
