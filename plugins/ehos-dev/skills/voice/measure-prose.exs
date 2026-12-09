@@ -103,7 +103,8 @@ defmodule MeasureProse do
 
   # The lines after `## In short`, to the next heading of level 1 or 2, both read outside fences
   # and HTML comments: an example of the section there is not the section, and a heading there
-  # ends nothing. Fences go first, so a `<!--` in a fenced example opens no comment.
+  # ends nothing. Fences go first, so a `<!--` in a fenced example opens no comment; a comment
+  # that holds half a fence then hides the rest of the page, which no template does.
   defp measure_in_short(page) do
     lines =
       page
@@ -132,7 +133,7 @@ defmodule MeasureProse do
            found: true,
            words: units |> Enum.map(&words/1) |> Enum.sum(),
            paragraphs: length(units),
-           list: Enum.any?(section_lines, &Regex.match?(~r/^\s*(?:[-*+]|[0-9]+[.)])\s+/u, &1)),
+           list: Enum.any?(section_lines, &list_item?/1),
            long: long(sentences),
            codes: for(s <- sentences, Regex.match?(@code, s), do: s),
            quoted: units |> Enum.flat_map(&Regex.scan(~r/`[^`]+`/u, &1)) |> List.flatten()
@@ -212,8 +213,9 @@ defmodule MeasureProse do
 
   # The text with each HTML comment's characters blanked, its line breaks kept. A `<!--` in
   # inline code is part of a command, not a comment, so a code span is matched first and kept.
+  # A span ends at a blank line, as in CommonMark, so a stray backtick does not keep a comment.
   defp blank_comments(text) do
-    Regex.replace(~r/(`+).*?\1|<!--.*?-->/su, text, fn
+    Regex.replace(~r/(`+)(?:(?!\n[ \t]*\n).)*?\1|<!--.*?-->/su, text, fn
       "`" <> _ = code, _ticks -> code
       comment, _ticks -> String.replace(comment, ~r/[^\n]/u, "")
     end)
