@@ -626,10 +626,10 @@ describes. The `ehos-dev:release` skill says how to apply it.
   accept its offer to add the marketplace that `.claude/settings.json` declares, since the command
   line cannot add a marketplace read from a file of its repository; then run `claude plugin install
   ehos-app@ehos-app --scope user` and `claude plugin disable ehos-app@ehos-app --scope user`, and
-  restart (T-52). The review gate of the application prints these
-  steps. A plugin added to or removed from `.claude-plugin/marketplace.json` is added to or removed
-  from `.claude-plugin/ehos-app.json` and `.agents/plugins/marketplace.json` only if applications
-  should have it.
+  the same two for `ehos-core@ehos-app`, which the removal uninstalls too, and restart (T-52). The
+  review gate of the application prints these steps. A plugin added to or removed from
+  `.claude-plugin/marketplace.json` is added to or removed from `.claude-plugin/ehos-app.json` and
+  `.agents/plugins/marketplace.json` only if applications should have it.
 - **Releasing the `ehos-core` plugin.** `ehos-core` reaches a repository through the `ref` of a
   domain plugin's tag, since all three marketplaces list it. eh-os, ehos-tools and ehos_contract
   take it with the next `ehos-dev` tag they move to, and enable `ehos-core@ehos-tools` in the pull
