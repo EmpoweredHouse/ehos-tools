@@ -39,9 +39,7 @@ read; everything under `plugins/` and `.claude-plugin/`, since the `ehos-dev` pl
 ehos-tools and ehos_contract run; what sets the rules a review checks against: `AGENTS.md`,
 `CONTRIBUTING.md`, `.claude/skills/`, `docs/adr/README.md` (its "Writing a record") and this
 file; and a new or changed decision record, which the correctness review reads against the code it
-decides, or against the code there is when none is written yet. T-48 merged unreviewed, and
-CodeRabbit then found six gaps in it, in four rounds, before its code changed it twice (#1446,
-#1468).
+decides, or against the code there is when none is written yet (#1446, #1468).
 
 ## Security and performance
 
@@ -59,12 +57,13 @@ dot directory (`AGENTS.md`, "Traps already found").
 A change to `ehos_app` generates a project and runs its `mix precommit`; a change to `ehosctl`
 builds the binary and runs `init` with it (`AGENTS.md`, "Trying a change end to end").
 
-`init` runs none of a `server` command. A change to one, or to the `ehos_platform` code it runs,
-runs that command from the binary against a test installation on a new server of one provider
-this machine can reach, and removes the server with `down` after. #1475 ran `up`, two `allow`s
-and a second `up` on Oracle Cloud, then read the security list there. The pull request names the
-provider and what the command did, or the provider it could not reach and why. Never use a real
-installation or the shared local k3d cluster.
+`init` runs none of a `server` command. A change to what one does on a server or in a cloud
+account, or to the `ehos_platform` code it runs, runs that command from the binary on a new server
+of one provider this machine can reach, as #1475 did on Oracle Cloud, on the user's go: it costs
+money. Give every command `--installation` with a name that has no folder in `~/.ehos/`, and run
+`down` after, a failed `up` included. Never use a real installation, or a local k3d cluster that
+other work shares. The pull request names the provider and what the command did, with no address,
+account ID or email; or the provider it could not reach and why; and a server `down` left.
 
 ## A finding skipped
 
@@ -119,7 +118,8 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 Each area below names its paths. Read "Every change" for each change. Then read each area that
 names a path the change touches, the old path of a renamed file included:
 `git diff --name-only --no-renames <range>` lists them, for the range the review reads. Also
-read an area whose paths hold code that calls what the change changes. Add a new item to the area
+read an area whose paths hold code that calls what the change changes, or that a decision record
+in the change decides. Add a new item to the area
 that names the paths it is about, or to "Every change" when it applies to every change.
 
 ### Every change
