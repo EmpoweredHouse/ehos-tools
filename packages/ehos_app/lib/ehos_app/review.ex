@@ -81,8 +81,8 @@ defmodule EhosApp.Review do
   git fails, with git's own output. Refuses, too, while this machine holds older plugins than the
   working tree's `.claude/settings.json` pins, or no install that a session in the working tree
   loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-52): the reviews ran
-  with older skills than the ones the repository asks for, or without some of them. With `harness: :codex`,
-  verifies marketplace plugins with `EhosApp.CodexPlugins.check/2` instead.
+  with older skills than the ones the repository asks for, or without some of them. With `harness:
+  :codex`, verifies marketplace plugins with `EhosApp.CodexPlugins.check/2` instead.
   """
   @spec record(Path.t(), [option()]) :: {:ok, String.t()} | {:error, String.t()}
   def record(dir \\ ".", opts \\ []) do
@@ -324,9 +324,9 @@ defmodule EhosApp.Review do
   unless given.
 
   `plugins` checks that this machine holds the plugins the repository pins, or later ones, with an
-  install that a session in the checkout loads (`EhosApp.Plugins.check/2`), and prints the commands that move it when it does not, or a note
-  for each marketplace it holds at a later tag. ehos-tools' `SessionStart` hook runs it, so a
-  session that is behind says so at its start.
+  install that a session in the checkout loads (`EhosApp.Plugins.check/2`), and prints the commands
+  that move it when it does not, or a note for each marketplace it holds at a later tag. ehos-tools'
+  `SessionStart` hook runs it, so a session that is behind says so at its start.
   """
   @spec run_task([String.t()], String.t(), [option()]) :: :ok
   def run_task(args, task, opts \\ [])

@@ -19,9 +19,10 @@
 # `--in-short` measures only the section `## In short` of each file, the opening of a plan, a
 # decision record, an issue or a pull request (`ehos-dev:voice`, "In short"). It fails, with exit
 # status 1, when it names no file, when a file has no such section outside a fence, or when the
-# section has more than one paragraph, more than 120 words or a long sentence. It lists, to read, each sentence with a code and the
-# text in backquotes: the pattern for codes also matches words such as "P-256", and a command a
-# person types is allowed there, while a module name or a path is not.
+# section has more than one paragraph, more than 120 words or a long sentence. It lists, to read,
+# each sentence with a code and the text in backquotes: the pattern for codes also matches words
+# such as "P-256", and a command a person types is allowed there, while a module name or a path is
+# not.
 
 defmodule MeasureProse do
   @imperatives ~w(add ask build call change check choose configure copy create declare define
@@ -46,7 +47,7 @@ defmodule MeasureProse do
   @doc """
   Prints the table for the pages in `args`, and with `--long` each sentence it counts. With
   `--in-short`, measures the section `## In short` of each file instead, and halts with status 1
-  when one fails.
+  when one fails or when `args` names no file.
   """
   @spec main([String.t()]) :: :ok
   def main(args) do
@@ -99,13 +100,15 @@ defmodule MeasureProse do
     if faults == [], do: "pass", else: Enum.join(faults, ", ")
   end
 
-  # The lines after `## In short`, to the next heading of level 1 or 2, both read outside fences:
-  # a fenced example of the section is not the section, and a `#` comment in a fence ends nothing.
+  # The lines after `## In short`, to the next heading of level 1 or 2, both read outside fences
+  # and HTML comments: an example of the section there is not the section, and a heading there
+  # ends nothing.
   defp measure_in_short(page) do
     lines =
       page
       |> File.read!()
       |> String.replace("\r\n", "\n")
+      |> blank_comments()
       |> String.split("\n")
       |> outside_fences()
 
@@ -200,6 +203,13 @@ defmodule MeasureProse do
     |> Enum.map(&(&1 |> Enum.map(fn l -> String.trim(l) end) |> Enum.join(" ")))
     |> Enum.map(&String.replace(&1, ~r/^([-*+]|[0-9]+[.)])\s+/u, ""))
     |> Enum.reject(&(&1 == ""))
+  end
+
+  # The text with each HTML comment's characters blanked, its line breaks kept.
+  defp blank_comments(text) do
+    Regex.replace(~r/<!--.*?-->/su, text, fn comment ->
+      String.replace(comment, ~r/[^\n]/u, "")
+    end)
   end
 
   # Each line outside a fence, a fence's lines replaced by blank ones. A fence closes on a
