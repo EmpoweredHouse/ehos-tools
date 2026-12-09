@@ -247,7 +247,7 @@ defmodule Ehosctl.PromotionsTest do
         Map.drop(
           review(),
           ~w(compare changes build mail_relay readers_said breaks breaks_held source addresses
-             callers services_hosts kind service_callers assistants)
+             callers services_hosts kind service_callers assistants assistants_opened_earlier)
         )
 
       api(provider, "GET", @review_path, 200, older)
@@ -301,6 +301,39 @@ defmodule Ehosctl.PromotionsTest do
       assert JSON.decode!(json)["review"]["assistants"] == [
                change |> Map.delete("later") |> Map.update!("to", &Map.delete(&1, "later"))
              ]
+    end
+
+    test "names what the candidate opens to AI assistants that only an earlier deployment hides",
+         %{provider: provider, opts: opts} do
+      api(
+        provider,
+        "GET",
+        @review_path,
+        200,
+        Map.put(review(), "assistants_opened_earlier", ["ledger.void", "ledger\e[2Jx"])
+      )
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert stdout =~
+               """
+                 The candidate opens these capabilities to AI assistants, and an earlier deployment in production hides them:
+                   - ledger.void
+                   - "ledger\\e[2Jx"
+                 That deployment is in force again if the newer ones fail, so the approval needs ehos.application.register in production. What it changes for AI assistants compares with the newest deployment only.
+               """
+
+      refute stdout =~ "\e[2J"
+
+      {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
+
+      assert JSON.decode!(json)["review"]["assistants_opened_earlier"] ==
+               ["ledger.void", "ledger\e[2Jx"]
+
+      api(provider, "GET", @review_path, 200, review())
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      refute stdout =~ "earlier deployment"
     end
 
     test "says when the candidate changes nothing for AI assistants",
@@ -655,7 +688,9 @@ defmodule Ehosctl.PromotionsTest do
             Map.put(review(), "assistants", %{}),
             Map.put(review(), "assistants", [%{"capability" => "ledger.post"}]),
             put_in(review(), ["assistants", Access.at(0), "to", "confirm"], "yes"),
-            put_in(review(), ["assistants", Access.at(0), "from", "exposure"], nil)
+            put_in(review(), ["assistants", Access.at(0), "from", "exposure"], nil),
+            Map.put(review(), "assistants_opened_earlier", nil),
+            Map.put(review(), "assistants_opened_earlier", [1])
           ] do
         api(provider, "GET", @review_path, 200, review)
 
@@ -821,7 +856,8 @@ defmodule Ehosctl.PromotionsTest do
             "opened_by" => "contract"
           }
         }
-      ]
+      ],
+      "assistants_opened_earlier" => []
     }
   end
 

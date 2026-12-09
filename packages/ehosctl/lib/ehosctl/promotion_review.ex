@@ -14,7 +14,7 @@ defmodule Ehosctl.PromotionReview do
   when given and said as none when not: `readers_said`, `breaks` and `breaks_held` (eh-os D-132),
   `source` and `addresses` (D-129), `mail_relay` (D-141), `compare`, `changes` and `build`
   (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), and `assistants`
-  (D-214). `--json` keeps
+  and `assistants_opened_earlier` (D-214). `--json` keeps
   each as EHOS gave it, and leaves out the ones it did not give.
 
   A promotion's own record, as each of EHOS's answers gives it, is `promotion?/1`'s and
@@ -44,7 +44,7 @@ defmodule Ehosctl.PromotionReview do
                 decided_at inserted_at application environment candidate_environment
                 requested_by decided_by)
   @flags ~w(there four_eyes self may_approve may_withdraw approvable changed candidate_active)
-  @texts ~w(refusals readers_said breaks addresses mail_relay)
+  @texts ~w(refusals readers_said breaks addresses mail_relay assistants_opened_earlier)
   @assistant_side ~w(exposure confirm guidance opened_by)
   @review @flags ++
             @texts ++
@@ -590,7 +590,7 @@ defmodule Ehosctl.PromotionReview do
 
     ["In #{to}:", Output.values(values)] ++
       commits(review["compare"], review["changes"]) ++
-      authority(review) ++ assistants(review)
+      authority(review) ++ assistants(review) ++ opened_earlier(review, to)
   end
 
   # eh-os D-214: what the candidate changes for an AI assistant there, in the console's words. A
@@ -602,6 +602,26 @@ defmodule Ehosctl.PromotionReview do
 
   defp assistants(%{"assistants" => []}), do: ["  It changes nothing for AI assistants."]
   defp assistants(_review), do: []
+
+  # eh-os #2246: what the candidate opens that only an earlier deployment there hides, which what it
+  # changes for AI assistants, against the newest, does not show opened. That one is in force again if the newer
+  # ones fail, which is why the approval needs the right to register.
+  defp opened_earlier(%{"kind" => "service"}, _to), do: []
+
+  defp opened_earlier(%{"assistants_opened_earlier" => [_ | _] = capabilities}, to),
+    do:
+      [
+        "  The candidate opens these capabilities to AI assistants, and an earlier deployment " <>
+          "in #{to} hides them:"
+        | Enum.map(capabilities, &("    - " <> Refusal.shown(&1)))
+      ] ++
+        [
+          "  That deployment is in force again if the newer ones fail, so the approval needs " <>
+            "ehos.application.register in #{to}. What it changes for AI assistants compares " <>
+            "with the newest deployment only."
+        ]
+
+  defp opened_earlier(_review, _to), do: []
 
   defp assistant_change(%{"from" => from, "to" => to} = change) do
     [

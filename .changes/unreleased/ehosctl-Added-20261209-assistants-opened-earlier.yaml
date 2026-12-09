@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl promotions show` and `ehosctl approve` name each capability that the candidate opens
+      to AI assistants and that only an earlier deployment in production hides. The approval then
+      needs `ehos.application.register` in production. `--json` gives the list in
+      `assistants_opened_earlier`.
+time: 2026-12-09T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1532
