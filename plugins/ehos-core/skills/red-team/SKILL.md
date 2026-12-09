@@ -146,8 +146,8 @@ Each finding ends in exactly one outcome, with its evidence:
 
 You propose the outcome. Only the user accepts a risk or approves a change to the plan: present
 the findings that need their decision one at a time, as `ehos-core:plan`, step 3, presents a
-decision. An unverified finding at high severity is not dropped: it changes the plan, or the user
-accepts it as a risk.
+decision. An unverified finding is not dropped: it changes the plan, or the user accepts it as a
+risk, and the line that records the risk says it is unverified and what would settle it.
 
 Once every finding is settled, make the changes together, then read each changed file whole: a
 change made for one finding must not contradict another part of the same file. Run the gate the
@@ -155,9 +155,11 @@ repository names for those files.
 
 ## 6. Report
 
-Put the report where the repository keeps the plan's record (see "First, read"), and give the
-user the link. Where that place is outside this checkout, such as an issue, post it only on the
-user's go. It holds:
+Write the report in your scratch directory first. Then put it where the repository keeps the
+plan's record (see "First, read"), and give the user the link. Where that place is outside this
+checkout, such as an issue, post it only on the user's go. A plan that is written down only once
+it is approved, such as an application's file in `.plans/`, takes the report when it is written;
+a plan kept nowhere keeps the report in the conversation. It holds:
 
 1. Two sentences: what was attacked, and what changed because of it.
 2. Each finding at high or medium severity: the claim, the evidence, the outcome, and the change
@@ -175,10 +177,12 @@ user's go. It holds:
 
 5. What ran: subagents or one session, the number of rounds, and each check with its command.
 
-The plan's "Red team" section, or a line in the record's "More information", links the report.
+The plan's "Red team" section, or a line in the record's "More information", links the report,
+or holds it where the plan has no place to link to.
 
 ## Rules
 
 - The report is written in English.
-- Stay read-only until the user agrees to a change, and leave the working tree as you found it.
+- Stay read-only until the user agrees to a change. Then change only the target and the report,
+  and leave the rest of the working tree as you found it: the scratch files stay outside it.
 - Never mark a finding settled without one of the three outcomes and its evidence.

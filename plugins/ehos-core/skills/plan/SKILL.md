@@ -143,12 +143,13 @@ it gives. No module or function names, file paths, codes or issue numbers. Where
 `ehos-dev:voice`, its section "In short" holds the rule, and its `measure-prose.exs --in-short`
 measures the paragraph: run it before you hand the plan over.
 
-Before handing it over: "In short" passes its rule; "Red team" links a report whose every finding
-has its outcome, or says in one sentence why it was skipped; every path the plan reads or modifies
-exists, and every new one is marked new in a directory that exists or under another new path the
-plan names; no open question is left; the judge is a check the assistant can start, or the user's
-check that step 1 named because none can; each phase lists tests before code, ends in a checklist
-and says whether it stops; someone with a clean context could execute it without this conversation.
+Before handing it over: "In short" passes its rule; "Red team" links or holds a report whose every
+finding has its outcome, or says in one sentence why it was skipped; every path the plan reads or
+modifies exists, and every new one is marked new in a directory that exists or under another new
+path the plan names; no open question is left; the judge is a check the assistant can start, or the
+user's check that step 1 named because none can; each phase lists tests before code, ends in a
+checklist and says whether it stops; someone with a clean context could execute it without this
+conversation.
 
 ## 6. Iterate
 

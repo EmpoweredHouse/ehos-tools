@@ -113,7 +113,7 @@ defmodule MeasureProse do
       |> String.split("\n")
       |> outside_fences()
       |> Enum.join("\n")
-      |> blank_comments()
+      |> drop_comments()
       |> String.split("\n")
 
     case Enum.split_while(lines, &(not Regex.match?(~r/^##\s+In short\s*$/iu, &1))) do
@@ -203,7 +203,7 @@ defmodule MeasureProse do
     |> String.split("\n")
     |> outside_fences()
     |> Enum.join("\n")
-    |> blank_comments()
+    |> drop_comments()
     |> String.split("\n")
     |> Enum.map(&String.replace(&1, ~r/^\s*(?:>\s?)+/u, ""))
     |> Enum.reject(&Regex.match?(~r/^\s*(\||\#{1,6}\s|!\[|<a id=)/u, &1))
@@ -213,14 +213,15 @@ defmodule MeasureProse do
     |> Enum.reject(&(&1 == ""))
   end
 
-  # The text with each HTML comment's characters blanked, its line breaks kept. A `<!--` in
-  # inline code is part of a command, not a comment, so a code span is matched first and kept.
-  # As in CommonMark, a span closes on a run of as many backticks and ends at a blank line, so a
-  # stray backtick does not keep a comment; a whole run is matched once, never shorter.
-  defp blank_comments(text) do
+  # The text with each HTML comment removed, its line breaks too, so a comment inside a paragraph
+  # does not split it, as it does not when the page is rendered. A `<!--` in inline code is part
+  # of a command, not a comment, so a code span is matched first and kept. As in CommonMark, a
+  # span closes on a run of as many backticks and ends at a blank line, so a stray backtick does
+  # not keep a comment; a whole run is matched once, never shorter.
+  defp drop_comments(text) do
     Regex.replace(~r/(?<!`)(`++)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)|<!--.*?-->/su, text, fn
       "`" <> _ = code, _ticks -> code
-      comment, _ticks -> String.replace(comment, ~r/[^\n]/u, "")
+      _comment, _ticks -> ""
     end)
   end
 

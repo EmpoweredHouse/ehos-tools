@@ -46,10 +46,12 @@ say in the map where it is, as a fact.
    pull request that exists locally, `git fetch origin <base>`, and `<head>` is
    `refs/heads/<branch>`, so commits not yet pushed are in the map; where `origin/<branch>`
    exists and differs, the map says so. For one only on the remote,
-   `git fetch origin <base> <branch>`, and `<head>` is `origin/<branch>`. The map names the ref it
-   read. Then
+   `git fetch origin <base> +refs/heads/<branch>:refs/changemap/<branch>`, since a checkout that
+   fetches one branch does not make `origin/<branch>`, and `<head>` is that ref. The map names
+   the ref it read. Then
    `git log --oneline origin/<base>..<head>` and `git diff --stat origin/<base>...<head>`.
-   Delete the ref when the map is written: `git update-ref -d refs/changemap/<n>`.
+   Delete the ref of your own when the map is written: `git update-ref -d refs/changemap/<n>`, or
+   `refs/changemap/<branch>`.
 3. Read the pull request's description and its issue, if it links one: the map says what the
    change does, and the description says what the author meant. Where they differ, the map says
    so as a fact, not as a finding.
