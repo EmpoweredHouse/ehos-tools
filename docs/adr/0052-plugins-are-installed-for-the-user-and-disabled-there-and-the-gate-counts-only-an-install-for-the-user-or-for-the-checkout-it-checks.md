@@ -71,7 +71,8 @@ The gate (`EhosApp.Plugins`) changes in four ways:
   (`ehos-core`, `diagram-design`). Its version is not compared, since the tag names one version
   only.
 - **The advice** for a missing plugin is the two commands of the chosen option. For a plugin
-  installed at an older version than the tag names, it is `claude plugin update <id> --scope user`.
+  installed at an older version than the tag names, it is `claude plugin update <id> --scope user`
+  when the plugin is installed for the user, and otherwise the two commands of the chosen option.
 - **The removal step** says that `claude plugin marketplace remove` uninstalls the marketplace's
   plugins in every project on the machine, and the message says that a later tag than the pin
   passes, so a machine moves only forward.
