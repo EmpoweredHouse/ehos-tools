@@ -43,9 +43,9 @@ say in the map where it is, as a fact.
    from the remote whose URL is the pull request's repository (`git remote -v`; usually
    `origin`): `git fetch origin <base> +pull/<n>/head:refs/changemap/<n>`. The `+` takes the
    head again after the author force-pushed. Below, `<head>` is that ref. For a branch with no
-   pull request, `git fetch origin <base>`; `<head>` is the local branch where it exists, so
-   commits not yet pushed are in the map, and otherwise `origin/<branch>`, after
-   `git fetch origin <branch>`. Then
+   pull request, `git fetch origin <base> <branch>`; `<head>` is `refs/heads/<branch>` where it
+   exists, so commits not yet pushed are in the map, and otherwise `origin/<branch>`. The map
+   names the ref it read, and says so when the local branch and `origin/<branch>` differ. Then
    `git log --oneline origin/<base>..<head>` and `git diff --stat origin/<base>...<head>`.
    Delete the ref when the map is written: `git update-ref -d refs/changemap/<n>`.
 3. Read the pull request's description and its issue, if it links one: the map says what the

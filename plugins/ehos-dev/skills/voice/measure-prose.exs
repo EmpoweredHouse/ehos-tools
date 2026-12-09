@@ -213,9 +213,10 @@ defmodule MeasureProse do
 
   # The text with each HTML comment's characters blanked, its line breaks kept. A `<!--` in
   # inline code is part of a command, not a comment, so a code span is matched first and kept.
-  # A span ends at a blank line, as in CommonMark, so a stray backtick does not keep a comment.
+  # As in CommonMark, a span closes on a run of as many backticks and ends at a blank line, so a
+  # stray backtick does not keep a comment; a whole run is matched once, never shorter.
   defp blank_comments(text) do
-    Regex.replace(~r/(`+)(?:(?!\n[ \t]*\n).)*?\1|<!--.*?-->/su, text, fn
+    Regex.replace(~r/(?<!`)(`++)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)|<!--.*?-->/su, text, fn
       "`" <> _ = code, _ticks -> code
       comment, _ticks -> String.replace(comment, ~r/[^\n]/u, "")
     end)
