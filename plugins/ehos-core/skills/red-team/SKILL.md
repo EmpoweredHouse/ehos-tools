@@ -140,8 +140,8 @@ Each finding ends in exactly one outcome, with its evidence:
 
 | Outcome | When | What follows |
 | --- | --- | --- |
-| **Changes the plan** | The defect is real and the change is worth it. | The plan or the record changes, on the user's go. The report says what changed. |
-| **Risk accepted and recorded** | The defect is real, and the user decides to keep the choice. | A line "Risk accepted: …, because …" under the decision it belongs to, where the plan records its decisions (the table's row, or the decision's comment on the issue); in a record, a "Bad, because …" in its Consequences. |
+| **Changes the plan** | The defect is real, or unverified, and the change is worth it. | The plan or the record changes, on the user's go. The report says what changed. |
+| **Risk accepted and recorded** | The defect is real, or unverified, and the user decides to keep the choice. | A line "Risk accepted: …, because …" under the decision it belongs to, where the plan records its decisions (the table's row, or the decision's comment on the issue); in a record, a "Bad, because …" in its Consequences. |
 | **Dropped with proof** | The check or Blue's proof shows the claim is false or answered. | The report cites the proof: the file and line, the command and its output, the record. |
 
 You propose the outcome. Only the user accepts a risk or approves a change to the plan: present
