@@ -432,14 +432,28 @@ defmodule Ehosctl.Config do
   @spec select(t(), name() | nil, %{String.t() => String.t()}) ::
           {:ok, {name(), installation()}} | error()
   def select(%__MODULE__{} = config, flag, env \\ Ehosctl.SystemEnv.current().all()) do
+    with {:ok, installation, _from} <- selected(config, flag, env), do: {:ok, installation}
+  end
+
+  @doc """
+  `select/3`'s installation, and where it came from, for the line a command prints before it acts
+  (`Ehosctl.InstallationLine`, T-52).
+  """
+  @spec selected(t(), name() | nil, %{String.t() => String.t()}) ::
+          {:ok, {name(), installation()}, Ehosctl.InstallationLine.from()} | error()
+  def selected(%__MODULE__{} = config, flag, env) do
     from_env = if present?(env["EHOSCTL_INSTALLATION"]), do: env["EHOSCTL_INSTALLATION"]
 
     cond do
-      name = flag || from_env -> named(config, name)
-      present?(env["EHOSCTL_URL"]) -> from_url(env["EHOSCTL_URL"])
-      true -> current(config)
+      flag -> from(named(config, flag), :flag)
+      from_env -> from(named(config, from_env), :env)
+      present?(env["EHOSCTL_URL"]) -> from(from_url(env["EHOSCTL_URL"]), :url)
+      true -> from(current(config), :current)
     end
   end
+
+  defp from({:ok, installation}, from), do: {:ok, installation, from}
+  defp from(error, _from), do: error
 
   defp current(%__MODULE__{current: nil}),
     do:
@@ -532,9 +546,31 @@ defmodule Ehosctl.Config do
   The installation a command that also runs without one talks to, as `select/3` chooses it from
   the configuration in `opts[:config_dir]`, or `nil` when none is named and none is current. One
   named, by `flag` or `EHOSCTL_INSTALLATION` (in the environment, `Ehosctl.SystemEnv`), must be known.
+  When `opts[:chosen]` holds what `Ehosctl.CLI` chose, and said on stderr, for this command, it
+  is that answer: neither `flag` nor the configuration is read again (T-52).
   """
   @spec chosen(name() | nil, keyword()) :: {:ok, {name(), installation()} | nil} | error()
   def chosen(flag, opts) do
+    case Keyword.fetch(opts, :chosen) do
+      {:ok, {:ok, _installation_or_nil} = chosen} -> chosen
+      :error -> chosen_read(flag, opts)
+    end
+  end
+
+  defp chosen_read(flag, opts) do
+    case chosen_from(flag, opts) do
+      {:ok, {installation, _from}} -> {:ok, installation}
+      other -> other
+    end
+  end
+
+  @doc """
+  `chosen/2`'s installation, and where it came from, for the line a command prints before it acts
+  (`Ehosctl.InstallationLine`, T-52).
+  """
+  @spec chosen_from(name() | nil, keyword()) ::
+          {:ok, {{name(), installation()}, Ehosctl.InstallationLine.from()} | nil} | error()
+  def chosen_from(flag, opts) do
     env = Ehosctl.SystemEnv.current().all()
     config_dir = Keyword.get_lazy(opts, :config_dir, fn -> dir(env) end)
 
@@ -542,8 +578,8 @@ defmodule Ehosctl.Config do
       flag != nil or present?(env["EHOSCTL_INSTALLATION"]) or present?(env["EHOSCTL_URL"])
 
     with {:ok, config} <- read(config_dir) do
-      case select(config, flag, env) do
-        {:ok, installation} -> {:ok, installation}
+      case selected(config, flag, env) do
+        {:ok, installation, from} -> {:ok, {installation, from}}
         {:error, :not_signed_in, _message} when not named? -> {:ok, nil}
         error -> error
       end

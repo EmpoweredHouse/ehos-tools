@@ -51,7 +51,7 @@ defmodule Ehosctl.ServerExport do
           value_name: "NAME",
           help:
             "The installation to export. By default EHOSCTL_INSTALLATION, else the current " <>
-              "installation, else trial."
+              "installation, else the only server on this computer, else trial."
         ],
         to: [
           long: "--to",

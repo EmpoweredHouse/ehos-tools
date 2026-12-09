@@ -615,7 +615,8 @@ defmodule Ehosctl.InstallTest do
 
                  --installation            The installation of the server. By default
                                            EHOSCTL_INSTALLATION, else the current
-                                           installation, else trial.
+                                           installation, else the only server on this
+                                           computer, else trial.
                  --version                 The release of EHOS to install. By default the
                                            newest release.
                  --host                    The host of the console. By default the host that

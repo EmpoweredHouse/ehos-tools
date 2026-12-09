@@ -86,7 +86,7 @@ defmodule Ehosctl.GovernedTest do
     @impl true
     def summary, do: "A command of this test."
     @impl true
-    def spec, do: [about: "Say which CA."]
+    def spec, do: [about: "Say which CA.", flags: Ehosctl.Output.json_flag()]
     @impl true
     def call([], _parsed, opts), do: {:ok, %{text: inspect(opts[:ca]), json: nil}}
   end
@@ -106,9 +106,56 @@ defmodule Ehosctl.GovernedTest do
     @impl true
     def chooses_installation?, do: true
     @impl true
-    def spec, do: [about: "Say which CA."]
+    def spec, do: [about: "Say which CA.", flags: Ehosctl.Output.json_flag()]
     @impl true
     def call([], _parsed, opts), do: {:ok, %{text: inspect(opts[:ca]), json: nil}}
+  end
+
+  # Chooses its installation as `verify` does, after another process made staging current.
+  defmodule Switched do
+    @moduledoc false
+    @behaviour Ehosctl.Command
+
+    @impl true
+    def name, do: :switched
+    @impl true
+    def plane, do: :governed
+    @impl true
+    def group, do: :access
+    @impl true
+    def summary, do: "A command of this test."
+    @impl true
+    def chooses_installation?, do: true
+    @impl true
+    def spec, do: [about: "Say which installation."]
+    @impl true
+    def call([], parsed, opts) do
+      {:ok, config} = Config.read(opts[:config_dir])
+      :ok = Config.write(%{config | current: "staging"}, opts[:config_dir])
+      {:ok, chosen} = Config.chosen(parsed.options[:installation], opts)
+      {:ok, %{text: "#{inspect(chosen && elem(chosen, 0))} #{inspect(opts[:ca])}", json: nil}}
+    end
+  end
+
+  # Named as `ehosctl login`, which the person gives its installation: the CLI says none for it.
+  defmodule Login do
+    @moduledoc false
+    @behaviour Ehosctl.Command
+
+    @impl true
+    def name, do: :login
+    @impl true
+    def plane, do: :governed
+    @impl true
+    def group, do: :access
+    @impl true
+    def summary, do: "A command of this test."
+    @impl true
+    def chooses_installation?, do: true
+    @impl true
+    def spec, do: [about: "Sign in."]
+    @impl true
+    def call([], _parsed, _opts), do: {:ok, %{text: "signed in", json: nil}}
   end
 
   setup %{tmp_dir: dir} do
@@ -225,7 +272,7 @@ defmodule Ehosctl.GovernedTest do
                 """}
     end
 
-    test "says on stderr which installation it acts on, when a person reads stderr",
+    test "says on stderr which installation it acts on and why, when a person reads stderr",
          %{tmp_dir: dir} do
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
 
@@ -234,12 +281,82 @@ defmodule Ehosctl.GovernedTest do
           assert governed(["whoami", "--installation", "staging"], dir) == {0, "staging at u2\n"}
         end)
 
-      assert stderr == "Installation: staging (u2)\n"
+      assert stderr == "Installation: staging (u2), from --installation\n"
+
+      stderr = capture_io(:stderr, fn -> assert {0, _stdout} = governed(["whoami"], dir) end)
+
+      assert stderr == "Installation: local (u1), the current installation\n"
 
       stderr =
         capture_io(:stderr, fn ->
           assert governed(["whoami", "--json"], dir) ==
                    {0, ~s({"installation":"local"}\n)}
+        end)
+
+      assert stderr == ""
+
+      stub(Ehosctl.SystemEnvMock, :all, fn -> %{"EHOSCTL_INSTALLATION" => "staging"} end)
+      stderr = capture_io(:stderr, fn -> assert {0, _stdout} = governed(["whoami"], dir) end)
+
+      assert stderr == "Installation: staging (u2), from EHOSCTL_INSTALLATION\n"
+    end
+
+    test "that chooses its installation says it on stderr too, as verify does", %{tmp_dir: dir} do
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert {0, _stdout} = governed(["chooser", "--installation", "staging"], dir, [Chooser])
+        end)
+
+      assert stderr == "Installation: staging (u2), from --installation\n"
+
+      stderr =
+        capture_io(:stderr, fn -> assert {0, _stdout} = governed(["chooser"], dir, [Chooser]) end)
+
+      assert stderr == "Installation: local (u1), the current installation\n"
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert {0, _stdout} = governed(["chooser", "--json"], dir, [Chooser])
+        end)
+
+      assert stderr == ""
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["login"], dir, [Login]) == {0, "signed in\n"}
+        end)
+
+      assert stderr == ""
+
+      # None chosen: the command runs without one, and says none.
+      stderr =
+        capture_io(:stderr, fn ->
+          assert {0, _stdout} = governed(["chooser"], Path.join(dir, "none"), [Chooser])
+        end)
+
+      assert stderr == ""
+    end
+
+    test "that chooses its installation acts on the one it said, also if another became current",
+         %{tmp_dir: dir} do
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["switched"], dir, [Switched]) == {0, ~s("local" nil\n)}
+        end)
+
+      assert stderr == "Installation: local (u1), the current installation\n"
+
+      # With none current when the CLI read, the command acts on none, as no line named one.
+      {:ok, config} = Config.read(dir)
+      :ok = Config.write(%{config | current: nil}, dir)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["switched"], dir, [Switched]) == {0, "nil nil\n"}
         end)
 
       assert stderr == ""
@@ -266,7 +383,7 @@ defmodule Ehosctl.GovernedTest do
           assert {0, _stdout} = governed(["whoami"], Path.join(dir, "none"))
         end)
 
-      assert stderr == "Installation: https://ehos.ci.example (from EHOSCTL_URL)\n"
+      assert stderr == "Installation: https://ehos.ci.example, from EHOSCTL_URL\n"
     end
 
     test "a --json after -- is an argument, so the error is in words", %{tmp_dir: dir} do

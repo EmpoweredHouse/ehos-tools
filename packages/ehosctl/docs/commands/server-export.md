@@ -192,14 +192,30 @@ The command reads the file as a file from another person. It imports nothing whe
 
 The command then prints the next commands:
 
-- After a hand-over, an `up` that admits the address of the person on SSH, then a `tunnel` that
-  writes a kubeconfig with a certificate of their own.
+- After a hand-over, an `allow` that admits the addresses of the person on SSH, then a `tunnel`
+  that writes a kubeconfig with a certificate of their own.
 - For a copy, a `tunnel` alone. The person sends their public IPv4 address to the owner of the
-  state, whose next `up` admits it.
+  state, whose `allow` admits it.
 
-The next commands use the key that `--ssh-key` gave, or the one key in `~/.ssh` that opened the
-file. If several keys can open it, and none is `~/.ssh/ehos_office_admin`, the commands say `KEY`,
-and the command lists the keys that it can be.
+The copy records the key that the person logs in with, so the next commands need no `--ssh-key`.
+The copy records one of these keys:
+
+- The key that `--ssh-key` gives, if it gives one key.
+- The one key in `~/.ssh` that opened the file, if `~/.ssh` has one key and `--ssh-key` gives none.
+- `ehos_office_admin`, if `--ssh-key` gives several keys or `~/.ssh` has several keys, and it is one
+  of them.
+- `~/.ssh/ehos_office_admin`, if the file has a passphrase, `--ssh-key` gives no key, and
+  `~/.ssh` has it.
+
+For a file with a passphrase, the copy records a key that `--ssh-key` gives only if the key is a
+file on this computer.
+
+Otherwise the copy records no key, and the `tunnel` command gives `--ssh-key`. For several keys, it
+says `KEY` and lists the keys that it can be. For a file with a passphrase and no `--ssh-key`, it
+names `~/.ssh/ehos_office_admin`. Otherwise it says `KEY`.
+
+The copy does not record the sender as the administrator who logs in. The first `tunnel` finds who
+the person is from the line of their key on the server.
 
 ## Take the state over
 

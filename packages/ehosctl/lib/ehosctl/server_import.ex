@@ -9,7 +9,8 @@ defmodule Ehosctl.ServerImport do
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it contacts
   nothing. It refuses an installation of the same name on this computer unless `--force`, which
   keeps the one there under another name. The copy is written beside its place and takes its name
-  only once it is whole.
+  only once it is whole. The copy records the key this computer logs in with, and not the exporter
+  as the administrator it acts as: the first `ehosctl server tunnel` finds who this one is.
   """
 
   @behaviour Ehosctl.Command
@@ -20,6 +21,10 @@ defmodule Ehosctl.ServerImport do
   alias EhosPlatform.TmpDir
 
   @header "age-encryption.org/v1\n"
+
+  # What `installation.json` holds of the installation administrator a computer acts as, which in a
+  # copy is the exporter (`EhosPlatform.Server`, eh-os D-199).
+  @administrator ["administrator", "administrator_id", "administrator_key"]
 
   @impl Ehosctl.Command
   def name, do: :import
@@ -84,13 +89,14 @@ defmodule Ehosctl.ServerImport do
            TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
          {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
          owner? = manifest["owner"] == true,
-         :ok <- placed(home, manifest["installation"], marked(entries, owner?), {kept, previous}) do
+         name = manifest["installation"],
+         key = receiver_key(parsed.options.ssh_key, sealed, identities, name),
+         :ok <- placed(home, name, marked(entries, owner?, key), {kept, previous}) do
       imported = %{
-        name: manifest["installation"],
+        name: name,
         owner?: owner?,
-        sealed: sealed,
         identities: identities,
-        ssh_key: parsed.options.ssh_key,
+        key: key,
         kept_passphrase: kept_passphrase(previous, manifest),
         previous: previous,
         file: file,
@@ -405,49 +411,89 @@ defmodule Ehosctl.ServerImport do
   defp why(:shared), do: "other users can write to it"
   defp why(reason), do: to_string(:file.format_error(reason))
 
+  # The key this computer logs in with: the one key that `--ssh-key` gave or that opened the file
+  # from `~/.ssh`, else the installation's own key when it is among them, or in `~/.ssh` for a file
+  # sealed with a passphrase. It is `{:ask, shown}` when it is not known, with what the next
+  # commands name in its place: of several keys, age does not say which one opened the file. A key
+  # is recorded only when `EhosPlatform.Server` takes its path back, and, when age did not open
+  # the file with it, only when it is a file here (ehos-tools#1519).
+  defp receiver_key([_ | _] = given, sealed, _identities, name),
+    do: given |> Enum.map(&Path.expand/1) |> one_key(name) |> kept_key(sealed)
+
+  defp receiver_key([], :keys, found, name), do: found |> one_key(name) |> kept_key(:keys)
+
+  defp receiver_key([], :passphrase, [], name) do
+    own = Path.join([Ehosctl.OS.current().home(), ".ssh", own_key(name)])
+
+    if File.regular?(own),
+      do: {:recorded, Ehosctl.ServerAdminKey.path(name)},
+      else: {:ask, Ehosctl.ServerAdminKey.path(name)}
+  end
+
+  defp one_key([key], _name), do: key
+  defp one_key(keys, name), do: Enum.find(keys, &(Path.basename(&1) == own_key(name)))
+
+  defp kept_key(nil, _sealed), do: {:ask, "KEY"}
+
+  defp kept_key(key, sealed) do
+    if Shell.printable?(key) and (sealed == :keys or File.regular?(key)),
+      do: {:recorded, shown(key)},
+      else: {:ask, "KEY"}
+  end
+
+  defp own_key(name), do: "ehos_#{name}_admin"
+
   # T-45: a copy does not own the state, so `up` and `down` refuse in it; a copy that a hand-over
-  # wrote owns it. A copy whose manifest does not say is a copy.
-  defp marked(entries, owner?) do
+  # wrote owns it. A copy whose manifest does not say is a copy. Either records this computer's
+  # key in place of the exporter's, and none of the exporter's administrator.
+  defp marked(entries, owner?, key) do
     case List.keyfind(entries, "installation.json", 0) do
       {path, contents} ->
-        List.keyreplace(entries, path, 0, {path, owner_mark(contents, owner?)})
+        List.keyreplace(entries, path, 0, {path, receivers(contents, owner?, key)})
 
       nil ->
-        unrecorded(entries, owner?)
+        unrecorded(entries, owner?, key)
     end
   end
 
   # An installation made before `installation.json` has none: `EhosPlatform.Server` reads it as
   # Oracle Cloud's from its variables and its state. A copy of it records that place, with the
-  # mark.
-  defp unrecorded(entries, true), do: entries
-
-  defp unrecorded(entries, false) do
+  # mark and the key.
+  defp unrecorded(entries, owner?, key) do
     vars = recorded(entries, "server.tfvars.json")
 
     if List.keymember?(entries, "terraform.tfstate", 0) and Map.has_key?(vars, "tenancy_ocid"),
-      do: [{"installation.json", oci_copy(vars)} | entries],
+      do: [{"installation.json", oci_copy(vars, owner?, key)} | entries],
       else: entries
   end
 
-  defp oci_copy(vars),
+  defp oci_copy(vars, owner?, key),
     do:
       :oci
       |> EhosPlatform.Server.Provider.place(vars)
-      |> Map.put("owner", false)
+      |> receivers_place(owner?, key)
       |> JSON.encode!()
 
   # A record that cannot be read stays as it is: every command refuses it and says to restore it.
-  defp owner_mark(contents, owner?) do
+  defp receivers(contents, owner?, key) do
     case JSON.decode(contents) do
-      {:ok, %{} = place} ->
-        place = Map.drop(place, ["owner", "handed_over"])
-        JSON.encode!(if owner?, do: place, else: Map.put(place, "owner", false))
-
-      _unread ->
-        contents
+      {:ok, %{} = place} -> place |> receivers_place(owner?, key) |> JSON.encode!()
+      _unread -> contents
     end
   end
+
+  defp receivers_place(place, owner?, key) do
+    place
+    |> Map.drop(["owner", "handed_over", "ssh_key" | @administrator])
+    |> owner(owner?)
+    |> ssh_key(key)
+  end
+
+  defp owner(place, true), do: place
+  defp owner(place, false), do: Map.put(place, "owner", false)
+
+  defp ssh_key(place, {:recorded, key}), do: Map.put(place, "ssh_key", key)
+  defp ssh_key(place, {:ask, _shown}), do: place
 
   defp recorded(entries, file) do
     with {_path, contents} <- List.keyfind(entries, file, 0),
@@ -577,7 +623,7 @@ defmodule Ehosctl.ServerImport do
   @spec text(map()) :: Output.text()
   def text(imported) do
     n = Shell.word(imported.name)
-    key = ssh_key(imported)
+    key = imported.key
 
     Output.lines(
       [
@@ -619,7 +665,7 @@ defmodule Ehosctl.ServerImport do
           account_said(imported.place),
         [
           "ehosctl server allow --installation #{n}#{account(imported.place)}",
-          "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+          tunnel(n, key)
         ]
       )
     ]
@@ -638,34 +684,22 @@ defmodule Ehosctl.ServerImport do
         ["ehosctl server admin key --installation #{n}"]
       ),
       Output.commands("Then write a kubeconfig with a certificate of your own:", [
-        "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
+        tunnel(n, key)
       ])
     ]
 
-  # The next commands reach the server with the first key that `--ssh-key` gave, when it gave one,
-  # as a path that works from any directory.
-  defp ssh_key(%{ssh_key: [given | _more]}), do: given |> Path.expand() |> Shell.word()
+  # The copy records the key, so the next commands need no `--ssh-key` but when it is not known.
+  defp tunnel(n, {:recorded, _key}), do: "ehosctl server tunnel --installation #{n}"
 
-  # The one key `~/.ssh` held opened the file: it may be another installation's.
-  defp ssh_key(%{sealed: :keys, identities: [found]} = imported) do
-    if Path.basename(found) == "ehos_#{imported.name}_admin",
-      do: Ehosctl.ServerAdminKey.path(imported.name),
-      else: Shell.word(found)
-  end
+  defp tunnel(n, {:ask, key}),
+    do: "ehosctl server tunnel --installation #{n} --ssh-key #{key}"
 
-  # Of several keys, age does not say which one opened the file. The installation's own is taken
-  # when `~/.ssh` has it, else the person names theirs.
-  defp ssh_key(%{sealed: :keys, identities: [_, _ | _] = found} = imported) do
-    if Enum.any?(found, &(Path.basename(&1) == "ehos_#{imported.name}_admin")),
-      do: Ehosctl.ServerAdminKey.path(imported.name),
-      else: "KEY"
-  end
+  defp key_said({:ask, "KEY"}, %{identities: []}),
+    do: ["KEY is the private key that the server admits."]
 
-  defp ssh_key(imported), do: Ehosctl.ServerAdminKey.path(imported.name)
-
-  defp key_said("KEY", imported),
+  defp key_said({:ask, "KEY"}, imported),
     do: [
-      "KEY is the private key in ~/.ssh that the server admits: one of " <>
+      "KEY is the private key that the server admits: one of " <>
         "#{Enum.map_join(imported.identities, ", ", &shown/1)}."
     ]
 

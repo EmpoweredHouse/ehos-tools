@@ -675,7 +675,8 @@ defmodule Ehosctl.UpgradeTest do
 
                     --installation            The installation of the server. By default
                                               EHOSCTL_INSTALLATION, else the current
-                                              installation, else trial.
+                                              installation, else the only server on this
+                                              computer, else trial.
                     --to                      The release of EHOS to move to. By default the
                                               newest release.
                     --host                    The host of the console. By default the host that

@@ -140,7 +140,7 @@ defmodule Ehosctl.ServerHandover do
           value_name: "NAME",
           help:
             "The installation to hand over. By default EHOSCTL_INSTALLATION, else the current " <>
-              "installation, else trial."
+              "installation, else the only server on this computer, else trial."
         ],
         email: [
           long: "--email",
