@@ -109,19 +109,22 @@ defmodule EhosApp.PinsTest do
   end
 
   # ehos-core reaches an application through ehos-app's marketplace, at ehos-app's tag (T-33):
-  # one commit for both, and ehos-core's own version, which Codex's check compares.
-  test "ehos-core comes from ehos-app's marketplace, commit and tag, at its own plugin.json version" do
+  # one commit for both, and ehos-core's own version, which Codex's check compares. The pin names
+  # a release, so plugin.json may be ahead of it until the pin moves to the new tag.
+  test "ehos-core comes from ehos-app's marketplace, commit and tag, at a version no later than its plugin.json" do
     app = Pins.fetch!("ehos-app plugin")
     core = Pins.fetch!("ehos-core plugin")
 
     assert {core.repository, core.path, core.ref} == {app.repository, app.path, app.ref}
 
-    assert core.version ==
-             @root
-             |> Path.join("plugins/ehos-core/.claude-plugin/plugin.json")
-             |> File.read!()
-             |> JSON.decode!()
-             |> Map.fetch!("version")
+    version =
+      @root
+      |> Path.join("plugins/ehos-core/.claude-plugin/plugin.json")
+      |> File.read!()
+      |> JSON.decode!()
+      |> Map.fetch!("version")
+
+    assert Version.compare(core.version, version) in [:lt, :eq]
 
     %{ref: app_ref} = Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-app"))
     assert Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-core")).ref == app_ref

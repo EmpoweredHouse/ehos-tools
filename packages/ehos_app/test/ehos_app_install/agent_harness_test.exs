@@ -1086,9 +1086,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       igniter |> run_installer() |> assert_unchanged()
     end
 
-    # The plugin is released by the tag the installer pins, so the two move together (T-15).
-    test "pins the plugin by the tag of the version its plugin.json says" do
-      %{name: name, ref: ref} = Install.plugin()
+    # The installer pins the plugin by a released tag (T-15). plugin.json may be ahead of it from
+    # the merge that raises it until the pull request that moves the pin to its tag; a network test
+    # holds the tag to the pinned commit.
+    test "pins the plugin by the tag of a version no later than its plugin.json says" do
+      %{name: name, ref: ref, version: pinned} = Install.plugin()
 
       version =
         "../../plugins/#{name}/.claude-plugin/plugin.json"
@@ -1096,7 +1098,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
         |> JSON.decode!()
         |> Map.fetch!("version")
 
-      assert ref == "#{name}-v#{version}"
+      assert ref == "#{name}-v#{pinned}"
+      assert Version.compare(pinned, version) in [:lt, :eq]
     end
 
     # Claude Code registers a marketplace under the name in its file, which has to be the key the
