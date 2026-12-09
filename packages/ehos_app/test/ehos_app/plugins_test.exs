@@ -73,6 +73,18 @@ defmodule EhosApp.PluginsTest do
     assert Plugins.check(dir, claude: ClaudeMock) == {:ok, []}
   end
 
+  test "passes plugins an administrator manages, which load at every path", %{tmp_dir: dir} do
+    write_settings!(dir, @settings)
+    mock_marketplaces(dir, [@held])
+
+    mock_plugins(dir, [
+      %{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0", "scope" => "managed"},
+      %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "managed"}
+    ])
+
+    assert Plugins.check(dir, claude: ClaudeMock) == {:ok, []}
+  end
+
   test "passes a machine ahead of the pin, with a note, since repositories move one at a time", %{
     tmp_dir: dir
   } do

@@ -82,6 +82,10 @@ Stop and wait for the answer. Never bundle two decisions, and never ask "which d
 without the costs. If the user wants more detail, research and come back with it. A decision past
 the repository's threshold for a record gets its record, written the way the repository says.
 
+**Then red-team the decisions**, before you propose the phases, with `ehos-core:red-team`. Its
+section "When it runs, and when it is skipped" says whether this plan needs it. The plan's
+section "Red team" links the report, or says in one sentence why the plan skipped it.
+
 ## 4. Propose phases
 
 A short list — `Phase N — name — what it accomplishes — done when` — plus which phases can run in
@@ -112,6 +116,7 @@ Status: planned · YYYY-MM-DD · target branch `<base>`
 ## Expected             (what the judge shows once the outcome holds)
 ## Decisions
 | # | Decision | Choice | Rejected, and why |
+## Red team             (the link to its report, or one sentence on why it was skipped)
 ## Current state        (what exists, with file paths)
 ## Out of scope
 ## Phase 1: <name>
@@ -136,11 +141,12 @@ it gives. No module or function names, file paths, codes or issue numbers. Where
 `ehos-dev:voice`, its section "In short" holds the rule, and its `measure-prose.exs --in-short`
 measures the paragraph: run it before you hand the plan over.
 
-Before handing it over: "In short" passes its rule; every path the plan reads or modifies exists, and every new one is marked
-new in a directory that exists or under another new path the plan names; no open question is left;
-the judge is a check the assistant can start, or the user's check that step 1 named because none
-can; each phase lists tests before code, ends in a checklist and says whether it stops; someone with
-a clean context could execute it without this conversation.
+Before handing it over: "In short" passes its rule; "Red team" links a report whose every finding
+has its outcome, or says in one sentence why it was skipped; every path the plan reads or modifies
+exists, and every new one is marked new in a directory that exists or under another new path the
+plan names; no open question is left; the judge is a check the assistant can start, or the user's
+check that step 1 named because none can; each phase lists tests before code, ends in a checklist
+and says whether it stops; someone with a clean context could execute it without this conversation.
 
 ## 6. Iterate
 

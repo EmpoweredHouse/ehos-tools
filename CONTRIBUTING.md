@@ -86,8 +86,10 @@ it. There are no milestones here; a step's issues here are linked from the eh-os
 The `ehos-dev:stage-issue` skill is the same procedure for an assistant, with how an issue is
 written; it reads this section and the one before it for what is this repository's.
 
-`ehos-core:plan` and `ehos-core:retro` come from the `ehos-core` plugin and read the same two
-sections. This repository's part of a retro is as follows:
+`ehos-core:plan`, `ehos-core:red-team` and `ehos-core:retro` come from the `ehos-core` plugin and
+read the same two sections. A red team's report on a plan or a decision record is a comment on the
+issue it was made under, and the plan's "Red team" section or the record's "More information"
+links it. This repository's part of a retro is as follows:
 
 - **It runs** if a review of an issue of its own left a follow-up, or its plan changed course,
   when that issue closes. A step's part gets no retro here. eh-os runs one when the stage closes,
@@ -595,7 +597,10 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `ehos-core@ehos-tools` and `diagram-design@ehos-tools`. An install for the user reaches every
   worktree, and each Claude Code desktop session runs in a new one; an install for a project or
   a checkout does not reach the next worktree. Disabled for the user, a plugin loads only in a
-  repository whose `.claude/settings.json` enables it, so `ehos-dev` stays out of applications
+  repository whose settings enable it, so `ehos-dev` stays out of applications. ehos_contract
+  enables its plugins in a `.claude/settings.local.json` that each worktree needs its own copy of,
+  as its `CONTRIBUTING.md` says: after these commands, a worktree there without that copy loads
+  none of them
   ([T-52](docs/adr/0052-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md)).
   Then restart Claude Code: `/reload-plugins` does not load a plugin that was not loaded before
   (#1227). Check the versions with `claude plugin list`. If `git diff .claude/settings.json` shows
@@ -632,7 +637,9 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `ehos-app plugin` pin in `packages/ehos_app/priv/pins.json` and a line in `ehos_app`'s changelog. After the merge,
   put the three tags on its merge commit, `ehos-core-vX.Y.Z`, `ehos-dev-vX.Y.Z` and
   `ehos-app-vX.Y.Z`, and push them, on the user's go; then take each domain plugin's further steps
-  above. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark T-33
+  above. eh-os and ehos_contract keep their own `.github/pull_request_template.md`, which no test
+  here holds: when a tag changes the template of the `pull-request` skill, the pull request that
+  moves each one's `ref` copies it there too. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark T-33
   describes exists, the pull request says so in its description (`.claude/review.md`, "The pull
   request").
 - **Moving `diagram-design`.** The marketplace lists Cathryn Lavery's `diagram-design` from its own

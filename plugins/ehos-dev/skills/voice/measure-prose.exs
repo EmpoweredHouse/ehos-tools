@@ -19,8 +19,9 @@
 # `--in-short` measures only the section `## In short` of each file, the opening of a plan, a
 # decision record, an issue or a pull request (`ehos-dev:voice`, "In short"). It fails, with exit
 # status 1, when a file has no such section, or when the section has more than one paragraph,
-# more than 120 words, a long sentence or a code. It lists the text in backquotes, to read: a
-# command a person types is allowed there, a module name or a path is not.
+# more than 120 words or a long sentence. It lists, to read, each sentence with a code and the
+# text in backquotes: the pattern for codes also matches words such as "P-256", and a command a
+# person types is allowed there, while a module name or a path is not.
 
 defmodule MeasureProse do
   @imperatives ~w(add ask build call change check choose configure copy create declare define
@@ -72,7 +73,7 @@ defmodule MeasureProse do
     for {page, m} <- rows, m.long != [] or m.codes != [] or m.quoted != [] do
       IO.puts("\n## #{page}")
       for {kind, words, s} <- m.long, do: IO.puts("- long #{kind}, #{words} words: #{s}")
-      for s <- m.codes, do: IO.puts("- code: #{s}")
+      for s <- m.codes, do: IO.puts("- code, read it: #{s}")
       for q <- m.quoted, do: IO.puts("- in backquotes, read it: #{q}")
     end
 
@@ -86,8 +87,7 @@ defmodule MeasureProse do
       [
         m.paragraphs != 1 && "#{m.paragraphs} paragraphs",
         m.words > @in_short_words && "more than #{@in_short_words} words",
-        m.long != [] && "long sentences",
-        m.codes != [] && "codes"
+        m.long != [] && "long sentences"
       ]
       |> Enum.filter(& &1)
 

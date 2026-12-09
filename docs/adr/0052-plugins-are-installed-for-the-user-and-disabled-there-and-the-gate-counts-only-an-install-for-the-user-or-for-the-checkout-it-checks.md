@@ -64,7 +64,8 @@ one in the second lists neither.
 The gate (`EhosApp.Plugins`) changes in four ways:
 
 - **What counts.** A plugin is installed when `claude plugin list --json` reports it with scope
-  `user`, or with a `projectPath` equal to the working tree the gate checks. An install for another
+  `user` or `managed` (an install an administrator manages, which loads at every path), or with a
+  `projectPath` equal to the working tree the gate checks. An install for another
   checkout no longer counts. This replaces T-22's rule that any checkout's install counts.
 - **An enabled plugin with no such install refuses**, also one whose name the tag does not carry
   (`ehos-core`, `diagram-design`). Its version is not compared, since the tag names one version
@@ -87,7 +88,9 @@ applications get the same advice with the next `ehos_app`.
   the person runs the two commands. The message names them.
 - Bad, because the advice relies on a repository's settings taking precedence over the user's for
   `enabledPlugins`, which a session showed on 8 December 2026 but which no test here holds. If Claude Code
-  changes it, the plugins load nowhere, and sessions say a skill is unknown.
+  changes it, the plugins load nowhere, and sessions say a skill is unknown. The check is manual
+  and dated, since it needs a signed-in Claude Code: a later release that changes the precedence
+  is caught by nobody until a session misses a skill.
 - Bad, because a person who wants a plugin of these marketplaces in a repository that does not
   enable it now enables it there themselves.
 - Neutral: the version of a plugin the tag does not name is still not compared. T-33's
@@ -95,7 +98,7 @@ applications get the same advice with the next `ehos_app`.
 
 ### Confirmation
 
-- `EhosApp.PluginsTest`: an install for the user passes; an install for this tree passes; an
+- `EhosApp.PluginsTest`: an install for the user passes; a managed install passes; an install for this tree passes; an
   install for another checkout alone refuses; an enabled plugin with no install refuses, with the
   two commands; the removal step warns that every project loses the plugins.
 
@@ -124,3 +127,4 @@ Decided under [#1530](https://github.com/EmpoweredHouse/ehos-tools/issues/1530),
 and 8. Amends
 [T-22](0022-a-session-is-told-and-a-pull-request-refused-when-the-machine-holds-an-older-tag-of-a-pinned-marketplace.md).
 Closes [#1232](https://github.com/EmpoweredHouse/ehos-tools/issues/1232) in its smaller form.
+The red team of #1530's plan read this record; its report is on that issue.

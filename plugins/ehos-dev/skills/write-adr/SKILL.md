@@ -66,6 +66,10 @@ goes where its `CLAUDE.md` says.
    must be written.
 8. **Link** as the section says: within the repository by relative path, to another repository by
    its GitHub URL, never a local path.
+9. **Red team** the record before you ask the user to accept it, with `ehos-core:red-team`. Its
+   section "When it runs, and when it is skipped" says when the plan's report already covers the
+   record. A risk the user accepts goes to Consequences as "Bad, because …", and "More
+   information" links the report.
 
 ## Status
 

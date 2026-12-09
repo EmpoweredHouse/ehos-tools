@@ -207,9 +207,9 @@ starts with a section `## In short`: one paragraph that a reader reads in 60 sec
 
 Before you publish, measure it:
 `elixir <the directory of this skill>/measure-prose.exs --in-short <file>…`. It fails a file whose
-`## In short` has more than one paragraph, more than 120 words, a long sentence or a code, and it
-lists the text in backquotes for you to read. For an issue or a pull request, write the text to a
-file first.
+`## In short` has more than one paragraph, more than 120 words or a long sentence. It lists each
+sentence with a code and the text in backquotes for you to read: its pattern for codes also
+matches a word such as "P-256". For an issue or a pull request, write the text to a file first.
 
 An example, for a pull request:
 
@@ -232,7 +232,8 @@ before and after a rewrite by these rules. Read it before you rewrite a page.
 
 ## Before you publish
 
-Check each item. A plan, a record, an issue or a pull request also passes `--in-short` ("In short"). To count, run `measure-prose.exs`, beside this file:
+Check each item. A plan, a record, an issue or a pull request also passes `--in-short` ("In short").
+To count, run `measure-prose.exs`, beside this file:
 `elixir <the directory of this skill>/measure-prose.exs --long <page>…`. It lists the long
 sentences and the sentences that a code carries. Its counts are estimates: read each hit. The other
 items need you to read the page.
