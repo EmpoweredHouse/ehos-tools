@@ -155,11 +155,12 @@ repository names for those files.
 
 ## 6. Report
 
-Write the report in your scratch directory first. Then put it where the repository keeps the
-plan's record (see "First, read"), and give the user the link. Where that place is outside this
-checkout, such as an issue, post it only on the user's go. A plan that is written down only once
-it is approved, such as an application's file in `.plans/`, takes the report when it is written;
-a plan kept nowhere keeps the report in the conversation. It holds:
+Write the report in your scratch directory first. Then put it where the repository keeps the plan's
+record (see "First, read"), and give the user the link once it exists; keep the scratch copy until
+then. Where that place is outside this checkout, such as an issue, post it only on the user's go. A
+plan that is written down only once it is approved, such as an application's file in `.plans/`,
+takes the report when it is written; a plan kept nowhere keeps the report in the conversation. It
+holds:
 
 1. Two sentences: what was attacked, and what changed because of it.
 2. Each finding at high or medium severity: the claim, the evidence, the outcome, and the change
@@ -183,6 +184,7 @@ or holds it where the plan has no place to link to.
 ## Rules
 
 - The report is written in English.
-- Stay read-only until the user agrees to a change. Then change only the target and the report,
-  and leave the rest of the working tree as you found it: the scratch files stay outside it.
+- Stay read-only until the user agrees to a change. Then change only what the user approved: the
+  target, the records it names, and the report. Leave the rest of the working tree as you found
+  it: the scratch files stay outside it.
 - Never mark a finding settled without one of the three outcomes and its evidence.

@@ -86,7 +86,7 @@ the repository's threshold for a record gets its record, written the way the rep
 
 **Then red-team the decisions**, before you propose the phases, with `ehos-core:red-team`. Its
 section "When it runs, and when it is skipped" says whether this plan needs it. The plan's
-section "Red team" links the report, or says in one sentence why the plan skipped it.
+section "Red team" links or holds the report, or says in one sentence why the plan skipped it.
 
 ## 4. Propose phases
 
@@ -118,7 +118,7 @@ Status: planned · YYYY-MM-DD · target branch `<base>`
 ## Expected             (what the judge shows once the outcome holds)
 ## Decisions
 | # | Decision | Choice | Rejected, and why |
-## Red team             (the link to its report, or one sentence on why it was skipped)
+## Red team             (its report or the link to it, or one sentence on why it was skipped)
 ## Current state        (what exists, with file paths)
 ## Out of scope
 ## Phase 1: <name>

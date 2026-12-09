@@ -39,19 +39,33 @@ say in the map where it is, as a fact.
 
 1. The base is the pull request's base (`gh pr view <n> --json baseRefName,title,body`), not
    always `main`. For a branch with no pull request, ask for the base if it is not `main`.
-2. Fetch the change into a ref of its own, which also works for a pull request from a fork,
-   from the remote whose URL is the pull request's repository (`git remote -v`; usually
-   `origin`): `git fetch origin <base> +pull/<n>/head:refs/changemap/<n>`. The `+` takes the
-   head again after the author force-pushed. Below, `<head>` is that ref. For a branch with no
-   pull request that exists locally, `git fetch origin <base>`, and `<head>` is
-   `refs/heads/<branch>`, so commits not yet pushed are in the map; where `origin/<branch>`
-   exists and differs, the map says so. For one only on the remote,
-   `git fetch origin <base> +refs/heads/<branch>:refs/changemap/<branch>`, since a checkout that
-   fetches one branch does not make `origin/<branch>`, and `<head>` is that ref. The map names
-   the ref it read. Then
-   `git log --oneline origin/<base>..<head>` and `git diff --stat origin/<base>...<head>`.
-   Delete the ref of your own when the map is written: `git update-ref -d refs/changemap/<n>`, or
-   `refs/changemap/<branch>`.
+2. Fetch the base and the change into refs of your own, from the remote whose URL is the pull
+   request's repository (`git remote -v`; usually `origin`). A ref of your own works for a pull
+   request from a fork and in a checkout that fetches one branch only, which makes no
+   `origin/<name>` for the others; the `+` takes a ref again after a force-push.
+   - **A pull request**, and `<head>` is `refs/changemap/pr/<n>`:
+
+     ```bash
+     git fetch origin +refs/heads/<base>:refs/changemap/base +pull/<n>/head:refs/changemap/pr/<n>
+     ```
+
+   - **A branch with no pull request that exists locally**, and `<head>` is `refs/heads/<branch>`,
+     so commits not yet pushed are in the map; where `origin/<branch>` exists and differs, the map
+     says so:
+
+     ```bash
+     git fetch origin +refs/heads/<base>:refs/changemap/base
+     ```
+
+   - **A branch only on the remote**, and `<head>` is `refs/changemap/branch/<branch>`:
+
+     ```bash
+     git fetch origin +refs/heads/<base>:refs/changemap/base +refs/heads/<branch>:refs/changemap/branch/<branch>
+     ```
+
+   Below, `<from>` is `refs/changemap/base`. The map names the ref it read. Then
+   `git log --oneline <from>..<head>` and `git diff --stat <from>...<head>`. When the map is
+   written, delete each ref under `refs/changemap/` that you made, with `git update-ref -d`.
 3. Read the pull request's description and its issue, if it links one: the map says what the
    change does, and the description says what the author meant. Where they differ, the map says
    so as a fact, not as a finding.
@@ -61,7 +75,7 @@ say in the map where it is, as a fact.
 Check out nothing, and change no file. The pull request's author chose its file names, so never
 put a path from the change into a command. Name what to read by the repository's own parts
 instead, the directories its map names, and write each part's change into a file of your scratch
-directory: `git diff --unified=100000 origin/<base>...<head> -- <directory of the part> >
+directory: `git diff --unified=100000 <from>...<head> -- <directory of the part> >
 <scratch>/<part>.diff`. The large context makes each changed file whole in that diff.
 
 - **Up to 10 changed files**: read those files yourself.
