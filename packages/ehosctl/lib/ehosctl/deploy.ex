@@ -284,11 +284,9 @@ defmodule Ehosctl.Deploy do
          :ok <- for_application(manifest, where, application),
          {:ok, assistant, left_out} <- assistant(bundle, opts) do
       if preview? do
-        warn_left_out(left_out, json?)
-
         # EHOS's preview does not check the graph documents, so they are not sent (eh-os#2048).
         preview(
-          {body(manifest, [], assistant), assistant != []},
+          {body(manifest, [], assistant), assistant != [], left_out},
           {application, env, deploy_command(parsed, opts)},
           json?,
           opts
@@ -1030,14 +1028,16 @@ defmodule Ehosctl.Deploy do
 
   ## Previewing
 
-  defp preview({body, assistant_sent?}, {application, env, command}, json?, opts) do
+  defp preview({body, assistant_sent?, left_out}, {application, env, command}, json?, opts) do
     installation = Keyword.fetch!(opts, :installation)
     path = "/api/v1/deployments/preview?" <> URI.encode_query(environment: env)
 
     answer = Api.answer(installation, :post, path, body, opts)
 
     with {:ok, preview} <- previewed(answer, installation, application, env) do
-      warnings = relay(preview) ++ unread(assistant_sent?, opened_names(preview))
+      # The assistant document left out is said with the others, so `--json` keeps it too.
+      warnings =
+        List.wrap(left_out) ++ relay(preview) ++ unread(assistant_sent?, opened_names(preview))
 
       # Under `--json` the warnings are in the document, as stderr then holds a refusal's alone:
       # an empty `capabilities_opened` does not say whether EHOS read the assistant document.

@@ -1410,7 +1410,20 @@ defmodule Ehosctl.DeployTest do
                  "ehos.assistant.json out of what it sends. The application opens nothing to an AI assistant there " <>
                  "until the operator upgrades EHOS.\n"
 
+      assert {0, stdout, ""} = ehosctl(bundle_preview(dir) ++ ["--json"], opts)
+
+      assert JSON.decode!(stdout)["warnings"] == [
+               %{
+                 "head" => "#{provider.issuer} does not take assistant documents yet.",
+                 "explanation" =>
+                   "Its EHOS does not read ehos.bundle/v3, so ehosctl leaves " <>
+                     "ehos.assistant.json out of what it sends. The application opens nothing " <>
+                     "to an AI assistant there until the operator upgrades EHOS."
+               }
+             ]
+
       assert FakeProvider.requests(provider, "POST /api/v1/deployments/preview") == [
+               posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview"),
                posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview"),
                posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview")
              ]
