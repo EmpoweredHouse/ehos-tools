@@ -120,12 +120,19 @@ defmodule Ehosctl.PromotionReview do
 
   defp review?(_review), do: false
 
+  # Flags a later EHOS added: absent from an older one, and then false.
+  defp later_flags?(review),
+    do:
+      Enum.all?(
+        ~w(breaks_held assistants_changed),
+        &(Map.get(review, &1, false) in [true, false])
+      )
+
   defp texts_or_nil?(review),
     do: Enum.all?(~w(in_force authority build), &nil_or_text?(review[&1]))
 
   defp parts?(review) do
-    Map.get(review, "breaks_held", false) in [true, false] and
-      Map.get(review, "assistants_changed", false) in [true, false] and
+    later_flags?(review) and
       review["requester_can_deploy"] in [nil, true, false] and register?(review["register"]) and
       compare?(review["compare"]) and changes?(review["changes"]) and
       callers?(review["callers"]) and services_hosts?(Map.get(review, "services_hosts", [])) and
