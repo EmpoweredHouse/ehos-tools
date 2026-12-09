@@ -46,7 +46,7 @@ say in the map where it is, as a fact.
    - **A pull request**, and `<head>` is `refs/changemap/pr/<n>`:
 
      ```bash
-     git fetch origin +refs/heads/<base>:refs/changemap/base +pull/<n>/head:refs/changemap/pr/<n>
+     git fetch origin '+refs/heads/<base>:refs/changemap/base' '+pull/<n>/head:refs/changemap/pr/<n>'
      ```
 
    - **A branch with no pull request that exists locally**, and `<head>` is `refs/heads/<branch>`,
@@ -54,18 +54,22 @@ say in the map where it is, as a fact.
      says so:
 
      ```bash
-     git fetch origin +refs/heads/<base>:refs/changemap/base
+     git fetch origin '+refs/heads/<base>:refs/changemap/base'
      ```
 
    - **A branch only on the remote**, and `<head>` is `refs/changemap/branch/<branch>`:
 
      ```bash
-     git fetch origin +refs/heads/<base>:refs/changemap/base +refs/heads/<branch>:refs/changemap/branch/<branch>
+     git fetch origin '+refs/heads/<base>:refs/changemap/base' '+refs/heads/<branch>:refs/changemap/branch/<branch>'
      ```
 
    Below, `<from>` is `refs/changemap/base`. The map names the ref it read. Then
-   `git log --oneline <from>..<head>` and `git diff --stat <from>...<head>`. When the map is
-   written, delete each ref under `refs/changemap/` that you made, with `git update-ref -d`.
+   `git log --oneline '<from>..<head>'` and `git diff --stat '<from>...<head>'`. When the map is
+   written, delete each ref under `refs/changemap/` that you made, with `git update-ref -d '<ref>'`.
+
+   A branch's name is data: git allows `;`, `$` and `#` in one, and a base comes from the pull
+   request. Put each refspec or ref that holds a name in single quotes, as above, and stop if a
+   name holds a single quote.
 3. Read the pull request's description and its issue, if it links one: the map says what the
    change does, and the description says what the author meant. Where they differ, the map says
    so as a fact, not as a finding.
@@ -75,7 +79,7 @@ say in the map where it is, as a fact.
 Check out nothing, and change no file. The pull request's author chose its file names, so never
 put a path from the change into a command. Name what to read by the repository's own parts
 instead, the directories its map names, and write each part's change into a file of your scratch
-directory: `git diff --unified=100000 <from>...<head> -- <directory of the part> >
+directory: `git diff --unified=100000 '<from>...<head>' -- <directory of the part> >
 <scratch>/<part>.diff`. The large context makes each changed file whole in that diff.
 
 - **Up to 10 changed files**: read those files yourself.
