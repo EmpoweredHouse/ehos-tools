@@ -3,8 +3,7 @@ kind: Changed
 body: |-
     A new project, and an upgrade of a project whose pull request template `ehos_app` wrote,
       gets a template whose "In short" is one paragraph that a reader reads in 60 seconds,
-      instead of four points. A new project pins the `ehos-app` plugin 0.16.0, whose
-      `pull-request` skill writes that paragraph.
+      instead of four points.
 time: 2026-12-09T00:35:42.583901+01:00
 custom:
     Breaking: "No"
