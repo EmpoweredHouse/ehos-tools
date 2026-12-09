@@ -9,7 +9,8 @@ From Jane Street's agent_skills, socratic-tutor/SKILL.md at commit
 https://github.com/janestreet/agent_skills/tree/45a7e47ad18b692e0df94df5619bc38b482f3d51/socratic-tutor
 Copyright (c) 2026 Jane Street Group, LLC. MIT License: see LICENSE.md beside this file.
 Changed for EHOS: the description and the guard say that the skill never starts on its own and
-name ehos-core:retro's one offer. The rest is the original text.
+name ehos-core:retro's one offer, and "save state" keeps the target level, so a course resumed
+for full mastery does not end at the default. The rest is the original text.
 -->
 
 # Socratic Tutor
@@ -106,8 +107,8 @@ back to the loop.
 - "show progress" — render the skill map
 - "harder" / "easier" — adjust difficulty
 - "just tell me" — override Socratic mode for the current question only
-- "save state" — emit a compact block (topic, skill map with levels, notes on
-  misconceptions and what has been covered) that can be pasted into a new session to
-  resume
+- "save state" — emit a compact block (topic, target level, skill map with levels,
+  notes on misconceptions and what has been covered) that can be pasted into a new
+  session to resume
 - "resume from:" — followed by a saved state block; restore it and continue where it
   left off

@@ -19,10 +19,10 @@
 # `--in-short` measures only the section `## In short` of each file, the opening of a plan, a
 # decision record, an issue or a pull request (`ehos-dev:voice`, "In short"). It fails, with exit
 # status 1, when it names no file, when a file has no such section outside a fence, or when the
-# section has more than one paragraph, more than 120 words or a long sentence. It lists, to read,
-# each sentence with a code and the text in backquotes: the pattern for codes also matches words
-# such as "P-256", and a command a person types is allowed there, while a module name or a path is
-# not.
+# section is a list, has more than one paragraph, more than 120 words or a long sentence. It lists,
+# to read, each sentence with a code and the text in backquotes: the pattern for codes also matches
+# words such as "P-256", and a command a person types is allowed there, while a module name or a
+# path is not.
 
 defmodule MeasureProse do
   @imperatives ~w(add ask build call change check choose configure copy create declare define
@@ -92,6 +92,7 @@ defmodule MeasureProse do
     faults =
       [
         m.paragraphs != 1 && "#{m.paragraphs} paragraphs",
+        m.list && "a list, not a paragraph",
         m.words > @in_short_words && "more than #{@in_short_words} words",
         m.long != [] && "long sentences"
       ]
@@ -102,23 +103,26 @@ defmodule MeasureProse do
 
   # The lines after `## In short`, to the next heading of level 1 or 2, both read outside fences
   # and HTML comments: an example of the section there is not the section, and a heading there
-  # ends nothing.
+  # ends nothing. Fences go first, so a `<!--` in a fenced example opens no comment.
   defp measure_in_short(page) do
     lines =
       page
       |> File.read!()
       |> String.replace("\r\n", "\n")
-      |> blank_comments()
       |> String.split("\n")
       |> outside_fences()
+      |> Enum.join("\n")
+      |> blank_comments()
+      |> String.split("\n")
 
     case Enum.split_while(lines, &(not Regex.match?(~r/^##\s+In short\s*$/iu, &1))) do
       {_before, []} ->
-        {page, %{found: false, words: 0, paragraphs: 0, long: [], codes: [], quoted: []}}
+        {page,
+         %{found: false, words: 0, paragraphs: 0, list: false, long: [], codes: [], quoted: []}}
 
       {_before, [_heading | rest]} ->
-        section =
-          rest |> Enum.take_while(&(not Regex.match?(~r/^\#{1,2}\s/u, &1))) |> Enum.join("\n")
+        section_lines = Enum.take_while(rest, &(not Regex.match?(~r/^\#{1,2}\s/u, &1)))
+        section = Enum.join(section_lines, "\n")
 
         units = prose(section)
         sentences = Enum.flat_map(units, &sentences/1)
@@ -128,6 +132,7 @@ defmodule MeasureProse do
            found: true,
            words: units |> Enum.map(&words/1) |> Enum.sum(),
            paragraphs: length(units),
+           list: Enum.any?(section_lines, &Regex.match?(~r/^\s*(?:[-*+]|[0-9]+[.)])\s+/u, &1)),
            long: long(sentences),
            codes: for(s <- sentences, Regex.match?(@code, s), do: s),
            quoted: units |> Enum.flat_map(&Regex.scan(~r/`[^`]+`/u, &1)) |> List.flatten()
@@ -205,10 +210,12 @@ defmodule MeasureProse do
     |> Enum.reject(&(&1 == ""))
   end
 
-  # The text with each HTML comment's characters blanked, its line breaks kept.
+  # The text with each HTML comment's characters blanked, its line breaks kept. A `<!--` in
+  # inline code is part of a command, not a comment, so a code span is matched first and kept.
   defp blank_comments(text) do
-    Regex.replace(~r/<!--.*?-->/su, text, fn comment ->
-      String.replace(comment, ~r/[^\n]/u, "")
+    Regex.replace(~r/(`+).*?\1|<!--.*?-->/su, text, fn
+      "`" <> _ = code, _ticks -> code
+      comment, _ticks -> String.replace(comment, ~r/[^\n]/u, "")
     end)
   end
 

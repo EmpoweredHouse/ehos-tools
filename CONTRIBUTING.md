@@ -606,11 +606,12 @@ describes. The `ehos-dev:release` skill says how to apply it.
   (#1227). Check the versions with `claude plugin list`. If `git diff .claude/settings.json` shows
   a change that these commands made, undo that change alone, and keep any change of your own. The
   review gate checks this (T-22, T-52): it refuses to record a review, or to open a pull request,
-  while the machine holds an older tag than the repository pins, an older version of the plugin
-  the tag names, or no install that a session in the checkout loads of a plugin the repository
-  enables, and prints the commands that fix it. Here, a `SessionStart` hook runs the same check,
-  `mix review plugins`, at the start of each session. It does not compare the version of
-  `ehos-core` or `diagram-design`, since the tag names only `ehos-dev`'s.
+  while the machine holds an older tag than the repository pins, only older versions of the plugin
+  the tag names in every install that a session in the checkout loads, or no install that a session
+  in the checkout loads of a plugin the repository enables, and prints the commands that fix it.
+  Here, a `SessionStart` hook runs the same check, `mix review plugins`, at the start of each
+  session. It does not compare the version of `ehos-core` or `diagram-design`, since the tag names
+  only `ehos-dev`'s.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
   `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin, and
   in the same pull request the `version` of `ehos-app plugin` in `packages/ehos_app/priv/pins.json`,
