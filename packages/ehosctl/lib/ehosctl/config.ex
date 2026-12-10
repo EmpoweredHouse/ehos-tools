@@ -453,13 +453,24 @@ defmodule Ehosctl.Config do
 
   @doc """
   Links the repository `project` to the installation `name`, which must be known (T-55). A link it
-  had to another installation is replaced.
+  had to another installation is replaced. A key that `config.json` could not be read back with,
+  empty or with a control character, is refused.
   """
   @spec link(t(), project(), name()) :: {:ok, t()} | error()
   def link(%__MODULE__{} = config, project, name) do
     with :ok <- known(config, name),
+         :ok <- keyable(project),
          do: {:ok, %{config | links: Map.put(config.links, project, name)}}
   end
+
+  defp keyable(project) do
+    if project?(project),
+      do: :ok,
+      else:
+        {:error, :invalid, "ehosctl cannot keep a link for this repository: its key is not text."}
+  end
+
+  defp project?(project), do: project != "" and Ehosctl.Output.printable?(project)
 
   @doc "Removes the link of the repository `project`, if it has one."
   @spec unlink(t(), project()) :: t()
@@ -736,7 +747,7 @@ defmodule Ehosctl.Config do
   # A link names an installation the file knows, as `"current"` does, and its key is printed.
   defp links?(links, installations) when is_map(links) do
     Enum.all?(links, fn {project, name} ->
-      project != "" and Ehosctl.Output.printable?(project) and is_binary(name) and
+      project?(project) and is_binary(name) and
         is_map_key(installations, name)
     end)
   end

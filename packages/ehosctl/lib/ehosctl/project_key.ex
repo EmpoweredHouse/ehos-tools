@@ -27,10 +27,14 @@ defmodule Ehosctl.ProjectKey do
 
   defp common_dir(dir) do
     case git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]) do
-      {:ok, path} when path != "" -> {:ok, Path.expand(path)}
+      {:ok, path} when path != "" -> printable(Path.expand(path))
       _not_a_repository -> :none
     end
   end
+
+  # `config.json` refuses a key it cannot show, so a repository in a directory whose name has a
+  # control character, or is not UTF-8, has no key, and no link.
+  defp printable(path), do: if(Ehosctl.Output.printable?(path), do: {:ok, path}, else: :none)
 
   @doc """
   The top directory of the worktree `dir` is in, or `nil` when `dir` is in no repository, or git
@@ -45,15 +49,19 @@ defmodule Ehosctl.ProjectKey do
   end
 
   # What git says on stderr stays off the person's terminal: a failure means no key from that
-  # source.
+  # source. `Ehosctl.Runner` reads stderr with stdout, so the answer is the last line, after any
+  # warning git wrote first. Without git, `System.cmd/3` raises an `ErlangError`.
   defp git(dir, args) do
     case Ehosctl.Runner.current().run("git", ["-C", dir | args], []) do
-      {output, 0} -> {:ok, String.trim(output)}
+      {output, 0} -> {:ok, last_line(output)}
       _failed -> :error
     end
   rescue
-    _no_git -> :error
+    _no_git in ErlangError -> :error
   end
+
+  defp last_line(output),
+    do: output |> String.split("\n", trim: true) |> List.last("") |> String.trim()
 
   @doc """
   The key of a remote's URL, `host/path`, or `nil` for a URL that is a path on the disk or that

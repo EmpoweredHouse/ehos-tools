@@ -45,6 +45,24 @@ defmodule Ehosctl.ProjectKeyTest do
       assert ProjectKey.of(dir) == {:ok, Path.join(real_path!(dir), ".git")}
     end
 
+    test "is none for git's common directory with a control character, which no link can keep",
+         %{tmp_dir: tmp_dir} do
+      dir = repository!(tmp_dir, "no\ttes")
+
+      assert ProjectKey.of(dir) == :none
+    end
+
+    test "reads the origin from git's last line, after a warning git wrote first" do
+      expect(Ehosctl.RunnerMock, :run, fn "git",
+                                          ["-C", "/srv/shop", "remote", "get-url", "origin"],
+                                          [] ->
+        {"warning: unable to access '/home/someone/.config/git/attributes': Permission denied\n" <>
+           "git@github.com:Acme/shop.git\n", 0}
+      end)
+
+      assert ProjectKey.of("/srv/shop") == {:ok, "github.com/Acme/shop"}
+    end
+
     test "is none outside a repository" do
       # A directory outside this checkout, which the test's own tmp_dir is in.
       dir =

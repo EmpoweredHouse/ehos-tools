@@ -381,6 +381,12 @@ defmodule Ehosctl.ConfigTest do
               )}
   end
 
+  test "refuses a link under a key that config.json could not be read back with" do
+    for key <- ["", "/srv/no\ttes/.git", "/srv/\e[31mnotes/.git"] do
+      assert {:error, :invalid, _message} = Config.link(config(), key, "local"), inspect(key)
+    end
+  end
+
   test "removing an installation removes the links to it, and keeps the others" do
     {:ok, linked} = Config.link(config(), "github.com/acme/shop", "staging")
     {:ok, linked} = Config.link(linked, "/home/someone/notes/.git", "staging")
