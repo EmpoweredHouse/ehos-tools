@@ -89,8 +89,8 @@ ceiling of the settings still applies.
   `git worktree prune`.
 - If a run spends the ceiling of the settings, it skips the reviews that remain, and the line says
   how many.
-- The run does not check its result in CI. CI checks only that a pull request that changes the
-  review gives a `Benchmark:` line.
+- CI does not run the benchmark and does not ask for its result. You run it when a change to the
+  review needs it.
 
 ## Add a case
 

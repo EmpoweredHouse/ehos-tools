@@ -12,9 +12,8 @@ consulted: []
 [T-33](0033-one-way-of-working-for-ehos-s-repositories-and-its-applications-a-method-plugin-they-pull-plugins-by-domain-and-lessons-sent-to-their-owner.md),
 "A judge for the method", asks for a benchmark in ehos-tools, beside the plugins. It holds cases of
 a review that missed what a later fix found, runs a procedure on a sample of them before and after
-a change, and reports what each side caught and what the run cost in time and tokens. A pull request
-that changes a procedure states that result, and CI's `review section` check fails one that does
-not. A run uses only the cases and settings on the base branch, and runs a case's code with no
+a change, and reports what each side caught and what the run cost in time and tokens. T-33 asks that a pull
+request that changes a procedure state that result, and that CI check it. A run uses only the cases and settings on the base branch, and runs a case's code with no
 write token. T-33's build order makes it step 4, before `pre-pr-review` and `pull-request` move into
 `ehos-core` (#1507), so that the move is judged by it.
 
@@ -81,10 +80,11 @@ cases read from the base, with the cost of each run.
 - **A judge model** reads each report with the case's defect and criterion, which the review never
   sees, and answers in JSON whether the report found it, quoting the words that did. For a control
   it counts the findings of high or medium weight, which are reported, not scored.
-- **The author runs it**, with their own Claude credential, and copies the `Benchmark:` line it
-  prints into the pull request's description. CI does not run it. CI's `review section` check lists
-  the pull request's changed files, and fails a change under `plugins/ehos-core/` or
-  `plugins/*/skills/pre-pr-review/` whose description has no `Benchmark:` line.
+- **The author runs it when they choose**, with their own Claude credential, and copies the
+  `Benchmark:` line it prints into the pull request's description. CI neither runs it nor asks for
+  the line. A sample of a few cases, one run each, gives a weak signal, and a full run costs about
+  $20 at the API's list price; a check that demanded it of every change to the review would cost
+  more than it tells. This departs from T-33, which asked that CI read the result.
 
 ### Consequences
 
@@ -101,8 +101,9 @@ cases read from the base, with the cost of each run.
 - Bad, because the review reads the range from files and cannot run git as the procedure says,
   so the benchmark judges the procedure a little apart from how it runs. Mitigation: the prompt
   says so, and the first runs, whose Bash was refused, caught as many cases as those that had it.
-- Bad, because the result is the author's word: CI checks that a line is there, not that it is
-  true. Mitigation: a reviewer runs `mix bench run` on the same base and gets the same sample.
+- Bad, because nothing makes the author run it, and the result is the author's word. Mitigation:
+  `.claude/review.md` asks a change to the review to say how it was judged, and a reviewer runs
+  `mix bench run` on the same base and gets the same sample.
 - Bad, because a run costs time and tokens: on a subscription, its limits; with an API key, money.
   The cost the line gives is `claude`'s price at the API's list. The first measured run is in "More
   information".
@@ -124,10 +125,8 @@ cases read from the base, with the cost of each run.
 - `Bench.CasesTest` fails when a case does not parse, names a commit this repository lacks, or names
   a file its head does not have.
 - `BenchTest` fails when a run reads its settings or cases from anywhere but the base, loads a
-  plugin other than its side's, or gives the review a tool beyond reading, `git` and the programs
-  that only read.
-- `review section`'s tests in `packages/review` fail when a description without a `Benchmark:` line
-  passes for a change to the review, or one with no such change fails.
+  plugin other than its side's, or lets the review use Bash or read beyond its case, its range and
+  its side's plugins.
 
 ## Pros and cons of the options
 
@@ -158,6 +157,10 @@ cases read from the base, with the cost of each run.
 
 Decided under [#1560](https://github.com/EmpoweredHouse/ehos-tools/issues/1560), one comment for
 each decision.
+
+At first CI's `review section` check failed a change to the review whose description had no
+`Benchmark:` line. The maintainer dropped that requirement before the pull request merged, after
+the measured runs below showed how weak and how costly one run is.
 
 The first measured runs, on 10 December 2026, with the same `pre-pr-review` on both sides
 (`ehos-dev` 0.21.0):

@@ -95,22 +95,19 @@ session does not know. How a machine moves to the pinned tag, and installs `ehos
   `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment of that package.
   Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
   `changelog` check reads.
-- **A change to a procedure the benchmark judges** states the benchmark's result in "How it was
-  tested": the `Benchmark:` line that `mix bench run`, in `packages/bench`, prints, run on the
-  branch as it is reviewed (its `README.md` says how). Those procedures are every file of
-  `plugins/ehos-core/`, and `pre-pr-review` in a domain plugin, until #1507 moves it there. A skill
-  the benchmark has no case for yet, today every skill of `ehos-core`, writes `Benchmark: no cases for <skill>; judged by the two reviews and the
-  user.` The same line goes in for a change to this repository's part of `plan` or `retro`: a move
-  of the `ref` in `.claude/settings.json`, which can bring a new `ehos-core`, or a change to this
-  file, to `AGENTS.md`, "Execution discipline", or to `CONTRIBUTING.md`, "Where the work is
-  recorded" or "From an issue to `main`". CI's `review section` check fails a pull request that
-  changes a file under `plugins/ehos-core/` or `plugins/*/skills/pre-pr-review/` and has no
-  `Benchmark:` line; the rest of this rule is the review's to check.
+- **A change to a procedure of `ehos-core`**, or to `pre-pr-review` in a domain plugin, says in
+  "How it was tested" how it was judged: the `Benchmark:` line that `mix bench run`, in
+  `packages/bench`, prints, run on the branch as it is reviewed (its `README.md` says how), or that
+  the two reviews and the user judged it. Running the benchmark is the author's choice; it is worth
+  its cost for a change that may make the review find more or less. The same holds for a change to
+  this repository's part of `plan` or `retro`: a move of the `ref` in `.claude/settings.json`,
+  which can bring a new `ehos-core`, or a change to this file, to `AGENTS.md`, "Execution
+  discipline", or to `CONTRIBUTING.md`, "Where the work is recorded" or "From an issue to
+  `main`". No check reads this; the review does.
 - **No sections of its own** beyond the template's.
 
-CI's `review section` check fails while `## Review` is missing or empty, or while a change to a
-procedure the benchmark judges has no `Benchmark:` line, and runs again when the description is
-edited.
+CI's `review section` check fails while `## Review` is missing or empty, and runs again when the
+description is edited.
 
 ## Before a fix
 

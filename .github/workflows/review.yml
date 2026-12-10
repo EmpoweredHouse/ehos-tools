@@ -1,6 +1,5 @@
 # Checks, where a pull request lands, that its description records its author's review
-# (docs/adr/0003-ci-checks-that-a-pull-request-records-its-authors-review.md), and, for a change
-# to a procedure the benchmark judges, its result (T-55). A workflow of its
+# (docs/adr/0003-ci-checks-that-a-pull-request-records-its-authors-review.md). A workflow of its
 # own, so that editing the description runs this one job, not the whole of CI.
 name: Review
 
@@ -26,9 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         # The job runs the pull request's own code and needs no git access after the checkout.
-        # The merge commit and its first parent, for the files the pull request changes.
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
         with:
@@ -37,8 +34,6 @@ jobs:
       # The description reaches the task through the environment, never through the script's
       # text, so nothing in it is run by the shell.
       - run: mix deps.get --only dev --check-locked
-      # The merge commit lists the files it changes: a change to a procedure the benchmark judges
-      # must state the benchmark's result (T-55).
       - run: mix review pull_request
         env:
           PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}

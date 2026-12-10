@@ -292,7 +292,7 @@ CI:
 
 | Job | Proves |
 | --- | --- |
-| `review section` | the description has a `## Review` section with something in it ([T-03](docs/adr/0003-ci-checks-that-a-pull-request-records-its-authors-review.md)), and a `Benchmark:` line when the change touches `plugins/ehos-core/` or a `pre-pr-review` skill ([T-55](docs/adr/0055-the-method-s-benchmark-is-packages-bench-which-runs-a-review-skill-before-and-after-a-change-on-real-misses-named-by-their-commits-and-the-author-states-its-result.md)); re-running a failed run reads the description it had, so edit the description instead |
+| `review section` | the description has a `## Review` section with something in it ([T-03](docs/adr/0003-ci-checks-that-a-pull-request-records-its-authors-review.md)); re-running a failed run reads the description it had, so edit the description instead |
 
 [`.github/workflows/changelog.yml`](.github/workflows/changelog.yml) does the same for the
 changelog, on every pull request and every edit of its description, and on every push to `main`:
@@ -428,9 +428,7 @@ change to the managers made these errors:
   section (the pull request template has it) says what the reviews found, or that the change is
   documentation alone. Where the pull request lands, CI's `review section` check fails while
   that section is missing or holds nothing but comments, code and Markdown's structure; what it
-  says is for whoever reads the pull request to judge. A change to `plugins/ehos-core/` or to a
-  `pre-pr-review` skill also needs the `Benchmark:` line of `mix bench run` in "How it was
-  tested", and the check fails without it.
+  says is for whoever reads the pull request to judge.
   A contributor outside the team, without Claude Code, does not run the two reviews or
   `mix review record`: the `## Review` section says what they checked. A maintainer runs the two
   reviews on the pull request's commits before it merges.
@@ -634,9 +632,10 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `ehos-app-vX.Y.Z`, and push them, on the user's go; then take each domain plugin's further steps
   above. The pull request that moves the `ehos-app plugin` pin moves the `ehos-core plugin` pin
   beside it, to the same commit and `ehos-core`'s new version, with a changie fragment of
-  `ehos_app`. `mix review.plugins` holds `ehos-core` as it holds the others. A pull request that changes it
-  states the benchmark's result, the `Benchmark:` line of `mix bench run` in `packages/bench`
-  (`.claude/review.md`, "The pull request"); CI's `review section` check fails it without one.
+  `ehos_app`. `mix review.plugins` holds `ehos-core` as it holds the others. A pull request that
+  changes it says how it was judged: the `Benchmark:` line of `mix bench run` in
+  `packages/bench`, when the author ran it, or the two reviews and the user
+  (`.claude/review.md`, "The pull request").
 - **Moving `diagram-design`.** The marketplace lists Cathryn Lavery's `diagram-design` from its own
   repository, pinned to one commit (`sha` in `.claude-plugin/marketplace.json`), since it has no
   tags and changes often. To take a later version, read what changed between the two commits: its

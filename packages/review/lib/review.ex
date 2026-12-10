@@ -95,23 +95,4 @@ defmodule Review do
   """
   @spec pull_request_body(String.t() | nil) :: :ok | {:error, String.t()}
   def pull_request_body(body), do: EhosApp.Review.pull_request_body(body, @opts)
-
-  @doc """
-  CI's check of a pull request whose merge commit is `HEAD` in the checkout `dir`: its description
-  records the review (`pull_request_body/1`), and, where it changes a procedure the benchmark
-  judges, states the benchmark's result (`Review.Benchmark.check/2`).
-
-  Reads the description from `PULL_REQUEST_BODY` through the `EhosApp.Env` in `opts[:env]`, and
-  lists the files the merge commit changes against its first parent through the `Review.Git` in
-  `opts[:git]`, as the repository's other checks of a pull request do.
-  """
-  @spec pull_request(Path.t(), keyword()) :: :ok | {:error, String.t()}
-  def pull_request(dir, opts \\ []) do
-    env = Keyword.get(opts, :env, EhosApp.EnvImpl)
-    git = Keyword.get(opts, :git, Review.GitImpl)
-    body = env.get("PULL_REQUEST_BODY")
-
-    with :ok <- pull_request_body(body),
-         do: Review.Benchmark.check(body, git.changed_files(dir, "HEAD"))
-  end
 end

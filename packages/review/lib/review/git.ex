@@ -1,7 +1,7 @@
 defmodule Review.Git do
   @moduledoc """
-  What `Review.Changelog`, `Review.Plugins` and `Review.pull_request/2` read of a git repository,
-  as a way out, so that their tests can say what the commits hold (T-20).
+  What `Review.Changelog` and `Review.Plugins` read of a git repository, as a way out, so that
+  their tests can say what the commits hold (T-20).
 
   Each callback raises when git fails: the repository is the checkout CI or the developer runs
   the check in, and a commit it cannot read is an error to stop on, never a change to pass.
