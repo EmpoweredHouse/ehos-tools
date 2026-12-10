@@ -32,6 +32,18 @@ defmodule Ehosctl.ProjectKey do
     end
   end
 
+  @doc """
+  The top directory of the worktree `dir` is in, or `nil` when `dir` is in no repository, or git
+  cannot be run.
+  """
+  @spec top(Path.t()) :: Path.t() | nil
+  def top(dir) do
+    case git(dir, ["rev-parse", "--show-toplevel"]) do
+      {:ok, path} when path != "" -> path
+      _not_a_repository -> nil
+    end
+  end
+
   # What git says on stderr stays off the person's terminal: a failure means no key from that
   # source.
   defp git(dir, args) do

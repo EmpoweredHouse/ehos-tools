@@ -176,14 +176,17 @@ defmodule Ehosctl.CLI do
   # installation (T-14); `login`'s are its URL's, which it settles itself. Returns the command's
   # result, and the installation it was handed, for the notice.
   defp run(command, path, parsed, opts, json?) do
+    opts = here_put(command, opts)
+
     if command.plane() == :governed and not chooses_installation?(command) do
       dir = Keyword.get_lazy(opts, :config_dir, &Config.dir/0)
-
       env = Ehosctl.SystemEnv.current().all()
+      here = opts[:here]
 
       with {:ok, config} <- Config.read(dir),
            {:ok, {name, %{"url" => url}} = installation, from} <-
-             Config.selected(config, parsed.options[:installation], env) do
+             Config.selected(config, parsed.options[:installation], env, here.project),
+           {:ok, parsed} <- project_app(command, path, parsed, here) do
         opts =
           opts
           |> Keyword.put(:installation, installation)
@@ -191,7 +194,7 @@ defmodule Ehosctl.CLI do
           |> Config.trusting(installation)
 
         # Before it runs, so a person at a terminal reads which installation, and why (T-52).
-        Ehosctl.InstallationLine.say(name, url, from, json?)
+        Ehosctl.InstallationLine.say(name, url, from, json?, here)
         {command.call(path, parsed, opts), installation}
       else
         error -> {error, nil}
@@ -207,6 +210,35 @@ defmodule Ehosctl.CLI do
       opts = opts |> chosen_put(chosen) |> Config.trusting(installation)
       {command.call(path, parsed, opts), installation}
     end
+  end
+
+  # The repository and the application of the directory, read once for a command that talks to an
+  # installation (T-55); `login` is given its installation's URL, and a local command none.
+  defp here_put(command, opts) do
+    if command.plane() != :local and command.name() != :login,
+      do: Keyword.put_new_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end),
+      else: opts
+  end
+
+  # A required `--app` left out is the directory's application (T-55), for the subcommands whose
+  # command says so; with none known, the command is refused as Optimus refused it before.
+  defp project_app(command, path, %{options: %{app: nil}} = parsed, here) do
+    cond do
+      not optional_with(command, :takes_project_app?, [path]) -> {:ok, parsed}
+      here.application -> {:ok, put_in(parsed.options.app, here.application)}
+      true -> {:error, :invalid, no_app()}
+    end
+  end
+
+  defp project_app(_command, _path, parsed, _here), do: {:ok, parsed}
+
+  defp no_app do
+    Ehosctl.Failure.new(
+      "Name the application with --app. ehosctl knows the application of a directory only " <>
+        "after `ehosctl verify` ran there.",
+      advice: "Give the application, or check it in its directory:",
+      to_do: ["ehosctl verify"]
+    )
   end
 
   # The application a command names, `deploy <application>`, `--app` or `--application`, which a
@@ -239,7 +271,7 @@ defmodule Ehosctl.CLI do
 
   # Before it runs, as for a governed command handed its installation (T-52).
   defp said({{name, %{"url" => url}} = installation, from}, opts) do
-    Ehosctl.InstallationLine.say(name, url, from, opts[:json?] == true)
+    Ehosctl.InstallationLine.say(name, url, from, opts[:json?] == true, opts[:here])
     {:ok, installation}
   end
 
@@ -252,9 +284,11 @@ defmodule Ehosctl.CLI do
   defp chosen_installation(:unread), do: nil
 
   # An optional callback of `Ehosctl.Command`, `false` when the command does not define it.
-  defp optional?(command, callback) do
+  defp optional?(command, callback), do: optional_with(command, callback, [])
+
+  defp optional_with(command, callback, args) do
     Code.ensure_loaded!(command)
-    function_exported?(command, callback, 0) and apply(command, callback, [])
+    function_exported?(command, callback, length(args)) and apply(command, callback, args)
   end
 
   # `--installation NAME` moves after the subcommand's name: Optimus takes it only on the command

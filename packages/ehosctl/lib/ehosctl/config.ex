@@ -50,7 +50,8 @@ defmodule Ehosctl.Config do
   that does not know links refuses the file rather than writing it back without them.
 
   A governed command talks to the installation named by `--installation`, else by
-  `EHOSCTL_INSTALLATION`, else the current one (`select/3`).
+  `EHOSCTL_INSTALLATION`, else the address `EHOSCTL_URL` gives, else the one the repository it runs
+  in is linked to, else the current one (`select/4`).
 
   Every function that touches the disk takes the directory, so tests and callers decide where;
   `dir/1` is where `ehosctl` itself looks. Every command that changes the file changes it
@@ -478,7 +479,8 @@ defmodule Ehosctl.Config do
   @doc """
   The installation a governed command talks to: the one `flag` names (`--installation`),
   else the one `env` names (`EHOSCTL_INSTALLATION`), else the address `EHOSCTL_URL` gives, else
-  the current one.
+  the one the repository `project` is linked to (T-55), else the current one. A variable wins over
+  a link, as a name the person or a job gives for this one command.
 
   An address from `EHOSCTL_URL` (T-18) is known to no `config.json`: it is returned under the
   name `#{inspect("EHOSCTL_URL")}`, which no kept installation can have, with `"via" =>
@@ -488,25 +490,33 @@ defmodule Ehosctl.Config do
   With none of them, or a name that is not in `config`, the command cannot talk to any
   installation, which is an error of kind `:not_signed_in`.
   """
-  @spec select(t(), name() | nil, %{String.t() => String.t()}) ::
+  @spec select(t(), name() | nil, %{String.t() => String.t()}, project() | nil) ::
           {:ok, {name(), installation()}} | error()
-  def select(%__MODULE__{} = config, flag, env \\ Ehosctl.SystemEnv.current().all()) do
-    with {:ok, installation, _from} <- selected(config, flag, env), do: {:ok, installation}
+  def select(
+        %__MODULE__{} = config,
+        flag,
+        env \\ Ehosctl.SystemEnv.current().all(),
+        project \\ nil
+      ) do
+    with {:ok, installation, _from} <- selected(config, flag, env, project),
+         do: {:ok, installation}
   end
 
   @doc """
-  `select/3`'s installation, and where it came from, for the line a command prints before it acts
+  `select/4`'s installation, and where it came from, for the line a command prints before it acts
   (`Ehosctl.InstallationLine`, T-52).
   """
-  @spec selected(t(), name() | nil, %{String.t() => String.t()}) ::
+  @spec selected(t(), name() | nil, %{String.t() => String.t()}, project() | nil) ::
           {:ok, {name(), installation()}, Ehosctl.InstallationLine.from()} | error()
-  def selected(%__MODULE__{} = config, flag, env) do
+  def selected(%__MODULE__{} = config, flag, env, project \\ nil) do
     from_env = if present?(env["EHOSCTL_INSTALLATION"]), do: env["EHOSCTL_INSTALLATION"]
+    linked = linked(config, project)
 
     cond do
       flag -> from(named(config, flag), :flag)
       from_env -> from(named(config, from_env), :env)
       present?(env["EHOSCTL_URL"]) -> from(from_url(env["EHOSCTL_URL"]), :url)
+      linked -> from(named(config, linked), :project)
       true -> from(current(config), :current)
     end
   end
@@ -602,8 +612,9 @@ defmodule Ehosctl.Config do
   def from_url?(_installation), do: false
 
   @doc """
-  The installation a command that also runs without one talks to, as `select/3` chooses it from
-  the configuration in `opts[:config_dir]`, or `nil` when none is named and none is current. One
+  The installation a command that also runs without one talks to, as `select/4` chooses it from
+  the configuration in `opts[:config_dir]` and the repository in `opts[:here]`
+  (`Ehosctl.Here`), or `nil` when none is named, linked or current. One
   named, by `flag` or `EHOSCTL_INSTALLATION` (in the environment, `Ehosctl.SystemEnv`), must be known.
   When `opts[:chosen]` holds what `Ehosctl.CLI` chose, and said on stderr, for this command, it
   is that answer: neither `flag` nor the configuration is read again (T-52).
@@ -636,8 +647,10 @@ defmodule Ehosctl.Config do
     named? =
       flag != nil or present?(env["EHOSCTL_INSTALLATION"]) or present?(env["EHOSCTL_URL"])
 
+    project = opts |> Keyword.get(:here, Ehosctl.Here.nowhere()) |> Map.get(:project)
+
     with {:ok, config} <- read(config_dir) do
-      case selected(config, flag, env) do
+      case selected(config, flag, env, project) do
         {:ok, installation, from} -> {:ok, {installation, from}}
         {:error, :not_signed_in, _message} when not named? -> {:ok, nil}
         error -> error

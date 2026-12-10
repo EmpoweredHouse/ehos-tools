@@ -244,6 +244,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.SignInImpl,
           Ehosctl.SystemEnv,
           Ehosctl.SystemEnvImpl,
+          Ehosctl.Here,
+          Ehosctl.HereImpl,
           Ehosctl.SystemKeychain,
           Ehosctl.SystemKeychainImpl,
           Ehosctl.Terminal,

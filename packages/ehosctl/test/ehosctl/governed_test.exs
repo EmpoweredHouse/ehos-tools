@@ -158,6 +158,51 @@ defmodule Ehosctl.GovernedTest do
     def call([], _parsed, _opts), do: {:ok, %{text: "signed in", json: nil}}
   end
 
+  # Needs an application, as `secrets` does: its `--app` is the directory's when left out.
+  defmodule Secrets do
+    @moduledoc false
+    @behaviour Ehosctl.Command
+
+    @impl true
+    def name, do: :secrets
+    @impl true
+    def plane, do: :governed
+    @impl true
+    def group, do: :applications
+    @impl true
+    def summary, do: "A command of this test."
+    @impl true
+    def takes_project_app?(path), do: path == []
+    @impl true
+    def spec,
+      do: [about: "Say which application.", options: [app: [long: "--app", value_name: "APP"]]]
+
+    @impl true
+    def call([], parsed, opts),
+      do: {:ok, %{text: "#{parsed.options.app} #{opts[:application]}", json: nil}}
+  end
+
+  # Its `--app` is optional, and means something when it is left out, as `roles` does.
+  defmodule Roles do
+    @moduledoc false
+    @behaviour Ehosctl.Command
+
+    @impl true
+    def name, do: :roles
+    @impl true
+    def plane, do: :governed
+    @impl true
+    def group, do: :access
+    @impl true
+    def summary, do: "A command of this test."
+    @impl true
+    def spec,
+      do: [about: "Say which application.", options: [app: [long: "--app", value_name: "APP"]]]
+
+    @impl true
+    def call([], parsed, _opts), do: {:ok, %{text: inspect(parsed.options.app), json: nil}}
+  end
+
   setup %{tmp_dir: dir} do
     :ok =
       Config.write(
@@ -422,6 +467,94 @@ defmodule Ehosctl.GovernedTest do
              }
     end
   end
+
+  describe "a governed command in a repository" do
+    setup %{tmp_dir: dir} do
+      {:ok, config} = Config.read(dir)
+      {:ok, config} = Config.link(config, "github.com/acme/shop", "staging")
+      :ok = Config.write(config, dir)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+      :ok
+    end
+
+    test "talks to the installation the repository is linked to, and says so", %{tmp_dir: dir} do
+      here("github.com/acme/shop", "shop")
+
+      stderr =
+        capture_io(:stderr, fn -> assert governed(["whoami"], dir) == {0, "staging at u2\n"} end)
+
+      assert stderr ==
+               "Installation: staging (u2), from this project, for the application shop\n"
+    end
+
+    test "takes a name given for the command over the link", %{tmp_dir: dir} do
+      here("github.com/acme/shop", nil)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["whoami", "--installation", "local"], dir) == {0, "local at u1\n"}
+        end)
+
+      assert stderr == "Installation: local (u1), from --installation\n"
+
+      stub(Ehosctl.SystemEnvMock, :all, fn -> %{"EHOSCTL_INSTALLATION" => "local"} end)
+
+      stderr =
+        capture_io(:stderr, fn -> assert {0, "local at u1\n"} = governed(["whoami"], dir) end)
+
+      assert stderr == "Installation: local (u1), from EHOSCTL_INSTALLATION\n"
+    end
+
+    test "in a repository with no link, talks to the current installation and says how to link",
+         %{tmp_dir: dir} do
+      here("github.com/acme/notes", nil)
+
+      stderr =
+        capture_io(:stderr, fn -> assert governed(["whoami"], dir) == {0, "local at u1\n"} end)
+
+      assert stderr ==
+               "Installation: local (u1), the current installation. This project has no link " <>
+                 "to an installation: run `ehosctl link` to make one.\n"
+    end
+
+    test "that chooses its installation takes the link too", %{tmp_dir: dir} do
+      here("github.com/acme/shop", nil)
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["chooser"], dir, [Chooser]) == {0, ~s({"staging", "staging pem"}\n)}
+        end)
+
+      assert stderr == "Installation: staging (u2), from this project\n"
+    end
+
+    test "takes the directory's application for a required --app left out", %{tmp_dir: dir} do
+      here("github.com/acme/shop", "shop")
+
+      capture_io(:stderr, fn ->
+        assert governed(["secrets"], dir, [Secrets]) == {0, "shop shop\n"}
+        assert governed(["secrets", "--app", "ledger"], dir, [Secrets]) == {0, "ledger ledger\n"}
+        assert governed(["roles"], dir, [Roles]) == {0, "nil\n"}
+      end)
+    end
+
+    test "refuses a required --app left out where no application is known", %{tmp_dir: dir} do
+      here("github.com/acme/shop", nil)
+      # Not at a terminal, so the error has no colour.
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> false end)
+
+      stderr =
+        capture_io(:stderr, fn -> assert governed(["secrets"], dir, [Secrets]) == {2, ""} end)
+
+      assert stderr ==
+               "ehosctl: Name the application with --app. ehosctl knows the application of a " <>
+                 "directory only after `ehosctl verify` ran there.\nWhat to do:\n  Give the " <>
+                 "application, or check it in its directory:\n  ehosctl verify\n"
+    end
+  end
+
+  defp here(project, application),
+    do: stub(Ehosctl.HereMock, :here, fn -> %{project: project, application: application} end)
 
   defp governed(argv, dir, commands \\ [Whoami]) do
     capture_io(fn ->
