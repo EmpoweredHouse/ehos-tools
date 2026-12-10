@@ -5,8 +5,8 @@ defmodule Review.Benchmark do
   `packages/bench`, or, for a skill with no cases yet, a line that says so.
 
   The procedures are every file of the `ehos-core` plugin and of a domain plugin's
-  `pre-pr-review`, which `ehos-core` takes over (ehos-tools#1507). The check reads that a line is
-  there, not that it is true: the author ran the benchmark, and a reviewer can run it again.
+  `pre-pr-review`, until `ehos-core` holds it. The check reads that a line is there, not that it
+  is true: the author ran the benchmark, and a reviewer can run it again.
   """
 
   @judged [~r{\Aplugins/ehos-core/}, ~r{\Aplugins/[^/]+/skills/pre-pr-review/}]

@@ -352,10 +352,13 @@ defmodule Bench do
 
   defp chosen(cases, nil, settings, seed), do: {:ok, Sample.take(cases, settings.sample, seed)}
 
-  defp chosen(cases, names, _settings, _seed) do
+  defp chosen(cases, names, settings, _seed) do
     case Enum.reject(names, fn name -> Enum.any?(cases, &(&1.name == name)) end) do
-      [] -> {:ok, Enum.filter(cases, &(&1.name in names))}
-      unknown -> {:error, "the base has no case #{Enum.join(unknown, ", ")}"}
+      [] ->
+        {:ok, Enum.filter(cases, &(&1.name in names))}
+
+      unknown ->
+        {:error, "the base has no case #{Enum.join(unknown, ", ")} for #{settings.skill}"}
     end
   end
 

@@ -93,7 +93,7 @@ defmodule BenchTest do
       assert Enum.map(plan.cases, & &1.name) == ["miss"]
 
       assert Bench.plan(@dir, @work, git: Bench.GitMock, cases: ["miss", "nothing"]) ==
-               {:error, "the base has no case nothing"}
+               {:error, "the base has no case nothing for pre-pr-review"}
     end
 
     test "refuses a base without the benchmark" do
@@ -270,8 +270,10 @@ defmodule BenchTest do
                :skipped
              ]
 
-      assert Bench.Report.line(plan, results) =~ "caught 1 of 1 before, 0 of 1 after"
-      assert Bench.Report.line(plan, results) =~ "n=1; 3 skipped at the ceiling;"
+      assert Bench.Report.line(plan, results) ==
+               "Benchmark: pre-pr-review, cases and settings of b00000000000, sample 2 (seed 2952790016), " <>
+                 "claude-opus-5-5: caught 1 of 1 before, 0 of 1 after; control findings none before, none after; n=1; 3 skipped at the ceiling; " <>
+                 "2 min, 0.0 M tokens, $40.15 at API list price."
     end
 
     test "a review that fails is not judged, is said, and counts as its whole budget", %{
@@ -297,9 +299,10 @@ defmodule BenchTest do
       assert Enum.map(results, & &1.verdict) == [{:error, stopped}, {:error, stopped}]
       assert Enum.map(results, & &1.review.cost_usd) == [5, 5]
 
-      assert Bench.Report.line(plan, results) =~ "caught 0 of 1 before, 0 of 1 after"
-      assert Bench.Report.line(plan, results) =~ "n=1; 2 failed;"
-      assert Bench.Report.line(plan, results) =~ "$10.00 at API list price."
+      assert Bench.Report.line(plan, results) ==
+               "Benchmark: pre-pr-review, cases and settings of b00000000000, sample 1 (seed 2952790016), " <>
+                 "claude-opus-5-5: caught 0 of 1 before, 0 of 1 after; control findings none before, none after; n=1; 2 failed; " <>
+                 "2 min, 0.0 M tokens, $10.00 at API list price."
     end
 
     test "removes the worktrees when a review raises", %{tmp_dir: work} do

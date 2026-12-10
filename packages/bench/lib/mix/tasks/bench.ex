@@ -17,10 +17,9 @@ defmodule Mix.Tasks.Bench do
     * `--case <name>` - this case in place of the sample, repeatable: to try a new case once it is
       on the base, or to look again at one
 
-  Run it in `packages/bench`. The worktrees and the reports go to a new directory for each run,
-  under the system's temporary directory and outside every checkout, so that two runs never share
-  one, so that no `CLAUDE.md` of this one is
-  read by a review; the reports stay there.
+  Run it in `packages/bench`. Each run puts its worktrees and reports in a new directory under the
+  system's temporary directory, so that two runs never share one, and outside every checkout, so
+  that a review reads no `CLAUDE.md` of this one. The reports stay there.
   """
 
   use Mix.Task

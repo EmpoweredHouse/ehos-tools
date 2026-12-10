@@ -36,17 +36,12 @@ defmodule Review.BenchmarkTest do
     end
 
     test "refuses a change to a procedure with no line, naming the file" do
-      assert {:error, message} =
-               Review.Benchmark.check(body("Nothing."), [
-                 "README.md",
-                 "plugins/ehos-dev/skills/pre-pr-review/references/correctness.md"
-               ])
-
-      assert message =~
-               "the pull request changes " <>
-                 "plugins/ehos-dev/skills/pre-pr-review/references/correctness.md, a procedure"
-
-      assert message =~ "Run `mix bench run` in packages/bench"
+      assert Review.Benchmark.check(body("Nothing."), [
+               "README.md",
+               "plugins/ehos-dev/skills/pre-pr-review/references/correctness.md"
+             ]) ==
+               {:error,
+                refusal("plugins/ehos-dev/skills/pre-pr-review/references/correctness.md")}
     end
 
     test "refuses a line in a comment, a code block, or with nothing after it" do
@@ -59,13 +54,15 @@ defmodule Review.BenchmarkTest do
             "Benchmark:",
             "The Benchmark: is missing."
           ] do
-        assert {:error, _message} = Review.Benchmark.check(body(text), changed), text
+        assert Review.Benchmark.check(body(text), changed) ==
+                 {:error, refusal("plugins/ehos-core/skills/plan/SKILL.md")},
+               text
       end
     end
 
     test "refuses a description that is nil for a change to a procedure" do
-      assert {:error, _message} =
-               Review.Benchmark.check(nil, ["plugins/ehos-core/agents/reader.md"])
+      assert Review.Benchmark.check(nil, ["plugins/ehos-core/agents/reader.md"]) ==
+               {:error, refusal("plugins/ehos-core/agents/reader.md")}
     end
   end
 
@@ -93,6 +90,15 @@ defmodule Review.BenchmarkTest do
                Review.pull_request("repo", env: Review.EnvMock, git: Review.GitMock)
     end
   end
+
+  defp refusal(path),
+    do:
+      "the pull request changes #{path}, a procedure the benchmark judges, and its description " <>
+        "has no `Benchmark:` line. Run `mix bench run` in packages/bench and copy the line it " <>
+        "prints into \"How it was tested\". For a skill with no cases, write `Benchmark: no " <>
+        "cases for <skill>; judged by the two reviews and the user.` (.claude/review.md, \"The " <>
+        "pull request\"). Then edit the description: re-running the job reads the description " <>
+        "it had."
 
   defp body(tested),
     do:
