@@ -577,7 +577,8 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp known(:up, name, from, [_ | _] = servers, _opts) when from in [:current, :default] do
+  defp known(:up, name, from, [_ | _] = servers, _opts)
+       when from in [:current, :project, :default] do
     if name in servers do
       {:ok, name}
     else

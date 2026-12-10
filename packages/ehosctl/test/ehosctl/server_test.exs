@@ -169,6 +169,29 @@ defmodule Ehosctl.ServerTest do
                  "link to an installation: run `ehosctl link` to make one.\n"
     end
 
+    test "up refuses the link's installation that has no server here, as it does the current one",
+         %{opts: opts, home: home} do
+      made(home, "acme")
+
+      :ok =
+        Config.write(
+          %Config{
+            installations: %{
+              "acme" => %{"url" => "https://a"},
+              "staging" => %{"url" => "https://s"}
+            },
+            links: %{"github.com/acme/shop" => "staging"}
+          },
+          opts[:config_dir]
+        )
+
+      shop = Keyword.put(opts, :here, %{project: "github.com/acme/shop", application: nil})
+
+      assert {:error, :invalid, message} = Ehosctl.Server.installation(nil, shop, :up)
+      assert message =~ "staging (the link of this project)"
+      assert message =~ "`up` makes a new server only for a name that you give"
+    end
+
     test "reads the repository itself for a local command, which the CLI hands none", %{
       opts: opts,
       home: home
