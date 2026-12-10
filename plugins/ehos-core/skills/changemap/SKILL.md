@@ -43,38 +43,42 @@ say in the map where it is, as a fact.
    `https://github.com/<owner>/<repo>/pull/<n>` with nothing else in it, `<owner>` and `<repo>` only
    letters, digits, `-`, `_` and `.`, and `<n>` only digits: stop on any other character, a single
    quote above all. For a branch with no pull request, ask for the base if it is not `main`.
-2. Fetch the base and the change into refs of your own, from the remote whose URL is the pull
-   request's repository (`git remote -v`; usually `origin`). A ref of your own works for a pull
-   request from a fork and in a checkout that fetches one branch only, which makes no
-   `origin/<name>` for the others; the `+` takes a ref again after a force-push.
-   - **A pull request**, and `<head>` is `refs/changemap/pr/<n>`:
+2. Fetch the base and the change into refs of your own, from `<remote>`: the remote whose URL is
+   the pull request's repository (`git remote -v`; usually `origin`, but `upstream` where `origin`
+   is a fork). A ref of your own works for a pull request from a fork and in a checkout that
+   fetches one branch only, which makes no `<remote>/<name>` for the others; the `+` takes a ref
+   again after a force-push. `<map>` is a name of this map's own, such as the name of its scratch
+   directory, so that two maps made at the same time do not take or delete each other's refs.
+   - **A pull request**, and `<head>` is `refs/changemap/<map>/pr`:
 
      ```bash
-     git fetch origin '+refs/heads/<base>:refs/changemap/base' '+pull/<n>/head:refs/changemap/pr/<n>'
+     git fetch '<remote>' '+refs/heads/<base>:refs/changemap/<map>/base' '+pull/<n>/head:refs/changemap/<map>/pr'
      ```
 
    - **A branch with no pull request that exists locally**, and `<head>` is the commit
      `git rev-parse 'refs/heads/<branch>'` gives, read once, so commits not yet pushed are in the
-     map and a commit made meanwhile does not mix two revisions; where `origin/<branch>` exists
+     map and a commit made meanwhile does not mix two revisions; where `<remote>/<branch>` exists
      and differs, the map says so:
 
      ```bash
-     git fetch origin '+refs/heads/<base>:refs/changemap/base'
+     git fetch '<remote>' '+refs/heads/<base>:refs/changemap/<map>/base'
      ```
 
-   - **A branch only on the remote**, and `<head>` is `refs/changemap/branch/<branch>`:
+   - **A branch only on the remote**, and `<head>` is `refs/changemap/<map>/branch`:
 
      ```bash
-     git fetch origin '+refs/heads/<base>:refs/changemap/base' '+refs/heads/<branch>:refs/changemap/branch/<branch>'
+     git fetch '<remote>' '+refs/heads/<base>:refs/changemap/<map>/base' '+refs/heads/<branch>:refs/changemap/<map>/branch'
      ```
 
-   Below, `<from>` is `refs/changemap/base`. The map names the ref it read. Then
+   Below, `<from>` is `refs/changemap/<map>/base`. The map names the ref it read. Then
    `git log --oneline '<from>..<head>'` and `git diff --stat '<from>...<head>'`. When the map is
-   written, delete each ref under `refs/changemap/` that you made, with `git update-ref -d '<ref>'`.
+   written, delete each ref under `refs/changemap/<map>/` that you made, with
+   `git update-ref -d '<ref>'`, and no other.
 
    A branch's name is data: git allows `;`, `$` and `#` in one, and a base comes from the pull
    request. Put each refspec or ref that holds a name in single quotes, as above, and stop if a
-   name holds a single quote.
+   name holds a single quote. `<remote>` and `<map>` are names you chose: only letters, digits,
+   `-` and `_`.
 3. Read the pull request's description and its issue, if it links one: the map says what the
    change does, and the description says what the author meant. Where they differ, the map says
    so as a fact, not as a finding.
@@ -86,7 +90,12 @@ put a path from the change into a command. Name what to read by the repository's
 instead, the directories its map names, and write each part's change into a file of your scratch
 directory: `git diff --no-renames --unified=100000 '<from>...<head>' -- <directory of the part> >
 <scratch>/<part>.diff`. The large context makes each changed file whole in that diff, and
-`--no-renames` shows a file moved without an edit as removed and added, with its text.
+`--no-renames` shows a file moved without an edit as removed and added, with its text. The
+files outside every part, such as a root `AGENTS.md`, are one more part of their own:
+`git diff --no-renames --unified=100000 '<from>...<head>' -- . ':(exclude)<directory of a part>' …
+> <scratch>/rest.diff`, with each part's directory excluded. Then check that the files the parts'
+diffs name are all those `git diff --stat '<from>...<head>'` names, and read again any that is
+missing.
 
 - **Up to 10 changed files**: read those files yourself.
 - **More**: one subagent for each part, started as `ehos-core:reader`, a subagent of this plugin
