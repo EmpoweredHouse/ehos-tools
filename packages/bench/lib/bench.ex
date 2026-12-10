@@ -22,8 +22,11 @@ defmodule Bench do
 
   # What a review may use: reading, and its skills and subagents. No Bash: no allow or deny list of
   # commands keeps git and a shell from running a program or reaching the network, so the run
-  # writes the range's log and diff to files the review reads (T-55).
+  # writes the range's log and diff to files the review reads (T-55). It reads only its checkout,
+  # its range and its side's plugins (`reads/3`): the side's tree holds every case, and the
+  # reports the other side's answer.
   @tools "Read,Grep,Glob,Skill,Agent"
+  @reading ~w(Read Grep Glob)
 
   # The most one judge may spend. It reads one report with no tool, which cost about $0.02 in the
   # first runs; the ceiling's remainder bounds it further.
@@ -137,19 +140,16 @@ defmodule Bench do
 
   @doc """
   The arguments of `claude` for a review of `bench_case` on `side`, the side's tree checked out
-  at `tree` and the case at `checkout`, with `budget` the most it may spend: the settings' budget
-  for a review unless given.
+  at `tree` and the case at `checkout`, with `budget` the most it may spend.
 
   Only the side's plugins load: no settings of the machine (`--setting-sources ""`), so no other
   plugin, hook or permission. The review reads files and runs its skills and subagents, and
-  nothing else: no Bash, so it reads the range from the files `run/2` writes, and anything else is
-  refused without a prompt (`--permission-mode dontAsk`). `plan/3` refuses a side whose plugins
+  nothing else: no Bash, so it reads the range from the files `run/2` writes, and it reads only
+  the case's checkout, its range and the side's plugins. Anything else is refused without a
+  prompt (`--permission-mode dontAsk`). `plan/3` refuses a side whose plugins
   carry hooks or servers, which would run outside these permissions.
   """
-  @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t(), number() | nil) ::
-          [String.t()]
-  def review_args(plan, side, tree, checkout, bench_case, budget \\ nil)
-
+  @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t(), number()) :: [String.t()]
   def review_args(
         %Plan{settings: settings} = plan,
         %Side{} = side,
@@ -176,24 +176,24 @@ defmodule Bench do
         "--tools",
         @tools,
         "--allowedTools",
-        @tools,
+        reads([checkout, range(plan, bench_case) | Enum.map(side.plugins, &Path.join(tree, &1))]),
         "--permission-mode",
         "dontAsk",
         "--max-budget-usd",
-        usd(budget || settings.run_budget_usd)
+        usd(budget)
       ]
   end
 
   @doc """
   The arguments of `claude` for the judge of a report on `bench_case`: no tool, no plugin, and
-  `budget` the most it may spend, $1 unless given.
+  `budget` the most it may spend.
   """
   @spec judge_args(Plan.t(), Case.t(), String.t(), number()) :: [String.t()]
   def judge_args(
         %Plan{settings: settings},
         %Case{} = bench_case,
         report,
-        budget \\ @judge_budget_usd
+        budget
       ) do
     prompt =
       case bench_case.expect do
@@ -209,14 +209,14 @@ defmodule Bench do
   Runs `plan`: checks each side and each case out under the plan's `work`, reviews each case on
   each side, and has each report judged, while the ceiling allows. A review or a judge that would
   start once the run has spent the ceiling is skipped, and so is everything after it. Each call
-  may spend its budget or what is left under the ceiling, whichever is less, and one stopped past
-  its time counts as all of it.
+  starts with its budget or what is left under the ceiling, whichever is less, and one stopped
+  past its time counts as all of it; less than a cent left is the ceiling reached.
 
   Each case's log and diff are written to `work/ranges/<id>/`, for the review to read, and the
-  case is checked out at `work/cases/<id>`: `<id>` is a hash of its name, which the review does
-  not see. Each
-  report is written to `work/reports/<case>-<side>-<run>.md`, with the tool calls its permissions
-  refused, so a person can read what the judge read. The worktrees are removed at the end, whatever happened.
+  case is checked out at `work/cases/<id>`: `<id>` is a hash of its name, so that the paths the
+  review reads do not name it. Each report is written to `work/reports/<case>-<side>-<run>.md`,
+  which the review cannot read, with the tool calls its permissions refused, so a person can read
+  what the judge read. The worktrees are removed at the end, whatever happened.
   """
   @spec run(Plan.t(), [option()]) :: [Result.t()]
   def run(%Plan{} = plan, opts \\ []) do
@@ -262,7 +262,7 @@ defmodule Bench do
   end
 
   defp review(plan, {c, side, run}, spent, _trees, _checkouts, _opts)
-       when spent >= plan.settings.ceiling_usd,
+       when plan.settings.ceiling_usd - spent < 0.01,
        do: {skipped(c, side, run), spent}
 
   defp review(plan, {c, side, run}, spent, trees, checkouts, opts) do
@@ -294,7 +294,7 @@ defmodule Bench do
     do: {nil, {:error, error}}
 
   defp judge(plan, _case, _outcome, spent, _claude, _timeout)
-       when spent >= plan.settings.ceiling_usd,
+       when plan.settings.ceiling_usd - spent < 0.01,
        do: {nil, :skipped}
 
   defp judge(plan, c, outcome, spent, claude, timeout) do
@@ -312,8 +312,10 @@ defmodule Bench do
   end
 
   # What a call may spend: its own budget, or what is left under the ceiling if that is less, so
-  # that no call starts with more than the run may still spend.
-  defp allowance(budget, plan, spent), do: min(budget, plan.settings.ceiling_usd - spent)
+  # that no call starts with more than the run may still spend. In whole cents, rounded down:
+  # `claude` refuses a budget of 0, and less than a cent left skips the call.
+  defp allowance(budget, plan, spent),
+    do: min(budget, Float.floor((plan.settings.ceiling_usd - spent) * 1.0, 2))
 
   # A call stopped past its time printed no cost, and may have spent up to its allowance: the
   # ceiling and the line count that, so that failures cannot run past them. One that failed before
@@ -327,6 +329,13 @@ defmodule Bench do
        }
 
   defp charged(outcome, _timeout, _budget), do: outcome
+
+  defp reads(paths),
+    do:
+      Enum.join(
+        ~w(Skill Agent) ++ for(tool <- @reading, path <- paths, do: "#{tool}(/#{path}/**)"),
+        ","
+      )
 
   defp usd(amount) when is_integer(amount), do: Integer.to_string(amount)
   defp usd(amount), do: :erlang.float_to_binary(amount * 1.0, decimals: 2)

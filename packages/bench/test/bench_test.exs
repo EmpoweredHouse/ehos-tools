@@ -179,13 +179,14 @@ defmodule BenchTest do
     end
   end
 
-  describe "review_args/5 and judge_args/3" do
-    test "a review loads only the side's plugins, reads, and has no Bash" do
+  describe "review_args/6 and judge_args/4" do
+    test "a review loads only the side's plugins, reads only its case and plugins, and has no Bash" do
       plan = %{plan() | work: "/w"}
       [side | _after] = plan.sides
       [miss | _rest] = plan.cases
 
-      assert ["-p", prompt | rest] = Bench.review_args(plan, side, "/t/before", "/t/case", miss)
+      assert ["-p", prompt | rest] =
+               Bench.review_args(plan, side, "/t/before", "/t/case", miss, 5)
 
       assert prompt =~ "`/ehos-dev:pre-pr-review`"
       assert prompt =~ "`#{miss.base}..#{miss.head}`"
@@ -207,7 +208,11 @@ defmodule BenchTest do
                "--tools",
                "Read,Grep,Glob,Skill,Agent",
                "--allowedTools",
-               "Read,Grep,Glob,Skill,Agent",
+               "Skill,Agent," <>
+                 Enum.map_join(~w(Read Grep Glob), ",", fn tool ->
+                   "#{tool}(//t/case/**),#{tool}(//w/ranges/#{blind("miss")}/**)," <>
+                     "#{tool}(//t/before/plugins/ehos-dev/**)"
+                 end),
                "--permission-mode",
                "dontAsk",
                "--max-budget-usd",
@@ -219,7 +224,7 @@ defmodule BenchTest do
       plan = plan()
       [miss | _rest] = plan.cases
 
-      assert ["-p", prompt | rest] = Bench.judge_args(plan, miss, "REPORT TEXT")
+      assert ["-p", prompt | rest] = Bench.judge_args(plan, miss, "REPORT TEXT", 1)
       assert prompt =~ miss.defect
       assert prompt =~ "REPORT TEXT"
 
@@ -307,6 +312,27 @@ defmodule BenchTest do
       assert_received {:budget, "1"}
       assert_received {:budget, "1.25"}
       refute_received {:budget, _budget}
+    end
+
+    test "skips a call with less than a cent left under the ceiling, which claude would refuse",
+         %{tmp_dir: work} do
+      plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
+      mock_worktrees(work, 3)
+      mock_clock()
+
+      expect(Bench.ClaudeMock, :run, 1, fn ["-p", "Run the `/" <> _rest | _args], _cd, _timeout ->
+        {:ok, answer("a report", 39.995)}
+      end)
+
+      results =
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
+
+      assert Enum.map(results, & &1.verdict) == [:skipped, :skipped]
     end
 
     test "counts a judge stopped past its time as its whole budget", %{tmp_dir: work} do

@@ -63,7 +63,9 @@ cases read from the base, with the cost of each run.
   `SKILL.md` or `procedure.md` shows in the result. It runs as
   `claude -p --setting-sources "" --plugin-dir <side>/plugins/<each> --tools … --allowedTools
   … --permission-mode dontAsk --max-budget-usd …`: only the side's plugins load, with no hook or
-  permission of the machine. The review has Read, Grep, Glob, Skill and Agent, and no Bash: the run
+  permission of the machine. The review has Read, Grep, Glob, Skill and Agent, and no Bash; it
+  reads only its case's checkout, its range and its side's plugins, since the side's tree holds
+  every case's answer and the reports the other side's. The run
   writes the range's log and diff to files, and the review reads them in place of running git. No
   list of allowed and refused commands keeps git and a shell safe: git runs a program through
   `difftool -x`, `--config-env` or an abbreviated `--open-files`, reaches the network through

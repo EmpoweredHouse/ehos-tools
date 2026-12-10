@@ -77,7 +77,8 @@ ceiling of the settings still applies.
 - The review runs as `claude -p`, with only the plugins of its side. The settings, plugins and hooks
   of your machine do not load.
 - The run writes the log and the diff of each case to files. The review reads them, and the
-  files of the case, with Read, Grep and Glob. It has no Bash, so it runs no program, git
+  files of the case, with Read, Grep and Glob. It can read only these files and the plugins of
+  its side, not the other cases or the reports. It has no Bash, so it runs no program, git
   included. The report lists each call that its permissions refused.
 - The run refuses a side whose plugins carry hooks, or MCP or LSP servers. They would run outside
   the permissions of the review.
