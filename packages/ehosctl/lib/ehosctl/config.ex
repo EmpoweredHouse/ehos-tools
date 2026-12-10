@@ -647,7 +647,8 @@ defmodule Ehosctl.Config do
     named? =
       flag != nil or present?(env["EHOSCTL_INSTALLATION"]) or present?(env["EHOSCTL_URL"])
 
-    project = opts |> Keyword.get(:here, Ehosctl.Here.nowhere()) |> Map.get(:project)
+    here = Keyword.get_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end)
+    project = here.project
 
     with {:ok, config} <- read(config_dir) do
       case selected(config, flag, env, project) do

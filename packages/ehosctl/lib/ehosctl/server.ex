@@ -498,6 +498,9 @@ defmodule Ehosctl.Server do
   @spec installation(String.t() | nil, keyword(), :server | :up | :adopt) ::
           {:ok, String.t()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def installation(flag, opts, need \\ :server) do
+    # `Ehosctl.CLI` reads it once for a governed or platform command; a local one, such as `server
+    # handover`, has it read here, since the link holds for every `server` command (T-55).
+    opts = Keyword.put_new_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end)
     servers = servers(opts)
 
     with {:ok, name, from} <- named(flag, servers, need, opts),
@@ -555,7 +558,7 @@ defmodule Ehosctl.Server do
 
   defp unnamed(%Config{current: current}, nil, _servers, _need), do: {:ok, current, :current}
 
-  defp here(opts), do: Keyword.get(opts, :here, Ehosctl.Here.nowhere())
+  defp here(opts), do: Keyword.fetch!(opts, :here)
 
   defp known(:adopt, name, from, _servers, _opts) do
     cond do
