@@ -40,7 +40,7 @@ defmodule Bench.MixProject do
 
   def cli, do: [preferred_envs: [check: :test, credo: :test, dialyzer: :test]]
 
-  def application, do: [extra_applications: [:logger]]
+  def application, do: [extra_applications: [:logger, :crypto]]
 
   defp aliases do
     [

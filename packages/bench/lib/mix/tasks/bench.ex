@@ -17,8 +17,9 @@ defmodule Mix.Tasks.Bench do
     * `--case <name>` - this case in place of the sample, repeatable: to try a new case once it is
       on the base, or to look again at one
 
-  Run it in `packages/bench`. The worktrees and the reports go to a directory of their own under
-  the system's temporary directory, outside every checkout, so that no `CLAUDE.md` of this one is
+  Run it in `packages/bench`. The worktrees and the reports go to a new directory for each run,
+  under the system's temporary directory and outside every checkout, so that two runs never share
+  one, so that no `CLAUDE.md` of this one is
   read by a review; the reports stay there.
   """
 
@@ -32,7 +33,7 @@ defmodule Mix.Tasks.Bench do
     {names, opts} = Keyword.pop_values(parsed, :case)
     opts = if names == [], do: opts, else: [{:cases, names} | opts]
     dir = Path.expand("../..")
-    work = Path.join(System.tmp_dir!(), "ehos-tools-bench")
+    work = Path.join(System.tmp_dir!(), "ehos-tools-bench-" <> suffix())
 
     case {command, Bench.plan(dir, work, opts)} do
       {_command, {:error, message}} ->
@@ -42,6 +43,8 @@ defmodule Mix.Tasks.Bench do
         Mix.shell().info(describe(plan))
 
       {["run"], {:ok, plan}} ->
+        # Created here, failing when it exists: no other run, nor anyone else, shares it.
+        File.mkdir!(work)
         report(plan, Bench.run(plan, dir: dir))
 
       _other ->
@@ -50,6 +53,8 @@ defmodule Mix.Tasks.Bench do
         )
     end
   end
+
+  defp suffix, do: 6 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
 
   defp describe(plan) do
     sides =
