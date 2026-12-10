@@ -62,7 +62,7 @@ defmodule EhosPlatform.ServerTest do
 
   # What a command that cannot reach the server over SSH says of the addresses SSH admits (T-48).
   @address_hint "If this machine's public address changed since SSH admitted it, run " <>
-                  "`mix ehos.server allow`. It admits the current addresses of this machine " <>
+                  "`ehosctl server allow`. It admits the current addresses of this machine " <>
                   "for your name, and changes nothing else. A network can also reach the " <>
                   "internet through more than one address, and SSH may leave through one that " <>
                   "was not seen: give each of them to `allow` with `--address`, as " <>
@@ -138,7 +138,9 @@ defmodule EhosPlatform.ServerTest do
       passphrase: @passphrase,
       env: EnvMock,
       clock: ClockMock,
-      public_address: PublicAddressMock
+      public_address: PublicAddressMock,
+      command: "ehosctl server",
+      name_option: "--name"
     ]
 
     # What `server_up/1` and `tunnel_open/2` expect a report to name, unless a test gives another.
@@ -227,7 +229,7 @@ defmodule EhosPlatform.ServerTest do
       for command <- [&Server.down/1, &Server.tunnel/1, &Server.status/1, remote] do
         assert command.(Keyword.delete(opts, :provider)) ==
                  {:error,
-                  "No installation trial in #{dir}. Make it with `mix ehos.server up --provider " <>
+                  "No installation trial in #{dir}. Make it with `ehosctl server up --provider " <>
                     "PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
       end
     end
@@ -245,7 +247,7 @@ defmodule EhosPlatform.ServerTest do
       for command <- [&Server.down/1, &Server.tunnel/1, &Server.status/1] do
         assert command.(opts) ==
                  {:error,
-                  "No installation trial in #{dir}. Make it with `mix ehos.server up --provider " <>
+                  "No installation trial in #{dir}. Make it with `ehosctl server up --provider " <>
                     "PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
       end
 
@@ -640,7 +642,7 @@ defmodule EhosPlatform.ServerTest do
       assert Server.up(Keyword.put(opts, :public_certificates, true)) ==
                {:error,
                 refusal <>
-                  "Run `mix ehos.server up --public-certificates` with the modules of EHOS " <>
+                  "Run `ehosctl server up --public-certificates` with the modules of EHOS " <>
                   "0.27.0 or later"}
 
       assert Server.up(
@@ -940,7 +942,7 @@ defmodule EhosPlatform.ServerTest do
                 "SSH is admitted from 10.0.0.0/8, which up does not take now: 10.0.0.0/8 is " <>
                   "wider than /16, 65,536 addresses; give the block your network leaves " <>
                   "through, /16 or narrower. Give the blocks that SSH admits with " <>
-                  "`mix ehos.server up --ssh-from BLOCK`"}
+                  "`ehosctl server up --ssh-from BLOCK`"}
 
       refute File.exists?(Path.join(dir, "ssh_from.json"))
 
@@ -1223,7 +1225,7 @@ defmodule EhosPlatform.ServerTest do
                     "the provider would delete it. Nothing was changed. The plan changes " <>
                     "oci_core_instance.server (create_vnic_details), oci_core_public_ip.server " <>
                     "(private_ip_id). A state that an older `adopt` wrote is one cause: move " <>
-                    "#{dir} aside, then run `mix ehos.server adopt --provider oci` again"}
+                    "#{dir} aside, then run `ehosctl server adopt --provider oci` again"}
 
         refute Enum.any?(tofu_runs(), &("apply" in &1))
       end
@@ -1255,7 +1257,7 @@ defmodule EhosPlatform.ServerTest do
                 "Applying this would take the reserved public address from ehos-trial, and " <>
                   "the provider would delete it. Nothing was changed. The plan changes " <>
                   "oci_core_public_ip.server (deleted). A state that an older `adopt` wrote is " <>
-                  "one cause: move #{dir} aside, then run `mix ehos.server adopt --provider oci` " <>
+                  "one cause: move #{dir} aside, then run `ehosctl server adopt --provider oci` " <>
                   "again"}
 
       refute Enum.any?(tofu_runs(), &("apply" in &1))
@@ -2011,7 +2013,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 "ehosctl changed nothing. ehos-trial was made before Oracle Cloud servers took a " <>
                   "new provisioning key in place, so the new key would never reach it. Make the " <>
-                  "server again with the new key with `mix ehos.server up --provisioning-key " <>
+                  "server again with the new key with `ehosctl server up --provisioning-key " <>
                   "FILE --replace`: everything on the server is lost. Or keep the provisioning " <>
                   "key that ehosctl recorded."}
 
@@ -2481,7 +2483,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 Failure.applied(
                   "ehosctl cannot make the name of an installation administrator from your user " <>
-                    "name on this computer. Give your name with `mix ehos.server up " <>
+                    "name on this computer. Give your name with `ehosctl server up " <>
                     "--administrator NAME`. A name has 1 to 31 lowercase letters, digits and " <>
                     "hyphens, starts with a letter, and is not shared"
                 )}
@@ -2499,7 +2501,7 @@ defmodule EhosPlatform.ServerTest do
         assert Server.up(Keyword.put(opts, :default_administrator, user)) ==
                  {:error,
                   "ehosctl cannot make the name of an installation administrator from your user " <>
-                    "name on this computer. Give your name with `mix ehos.server up " <>
+                    "name on this computer. Give your name with `ehosctl server up " <>
                     "--administrator NAME`. A name has 1 to 31 lowercase letters, digits and " <>
                     "hyphens, starts with a letter, and is not shared"}
       end
@@ -2525,7 +2527,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 "ehosctl changed nothing. The plan makes ehos-trial, and the new server would " <>
                   "take the provisioning key, not #{other}.pub, which you log in with. Give your " <>
-                  "own key to the new server with `mix ehos.server up --provisioning-key " <>
+                  "own key to the new server with `ehosctl server up --provisioning-key " <>
                   "#{Shell.word(other <> ".pub")}`"}
 
       File.rm!(other <> ".pub")
@@ -2770,7 +2772,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 "ehosctl changed nothing. The plan makes ehos-trial, and the new server would " <>
                   "take the provisioning key, not #{other}.pub, which you log in with. Give your " <>
-                  "own key to the new server with `mix ehos.server up --replace " <>
+                  "own key to the new server with `ehosctl server up --replace " <>
                   "--provisioning-key #{other}.pub`"}
 
       refute Enum.any?(tofu_runs(), &("apply" in &1))
@@ -2981,7 +2983,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.allow(opts) ==
                {:error,
-                "Give the name of the entry with `mix ehos.server allow --name NAME`: ehosctl " <>
+                "Give the name of the entry with `ehosctl server allow --name NAME`: ehosctl " <>
                   "cannot make one from your user name on this computer"}
 
       assert tofu_runs() == []
@@ -3045,7 +3047,7 @@ defmodule EhosPlatform.ServerTest do
       assert Server.allow(Keyword.merge(opts, entry: "ana")) ==
                {:error,
                 "Admitting SSH from the entry ana would also change oci_core_vcn.this. Nothing " <>
-                  "was changed. Run `mix ehos.server up`, which plans the whole server, then " <>
+                  "was changed. Run `ehosctl server up`, which plans the whole server, then " <>
                   "run this again"}
 
       assert tofu_runs() == [
@@ -3096,7 +3098,7 @@ defmodule EhosPlatform.ServerTest do
                  {:error,
                   "Admitting SSH from the entry ana would also change " <>
                     "oci_core_security_list.this: #{said}. Nothing was changed. Run " <>
-                    "`mix ehos.server up`, which plans the whole server, then run this again"}
+                    "`ehosctl server up`, which plans the whole server, then run this again"}
       end
     end
 
@@ -3111,7 +3113,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 "Admitting SSH from the entry ana would also change " <>
                   "oci_core_security_list.this: the rule that admits TCP to port 22 from " <>
-                  "203.0.113.9/32. Nothing was changed. Run `mix ehos.server up`, which plans " <>
+                  "203.0.113.9/32. Nothing was changed. Run `ehosctl server up`, which plans " <>
                   "the whole server, then run this again"}
     end
 
@@ -3249,14 +3251,14 @@ defmodule EhosPlatform.ServerTest do
       assert Server.allow(Keyword.merge(opts, entry: "ana", force: true)) ==
                {:error,
                 "This computer holds a copy of the installation trial, and another installation " <>
-                  "administrator owns its state. Ask them to run `mix ehos.server allow --name " <>
+                  "administrator owns its state. Ask them to run `ehosctl server allow --name " <>
                   "ana --address 198.51.100.4/32`: their next up would undo a change from a " <>
                   "copy"}
 
       assert Server.remove_entry(Keyword.put(opts, :entry, "bob")) ==
                {:error,
                 "This computer holds a copy of the installation trial, and another installation " <>
-                  "administrator owns its state. Ask them to run `mix ehos.server allow --remove " <>
+                  "administrator owns its state. Ask them to run `ehosctl server allow --remove " <>
                   "bob`: their next up would undo a change from a copy"}
 
       assert {:ok, %{copy?: true, entries: [%{name: "bob"}, %{name: nil}]}} = Server.entries(opts)
@@ -3304,7 +3306,7 @@ defmodule EhosPlatform.ServerTest do
       assert Server.entries(Keyword.put(opts, :name, "acme")) ==
                {:error,
                 "No installation acme in #{Path.join([tmp_dir, "ehos", "acme"])}. Make it with " <>
-                  "`mix ehos.server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
+                  "`ehosctl server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
     end
   end
 
@@ -3608,7 +3610,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 Failure.new(
                   "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
-                    "from ehos-gcpx; run `mix ehos.server up` again, with the same options, " <>
+                    "from ehos-gcpx; run `ehosctl server up` again, with the same options, " <>
                     "which replaces ehos-gcpx and turns the protection back on",
                   "tofu plan",
                   "Error: quota\n"
@@ -4022,7 +4024,7 @@ defmodule EhosPlatform.ServerTest do
                        "first contact. Compare it with the serial port output of the instance " <>
                        "in Google Cloud's console."}
                   ],
-                  next: ["mix ehos.server tunnel"],
+                  next: ["ehosctl server tunnel"],
                   secrets: up_secrets()
                 }}
     end
@@ -4089,7 +4091,7 @@ defmodule EhosPlatform.ServerTest do
                 applied_failed(
                   "tofu apply",
                   "Error: quota",
-                  "\nThe deletion protection is lifted from ehos-gcpx; `mix ehos.server up` " <>
+                  "\nThe deletion protection is lifted from ehos-gcpx; `ehosctl server up` " <>
                     "turns it back on for a server still there"
                 )}
     end
@@ -4117,7 +4119,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 Failure.new(
                   "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
-                    "from ehos-gcpx; run `mix ehos.server up` again, with the same options, " <>
+                    "from ehos-gcpx; run `ehosctl server up` again, with the same options, " <>
                     "which replaces ehos-gcpx and turns the protection back on",
                   "tofu plan",
                   "Error: quota\n"
@@ -4144,7 +4146,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 Failure.new(
                   "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
-                    "from ehos-gcpx; `mix ehos.server up` turns it back on for a server still " <>
+                    "from ehos-gcpx; `ehosctl server up` turns it back on for a server still " <>
                     "there",
                   "tofu plan",
                   "Error: quota\n"
@@ -4170,7 +4172,7 @@ defmodule EhosPlatform.ServerTest do
                {:error,
                 Failure.new(
                   "`tofu plan` failed with exit status 1.\nThe deletion protection is lifted " <>
-                    "from ehos-gcpx; `mix ehos.server up` turns it back on for a server still " <>
+                    "from ehos-gcpx; `ehosctl server up` turns it back on for a server still " <>
                     "there",
                   "tofu plan",
                   "Error: quota\n"
@@ -4197,7 +4199,7 @@ defmodule EhosPlatform.ServerTest do
                 applied_failed(
                   "tofu apply",
                   "Error: quota",
-                  "\nThe deletion protection is lifted from ehos-gcpx; `mix ehos.server up` " <>
+                  "\nThe deletion protection is lifted from ehos-gcpx; `ehosctl server up` " <>
                     "turns it back on for a server still there"
                 )}
     end
@@ -4260,10 +4262,10 @@ defmodule EhosPlatform.ServerTest do
                   "host of sslip.io names 192.0.2.1, so install EHOS again with --host and the " <>
                   "new address; a host of your own needs its DNS record changed;\n  - each rule " <>
                   "that admits 192.0.2.1, such as a mail relay's rule, and each pipeline that " <>
-                  "names the console.\nChoose a time, then run `mix ehos.server up` again, with " <>
+                  "names the console.\nChoose a time, then run `ehosctl server up` again, with " <>
                   "the same options and --move-address. ehosctl says the new address when the " <>
                   "apply is done\nThe deletion protection is lifted from ehos-gcpx; " <>
-                  "`mix ehos.server up` turns it back on for a server still there"}
+                  "`ehosctl server up` turns it back on for a server still there"}
 
       # The lift's apply alone.
       assert [lift] = Enum.filter(tofu_runs(), &("apply" in &1))
@@ -4305,7 +4307,7 @@ defmodule EhosPlatform.ServerTest do
                   "OpenTofu's plan before this command failed, so nothing was changed. If it " <>
                     "says the credentials scope another project than the one ehos-trial was " <>
                     "made in, name the clouds.yaml entry for that project with " <>
-                    "`mix ehos.server up --os-cloud ENTRY`, which records it, then run this " <>
+                    "`ehosctl server up --os-cloud ENTRY`, which records it, then run this " <>
                     "command again:\nError: Resource postcondition failed\n\nThe credentials " <>
                     "scope another project"}
       end
@@ -4398,7 +4400,7 @@ defmodule EhosPlatform.ServerTest do
                   "tofu apply",
                   "Error: creating VPC",
                   "\nThe account it was applied in is not recorded: The module did not say its " <>
-                    "account_id; run `mix ehos.server up` again to record it"
+                    "account_id; run `ehosctl server up` again to record it"
                 )}
 
       assert place(dir) == %{
@@ -4955,7 +4957,7 @@ defmodule EhosPlatform.ServerTest do
       assert Server.tunnel(opts) ==
                {:error,
                 "The tunnel is open, but #{dir}/tunnel.json cannot be written: illegal operation " <>
-                  "on a directory. Close it with `mix ehos.server tunnel --close`"}
+                  "on a directory. Close it with `ehosctl server tunnel --close`"}
     end
 
     test "says what it cannot write instead of failing on the reason", %{opts: opts, dir: dir} do
@@ -5033,7 +5035,7 @@ defmodule EhosPlatform.ServerTest do
       assert Server.tunnel(Keyword.put(opts, :name, "other")) ==
                {:error,
                 "No installation other in #{tmp_dir}/ehos/other. Make it with " <>
-                  "`mix ehos.server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
+                  "`ehosctl server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
     end
   end
 
@@ -5133,9 +5135,9 @@ defmodule EhosPlatform.ServerTest do
       assert Server.up(opts) ==
                {:error,
                 "This computer holds a copy of the installation trial, and another installation " <>
-                  "administrator owns its state. Ask them to run `mix ehos.server up`: from a " <>
+                  "administrator owns its state. Ask them to run `ehosctl server up`: from a " <>
                   "copy, it plans from a state that misses their changes. If they handed the installation over to " <>
-                  "you, or no owner is left, run `mix ehos.server up --force`: this copy then " <>
+                  "you, or no owner is left, run `ehosctl server up --force`: this copy then " <>
                   "owns the state, and every other copy of it is stale"}
 
       assert drain() == []
@@ -5152,9 +5154,9 @@ defmodule EhosPlatform.ServerTest do
       assert Server.down(opts) ==
                {:error,
                 "You handed the installation trial over at 2026-12-03T10:00:00Z, and the person " <>
-                  "who imported it owns its state now. Ask them to run `mix ehos.server down`: " <>
+                  "who imported it owns its state now. Ask them to run `ehosctl server down`: " <>
                   "from here, it plans from a state that misses their changes. If they hand it back, import " <>
-                  "their export. If no owner is left, run `mix ehos.server down --force`: this " <>
+                  "their export. If no owner is left, run `ehosctl server down --force`: this " <>
                   "folder then owns the state, and every other copy of it is stale"}
 
       assert drain() == []
@@ -5172,9 +5174,9 @@ defmodule EhosPlatform.ServerTest do
       assert Server.owns_state(opts, "down") ==
                {:error,
                 "This computer holds a copy of the installation trial, and another installation " <>
-                  "administrator owns its state. Ask them to run `mix ehos.server down`: from a " <>
+                  "administrator owns its state. Ask them to run `ehosctl server down`: from a " <>
                   "copy, it plans from a state that misses their changes. If they handed the installation over to " <>
-                  "you, or no owner is left, run `mix ehos.server down --force`: this copy then " <>
+                  "you, or no owner is left, run `ehosctl server down --force`: this copy then " <>
                   "owns the state, and every other copy of it is stale"}
 
       assert Server.owns_state([{:force, true} | opts], "up") == :ok
@@ -5353,8 +5355,8 @@ defmodule EhosPlatform.ServerTest do
                 failed(
                   "tofu destroy",
                   "Error: 503",
-                  "\nThe deletion protection is lifted from ehos-trial; run `mix ehos.server " <>
-                    "down` again to finish removing it, or `mix ehos.server up` to keep it, which " <>
+                  "\nThe deletion protection is lifted from ehos-trial; run `ehosctl server " <>
+                    "down` again to finish removing it, or `ehosctl server up` to keep it, which " <>
                     "turns the protection back on"
                 )}
     end
@@ -5746,8 +5748,8 @@ defmodule EhosPlatform.ServerTest do
                     "#{opts[:ssh_key]}.pub, the key that you log in with. ehosctl finds no key " <>
                     "on the server that every administrator shares, so it does not copy the " <>
                     "admin file of k3s. Ask an installation administrator to add you with " <>
-                    "`mix ehos.server admin add NAME --public-key FILE`. Then run " <>
-                    "`mix ehos.server tunnel --ssh-key PRIVATE_KEY` with the private key of the " <>
+                    "`ehosctl server admin add NAME --public-key FILE`. Then run " <>
+                    "`ehosctl server tunnel --ssh-key PRIVATE_KEY` with the private key of the " <>
                     "key that they add."}
 
         assert [{:ssh, _administrators}] = cluster_calls()
@@ -5950,7 +5952,7 @@ defmodule EhosPlatform.ServerTest do
     test "names the command the operator runs, as it is given" do
       opts = [name: "trial", home: "/nonexistent", passphrase: String.duplicate("p", 16)]
 
-      assert Server.status(Keyword.merge(opts, command: "ehosctl server")) ==
+      assert Server.status(Keyword.merge(opts, command: "ehosctl server", name_option: "--name")) ==
                {:error,
                 "No installation trial in /nonexistent/trial. Make it with " <>
                   "`ehosctl server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
@@ -5972,10 +5974,22 @@ defmodule EhosPlatform.ServerTest do
                   "`ehosctl server up --provider PROVIDER --installation trial`, PROVIDER one of " <>
                   "aws, gcp, oci, ovh"}
 
-      assert Server.status(opts) ==
+      plain = Keyword.merge(opts, command: "ehosctl server", name_option: "--installation")
+
+      assert Server.status(plain) ==
                {:error,
                 "No installation trial in /nonexistent/trial. Make it with " <>
-                  "`mix ehos.server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
+                  "`ehosctl server up --provider PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
+    end
+
+    test "raises when the caller does not say which command the operator runs" do
+      opts = [name: "trial", home: "/nonexistent", passphrase: String.duplicate("p", 16)]
+
+      assert_raise KeyError, ~r/key :command not found/, fn -> Server.status(opts) end
+
+      assert_raise KeyError, ~r/key :name_option not found/, fn ->
+        Server.status(Keyword.put(opts, :command, "ehosctl server"))
+      end
     end
 
     test "says to admit this machine's address again when SSH does not answer", %{opts: opts} do
@@ -6159,7 +6173,7 @@ defmodule EhosPlatform.ServerTest do
     test "says how to make the server when there is none", %{opts: opts, dir: dir} do
       assert Server.remote(opts, "true") ==
                {:error,
-                "No installation trial in #{dir}. Make it with `mix ehos.server up --provider " <>
+                "No installation trial in #{dir}. Make it with `ehosctl server up --provider " <>
                   "PROVIDER`, PROVIDER one of aws, gcp, oci, ovh"}
     end
   end
@@ -6429,7 +6443,7 @@ defmodule EhosPlatform.ServerTest do
      %Report{
        outcome: "The server ehos-#{name} is up, with k3s.",
        values: [{"Address", @address}],
-       next: ["mix ehos.server tunnel"],
+       next: ["ehosctl server tunnel"],
        secrets: up_secrets(name, expected)
      }}
   end
@@ -6499,7 +6513,7 @@ defmodule EhosPlatform.ServerTest do
        "from the installation administrator who owns the state. If no installation " <>
        "administrator is left, follow https://github.com/EmpoweredHouse/eh-os/blob/main/docs/" <>
        "INSTALLING.md#get-in-when-no-installation-administrator-is-left. If the removal is " <>
-       "meant, run `mix ehos.server up` again with --replace. --replace also makes the server " <>
+       "meant, run `ehosctl server up` again with --replace. --replace also makes the server " <>
        "again, with a new disk, without the databases on the old one; a different " <>
        "--availability-domain than before is a different server"}
   end
@@ -6514,7 +6528,7 @@ defmodule EhosPlatform.ServerTest do
   defp moved(dir, from, to) do
     {:error,
      "ehos-trial is on #{from}, not #{to}. Choose another --name for a server on #{to}; once " <>
-       "`mix ehos.server down` has removed this one, #{dir} can be deleted"}
+       "`ehosctl server down` has removed this one, #{dir} can be deleted"}
   end
 
   # What a command answers when asked for ehos-trial in us-east-1, made in eu-central-1, naming
@@ -6547,7 +6561,7 @@ defmodule EhosPlatform.ServerTest do
          secrets: [%Secret{kind: :encrypted_state, place: Path.join(dir, "terraform.tfstate")}],
          warnings: [
            {"The folder of the installation trial stays on this computer, with its encrypted state.",
-            "mix ehos.server up makes the server again from it.\n" <>
+            "ehosctl server up makes the server again from it.\n" <>
               "If you do not make the server again, remove the folder:\n" <>
               "  rm -r #{Shell.word(dir)}\n" <>
               "Then remove the copy of the folder and the state passphrase from the password " <>
@@ -7143,7 +7157,7 @@ defmodule EhosPlatform.ServerTest do
        values: [{"Address", "127.0.0.1:#{port}"}, {"Context", "ehos-#{name}"}],
        next: [
          "kubectl --kubeconfig #{kubeconfig} --context ehos-#{name} get nodes",
-         "mix ehos.server tunnel --close"
+         "ehosctl server tunnel --close"
        ],
        secrets: [
          %Secret{kind: :shared_ssh_key, place: Process.get(:ssh_key)},
@@ -7159,7 +7173,7 @@ defmodule EhosPlatform.ServerTest do
     do:
       {"The kubeconfig holds the certificate of k3s that each installation administrator shares.",
        "To get a certificate of your own, ask an installation administrator to add you with " <>
-         "`admin add`. Then run `mix ehos.server tunnel --ssh-key PRIVATE_KEY` with the private " <>
+         "`admin add`. Then run `ehosctl server tunnel --ssh-key PRIVATE_KEY` with the private " <>
          "key of the key that you gave."}
 
   # OpenTofu's runs, each with its environment, that refresh the server in `dir` on Oracle and
@@ -7230,7 +7244,7 @@ defmodule EhosPlatform.ServerTest do
       if kept_server?,
         do:
           ". If a change cannot wait, such as the addresses that SSH admits, run " <>
-            "`mix ehos.server up` with the modules last applied to the server, from a release " <>
+            "`ehosctl server up` with the modules last applied to the server, from a release " <>
             "before EHOS 0.34.0: they keep its address",
         else: ""
 
@@ -7243,7 +7257,7 @@ defmodule EhosPlatform.ServerTest do
        "changed;\n" <>
        "  - each rule that admits #{before}, such as a mail relay's rule, and each pipeline " <>
        "that names the console.\n" <>
-       "Choose a time, then run `mix ehos.server up` again, with the same options and " <>
+       "Choose a time, then run `ehosctl server up` again, with the same options and " <>
        "--move-address. ehosctl says the new address when the apply is done" <> way_out}
   end
 
