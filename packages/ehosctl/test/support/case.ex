@@ -5,7 +5,8 @@ defmodule Ehosctl.Case do
   gives with `stub_env/1`; this machine's answers to `Ehosctl.OS`, its real `Ehosctl.Clock` and
   its real disk (`Ehosctl.FileSystem`), which one that must say them stubs or expects; no terminal with nothing typed
   (`Ehosctl.Terminal`); `Ehosctl.FakeKeychain` as the system's keychain
-  (`Ehosctl.SystemKeychain`); and no keychain for a state passphrase (`Ehosctl.StatePassphrase`).
+  (`Ehosctl.SystemKeychain`); no keychain for a state passphrase (`Ehosctl.StatePassphrase`); and a current directory in no
+  repository and of no application (`Ehosctl.Here`).
   `Ehosctl.Runner` and `Ehosctl.Browser` have no default: a test that
   runs a program or opens a page says so. `ehosctl/2` runs a command line and returns its exit
   code, stdout and stderr, and fails when they hold a date or an empty value not in `Ehosctl.Output`'s
@@ -48,6 +49,7 @@ defmodule Ehosctl.Case do
     Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn _name -> :none end)
     Hammox.stub(Ehosctl.StatePassphraseMock, :put, fn _name, _passphrase -> {:error, :none} end)
     Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> nil end)
+    Hammox.stub(Ehosctl.HereMock, :here, &Ehosctl.Here.nowhere/0)
     Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn _name -> nil end)
     stub_env(%{})
   end

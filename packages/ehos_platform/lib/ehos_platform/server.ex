@@ -77,10 +77,18 @@ defmodule EhosPlatform.Server do
   # release with eh-os#1487 on; an earlier release's modules, which `:source` can name, do not.
   @widest_ssh_prefix 16
 
-  @enforce_keys [:name, :provider, :dir, :passphrase, :ssh_key, :user_home, :runner, :progress]
-  # How the operator runs these commands, for the sentences that name them, unless the caller says.
-  @command "mix ehos.server"
-  @name_option "--name"
+  @enforce_keys [
+    :name,
+    :provider,
+    :dir,
+    :passphrase,
+    :ssh_key,
+    :user_home,
+    :runner,
+    :progress,
+    :command,
+    :name_option
+  ]
 
   defstruct @enforce_keys ++
               [
@@ -89,8 +97,6 @@ defmodule EhosPlatform.Server do
                 clock: ClockImpl,
                 provider_env: [],
                 key_recorded: false,
-                command: @command,
-                name_option: @name_option,
                 name_in_commands: false
               ]
 
@@ -211,9 +217,9 @@ defmodule EhosPlatform.Server do
     * `:force` — let `up` and `down` run from a folder that does not own the state: a copy that
       `ehosctl server import` read, or one that `hand_over/3` marked (T-45). They take the state
       over, before anything changes. Defaults to false, and they then refuse.
-    * `:command` and `:name_option` — how the operator runs these commands, for the sentences
-      that name them. `ehosctl` gives `ehosctl server` and `--installation`. Unless given, they are
-      `mix ehos.server` and `--name`, a task that eh-os does not have.
+    * `:command` and `:name_option` — required: how the operator runs these commands, and the
+      option that names the installation, for the sentences that name them. `ehosctl` gives
+      `ehosctl server` and `--installation`. A call without one raises a `KeyError`.
     * `:name_in_commands` — whether a command those sentences suggest names the installation
       with `:name_option`, so that it reaches this server whatever the operator's default is.
       Defaults to false.
@@ -1721,8 +1727,8 @@ defmodule EhosPlatform.Server do
              runner: Keyword.get(opts, :runner, CommandRunnerImpl),
              progress: Keyword.get(opts, :progress, fn _event -> :ok end),
              clock: Keyword.get(opts, :clock, ClockImpl),
-             command: Keyword.get(opts, :command, @command),
-             name_option: Keyword.get(opts, :name_option, @name_option),
+             command: required!(opts, :command),
+             name_option: required!(opts, :name_option),
              name_in_commands: Keyword.get(opts, :name_in_commands, false)
            }}
         end
@@ -1839,7 +1845,7 @@ defmodule EhosPlatform.Server do
        do: Provider.parse(recorded)
 
   defp provider(%{"provider" => recorded}, dir, name, asked, opts) do
-    name_option = Keyword.get(opts, :name_option, @name_option)
+    name_option = required!(opts, :name_option)
     down = suggested(Keyword.put(opts, :name, name), "down")
 
     with {:ok, _asked} <- Provider.parse(asked) do
@@ -1864,7 +1870,7 @@ defmodule EhosPlatform.Server do
            do: "#{key} #{place[key]} → #{value}"
          ) do
       [] -> :ok
-      moved -> {:error, moved_message(name, moved, Keyword.get(opts, :name_option, @name_option))}
+      moved -> {:error, moved_message(name, moved, required!(opts, :name_option))}
     end
   end
 
@@ -1890,11 +1896,20 @@ defmodule EhosPlatform.Server do
 
   defp suggested(server, args), do: "`#{command(server, args)}`"
 
+  # A required option, refused by its name alone: `opts` can hold the state's passphrase, and the
+  # `KeyError` of `Keyword.fetch!/2` holds every option (ehos-tools#543).
+  defp required!(opts, key) do
+    case Keyword.fetch(opts, key) do
+      {:ok, value} -> value
+      :error -> raise KeyError, key: key
+    end
+  end
+
   # How a sentence names a command of this installation, from `opts`, as `setup/1` reads it.
   defp naming(opts),
     do: %{
-      command: Keyword.get(opts, :command, @command),
-      name_option: Keyword.get(opts, :name_option, @name_option),
+      command: required!(opts, :command),
+      name_option: required!(opts, :name_option),
       name_in_commands: Keyword.get(opts, :name_in_commands, false),
       name: Keyword.get(opts, :name, @default_name)
     }

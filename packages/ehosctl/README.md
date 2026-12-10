@@ -129,7 +129,9 @@ says the same in short.
 | `ehosctl init NAME` | local | Create a new EHOS application in the directory `./NAME` | [`ehosctl init NAME`](docs/commands/init.md) |
 | `ehosctl installations list` | local | List the installations that this machine knows. A `*` marks the current one | [Installations](docs/commands/installations.md) |
 | `ehosctl installations use NAME` | local | Make an installation the current one | [Installations](docs/commands/installations.md) |
-| `ehosctl installations remove NAME` | local | Forget an installation. This does not end its sign-in: run `ehosctl logout` first | [Installations](docs/commands/installations.md) |
+| `ehosctl installations remove NAME` | local | Forget an installation, and the links of projects to it. This does not end its sign-in: run `ehosctl logout` first | [Installations](docs/commands/installations.md) |
+| `ehosctl link [--installation NAME] \| --show [--json]` | local | Link the project of this directory to an installation, or show its link. Each command in the project then uses that installation | [Link a project to an installation](docs/commands/installations.md#link-a-project-to-an-installation) |
+| `ehosctl unlink [--json]` | local | Remove the link of the project of this directory. Commands in the project then use the current installation | [Link a project to an installation](docs/commands/installations.md#link-a-project-to-an-installation) |
 | `ehosctl login [URL]` | governed | Sign in to an installation of EHOS in your browser. ehosctl adds the installation if it is new | [Signing in](docs/commands/login.md) |
 | `ehosctl whoami` | governed | Show who you are signed in as, and until when | [Signing in](docs/commands/login.md) |
 | `ehosctl logout` | governed | Sign out of an installation. EHOS ends the sign-in, and ehosctl removes it from this computer | [Signing in](docs/commands/login.md) |

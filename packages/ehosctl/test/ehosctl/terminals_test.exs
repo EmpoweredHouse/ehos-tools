@@ -246,7 +246,8 @@ defmodule Ehosctl.TerminalsTest do
            OPTIONS:
 
                --installation        The installation to talk to, instead of
-                                     EHOSCTL_INSTALLATION or the current one.
+                                     EHOSCTL_INSTALLATION, the link of this project or the
+                                     current installation.
 
            SUBCOMMANDS:
 

@@ -394,7 +394,8 @@ defmodule Ehosctl.AgreementsTest do
 
                     --env                 The name of the environment.
                     --installation        The installation to talk to, instead of
-                                          EHOSCTL_INSTALLATION or the current one.
+                                          EHOSCTL_INSTALLATION, the link of this project or the
+                                          current installation.
 
                 Plane: governed. This command acts as you, through EHOS. EHOS decides and records each request.
 
@@ -880,7 +881,8 @@ defmodule Ehosctl.AgreementsTest do
                                           8. Without it, the mail agreement names no reply
                                           domain.
                     --installation        The installation to talk to, instead of
-                                          EHOSCTL_INSTALLATION or the current one.
+                                          EHOSCTL_INSTALLATION, the link of this project or the
+                                          current installation.
 
                 Plane: governed. This command acts as you, through EHOS. EHOS decides and records each request.
 

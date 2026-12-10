@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Changed
+body: The options `:command`, `:server_command` and `:name_option` of `EhosPlatform.Server` and `EhosPlatform.Install` have no default now. They defaulted to `mix ehos.server` and `--name`, a task that eh-os does not have. A call without them raises a `KeyError`. Give the command and the option that the operator types, as `ehosctl` does.
+time: 2026-12-10T08:19:26.125905+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1441

@@ -129,19 +129,13 @@ defmodule EhosPlatform.Install do
   # failed after writing it restarts the plane on the next.
   @restart_pending "ehos.empowered.house/restart"
 
-  # How the operator runs the server's commands, and names an installation in them, for the
-  # sentences that name them.
-  @server_command "mix ehos.server"
-  @name_option "--name"
-
-  @enforce_keys [:context, :host, :source]
+  @enforce_keys [:context, :host, :source, :server_command]
   defstruct @enforce_keys ++
               [
                 kubeconfig: nil,
                 runner: CommandRunnerImpl,
                 progress: &__MODULE__.quiet/1,
-                clock: ClockImpl,
-                server_command: @server_command
+                clock: ClockImpl
               ]
 
   @typedoc "The cluster EHOS is installed into, and the console's host there."
@@ -252,12 +246,12 @@ defmodule EhosPlatform.Install do
       `"username"` and neither is refused before anything changes.
     * `:installed` — what is installed, as `installed/1` reads it back: a map of `version`,
       `image` and `chart`, written into the Helm release's values (eh-os D-92). None writes none.
-    * `:server_command` — how the operator runs the server's commands, for the sentences that
-      name them. `ehosctl` gives `ehosctl server`. Unless given, it is `mix ehos.server`, a task that
-      eh-os does not have.
-    * `:name_option` and `:name_in_commands` — as for `EhosPlatform.Server`: whether a command
-      those sentences suggest names the installation, and with which option (`--name` unless
-      given). Defaults to false.
+    * `:server_command` — required: how the operator runs the server's commands, for the sentences
+      that name them. `ehosctl` gives `ehosctl server`. A call without it raises a `KeyError`.
+    * `:name_option` — required, as for `EhosPlatform.Server`: the option that names the
+      installation in a command those sentences suggest.
+    * `:name_in_commands` — as for `EhosPlatform.Server`: whether such a command names the
+      installation. Defaults to false.
     * `:release_option` — as for `EhosPlatform.Server`: the option of the server's `up` that names
       an EHOS release (`--version` for `ehosctl`). None: the sentences name the release in words.
     * `:token` — the pull credential's token. Defaults to `GHCR_TOKEN`.
@@ -305,7 +299,10 @@ defmodule EhosPlatform.Install do
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Env.expand(opts) |> Path.join(name)
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, &quiet/1)
-    server_command = Keyword.get(opts, :server_command, @server_command)
+    server_command = required!(opts, :server_command)
+
+    # Required before anything changes, though only a sentence that names the installation reads it.
+    _name_option = required!(opts, :name_option)
     tunnel = tunnel_command(opts)
     ca_file = Path.join(dir, "ca.crt")
 
@@ -1317,7 +1314,8 @@ defmodule EhosPlatform.Install do
          release: release,
          kubeconfig: kubeconfig,
          runner: runner,
-         target: target
+         target: target,
+         opts: opts
        }}
     end
   end
@@ -1337,7 +1335,7 @@ defmodule EhosPlatform.Install do
   defp applied(read, revision, deployed) do
     on_release = read.release ++ ["--output", "json"]
 
-    with {:ok, values} <- values(read.runner, on_release, revision, []),
+    with {:ok, values} <- values(read.runner, on_release, revision, read.opts),
          pending when is_binary(pending) and pending != deployed <-
            recorded_digest(at(values, ["image", "digest"])),
          {:ok, deployments} <- deployments(read.target) do
@@ -1390,13 +1388,13 @@ defmodule EhosPlatform.Install do
     count = length(listed)
 
     if count == pending - after_deployed - 1 and count <= @between_read,
-      do: read_between(listed, read.runner, on_release),
+      do: read_between(listed, read, on_release),
       else: :unlisted
   end
 
-  defp read_between(listed, runner, on_release) do
+  defp read_between(listed, read, on_release) do
     Enum.reduce_while(listed, {:ok, []}, fn %{revision: revision}, {:ok, read_values} ->
-      case values(runner, on_release, revision, []) do
+      case values(read.runner, on_release, revision, read.opts) do
         {:ok, values} -> {:cont, {:ok, [values | read_values]}}
         error -> {:halt, error}
       end
@@ -1574,12 +1572,11 @@ defmodule EhosPlatform.Install do
 
   # The same command on a line of its own, for a report's next commands.
   defp command(opts, subcommand),
-    do: "#{Keyword.get(opts, :server_command, @server_command)} #{subcommand}#{named(opts)}"
+    do: "#{required!(opts, :server_command)} #{subcommand}#{named(opts)}"
 
   defp named(opts) do
     if Keyword.get(opts, :name_in_commands, false),
-      do:
-        " #{Keyword.get(opts, :name_option, @name_option)} #{Keyword.get(opts, :name, "trial")}",
+      do: " #{required!(opts, :name_option)} #{Keyword.get(opts, :name, "trial")}",
       else: ""
   end
 
@@ -4229,7 +4226,8 @@ defmodule EhosPlatform.Install do
          source: source,
          kubeconfig: kubeconfig,
          runner: Keyword.get(opts, :runner, CommandRunnerImpl),
-         progress: Keyword.get(opts, :progress, &quiet/1)
+         progress: Keyword.get(opts, :progress, &quiet/1),
+         server_command: required!(opts, :server_command)
        }}
     end
   end
