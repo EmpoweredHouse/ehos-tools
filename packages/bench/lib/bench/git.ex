@@ -48,6 +48,14 @@ defmodule Bench.GitImpl do
   @moduledoc false
   @behaviour Bench.Git
 
+  # A variable that names another repository wins over `-C`: a shell that exported `GIT_DIR` would
+  # have the run read other commits. They are unset for every git the run starts.
+  @elsewhere Enum.map(
+               ~w(GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
+                  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX),
+               &{&1, nil}
+             )
+
   @impl true
   def commit(dir, rev),
     do: dir |> git!(["rev-parse", "--verify", "--end-of-options", "#{rev}^{commit}"]) |> trim()
@@ -84,7 +92,7 @@ defmodule Bench.GitImpl do
   def grep(dir, commit, path, pattern) do
     args = ["-C", dir, "grep", "-l", "-E", "-e", pattern, commit, "--", path]
 
-    case System.cmd("git", args) do
+    case System.cmd("git", args, env: @elsewhere) do
       {output, 0} ->
         output
         |> String.split("\n", trim: true)
@@ -125,7 +133,7 @@ defmodule Bench.GitImpl do
 
   # Git's standard error is left to the terminal, so a warning is never read as output.
   defp git!(dir, args) do
-    case System.cmd("git", ["-C", dir | args]) do
+    case System.cmd("git", ["-C", dir | args], env: @elsewhere) do
       {output, 0} -> output
       {_output, status} -> raise "git #{Enum.join(args, " ")} exited with #{status}"
     end

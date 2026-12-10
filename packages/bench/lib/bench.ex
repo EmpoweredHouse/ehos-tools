@@ -25,6 +25,10 @@ defmodule Bench do
   # writes the range's log and diff to files the review reads (T-55).
   @tools "Read,Grep,Glob,Skill,Agent"
 
+  # The most one judge may spend. It reads one report with no tool, which cost about $0.02 in the
+  # first runs; the ceiling's remainder bounds it further.
+  @judge_budget_usd 1
+
   # What a plugin can carry that runs outside the permissions: hooks, MCP and LSP servers, and
   # the hooks of a skill's or an agent's front matter. Names are compared in lower case, since a
   # Mac's file system finds `Hooks` as `hooks`.
@@ -100,7 +104,7 @@ defmodule Bench do
   The options `:base` (default `origin/main`) and `:head` (default `HEAD`) name the two sides;
   `:runs` replaces the settings' runs for each case on each side, and `:cases` the sample with the
   cases it names, to try one case or to look again at one; the ceiling still bounds the run.
-  Returns `{:error, message}` when the base has no settings or no case for the skill, `:cases`
+  Returns `{:error, message}` when `:runs` is not a whole number above 0, the base has no settings or no case for the skill, `:cases`
   names a case the base does not have, or a side has the skill in none of the settings'
   plugins.
   """
@@ -110,7 +114,8 @@ defmodule Bench do
     base = git.commit(dir, Keyword.get(opts, :base, "origin/main"))
     head = git.commit(dir, Keyword.get(opts, :head, "HEAD"))
 
-    with {:ok, settings} <- settings(git, dir, base),
+    with {:ok, runs} <- runs(Keyword.get(opts, :runs)),
+         {:ok, settings} <- settings(git, dir, base),
          {:ok, cases} <- cases(git, dir, base, settings.skill),
          {:ok, cases} <- chosen(cases, Keyword.get(opts, :cases), settings, Sample.seed(base)),
          {:ok, before} <- side(git, dir, :before, base, settings),
@@ -124,7 +129,7 @@ defmodule Bench do
          sides: [before, later],
          cases: cases,
          seed: seed,
-         runs: Keyword.get(opts, :runs, settings.runs),
+         runs: runs || settings.runs,
          work: work
        }}
     end
@@ -132,7 +137,8 @@ defmodule Bench do
 
   @doc """
   The arguments of `claude` for a review of `bench_case` on `side`, the side's tree checked out
-  at `tree` and the case at `checkout`.
+  at `tree` and the case at `checkout`, with `budget` the most it may spend: the settings' budget
+  for a review unless given.
 
   Only the side's plugins load: no settings of the machine (`--setting-sources ""`), so no other
   plugin, hook or permission. The review reads files and runs its skills and subagents, and
@@ -140,13 +146,17 @@ defmodule Bench do
   refused without a prompt (`--permission-mode dontAsk`). `plan/3` refuses a side whose plugins
   carry hooks or servers, which would run outside these permissions.
   """
-  @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t()) :: [String.t()]
+  @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t(), number() | nil) ::
+          [String.t()]
+  def review_args(plan, side, tree, checkout, bench_case, budget \\ nil)
+
   def review_args(
         %Plan{settings: settings} = plan,
         %Side{} = side,
         tree,
         checkout,
-        %Case{} = bench_case
+        %Case{} = bench_case,
+        budget
       ) do
     plugin_dirs = Enum.flat_map(side.plugins, &["--plugin-dir", Path.join(tree, &1)])
 
@@ -170,31 +180,41 @@ defmodule Bench do
         "--permission-mode",
         "dontAsk",
         "--max-budget-usd",
-        to_string(settings.run_budget_usd)
+        usd(budget || settings.run_budget_usd)
       ]
   end
 
   @doc """
-  The arguments of `claude` for the judge of a report on `bench_case`: no tool, no plugin.
+  The arguments of `claude` for the judge of a report on `bench_case`: no tool, no plugin, and
+  `budget` the most it may spend, $1 unless given.
   """
-  @spec judge_args(Plan.t(), Case.t(), String.t()) :: [String.t()]
-  def judge_args(%Plan{settings: settings}, %Case{} = bench_case, report) do
+  @spec judge_args(Plan.t(), Case.t(), String.t(), number()) :: [String.t()]
+  def judge_args(
+        %Plan{settings: settings},
+        %Case{} = bench_case,
+        report,
+        budget \\ @judge_budget_usd
+      ) do
     prompt =
       case bench_case.expect do
         :found -> Prompt.judge(bench_case, report)
         :clean -> Prompt.count(report)
       end
 
-    ["-p", prompt] ++ common(settings.judge_model) ++ ["--tools", ""]
+    ["-p", prompt] ++
+      common(settings.judge_model) ++ ["--tools", "", "--max-budget-usd", usd(budget)]
   end
 
   @doc """
   Runs `plan`: checks each side and each case out under the plan's `work`, reviews each case on
   each side, and has each report judged, while the ceiling allows. A review or a judge that would
-  start once the run has spent the ceiling is skipped, and so is everything after it. A review stopped
-  past its time counts as its whole budget.
+  start once the run has spent the ceiling is skipped, and so is everything after it. Each call
+  may spend its budget or what is left under the ceiling, whichever is less, and one stopped past
+  its time counts as all of it.
 
-  Each case's log and diff are written to `work/ranges/<case>/`, for the review to read. Each
+  Each case's log and diff are written to `work/ranges/<id>/`, for the review to read, and the
+  case is checked out at `work/cases/<id>`: `<id>` is a hash of its name, which the review does
+  not see. Each
   report is written to `work/reports/<case>-<side>-<run>.md`, with the tool calls its permissions
   refused, so a person can read what the judge read. The worktrees are removed at the end, whatever happened.
   """
@@ -250,8 +270,9 @@ defmodule Bench do
       {Keyword.get(opts, :claude, Bench.ClaudeImpl), Keyword.get(opts, :clock, Bench.ClockImpl)}
 
     timeout = plan.settings.run_timeout_minutes * 60_000
-    args = review_args(plan, side, trees[side.name], checkouts[c.name], c)
-    outcome = claude |> call(args, checkouts[c.name], timeout) |> charged(plan.settings)
+    budget = allowance(plan.settings.run_budget_usd, plan, spent)
+    args = review_args(plan, side, trees[side.name], checkouts[c.name], c, budget)
+    outcome = claude |> call(args, checkouts[c.name], timeout) |> charged(timeout, budget)
     File.write!(report_path(plan, c, side, run), report_text(outcome))
     spent = spent + outcome.cost_usd
 
@@ -276,8 +297,13 @@ defmodule Bench do
        when spent >= plan.settings.ceiling_usd,
        do: {nil, :skipped}
 
-  defp judge(plan, c, outcome, _spent, claude, timeout) do
-    judge = call(claude, judge_args(plan, c, outcome.text), plan.work, timeout)
+  defp judge(plan, c, outcome, spent, claude, timeout) do
+    budget = allowance(@judge_budget_usd, plan, spent)
+
+    judge =
+      claude
+      |> call(judge_args(plan, c, outcome.text, budget), plan.work, timeout)
+      |> charged(timeout, budget)
 
     verdict =
       if judge.error, do: {:error, judge.error}, else: Verdict.parse(c.expect, judge.text)
@@ -285,18 +311,25 @@ defmodule Bench do
     {judge, verdict}
   end
 
-  # A review stopped past its time printed no cost, and may have spent up to its budget: the
+  # What a call may spend: its own budget, or what is left under the ceiling if that is less, so
+  # that no call starts with more than the run may still spend.
+  defp allowance(budget, plan, spent), do: min(budget, plan.settings.ceiling_usd - spent)
+
+  # A call stopped past its time printed no cost, and may have spent up to its allowance: the
   # ceiling and the line count that, so that failures cannot run past them. One that failed before
   # its time with no cost, as when `claude` is missing, spent nothing.
-  defp charged(%Outcome{error: error, cost_usd: cost, duration_ms: ms} = outcome, settings)
-       when error != nil and cost == 0 and ms >= settings.run_timeout_minutes * 60_000,
+  defp charged(%Outcome{error: error, cost_usd: cost, duration_ms: ms} = outcome, timeout, budget)
+       when error != nil and cost == 0 and ms >= timeout,
        do: %{
          outcome
-         | cost_usd: settings.run_budget_usd,
-           error: "#{error}; counted at its budget, $#{settings.run_budget_usd}"
+         | cost_usd: budget,
+           error: "#{error}; counted at its budget, $#{usd(budget)}"
        }
 
-  defp charged(outcome, _settings), do: outcome
+  defp charged(outcome, _timeout, _budget), do: outcome
+
+  defp usd(amount) when is_integer(amount), do: Integer.to_string(amount)
+  defp usd(amount), do: :erlang.float_to_binary(amount * 1.0, decimals: 2)
 
   defp report_text(%Outcome{refused: []} = outcome), do: outcome.text
 
@@ -332,6 +365,10 @@ defmodule Bench do
       "",
       "--no-session-persistence"
     ]
+
+  defp runs(nil), do: {:ok, nil}
+  defp runs(runs) when is_integer(runs) and runs > 0, do: {:ok, runs}
+  defp runs(_runs), do: {:error, "--runs must be a whole number above 0"}
 
   defp settings(git, dir, base) do
     case git.file(dir, base, @settings) do
@@ -419,9 +456,14 @@ defmodule Bench do
 
   defp tree(plan, side), do: Path.join([plan.work, "sides", Atom.to_string(side.name)])
 
-  defp checkout(plan, c), do: Path.join([plan.work, "cases", c.name])
+  # The directories the review sees are named by a hash of the case, not by its name, which can
+  # say what the defect is, or that the case is a control.
+  defp checkout(plan, c), do: Path.join([plan.work, "cases", blind(c)])
 
-  defp range(plan, c), do: Path.join([plan.work, "ranges", c.name])
+  defp range(plan, c), do: Path.join([plan.work, "ranges", blind(c)])
+
+  defp blind(c),
+    do: :sha256 |> :crypto.hash(c.name) |> Base.encode16(case: :lower) |> binary_part(0, 12)
 
   defp write_range(path, %{log: log, diff: diff}) do
     File.mkdir_p!(path)

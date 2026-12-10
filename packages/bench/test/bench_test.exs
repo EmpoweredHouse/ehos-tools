@@ -117,6 +117,15 @@ defmodule BenchTest do
              ]
     end
 
+    test "refuses runs that are not a whole number above 0" do
+      mock_commits()
+
+      for runs <- [0, -1] do
+        assert Bench.plan(@dir, @work, git: Bench.GitMock, runs: runs) ==
+                 {:error, "--runs must be a whole number above 0"}
+      end
+    end
+
     test "takes the runs of the options in place of the settings'" do
       mock_base()
       mock_plugins(@base, ["ehos-dev"])
@@ -180,9 +189,10 @@ defmodule BenchTest do
 
       assert prompt =~ "`/ehos-dev:pre-pr-review`"
       assert prompt =~ "`#{miss.base}..#{miss.head}`"
-      assert prompt =~ "`/w/ranges/miss/log.txt`"
-      assert prompt =~ "`/w/ranges/miss/diff.patch`"
+      assert prompt =~ "`/w/ranges/#{blind("miss")}/log.txt`"
+      assert prompt =~ "`/w/ranges/#{blind("miss")}/diff.patch`"
       refute prompt =~ miss.defect
+      refute prompt =~ "miss/"
 
       assert rest == [
                "--output-format",
@@ -222,7 +232,9 @@ defmodule BenchTest do
                "",
                "--no-session-persistence",
                "--tools",
-               ""
+               "",
+               "--max-budget-usd",
+               "1"
              ]
     end
   end
@@ -264,6 +276,70 @@ defmodule BenchTest do
                "Benchmark: pre-pr-review, cases and settings of b00000000000, sample 2 " <>
                  "(seed #{plan.seed}), claude-opus-5-5: caught 1 of 1 before, 1 of 1 after; " <>
                  "control findings 1 before, 1 after; n=1; 8 min, 0.0 M tokens, $9.00 at API list price."
+    end
+
+    test "gives each call its budget, or what is left under the ceiling if that is less",
+         %{tmp_dir: work} do
+      plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
+      mock_worktrees(work, 3)
+      mock_clock()
+      test = self()
+
+      expect(Bench.ClaudeMock, :run, 3, fn args, _cd, _timeout ->
+        send(test, {:budget, args |> Enum.drop_while(&(&1 != "--max-budget-usd")) |> Enum.at(1)})
+
+        case args do
+          ["-p", "Run the `/" <> _rest | _args] -> {:ok, answer("a report", 38.5)}
+          ["-p", "You grade" <> _rest | _args] -> {:ok, verdict_found()}
+        end
+      end)
+
+      Bench.run(plan,
+        dir: @dir,
+        git: Bench.GitMock,
+        claude: Bench.ClaudeMock,
+        clock: Bench.ClockMock
+      )
+
+      # $5 for the first review; $1 for its judge, with $1.50 left; $1.25 for the second review,
+      # once the judge spent $0.25; then nothing is left for its judge, which is skipped.
+      assert_received {:budget, "5"}
+      assert_received {:budget, "1"}
+      assert_received {:budget, "1.25"}
+      refute_received {:budget, _budget}
+    end
+
+    test "counts a judge stopped past its time as its whole budget", %{tmp_dir: work} do
+      plan = %{
+        plan()
+        | work: work,
+          cases: Enum.take(plan().cases, 1),
+          sides: Enum.take(plan().sides, 1)
+      }
+
+      mock_worktrees(work, 2)
+      mock_clock(20 * 60_000)
+
+      expect(Bench.ClaudeMock, :run, 2, fn
+        ["-p", "Run the `/" <> _rest | _args], _cd, _timeout ->
+          {:ok, answer("a report", 2.0)}
+
+        ["-p", "You grade" <> _rest | _args], _cd, _timeout ->
+          {:error, "claude ran past its time, and was stopped"}
+      end)
+
+      [result] =
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
+
+      assert result.judge.cost_usd == 1
+
+      assert result.verdict ==
+               {:error, "claude ran past its time, and was stopped; counted at its budget, $1"}
     end
 
     test "skips every review once the run has spent its ceiling", %{tmp_dir: work} do
@@ -354,8 +430,8 @@ defmodule BenchTest do
       mock_clock()
 
       expect(Bench.ClaudeMock, :run, 2, fn ["-p", "Run the `/" <> _rest | _args], _cd, _t ->
-        assert File.read!(Path.join([work, "ranges", "miss", "log.txt"])) == "LOG"
-        assert File.read!(Path.join([work, "ranges", "miss", "diff.patch"])) == "DIFF"
+        assert File.read!(Path.join([work, "ranges", blind("miss"), "log.txt"])) == "LOG"
+        assert File.read!(Path.join([work, "ranges", blind("miss"), "diff.patch"])) == "DIFF"
         {:error, "claude is not installed, or not on the PATH"}
       end)
 
@@ -505,6 +581,10 @@ defmodule BenchTest do
     end
   end
 
+  # The directory name a case gets in place of its own: the first 12 hex digits of its SHA-256.
+  defp blind(name),
+    do: :sha256 |> :crypto.hash(name) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+
   defp mock_manifest(manifest) do
     stub(Bench.GitMock, :file, fn
       @dir, @head, "plugins/ehos-dev/.claude-plugin/plugin.json" -> manifest
@@ -518,8 +598,8 @@ defmodule BenchTest do
     paths = [
       Path.join([work, "sides", "before"]),
       Path.join([work, "sides", "after"]),
-      Path.join([work, "cases", "miss"]),
-      Path.join([work, "cases", "control"])
+      Path.join([work, "cases", blind("miss")]),
+      Path.join([work, "cases", blind("control")])
     ]
 
     expect(Bench.GitMock, :add_worktree, count, fn @dir, path, _commit ->
