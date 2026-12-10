@@ -87,8 +87,8 @@ directory of the bundle cannot be emptied, the error object on stderr holds the 
 If an installation is chosen, EHOS checks the `ehos.yaml` and the application manifest
 ([`docs/ehos-yaml.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/ehos-yaml.md) of
 eh-os, "Checking a file"). `verify` prints each error that EHOS finds, with its path and line.
-The installation is the one that `--installation` names, else `EHOSCTL_INSTALLATION`, else the
-[link of the project](installations.md#link-a-project-to-an-installation), else the current one.
+`verify` chooses the installation as each governed command does, the link of the project included
+([How a command chooses the installation](installations.md#how-a-command-chooses-the-installation)).
 
 If no installation is chosen, `verify` says that EHOS did not check, and still passes. CI has no
 sign-in. In a GitHub Actions job, EHOS does not check either, because the credential of the job can
