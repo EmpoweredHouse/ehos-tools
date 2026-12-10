@@ -98,8 +98,17 @@ defmodule Bench.ParseTest do
                cost_usd: 5.1,
                duration_ms: 10,
                tokens: 0,
+               refused: [],
                error: "claude answered an error: error_max_budget_usd "
              }
+    end
+
+    test "lists the tool calls its permissions refused" do
+      json = ~s({"is_error": false, "result": "r", "permission_denials": [
+                 {"tool_name": "Bash", "tool_input": {"command": "git diff a..b | head"}},
+                 {"tool_name": "Write", "tool_input": {"file_path": "/x"}}]})
+
+      assert Bench.Outcome.parse(json).refused == ["Bash git diff a..b | head", "Write"]
     end
 
     test "reads output that is not JSON as a failure that cost nothing known" do

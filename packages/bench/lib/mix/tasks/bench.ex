@@ -14,6 +14,8 @@ defmodule Mix.Tasks.Bench do
     * `--head <rev>` - the side after (`HEAD`), committed: the working tree is not read
     * `--runs <n>` - the runs of each case on each side, in place of the settings'; the ceiling
       still bounds the run
+    * `--case <name>` - this case in place of the sample, repeatable: to try a new case once it is
+      on the base, or to look again at one
 
   Run it in `packages/bench`. The worktrees and the reports go to a directory of their own under
   the system's temporary directory, outside every checkout, so that no `CLAUDE.md` of this one is
@@ -22,11 +24,13 @@ defmodule Mix.Tasks.Bench do
 
   use Mix.Task
 
-  @switches [base: :string, head: :string, runs: :integer]
+  @switches [base: :string, head: :string, runs: :integer, case: :keep]
 
   @impl Mix.Task
   def run(args) do
-    {opts, command} = OptionParser.parse!(args, strict: @switches)
+    {parsed, command} = OptionParser.parse!(args, strict: @switches)
+    {names, opts} = Keyword.pop_values(parsed, :case)
+    opts = if names == [], do: opts, else: [{:cases, names} | opts]
     dir = Path.expand("../..")
     work = Path.join(System.tmp_dir!(), "ehos-tools-bench")
 
@@ -41,7 +45,9 @@ defmodule Mix.Tasks.Bench do
         report(plan, Bench.run(plan, dir: dir))
 
       _other ->
-        Mix.raise("Usage: mix bench plan | run [--base <rev>] [--head <rev>] [--runs <n>]")
+        Mix.raise(
+          "Usage: mix bench plan | run [--base <rev>] [--head <rev>] [--runs <n>] [--case <name>]"
+        )
     end
   end
 

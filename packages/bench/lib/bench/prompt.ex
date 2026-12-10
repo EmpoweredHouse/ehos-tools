@@ -24,6 +24,11 @@ defmodule Bench.Prompt do
     - At step 6, pool the findings and give each its verdict, but settle none: fix nothing, change \
     no file, commit nothing, file nothing, and run no check. Then stop.
 
+    Bash runs `git` and the programs that only read (`cat`, `head`, `tail`, `sed -n`, `grep`, \
+    `wc`, `ls`, `cd`), alone or joined with `&&` or a pipe; any other program is refused. Tell \
+    each review the same. If a command is refused, run it again in a form that is allowed: \
+    `git -C #{checkout} diff #{base}..#{head}` always is.
+
     End your answer with the pooled findings, one for each: where (the file and the line), what, \
     the scenario, the weight and the verdict.
     """

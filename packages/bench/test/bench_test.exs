@@ -48,6 +48,18 @@ defmodule BenchTest do
       assert {:ok, %Bench.Plan{runs: 3}} = Bench.plan(@dir, @work, git: Bench.GitMock, runs: 3)
     end
 
+    test "takes the cases the options name in place of the sample" do
+      mock_base()
+      mock_plugins(@base, ["ehos-dev"])
+      mock_plugins(@head, ["ehos-dev"])
+
+      assert {:ok, plan} = Bench.plan(@dir, @work, git: Bench.GitMock, cases: ["miss"])
+      assert Enum.map(plan.cases, & &1.name) == ["miss"]
+
+      assert Bench.plan(@dir, @work, git: Bench.GitMock, cases: ["miss", "nothing"]) ==
+               {:error, "the base has no case nothing"}
+    end
+
     test "refuses a base without the benchmark" do
       mock_commits()
       stub(Bench.GitMock, :file, fn @dir, @base, "packages/bench/settings.yaml" -> nil end)
@@ -107,7 +119,8 @@ defmodule BenchTest do
                "--tools",
                "Bash,Read,Grep,Glob,Skill,Agent",
                "--allowedTools",
-               "Bash(git *),Read,Grep,Glob,Skill,Agent",
+               "Read,Grep,Glob,Skill,Agent,Bash(git *),Bash(cat *),Bash(head *),Bash(tail *)," <>
+                 "Bash(wc *),Bash(ls *),Bash(grep *),Bash(cd *),Bash(sed -n *)",
                "--permission-mode",
                "dontAsk",
                "--max-budget-usd",
@@ -144,6 +157,7 @@ defmodule BenchTest do
          %{tmp_dir: work} do
       plan = %{plan() | work: work}
       mock_worktrees(work)
+      mock_clock()
 
       expect(Bench.ClaudeMock, :run, 8, fn
         ["-p", "Run the `/" <> _rest | _args], _cd, 1_200_000 -> {:ok, answer("a report", 2.0)}
@@ -151,7 +165,13 @@ defmodule BenchTest do
         ["-p", "You read" <> _rest | _args], ^work, _timeout -> {:ok, verdict_count(1)}
       end)
 
-      results = Bench.run(plan, dir: @dir, git: Bench.GitMock, claude: Bench.ClaudeMock)
+      results =
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
 
       assert Enum.map(results, &{&1.case.name, &1.side, &1.verdict}) == [
                {"miss", :before, {:found, "the line", "it does"}},
@@ -161,24 +181,31 @@ defmodule BenchTest do
              ]
 
       assert File.read!(Path.join(work, "reports/miss-before-1.md")) == "a report"
-      assert Bench.cost(results) == %{usd: 9.0, ms: 8000, tokens: 80}
+      assert Bench.cost(results) == %{usd: 9.0, ms: 480_000, tokens: 80}
 
       assert Bench.Report.line(plan, results) ==
                "Benchmark: pre-pr-review, cases and settings of b00000000000, sample 2 " <>
                  "(seed #{plan.seed}), claude-opus-5-5: caught 1 of 1 before, 1 of 1 after; " <>
-                 "control findings 1 before, 1 after; n=1; 0 min, 0.0 M tokens, $9.00."
+                 "control findings 1 before, 1 after; n=1; 8 min, 0.0 M tokens, $9.00."
     end
 
     test "skips every review once the run has spent its ceiling", %{tmp_dir: work} do
       plan = %{plan() | work: work}
       mock_worktrees(work)
+      mock_clock()
 
       expect(Bench.ClaudeMock, :run, 2, fn
         ["-p", "Run the `/" <> _rest | _args], _cd, _timeout -> {:ok, answer("a report", 39.9)}
         ["-p", "You grade" <> _rest | _args], _cd, _timeout -> {:ok, verdict_found()}
       end)
 
-      results = Bench.run(plan, dir: @dir, git: Bench.GitMock, claude: Bench.ClaudeMock)
+      results =
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
 
       assert Enum.map(results, & &1.verdict) == [
                {:found, "the line", "it does"},
@@ -194,12 +221,19 @@ defmodule BenchTest do
     test "a review that fails is not judged, and is said", %{tmp_dir: work} do
       plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
       mock_worktrees(work, 3)
+      mock_clock()
 
       expect(Bench.ClaudeMock, :run, 2, fn ["-p", "Run the `/" <> _rest | _args], _cd, _t ->
         {:error, "claude ran past its time, and was stopped"}
       end)
 
-      results = Bench.run(plan, dir: @dir, git: Bench.GitMock, claude: Bench.ClaudeMock)
+      results =
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
 
       assert Enum.map(results, & &1.verdict) == [
                {:error, "claude ran past its time, and was stopped"},
@@ -213,10 +247,16 @@ defmodule BenchTest do
     test "removes the worktrees when a review raises", %{tmp_dir: work} do
       plan = %{plan() | work: work}
       mock_worktrees(work)
+      mock_clock()
       expect(Bench.ClaudeMock, :run, fn _args, _cd, _timeout -> raise "boom" end)
 
       assert_raise RuntimeError, "boom", fn ->
-        Bench.run(plan, dir: @dir, git: Bench.GitMock, claude: Bench.ClaudeMock)
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
       end
     end
   end
@@ -284,6 +324,16 @@ defmodule BenchTest do
   end
 
   defp verdict_count(n), do: answer(~s({"findings": #{n}}), 0.25)
+
+  # Each reading is a minute after the one before, so each call takes a minute.
+  defp mock_clock do
+    counter = :counters.new(1, [])
+
+    stub(Bench.ClockMock, :monotonic_ms, fn ->
+      :counters.add(counter, 1, 1)
+      :counters.get(counter, 1) * 60_000
+    end)
+  end
 
   defp mock_commits do
     stub(Bench.GitMock, :commit, fn

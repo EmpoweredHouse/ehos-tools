@@ -29,9 +29,14 @@ defmodule Bench.Report do
   def verdicts(results) do
     for r <- results do
       usd = if r.review, do: dollars(r.review.cost_usd), else: "0.00"
-      "#{r.case.name} #{r.side} #{r.run}: #{verdict(r.verdict)} ($#{usd})"
+      "#{r.case.name} #{r.side} #{r.run}: #{verdict(r.verdict)} ($#{usd}#{refused(r.review)})"
     end
   end
+
+  defp refused(%Bench.Outcome{refused: [_one | _more] = refused}),
+    do: ", #{length(refused)} tool calls refused"
+
+  defp refused(_outcome), do: ""
 
   defp caught(results, side) do
     scored = for r <- results, r.side == side, r.case.expect == :found, do: r

@@ -8,5 +8,6 @@ Enum.each(["GIT_TEMPLATE_DIR" | String.split(local_vars)], &System.delete_env/1)
 
 Hammox.defmock(Bench.GitMock, for: Bench.Git)
 Hammox.defmock(Bench.ClaudeMock, for: Bench.Claude)
+Hammox.defmock(Bench.ClockMock, for: Bench.Clock)
 
 ExUnit.start()

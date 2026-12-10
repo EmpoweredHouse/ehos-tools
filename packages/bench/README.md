@@ -65,7 +65,8 @@ Do these steps in `packages/bench`:
 4. Copy the `Benchmark:` line into "How it was tested" in the description of your pull request.
 
 To compare with a branch other than `origin/main`, add `--base <branch>`. To run each case more
-than one time, add `--runs <n>`. The ceiling of the settings still applies.
+than one time, add `--runs <n>`. To run one case in place of the sample, add `--case <name>`. The
+ceiling of the settings still applies.
 
 ## What a run does, and what it does not do
 
@@ -73,7 +74,9 @@ than one time, add `--runs <n>`. The ceiling of the settings still applies.
   directory of the system. The run removes the worktrees at the end. The reports stay there.
 - The review runs as `claude -p`, with only the plugins of its side. The settings, plugins and hooks
   of your machine do not load.
-- The review can read files and run `git`. It cannot write a file, and it cannot run other programs.
+- The review can read files, and run `git` and a few programs that only read, such as `cat` and
+  `grep`. Its permissions refuse a file write and every other program. The report lists each call
+  that they refused.
 - If a run spends the ceiling of the settings, it skips the reviews that remain, and the line says
   how many.
 - The run does not check its result in CI. CI checks only that a pull request that changes the
@@ -114,3 +117,6 @@ pull request of its own, and run the benchmark in that pull request.
 
 - [T-33](../../docs/adr/0033-one-way-of-working-for-ehos-s-repositories-and-its-applications-a-method-plugin-they-pull-plugins-by-domain-and-lessons-sent-to-their-owner.md),
   "A judge for the method", asks for this benchmark.
+- [T-55](../../docs/adr/0055-the-method-s-benchmark-is-packages-bench-which-runs-a-review-skill-before-and-after-a-change-on-real-misses-named-by-their-commits-and-the-author-states-its-result.md)
+  records how the benchmark works, why it does not use `claude plugin eval`, and what the first
+  runs cost.

@@ -1,7 +1,7 @@
 defmodule Bench do
   @moduledoc """
   The benchmark that judges a change to a procedure of the way of working (T-33, "A judge for the
-  method"): it runs the procedure before and after a change on a sample of cases from this
+  method", T-55): it runs the procedure before and after a change on a sample of cases from this
   repository's history, has a judge score each report, and says what each side caught and what
   the run cost.
 
@@ -19,6 +19,12 @@ defmodule Bench do
   alias Bench.{Case, Outcome, Prompt, Sample, Settings, Verdict}
 
   @settings "packages/bench/settings.yaml"
+
+  # What a review may run: `git`, and the programs that only read and that a model joins to it
+  # with `&&` or a pipe, each part of which must be allowed. Nothing that writes a file, runs a
+  # build or reaches the network: `sed` only with `-n`.
+  @allowed ~w(Read Grep Glob Skill Agent) ++
+             Enum.map(~w(git cat head tail wc ls grep cd) ++ ["sed -n"], &"Bash(#{&1} *)")
   @cases "packages/bench/cases"
 
   defmodule Side do
@@ -75,18 +81,22 @@ defmodule Bench do
   @type option ::
           {:git, module()}
           | {:claude, module()}
+          | {:clock, module()}
           | {:base, String.t()}
           | {:head, String.t()}
           | {:runs, pos_integer()}
+          | {:cases, [String.t()]}
           | {:dir, Path.t()}
 
   @doc """
   Plans a run in the repository at `dir`, its worktrees and reports under `work`.
 
   The options `:base` (default `origin/main`) and `:head` (default `HEAD`) name the two sides;
-  `:runs` replaces the settings' runs for each case on each side, which the ceiling still bounds.
-  Returns `{:error, message}` when the base has no settings or no case for the skill, or a side
-  has the skill in none of the settings' plugins.
+  `:runs` replaces the settings' runs for each case on each side, and `:cases` the sample with the
+  cases it names, to try one case or to look again at one; the ceiling still bounds the run.
+  Returns `{:error, message}` when the base has no settings or no case for the skill, `:cases`
+  names a case the base does not have, or a side has the skill in none of the settings'
+  plugins.
   """
   @spec plan(Path.t(), Path.t(), [option()]) :: {:ok, Plan.t()} | {:error, String.t()}
   def plan(dir, work, opts \\ []) do
@@ -96,6 +106,7 @@ defmodule Bench do
 
     with {:ok, settings} <- settings(git, dir, base),
          {:ok, cases} <- cases(git, dir, base, settings.skill),
+         {:ok, cases} <- chosen(cases, Keyword.get(opts, :cases), settings, Sample.seed(base)),
          {:ok, before} <- side(git, dir, :before, base, settings),
          {:ok, later} <- side(git, dir, :after, head, settings) do
       seed = Sample.seed(base)
@@ -105,7 +116,7 @@ defmodule Bench do
          settings: settings,
          base: base,
          sides: [before, later],
-         cases: Sample.take(cases, settings.sample, seed),
+         cases: cases,
          seed: seed,
          runs: Keyword.get(opts, :runs, settings.runs),
          work: work
@@ -118,8 +129,9 @@ defmodule Bench do
   at `tree` and the case at `checkout`.
 
   Only the side's plugins load: no settings of the machine (`--setting-sources ""`), so no other
-  plugin, hook or permission. The tools are the ones a review needs, Bash only for `git`, and
-  anything else is refused without a prompt (`--permission-mode dontAsk`).
+  plugin, hook or permission. The tools are the ones a review needs, Bash only for `git` and
+  programs that read, and anything else is refused without a prompt (`--permission-mode
+  dontAsk`).
   """
   @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t()) :: [String.t()]
   def review_args(%Plan{settings: settings}, %Side{} = side, tree, checkout, %Case{} = bench_case) do
@@ -132,7 +144,7 @@ defmodule Bench do
         "--tools",
         "Bash,Read,Grep,Glob,Skill,Agent",
         "--allowedTools",
-        "Bash(git *),Read,Grep,Glob,Skill,Agent",
+        Enum.join(@allowed, ","),
         "--permission-mode",
         "dontAsk",
         "--max-budget-usd",
@@ -159,7 +171,8 @@ defmodule Bench do
   each side, and has each report judged, while the ceiling allows. A review or a judge that would
   start once the run has spent the ceiling is skipped, and so is everything after it.
 
-  Each report is written to `work/reports/<case>-<side>-<run>.md`, so a person can read what the
+  Each report is written to `work/reports/<case>-<side>-<run>.md`, with the tool calls its
+  permissions refused, so a person can read what the
   judge read. The worktrees are removed at the end, whatever happened.
   """
   @spec run(Plan.t(), [option()]) :: [Result.t()]
@@ -207,11 +220,13 @@ defmodule Bench do
        do: {skipped(c, side, run), spent}
 
   defp review(plan, {c, side, run}, spent, trees, checkouts, opts) do
-    claude = Keyword.get(opts, :claude, Bench.ClaudeImpl)
+    claude =
+      {Keyword.get(opts, :claude, Bench.ClaudeImpl), Keyword.get(opts, :clock, Bench.ClockImpl)}
+
     timeout = plan.settings.run_timeout_minutes * 60_000
     args = review_args(plan, side, trees[side.name], checkouts[c.name], c)
     outcome = call(claude, args, checkouts[c.name], timeout)
-    File.write!(report_path(plan, c, side, run), outcome.text)
+    File.write!(report_path(plan, c, side, run), report_text(outcome))
     spent = spent + outcome.cost_usd
 
     {judge, verdict} = judge(plan, c, outcome, spent, claude, timeout)
@@ -244,11 +259,25 @@ defmodule Bench do
     {judge, verdict}
   end
 
-  defp call(claude, args, cd, timeout) do
-    case claude.run(args, cd, timeout) do
-      {:ok, json} -> Outcome.parse(json)
-      {:error, message} -> Outcome.failed(message)
-    end
+  defp report_text(%Outcome{refused: []} = outcome), do: outcome.text
+
+  defp report_text(outcome),
+    do:
+      outcome.text <>
+        "\n\n## Tool calls refused\n\n" <> Enum.map_join(outcome.refused, "\n", &"- #{&1}")
+
+  # The time of the call as the clock measured it, subagents included, in place of the one
+  # `claude` reports.
+  defp call({claude, clock}, args, cd, timeout) do
+    started = clock.monotonic_ms()
+
+    outcome =
+      case claude.run(args, cd, timeout) do
+        {:ok, json} -> Outcome.parse(json)
+        {:error, message} -> Outcome.failed(message)
+      end
+
+    %{outcome | duration_ms: clock.monotonic_ms() - started}
   end
 
   defp skipped(c, side, run),
@@ -281,6 +310,15 @@ defmodule Bench do
     case Enum.find(loaded, &match?({:error, _message}, &1)) do
       nil -> for_skill(Enum.map(loaded, &elem(&1, 1)), skill, base)
       error -> error
+    end
+  end
+
+  defp chosen(cases, nil, settings, seed), do: {:ok, Sample.take(cases, settings.sample, seed)}
+
+  defp chosen(cases, names, _settings, _seed) do
+    case Enum.reject(names, fn name -> Enum.any?(cases, &(&1.name == name)) end) do
+      [] -> {:ok, Enum.filter(cases, &(&1.name in names))}
+      unknown -> {:error, "the base has no case #{Enum.join(unknown, ", ")}"}
     end
   end
 
