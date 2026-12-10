@@ -10,7 +10,9 @@ defmodule Ehosctl.ServerImport do
   nothing. It refuses an installation of the same name on this computer unless `--force`, which
   keeps the one there under another name. The copy is written beside its place and takes its name
   only once it is whole. The copy records the key this computer logs in with, and not the exporter
-  as the administrator it acts as: the first `ehosctl server tunnel` finds who this one is.
+  as the administrator it acts as: the first `ehosctl server tunnel` finds who this one is. It
+  puts the copy in place under the installation's lock (`Ehosctl.Server.with_lock/3`, T-54), and
+  refuses while another command holds it.
   """
 
   @behaviour Ehosctl.Command
@@ -86,21 +88,40 @@ defmodule Ehosctl.ServerImport do
          {:ok, identities} <- identities(sealed, parsed.options.ssh_key),
          {:ok, age} <- Ehosctl.Age.executable("open the file"),
          {:ok, manifest, entries} <-
-           TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)),
-         {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
+           TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)) do
+      opened = %{
+        manifest: manifest,
+        entries: entries,
+        sealed: sealed,
+        identities: identities,
+        file: file,
+        age: age,
+        home: home
+      }
+
+      # T-54: the copy takes its name under the installation's lock, from the check that the name
+      # is free to the passphrase in the keychain, so that no `up`, `down`, `adopt`, `tunnel`,
+      # hand-over or other import of the name runs in between. The name is known only once age has
+      # opened the file, at the terminal: that wait is never under the lock.
+      Ehosctl.Server.with_lock(home, manifest["installation"], fn -> imported(opened, parsed) end)
+    end
+  end
+
+  defp imported(%{manifest: manifest, entries: entries, home: home} = opened, parsed) do
+    with {:ok, kept, previous} <- room(home, manifest, parsed.flags.force),
          owner? = manifest["owner"] == true,
          name = manifest["installation"],
-         key = receiver_key(parsed.options.ssh_key, sealed, identities, name),
+         key = receiver_key(parsed.options.ssh_key, opened.sealed, opened.identities, name),
          :ok <- placed(home, name, marked(entries, owner?, key), {kept, previous}) do
       imported = %{
         name: name,
         owner?: owner?,
-        identities: identities,
+        identities: opened.identities,
         key: key,
         kept_passphrase: kept_passphrase(previous, manifest),
         previous: previous,
-        file: file,
-        age: age,
+        file: opened.file,
+        age: opened.age,
         home: home,
         kept: kept,
         exported_by: printable(manifest["exported_by"]),
@@ -309,10 +330,9 @@ defmodule Ehosctl.ServerImport do
   end
 
   # The passphrase kept apart is a copy while the keychain keeps the same one under the
-  # installation's own name, which this import did not reach. Other imports of the name can have
-  # written there meanwhile, so the two are read again: only a true copy is offered to remove
-  # (ehos-tools#1454). The read narrows that window and does not close it: an import that placed
-  # its folder before this one put its own back still writes under the name later.
+  # installation's own name, which this import did not reach. An import of an `ehosctl` that holds
+  # no lock (T-54) can have written there meanwhile, so the two are read again: only a true copy is
+  # offered to remove (ehos-tools#1454). The read narrows that window and does not close it.
   defp back_said({:moved, as}, name, said) do
     store = Ehosctl.StatePassphrase.current()
     copy_said(as, name, said, same?(store.get(as), store.get(name)))
@@ -352,8 +372,9 @@ defmodule Ehosctl.ServerImport do
     )
   end
 
-  # The rename back failed, most often because something took the name, such as another import,
-  # which then writes its own passphrase under it: the item kept apart may be the only copy left.
+  # The rename back failed, most often because something took the name, such as an import of an
+  # `ehosctl` that holds no lock, which then writes its own passphrase under it: the item kept
+  # apart may be the only copy left.
   defp not_back_said({:moved, as}, said) do
     store = Ehosctl.StatePassphrase.current()
 

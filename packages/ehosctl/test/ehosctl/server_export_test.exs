@@ -178,8 +178,8 @@ defmodule Ehosctl.ServerExportTest do
 
       assert busy ==
                "Another ehosctl command runs for the installation office: server up, down, " <>
-                 "adopt, allow, admin remove or export --hand-over. When it has finished, run this " <>
-                 "command again. " <>
+                 "adopt, allow, admin remove, tunnel, import or export --hand-over. When it has " <>
+                 "finished, run this command again. " <>
                  "If no other ehosctl runs, remove #{home}/office.lock and " <>
                  "#{home}/office.lock.break."
 
@@ -1055,6 +1055,95 @@ defmodule Ehosctl.ServerExportTest do
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "state"
     end
 
+    test "with --force, holds the installation's lock from before it moves the folder there to " <>
+           "after the keychain keeps the passphrase",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      home = Path.join(receiver, ".ehos")
+      File.mkdir_p!(Path.join(home, "office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+
+      # Each read and write of the keychain is a moment at which an `up`, a tunnel or a hand-over
+      # of office, which takes the same lock, would run beside the import: the first is before the
+      # folder there moves, the last after the copy took its place.
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+        "office" -> {:ok, "the earlier one"}
+        _moved_aside_name -> :none
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, "the earlier one" ->
+        send(self(), {:before_move, Ehosctl.Server.with_lock(home, "office", fn -> :ran end)})
+        :ok
+      end)
+
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase ->
+        send(self(), {:after_copy, Ehosctl.Server.with_lock(home, "office", fn -> :ran end)})
+        :ok
+      end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn ^kept -> nil end)
+
+      {0, _stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert_received {:before_move, {:error, :failed, before_move}}
+      assert_received {:after_copy, {:error, :failed, after_copy}}
+      assert before_move == busy(home, "office")
+      assert after_copy == busy(home, "office")
+      refute File.exists?(Path.join(home, "office.lock"))
+      assert Ehosctl.Server.with_lock(home, "office", fn -> :ran end) == :ran
+    end
+
+    # The installation's lock makes ~/.ehos the user's alone before it is taken, as every
+    # `ehosctl server` command that holds it does: others can write nothing more there from
+    # then on.
+    test "makes a ~/.ehos that others may write to the user's alone, and imports", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      home = Path.join(receiver, ".ehos")
+      File.mkdir_p!(home)
+      File.chmod!(home, 0o777)
+      mock_age_found(age)
+      mock_open(age, file)
+
+      {0, _stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert (File.stat!(home).mode &&& 0o777) == 0o700
+      assert File.read!(Path.join(home, "office/terraform.tfstate")) == "state"
+    end
+
+    test "refuses at once, with --force or without, while another command holds the " <>
+           "installation's lock, and moves nothing",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      home = Path.join(receiver, ".ehos")
+      File.mkdir_p!(Path.join(home, "office"))
+      File.write!(Path.join(home, "office/installation.json"), ~s({"handed_over": {}}))
+
+      for flags <- [[], ["--force"]] do
+        mock_age_found(age)
+        mock_open(age, file)
+
+        held =
+          Ehosctl.Server.with_lock(home, "office", fn ->
+            ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"] ++ flags, [])
+          end)
+
+        assert held == {1, "", "ehosctl: #{busy(home, "office")}\n"}
+        assert File.ls!(home) == ["office"]
+        assert File.read!(Path.join(home, "office/installation.json")) == ~s({"handed_over": {}})
+      end
+    end
+
     test "with --force, keeps the passphrase of the installation that was there apart", %{
       giver: giver,
       receiver: receiver,
@@ -1456,8 +1545,9 @@ defmodule Ehosctl.ServerExportTest do
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
       File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
-      # Others may write to ~/.ehos, so ehosctl writes nothing there.
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+
+      # Others may write to ~/.ehos once the folder there is moved, so ehosctl writes nothing there.
+      mock_shared_once_moved(Path.join(receiver, ".ehos"))
       mock_age_found(age)
       mock_open(age, file)
 
@@ -1479,8 +1569,9 @@ defmodule Ehosctl.ServerExportTest do
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
       File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
-      # Others may write to ~/.ehos, so ehosctl writes nothing there.
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+
+      # Others may write to ~/.ehos once the folder there is moved, so ehosctl writes nothing there.
+      mock_shared_once_moved(Path.join(receiver, ".ehos"))
       mock_age_found(age)
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
@@ -1523,8 +1614,9 @@ defmodule Ehosctl.ServerExportTest do
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
       File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
-      # Others may write to ~/.ehos, so ehosctl writes nothing there.
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+
+      # Others may write to ~/.ehos once the folder there is moved, so ehosctl writes nothing there.
+      mock_shared_once_moved(Path.join(receiver, ".ehos"))
       mock_age_found(age)
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
@@ -1567,8 +1659,9 @@ defmodule Ehosctl.ServerExportTest do
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
       File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
-      # Others may write to ~/.ehos, so ehosctl writes nothing there.
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+
+      # Others may write to ~/.ehos once the folder there is moved, so ehosctl writes nothing there.
+      mock_shared_once_moved(Path.join(receiver, ".ehos"))
       mock_age_found(age)
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
@@ -1604,8 +1697,9 @@ defmodule Ehosctl.ServerExportTest do
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
       File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
-      # Others may write to ~/.ehos, so ehosctl writes nothing there.
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
+
+      # Others may write to ~/.ehos once the folder there is moved, so ehosctl writes nothing there.
+      mock_shared_once_moved(Path.join(receiver, ".ehos"))
       mock_age_found(age)
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
@@ -1648,8 +1742,6 @@ defmodule Ehosctl.ServerExportTest do
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
       File.write!(Path.join(receiver, ".ehos/office/terraform.tfstate"), "theirs")
-      # Others may write to ~/.ehos, so ehosctl writes nothing there.
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
       mock_age_found(age)
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
@@ -1690,7 +1782,6 @@ defmodule Ehosctl.ServerExportTest do
       file = exported(giver, age)
       stub_home(receiver)
       File.mkdir_p!(Path.join(receiver, ".ehos/office"))
-      File.chmod!(Path.join(receiver, ".ehos"), 0o777)
       mock_age_found(age)
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
@@ -1995,6 +2086,13 @@ defmodule Ehosctl.ServerExportTest do
       end
     end
   end
+
+  defp busy(home, name),
+    do:
+      "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
+        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and " <>
+        "#{home}/#{name}.lock.break."
 
   describe "the state passphrase" do
     test "is EHOS_STATE_PASSPHRASE, else the one import kept in the keychain" do
@@ -2362,14 +2460,28 @@ defmodule Ehosctl.ServerExportTest do
         "delete #{dir}/adopt.tfstate, if it is there: it holds the state in plain text. Then " <>
         "move #{dir} aside, and run the same ehosctl server adopt again.\n"
 
-  # The move aside works on the disk, and the rename back fails as it does when something has
-  # taken the name since: no setup of one directory lets one rename through and stops the other.
+  # The move aside works on the disk, after which others may write to ~/.ehos, so the copy cannot
+  # be written; and the rename back fails as it does when something has taken the name since: no
+  # setup of one directory lets one rename through and stops the other.
   defp mock_rename_back_refused(target) do
-    Hammox.expect(Ehosctl.FileSystemMock, :rename, fn ^target, kept ->
-      Ehosctl.FileSystemImpl.rename(target, kept)
-    end)
-
+    Hammox.expect(Ehosctl.FileSystemMock, :rename, shared_once_moved(Path.dirname(target)))
     Hammox.expect(Ehosctl.FileSystemMock, :rename, fn _kept, ^target -> {:error, :eexist} end)
+  end
+
+  # `--force` moves the installation there aside on the disk, and then others may write to `home`,
+  # which the installation's lock made the user's alone, as `EhosPlatform.Server` makes it. The
+  # rename back works on the disk.
+  defp mock_shared_once_moved(home) do
+    Hammox.expect(Ehosctl.FileSystemMock, :rename, shared_once_moved(home))
+    Hammox.expect(Ehosctl.FileSystemMock, :rename, &Ehosctl.FileSystemImpl.rename/2)
+  end
+
+  defp shared_once_moved(home) do
+    fn target, kept ->
+      moved = Ehosctl.FileSystemImpl.rename(target, kept)
+      File.chmod!(home, 0o777)
+      moved
+    end
   end
 
   # `--force` reads the installation's passphrase, finds none under the moved name, and keeps it
