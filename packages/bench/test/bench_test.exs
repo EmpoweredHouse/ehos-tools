@@ -13,9 +13,11 @@ defmodule BenchTest do
   @runs_outside "c00000000000's plugin ehos-dev carries hooks or servers, which would run " <>
                   "outside a review's permissions: the benchmark does not run it"
 
-  # No plugin's front matter declares hooks, unless a test says so.
+  @front_matter "^(hooks|mcpServers|lspServers)[[:space:]]*:"
+
+  # No plugin's front matter declares hooks or servers, unless a test says so.
   setup do
-    stub(Bench.GitMock, :grep, fn @dir, _commit, "plugins/" <> _path, "^hooks[[:space:]]*:" ->
+    stub(Bench.GitMock, :grep, fn @dir, _commit, "plugins/" <> _path, @front_matter ->
       []
     end)
 
@@ -74,10 +76,10 @@ defmodule BenchTest do
       mock_plugins(@head, ["ehos-dev"])
 
       stub(Bench.GitMock, :grep, fn
-        @dir, @head, "plugins/ehos-dev", "^hooks[[:space:]]*:" ->
+        @dir, @head, "plugins/ehos-dev", @front_matter ->
           ["plugins/ehos-dev/skills/x/SKILL.md"]
 
-        @dir, @base, "plugins/ehos-dev", "^hooks[[:space:]]*:" ->
+        @dir, @base, "plugins/ehos-dev", @front_matter ->
           []
       end)
 

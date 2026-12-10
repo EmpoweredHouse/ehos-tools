@@ -33,10 +33,11 @@ defmodule Bench do
   @judge_budget_usd 1
 
   # What a plugin can carry that runs outside the permissions: hooks, MCP and LSP servers, and
-  # the hooks of a skill's or an agent's front matter. Names are compared in lower case, since a
-  # Mac's file system finds `Hooks` as `hooks`.
+  # the hooks and servers of a skill's or an agent's front matter. Names are compared in lower
+  # case, since a Mac's file system finds `Hooks` as `hooks`.
   @runs ~w(hooks .mcp.json .lsp.json)
   @runs_keys ~w(hooks mcpServers lspServers)
+  @front_matter "^(hooks|mcpServers|lspServers)[[:space:]]*:"
 
   @cases "packages/bench/cases"
 
@@ -448,7 +449,7 @@ defmodule Bench do
     Enum.any?(@runs, &(&1 in entries)) or
       (".claude-plugin" in entries and
          manifest_runs?(git.file(dir, commit, "#{path}/.claude-plugin/plugin.json"))) or
-      git.grep(dir, commit, path, "^hooks[[:space:]]*:") != []
+      git.grep(dir, commit, path, @front_matter) != []
   end
 
   # A manifest that is not a JSON object, a link to one among them, is taken to run something.
