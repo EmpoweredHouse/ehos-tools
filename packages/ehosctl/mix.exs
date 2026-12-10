@@ -105,6 +105,7 @@ defmodule Ehosctl.MixProject do
         ],
         "Signing in": [
           Ehosctl.Config,
+          Ehosctl.ProjectKey,
           Ehosctl.Login,
           Ehosctl.Logout,
           Ehosctl.Whoami,

@@ -307,11 +307,11 @@ defmodule Ehosctl.CredentialsTest do
       dir = opts[:config_dir]
       {:ok, session} = TokenStore.read(opts[:state_dir], "local")
       endpoints = %{token: session.endpoints["token"], revocation: nil}
-      File.write!(Config.path(dir), ~s({"version":2,"installations":{}}))
+      File.write!(Config.path(dir), ~s({"version":3,"installations":{}}))
 
       assert Credentials.keep("one", provider.issuer, tokens(), endpoints, opts) ==
                {:error, :failed,
-                "A newer ehosctl wrote #{Config.path(dir)} (version 2). Install a later " <>
+                "A newer ehosctl wrote #{Config.path(dir)} (version 3). Install a later " <>
                   "version of ehosctl to use it."}
 
       assert TokenStore.read(opts[:state_dir], "one") == :none
