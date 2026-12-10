@@ -8,7 +8,7 @@ defmodule Ehosctl.Login do
   when no installation here has it, else a name proposed from its host, and becomes the current
   one (T-07). When an installation kept under one name gives itself another, the sign-in says so.
   Without one, the person signs in again to the installation `--installation`,
-  `EHOSCTL_INSTALLATION` or the current one names, which is what "Run `ehosctl login`" in
+  `EHOSCTL_INSTALLATION`, the link of the project (T-55) or the current one names, which is what "Run `ehosctl login`" in
   eh-os's refusals means.
 
   The browser is sent to EHOS's log-in page and comes back to `ehosctl` on the loopback address
@@ -86,7 +86,7 @@ defmodule Ehosctl.Login do
 
     with {:ok, config} <- Config.read(config_dir),
          {:ok, name, url} <-
-           target(config, parsed.args[:url], parsed.options[:installation], env),
+           target(config, parsed.args[:url], parsed.options[:installation], env, project(parsed)),
          {:ok, given} <- Ehosctl.TLS.ca_file_pem(env),
          # The CA kept for an installation already at this URL; a new one, whose name may still
          # change below, has none kept.
@@ -249,15 +249,22 @@ defmodule Ehosctl.Login do
       else: Keyword.delete(opts, :ca)
   end
 
+  # Without a URL, a linked project's installation, as every command there takes it (T-55); git is
+  # not run for a sign-in at a URL, which names its installation.
+  defp project(%{args: %{url: url}}) when is_binary(url), do: nil
+  defp project(_parsed), do: Ehosctl.Here.current().here().project
+
   @doc """
   The installation to sign in to, as a name and a URL: see the module's documentation. The URL
   is checked by `Ehosctl.SignIn.origin/1`. Whether another installation here is at the name is
   checked after discovery, which can name the installation otherwise.
   """
-  @spec target(Config.t(), String.t() | nil, Config.name() | nil, map()) ::
+  @spec target(Config.t(), String.t() | nil, Config.name() | nil, map(), Config.project() | nil) ::
           {:ok, Config.name(), String.t()} | {:error, Output.kind(), Ehosctl.Failure.message()}
-  def target(config, nil, flag, env) do
-    case Config.select(config, flag, env) do
+  def target(config, url, flag, env, project \\ nil)
+
+  def target(config, nil, flag, env, project) do
+    case Config.select(config, flag, env, project) do
       {:ok, {name, installation} = chosen} ->
         if Config.from_url?(chosen),
           do:
@@ -276,7 +283,7 @@ defmodule Ehosctl.Login do
     end
   end
 
-  def target(config, url, flag, _env) do
+  def target(config, url, flag, _env, _project) do
     with {:ok, url} <- SignIn.origin(url) do
       name = flag || Config.named_at(config, url) || propose(url)
 

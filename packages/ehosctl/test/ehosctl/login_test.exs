@@ -337,6 +337,26 @@ defmodule Ehosctl.LoginTest do
     assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, token}]
   end
 
+  test "without a URL, in a linked project, signs in again to the installation it is linked to" do
+    config = %Ehosctl.Config{
+      current: "acme",
+      installations: %{
+        "acme" => %{"url" => "https://ehos.acme.example"},
+        "staging" => %{"url" => "https://ehos.staging.example"}
+      },
+      links: %{"github.com/acme/shop" => "staging"}
+    }
+
+    assert Ehosctl.Login.target(config, nil, nil, %{}, "github.com/acme/shop") ==
+             {:ok, "staging", "https://ehos.staging.example"}
+
+    assert Ehosctl.Login.target(config, nil, nil, %{}, "github.com/acme/notes") ==
+             {:ok, "acme", "https://ehos.acme.example"}
+
+    assert Ehosctl.Login.target(config, nil, "acme", %{}, "github.com/acme/shop") ==
+             {:ok, "acme", "https://ehos.acme.example"}
+  end
+
   test "says the token is in a file when a step after it fails, since the file stays", %{
     provider: provider,
     opts: opts
