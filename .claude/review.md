@@ -28,16 +28,18 @@ each session and prints the commands that move the machine.
 ## Documentation alone
 
 Markdown that no code reads and that sets no rule a review or an agent follows: `README.md`,
-and `docs/` except `docs/adr/README.md`.
+and `docs/` except `docs/adr/`. In `docs/adr/`, a fix of a typo or a link in a record is
+documentation alone, and so is a row of the table of records in its `README.md`.
 
 Everything else is reviewed, though some of it starts no package's `check` job in CI. That is
 anything not Markdown (`.claude/settings.json` and its hook, `.tool-versions`, `.gitattributes`,
 every file under `.github/workflows/`, `release-package.yml` included); everything under
 `packages/`, whose READMEs, changelogs, templates and `SOURCE.md` its code, its workflows or ExDoc
 read; everything under `plugins/` and `.claude-plugin/`, since the `ehos-dev` plugin is what eh-os,
-ehos-tools and ehos_contract run; and what sets the rules a review checks against: `AGENTS.md`,
+ehos-tools and ehos_contract run; what sets the rules a review checks against: `AGENTS.md`,
 `CONTRIBUTING.md`, `.claude/skills/`, `docs/adr/README.md` (its "Writing a record") and this
-file.
+file; and a new or changed decision record, which the correctness review reads against the code it
+decides, or against the code there is when none is written yet (#1446, #1468).
 
 ## Security and performance
 
@@ -54,6 +56,20 @@ dot directory (`AGENTS.md`, "Traps already found").
 
 A change to `ehos_app` generates a project and runs its `mix precommit`; a change to `ehosctl`
 builds the binary and runs `init` with it (`AGENTS.md`, "Trying a change end to end").
+
+`init` runs none of a `server` command. A change to what one does on a server or in a cloud
+account, or to the `ehos_platform` code it runs, runs that command from the binary on a new server
+of one provider this machine can reach, as #1475 did on Oracle Cloud:
+
+- Only on the user's go: it costs money. With no go, or no user to ask, the pull request says so.
+- Every command takes `--installation` with a name of this run's own, such as `review-` and the
+  date, used by no folder in `~/.ehos/` and no server in the account. `adopt` runs only on a server
+  this run's `up` made. Never use a real installation, or a local k3d cluster that other work
+  shares.
+- After the run, a failed `up` included, `server down --installation NAME --yes` removes it. If
+  `down` fails, stop and tell the user the name and the provider: the server still costs money.
+- The pull request names the provider, the commands and what each did, and quotes nothing else of
+  their output; or it names the provider it could not reach and why.
 
 ## A finding skipped
 
@@ -108,7 +124,8 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 Each area below names its paths. Read "Every change" for each change. Then read each area that
 names a path the change touches, the old path of a renamed file included:
 `git diff --name-only --no-renames <range>` lists them, for the range the review reads. Also
-read an area whose paths hold code that calls what the change changes. Add a new item to the area
+read an area whose paths hold code that calls what the change changes, or that a decision record
+in the change decides. Add a new item to the area
 that names the paths it is about, or to "Every change" when it applies to every change.
 
 ### Every change
