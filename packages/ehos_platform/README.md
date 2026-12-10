@@ -1,17 +1,19 @@
 # ehos_platform
 
 The code that makes the server under an EHOS installation and installs EHOS on it. Two programs
-share it ([eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)):
+use it ([eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)):
 
-- **eh-os's own tooling.** `mix ehos.server`, `mix ehos.install` and `mix ehos.cluster` bring up a
-  developer's cluster or a server. CI's Cluster job installs every pull request's EHOS with it.
+- **eh-os's own tooling.** `mix ehos.cluster` uses `EhosPlatform.Install` to install EHOS in a
+  developer's local cluster. CI's Cluster job installs every pull request's EHOS with it.
+  `mix ehos.server.check` makes no server with this package. It runs a released `ehosctl` to make,
+  check and remove a server, and calls the package only to read the server's state and to run commands on it.
 - **`ehosctl`'s platform plane.** `ehosctl server`, `ehosctl install` and `ehosctl server invite`
   are what an operator runs to make and keep an installation
   ([eh-os D-87](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 
-So a server made by one is reached and upgraded by the other: the state, the tunnel and what is
-installed are kept in one place, `~/.ehos/<name>`, the same way for both. The package depends on
-nothing of EHOS's, and EHOS's code does not depend on it.
+`ehosctl` is the only program that runs `up` and `down` with `EhosPlatform.Server`.
+The state, the tunnel and what is installed are kept in one place, `~/.ehos/<name>`. The package
+depends on nothing of EHOS's, and EHOS's code does not depend on it.
 
 ## What it does
 

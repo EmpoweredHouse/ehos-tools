@@ -5,6 +5,7 @@ config :ehosctl, Ehosctl.ServerState, impl: Ehosctl.ServerStateMock
 config :ehosctl, Ehosctl.StatePassphrase, impl: Ehosctl.StatePassphraseMock
 config :ehosctl, Ehosctl.SystemEnv, impl: Ehosctl.SystemEnvMock
 config :ehosctl, Ehosctl.OS, impl: Ehosctl.OSMock
+config :ehosctl, Ehosctl.Here, impl: Ehosctl.HereMock
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerMock
 config :ehosctl, Ehosctl.Browser, impl: Ehosctl.BrowserMock
 config :ehosctl, Ehosctl.Clock, impl: Ehosctl.ClockMock

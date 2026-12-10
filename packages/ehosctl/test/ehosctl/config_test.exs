@@ -125,12 +125,12 @@ defmodule Ehosctl.ConfigTest do
   end
 
   test "refuses a file a newer ehosctl wrote, and leaves it as it was", %{tmp_dir: dir} do
-    newer = ~s({"version":2,"installations":{}})
+    newer = ~s({"version":3,"installations":{}})
     File.write!(Config.path(dir), newer)
 
     assert Config.read(dir) ==
              {:error, :failed,
-              "A newer ehosctl wrote #{Config.path(dir)} (version 2). Install a later " <>
+              "A newer ehosctl wrote #{Config.path(dir)} (version 3). Install a later " <>
                 "version of ehosctl to use it."}
 
     assert File.read!(Config.path(dir)) == newer
@@ -331,6 +331,77 @@ defmodule Ehosctl.ConfigTest do
 
     assert Config.update(dir, fn _read -> refused end) == refused
     assert Config.read(dir) == {:ok, config()}
+  end
+
+  test "writes the links as version 2, and goes back to version 1 without them", %{tmp_dir: dir} do
+    {:ok, linked} = Config.link(config(), "github.com/acme/shop", "staging")
+    :ok = Config.write(linked, dir)
+
+    assert dir |> Config.path() |> File.read!() |> JSON.decode!() ==
+             Map.merge(@written, %{
+               "version" => 2,
+               "links" => %{"github.com/acme/shop" => "staging"}
+             })
+
+    assert Config.read(dir) == {:ok, linked}
+
+    :ok = Config.write(Config.unlink(linked, "github.com/acme/shop"), dir)
+    assert dir |> Config.path() |> File.read!() |> JSON.decode!() == @written
+  end
+
+  test "refuses a link to an installation the file does not know, or with a key it cannot print",
+       %{tmp_dir: dir} do
+    not_a_configuration =
+      {:error, :failed,
+       "#{Config.path(dir)} is not a configuration of ehosctl. Correct or remove the file."}
+
+    for links <- [~s({"p":"gone"}), ~s({"p":7}), ~s({"":"a"}), ~S({"p\u001b[2J":"a"}), ~s([])] do
+      File.write!(
+        Config.path(dir),
+        ~s({"version":2,"installations":{"a":{"url":"u"}},"links":#{links}})
+      )
+
+      assert Config.read(dir) == not_a_configuration
+    end
+  end
+
+  test "links a repository only to an installation it knows, and replaces its link" do
+    {:ok, linked} = Config.link(config(), "github.com/acme/shop", "local")
+    {:ok, relinked} = Config.link(linked, "github.com/acme/shop", "staging")
+
+    assert Config.linked(relinked, "github.com/acme/shop") == "staging"
+    assert Config.linked(relinked, "github.com/acme/notes") == nil
+    assert Config.linked(relinked, nil) == nil
+
+    assert Config.link(config(), "github.com/acme/shop", "nope") ==
+             {:error, :invalid,
+              Failure.new(~s(No installation is named "nope".),
+                advice: "See the names, or sign in to a new installation with its address:",
+                to_do: ["ehosctl installations list", "ehosctl login URL"]
+              )}
+  end
+
+  test "refuses a link under a key that config.json could not be read back with" do
+    for key <- ["", "/srv/no\ttes/.git", "/srv/\e[31mnotes/.git"] do
+      assert {:error, :invalid, _message} = Config.link(config(), key, "local"), inspect(key)
+    end
+  end
+
+  test "removing an installation removes the links to it, and keeps the others" do
+    {:ok, linked} = Config.link(config(), "github.com/acme/shop", "staging")
+    {:ok, linked} = Config.link(linked, "/home/someone/notes/.git", "staging")
+    {:ok, linked} = Config.link(linked, "github.com/acme/ledger", "local")
+
+    assert Config.linked_to(linked, "staging") ==
+             ["/home/someone/notes/.git", "github.com/acme/shop"]
+
+    assert Config.remove(linked, "staging") ==
+             {:ok,
+              %Config{
+                current: "local",
+                installations: %{"local" => %{"url" => "http://ehos.localhost"}},
+                links: %{"github.com/acme/ledger" => "local"}
+              }}
   end
 
   test "makes an installation current only if it is known" do

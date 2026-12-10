@@ -12,6 +12,7 @@ defmodule EhosPlatform.PublicCertificatesTest do
 
   @host "ehos.client.example"
   @target %Install{
+    server_command: "ehosctl server",
     context: "ehos-trial",
     host: @host,
     source: Source.checkout("/src/eh-os"),

@@ -107,6 +107,12 @@ ehosctl init shop
   `tag`, and `.github/ehos-release.json` and the root `.changie.yaml` describe the components.
   A `v*` tag publishes the `ehosctl` binaries of the run its message names
   (`release-ehosctl.yml`); another package's tag runs `release-package.yml`.
+- `packages/bench` is the benchmark of the way of working (T-33, "A judge for the method"),
+  never released: `mix bench run` runs `pre-pr-review` before and after a change on a sample of
+  `cases/`, real misses from this repository's history named by their commits, read with
+  `settings.yaml` from the base branch. Each side's plugins load alone in `claude -p`
+  (`--setting-sources ""`), a judge model scores each report, and the run prints the `Benchmark:`
+  line, with its cost. It runs with the author's Claude credential, never in CI.
 - `packages/review` is the review gate, never released: `mix review record` marks a reviewed
   commit, and the hook in `.claude/settings.json` runs `mix review gate` before `gh pr create`.
   The gate is `EhosApp.Review`, every application's (T-17), with ehos-tools' marks and messages.

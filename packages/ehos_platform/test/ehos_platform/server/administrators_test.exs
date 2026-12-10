@@ -743,7 +743,9 @@ defmodule EhosPlatform.Server.AdministratorsTest do
         home: home,
         ssh_key: key,
         passphrase: @passphrase,
-        env: EnvMock
+        env: EnvMock,
+        command: "ehosctl server",
+        name_option: "--name"
       ]
 
       %{opts: opts, public_key: public_key}
@@ -768,7 +770,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                  {"Kubernetes user", "ehos-administrator:bob:#{id}"},
                  {"ClusterRoleBinding", "ehos-administrator-bob-#{id}"}
                ],
-               next: ["mix ehos.server tunnel --ssh-key PRIVATE_KEY"],
+               next: ["ehosctl server tunnel --ssh-key PRIVATE_KEY"],
                warnings: [
                  {"bob runs the next command on their own workstation.",
                   "They need a copy of the folder of the installation, the state passphrase, " <>
@@ -931,7 +933,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                     {"Line removed", "authorized_keys"},
                     {"Deleted", "ClusterRoleBinding ehos-administrator-bob-2b3c4d5e"}
                   ],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [one_remains("ada"), other_ways_in("bob")]
                 }}
 
@@ -1115,7 +1117,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                     {"Line removed", "authorized_keys"},
                     {"Deleted", "ClusterRoleBinding ehos-administrator-bob-2b3c4d5e"}
                   ],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [
                     one_remains("ada"),
                     {"bob can still have other ways in.",
@@ -1221,7 +1223,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                 %Report{
                   outcome: "bob is no longer an installation administrator of ehos-trial.",
                   values: [{"Line removed", "authorized_keys"}],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [one_remains("ada"), other_ways_in("bob")]
                 }}
     end
@@ -1247,7 +1249,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                 %Report{
                   outcome: "bob is no longer an installation administrator of ehos-trial.",
                   values: [{"Line removed", "authorized_keys"}],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [one_remains("ada"), other_ways_in("bob")]
                 }}
 
@@ -1307,7 +1309,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                 %Report{
                   outcome: "bob is no longer an installation administrator of ehos-trial.",
                   values: [{"Line removed", "authorized_keys"}],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [one_remains("ada"), other_ways_in("bob")]
                 }}
 
@@ -1389,7 +1391,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                 %Report{
                   outcome: "bob is no longer an installation administrator of ehos-trial.",
                   values: [{"Line removed", "authorized_keys"}],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [one_remains("ada"), other_ways_in("bob")]
                 }}
 
@@ -1435,7 +1437,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                 %Report{
                   outcome: "bob is no longer an installation administrator of ehos-trial.",
                   values: [{"Line removed", "authorized_keys"}],
-                  next: ["mix ehos.server admin list"],
+                  next: ["ehosctl server admin list"],
                   warnings: [one_remains("ada"), other_ways_in("bob")]
                 }}
 

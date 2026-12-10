@@ -86,6 +86,30 @@ defmodule Ehosctl.Project do
   end
 
   @doc """
+  The name of the application in `dir`, as the manifest `ehosctl verify` last wrote says it
+  (`"application"`), the name EHOS reads in a deployment (T-56): from the bundle in
+  `_build/ehos.bundle/`, else from `_build/ehos.manifest.json`, which an `ehos_contract` without
+  bundles writes. `nil` before `verify` wrote one, or when it names none `ehosctl` can print.
+  """
+  @spec application(Path.t()) :: String.t() | nil
+  def application(dir) do
+    ["_build/ehos.bundle/ehos.manifest.json", "_build/ehos.manifest.json"]
+    |> Enum.map(&Path.join(dir, &1))
+    |> Enum.find_value(&manifest_application/1)
+  end
+
+  defp manifest_application(path) do
+    with {:ok, contents} <- file(path),
+         {:ok, %{"application" => name}} when is_binary(name) and name != "" <-
+           JSON.decode(contents),
+         true <- Ehosctl.Output.printable?(name) and not String.contains?(name, [" ", "\""]) do
+      name
+    else
+      _other -> nil
+    end
+  end
+
+  @doc """
   The components among a `mix.lock`'s entries, read without evaluating it.
 
       iex> Ehosctl.Project.lock(~S(%{"ehos_design": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "0123456789abcdef0123456789abcdef01234567", [sparse: "packages/ehos_design", ref: "0123456789abcdef0123456789abcdef01234567"]}}))

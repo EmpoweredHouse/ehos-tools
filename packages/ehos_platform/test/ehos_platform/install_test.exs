@@ -330,8 +330,20 @@ defmodule EhosPlatform.InstallTest do
 
   describe "kubectl_args/2" do
     test "names the context, and the kubeconfig when the target has one" do
-      local = %Install{context: "k3d-ehos", host: "ehos.localhost", source: @source}
-      server = %Install{context: "ehos-trial", host: @host, kubeconfig: "/k", source: @source}
+      local = %Install{
+        server_command: "ehosctl server",
+        context: "k3d-ehos",
+        host: "ehos.localhost",
+        source: @source
+      }
+
+      server = %Install{
+        server_command: "ehosctl server",
+        context: "ehos-trial",
+        host: @host,
+        kubeconfig: "/k",
+        source: @source
+      }
 
       assert Install.kubectl_args(local, ["get", "nodes"]) == [
                "--context",
@@ -354,6 +366,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"152.70.8.238","port":16443}))
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         source: @source,
         home: home,
@@ -1749,6 +1763,17 @@ defmodule EhosPlatform.InstallTest do
       assert error == %KeyError{key: :source}
     end
 
+    test "refuses a missing :server_command or :name_option by its name, before it runs anything",
+         %{opts: opts} do
+      mock_nothing_runs()
+
+      for key <- [:server_command, :name_option] do
+        error = assert_raise KeyError, fn -> Install.server(Keyword.delete(opts, key)) end
+
+        assert error == %KeyError{key: key}
+      end
+    end
+
     test "refuses :sleep, which :clock replaced, before it runs anything", %{opts: opts} do
       mock_nothing_runs()
 
@@ -2169,14 +2194,14 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "The server's address is unknown: open the tunnel first " <>
-                  "(`mix ehos.server tunnel`), or give --host"}
+                  "(`ehosctl server tunnel`), or give --host"}
 
       File.rm!(Path.join(dir, "kubeconfig"))
 
       assert Install.server(opts) ==
                {:error,
                 "#{Path.join(dir, "kubeconfig")} is missing. Open the tunnel first: " <>
-                  "`mix ehos.server tunnel`"}
+                  "`ehosctl server tunnel`"}
     end
 
     test "refuses a host or a name that is not a plain DNS name", %{opts: opts} do
@@ -2224,7 +2249,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "The cluster does not answer through the tunnel (exit status 1). Open it with " <>
-                  "`mix ehos.server tunnel`:\nThe connection to the server 127.0.0.1:16443 was " <>
+                  "`ehosctl server tunnel`:\nThe connection to the server 127.0.0.1:16443 was " <>
                   "refused"}
     end
   end
@@ -2262,6 +2287,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join(dir, "server.tfvars.json"), ~s({"public_certificates":true}))
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         source: @source,
         home: home,
@@ -2311,7 +2338,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "Port 53 of the server is closed, and Let's Encrypt asks acme-dns there for " <>
-                  "the console's certificate: run `mix ehos.server up --public-certificates` " <>
+                  "the console's certificate: run `ehosctl server up --public-certificates` " <>
                   "first. Nothing was changed"}
 
       assert calls.() == server_calls(dir, checked_steps() ++ [console_issuer_step()])
@@ -2381,7 +2408,7 @@ defmodule EhosPlatform.InstallTest do
 
       # ehos-tools#901: the generated CI reads EHOSCTL_URL and EHOSCTL_CA_PEM of its repository.
       assert report.next == [
-               "mix ehos.server invite EMAIL",
+               "ehosctl server invite EMAIL",
                "gh variable set EHOSCTL_URL --repo OWNER/REPOSITORY --body " <>
                  "https://ehos.client.example",
                "gh variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY",
@@ -2525,8 +2552,8 @@ defmodule EhosPlatform.InstallTest do
                   "acme-dns on the server, 152.70.8.238, does not answer on port 53 from this " <>
                     "machine (no answer (:timeout)). Let's Encrypt asks acme-dns there for the " <>
                     "console's certificate. A server that an EHOS release before 0.27.0 made " <>
-                    "keeps port 53 closed, also with --public-certificates. Run `mix " <>
-                    "ehos.server up --public-certificates` with the modules of EHOS 0.27.0 or " <>
+                    "keeps port 53 closed, also with --public-certificates. Run `ehosctl " <>
+                    "server up --public-certificates` with the modules of EHOS 0.27.0 or " <>
                     "later, then run this command again. A firewall that was added in the cloud " <>
                     "of the server can also keep port 53 closed. " <> dig() <> " " <> unchanged}
 
@@ -2581,7 +2608,7 @@ defmodule EhosPlatform.InstallTest do
                   "cannot tell whether port 53 of the server is open. " <>
                   dig() <>
                   " A server that an EHOS release before 0.27.0 made keeps port 53 closed, " <>
-                  "also with --public-certificates. Run `mix ehos.server up " <>
+                  "also with --public-certificates. Run `ehosctl server up " <>
                   "--public-certificates` with the modules of EHOS 0.27.0 or later, then run " <>
                   "this command again. A firewall that was added in the cloud of the server can " <>
                   "also keep port 53 closed. If port 53 of the server is open, run this command " <>
@@ -2796,7 +2823,7 @@ defmodule EhosPlatform.InstallTest do
              ]
 
       assert report.next == [
-               "mix ehos.server invite EMAIL --installation trial",
+               "ehosctl server invite EMAIL --installation trial",
                "gh variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY",
                "ehosctl trusts list --app APPLICATION --installation trial"
              ]
@@ -3619,6 +3646,7 @@ defmodule EhosPlatform.InstallTest do
     setup do
       %{
         target: %Install{
+          server_command: "ehosctl server",
           context: "k3d-ehos",
           host: "ehos.localhost",
           runner: CommandRunnerMock,
@@ -3998,6 +4026,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         kubeconfig: "/k",
@@ -4025,6 +4054,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4052,6 +4082,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4082,6 +4113,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4114,6 +4146,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls(&applied(test, &1, step(&2)))
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4165,6 +4198,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4196,6 +4230,7 @@ defmodule EhosPlatform.InstallTest do
       ])
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4229,6 +4264,7 @@ defmodule EhosPlatform.InstallTest do
       ])
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4251,6 +4287,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls([{{:kubectl, ["get", "secret", "ehos-pull-credential"]}, {"", 0}}])
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4280,7 +4317,12 @@ defmodule EhosPlatform.InstallTest do
 
     # ehos-tools#543: Keyword.fetch!/2's KeyError would hold `:registry_auth`, the token in it.
     test "refuses a missing option by its name, and holds none of the others" do
-      target = %Install{context: "ehos-trial", host: @host, source: @source}
+      target = %Install{
+        server_command: "ehosctl server",
+        context: "ehos-trial",
+        host: @host,
+        source: @source
+      }
 
       error =
         assert_raise KeyError, fn ->
@@ -4295,6 +4337,7 @@ defmodule EhosPlatform.InstallTest do
     # ehos-tools#174, ehos-tools#300.
     test "is there, not there, or unknown when kubectl could not say" do
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-acme",
         host: @host,
         kubeconfig: "/k",
@@ -4337,6 +4380,7 @@ defmodule EhosPlatform.InstallTest do
   describe "restart_outdated_databases/1" do
     setup do
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         kubeconfig: "/k",
@@ -4736,7 +4780,17 @@ defmodule EhosPlatform.InstallTest do
       home = Path.join(tmp_dir, "ehos")
       File.mkdir_p!(Path.join(home, "acme"))
       File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
-      %{opts: [runner: CommandRunnerMock, home: home, name: "acme"], home: home}
+
+      %{
+        opts: [
+          runner: CommandRunnerMock,
+          home: home,
+          name: "acme",
+          server_command: "ehosctl server",
+          name_option: "--name"
+        ],
+        home: home
+      }
     end
 
     # eh-os D-128, ehos-tools#350: what the server runs with, given or decided by the chart, from
@@ -5338,7 +5392,7 @@ defmodule EhosPlatform.InstallTest do
                 failed(
                   "helm",
                   "Error: Kubernetes cluster unreachable\n",
-                  "\nIs the tunnel open? `mix ehos.server tunnel` opens it."
+                  "\nIs the tunnel open? `ehosctl server tunnel` opens it."
                 )}
 
       mock_helm([{"not json", 0}])
@@ -5365,7 +5419,7 @@ defmodule EhosPlatform.InstallTest do
                 failed(
                   "helm",
                   "Error: timeout\n",
-                  "\nIs the tunnel open? `mix ehos.server tunnel` opens it."
+                  "\nIs the tunnel open? `ehosctl server tunnel` opens it."
                 )}
 
       kubeconfig = Path.join([home, "other", "kubeconfig"])
@@ -5398,6 +5452,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         home: home,
         name: "acme",
@@ -5745,6 +5801,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         home: home,
         name: "acme",
@@ -6827,7 +6885,7 @@ defmodule EhosPlatform.InstallTest do
   # What server/1 says once EHOS runs, its CA in `dir`.
   defp running(dir, opts \\ []) do
     host = Keyword.get(opts, :host, @host)
-    invite = Keyword.get(opts, :invite, "mix ehos.server invite EMAIL")
+    invite = Keyword.get(opts, :invite, "ehosctl server invite EMAIL")
 
     %Report{
       outcome: "EHOS is running at https://#{host}.",
@@ -7517,7 +7575,7 @@ defmodule EhosPlatform.InstallTest do
       {:warning, "The cluster runs Kubernetes #{version}, older than 1.37.",
        "On it, when the isolation policy of EHOS is deleted and made again, it refuses the pods " <>
          "of each new environment until the API server restarts. Move a server that " <>
-         "`mix ehos.server up` made to 1.37 by hand one time, with the gateway-api-crd of k3s " <>
+         "`ehosctl server up` made to 1.37 by hand one time, with the gateway-api-crd of k3s " <>
          "disabled beside its Traefik. The owner of any other cluster upgrades it."}
 
   # The API server's `/version` answer, as `kubectl get --raw /version` prints it.
@@ -7539,7 +7597,7 @@ defmodule EhosPlatform.InstallTest do
        "The nodes of the cluster have #{millicores}m of CPU to allocate, and the pods of EHOS " <>
          "request about 1000m of it.",
        "Kubernetes may then never schedule the grants Job of an application and its rollouts. " <>
-         "Give the server 2 CPUs or more. On Oracle, run `mix ehos.server up --ocpus 2`."}
+         "Give the server 2 CPUs or more. On Oracle, run `ehosctl server up --ocpus 2`."}
 
   # What server/1 says as it goes, part by part, in order, as `server_steps/2` runs it. An option
   # named for a part replaces its lines; `:host` is the console's.

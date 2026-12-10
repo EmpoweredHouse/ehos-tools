@@ -2343,6 +2343,7 @@ if Code.ensure_loaded?(Igniter) do
         "priv/templates/ehos_app.install/platform_issues.md",
         "docs/platform-issues.md"
       )
+      |> platform_issues_retro()
       # A module of its own name, so that Igniter's module location keeps it at the root of test/.
       |> write_template("harness_test.exs", "test/harness_test.exs", module: HarnessTest)
       |> retire_skills()
@@ -3891,6 +3892,43 @@ if Code.ensure_loaded?(Igniter) do
       else
         igniter
       end
+    end
+
+    # docs/platform-issues.md is the developer's once written, but the sentence that names who keeps
+    # it named `ehos-app`'s retro, which ehos-app 0.16.0 no longer has (ehos-tools#1518). Only that
+    # sentence, as the installer wrote it, changes, and not through a symbolic link, whose target
+    # can be another checkout's. Where the file still names the skill, a notice says so. A real
+    # upgrade has not read the file yet, so it is read first.
+    @former_platform_issues_retro "`/ehos-app:retro` keeps it."
+
+    defp platform_issues_retro(igniter) do
+      path = "docs/platform-issues.md"
+      igniter = Igniter.include_existing_file(igniter, path)
+      content = file_content(igniter, path)
+
+      revised =
+        if linked?(path),
+          do: content,
+          else:
+            String.replace(content, @former_platform_issues_retro, "`/ehos-core:retro` keeps it.")
+
+      igniter
+      |> revised_file(path, content, revised)
+      |> retro_notice(path, String.contains?(revised, "ehos-app:retro"))
+    end
+
+    defp revised_file(igniter, _path, content, content), do: igniter
+
+    defp revised_file(igniter, path, _content, revised),
+      do: Igniter.update_file(igniter, path, &Rewrite.Source.update(&1, :content, revised))
+
+    defp retro_notice(igniter, _path, false), do: igniter
+
+    defp retro_notice(igniter, path, true) do
+      Igniter.add_notice(igniter, """
+      #{path} names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
+      `/ehos-core:retro` in its place: it keeps that file now.
+      """)
     end
 
     # The schema lock under the library's name before 0.16.0 holds the fields old rows were

@@ -18,7 +18,7 @@ defmodule Ehosctl.ServerRelease do
     * `down`, `status` and `tunnel` take the kept one, and refuse another `--version`: only `up`,
       whose plan shows the change, moves a server to other modules. A kept release whose archive
       is gone is downloaded again, and refused unless it still names the same archive. A server
-      made with `mix ehos.server`, which kept none, takes the newest, or the one `--version`
+      made by an earlier tool, which kept none, takes the newest, or the one `--version`
       names, checked and kept at once.
   """
 

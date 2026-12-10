@@ -101,10 +101,13 @@ defmodule Ehosctl.MixProject do
           Ehosctl.InitService,
           Ehosctl.Template,
           Ehosctl.Mise,
-          Ehosctl.Installations
+          Ehosctl.Installations,
+          Ehosctl.Link,
+          Ehosctl.Unlink
         ],
         "Signing in": [
           Ehosctl.Config,
+          Ehosctl.ProjectKey,
           Ehosctl.Login,
           Ehosctl.Logout,
           Ehosctl.Whoami,
@@ -243,6 +246,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.SignInImpl,
           Ehosctl.SystemEnv,
           Ehosctl.SystemEnvImpl,
+          Ehosctl.Here,
+          Ehosctl.HereImpl,
           Ehosctl.SystemKeychain,
           Ehosctl.SystemKeychainImpl,
           Ehosctl.Terminal,

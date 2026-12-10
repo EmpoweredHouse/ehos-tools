@@ -29,16 +29,18 @@ each session and prints the commands that move the machine.
 ## Documentation alone
 
 Markdown that no code reads and that sets no rule a review or an agent follows: `README.md`,
-and `docs/` except `docs/adr/README.md`.
+and `docs/` except `docs/adr/`. In `docs/adr/`, a fix of a typo or a link in a record is
+documentation alone, and so is a row of the table of records in its `README.md`.
 
 Everything else is reviewed, though some of it starts no package's `check` job in CI. That is
 anything not Markdown (`.claude/settings.json` and its hook, `.tool-versions`, `.gitattributes`,
 every file under `.github/workflows/`, `release-package.yml` included); everything under
 `packages/`, whose READMEs, changelogs, templates and `SOURCE.md` its code, its workflows or ExDoc
 read; everything under `plugins/` and `.claude-plugin/`, since the `ehos-dev` plugin is what eh-os,
-ehos-tools and ehos_contract run; and what sets the rules a review checks against: `AGENTS.md`,
+ehos-tools and ehos_contract run; what sets the rules a review checks against: `AGENTS.md`,
 `CONTRIBUTING.md`, `.claude/skills/`, `docs/adr/README.md` (its "Writing a record") and this
-file.
+file; and a new or changed decision record, which the correctness review reads against the code it
+decides, or against the code there is when none is written yet (#1446, #1468).
 
 ## Security and performance
 
@@ -55,6 +57,20 @@ dot directory (`AGENTS.md`, "Traps already found").
 
 A change to `ehos_app` generates a project and runs its `mix precommit`; a change to `ehosctl`
 builds the binary and runs `init` with it (`AGENTS.md`, "Trying a change end to end").
+
+`init` runs none of a `server` command. A change to what one does on a server or in a cloud
+account, or to the `ehos_platform` code it runs, runs that command from the binary on a new server
+of one provider this machine can reach, as #1475 did on Oracle Cloud:
+
+- Only on the user's go: it costs money. With no go, or no user to ask, the pull request says so.
+- Every command takes `--installation` with a name of this run's own, such as `review-` and the
+  date, used by no folder in `~/.ehos/` and no server in the account. `adopt` runs only on a server
+  this run's `up` made. Never use a real installation, or a local k3d cluster that other work
+  shares.
+- After the run, a failed `up` included, `server down --installation NAME --yes` removes it. If
+  `down` fails, stop and tell the user the name and the provider: the server still costs money.
+- The pull request names the provider, the commands and what each did, and quotes nothing else of
+  their output; or it names the provider it could not reach and why.
 
 ## A finding skipped
 
@@ -80,15 +96,15 @@ session does not know. How a machine moves to the pinned tag, and installs `ehos
   `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment of that package.
   Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
   `changelog` check reads.
-- **A change to a procedure of `ehos-core`** says in "How it was tested" that no benchmark exists
-  yet, until the benchmark T-33 describes is merged: the line `No benchmark exists yet.` The same
-  holds for a change to this repository's part of `plan` or `retro`: a move of the `ref` in
-  `.claude/settings.json`, which can bring a new `ehos-core`, or a change to this file, to
-  `AGENTS.md`, "Execution discipline", or to `CONTRIBUTING.md`, "Where the work is recorded" or
-  "From an issue to `main`". Until the benchmark holds cases for `retro` and `plan`, the two
-  reviews and the user alone judge a change to either, or to this repository's part of them. The
-  same line says so. Once the benchmark merges, this rule becomes its result and cost, which CI's
-  `review section` check then reads.
+- **A change to a procedure of `ehos-core`**, or to `pre-pr-review` in a domain plugin, says in
+  "How it was tested" how it was judged: the `Benchmark:` line that `mix bench run`, in
+  `packages/bench`, prints, run on the branch as it is reviewed (its `README.md` says how), or that
+  the two reviews and the user judged it. Running the benchmark is the author's choice; it is worth
+  its cost for a change that may make the review find more or less. The same holds for a change to
+  this repository's part of `plan` or `retro`: a move of the `ref` in `.claude/settings.json`,
+  which can bring a new `ehos-core`, or a change to this file, to `AGENTS.md`, "Execution
+  discipline", or to `CONTRIBUTING.md`, "Where the work is recorded" or "From an issue to
+  `main`". No check reads this; the review does.
 - **No sections of its own** beyond the template's.
 
 CI's `review section` check fails while `## Review` is missing or empty, and runs again when the
@@ -109,7 +125,8 @@ kept a fork's code from a run whose `github.token` can write releases (#1169).
 Each area below names its paths. Read "Every change" for each change. Then read each area that
 names a path the change touches, the old path of a renamed file included:
 `git diff --name-only --no-renames <range>` lists them, for the range the review reads. Also
-read an area whose paths hold code that calls what the change changes. Add a new item to the area
+read an area whose paths hold code that calls what the change changes, or that a decision record
+in the change decides. Add a new item to the area
 that names the paths it is about, or to "Every change" when it applies to every change.
 
 ### Every change
@@ -329,6 +346,13 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
   the command refuses, an exception (`try … after`), and an answer of a shape it cannot read,
   where a `FunctionClauseError` from a parse skipped the end. A cleanup in a `with`'s `else` does
   not see a value its clauses bound, so a listener bound in the `with` stayed open (#924).
+- A new place an installation comes from, such as a project's link, reaches every path that
+  chooses or changes one: `up`'s refusal of a name nobody gave, a bare `login`, and what a
+  sign-in writes besides (`current`). A link chose the installation for `up`, which then made a
+  server, and `login` made the link's installation current for every directory (#1555).
+- What `Ehosctl.Runner.run/3` returns holds stderr too, a warning git wrote before its answer
+  among it, and git prints a path as it is, a newline in a directory's name included: a path
+  read from a program is one line, and absolute, or none (#1555).
 - A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
   under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
   launcher and the VM, which stops in its break menu (#924).
@@ -365,6 +389,12 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   `ehos-core:reader`, and says what to do where the harness cannot. A shell allowed for one
   command is a shell: `git -C … diff --output` writes a file and `-c core.pager=…` runs a program
   (#1530).
+- A Claude Code permission is as wide as its pattern, and git and a shell are wider than any
+  list of them. `Bash(git *)` allows `git push` and `git -c core.pager=<program>`;
+  `Bash(git -C * diff *)` with `git push` refused still allows `git -C x difftool -x sh … diff`,
+  `--config-env` and `ls-remote`; `Bash(cat *)` allows `cat f > file`. A run that reads what it
+  must not obey gets no Bash: give it what it needs in files. A plugin's hooks and MCP servers,
+  and a skill's front matter `hooks`, run outside the permissions (#1560).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

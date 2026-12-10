@@ -1,0 +1,15 @@
+pull_request: 1312
+skill: pre-pr-review
+expect: found
+base: 9c51efcf883bc9a4846dcd015cec6047dbe01944
+head: 5c16893dbf6aa03e8f750c69412f8ea9854e4809
+fix: 5283fc169353b7da7f08bde263235d1f599efa0c
+class: a regular expression's anchors weaken a test
+file: packages/ehos_design/test/readme_test.exs
+defect: >-
+  The README tests now scan whole lines with `^…$` anchors, where they scanned the whole document
+  before. A second copy of the dependency or tag line that differs, such as an indented one, is no
+  longer counted, so a stale copy left in the README passes the test that should catch it.
+found_when: >-
+  The report says that the anchored, line-by-line scan misses an extra, indented or otherwise
+  different copy of the dependency or tag line that the earlier scan of the whole document caught.
