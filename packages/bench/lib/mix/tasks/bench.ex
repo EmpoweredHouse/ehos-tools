@@ -43,9 +43,12 @@ defmodule Mix.Tasks.Bench do
 
       {["run"], {:ok, plan}} ->
         # Created here, failing when it exists: no other run, nor anyone else, shares it. Only its
-        # owner reads it: the reports quote the branch's code.
+        # owner reads it: the reports quote the branch's code. Under a loose umask another user
+        # could write in it before the chmod, such as a `reports` link to their own directory, so
+        # it must still be empty after.
         File.mkdir!(work)
         File.chmod!(work, 0o700)
+        if File.ls!(work) != [], do: Mix.raise("#{work} was written by someone else: run again")
         report(plan, Bench.run(plan, dir: dir))
 
       _other ->
