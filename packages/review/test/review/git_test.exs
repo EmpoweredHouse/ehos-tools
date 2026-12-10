@@ -55,21 +55,6 @@ defmodule Review.GitTest do
     end
   end
 
-  describe "changed_since/3" do
-    test "lists what the head changes since its merge base, not what the base got later",
-         %{repo: repo, base: base} do
-      git!(repo, ["switch", "--quiet", "--create", "feature"])
-      write!(repo, "plugins/ehos-core/skills/plan/SKILL.md", "plan")
-      head = commit!(repo, "feature")
-      git!(repo, ["switch", "--quiet", "main"])
-      write!(repo, "packages/a/mix.exs", "later")
-      later = commit!(repo, "later on main")
-
-      assert @git.changed_since(repo, later, head) == ["plugins/ehos-core/skills/plan/SKILL.md"]
-      assert @git.changed_since(repo, base, head) == ["plugins/ehos-core/skills/plan/SKILL.md"]
-    end
-  end
-
   describe "changed_files/2" do
     test "lists files from the repository's root, whatever diff.relative says", %{repo: repo} do
       write!(repo, "packages/a/CHANGELOG.md", "## [Unreleased]\n\n- A line.\n")

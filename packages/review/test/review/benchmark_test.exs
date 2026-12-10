@@ -70,15 +70,15 @@ defmodule Review.BenchmarkTest do
   end
 
   describe "Review.pull_request/2" do
-    test "checks the review and the benchmark against the files the pull request changes" do
-      mock_env(body(@line), "base", "head")
+    test "checks the benchmark against the files the merge commit changes against its first parent" do
+      mock_env(body(@line))
       mock_changed(["plugins/ehos-core/skills/plan/SKILL.md"])
 
       assert Review.pull_request("repo", env: Review.EnvMock, git: Review.GitMock) == :ok
     end
 
     test "refuses a change to a procedure whose description has no line" do
-      mock_env(body("Nothing."), "base", "head")
+      mock_env(body("Nothing."))
       mock_changed(["plugins/ehos-core/skills/plan/SKILL.md"])
 
       assert {:error, "the pull request changes plugins/ehos-core/skills/plan/SKILL.md" <> _rest} =
@@ -86,20 +86,11 @@ defmodule Review.BenchmarkTest do
     end
 
     test "refuses a description with no review before it lists any file" do
-      mock_env("## What\n\nA fix.\n", "base", "head")
-      expect(Review.GitMock, :changed_since, 0, fn _dir, _base, _head -> [] end)
+      mock_env("## What\n\nA fix.\n")
+      expect(Review.GitMock, :changed_files, 0, fn _dir, _commit -> [] end)
 
       assert {:error, "the pull request's description has no `## Review` section." <> _rest} =
                Review.pull_request("repo", env: Review.EnvMock, git: Review.GitMock)
-    end
-
-    test "refuses to check with no commits, which would pass every change" do
-      mock_env(body(@line), nil, "head")
-      expect(Review.GitMock, :changed_since, 0, fn _dir, _base, _head -> [] end)
-
-      assert Review.pull_request("repo", env: Review.EnvMock, git: Review.GitMock) ==
-               {:error,
-                "PULL_REQUEST_BASE and PULL_REQUEST_HEAD must name the pull request's commits"}
     end
   end
 
@@ -107,16 +98,8 @@ defmodule Review.BenchmarkTest do
     do:
       "## What\n\nA change.\n\n## How it was tested\n\n#{tested}\n\n## Review\n\nNothing found.\n"
 
-  defp mock_env(body, base, head) do
-    values = %{
-      "PULL_REQUEST_BODY" => body,
-      "PULL_REQUEST_BASE" => base,
-      "PULL_REQUEST_HEAD" => head
-    }
-
-    stub(Review.EnvMock, :get, &Map.get(values, &1))
-  end
+  defp mock_env(body), do: stub(Review.EnvMock, :get, fn "PULL_REQUEST_BODY" -> body end)
 
   defp mock_changed(files),
-    do: expect(Review.GitMock, :changed_since, fn "repo", "base", "head" -> files end)
+    do: expect(Review.GitMock, :changed_files, fn "repo", "HEAD" -> files end)
 end

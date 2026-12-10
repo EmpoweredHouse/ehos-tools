@@ -34,21 +34,23 @@ So a change to how the gate reads a command is made there, and tested there.
 4. **CI.** Where the pull request lands, the `review` workflow
    ([`.github/workflows/review.yml`](../../.github/workflows/review.yml)) runs
    `mix review pull_request`, which fails while the description has no `## Review` section, or an
-   empty one. It runs again whenever the description is edited.
+   empty one. It also fails when the pull request changes `plugins/ehos-core/` or a
+   `pre-pr-review` skill and the description has no `Benchmark:` line. It runs again whenever the
+   description is edited.
 
 ## The commands
 
 Each is run in `packages/review`. `record` and `check` act on the repository this package is in,
 whichever worktree of it is checked out; `gate` checks the working tree the hook's command runs
-in, its `cwd` or the directory the command changes into first; `pull_request` reads no
-repository.
+in, its `cwd` or the directory the command changes into first; `pull_request` reads the files
+that `HEAD` changes against its first parent, which in CI is the pull request's merge commit.
 
 | Command | What it does | Fails |
 | --- | --- | --- |
 | `mix review record` | Marks `HEAD` as reviewed | With status 1, when the working tree has uncommitted changes, or a git command it runs fails (no repository, no `git`) |
 | `mix review check` | Passes when `HEAD` is marked | With status 1, saying what to do, or when a git command it runs fails |
 | `mix review gate` | Reads a Claude Code `PreToolUse` hook's input from standard input and decides it | With status 2, which makes Claude Code refuse the command and show why |
-| `mix review pull_request` | Reads a pull request's description from `PULL_REQUEST_BODY` and checks it records the review | With status 1, saying what is missing |
+| `mix review pull_request` | Reads a pull request's description from `PULL_REQUEST_BODY`, and checks that it records the review and, for a change to a procedure the benchmark judges, the benchmark's line | With status 1, saying what is missing, or when git cannot list what `HEAD` changes |
 | `mix review.changelog <from> <to>` | Checks that the commit `to` leaves the released versions' sections of every `packages/*/CHANGELOG.md` as `from` has them, unless it is that package's release | With status 1, naming each changelog, its line and the section it changes, or when git cannot compare the two commits |
 | `mix review.plugins <from> <to>` | Checks that each commit from `from` to `to` that changes a plugin in `plugins/` gives it a version with no tag yet | With status 1, naming each plugin, its commit and its tag, or when the repository has no tags, or git fails |
 
@@ -57,6 +59,9 @@ cd packages/review
 mix review record
 PULL_REQUEST_BODY="$(cat body.md)" mix review pull_request
 ```
+
+Run on a branch, `pull_request` reads what its last commit changes, not the whole branch: in CI,
+`HEAD` is the merge commit, so its first parent is the base.
 
 `mix help review` says the same, and `Review`'s docs (`h Review` in `iex -S mix`) what each
 returns.

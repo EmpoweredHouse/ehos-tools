@@ -20,8 +20,8 @@ defmodule Mix.Tasks.Review do
   then `pr`, then `create` or `new`, and the gate decides whether the command opens a pull
   request.
 
-  `pull_request` reads a pull request's description from `PULL_REQUEST_BODY`, and its commits
-  from `PULL_REQUEST_BASE` and `PULL_REQUEST_HEAD`, and fails unless the description records the
+  `pull_request` reads a pull request's description from `PULL_REQUEST_BODY`, and the files its
+  merge commit, `HEAD`, changes, and fails unless the description records the
   author's review and, for a change to a procedure the benchmark judges, the benchmark's result
   (`Review.pull_request/2`). The `review` workflow runs it on every pull request, and again
   whenever its description is edited.
