@@ -5,6 +5,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   # the design system's.
   @phoenix_icon "priv/static/favicon.ico"
 
+  # The opening of docs/platform-issues.md as ehos-tools#706 wrote it, and a row of the developer's.
+  @earlier_platform_issues """
+  # Platform issues
+
+  What this application asked of the platform it runs on (`AGENTS.md`, "The platform is ours"), and
+  what changes here once each is fixed. `/ehos-app:retro` keeps it. It holds what an issue means
+  here, not its state: `gh issue view <link>` says that.
+
+  | Issue | What changes here |
+  | --- | --- |
+  | Our own issue | Nothing yet |
+  """
+
+  @platform_issues_retro_notice """
+  docs/platform-issues.md names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
+  `/ehos-core:retro` in its place: it keeps that file now.
+  """
+
   # Phoenix 1.8's AGENTS.md, as `phx.new` assembles it: its own lines, then the usage rules of
   # the packages it uses between markers.
   @phoenix_agents """
@@ -1447,6 +1465,77 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert notices_with(install, "docs/planning.md is") == []
     end
 
+    # ehos-tools#1518: ehos-app 0.16.0 has no retro, so the sentence an earlier version wrote names
+    # ehos-core's; the rest of the developer's file stays as it is.
+    # A real upgrade has read none of the project's files: the file is dropped from the test
+    # project's sources before the run.
+    test "names ehos-core's retro in the docs/platform-issues.md an earlier version wrote" do
+      igniter =
+        "docs/platform-issues.md"
+        |> project_with(@earlier_platform_issues)
+        |> unread("docs/platform-issues.md")
+        |> run_installer()
+
+      assert content(igniter, "docs/platform-issues.md") ==
+               String.replace(@earlier_platform_issues, "ehos-app:retro", "ehos-core:retro")
+
+      assert notices_with(igniter, "docs/platform-issues.md names") == []
+
+      again =
+        igniter |> apply_igniter!() |> unread("docs/platform-issues.md") |> run_installer()
+
+      assert content(again, "docs/platform-issues.md") ==
+               content(igniter, "docs/platform-issues.md")
+    end
+
+    test "names ehos-core's retro in the sentence an earlier version wrote, and tells of another mention" do
+      earlier = @earlier_platform_issues <> "\nRun `/ehos-app:retro` after each pull request.\n"
+
+      igniter =
+        "docs/platform-issues.md"
+        |> project_with(earlier)
+        |> unread("docs/platform-issues.md")
+        |> run_installer()
+
+      assert content(igniter, "docs/platform-issues.md") ==
+               String.replace(
+                 earlier,
+                 "`/ehos-app:retro` keeps it.",
+                 "`/ehos-core:retro` keeps it."
+               )
+
+      assert notices_with(igniter, "docs/platform-issues.md names") == [
+               @platform_issues_retro_notice
+             ]
+    end
+
+    test "leaves a docs/platform-issues.md that does not name ehos-app's retro as it is" do
+      igniter =
+        "docs/platform-issues.md"
+        |> project_with("# Ours\n")
+        |> unread("docs/platform-issues.md")
+        |> run_installer()
+
+      assert content(igniter, "docs/platform-issues.md") == "# Ours\n"
+      assert notices_with(igniter, "docs/platform-issues.md names") == []
+    end
+
+    test "tells a project whose docs/platform-issues.md names ehos-app's retro in its own words" do
+      own = "# Ours\n\nRun `/ehos-app:retro`\nafter each pull request.\n"
+
+      igniter =
+        "docs/platform-issues.md"
+        |> project_with(own)
+        |> unread("docs/platform-issues.md")
+        |> run_installer()
+
+      assert content(igniter, "docs/platform-issues.md") == own
+
+      assert notices_with(igniter, "docs/platform-issues.md names") == [
+               @platform_issues_retro_notice
+             ]
+    end
+
     # ehos-tools#706: the file and the section's link reach an earlier project, the row does not.
     test "tells a project whose own AGENTS.md has no row for docs/platform-issues.md to add one",
          %{install: install} do
@@ -1939,6 +2028,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   end
 
   defp run_installer(igniter), do: Igniter.compose_task(igniter, "ehos_app.install", [])
+
+  defp unread(igniter, path), do: %{igniter | rewrite: Rewrite.drop(igniter.rewrite, [path])}
 
   # The installer run on the test project with `.claude/settings.json` as the developer has it.
   defp with_settings(settings) do
