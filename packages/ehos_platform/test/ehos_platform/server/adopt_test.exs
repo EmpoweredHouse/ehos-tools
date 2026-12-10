@@ -95,7 +95,9 @@ defmodule EhosPlatform.Server.AdoptTest do
       oci_config: config,
       env: EnvMock,
       clock: ClockMock,
-      progress: &send(self(), {:progress, &1})
+      progress: &send(self(), {:progress, &1}),
+      command: "ehosctl server",
+      name_option: "--name"
     ]
 
     %{opts: opts, dir: Path.join(home, "office"), src: src}
@@ -131,7 +133,7 @@ defmodule EhosPlatform.Server.AdoptTest do
                     {"Provisioning key", "ssh-ed25519 builder"}
                   ],
                   next: [
-                    "mix ehos.server up --provisioning-key PUBLIC_KEY --administrator NAME"
+                    "ehosctl server up --provisioning-key PUBLIC_KEY --administrator NAME"
                   ],
                   secrets: [
                     %Secret{kind: :state_passphrase, place: "EHOS_STATE_PASSPHRASE", new?: true},
