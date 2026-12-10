@@ -20,11 +20,32 @@ defmodule Bench do
 
   @settings "packages/bench/settings.yaml"
 
-  # What a review may run: `git`, and the programs that only read and that a model joins to it
-  # with `&&` or a pipe, each part of which must be allowed. Nothing that writes a file, runs a
-  # build or reaches the network: `sed` only with `-n`.
+  # What a review may run: the git commands that only read, alone and after `-C <dir>`, and the
+  # programs that only read, which a model joins to them with `&&` or a pipe: each part of such a
+  # command must be allowed. No `sed`, whose `w` writes a file.
+  @reads ~w(diff log show rev-parse ls-files ls-tree cat-file status blame grep merge-base)
   @allowed ~w(Read Grep Glob Skill Agent) ++
-             Enum.map(~w(git cat head tail wc ls grep cd) ++ ["sed -n"], &"Bash(#{&1} *)")
+             Enum.flat_map(@reads, &["Bash(git #{&1} *)", "Bash(git -C * #{&1} *)"]) ++
+             Enum.map(~w(cat head tail wc ls grep cd), &"Bash(#{&1} *)")
+
+  # What is refused even inside an allowed command, since `git -C * diff *` also matches
+  # `git -C x push y diff`: a git command that writes, reaches the network or runs a program,
+  # and the options that run one (`-c core.pager=…`, `--ext-diff`, `--open-files-in-pager`) or
+  # write a file (`--output`).
+  @writes ~w(push fetch pull clone config commit reset checkout switch restore stash branch tag
+             worktree remote update-ref gc clean rm mv apply am merge rebase cherry-pick revert
+             notes submodule bisect filter-branch replace)
+  @denied Enum.flat_map(
+            @writes,
+            &["Bash(git * #{&1} *)", "Bash(git * #{&1})", "Bash(git #{&1} *)"]
+          ) ++
+            ["Bash(git -c *)", "Bash(git * -c *)"] ++
+            Enum.map(~w(--output --ext-diff -O --open-files-in-pager), &"Bash(git * #{&1}*)")
+
+  # What a plugin can carry that runs outside the permissions: hooks, MCP and LSP servers.
+  @runs ~w(hooks .mcp.json .lsp.json)
+  @runs_keys ~w("hooks" "mcpServers" "lspServers")
+
   @cases "packages/bench/cases"
 
   defmodule Side do
@@ -129,9 +150,10 @@ defmodule Bench do
   at `tree` and the case at `checkout`.
 
   Only the side's plugins load: no settings of the machine (`--setting-sources ""`), so no other
-  plugin, hook or permission. The tools are the ones a review needs, Bash only for `git` and
-  programs that read, and anything else is refused without a prompt (`--permission-mode
-  dontAsk`).
+  plugin, hook or permission. The tools are the ones a review needs, Bash only for the git
+  commands and programs that read, and anything else is refused without a prompt
+  (`--permission-mode dontAsk`). `plan/3` refuses a side whose plugins carry hooks or servers,
+  which would run outside these permissions.
   """
   @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t()) :: [String.t()]
   def review_args(%Plan{settings: settings}, %Side{} = side, tree, checkout, %Case{} = bench_case) do
@@ -145,6 +167,8 @@ defmodule Bench do
         "Bash,Read,Grep,Glob,Skill,Agent",
         "--allowedTools",
         Enum.join(@allowed, ","),
+        "--disallowedTools",
+        Enum.join(@denied, ","),
         "--permission-mode",
         "dontAsk",
         "--max-budget-usd",
@@ -332,18 +356,38 @@ defmodule Bench do
   defp side(git, dir, name, commit, %Settings{skill: skill, plugins: plugins}) do
     present = Enum.filter(plugins, &(git.list(dir, commit, "plugins/#{&1}") != []))
     owner = Enum.find(present, &(skill in git.list(dir, commit, "plugins/#{&1}/skills")))
+    running = Enum.find(present, &runs?(git, dir, commit, "plugins/#{&1}"))
 
-    if owner,
-      do:
+    cond do
+      running ->
+        {:error,
+         "#{short(commit)}'s plugin #{running} carries hooks or servers, which would run " <>
+           "outside a review's permissions: the benchmark does not run it"}
+
+      owner ->
         {:ok,
          %Side{
            name: name,
            commit: commit,
            skill_id: "#{owner}:#{skill}",
            plugins: Enum.map(present, &"plugins/#{&1}")
-         }},
-      else: {:error, "#{short(commit)} has #{skill} in none of #{Enum.join(plugins, ", ")}"}
+         }}
+
+      true ->
+        {:error, "#{short(commit)} has #{skill} in none of #{Enum.join(plugins, ", ")}"}
+    end
   end
+
+  defp runs?(git, dir, commit, path) do
+    entries = git.list(dir, commit, path)
+
+    Enum.any?(@runs, &(&1 in entries)) or
+      (".claude-plugin" in entries and
+         manifest_runs?(git.file(dir, commit, "#{path}/.claude-plugin/plugin.json")))
+  end
+
+  defp manifest_runs?(nil), do: false
+  defp manifest_runs?(json), do: Enum.any?(@runs_keys, &String.contains?(json, &1))
 
   defp side(plan, name), do: Enum.find(plan.sides, &(&1.name == name))
 

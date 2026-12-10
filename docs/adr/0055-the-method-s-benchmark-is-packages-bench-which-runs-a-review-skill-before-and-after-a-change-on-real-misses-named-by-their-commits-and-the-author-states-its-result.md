@@ -63,10 +63,13 @@ cases read from the base, with the cost of each run.
   `SKILL.md` or `procedure.md` shows in the result. It runs as
   `claude -p --setting-sources "" --plugin-dir <side>/plugins/<each> --tools … --allowedTools
   … --permission-mode dontAsk --max-budget-usd …`: only the side's plugins load, with no hook or
-  permission of the machine. The review can read files and run `git` and a few programs that only
-  read (`cat`, `head`, `tail`, `sed -n`, `grep`, `wc`, `ls`, `cd`), since a model joins them to
-  `git` with `&&` or a pipe, and each part of such a command must be allowed; anything else is
-  refused without a prompt. `--bare` would load less, but accepts only an API key, not the login a
+  permission of the machine. The review can read files and run the git commands that read, also
+  after `-C <dir>`, and a few programs that read (`cat`, `head`, `tail`, `grep`, `wc`, `ls`,
+  `cd`), since a model joins them to `git` with `&&` or a pipe, and each part of such a command
+  must be allowed. `--disallowedTools` refuses the git commands that write or reach the network,
+  and the options that run a program (`-c`, `--ext-diff`) or write a file (`--output`), even
+  inside an allowed pattern; anything else is refused without a prompt. A side whose plugins carry
+  hooks or MCP or LSP servers, which run outside these permissions, is not run. `--bare` would load less, but accepts only an API key, not the login a
   maintainer uses. The skill is looked for in the plugins `settings.yaml` lists, in order, on each
   side, so the move of #1507 is a side that finds it in `ehos-core`.
 - **The model** is the one maintainers review with, pinned by its full id; `settings.yaml` holds it,
@@ -87,9 +90,10 @@ cases read from the base, with the cost of each run.
 - Good, because the cases are a few lines of YAML each, reviewed like code, and point at public
   history that a reader can check out.
 - Good, because no Anthropic key is in CI, so no pull request's skill files can reach one.
-- Bad, because the review runs with the author's own machine and login, and `git` can still push or
-  change a repository's configuration. Mitigation: the review runs in a worktree that is removed
-  at the end, it is told to change nothing, and the author runs it on their own change.
+- Bad, because the review runs on the author's own machine and login, and a model reads the
+  procedure and the cases of the head, which can tell it what to do. Mitigation: its permissions
+  allow reading alone, a plugin with hooks or servers is refused, the worktrees are removed at the
+  end, and whoever runs the benchmark on a branch reads it first.
 - Bad, because the result is the author's word: CI checks that a line is there, not that it is
   true. Mitigation: a reviewer runs `mix bench run` on the same base and gets the same sample.
 - Bad, because a run costs time and tokens: on a subscription, its limits; with an API key, money.

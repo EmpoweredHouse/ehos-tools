@@ -40,6 +40,42 @@ defmodule BenchTest do
              ]
     end
 
+    test "refuses a side whose plugin carries hooks or servers, which run outside the permissions" do
+      mock_base()
+      mock_plugins(@base, ["ehos-dev"])
+
+      for entries <- [["hooks", "skills"], [".mcp.json", "skills"], [".lsp.json", "skills"]] do
+        mock_plugins(@head, ["ehos-dev"], "ehos-dev", entries)
+
+        assert Bench.plan(@dir, @work, git: Bench.GitMock) ==
+                 {:error,
+                  "#{String.slice(@head, 0, 12)}'s plugin ehos-dev carries hooks or servers, " <>
+                    "which would run outside a review's permissions: the benchmark does not run it"},
+               inspect(entries)
+      end
+    end
+
+    test "refuses a side whose plugin's manifest declares hooks, and runs one whose does not" do
+      mock_base()
+      mock_plugins(@base, ["ehos-dev"])
+      mock_plugins(@head, ["ehos-dev"], "ehos-dev", [".claude-plugin", "skills"])
+
+      for {manifest, result} <- [
+            {~s({"name": "ehos-dev", "hooks": "./h.json"}), :error},
+            {~s({"name": "ehos-dev", "mcpServers": {}}), :error},
+            {~s({"name": "ehos-dev", "version": "1.0.0"}), :ok}
+          ] do
+        stub(Bench.GitMock, :file, fn
+          @dir, @head, "plugins/ehos-dev/.claude-plugin/plugin.json" -> manifest
+          @dir, @base, "packages/bench/settings.yaml" -> @settings
+          @dir, @base, "packages/bench/cases/miss.yaml" -> case_yaml(:found)
+          @dir, @base, "packages/bench/cases/control.yaml" -> case_yaml(:clean)
+        end)
+
+        assert {^result, _plan_or_message} = Bench.plan(@dir, @work, git: Bench.GitMock)
+      end
+    end
+
     test "takes the runs of the options in place of the settings'" do
       mock_base()
       mock_plugins(@base, ["ehos-dev"])
@@ -94,7 +130,7 @@ defmodule BenchTest do
   end
 
   describe "review_args/5 and judge_args/3" do
-    test "a review loads only the side's plugins, with git as its only program" do
+    test "a review loads only the side's plugins, and runs only what reads" do
       plan = plan()
       [side | _after] = plan.sides
       [miss | _rest] = plan.cases
@@ -102,6 +138,25 @@ defmodule BenchTest do
       args = Bench.review_args(plan, side, "/t/before", "/t/case", miss)
 
       assert ["-p", prompt | rest] = args
+      [allowed] = for {"--allowedTools", value} <- pairs(args), do: value
+      [denied] = for {"--disallowedTools", value} <- pairs(args), do: value
+
+      allowed_list = String.split(allowed, ",")
+      denied_list = String.split(denied, ",")
+
+      assert Enum.take(allowed_list, 5) == ~w(Read Grep Glob Skill Agent)
+      assert "Bash(git diff *)" in allowed_list and "Bash(git -C * diff *)" in allowed_list
+      assert "Bash(cat *)" in allowed_list
+      refute Enum.any?(allowed_list, &(&1 in ["Bash(git *)", "Bash(sed -n *)"]))
+
+      for rule <- [
+            "Bash(git * push *)",
+            "Bash(git push *)",
+            "Bash(git * config *)",
+            "Bash(git -c *)"
+          ],
+          do: assert(rule in denied_list, rule)
+
       assert prompt =~ "`/ehos-dev:pre-pr-review`"
       assert prompt =~ "`#{miss.base}..#{miss.head}`"
       refute prompt =~ miss.defect
@@ -119,8 +174,9 @@ defmodule BenchTest do
                "--tools",
                "Bash,Read,Grep,Glob,Skill,Agent",
                "--allowedTools",
-               "Read,Grep,Glob,Skill,Agent,Bash(git *),Bash(cat *),Bash(head *),Bash(tail *)," <>
-                 "Bash(wc *),Bash(ls *),Bash(grep *),Bash(cd *),Bash(sed -n *)",
+               allowed,
+               "--disallowedTools",
+               denied,
                "--permission-mode",
                "dontAsk",
                "--max-budget-usd",
@@ -335,6 +391,8 @@ defmodule BenchTest do
     end)
   end
 
+  defp pairs(args), do: Enum.zip(args, tl(args))
+
   defp mock_commits do
     stub(Bench.GitMock, :commit, fn
       @dir, "origin/main" -> @base
@@ -356,11 +414,11 @@ defmodule BenchTest do
     end)
   end
 
-  # The plugins a commit has, and the one of them whose skills hold pre-pr-review. Each call adds
+  # The plugins a commit has, the one of them whose skills hold pre-pr-review, and what each holds. Each call adds
   # its clauses to the stub of `list/3` the earlier ones set.
-  defp mock_plugins(commit, plugins, owner \\ "ehos-dev") do
+  defp mock_plugins(commit, plugins, owner \\ "ehos-dev", entries \\ ["skills"]) do
     previous = Process.get({__MODULE__, :list}, [])
-    clauses = [{commit, plugins, owner} | previous]
+    clauses = [{commit, plugins, owner, entries} | previous]
     Process.put({__MODULE__, :list}, clauses)
 
     stub(Bench.GitMock, :list, fn
@@ -373,10 +431,10 @@ defmodule BenchTest do
   end
 
   defp list_plugin(clauses, rev, path) do
-    {^rev, plugins, owner} = List.keyfind(clauses, rev, 0)
+    {^rev, plugins, owner, entries} = List.keyfind(clauses, rev, 0)
 
     case String.split(path, "/") do
-      [plugin] -> if plugin in plugins, do: ["skills"], else: []
+      [plugin] -> if plugin in plugins, do: entries, else: []
       [^owner, "skills"] -> ["pre-pr-review"]
       [_plugin, "skills"] -> ["elixir"]
     end
