@@ -78,8 +78,9 @@ defmodule Ehosctl.LinkTest do
       for argv <- [["link"], ["link", "--show"], ["unlink"]] do
         assert ehosctl(argv, config_dir: dir) ==
                  {2, "",
-                  "ehosctl: This directory is not in a git repository. ehosctl links a project " <>
-                    "by its repository.\nWhat to do:\n  Run the command in the directory of the project.\n"},
+                  "ehosctl: This directory is not in a git repository that ehosctl can link. ehosctl " <>
+                    "links a project by its repository, and cannot link one whose path has a " <>
+                    "control character.\nWhat to do:\n  Run the command in the directory of the project.\n"},
                inspect(argv)
       end
     end

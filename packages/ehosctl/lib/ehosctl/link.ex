@@ -102,7 +102,8 @@ defmodule Ehosctl.Link do
   def project(_here) do
     {:error, :invalid,
      Failure.new(
-       "This directory is not in a git repository. ehosctl links a project by its repository.",
+       "This directory is not in a git repository that ehosctl can link. ehosctl links a " <>
+         "project by its repository, and cannot link one whose path has a control character.",
        advice: "Run the command in the directory of the project."
      )}
   end
