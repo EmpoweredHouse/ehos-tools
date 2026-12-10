@@ -45,11 +45,22 @@ defmodule Review.Benchmark do
            "the job reads the description it had."}
   end
 
-  # The description without its comments, closed or not, and its fenced code blocks, so that the
-  # template's own guidance or an example is not the line.
+  # What is not the description's text, as `EhosApp.Review` reads it for `## Review`, in one pass
+  # from the left, so that whichever starts first wins: a `<!--` in code opens no comment, and a
+  # fence in a comment opens no code. A fenced block is closed by a fence of the same character at
+  # least as long, or by the end of the text; then an inline code span; then a comment, closed or
+  # not.
+  @not_text ~r/
+      ^\ {0,3} (?: (`{3,}) [^`\n]* | (~{3,}) [^\n]* ) \n
+        .*? (?: ^\ {0,3} (?: \1`* | \2~* ) [ \t]* $ | \z)
+    | (`+) [^`\n] [^\n]*? \3
+    | <!-- .*? (?: --> | \z)
+  /msx
+
+  # A mark where the text was, so that what follows it cannot begin a line.
   defp prose(body) do
     body
-    |> String.replace(~r/<!--.*?(?:-->|\z)/s, "")
-    |> String.replace(~r/^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\z)/ms, "")
+    |> String.replace(~r/\r\n?/, "\n")
+    |> String.replace(@not_text, "\0")
   end
 end

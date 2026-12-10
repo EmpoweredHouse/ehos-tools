@@ -20,6 +20,11 @@ defmodule Review.BenchmarkTest do
       end
     end
 
+    test "passes a line after a code block that holds a comment's opener" do
+      text = "```html\n<!--\n```\n\n#{@line}"
+      assert Review.Benchmark.check(body(text), ["plugins/ehos-core/skills/plan/SKILL.md"]) == :ok
+    end
+
     test "passes a skill with no cases that says so" do
       line = "Benchmark: no cases for plan; judged by the two reviews and the user."
       assert Review.Benchmark.check(body(line), ["plugins/ehos-core/skills/plan/SKILL.md"]) == :ok
@@ -48,6 +53,7 @@ defmodule Review.BenchmarkTest do
       changed = ["plugins/ehos-core/skills/plan/SKILL.md"]
 
       for text <- [
+            "````markdown\n```\n#{@line}\n````",
             "<!-- #{@line} -->",
             "<!-- #{@line}",
             "```text\n#{@line}\n```",
