@@ -106,7 +106,9 @@ else `~/.config/ehosctl`, also on macOS. The file holds no secret:
 
 The file has `"version": 2` when it holds a link, and `"version": 1` when it holds none. An older
 `ehosctl` refuses a file of version 2, and says to install a later version. To use an older
-`ehosctl` again, run `ehosctl unlink` in each linked project.
+`ehosctl` again, run `ehosctl unlink` in each linked project. For a project that is no longer on
+your computer, remove its key from `"links"` in the file. A link follows the installation's name:
+when you sign in under that name at another address, the link goes to the new address.
 
 - `ehosctl` writes the whole file and renames it into place.
 - It creates the directory readable only by you, and refuses a directory that others can write to.
