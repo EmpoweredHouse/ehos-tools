@@ -47,8 +47,10 @@ defmodule Ehosctl.HereImpl do
   end
 
   @doc """
-  The repository and the application of `dir`: the application of `dir` itself, else of the top
-  directory of its worktree.
+  The repository and the application of `dir`: the application of the Mix project `dir` is in,
+  the nearest directory up to the top of its worktree with a `mix.exs`, else of `dir` itself or the
+  top. A Mix project in a subdirectory, such as a service beside the application, is its own: it
+  never takes the application of the top.
   """
   @spec at(Path.t()) :: Ehosctl.Here.t()
   def at(dir) do
@@ -58,11 +60,24 @@ defmodule Ehosctl.HereImpl do
         :none -> nil
       end
 
-    top = ProjectKey.top(dir)
+    %{project: project, application: application(dir, ProjectKey.top(dir))}
+  end
 
-    %{
-      project: project,
-      application: Project.application(dir) || (top && Project.application(top))
-    }
+  defp application(dir, nil), do: Project.application(dir)
+
+  defp application(dir, top) do
+    case mix_project(dir, top) do
+      nil -> Project.application(dir) || Project.application(top)
+      mix_dir -> Project.application(mix_dir)
+    end
+  end
+
+  # The nearest directory from `dir` up to `top` with a `mix.exs`, or `nil`.
+  defp mix_project(dir, top) do
+    cond do
+      File.regular?(Path.join(dir, "mix.exs")) -> dir
+      dir == top or Path.dirname(dir) == dir -> nil
+      true -> mix_project(Path.dirname(dir), top)
+    end
   end
 end

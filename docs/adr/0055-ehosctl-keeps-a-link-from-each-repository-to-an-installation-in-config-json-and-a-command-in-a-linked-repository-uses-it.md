@@ -72,7 +72,9 @@ repository shares it with nothing to do, and no file of the project holds a pers
   and names `ehosctl link`. It names the application the command acts on: the one the command was
   given, else, in an application's directory, that application.
 - **The application** of a directory is the `"application"` of the manifest that `ehosctl verify`
-  last wrote: the name EHOS reads in a deployment. Before the first `verify` it is not known. A
+  last wrote in its Mix project, the nearest directory with a `mix.exs` up to the top of the
+  repository: the name EHOS reads in a deployment. A Mix project in a subdirectory, such as a
+  service, never takes the application of the top. Before the first `verify` it is not known. A
   required `--app` (`domains`, `secrets`, `template entries`, `template service-entries`) takes it
   when it is left out. An optional `--app` keeps its meaning when left out, and a positional
   `<application>` stays required.
