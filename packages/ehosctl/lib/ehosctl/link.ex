@@ -73,12 +73,15 @@ defmodule Ehosctl.Link do
       {:error, :invalid,
        "--show changes nothing, so it takes no --installation. Give one of them."}
 
-  defp run(false, name, project, _here, dir) do
+  defp run(false, flag, project, _here, dir) do
     with {:ok, config} <- Config.read(dir),
-         {:ok, name} <- chosen(config, name),
-         # Refused before the lock, so it leaves no directory behind; checked again under it.
+         # Refused before the lock, so it leaves no directory behind; chosen again under it, where
+         # another command may have made another installation current or removed this one.
+         {:ok, name} <- chosen(config, flag),
          :ok <- Config.known(config, name),
-         {:ok, _read, _written} <- Config.update(dir, &Config.link(&1, project, name)) do
+         {:ok, _read, written} <- Config.update(dir, &link(&1, project, flag)) do
+      name = Config.linked(written, project)
+
       {:ok,
        %{
          text:
@@ -102,6 +105,10 @@ defmodule Ehosctl.Link do
        "This directory is not in a git repository. ehosctl links a project by its repository.",
        advice: "Run the command in the directory of the project."
      )}
+  end
+
+  defp link(config, project, flag) do
+    with {:ok, name} <- chosen(config, flag), do: Config.link(config, project, name)
   end
 
   defp chosen(_config, name) when is_binary(name), do: {:ok, name}
