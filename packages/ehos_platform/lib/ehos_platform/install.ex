@@ -299,10 +299,10 @@ defmodule EhosPlatform.Install do
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Env.expand(opts) |> Path.join(name)
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, &quiet/1)
-    server_command = Keyword.fetch!(opts, :server_command)
+    server_command = required!(opts, :server_command)
 
     # Required before anything changes, though only a sentence that names the installation reads it.
-    _name_option = Keyword.fetch!(opts, :name_option)
+    _name_option = required!(opts, :name_option)
     tunnel = tunnel_command(opts)
     ca_file = Path.join(dir, "ca.crt")
 
@@ -1572,11 +1572,11 @@ defmodule EhosPlatform.Install do
 
   # The same command on a line of its own, for a report's next commands.
   defp command(opts, subcommand),
-    do: "#{Keyword.fetch!(opts, :server_command)} #{subcommand}#{named(opts)}"
+    do: "#{required!(opts, :server_command)} #{subcommand}#{named(opts)}"
 
   defp named(opts) do
     if Keyword.get(opts, :name_in_commands, false),
-      do: " #{Keyword.fetch!(opts, :name_option)} #{Keyword.get(opts, :name, "trial")}",
+      do: " #{required!(opts, :name_option)} #{Keyword.get(opts, :name, "trial")}",
       else: ""
   end
 
@@ -4227,7 +4227,7 @@ defmodule EhosPlatform.Install do
          kubeconfig: kubeconfig,
          runner: Keyword.get(opts, :runner, CommandRunnerImpl),
          progress: Keyword.get(opts, :progress, &quiet/1),
-         server_command: Keyword.fetch!(opts, :server_command)
+         server_command: required!(opts, :server_command)
        }}
     end
   end

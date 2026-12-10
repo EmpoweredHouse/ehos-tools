@@ -5985,11 +5985,17 @@ defmodule EhosPlatform.ServerTest do
     test "raises when the caller does not say which command the operator runs" do
       opts = [name: "trial", home: "/nonexistent", passphrase: String.duplicate("p", 16)]
 
-      assert_raise KeyError, ~r/key :command not found/, fn -> Server.status(opts) end
+      # The error holds the key alone: the options hold the state's passphrase.
+      error = assert_raise KeyError, fn -> Server.status(opts) end
+      assert error == %KeyError{key: :command}
 
-      assert_raise KeyError, ~r/key :name_option not found/, fn ->
-        Server.status(Keyword.put(opts, :command, "ehosctl server"))
-      end
+      error =
+        assert_raise KeyError, fn ->
+          Server.status(Keyword.put(opts, :command, "ehosctl server"))
+        end
+
+      assert error == %KeyError{key: :name_option}
+      refute Exception.message(error) =~ "pppp"
     end
 
     test "says to admit this machine's address again when SSH does not answer", %{opts: opts} do

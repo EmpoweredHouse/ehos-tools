@@ -1763,6 +1763,17 @@ defmodule EhosPlatform.InstallTest do
       assert error == %KeyError{key: :source}
     end
 
+    test "refuses a missing :server_command or :name_option by its name, before it runs anything",
+         %{opts: opts} do
+      mock_nothing_runs()
+
+      for key <- [:server_command, :name_option] do
+        error = assert_raise KeyError, fn -> Install.server(Keyword.delete(opts, key)) end
+
+        assert error == %KeyError{key: key}
+      end
+    end
+
     test "refuses :sleep, which :clock replaced, before it runs anything", %{opts: opts} do
       mock_nothing_runs()
 

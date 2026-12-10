@@ -1727,8 +1727,8 @@ defmodule EhosPlatform.Server do
              runner: Keyword.get(opts, :runner, CommandRunnerImpl),
              progress: Keyword.get(opts, :progress, fn _event -> :ok end),
              clock: Keyword.get(opts, :clock, ClockImpl),
-             command: Keyword.fetch!(opts, :command),
-             name_option: Keyword.fetch!(opts, :name_option),
+             command: required!(opts, :command),
+             name_option: required!(opts, :name_option),
              name_in_commands: Keyword.get(opts, :name_in_commands, false)
            }}
         end
@@ -1845,7 +1845,7 @@ defmodule EhosPlatform.Server do
        do: Provider.parse(recorded)
 
   defp provider(%{"provider" => recorded}, dir, name, asked, opts) do
-    name_option = Keyword.fetch!(opts, :name_option)
+    name_option = required!(opts, :name_option)
     down = suggested(Keyword.put(opts, :name, name), "down")
 
     with {:ok, _asked} <- Provider.parse(asked) do
@@ -1870,7 +1870,7 @@ defmodule EhosPlatform.Server do
            do: "#{key} #{place[key]} → #{value}"
          ) do
       [] -> :ok
-      moved -> {:error, moved_message(name, moved, Keyword.fetch!(opts, :name_option))}
+      moved -> {:error, moved_message(name, moved, required!(opts, :name_option))}
     end
   end
 
@@ -1896,11 +1896,20 @@ defmodule EhosPlatform.Server do
 
   defp suggested(server, args), do: "`#{command(server, args)}`"
 
+  # A required option, refused by its name alone: `opts` can hold the state's passphrase, and the
+  # `KeyError` of `Keyword.fetch!/2` holds every option (ehos-tools#543).
+  defp required!(opts, key) do
+    case Keyword.fetch(opts, key) do
+      {:ok, value} -> value
+      :error -> raise KeyError, key: key
+    end
+  end
+
   # How a sentence names a command of this installation, from `opts`, as `setup/1` reads it.
   defp naming(opts),
     do: %{
-      command: Keyword.fetch!(opts, :command),
-      name_option: Keyword.fetch!(opts, :name_option),
+      command: required!(opts, :command),
+      name_option: required!(opts, :name_option),
       name_in_commands: Keyword.get(opts, :name_in_commands, false),
       name: Keyword.get(opts, :name, @default_name)
     }
