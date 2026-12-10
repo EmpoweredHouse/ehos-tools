@@ -1,0 +1,11 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The installer pins the `ehos-app` plugin at 0.17.0 and the `ehos-core` plugin at 0.3.0. An
+      application gets them at its next upgrade. With them, `/ehos-core:plan` has
+      `/ehos-core:red-team` attack its decisions, `ehos-core` adds the skills `changemap` and
+      `socratic-tutor`, and the description of a pull request opens with one plain paragraph.
+time: 2026-12-11T00:08:19.767258+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1530
