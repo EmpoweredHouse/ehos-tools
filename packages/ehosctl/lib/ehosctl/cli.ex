@@ -195,7 +195,9 @@ defmodule Ehosctl.CLI do
           |> Keyword.put(:application, application(parsed))
           |> Config.trusting(installation)
 
-        # Before it runs, so a person at a terminal reads which installation, and why (T-52).
+        # Before it runs, so a person at a terminal reads which installation, and why (T-52), and
+        # the application it acts on where it names one other than the directory's (T-55).
+        here = %{here | application: application(parsed) || here.application}
         Ehosctl.InstallationLine.say(name, url, from, json?, here)
         {command.call(path, parsed, opts), installation}
       else

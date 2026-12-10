@@ -539,6 +539,20 @@ defmodule Ehosctl.GovernedTest do
       end)
     end
 
+    test "names on its line the application the command acts on, not the directory's",
+         %{tmp_dir: dir} do
+      here("github.com/acme/shop", "shop")
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert governed(["secrets", "--app", "ledger"], dir, [Secrets]) ==
+                   {0, "ledger ledger\n"}
+        end)
+
+      assert stderr ==
+               "Installation: staging (u2), from this project, for the application ledger\n"
+    end
+
     test "refuses a required --app left out where no application is known", %{tmp_dir: dir} do
       here("github.com/acme/shop", nil)
       # Not at a terminal, so the error has no colour.
