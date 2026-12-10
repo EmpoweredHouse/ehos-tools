@@ -1,7 +1,9 @@
 defmodule EhosPlatform.Server do
   @moduledoc """
-  Makes, reaches and removes the server under an installation (D-77), behind `ehosctl server` and
-  `mix ehos.server`.
+  Makes, reaches and removes the server under an installation (D-77), behind `ehosctl server`, the
+  one program that runs `up` and `down` with this module. eh-os's `mix ehos.server.check` makes and
+  removes a server by running a released `ehosctl`. It calls this module only to read the server's
+  state and to run commands on it.
 
   The server is described by its provider's OpenTofu module, `deploy/tofu/<provider>` in the
   `EhosPlatform.Source` the caller gives as `:source`: Oracle Cloud, AWS or GCP (D-83,
@@ -210,8 +212,8 @@ defmodule EhosPlatform.Server do
       `ehosctl server import` read, or one that `hand_over/3` marked (T-45). They take the state
       over, before anything changes. Defaults to false, and they then refuse.
     * `:command` and `:name_option` — how the operator runs these commands, for the sentences
-      that name them: `mix ehos.server` and `--name` unless given (`ehosctl server` and
-      `--installation` for `ehosctl`).
+      that name them. `ehosctl` gives `ehosctl server` and `--installation`. Unless given, they are
+      `mix ehos.server` and `--name`, a task that eh-os does not have.
     * `:name_in_commands` — whether a command those sentences suggest names the installation
       with `:name_option`, so that it reaches this server whatever the operator's default is.
       Defaults to false.
