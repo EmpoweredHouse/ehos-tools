@@ -128,7 +128,7 @@ when you sign in under that name at another address, the link goes to the new ad
 
 - [T-07: ehosctl keeps installations as named contexts in a JSON file](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0007-ehosctl-keeps-installations-as-named-contexts-in-a-json-file-in-the-users-config-directory.md)
 - [T-52: a platform command uses the only server on the computer, and every command says its installation](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0052-a-platform-command-with-no-installation-named-or-current-uses-the-only-server-on-the-computer-and-every-command-says-its-installation-and-where-it-came-from.md)
-- [T-55: ehosctl keeps a link from each repository to an installation](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0055-ehosctl-keeps-a-link-from-each-repository-to-an-installation-in-config-json-and-a-command-in-a-linked-repository-uses-it.md)
+- [T-56: ehosctl keeps a link from each repository to an installation](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0056-ehosctl-keeps-a-link-from-each-repository-to-an-installation-in-config-json-and-a-command-in-a-linked-repository-uses-it.md)
 
 ## Next steps
 

@@ -81,7 +81,7 @@ defmodule Ehosctl.Command do
 
   @doc """
   Whether the subcommand `path` takes the application of the directory it runs in when its
-  `--app` is left out (T-55): the application the manifest `ehosctl verify` wrote names
+  `--app` is left out (T-56): the application the manifest `ehosctl verify` wrote names
   (`Ehosctl.Here`). Its `--app` is then not `required` in `c:spec/0`, and the command is refused
   when no application is known. Only an `--app` that a command cannot run without takes one: an
   optional `--app` keeps its meaning when it is left out. Optional; `false` when not defined.

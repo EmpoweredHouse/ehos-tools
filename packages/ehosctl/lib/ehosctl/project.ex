@@ -87,7 +87,7 @@ defmodule Ehosctl.Project do
 
   @doc """
   The name of the application in `dir`, as the manifest `ehosctl verify` last wrote says it
-  (`"application"`), the name EHOS reads in a deployment (T-55): from the bundle in
+  (`"application"`), the name EHOS reads in a deployment (T-56): from the bundle in
   `_build/ehos.bundle/`, else from `_build/ehos.manifest.json`, which an `ehos_contract` without
   bundles writes. `nil` before `verify` wrote one, or when it names none `ehosctl` can print.
   """

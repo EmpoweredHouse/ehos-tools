@@ -2,7 +2,7 @@ defmodule Ehosctl.InstallationLine do
   @moduledoc """
   The line a command prints on stderr before it acts: the installation, and where it came from
   (T-52), and, in a repository, the application and whether the repository is linked to an
-  installation (T-55). A person who works with several installations reads which one before the
+  installation (T-56). A person who works with several installations reads which one before the
   command changes anything. It is printed only at a terminal, and not under `--json` or in CI, so
   no output a script reads changes.
   """

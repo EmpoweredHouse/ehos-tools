@@ -1,7 +1,7 @@
 defmodule Ehosctl.Link do
   @moduledoc """
   `ehosctl link [--installation NAME]` and `ehosctl link --show`: the installation the repository
-  of the current directory is linked to (T-55). In a linked repository, every command uses that
+  of the current directory is linked to (T-56). In a linked repository, every command uses that
   installation unless `--installation`, `EHOSCTL_INSTALLATION` or `EHOSCTL_URL` names another.
 
   The link is kept in `config.json` (`Ehosctl.Config`), under the repository's key

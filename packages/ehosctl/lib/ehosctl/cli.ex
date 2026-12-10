@@ -196,7 +196,7 @@ defmodule Ehosctl.CLI do
           |> Config.trusting(installation)
 
         # Before it runs, so a person at a terminal reads which installation, and why (T-52); in an
-        # application's directory, the application it acts on, which `--app` can name (T-55).
+        # application's directory, the application it acts on, which `--app` can name (T-56).
         here = %{
           here
           | application: here.application && (application(parsed) || here.application)
@@ -221,14 +221,14 @@ defmodule Ehosctl.CLI do
   end
 
   # The repository and the application of the directory, read once for a command that talks to an
-  # installation (T-55); `login` is given its installation's URL, and a local command none.
+  # installation (T-56); `login` is given its installation's URL, and a local command none.
   defp here_put(command, opts) do
     if command.plane() != :local and command.name() != :login,
       do: Keyword.put_new_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end),
       else: opts
   end
 
-  # A required `--app` left out is the directory's application (T-55), for the subcommands whose
+  # A required `--app` left out is the directory's application (T-56), for the subcommands whose
   # command says so; with none known, the command is refused as Optimus refused it before.
   defp project_app(command, path, %{options: %{app: nil}} = parsed, here) do
     cond do

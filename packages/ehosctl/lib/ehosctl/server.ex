@@ -472,7 +472,7 @@ defmodule Ehosctl.Server do
 
   @doc """
   The installation's name: `flag`, else `EHOSCTL_INSTALLATION`, else the installation the
-  repository in `opts[:here]` is linked to (`Ehosctl.Here`, T-55), else the current installation,
+  repository in `opts[:here]` is linked to (`Ehosctl.Here`, T-56), else the current installation,
   else, but for `:up`, the only installation with a server on this computer, else `trial` (T-13,
   T-52), for a command that needs, by `need`:
 
@@ -499,7 +499,7 @@ defmodule Ehosctl.Server do
           {:ok, String.t()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def installation(flag, opts, need \\ :server) do
     # `Ehosctl.CLI` reads it once for a governed or platform command; a local one, such as `server
-    # handover`, has it read here, since the link holds for every `server` command (T-55).
+    # handover`, has it read here, since the link holds for every `server` command (T-56).
     opts = Keyword.put_new_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end)
     servers = servers(opts)
 
@@ -541,7 +541,7 @@ defmodule Ehosctl.Server do
     end
   end
 
-  # With no installation named, the repository's link wins over the current installation (T-55).
+  # With no installation named, the repository's link wins over the current installation (T-56).
   # With no installation named, linked or current, the one server on this computer is the one meant
   # (T-52), whatever its name: a copy that `server import` put here, or a server made before
   # `ehosctl login` named installations. With none or several, it is `trial`, `mix ehos.server`'s

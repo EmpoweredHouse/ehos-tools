@@ -8,7 +8,7 @@ defmodule Ehosctl.Login do
   when no installation here has it, else a name proposed from its host, and becomes the current
   one (T-07). When an installation kept under one name gives itself another, the sign-in says so.
   Without one, the person signs in again to the installation `--installation`,
-  `EHOSCTL_INSTALLATION`, the link of the project (T-55) or the current one names, which is what
+  `EHOSCTL_INSTALLATION`, the link of the project (T-56) or the current one names, which is what
   "Run `ehosctl login`" in eh-os's refusals means. A sign-in to the link's installation leaves the
   current one as it was.
 
@@ -255,13 +255,13 @@ defmodule Ehosctl.Login do
       else: Keyword.delete(opts, :ca)
   end
 
-  # Without a URL, a linked project's installation, as every command there takes it (T-55); git is
+  # Without a URL, a linked project's installation, as every command there takes it (T-56); git is
   # not run for a sign-in at a URL, which names its installation.
   defp project(%{args: %{url: url}}) when is_binary(url), do: nil
   defp project(_parsed), do: Ehosctl.Here.current().here().project
 
   # A sign-in again to the installation a project's link chose leaves the current one as it was: the
-  # link holds in its project alone, and every other directory keeps its installation (T-55).
+  # link holds in its project alone, and every other directory keeps its installation (T-56).
   defp keep_current(opts, config, name, parsed, env, project) do
     without_link = target(config, parsed.args[:url], parsed.options[:installation], env)
 

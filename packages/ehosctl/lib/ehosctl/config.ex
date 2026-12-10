@@ -40,7 +40,7 @@ defmodule Ehosctl.Config do
   machine, such as `"openbao_key"` (T-30), never a value.
 
   `"links"` keeps the installation each repository is linked to, by the repository's key
-  (`Ehosctl.ProjectKey`), as `ehosctl link` makes it (T-55):
+  (`Ehosctl.ProjectKey`), as `ehosctl link` makes it (T-56):
 
   ```json
   "links": {"github.com/acme/shop": "staging"}
@@ -62,7 +62,7 @@ defmodule Ehosctl.Config do
   alias Ehosctl.FileLock
   alias Ehosctl.PrivateFile
 
-  # The file's version with no link, and with one (T-55).
+  # The file's version with no link, and with one (T-56).
   @version 1
   @linked_version 2
 
@@ -452,7 +452,7 @@ defmodule Ehosctl.Config do
   end
 
   @doc """
-  Links the repository `project` to the installation `name`, which must be known (T-55). A link it
+  Links the repository `project` to the installation `name`, which must be known (T-56). A link it
   had to another installation is replaced. A key that `config.json` could not be read back with,
   empty or with a control character, is refused.
   """
@@ -490,7 +490,7 @@ defmodule Ehosctl.Config do
   @doc """
   The installation a governed command talks to: the one `flag` names (`--installation`),
   else the one `env` names (`EHOSCTL_INSTALLATION`), else the address `EHOSCTL_URL` gives, else
-  the one the repository `project` is linked to (T-55), else the current one. A variable wins over
+  the one the repository `project` is linked to (T-56), else the current one. A variable wins over
   a link, as a name the person or a job gives for this one command.
 
   An address from `EHOSCTL_URL` (T-18) is known to no `config.json`: it is returned under the

@@ -1,7 +1,7 @@
 defmodule Ehosctl.Here do
   @moduledoc """
   The repository and the application of the directory a command runs in, as a way out, so that a
-  test says where it runs without a repository of its own (T-55). `Ehosctl.CLI` reads it once for
+  test says where it runs without a repository of its own (T-56). `Ehosctl.CLI` reads it once for
   a command that talks to an installation: the repository's link chooses the installation, and
   the application is the default of a required `--app`.
   """

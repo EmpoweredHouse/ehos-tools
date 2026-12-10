@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1555]
 ---
 
-# T-55 · `ehosctl` keeps a link from each repository to an installation in `config.json`, and a command in a linked repository uses it; amends T-07, T-13 and T-52
+# T-56 · `ehosctl` keeps a link from each repository to an installation in `config.json`, and a command in a linked repository uses it; amends T-07, T-13 and T-52
 
 ## Context and problem statement
 

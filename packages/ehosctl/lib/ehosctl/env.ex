@@ -94,7 +94,7 @@ defmodule Ehosctl.Env do
   @impl Ehosctl.Command
   def group, do: :applications
 
-  # Every role entry and service entry of an environment template is of one application (T-55).
+  # Every role entry and service entry of an environment template is of one application (T-56).
   @impl Ehosctl.Command
   def takes_project_app?([:template, _group, _action]), do: true
   def takes_project_app?(_path), do: false

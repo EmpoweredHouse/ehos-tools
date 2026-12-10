@@ -97,7 +97,7 @@ defmodule Ehosctl.Installations do
     end
   end
 
-  # The current installation is global, and a project's link wins over it (T-55): in a project
+  # The current installation is global, and a project's link wins over it (T-56): in a project
   # linked to another installation, `use` says so.
   defp linked_here(config, name) do
     linked = Config.linked(config, Ehosctl.Here.current().here().project)

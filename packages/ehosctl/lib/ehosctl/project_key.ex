@@ -1,6 +1,6 @@
 defmodule Ehosctl.ProjectKey do
   @moduledoc """
-  The key a repository's link to an installation is kept under in `config.json` (T-55): the same
+  The key a repository's link to an installation is kept under in `config.json` (T-56): the same
   for every worktree and clone of the repository, and never a secret.
 
   It is the repository's `origin` as `host/path` (`remote/1`), else, for a repository whose

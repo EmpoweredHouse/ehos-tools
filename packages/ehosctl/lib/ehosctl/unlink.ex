@@ -1,7 +1,7 @@
 defmodule Ehosctl.Unlink do
   @moduledoc """
   `ehosctl unlink`: removes the link of the repository of the current directory to an installation
-  (T-55, `Ehosctl.Link`). Commands in the project then use the current installation again. It
+  (T-56, `Ehosctl.Link`). Commands in the project then use the current installation again. It
   reads and writes `Ehosctl.Config` and nothing else, so it is on the local plane.
   """
 
