@@ -7,8 +7,8 @@ defmodule Ehosctl.Server do
 
   The installation is the one `--installation` names, else `EHOSCTL_INSTALLATION`, else the
   current one, else, but for `up`, the only server on this computer, else `trial` (T-13, T-52),
-  and its server's files are in `~/.ehos/<name>/`, as `mix ehos.server` keeps them, so a server
-  made with Mix is read as it is. Every command but `up` refuses a name no server's state is kept
+  and its server's files are in `~/.ehos/<name>/`, where an earlier tool kept them too, so a server
+  that tool made is read as it is. Every command but `up` refuses a name no server's state is kept
   under, naming those that have one, and `up` makes no new server under a name it was not given
   while another installation has one (`installation/3`); every command it suggests names the
   installation. The OpenTofu modules come from an EHOS release (`Ehosctl.ServerRelease`), never a
@@ -542,8 +542,8 @@ defmodule Ehosctl.Server do
 
   # With no installation named or current, the one server on this computer is the one meant
   # (T-52), whatever its name: a copy that `server import` put here, or a server made before
-  # `ehosctl login` named installations. With none or several, it is `trial`, `mix ehos.server`'s
-  # default, which is refused when other servers are here. `up` does not take the only server:
+  # `ehosctl login` named installations. With none or several, it is `trial`, the default name,
+  # which is refused when other servers are here. `up` does not take the only server:
   # after `down` its folder stays, and a bare `up` would make again the server that `down` removed.
   defp unnamed([only], need) when need != :up, do: {:ok, only, :only}
   defp unnamed(_none_or_several, _need), do: {:ok, "trial", :default}

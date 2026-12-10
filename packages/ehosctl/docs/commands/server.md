@@ -27,8 +27,7 @@ sign-in, and they read no data of an application.
 The installation is the one that `--installation` names. Else it is `EHOSCTL_INSTALLATION`, else the
 current installation. If no installation is current and this computer has the server of one
 installation only, the installation is that one. Otherwise it is `trial`. The files of its server
-are in `~/.ehos/<name>/`, where `mix ehos.server` keeps them. So `ehosctl` reads a server that Mix
-made as it is.
+are in `~/.ehos/<name>/`. `ehosctl` reads a server that an earlier tool made there as it is.
 
 - `status`, `tunnel`, `down`, `install` and `upgrade` refuse a name that has no server on this
   machine, before anything runs. The refusal names the installations that have a server.
@@ -143,7 +142,7 @@ To move a server to the modules of a newer release, run `up --version <version>`
 that it shows.
 
 After `up` keeps a release, `tunnel`, `status` and `down` use it with no network, and refuse another
-`--version`. A server made with `mix ehos.server` has no release kept. The first time that one of
+`--version`. A server that an earlier tool made has no release kept. The first time that one of
 these commands runs, it takes the newest release, or the release that `--version` names, and keeps
 it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are private, as
 `ehosctl versions` does.
@@ -156,7 +155,7 @@ but no `ehosctl` runs, remove those files, and then run the command again.
 
 ### The options of up
 
-`up` takes the options of `mix ehos.server`:
+`up` takes these options:
 
 - `--provider`: `oci`, `aws`, `gcp` or `ovh`. A new server needs it. A server stays with its
   provider.
@@ -198,7 +197,7 @@ but no `ehosctl` runs, remove those files, and then run the command again.
   on Oracle Cloud that a release before EHOS 0.34.0 made has an address that changes one time. If
   a change cannot wait on such a server, such as the addresses that SSH admits, use the modules
   last applied to it: they keep the address. Run `up` without `--version` if `up` kept that
-  release. A server made with `mix ehos.server` has no release kept: give `--version` with the
+  release. A server that an earlier tool made has no release kept: give `--version` with the
   release last applied. This does not apply with `--replace`: a server made again gets a new
   address.
 - `--force`: run from a copy of the installation that another installation administrator owns, or
