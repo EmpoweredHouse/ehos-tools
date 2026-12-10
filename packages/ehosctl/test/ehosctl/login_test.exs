@@ -337,6 +337,25 @@ defmodule Ehosctl.LoginTest do
     assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, token}]
   end
 
+  test "without a URL, in a linked project, signs in to its link and keeps the current one", %{
+    provider: provider,
+    opts: opts
+  } do
+    login!(provider, opts)
+    {:ok, config} = Config.read(opts[:config_dir])
+    config = Config.put(config, "acme", "https://ehos.acme.example")
+    {:ok, config} = Config.make_current(config, "acme")
+    {:ok, config} = Config.link(config, "github.com/acme/shop", "local")
+    :ok = Config.write(config, opts[:config_dir])
+    stub(Ehosctl.HereMock, :here, fn -> %{project: "github.com/acme/shop", application: nil} end)
+
+    assert {0, stdout, _stderr} = ehosctl(["login"], opts)
+    assert stdout == signed_in(provider)
+
+    assert {:ok, %Config{current: "acme", links: %{"github.com/acme/shop" => "local"}}} =
+             Config.read(opts[:config_dir])
+  end
+
   test "without a URL, in a linked project, signs in again to the installation it is linked to" do
     config = %Ehosctl.Config{
       current: "acme",

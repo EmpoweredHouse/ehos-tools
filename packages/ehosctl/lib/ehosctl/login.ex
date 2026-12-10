@@ -8,8 +8,9 @@ defmodule Ehosctl.Login do
   when no installation here has it, else a name proposed from its host, and becomes the current
   one (T-07). When an installation kept under one name gives itself another, the sign-in says so.
   Without one, the person signs in again to the installation `--installation`,
-  `EHOSCTL_INSTALLATION`, the link of the project (T-55) or the current one names, which is what "Run `ehosctl login`" in
-  eh-os's refusals means.
+  `EHOSCTL_INSTALLATION`, the link of the project (T-55) or the current one names, which is what
+  "Run `ehosctl login`" in eh-os's refusals means. A sign-in to the link's installation leaves the
+  current one as it was.
 
   The browser is sent to EHOS's log-in page and comes back to `ehosctl` on the loopback address
   (`Ehosctl.SignIn.Loopback`); the password is typed into EHOS's page alone. What it obtains is
@@ -66,8 +67,10 @@ defmodule Ehosctl.Login do
           required: false,
           help:
             "The address of the installation, such as https://ehos.example.com. If you give " <>
-              "no address, ehosctl signs you in again to the current installation, or to the " <>
-              "installation that --installation names."
+              "no address, ehosctl signs you in again to the installation that --installation " <>
+              "names, else to the installation the project is linked to, else to the current " <>
+              "installation. A sign-in to a project's link leaves the current installation as " <>
+              "it is."
         ]
       ],
       flags: Output.json_flag()
@@ -84,9 +87,12 @@ defmodule Ehosctl.Login do
     env = Ehosctl.SystemEnv.current().all()
     config_dir = Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(env) end)
 
+    project = project(parsed)
+
     with {:ok, config} <- Config.read(config_dir),
          {:ok, name, url} <-
-           target(config, parsed.args[:url], parsed.options[:installation], env, project(parsed)),
+           target(config, parsed.args[:url], parsed.options[:installation], env, project),
+         opts = keep_current(opts, config, name, parsed, env, project),
          {:ok, given} <- Ehosctl.TLS.ca_file_pem(env),
          # The CA kept for an installation already at this URL; a new one, whose name may still
          # change below, has none kept.
@@ -253,6 +259,16 @@ defmodule Ehosctl.Login do
   # not run for a sign-in at a URL, which names its installation.
   defp project(%{args: %{url: url}}) when is_binary(url), do: nil
   defp project(_parsed), do: Ehosctl.Here.current().here().project
+
+  # A sign-in again to the installation a project's link chose leaves the current one as it was: the
+  # link holds in its project alone, and every other directory keeps its installation (T-55).
+  defp keep_current(opts, config, name, parsed, env, project) do
+    without_link = target(config, parsed.args[:url], parsed.options[:installation], env)
+
+    if project && without_link != {:ok, name, config.installations[name]["url"]},
+      do: Keyword.put(opts, :keep_current, true),
+      else: opts
+  end
 
   @doc """
   The installation to sign in to, as a name and a URL: see the module's documentation. The URL

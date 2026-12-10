@@ -282,12 +282,12 @@ defmodule Ehosctl.Credentials do
   Keeps what `ehosctl login` obtained for the installation `name` at `url`: the refresh token in
   the first store that takes it (`Ehosctl.TokenStore.choose/2`), the credential for EHOS's API in
   the sign-in's file, and who signed in, when and until when in `config.json`, where the
-  installation is added or updated and made the current one, and beside it the endpoints `login`
-  read (`endpoints`), which later renewals post to, and the CA `opts[:keep_ca]` holds as PEM, or
-  none for `nil` (T-14). Without `:keep_ca`, the CA `config.json` holds for the installation at
-  `url` when it is written stays, and when it holds none, the one the sign-in trusted
-  (`opts[:ca]`) is kept. A sign-in it replaces is forgotten on this machine, and ended at its old
-  address trusting the CA kept for that one.
+  installation is added or updated and made the current one, unless `opts[:keep_current]` is
+  `true`, and beside it the endpoints `login` read (`endpoints`), which later renewals post to,
+  and the CA `opts[:keep_ca]` holds as PEM, or none for `nil` (T-14). Without `:keep_ca`, the CA
+  `config.json` holds for the installation at `url` when it is written stays, and when it holds
+  none, the one the sign-in trusted (`opts[:ca]`) is kept. A sign-in it replaces is forgotten on
+  this machine, and ended at its old address trusting the CA kept for that one.
 
   Returns the `"sign_in"` kept in `config.json`, until when it holds unrenewed (`until/2`), from
   the `renewed_at` kept with it, as `whoami` reads it, where the refresh token is kept, as an
@@ -401,7 +401,7 @@ defmodule Ehosctl.Credentials do
       |> Config.put_sign_in(name, sign_in)
       |> kept_ca(name, opts)
 
-    %{config | current: name}
+    if opts[:keep_current], do: config, else: %{config | current: name}
   end
 
   # For the revocation at the old address: the CA kept for it, which `put` drops with its URL, and

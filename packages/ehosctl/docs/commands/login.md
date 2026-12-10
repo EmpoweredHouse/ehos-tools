@@ -44,6 +44,8 @@ name, on the line `Its own name` under the outcome.
 names. Without it, it signs you in to the installation that the project is linked to, in a linked
 project, or else to the current installation
 ([Link a project to an installation](installations.md#link-a-project-to-an-installation)).
+`EHOSCTL_INSTALLATION` comes before the link. A sign-in to the installation of a project's link
+leaves the current installation as it is, so that other directories keep theirs.
 
 ## Sign in to an installation with its own CA
 
