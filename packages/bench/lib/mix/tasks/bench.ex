@@ -42,8 +42,10 @@ defmodule Mix.Tasks.Bench do
         Mix.shell().info(describe(plan))
 
       {["run"], {:ok, plan}} ->
-        # Created here, failing when it exists: no other run, nor anyone else, shares it.
+        # Created here, failing when it exists: no other run, nor anyone else, shares it. Only its
+        # owner reads it: the reports quote the branch's code.
         File.mkdir!(work)
+        File.chmod!(work, 0o700)
         report(plan, Bench.run(plan, dir: dir))
 
       _other ->

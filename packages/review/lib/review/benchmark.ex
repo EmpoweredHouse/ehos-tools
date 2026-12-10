@@ -32,10 +32,11 @@ defmodule Review.Benchmark do
     end
   end
 
-  # Something on the line other than the marks `prose/1` leaves where a comment or code was: a
-  # line that holds only a comment says nothing.
+  # Indented at most 3 spaces, since 4 or a tab make a code block; then something on the line
+  # other than the marks `prose/1` leaves where a comment or code was: a line that holds only a
+  # comment says nothing.
   defp stated(body, path) do
-    if Regex.match?(~r/^[ \t]*(?:[-*+][ \t]+)?Benchmark:[^\n]*[^\s\0]/m, prose(body)),
+    if Regex.match?(~r/^ {0,3}(?:[-*+][ \t]+)?Benchmark:[^\n]*[^\s\0]/m, prose(body)),
       do: :ok,
       else:
         {:error,

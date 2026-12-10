@@ -60,6 +60,8 @@ defmodule Review.BenchmarkTest do
       for text <- [
             "````markdown\n```\n#{@line}\n````",
             "<!-- #{@line} -->",
+            "    #{@line}",
+            "\t#{@line}",
             "Benchmark: <!-- paste the result here -->",
             "<!-- #{@line}",
             "```text\n#{@line}\n```",
