@@ -62,15 +62,18 @@ repository shares it with nothing to do, and no file of the project holds a pers
   or a job sets wins over a link kept on the computer, as `EHOSCTL_INSTALLATION` does.
 - **The order of a platform command** (`server *`, `install`, `upgrade`) is `--installation`,
   `EHOSCTL_INSTALLATION`, the repository's link, the current installation, then T-52's only server
-  (not for `up`), then `trial`. `up` makes a new server only for a name the person gives, so it
-  refuses a linked installation that has no server here, as it refuses the current one.
+  (not for `up`), then `trial`. Where this computer has servers, `up` makes a new server only for
+  a name the person gives, so it refuses a linked installation that has no server here, as it
+  refuses the current one. Where it has none, the link names the first server, as the current
+  installation does.
 - **`ehosctl login` with no address** signs in again to the installation the order of a governed
   command names, the link included, so that it signs in to the installation a refusal in the
-  project came from.
+  project came from. A sign-in to the link's installation leaves the current installation as it
+  was: the link holds in its project alone.
 - **The line** says "from this project" for a link. In a repository with no link, when the
   installation is the current one, the only server or `trial`, it says that the project has no link
-  and names `ehosctl link`. It names the application the command acts on: the one the command was
-  given, else, in an application's directory, that application.
+  and names `ehosctl link`. In an application's directory it names the application the command
+  acts on: the one the command was given, else the directory's.
 - **The application** of a directory is the `"application"` of the manifest that `ehosctl verify`
   last wrote in its Mix project, the nearest directory with a `mix.exs` up to the top of the
   repository: the name EHOS reads in a deployment. A Mix project in a subdirectory, such as a
@@ -78,19 +81,19 @@ repository shares it with nothing to do, and no file of the project holds a pers
   required `--app` (`domains`, `secrets`, `template entries`, `template service-entries`) takes it
   when it is left out. An optional `--app` keeps its meaning when left out, and a positional
   `<application>` stays required.
-- **The commands** are `ehosctl link [--installation NAME]`, which links the repository to the
-  named or the current installation, `ehosctl link --show`, and `ehosctl unlink`, on the local plane,
-  each a change through `Ehosctl.Config.update/2` under the file's lock. `installations use` stays
+- **The commands** are `ehosctl link [--installation NAME]`, which links the repository to the named
+  or the current installation, `ehosctl link --show`, and `ehosctl unlink`, on the local plane, each
+  a change through `Ehosctl.Config.update/2` under the file's lock. `installations use` stays
   global, and says in a linked repository that the link wins. `installations remove` removes the
   links to the installation it removes, and says how many. `ehosctl init` does not link: it chooses
   no installation, and a new project has no `origin` yet, so a link by its git directory would be
   lost when the developer adds one.
-- **The file.** `config.json` keeps the links under `"links"`, a key to an installation's name,
-  and says `"version": 2` when it holds one, `1` when it holds none. A link names an installation the
+- **The file.** `config.json` keeps the links under `"links"`, a key to an installation's name, and
+  says `"version": 2` when it holds one, `1` when it holds none. A link names an installation the
   file knows, as `"current"` does, and follows that name, also when a sign-in moves the name to
-  another address. A key with a control character is not kept: such a repository has no link. An older `ehosctl` refuses a file of version 2 and says to install
-  a later one; with version 1 it would read the file and drop every link at its next write, with no
-  message.
+  another address. A key with a control character is not kept: such a repository has no link. An
+  older `ehosctl` refuses a file of version 2 and says to install a later one; with version 1 it
+  would read the file and drop every link at its next write, with no message.
 
 ### Consequences
 

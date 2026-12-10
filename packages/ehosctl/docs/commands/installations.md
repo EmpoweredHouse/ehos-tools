@@ -82,11 +82,12 @@ so `init` does not link it.
 
 ### The application of a project
 
-`ehosctl` knows the application of a directory from the manifest that `ehosctl verify` last wrote
-in its Mix project: the nearest directory with a `mix.exs`, from the directory up to the top of
-the repository. A Mix project in a subdirectory, such as a service, has its own application. A command that needs `--app`, such as `ehosctl secrets list`, uses that application when you
-leave `--app` out. Before the first `ehosctl verify`, give `--app`. A command whose `--app` is
-optional, such as `ehosctl roles`, does not use it.
+`ehosctl` knows the application of a directory from the manifest that `ehosctl verify` last wrote in
+its Mix project: the nearest directory with a `mix.exs`, from the directory up to the top of the
+repository. A Mix project in a subdirectory, such as a service, has its own application. A command
+that needs `--app`, such as `ehosctl secrets list`, uses that application when you leave `--app`
+out. Before the first `ehosctl verify`, give `--app`. A command whose `--app` is optional, such as
+`ehosctl roles`, does not use it.
 
 ## Where ehosctl keeps them
 
