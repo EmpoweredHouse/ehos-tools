@@ -1,0 +1,10 @@
+project: ehos_release
+kind: Fixed
+body: |-
+    In ehos-tools, the release accepts `ehosctl-pin.yml` among the workflows that may name the
+    release App's key or the environment `release-app`. Before, it refused to open any release of
+    ehos-tools while that workflow was on `main`.
+time: 2026-12-10T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1483

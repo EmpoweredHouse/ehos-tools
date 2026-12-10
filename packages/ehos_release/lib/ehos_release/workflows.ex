@@ -3,9 +3,10 @@ defmodule EhosRelease.Workflows do
   The check that a caller keeps the release App's key to the one workflow that releases (eh-os
   D-205, "The workflow and its access"; T-34): no workflow but `release-pull-request.yml`, and in
   ehos-tools the two stages that hold the key, `ehos-release-open.yml` and `ehos-release-tag.yml`,
-  names the secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the
-  environment `release-app`. The environment's branch rule admits any workflow on `main`, so the
-  key stays with that workflow only while no other names it.
+  and `ehosctl-pin.yml`, which opens the pull request of `ehosctl`'s pin (T-51), names the
+  secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the environment `release-app`.
+  The environment's branch rule admits any workflow on `main`, so the key stays with those
+  workflows only while no other names it.
 
   This holds against a mistake, as eh-os's test of D-197 does: a workflow that passes every secret
   (`secrets: inherit`, `toJSON(secrets)`) names neither.
@@ -16,8 +17,13 @@ defmodule EhosRelease.Workflows do
   @dir ".github/workflows"
   @caller ".github/workflows/release-pull-request.yml"
   # ehos-tools calls its own copies of the reusable workflows; the stages that hold the key name
-  # the environment, and `merged` holds none.
-  @keyed [".github/workflows/ehos-release-open.yml", ".github/workflows/ehos-release-tag.yml"]
+  # the environment, and `merged` holds none. `ehosctl-pin.yml` mints the App's token so that the
+  # checks run on the pin's pull request (T-51).
+  @keyed [
+    ".github/workflows/ehos-release-open.yml",
+    ".github/workflows/ehos-release-tag.yml",
+    ".github/workflows/ehosctl-pin.yml"
+  ]
   @names ~r/RELEASE_APP_|release-app/i
 
   @doc """

@@ -371,8 +371,8 @@ secret. Keep the key of a GitHub App in an environment that only `main` may use,
 repository secret: a branch can add a workflow that prints any repository secret.
 `WorkflowSecretsTest`, in `packages/review`, fails if a workflow names the key of *ehos-tools CI*,
 `EHOS_CI_APP_ID` or `EHOS_CI_APP_PRIVATE_KEY` (#1169). `ReleaseWorkflowTest`, beside it, fails if
-a workflow but `release-pull-request.yml`, `ehos-release-open.yml` and `ehos-release-tag.yml` names
-the release App's secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the environment
+a workflow but `release-pull-request.yml`, `ehos-release-open.yml`, `ehos-release-tag.yml` and
+`ehosctl-pin.yml` (T-51) names the release App's secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the environment
 `release-app`, if a stage's workflow holds a job of another stage, or if a job that names that
 environment runs more than a checkout, the artifact's download, `git`, `gh`, `jq` and
 the token action. How a

@@ -6,8 +6,10 @@ body: |-
     these commands runs for the same installation on this computer, and the others refuse while it
     runs. Before, a tunnel could write over the mark of a hand-over, and `import --force` could
     move the folder of an installation while `up` or a hand-over used it. `tunnel --close` and
-    `status` hold no lock.
+    `status` hold no lock. This change also fixes
+    [#1439](https://github.com/EmpoweredHouse/ehos-tools/issues/1439) and
+    [#1440](https://github.com/EmpoweredHouse/ehos-tools/issues/1440).
 time: 2026-12-10T09:00:00.000000+01:00
 custom:
     Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1439, EmpoweredHouse/ehos-tools#1440, EmpoweredHouse/ehos-tools#1541
+    Issue: EmpoweredHouse/ehos-tools#1541
