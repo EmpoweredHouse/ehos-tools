@@ -185,6 +185,8 @@ defmodule Ehosctl.Init do
       ]),
       "",
       "Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.",
+      "When the repository has its origin remote, run ehosctl link in it. Each command there " <>
+        "then uses the installation you link.",
       "",
       Output.next(["cd " <> Shell.word(name), "mix setup"])
     ])

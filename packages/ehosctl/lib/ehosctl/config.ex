@@ -658,7 +658,9 @@ defmodule Ehosctl.Config do
     end
   end
 
-  defp known(config, name) do
+  @doc "`:ok` when `config` knows the installation `name`, else the refusal that names it."
+  @spec known(t(), name()) :: :ok | error()
+  def known(config, name) do
     if Map.has_key?(config.installations, name),
       do: :ok,
       else: {:error, :invalid, unknown(name)}

@@ -8,6 +8,8 @@ defmodule Ehosctl.CommandTest do
   @planes %{
     init: :local,
     installations: :local,
+    link: :local,
+    unlink: :local,
     login: :governed,
     logout: :governed,
     whoami: :governed,
@@ -78,6 +80,8 @@ defmodule Ehosctl.CommandTest do
     assistants: :sign_in,
     "assistant-clients": :access,
     installations: :sign_in,
+    link: :sign_in,
+    unlink: :sign_in,
     credential: :sign_in,
     apps: :applications,
     builds: :applications,

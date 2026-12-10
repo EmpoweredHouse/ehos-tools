@@ -46,8 +46,9 @@ defmodule Ehosctl.Installations do
         remove: [
           name: "remove",
           about:
-            "Forget an installation. If it was the current one, no installation is current. " <>
-              "This does not end its sign-in: run `ehosctl logout` first.",
+            "Forget an installation, and the links of projects to it. If it was the current " <>
+              "one, no installation is current. This does not end its sign-in: run " <>
+              "`ehosctl logout` first.",
           args: name,
           flags: Output.json_flag()
         ]
@@ -74,21 +75,51 @@ defmodule Ehosctl.Installations do
 
   defp run([:use], %{name: name}, dir) do
     with :ok <- refused_early(dir, name, &Config.make_current/2),
-         {:ok, _read, _written} <- Config.update(dir, &Config.make_current(&1, name)) do
-      {:ok, %{text: "#{name} is the current installation.", json: %{current: name}}}
+         {:ok, _read, written} <- Config.update(dir, &Config.make_current(&1, name)) do
+      {:ok,
+       %{
+         text: "#{name} is the current installation." <> linked_here(written, name),
+         json: %{current: name}
+       }}
     end
   end
 
   defp run([:remove], %{name: name}, dir) do
     with :ok <- refused_early(dir, name, &Config.remove/2),
-         {:ok, _read, written} <- Config.update(dir, &Config.remove(&1, name)) do
+         {:ok, read, written} <- Config.update(dir, &Config.remove(&1, name)) do
+      unlinked = Config.linked_to(read, name)
+
       {:ok,
        %{
-         text: "ehosctl forgot the installation #{name}.",
-         json: %{removed: name, current: written.current}
+         text: "ehosctl forgot the installation #{name}." <> unlinked(unlinked),
+         json: %{removed: name, current: written.current, unlinked: unlinked}
        }}
     end
   end
+
+  # The current installation is global, and a project's link wins over it (T-55): in a project
+  # linked to another installation, `use` says so.
+  defp linked_here(config, name) do
+    linked = Config.linked(config, Ehosctl.Here.current().here().project)
+
+    if linked && linked != name,
+      do:
+        " This project is linked to the installation #{linked}, so commands here still use " <>
+          "#{linked}. Run ehosctl unlink to use the current installation here.",
+      else: ""
+  end
+
+  defp unlinked([]), do: ""
+
+  defp unlinked([project]),
+    do:
+      " It also removed the link of the project #{project} to it. Commands there use the " <>
+        "current installation."
+
+  defp unlinked(projects),
+    do:
+      " It also removed the links of the projects #{Enum.join(projects, ", ")} to it. " <>
+        "Commands there use the current installation."
 
   # A name the configuration does not hold is refused before the lock, so it leaves no directory
   # behind. One it holds, or a file that could not be read, which a write through a link may leave

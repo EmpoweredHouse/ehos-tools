@@ -25,7 +25,9 @@ sign-in, and they read no data of an application.
 ## Choose the installation
 
 The installation is the one that `--installation` names. Else it is `EHOSCTL_INSTALLATION`, else the
-current installation. If no installation is current and this computer has the server of one
+installation that the project of the current directory is linked to
+([Installations](installations.md#link-a-project-to-an-installation)), else the current
+installation. If no installation is linked or current and this computer has the server of one
 installation only, the installation is that one. Otherwise it is `trial`. The files of its server
 are in `~/.ehos/<name>/`, where `mix ehos.server` keeps them. So `ehosctl` reads a server that Mix
 made as it is.

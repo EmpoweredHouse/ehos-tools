@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl link` links the project of a directory to an installation, kept in `config.json` for every worktree and clone of its repository. A command in a linked project uses that installation unless `--installation`, `EHOSCTL_INSTALLATION` or `EHOSCTL_URL` names another, and its line on stderr says "from this project" and names the application. `ehosctl link --show` shows the link, `ehosctl unlink` removes it, and `installations remove` removes the links to an installation. A required `--app` of `secrets`, `domains map` and the entries of an environment template takes the application of the directory when you leave it out. Once `config.json` holds a link, an older `ehosctl` refuses it and says to install a later version.'
+time: 2026-12-10T07:43:39.015329+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1555

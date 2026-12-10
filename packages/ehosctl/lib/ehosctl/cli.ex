@@ -25,6 +25,8 @@ defmodule Ehosctl.CLI do
     Ehosctl.Terminals,
     Ehosctl.Assistants,
     Ehosctl.Installations,
+    Ehosctl.Link,
+    Ehosctl.Unlink,
     Ehosctl.Credential,
     Ehosctl.Apps,
     Ehosctl.Builds,
@@ -440,7 +442,9 @@ defmodule Ehosctl.CLI do
       installation: [
         long: "--installation",
         value_name: "NAME",
-        help: "The installation to talk to, instead of EHOSCTL_INSTALLATION or the current one."
+        help:
+          "The installation to talk to, instead of EHOSCTL_INSTALLATION, the link of this " <>
+            "project or the current installation."
       ]
     ]
 
