@@ -132,7 +132,11 @@ defmodule Ehosctl.Link do
 
     application =
       here.application ||
-        "not known. ehosctl knows it after `ehosctl verify` ran in the application's directory."
+        Output.offered([
+          "not known. ehosctl knows it after ",
+          {:command, "ehosctl verify"},
+          " ran in the application's directory."
+        ])
 
     %{
       text: "Project: #{project}\nInstallation: #{installation}\nApplication: #{application}",

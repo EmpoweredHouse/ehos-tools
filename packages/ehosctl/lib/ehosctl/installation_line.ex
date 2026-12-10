@@ -53,7 +53,12 @@ defmodule Ehosctl.InstallationLine do
   # The link is read before these three, so the repository has none.
   defp unlinked(from, %{project: project})
        when is_binary(project) and from in [:current, :only, :default],
-       do: ". This project has no link to an installation: run `ehosctl link` to make one."
+       do:
+         Ehosctl.Output.offered([
+           ". This project has no link to an installation: run ",
+           {:command, "ehosctl link"},
+           " to make one."
+         ])
 
   defp unlinked(_from, _here), do: ""
 

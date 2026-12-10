@@ -105,7 +105,12 @@ defmodule Ehosctl.Installations do
     if linked && linked != name,
       do:
         " This project is linked to the installation #{linked}, so commands here still use " <>
-          "#{linked}. Run ehosctl unlink to use the current installation here.",
+          "#{linked}." <>
+          Output.offered([
+            " Run ",
+            {:command, "ehosctl unlink"},
+            " to use the current installation here."
+          ]),
       else: ""
   end
 

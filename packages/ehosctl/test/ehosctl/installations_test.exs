@@ -129,7 +129,7 @@ defmodule Ehosctl.InstallationsTest do
       assert ehosctl(["installations", "use", "local"], config_dir: dir) ==
                {0,
                 "local is the current installation. This project is linked to the installation " <>
-                  "staging, so commands here still use staging. Run ehosctl unlink to use the " <>
+                  "staging, so commands here still use staging. Run `ehosctl unlink` to use the " <>
                   "current installation here.\n", ""}
 
       assert ehosctl(["installations", "use", "staging"], config_dir: dir) ==

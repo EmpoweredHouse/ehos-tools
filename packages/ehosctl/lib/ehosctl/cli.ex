@@ -243,7 +243,7 @@ defmodule Ehosctl.CLI do
   defp no_app do
     Ehosctl.Failure.new(
       "Name the application with --app. ehosctl knows the application of a directory only " <>
-        "after `ehosctl verify` ran there.",
+        Ehosctl.Output.offered(["after ", {:command, "ehosctl verify"}, " ran there."]),
       advice: "Give the application, or check it in its directory:",
       to_do: ["ehosctl verify"]
     )

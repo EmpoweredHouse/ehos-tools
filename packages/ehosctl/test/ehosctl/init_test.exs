@@ -30,7 +30,7 @@ defmodule Ehosctl.InitTest do
     Name in EHOS   shop
 
   Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.
-  When the repository has its origin remote, run ehosctl link in it. Each command there then uses the installation you link.
+  When the repository has its origin remote, run `ehosctl link` in it. Each command there then uses the installation you link.
 
   Next:
     cd shop
@@ -151,7 +151,7 @@ defmodule Ehosctl.InitTest do
              Name in EHOS   my-shop
 
            Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.
-           When the repository has its origin remote, run ehosctl link in it. Each command there then uses the installation you link.
+           When the repository has its origin remote, run `ehosctl link` in it. Each command there then uses the installation you link.
 
            Next:
              cd my_shop
