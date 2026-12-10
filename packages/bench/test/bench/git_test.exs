@@ -40,6 +40,16 @@ defmodule Bench.GitTest do
     assert git!(repo, ["worktree", "list"]) |> String.split("\n", trim: true) |> length() == 1
   end
 
+  test "runs no hook of the clone when it checks a commit out",
+       %{repo: repo, commit: commit, tmp_dir: tmp_dir} do
+    hook = Path.join([repo, ".git", "hooks", "post-checkout"])
+    File.write!(hook, "#!/bin/sh\ntouch #{tmp_dir}/hook-ran\n")
+    File.chmod!(hook, 0o755)
+
+    assert Bench.GitImpl.add_worktree(repo, Path.join(tmp_dir, "tree"), commit) == :ok
+    refute File.exists?(Path.join(tmp_dir, "hook-ran"))
+  end
+
   test "gives a range's log and diff, with no program of the repository's attributes run",
        %{repo: repo, commit: commit} do
     File.write!(Path.join(repo, ".gitattributes"), "*.yaml diff=shout\n")

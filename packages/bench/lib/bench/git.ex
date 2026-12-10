@@ -109,7 +109,19 @@ defmodule Bench.GitImpl do
   @impl true
   def add_worktree(dir, path, commit) do
     remove_worktree(dir, path)
-    git!(dir, ["worktree", "add", "--detach", "--force", path, commit])
+    # No hook: a post-checkout hook of the clone would run on the checked-out tree, after `plan/3`
+    # read it and outside the review's permissions.
+    git!(dir, [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "worktree",
+      "add",
+      "--detach",
+      "--force",
+      path,
+      commit
+    ])
+
     :ok
   end
 
