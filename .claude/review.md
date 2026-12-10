@@ -378,6 +378,11 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
   calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
   the tools it uses, the ones its own steps call for included (#1176).
+- A Claude Code permission is as wide as its pattern. `Bash(git *)` allows `git push`,
+  `git config` and `git -c core.pager=<program>`, and `Bash(sed -n *)` allows `sed`'s `w`, which
+  writes a file. Allow each command that reads by name, and refuse with `--disallowedTools` what
+  must never run inside an allowed pattern. A plugin's hooks and MCP servers run outside the
+  permissions (#1560).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md
