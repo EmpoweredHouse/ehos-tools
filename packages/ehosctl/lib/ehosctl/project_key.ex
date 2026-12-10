@@ -17,8 +17,8 @@ defmodule Ehosctl.ProjectKey do
   """
   @spec of(Path.t()) :: {:ok, t()} | :none
   def of(dir) do
-    with {:ok, origin} <- git(dir, ["remote", "get-url", "origin"]),
-         key when is_binary(key) <- remote(origin) do
+    with {:ok, lines} <- git(dir, ["remote", "get-url", "origin"]),
+         key when is_binary(key) <- remote(List.last(lines, "")) do
       {:ok, key}
     else
       _no_origin -> common_dir(dir)
@@ -26,9 +26,9 @@ defmodule Ehosctl.ProjectKey do
   end
 
   defp common_dir(dir) do
-    case git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]) do
-      {:ok, path} when path != "" -> printable(Path.expand(path))
-      _not_a_repository -> :none
+    case path(git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])) do
+      nil -> :none
+      path -> printable(path)
     end
   end
 
@@ -42,26 +42,29 @@ defmodule Ehosctl.ProjectKey do
   """
   @spec top(Path.t()) :: Path.t() | nil
   def top(dir) do
-    case git(dir, ["rev-parse", "--show-toplevel"]) do
-      {:ok, path} when path != "" -> path
-      _not_a_repository -> nil
-    end
+    dir |> git(["rev-parse", "--show-toplevel"]) |> path()
   end
 
+  # git prints a path as it is, so a newline in a directory's name cuts it over lines, the last of
+  # which can be another repository's path: a path is one line, and absolute, or none. A warning
+  # before it leaves none too.
+  defp path({:ok, [path]}), do: if(Path.type(path) == :absolute, do: path)
+  defp path(_answer), do: nil
+
   # What git says on stderr stays off the person's terminal: a failure means no key from that
-  # source. `Ehosctl.Runner` reads stderr with stdout, so the answer is the last line, after any
-  # warning git wrote first. Without git, `System.cmd/3` raises an `ErlangError`.
+  # source. `Ehosctl.Runner` reads stderr with stdout, so the answer is its lines, a warning git
+  # wrote first among them; a URL is the last. Without git, `System.cmd/3` raises an `ErlangError`.
   defp git(dir, args) do
     case Ehosctl.Runner.current().run("git", ["-C", dir | args], []) do
-      {output, 0} -> {:ok, last_line(output)}
-      _failed -> :error
+      {output, 0} ->
+        {:ok, output |> String.split(["\r\n", "\n"], trim: true) |> Enum.map(&String.trim/1)}
+
+      _failed ->
+        :error
     end
   rescue
     _no_git in ErlangError -> :error
   end
-
-  defp last_line(output),
-    do: output |> String.split("\n", trim: true) |> List.last("") |> String.trim()
 
   @doc """
   The key of a remote's URL, `host/path`, or `nil` for a URL that is a path on the disk or that

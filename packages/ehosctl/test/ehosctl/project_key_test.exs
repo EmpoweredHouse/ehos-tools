@@ -52,6 +52,24 @@ defmodule Ehosctl.ProjectKeyTest do
       assert ProjectKey.of(dir) == :none
     end
 
+    test "is none for a path git cut over lines, which a newline in a directory's name does" do
+      expect(Ehosctl.RunnerMock, :run, 2, fn
+        "git", ["-C", "/srv/x\n/shop" | ["remote" | _]], [] ->
+          {"error: No such remote 'origin'\n", 2}
+
+        "git", ["-C", "/srv/x\n/shop", "rev-parse" | _], [] ->
+          {"/srv/x\n/shop/.git\n", 0}
+      end)
+
+      assert ProjectKey.of("/srv/x\n/shop") == :none
+
+      expect(Ehosctl.RunnerMock, :run, fn "git", ["-C", "/srv/x\n/shop" | _], [] ->
+        {"/srv/x\n/shop\n", 0}
+      end)
+
+      assert ProjectKey.top("/srv/x\n/shop") == nil
+    end
+
     test "reads the origin from git's last line, after a warning git wrote first" do
       expect(Ehosctl.RunnerMock, :run, fn "git",
                                           ["-C", "/srv/shop", "remote", "get-url", "origin"],
