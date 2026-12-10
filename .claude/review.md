@@ -95,15 +95,15 @@ session does not know. How a machine moves to the pinned tag, and installs `ehos
   `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment of that package.
   Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
   `changelog` check reads.
-- **A change to a procedure of `ehos-core`** says in "How it was tested" that no benchmark exists
-  yet, until the benchmark T-33 describes is merged: the line `No benchmark exists yet.` The same
-  holds for a change to this repository's part of `plan` or `retro`: a move of the `ref` in
-  `.claude/settings.json`, which can bring a new `ehos-core`, or a change to this file, to
-  `AGENTS.md`, "Execution discipline", or to `CONTRIBUTING.md`, "Where the work is recorded" or
-  "From an issue to `main`". Until the benchmark holds cases for `retro` and `plan`, the two
-  reviews and the user alone judge a change to either, or to this repository's part of them. The
-  same line says so. Once the benchmark merges, this rule becomes its result and cost, which CI's
-  `review section` check then reads.
+- **A change to a procedure of `ehos-core`**, or to `pre-pr-review` in a domain plugin, says in
+  "How it was tested" how it was judged: the `Benchmark:` line that `mix bench run`, in
+  `packages/bench`, prints, run on the branch as it is reviewed (its `README.md` says how), or that
+  the two reviews and the user judged it. Running the benchmark is the author's choice; it is worth
+  its cost for a change that may make the review find more or less. The same holds for a change to
+  this repository's part of `plan` or `retro`: a move of the `ref` in `.claude/settings.json`,
+  which can bring a new `ehos-core`, or a change to this file, to `AGENTS.md`, "Execution
+  discipline", or to `CONTRIBUTING.md`, "Where the work is recorded" or "From an issue to
+  `main`". No check reads this; the review does.
 - **No sections of its own** beyond the template's.
 
 CI's `review section` check fails while `## Review` is missing or empty, and runs again when the
@@ -382,6 +382,12 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
   calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
   the tools it uses, the ones its own steps call for included (#1176).
+- A Claude Code permission is as wide as its pattern, and git and a shell are wider than any
+  list of them. `Bash(git *)` allows `git push` and `git -c core.pager=<program>`;
+  `Bash(git -C * diff *)` with `git push` refused still allows `git -C x difftool -x sh … diff`,
+  `--config-env` and `ls-remote`; `Bash(cat *)` allows `cat f > file`. A run that reads what it
+  must not obey gets no Bash: give it what it needs in files. A plugin's hooks and MCP servers,
+  and a skill's front matter `hooks`, run outside the permissions (#1560).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

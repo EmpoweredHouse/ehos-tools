@@ -1,0 +1,17 @@
+pull_request: 1428
+skill: pre-pr-review
+expect: found
+base: bb8e7a3a4522e4bf2c20e2b2b4320bea0b4b13c1
+head: 49aa5c28cc97fcc3e92187bf4389b88ed1cdbc3a
+fix: 1e8bf378fbf7e8327f3ce1c3fbcca8327d3919d8
+class: a predicate checks a derived value instead of the key's absence
+file: packages/ehos_platform/priv/manifests/local-ca.yaml
+defect: >-
+  The admission policy's rule for an `mcp.` certificate tests `variables.labelled == ''`, and
+  `labelled` maps a present environment label whose value is not one of the known names (such as
+  `Production`) to `''` too. So a certificate that carries an environment label still passes,
+  where the rule means to admit only one with no such label.
+found_when: >-
+  The report says that a certificate with an environment label present (any value the mapping
+  turns into an empty string) still passes the `mcp` rule, or that the rule must test that the
+  label is absent rather than compare the derived value.

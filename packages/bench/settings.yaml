@@ -1,0 +1,23 @@
+# What a run of the benchmark may use (T-33, "A judge for the method"). `mix bench run` reads this
+# file from the base branch, never from the working tree, so a pull request cannot widen its own
+# budget. The numbers are set from a measured run; change them in a pull request of their own.
+
+# The procedure the cases test, and the plugins it is looked for in, in this order, on each side
+# of a run. Every one of them that a side has is loaded, so the skills the procedure invokes, such
+# as `ehos-dev:elixir`, are there too.
+skill: pre-pr-review
+plugins: [ehos-core, ehos-dev]
+
+# The model maintainers review with, by its full id, and the model that scores each report.
+model: claude-opus-5-5
+judge_model: claude-sonnet-5-5
+
+# The cases a run takes, one control among them when there is one, and the runs of each case on
+# each side.
+sample: 4
+runs: 1
+
+# The most one review may spend and take, and the most a whole run may spend, judges included.
+run_budget_usd: 5
+run_timeout_minutes: 20
+ceiling_usd: 40

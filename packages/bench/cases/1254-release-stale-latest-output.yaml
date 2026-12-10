@@ -1,0 +1,15 @@
+pull_request: 1254
+skill: pre-pr-review
+expect: found
+base: 2e9a5b77b6df1a093f0eec40eb0ee5b6bf4e7faf
+head: c83dfd2781b88dbcb4d24478ac2dfaaa7fe15389
+fix: 0200fb81bfe41646972d2bad9b82e4f393116e87
+class: a workflow re-run keeps a stale job output
+file: .github/workflows/release-ehosctl.yml
+defect: >-
+  The `pin` job runs when `needs.publish.outputs.latest == 'true'`. A re-run of a failed job keeps
+  the earlier attempt's `publish` output, so after a newer release has superseded this one, a
+  re-run still opens a pin issue for the older version.
+found_when: >-
+  The report says that the `latest` output can be stale on a re-run, or once a newer release
+  exists, and that the `pin` job must check the current latest release itself.
