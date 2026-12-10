@@ -48,9 +48,10 @@ say in the map where it is, as a fact.
    `upstream` where `origin` is a fork); for a branch with no pull request, the remote that holds
    the branch (usually `origin`). A ref of your own works for a pull request from a fork and in a
    checkout that fetches one branch only, which makes no `<remote>/<name>` for the others; the `+`
-   takes a ref again after a force-push. `<map>` is a name of this map's own, made of what is
-   mapped and the time, such as `pr-1550-2240`, so that two maps made at the same time do not take
-   or delete each other's refs. Run every git command from the repository's root.
+   takes a ref again after a force-push. `<map>` is a name of this map's own: what is mapped,
+   then 8 random characters, such as `pr-1550-3f9c2a7e` (the first 8 of `uuidgen | tr A-Z a-z`), so
+   that two maps of one change made at the same time do not take or delete each other's refs. Run
+   every git command from the repository's root.
    - **A pull request**, and `<head>` is `refs/changemap/<map>/pr`:
 
      ```bash
