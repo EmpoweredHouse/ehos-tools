@@ -5,9 +5,9 @@ defmodule Ehosctl.FileLock do
   while it is read and written again (`Ehosctl.Config.update/2`).
 
   A command that holds both takes the sign-in's first, and none takes a sign-in's while it holds
-  `config.json`'s, so no two commands each wait for the other. An installation's lock, which
-  `ehosctl server up`, `down`, `adopt` and `export --hand-over` hold for their whole run (T-47), is
-  not waited for: a command that finds it refuses at once.
+  `config.json`'s, so no two commands each wait for the other. An installation's lock, which the
+  `ehosctl server` commands that write `installation.json` or the state, or move the folder, hold,
+  `status` excepted (T-47, T-54), is not waited for: a command that finds it refuses at once.
   """
 
   # How long a command waits for another, and how often it looks: longer than one renewal can

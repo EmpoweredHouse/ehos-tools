@@ -2629,6 +2629,62 @@ defmodule Ehosctl.ServerTest do
       assert Ehosctl.Clock.current().monotonic() == 0
     end
 
+    test "is held by tunnel while it runs: export --hand-over refuses meanwhile", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      made(home, "acme")
+
+      # The hand-over runs between the tunnel's read of `installation.json` and its write.
+      answer_platform(:tunnel, fn _opts ->
+        send(self(), {:export, hand_over("acme", Path.join(dir, "acme.age"), opts)})
+        {:ok, %EhosPlatform.Report{outcome: "tunnel done."}}
+      end)
+
+      assert ehosctl(~w(server tunnel --installation acme), opts) == {0, "✓ tunnel done.\n", ""}
+      assert_received {:export, export}
+      assert export == {:error, :failed, busy(home, "acme")}
+      refute File.exists?(Path.join(dir, "acme.age"))
+      refute File.exists?(Path.join(home, "acme.lock"))
+    end
+
+    test "refuses tunnel at once while another command holds it, and leaves the mark of a " <>
+           "hand-over",
+         %{opts: opts, home: home} do
+      made(home, "acme")
+      place = Path.join([home, "acme", "installation.json"])
+      File.write!(place, ~s({"provider": "oci", "handed_over": {"to": ["SHA256:anna"]}}))
+      stub_virtual_clock()
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          ehosctl(~w(server tunnel --installation acme), opts)
+        end)
+
+      assert held == {1, "", "ehosctl: #{busy(home, "acme")}\n"}
+      assert File.read!(place) == ~s({"provider": "oci", "handed_over": {"to": ["SHA256:anna"]}})
+      assert platform_calls() == []
+      assert Ehosctl.Clock.current().monotonic() == 0
+    end
+
+    test "is not taken by tunnel --close, which writes nothing it reads", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          ehosctl(~w(server tunnel --installation acme --close), opts)
+        end)
+
+      assert held == {0, "✓ close_tunnel done.\n", ""}
+      assert platform_calls() == [close_tunnel: platform_opts(home, "acme", [])]
+    end
+
     # The lock takes its name by a hard link to a file written first, which is gone once the lock
     # has its name. No test can stop a command between two writes to see that it is never empty.
     test "holds the holder's id while it runs, and leaves no other file", %{
@@ -2675,8 +2731,8 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove or export --hand-over. When it has finished, run this command " <>
-        "again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
+        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
   defp dead_pid do
