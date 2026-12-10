@@ -129,9 +129,6 @@ defmodule EhosPlatform.Install do
   # failed after writing it restarts the plane on the next.
   @restart_pending "ehos.empowered.house/restart"
 
-  # How the operator runs the server's commands, and names an installation in them, for the
-  # sentences that name them.
-
   @enforce_keys [:context, :host, :source, :server_command]
   defstruct @enforce_keys ++
               [
@@ -303,6 +300,9 @@ defmodule EhosPlatform.Install do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, &quiet/1)
     server_command = Keyword.fetch!(opts, :server_command)
+
+    # Required before anything changes, though only a sentence that names the installation reads it.
+    _name_option = Keyword.fetch!(opts, :name_option)
     tunnel = tunnel_command(opts)
     ca_file = Path.join(dir, "ca.crt")
 
