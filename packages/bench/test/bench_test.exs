@@ -274,7 +274,9 @@ defmodule BenchTest do
       assert Bench.Report.line(plan, results) =~ "n=1; 3 skipped at the ceiling;"
     end
 
-    test "a review that fails is not judged, and is said", %{tmp_dir: work} do
+    test "a review that fails is not judged, is said, and counts as its whole budget", %{
+      tmp_dir: work
+    } do
       plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
       mock_worktrees(work, 3)
       mock_clock()
@@ -291,13 +293,13 @@ defmodule BenchTest do
           clock: Bench.ClockMock
         )
 
-      assert Enum.map(results, & &1.verdict) == [
-               {:error, "claude ran past its time, and was stopped"},
-               {:error, "claude ran past its time, and was stopped"}
-             ]
+      stopped = "claude ran past its time, and was stopped; counted at its budget, $5"
+      assert Enum.map(results, & &1.verdict) == [{:error, stopped}, {:error, stopped}]
+      assert Enum.map(results, & &1.review.cost_usd) == [5, 5]
 
       assert Bench.Report.line(plan, results) =~ "caught 0 of 1 before, 0 of 1 after"
       assert Bench.Report.line(plan, results) =~ "n=1; 2 failed;"
+      assert Bench.Report.line(plan, results) =~ "$10.00 at API list price."
     end
 
     test "removes the worktrees when a review raises", %{tmp_dir: work} do

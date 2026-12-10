@@ -7,9 +7,10 @@ defmodule Bench.Claude do
   @doc """
   Runs `claude` with `args` in the directory `cd`, and answers its standard output.
 
-  Returns `{:error, message}` when it exits with another status than 0, or when it runs longer
-  than `timeout_ms`, after which it is stopped. The message names what failed, never the
-  arguments, which hold a prompt.
+  Answers its standard output also when it exits with another status than 0 after printing
+  something, since its JSON then says what failed and what it cost. Returns `{:error, message}`
+  when it exits so with nothing printed, or runs longer than `timeout_ms`, after which it is
+  stopped. The message names what failed, never the arguments, which hold a prompt.
   """
   @callback run(args :: [String.t()], cd :: Path.t(), timeout_ms :: pos_integer()) ::
               {:ok, String.t()} | {:error, String.t()}
@@ -46,16 +47,28 @@ defmodule Bench.ClaudeImpl do
 
     receive do
       {^port, {:data, data}} -> collect(port, pid, deadline, [output, data])
-      {^port, {:exit_status, 0}} -> {:ok, IO.iodata_to_binary(output)}
-      {^port, {:exit_status, status}} -> {:error, "claude exited with #{status}"}
+      {^port, {:exit_status, status}} -> exited(status, IO.iodata_to_binary(output))
     after
       left -> stop(port, pid)
     end
   end
 
+  defp exited(status, "") when status != 0, do: {:error, "claude exited with #{status}"}
+  defp exited(_status, output), do: {:ok, output}
+
+  # TERM first, so that it can end its subagents; KILL when it has not exited 10 seconds later.
   defp stop(port, pid) do
-    System.cmd("kill", ["-TERM", to_string(pid)], stderr_to_stdout: true)
-    Port.close(port)
+    kill("-TERM", pid)
+
+    receive do
+      {^port, {:exit_status, _status}} -> :ok
+    after
+      10_000 -> kill("-KILL", pid)
+    end
+
+    if Port.info(port), do: Port.close(port)
     {:error, "claude ran past its time, and was stopped"}
   end
+
+  defp kill(signal, pid), do: System.cmd("kill", [signal, to_string(pid)], stderr_to_stdout: true)
 end

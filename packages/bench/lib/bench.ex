@@ -193,7 +193,8 @@ defmodule Bench do
   @doc """
   Runs `plan`: checks each side and each case out under the plan's `work`, reviews each case on
   each side, and has each report judged, while the ceiling allows. A review or a judge that would
-  start once the run has spent the ceiling is skipped, and so is everything after it.
+  start once the run has spent the ceiling is skipped, and so is everything after it. A review that
+  fails with no cost known counts as its whole budget.
 
   Each report is written to `work/reports/<case>-<side>-<run>.md`, with the tool calls its
   permissions refused, so a person can read what the
@@ -249,7 +250,7 @@ defmodule Bench do
 
     timeout = plan.settings.run_timeout_minutes * 60_000
     args = review_args(plan, side, trees[side.name], checkouts[c.name], c)
-    outcome = call(claude, args, checkouts[c.name], timeout)
+    outcome = claude |> call(args, checkouts[c.name], timeout) |> charged(plan.settings)
     File.write!(report_path(plan, c, side, run), report_text(outcome))
     spent = spent + outcome.cost_usd
 
@@ -282,6 +283,18 @@ defmodule Bench do
 
     {judge, verdict}
   end
+
+  # A review that failed with no cost known, stopped past its time among them, may have spent up
+  # to its budget: the ceiling and the line count that, so that failures cannot run past them.
+  defp charged(%Outcome{error: error, cost_usd: cost} = outcome, settings)
+       when error != nil and cost == 0,
+       do: %{
+         outcome
+         | cost_usd: settings.run_budget_usd,
+           error: "#{error}; counted at its budget, $#{settings.run_budget_usd}"
+       }
+
+  defp charged(outcome, _settings), do: outcome
 
   defp report_text(%Outcome{refused: []} = outcome), do: outcome.text
 
