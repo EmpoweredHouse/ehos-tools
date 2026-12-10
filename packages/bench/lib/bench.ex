@@ -20,31 +20,16 @@ defmodule Bench do
 
   @settings "packages/bench/settings.yaml"
 
-  # What a review may run: the git commands that only read, alone and after `-C <dir>`, and the
-  # programs that only read, which a model joins to them with `&&` or a pipe: each part of such a
-  # command must be allowed. No `sed`, whose `w` writes a file.
-  @reads ~w(diff log show rev-parse ls-files ls-tree cat-file status blame grep merge-base)
-  @allowed ~w(Read Grep Glob Skill Agent) ++
-             Enum.flat_map(@reads, &["Bash(git #{&1} *)", "Bash(git -C * #{&1} *)"]) ++
-             Enum.map(~w(cat head tail wc ls grep cd), &"Bash(#{&1} *)")
+  # What a review may use: reading, and its skills and subagents. No Bash: no allow or deny list of
+  # commands keeps git and a shell from running a program or reaching the network, so the run
+  # writes the range's log and diff to files the review reads (T-55).
+  @tools "Read,Grep,Glob,Skill,Agent"
 
-  # What is refused even inside an allowed command, since `git -C * diff *` also matches
-  # `git -C x push y diff`: a git command that writes, reaches the network or runs a program,
-  # and the options that run one (`-c core.pager=…`, `--ext-diff`, `--open-files-in-pager`) or
-  # write a file (`--output`).
-  @writes ~w(push fetch pull clone config commit reset checkout switch restore stash branch tag
-             worktree remote update-ref gc clean rm mv apply am merge rebase cherry-pick revert
-             notes submodule bisect filter-branch replace)
-  @denied Enum.flat_map(
-            @writes,
-            &["Bash(git * #{&1} *)", "Bash(git * #{&1})", "Bash(git #{&1} *)"]
-          ) ++
-            ["Bash(git -c *)", "Bash(git * -c *)"] ++
-            Enum.map(~w(--output --ext-diff -O --open-files-in-pager), &"Bash(git * #{&1}*)")
-
-  # What a plugin can carry that runs outside the permissions: hooks, MCP and LSP servers.
+  # What a plugin can carry that runs outside the permissions: hooks, MCP and LSP servers, and
+  # the hooks of a skill's or an agent's front matter. Names are compared in lower case, since a
+  # Mac's file system finds `Hooks` as `hooks`.
   @runs ~w(hooks .mcp.json .lsp.json)
-  @runs_keys ~w("hooks" "mcpServers" "lspServers")
+  @runs_keys ~w(hooks mcpServers lspServers)
 
   @cases "packages/bench/cases"
 
@@ -150,25 +135,38 @@ defmodule Bench do
   at `tree` and the case at `checkout`.
 
   Only the side's plugins load: no settings of the machine (`--setting-sources ""`), so no other
-  plugin, hook or permission. The tools are the ones a review needs, Bash only for the git
-  commands and programs that read, and anything else is refused without a prompt
-  (`--permission-mode dontAsk`). `plan/3` refuses a side whose plugins carry hooks or servers,
-  which would run outside these permissions.
+  plugin, hook or permission. The review reads files and runs its skills and subagents, and
+  nothing else: no Bash, so it reads the range from the files `run/2` writes, and anything else is
+  refused without a prompt (`--permission-mode dontAsk`). `plan/3` refuses a side whose plugins
+  carry hooks or servers, which would run outside these permissions.
   """
   @spec review_args(Plan.t(), Side.t(), Path.t(), Path.t(), Case.t()) :: [String.t()]
-  def review_args(%Plan{settings: settings}, %Side{} = side, tree, checkout, %Case{} = bench_case) do
+  def review_args(
+        %Plan{settings: settings} = plan,
+        %Side{} = side,
+        tree,
+        checkout,
+        %Case{} = bench_case
+      ) do
     plugin_dirs = Enum.flat_map(side.plugins, &["--plugin-dir", Path.join(tree, &1)])
 
-    ["-p", Prompt.review(side.skill_id, checkout, bench_case.base, bench_case.head)] ++
+    prompt =
+      Prompt.review(
+        side.skill_id,
+        checkout,
+        bench_case.base,
+        bench_case.head,
+        range(plan, bench_case)
+      )
+
+    ["-p", prompt] ++
       common(settings.model) ++
       plugin_dirs ++
       [
         "--tools",
-        "Bash,Read,Grep,Glob,Skill,Agent",
+        @tools,
         "--allowedTools",
-        Enum.join(@allowed, ","),
-        "--disallowedTools",
-        Enum.join(@denied, ","),
+        @tools,
         "--permission-mode",
         "dontAsk",
         "--max-budget-usd",
@@ -193,12 +191,12 @@ defmodule Bench do
   @doc """
   Runs `plan`: checks each side and each case out under the plan's `work`, reviews each case on
   each side, and has each report judged, while the ceiling allows. A review or a judge that would
-  start once the run has spent the ceiling is skipped, and so is everything after it. A review that
-  fails with no cost known counts as its whole budget.
+  start once the run has spent the ceiling is skipped, and so is everything after it. A review stopped
+  past its time counts as its whole budget.
 
-  Each report is written to `work/reports/<case>-<side>-<run>.md`, with the tool calls its
-  permissions refused, so a person can read what the
-  judge read. The worktrees are removed at the end, whatever happened.
+  Each case's log and diff are written to `work/ranges/<case>/`, for the review to read. Each
+  report is written to `work/reports/<case>-<side>-<run>.md`, with the tool calls its permissions
+  refused, so a person can read what the judge read. The worktrees are removed at the end, whatever happened.
   """
   @spec run(Plan.t(), [option()]) :: [Result.t()]
   def run(%Plan{} = plan, opts \\ []) do
@@ -213,7 +211,10 @@ defmodule Bench do
           side = side(plan, name),
           do: git.add_worktree(dir, path, side.commit)
 
-      for c <- plan.cases, do: git.add_worktree(dir, checkouts[c.name], c.head)
+      for c <- plan.cases do
+        git.add_worktree(dir, checkouts[c.name], c.head)
+        write_range(range(plan, c), git.range(dir, c.base, c.head))
+      end
 
       plan
       |> reviews()
@@ -284,10 +285,11 @@ defmodule Bench do
     {judge, verdict}
   end
 
-  # A review that failed with no cost known, stopped past its time among them, may have spent up
-  # to its budget: the ceiling and the line count that, so that failures cannot run past them.
-  defp charged(%Outcome{error: error, cost_usd: cost} = outcome, settings)
-       when error != nil and cost == 0,
+  # A review stopped past its time printed no cost, and may have spent up to its budget: the
+  # ceiling and the line count that, so that failures cannot run past them. One that failed before
+  # its time with no cost, as when `claude` is missing, spent nothing.
+  defp charged(%Outcome{error: error, cost_usd: cost, duration_ms: ms} = outcome, settings)
+       when error != nil and cost == 0 and ms >= settings.run_timeout_minutes * 60_000,
        do: %{
          outcome
          | cost_usd: settings.run_budget_usd,
@@ -395,21 +397,37 @@ defmodule Bench do
   end
 
   defp runs?(git, dir, commit, path) do
-    entries = git.list(dir, commit, path)
+    entries = dir |> git.list(commit, path) |> Enum.map(&String.downcase/1)
 
     Enum.any?(@runs, &(&1 in entries)) or
       (".claude-plugin" in entries and
-         manifest_runs?(git.file(dir, commit, "#{path}/.claude-plugin/plugin.json")))
+         manifest_runs?(git.file(dir, commit, "#{path}/.claude-plugin/plugin.json"))) or
+      git.grep(dir, commit, path, "^hooks[[:space:]]*:") != []
   end
 
-  defp manifest_runs?(nil), do: false
-  defp manifest_runs?(json), do: Enum.any?(@runs_keys, &String.contains?(json, &1))
+  # A manifest that is not a JSON object, a link to one among them, is taken to run something.
+  defp manifest_runs?(json) when is_binary(json) do
+    case JSON.decode(json) do
+      {:ok, %{} = manifest} -> Enum.any?(@runs_keys, &Map.has_key?(manifest, &1))
+      _other -> true
+    end
+  end
+
+  defp manifest_runs?(nil), do: true
 
   defp side(plan, name), do: Enum.find(plan.sides, &(&1.name == name))
 
   defp tree(plan, side), do: Path.join([plan.work, "sides", Atom.to_string(side.name)])
 
   defp checkout(plan, c), do: Path.join([plan.work, "cases", c.name])
+
+  defp range(plan, c), do: Path.join([plan.work, "ranges", c.name])
+
+  defp write_range(path, %{log: log, diff: diff}) do
+    File.mkdir_p!(path)
+    File.write!(Path.join(path, "log.txt"), log)
+    File.write!(Path.join(path, "diff.patch"), diff)
+  end
 
   defp report_path(plan, c, side, run),
     do: Path.join([plan.work, "reports", "#{c.name}-#{side.name}-#{run}.md"])

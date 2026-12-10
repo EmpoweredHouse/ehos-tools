@@ -63,13 +63,14 @@ cases read from the base, with the cost of each run.
   `SKILL.md` or `procedure.md` shows in the result. It runs as
   `claude -p --setting-sources "" --plugin-dir <side>/plugins/<each> --tools … --allowedTools
   … --permission-mode dontAsk --max-budget-usd …`: only the side's plugins load, with no hook or
-  permission of the machine. The review can read files and run the git commands that read, also
-  after `-C <dir>`, and a few programs that read (`cat`, `head`, `tail`, `grep`, `wc`, `ls`,
-  `cd`), since a model joins them to `git` with `&&` or a pipe, and each part of such a command
-  must be allowed. `--disallowedTools` refuses the git commands that write or reach the network,
-  and the options that run a program (`-c`, `--ext-diff`) or write a file (`--output`), even
-  inside an allowed pattern; anything else is refused without a prompt. A side whose plugins carry
-  hooks or MCP or LSP servers, which run outside these permissions, is not run. `--bare` would load less, but accepts only an API key, not the login a
+  permission of the machine. The review has Read, Grep, Glob, Skill and Agent, and no Bash: the run
+  writes the range's log and diff to files, and the review reads them in place of running git. No
+  list of allowed and refused commands keeps git and a shell safe: git runs a program through
+  `difftool -x`, `--config-env` or an abbreviated `--open-files`, reaches the network through
+  `ls-remote`, and a shell writes a file with `>`; a review that had git found its cases no more
+  often than one that read files. A side whose plugins carry hooks, or MCP or LSP servers, in
+  their files, their manifest or a front matter, is not run, since they run outside the
+  permissions. `--bare` would load less, but accepts only an API key, not the login a
   maintainer uses. The skill is looked for in the plugins `settings.yaml` lists, in order, on each
   side, so the move of #1507 is a side that finds it in `ehos-core`.
 - **The model** is the one maintainers review with, pinned by its full id; `settings.yaml` holds it,
@@ -91,9 +92,13 @@ cases read from the base, with the cost of each run.
   history that a reader can check out.
 - Good, because no Anthropic key is in CI, so no pull request's skill files can reach one.
 - Bad, because the review runs on the author's own machine and login, and a model reads the
-  procedure and the cases of the head, which can tell it what to do. Mitigation: its permissions
-  allow reading alone, a plugin with hooks or servers is refused, the worktrees are removed at the
-  end, and whoever runs the benchmark on a branch reads it first.
+  procedure and the cases of the head, which can tell it what to do. Mitigation: it has no Bash,
+  only reading, a plugin with hooks or servers is refused, the worktrees are removed at the end,
+  and whoever runs the benchmark on a branch reads it first. It can still read any file the author
+  can, with nothing to send it out with.
+- Bad, because the review reads the range from files and cannot run git as the procedure says,
+  so the benchmark judges the procedure a little apart from how it runs. Mitigation: the prompt
+  says so, and the first runs, whose Bash was refused, caught as many cases as those that had it.
 - Bad, because the result is the author's word: CI checks that a line is there, not that it is
   true. Mitigation: a reviewer runs `mix bench run` on the same base and gets the same sample.
 - Bad, because a run costs time and tokens: on a subscription, its limits; with an API key, money.
@@ -155,8 +160,8 @@ each decision.
 The first measured runs, on 10 December 2026, with the same `pre-pr-review` on both sides
 (`ehos-dev` 0.21.0):
 
-- At the API's list price, one review of a case cost $1.64 to $3.46 and took 2 to 4 minutes. The sample of 4 cases, on both
-  sides, cost $21.73 and took about 25 minutes, with 40.5 million tokens, most of them read from
+- At the API's list price, one review of a case cost $1.64 to $3.46 and took 2 to 4 minutes.
+  The sample of 4 cases, on both sides, cost $21.73 and took about 25 minutes, with 40.5 million tokens, most of them read from
   the cache.
 - Before and after, the same procedure caught 3 of 3 and 2 of 3: the review of #1516 found its
   defect on one side and missed it on the other. That is the noise of one run, which the line's
@@ -168,6 +173,9 @@ The first measured runs, on 10 December 2026, with the same `pre-pr-review` on b
   The runner measures each call itself.
 - `--bare` would load no setting at all, but it accepts only an API key, so a run uses
   `--setting-sources ""`, which loaded no plugin of the machine in a check.
+- The reviews of the pull request found that `Bash(git *)` let a review push or run any program,
+  and then that a list of allowed git commands with a list of refused ones still did, in four ways
+  they ran. The review lost Bash.
 
 Revisit when `claude plugin eval` reports each run's tokens and lets the cases live outside the
 plugin, or when a run's cost is larger than the misses it shows, as T-33 says.

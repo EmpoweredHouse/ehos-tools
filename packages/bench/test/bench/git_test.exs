@@ -40,6 +40,28 @@ defmodule Bench.GitTest do
     assert git!(repo, ["worktree", "list"]) |> String.split("\n", trim: true) |> length() == 1
   end
 
+  test "gives a range's log and diff, with no program of the repository's attributes run",
+       %{repo: repo, commit: commit} do
+    File.write!(Path.join(repo, ".gitattributes"), "*.yaml diff=shout\n")
+    git!(repo, ["config", "diff.shout.textconv", "tr a-z A-Z"])
+    File.write!(Path.join(repo, "cases/a.yaml"), "a: 2\n")
+    git!(repo, ["add", "."])
+    git!(repo, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "two"])
+
+    %{log: log, diff: diff} = Bench.GitImpl.range(repo, commit, "HEAD")
+
+    assert log =~ "two"
+    assert log =~ "cases/a.yaml"
+    refute log =~ "one"
+    assert diff =~ "-a: 1\n+a: 2\n"
+    refute diff =~ "A: 2"
+  end
+
+  test "lists the files under a path with a matching line, or none", %{repo: repo, commit: commit} do
+    assert Bench.GitImpl.grep(repo, commit, "cases", "^a[[:space:]]*:") == ["cases/a.yaml"]
+    assert Bench.GitImpl.grep(repo, commit, "cases", "^hooks:") == []
+  end
+
   defp git!(dir, args) do
     {output, 0} = System.cmd("git", ["-C", dir | args])
     output

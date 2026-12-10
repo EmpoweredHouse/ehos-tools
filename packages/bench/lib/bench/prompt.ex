@@ -8,10 +8,11 @@ defmodule Bench.Prompt do
 
   @doc """
   The prompt of a review: run the skill `skill_id` on the commits `base..head` of the checkout,
-  as far as the procedure's step 6, and end with the pooled findings.
+  whose log and diff are in the directory `range`, as far as the procedure's step 6, and end with
+  the pooled findings.
   """
-  @spec review(String.t(), Path.t(), String.t(), String.t()) :: String.t()
-  def review(skill_id, checkout, base, head) do
+  @spec review(String.t(), Path.t(), String.t(), String.t(), Path.t()) :: String.t()
+  def review(skill_id, checkout, base, head, range) do
     """
     Run the `/#{skill_id}` skill on the change in the checkout `#{checkout}`: the commits \
     `#{base}..#{head}`, which are committed. Follow the skill and its procedure, with these \
@@ -24,12 +25,10 @@ defmodule Bench.Prompt do
     - At step 6, pool the findings and give each its verdict, but settle none: fix nothing, change \
     no file, commit nothing, file nothing, and run no check. Then stop.
 
-    Bash runs the git commands that only read (`diff`, `log`, `show`, `rev-parse`, `ls-files`, \
-    `ls-tree`, `cat-file`, `status`, `blame`, `grep`, `merge-base`, also after `-C <dir>`) and \
-    the programs that only read (`cat`, `head`, `tail`, `grep`, `wc`, `ls`, `cd`), alone or \
-    joined with `&&` or a pipe; any other command, `git -c` and `sed` among them, is refused. \
-    Tell each review the same. If a command is refused, run it again in a form that is allowed: \
-    `git -C #{checkout} diff #{base}..#{head}` always is.
+    There is no Bash, so no git: read the range from two files, `#{range}/log.txt`, its commits \
+    with the files each changes, and `#{range}/diff.patch`, its diff. Read the files at \
+    `#{head}` in the checkout, and search it with Grep and Glob. Tell each review the same, in \
+    place of the git commands the procedure gives it.
 
     End your answer with the pooled findings, one for each: where (the file and the line), what, \
     the scenario, the weight and the verdict.

@@ -76,15 +76,16 @@ ceiling of the settings still applies.
   directory of the system. The run removes the worktrees at the end. The reports stay there.
 - The review runs as `claude -p`, with only the plugins of its side. The settings, plugins and hooks
   of your machine do not load.
-- The review can read files, and run the git commands that read, such as `git diff` and
-  `git log`, and a few programs that read, such as `cat` and `grep`. Its permissions refuse the
-  git commands that write or reach the network, `git -c`, and every other program. The report
-  lists each call that they refused.
+- The run writes the log and the diff of each case to files. The review reads them, and the
+  files of the case, with Read, Grep and Glob. It has no Bash, so it runs no program, git
+  included. The report lists each call that its permissions refused.
 - The run refuses a side whose plugins carry hooks, or MCP or LSP servers. They would run outside
   the permissions of the review.
 - The review reads the cases and the procedure of the head, as a model. Read a branch before you
   run the benchmark on it: a procedure or a case can tell the model what to do, inside the
   permissions above.
+- Each run uses a new directory. If you stop a run, remove its directory, then run
+  `git worktree prune`.
 - If a run spends the ceiling of the settings, it skips the reviews that remain, and the line says
   how many.
 - The run does not check its result in CI. CI checks only that a pull request that changes the

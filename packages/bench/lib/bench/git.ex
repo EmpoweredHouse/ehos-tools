@@ -23,9 +23,21 @@ defmodule Bench.Git do
   @callback list(dir :: Path.t(), commit :: String.t(), path :: String.t()) :: [String.t()]
 
   @doc """
-  Checks `commit` out, detached, in a new worktree at `path`. A worktree already there is
-  replaced, since a run that stopped may have left one.
+  What the commits `base..head` change: their log, with the files each changes, and their diff.
+  Neither runs a program the repository's attributes or configuration name (`--no-ext-diff`,
+  `--no-textconv`).
   """
+  @callback range(dir :: Path.t(), base :: String.t(), head :: String.t()) ::
+              %{log: String.t(), diff: String.t()}
+
+  @doc """
+  The paths, from the repository's root, of the files under `path` in `commit` that have a line
+  matching the extended regular expression `pattern`.
+  """
+  @callback grep(dir :: Path.t(), commit :: String.t(), path :: String.t(), pattern :: String.t()) ::
+              [String.t()]
+
+  @doc "Checks `commit` out, detached, in a new worktree at `path`, replacing one already there."
   @callback add_worktree(dir :: Path.t(), path :: Path.t(), commit :: String.t()) :: :ok
 
   @doc "Removes the worktree at `path`, and whatever a run left in it."
@@ -54,6 +66,35 @@ defmodule Bench.GitImpl do
     case object(dir, commit, path) do
       nil -> []
       tree -> dir |> git!(["ls-tree", "--name-only", tree]) |> String.split("\n", trim: true)
+    end
+  end
+
+  @impl true
+  def range(dir, base, head) do
+    plain = ["--no-ext-diff", "--no-textconv", "--no-color", "#{base}..#{head}"]
+
+    %{
+      log: git!(dir, ["log", "--stat" | plain]),
+      diff: git!(dir, ["diff" | plain])
+    }
+  end
+
+  # `git grep` exits with 1 when nothing matches.
+  @impl true
+  def grep(dir, commit, path, pattern) do
+    args = ["-C", dir, "grep", "-l", "-E", "-e", pattern, commit, "--", path]
+
+    case System.cmd("git", args) do
+      {output, 0} ->
+        output
+        |> String.split("\n", trim: true)
+        |> Enum.map(&String.replace_prefix(&1, "#{commit}:", ""))
+
+      {"", 1} ->
+        []
+
+      {_output, status} ->
+        raise "git grep exited with #{status}"
     end
   end
 

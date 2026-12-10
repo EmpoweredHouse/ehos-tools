@@ -7,10 +7,9 @@ defmodule Bench.Claude do
   @doc """
   Runs `claude` with `args` in the directory `cd`, and answers its standard output.
 
-  Answers its standard output also when it exits with another status than 0 after printing
-  something, since its JSON then says what failed and what it cost. Returns `{:error, message}`
-  when it exits so with nothing printed, or runs longer than `timeout_ms`, after which it is
-  stopped. The message names what failed, never the arguments, which hold a prompt.
+  Answers its standard output also when it exits with another status than 0 after printing its
+  JSON, which then says what failed and what it cost. Returns `{:error, message}` when it exits
+  so with anything else printed, or runs longer than `timeout_ms`, after which it is stopped. The message names what failed, never the arguments, which hold a prompt.
   """
   @callback run(args :: [String.t()], cd :: Path.t(), timeout_ms :: pos_integer()) ::
               {:ok, String.t()} | {:error, String.t()}
@@ -53,21 +52,37 @@ defmodule Bench.ClaudeImpl do
     end
   end
 
-  defp exited(status, "") when status != 0, do: {:error, "claude exited with #{status}"}
-  defp exited(_status, output), do: {:ok, output}
+  # Its JSON, which says what failed and what it cost, starts with `{`; anything else keeps the
+  # status.
+  defp exited(0, output), do: {:ok, output}
+  defp exited(_status, "{" <> _rest = output), do: {:ok, output}
+  defp exited(status, _output), do: {:error, "claude exited with #{status}"}
 
-  # TERM first, so that it can end its subagents; KILL when it has not exited 10 seconds later.
+  # TERM first, so that it can end its subagents; KILL when it has not exited 10 seconds later,
+  # and only then is the port closed, never twice. What it prints meanwhile is dropped.
   defp stop(port, pid) do
     kill("-TERM", pid)
+    unless exited?(port, System.monotonic_time(:millisecond) + 10_000), do: close(port, pid)
+    {:error, "claude ran past its time, and was stopped"}
+  end
+
+  defp exited?(port, deadline) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
 
     receive do
-      {^port, {:exit_status, _status}} -> :ok
+      {^port, {:data, _data}} -> exited?(port, deadline)
+      {^port, {:exit_status, _status}} -> true
     after
-      10_000 -> kill("-KILL", pid)
+      left -> false
     end
+  end
 
-    if Port.info(port), do: Port.close(port)
-    {:error, "claude ran past its time, and was stopped"}
+  # It may exit between the wait and the close, which closes the port first.
+  defp close(port, pid) do
+    kill("-KILL", pid)
+    Port.close(port)
+  rescue
+    ArgumentError -> true
   end
 
   defp kill(signal, pid), do: System.cmd("kill", [signal, to_string(pid)], stderr_to_stdout: true)

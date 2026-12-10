@@ -10,6 +10,17 @@ defmodule BenchTest do
   @dir "/repo"
   @work "/work"
   @settings File.read!(Path.expand("../settings.yaml", __DIR__))
+  @runs_outside "c00000000000's plugin ehos-dev carries hooks or servers, which would run " <>
+                  "outside a review's permissions: the benchmark does not run it"
+
+  # No plugin's front matter declares hooks, unless a test says so.
+  setup do
+    stub(Bench.GitMock, :grep, fn @dir, _commit, "plugins/" <> _path, "^hooks[[:space:]]*:" ->
+      []
+    end)
+
+    :ok
+  end
 
   describe "plan/3" do
     test "reads the settings and cases of the base, and finds the skill on each side" do
@@ -40,40 +51,70 @@ defmodule BenchTest do
              ]
     end
 
-    test "refuses a side whose plugin carries hooks or servers, which run outside the permissions" do
+    test "refuses a side whose plugin carries hooks or servers, whatever their case" do
       mock_base()
       mock_plugins(@base, ["ehos-dev"])
 
-      for entries <- [["hooks", "skills"], [".mcp.json", "skills"], [".lsp.json", "skills"]] do
+      for entries <- [
+            ["hooks", "skills"],
+            ["Hooks", "skills"],
+            [".mcp.json", "skills"],
+            [".lsp.json"]
+          ] do
         mock_plugins(@head, ["ehos-dev"], "ehos-dev", entries)
 
-        assert Bench.plan(@dir, @work, git: Bench.GitMock) ==
-                 {:error,
-                  "#{String.slice(@head, 0, 12)}'s plugin ehos-dev carries hooks or servers, " <>
-                    "which would run outside a review's permissions: the benchmark does not run it"},
+        assert Bench.plan(@dir, @work, git: Bench.GitMock) == {:error, @runs_outside},
                inspect(entries)
       end
     end
 
-    test "refuses a side whose plugin's manifest declares hooks, and runs one whose does not" do
+    test "refuses a side whose skill or agent declares hooks in its front matter" do
+      mock_base()
+      mock_plugins(@base, ["ehos-dev"])
+      mock_plugins(@head, ["ehos-dev"])
+
+      stub(Bench.GitMock, :grep, fn
+        @dir, @head, "plugins/ehos-dev", "^hooks[[:space:]]*:" ->
+          ["plugins/ehos-dev/skills/x/SKILL.md"]
+
+        @dir, @base, "plugins/ehos-dev", "^hooks[[:space:]]*:" ->
+          []
+      end)
+
+      assert Bench.plan(@dir, @work, git: Bench.GitMock) == {:error, @runs_outside}
+    end
+
+    test "refuses a side whose manifest declares hooks or servers, or cannot be read as JSON" do
       mock_base()
       mock_plugins(@base, ["ehos-dev"])
       mock_plugins(@head, ["ehos-dev"], "ehos-dev", [".claude-plugin", "skills"])
 
-      for {manifest, result} <- [
-            {~s({"name": "ehos-dev", "hooks": "./h.json"}), :error},
-            {~s({"name": "ehos-dev", "mcpServers": {}}), :error},
-            {~s({"name": "ehos-dev", "version": "1.0.0"}), :ok}
+      for manifest <- [
+            ~s({"name": "ehos-dev", "hooks": "./h.json"}),
+            ~s({"name": "ehos-dev", "mcpServers": {}}),
+            ~s({"name": "ehos-dev", "lspServers": {}}),
+            "../elsewhere/plugin.json",
+            nil
           ] do
-        stub(Bench.GitMock, :file, fn
-          @dir, @head, "plugins/ehos-dev/.claude-plugin/plugin.json" -> manifest
-          @dir, @base, "packages/bench/settings.yaml" -> @settings
-          @dir, @base, "packages/bench/cases/miss.yaml" -> case_yaml(:found)
-          @dir, @base, "packages/bench/cases/control.yaml" -> case_yaml(:clean)
-        end)
+        mock_manifest(manifest)
 
-        assert {^result, _plan_or_message} = Bench.plan(@dir, @work, git: Bench.GitMock)
+        assert Bench.plan(@dir, @work, git: Bench.GitMock) == {:error, @runs_outside},
+               inspect(manifest)
       end
+    end
+
+    test "runs a side whose manifest declares neither hooks nor servers" do
+      mock_base()
+      mock_plugins(@base, ["ehos-dev"])
+      mock_plugins(@head, ["ehos-dev"], "ehos-dev", [".claude-plugin", "skills"])
+      mock_manifest(~s({"name": "ehos-dev", "version": "1.0.0", "description": "hooks: none"}))
+
+      assert {:ok, plan} = Bench.plan(@dir, @work, git: Bench.GitMock)
+
+      assert Enum.map(plan.sides, & &1.skill_id) == [
+               "ehos-dev:pre-pr-review",
+               "ehos-dev:pre-pr-review"
+             ]
     end
 
     test "takes the runs of the options in place of the settings'" do
@@ -130,35 +171,17 @@ defmodule BenchTest do
   end
 
   describe "review_args/5 and judge_args/3" do
-    test "a review loads only the side's plugins, and runs only what reads" do
-      plan = plan()
+    test "a review loads only the side's plugins, reads, and has no Bash" do
+      plan = %{plan() | work: "/w"}
       [side | _after] = plan.sides
       [miss | _rest] = plan.cases
 
-      args = Bench.review_args(plan, side, "/t/before", "/t/case", miss)
-
-      assert ["-p", prompt | rest] = args
-      [allowed] = for {"--allowedTools", value} <- pairs(args), do: value
-      [denied] = for {"--disallowedTools", value} <- pairs(args), do: value
-
-      allowed_list = String.split(allowed, ",")
-      denied_list = String.split(denied, ",")
-
-      assert Enum.take(allowed_list, 5) == ~w(Read Grep Glob Skill Agent)
-      assert "Bash(git diff *)" in allowed_list and "Bash(git -C * diff *)" in allowed_list
-      assert "Bash(cat *)" in allowed_list
-      refute Enum.any?(allowed_list, &(&1 in ["Bash(git *)", "Bash(sed -n *)"]))
-
-      for rule <- [
-            "Bash(git * push *)",
-            "Bash(git push *)",
-            "Bash(git * config *)",
-            "Bash(git -c *)"
-          ],
-          do: assert(rule in denied_list, rule)
+      assert ["-p", prompt | rest] = Bench.review_args(plan, side, "/t/before", "/t/case", miss)
 
       assert prompt =~ "`/ehos-dev:pre-pr-review`"
       assert prompt =~ "`#{miss.base}..#{miss.head}`"
+      assert prompt =~ "`/w/ranges/miss/log.txt`"
+      assert prompt =~ "`/w/ranges/miss/diff.patch`"
       refute prompt =~ miss.defect
 
       assert rest == [
@@ -172,11 +195,9 @@ defmodule BenchTest do
                "--plugin-dir",
                "/t/before/plugins/ehos-dev",
                "--tools",
-               "Bash,Read,Grep,Glob,Skill,Agent",
+               "Read,Grep,Glob,Skill,Agent",
                "--allowedTools",
-               allowed,
-               "--disallowedTools",
-               denied,
+               "Read,Grep,Glob,Skill,Agent",
                "--permission-mode",
                "dontAsk",
                "--max-budget-usd",
@@ -276,12 +297,11 @@ defmodule BenchTest do
                  "2 min, 0.0 M tokens, $40.15 at API list price."
     end
 
-    test "a review that fails is not judged, is said, and counts as its whole budget", %{
-      tmp_dir: work
-    } do
+    test "a review stopped past its time is not judged, is said, and counts as its whole budget",
+         %{tmp_dir: work} do
       plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
       mock_worktrees(work, 3)
-      mock_clock()
+      mock_clock(20 * 60_000)
 
       expect(Bench.ClaudeMock, :run, 2, fn ["-p", "Run the `/" <> _rest | _args], _cd, _t ->
         {:error, "claude ran past its time, and was stopped"}
@@ -302,7 +322,49 @@ defmodule BenchTest do
       assert Bench.Report.line(plan, results) ==
                "Benchmark: pre-pr-review, cases and settings of b00000000000, sample 1 (seed 2952790016), " <>
                  "claude-opus-5-5: caught 0 of 1 before, 0 of 1 after; control findings none before, none after; n=1; 2 failed; " <>
-                 "2 min, 0.0 M tokens, $10.00 at API list price."
+                 "40 min, 0.0 M tokens, $10.00 at API list price."
+    end
+
+    test "a review that fails before its time spent nothing, and counts as nothing",
+         %{tmp_dir: work} do
+      plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
+      mock_worktrees(work, 3)
+      mock_clock()
+
+      expect(Bench.ClaudeMock, :run, 2, fn ["-p", "Run the `/" <> _rest | _args], _cd, _t ->
+        {:error, "claude is not installed, or not on the PATH"}
+      end)
+
+      results =
+        Bench.run(plan,
+          dir: @dir,
+          git: Bench.GitMock,
+          claude: Bench.ClaudeMock,
+          clock: Bench.ClockMock
+        )
+
+      missing = {:error, "claude is not installed, or not on the PATH"}
+      assert Enum.map(results, & &1.verdict) == [missing, missing]
+      assert Enum.map(results, & &1.review.cost_usd) == [0, 0]
+    end
+
+    test "writes each case's log and diff for the review to read", %{tmp_dir: work} do
+      plan = %{plan() | work: work, cases: Enum.take(plan().cases, 1)}
+      mock_worktrees(work, 3)
+      mock_clock()
+
+      expect(Bench.ClaudeMock, :run, 2, fn ["-p", "Run the `/" <> _rest | _args], _cd, _t ->
+        assert File.read!(Path.join([work, "ranges", "miss", "log.txt"])) == "LOG"
+        assert File.read!(Path.join([work, "ranges", "miss", "diff.patch"])) == "DIFF"
+        {:error, "claude is not installed, or not on the PATH"}
+      end)
+
+      Bench.run(plan,
+        dir: @dir,
+        git: Bench.GitMock,
+        claude: Bench.ClaudeMock,
+        clock: Bench.ClockMock
+      )
     end
 
     test "removes the worktrees when a review raises", %{tmp_dir: work} do
@@ -386,17 +448,15 @@ defmodule BenchTest do
 
   defp verdict_count(n), do: answer(~s({"findings": #{n}}), 0.25)
 
-  # Each reading is a minute after the one before, so each call takes a minute.
-  defp mock_clock do
+  # Each reading is `step` after the one before, a minute unless given, so each call takes it.
+  defp mock_clock(step \\ 60_000) do
     counter = :counters.new(1, [])
 
     stub(Bench.ClockMock, :monotonic_ms, fn ->
       :counters.add(counter, 1, 1)
-      :counters.get(counter, 1) * 60_000
+      :counters.get(counter, 1) * step
     end)
   end
-
-  defp pairs(args), do: Enum.zip(args, tl(args))
 
   defp mock_commits do
     stub(Bench.GitMock, :commit, fn
@@ -445,6 +505,15 @@ defmodule BenchTest do
     end
   end
 
+  defp mock_manifest(manifest) do
+    stub(Bench.GitMock, :file, fn
+      @dir, @head, "plugins/ehos-dev/.claude-plugin/plugin.json" -> manifest
+      @dir, @base, "packages/bench/settings.yaml" -> @settings
+      @dir, @base, "packages/bench/cases/miss.yaml" -> case_yaml(:found)
+      @dir, @base, "packages/bench/cases/control.yaml" -> case_yaml(:clean)
+    end)
+  end
+
   defp mock_worktrees(work, count \\ 4) do
     paths = [
       Path.join([work, "sides", "before"]),
@@ -462,5 +531,7 @@ defmodule BenchTest do
       assert path in paths
       :ok
     end)
+
+    stub(Bench.GitMock, :range, fn @dir, _base, _head -> %{log: "LOG", diff: "DIFF"} end)
   end
 end
