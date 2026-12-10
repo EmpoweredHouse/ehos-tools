@@ -13,5 +13,6 @@ System.put_env(%{"GIT_CONFIG_GLOBAL" => "/dev/null", "GIT_CONFIG_NOSYSTEM" => "1
 Enum.each(["GIT_TEMPLATE_DIR" | String.split(local_vars)], &System.delete_env/1)
 
 Hammox.defmock(Review.GitMock, for: Review.Git)
+Hammox.defmock(Review.EnvMock, for: EhosApp.Env)
 
 ExUnit.start()

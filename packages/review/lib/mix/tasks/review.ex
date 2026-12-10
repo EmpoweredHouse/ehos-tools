@@ -20,9 +20,11 @@ defmodule Mix.Tasks.Review do
   then `pr`, then `create` or `new`, and the gate decides whether the command opens a pull
   request.
 
-  `pull_request` reads a pull request's description from `PULL_REQUEST_BODY` and fails unless
-  it records the author's review (`Review.pull_request_body/1`). The `review` workflow runs it
-  on every pull request, and again whenever its description is edited.
+  `pull_request` reads a pull request's description from `PULL_REQUEST_BODY`, and its commits
+  from `PULL_REQUEST_BASE` and `PULL_REQUEST_HEAD`, and fails unless the description records the
+  author's review and, for a change to a procedure the benchmark judges, the benchmark's result
+  (`Review.pull_request/2`). The `review` workflow runs it on every pull request, and again
+  whenever its description is edited.
 
   `plugins` fails while this machine holds other plugins than `.claude/settings.json` pins, and
   prints the commands that move it (`EhosApp.Plugins.check/2`, T-22). The `SessionStart` hook in
@@ -36,5 +38,12 @@ defmodule Mix.Tasks.Review do
   use Mix.Task
 
   @impl Mix.Task
+  def run(["pull_request"]) do
+    case Review.pull_request(Path.expand("../..")) do
+      :ok -> Mix.shell().info("The pull request's description records its review")
+      {:error, message} -> Mix.raise(message)
+    end
+  end
+
   def run(args), do: EhosApp.Review.run_task(args, "review", Review.options())
 end

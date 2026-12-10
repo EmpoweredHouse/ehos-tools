@@ -186,7 +186,7 @@ defmodule BenchTest do
       assert Bench.Report.line(plan, results) ==
                "Benchmark: pre-pr-review, cases and settings of b00000000000, sample 2 " <>
                  "(seed #{plan.seed}), claude-opus-5-5: caught 1 of 1 before, 1 of 1 after; " <>
-                 "control findings 1 before, 1 after; n=1; 8 min, 0.0 M tokens, $9.00."
+                 "control findings 1 before, 1 after; n=1; 8 min, 0.0 M tokens, $9.00 at API list price."
     end
 
     test "skips every review once the run has spent its ceiling", %{tmp_dir: work} do

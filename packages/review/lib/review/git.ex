@@ -22,6 +22,13 @@ defmodule Review.Git do
   @callback changed_files(dir :: Path.t(), commit :: String.t()) :: [String.t()]
 
   @doc """
+  The paths, from the repository's root, of the files a pull request changes: those `head`
+  changes against its merge base with `base`, as GitHub lists them. A renamed file is its old
+  path and its new one. Raises when git fails.
+  """
+  @callback changed_since(dir :: Path.t(), base :: String.t(), head :: String.t()) :: [String.t()]
+
+  @doc """
   The content of the file at `path`, from the repository's root, in `commit`, or `nil` when the
   commit has no such file. Raises when git fails.
   """
@@ -69,6 +76,14 @@ defmodule Review.GitImpl do
         "#{commit}^1",
         commit
       ])
+      |> String.split(<<0>>, trim: true)
+
+  # Three dots: from the merge base, so commits `base` got later are not the pull request's.
+  @impl true
+  def changed_since(dir, base, head),
+    do:
+      dir
+      |> git!(["diff", "--name-only", "--no-renames", "--no-relative", "-z", "#{base}...#{head}"])
       |> String.split(<<0>>, trim: true)
 
   @impl true

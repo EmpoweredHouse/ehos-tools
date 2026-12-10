@@ -95,4 +95,32 @@ defmodule Review do
   """
   @spec pull_request_body(String.t() | nil) :: :ok | {:error, String.t()}
   def pull_request_body(body), do: EhosApp.Review.pull_request_body(body, @opts)
+
+  @doc """
+  CI's check of a pull request in the checkout `dir`: its description records the review
+  (`pull_request_body/1`), and, where it changes a procedure the benchmark judges, states the
+  benchmark's result (`Review.Benchmark.check/2`).
+
+  Reads the description from `PULL_REQUEST_BODY`, and the base and head commits from
+  `PULL_REQUEST_BASE` and `PULL_REQUEST_HEAD`, through the `EhosApp.Env` in `opts[:env]`; lists
+  the changed files through the `Review.Git` in `opts[:git]`. Refuses when either commit is not
+  set, since a check of no files would pass every change.
+  """
+  @spec pull_request(Path.t(), keyword()) :: :ok | {:error, String.t()}
+  def pull_request(dir, opts \\ []) do
+    env = Keyword.get(opts, :env, EhosApp.EnvImpl)
+    git = Keyword.get(opts, :git, Review.GitImpl)
+    body = env.get("PULL_REQUEST_BODY")
+
+    with :ok <- pull_request_body(body),
+         {:ok, base, head} <- commits(env.get("PULL_REQUEST_BASE"), env.get("PULL_REQUEST_HEAD")) do
+      Review.Benchmark.check(body, git.changed_since(dir, base, head))
+    end
+  end
+
+  defp commits(base, head) when is_binary(base) and base != "" and is_binary(head) and head != "",
+    do: {:ok, base, head}
+
+  defp commits(_base, _head),
+    do: {:error, "PULL_REQUEST_BASE and PULL_REQUEST_HEAD must name the pull request's commits"}
 end

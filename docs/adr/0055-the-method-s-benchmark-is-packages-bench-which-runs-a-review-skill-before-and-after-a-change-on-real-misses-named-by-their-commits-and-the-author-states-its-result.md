@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-10
 decision-makers: [emil]
 consulted: []
@@ -92,7 +92,9 @@ cases read from the base, with the cost of each run.
   at the end, it is told to change nothing, and the author runs it on their own change.
 - Bad, because the result is the author's word: CI checks that a line is there, not that it is
   true. Mitigation: a reviewer runs `mix bench run` on the same base and gets the same sample.
-- Bad, because a run costs money and time. The first measured run is in "More information".
+- Bad, because a run costs time and tokens: on a subscription, its limits; with an API key, money.
+  The cost the line gives is `claude`'s price at the API's list. The first measured run is in "More
+  information".
   Mitigation: the sample, `--max-budget-usd` on each review and a ceiling on the run, all set on
   the base branch.
 - Bad, because one run of each case on each side is noisy: a model can find a defect on one run and
@@ -149,7 +151,7 @@ each decision.
 The first measured runs, on 10 December 2026, with the same `pre-pr-review` on both sides
 (`ehos-dev` 0.21.0):
 
-- One review of a case cost $1.64 to $3.46 and took 2 to 4 minutes. The sample of 4 cases, on both
+- At the API's list price, one review of a case cost $1.64 to $3.46 and took 2 to 4 minutes. The sample of 4 cases, on both
   sides, cost $21.73 and took about 25 minutes, with 40.5 million tokens, most of them read from
   the cache.
 - Before and after, the same procedure caught 3 of 3 and 2 of 3: the review of #1516 found its

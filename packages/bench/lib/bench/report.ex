@@ -9,7 +9,8 @@ defmodule Bench.Report do
   @doc ~S"""
   The line for "How it was tested": the skill, the base the cases and settings came from, the
   sample and its seed, what each side caught of the cases it reviewed, the findings of the
-  controls, the runs of each, and the run's time, tokens and cost. A review that failed or was
+  controls, the runs of each, and the run's time, tokens and cost at the API's list price, which
+  `claude` reports: on a subscription, a run uses its limits and is not billed. A review that failed or was
   skipped is said, and counts as no catch.
   """
   @spec line(Plan.t(), [Result.t()]) :: String.t()
@@ -21,7 +22,7 @@ defmodule Bench.Report do
       "caught #{caught(results, :before)} before, #{caught(results, :after)} after; " <>
       "control findings #{findings(results, :before)} before, #{findings(results, :after)} " <>
       "after; n=#{plan.runs}#{gaps(results)}; " <>
-      "#{minutes(cost.ms)} min, #{millions(cost.tokens)} M tokens, $#{dollars(cost.usd)}."
+      "#{minutes(cost.ms)} min, #{millions(cost.tokens)} M tokens, $#{dollars(cost.usd)} at API list price."
   end
 
   @doc "One line for each review: its case, side and run, the verdict, and its cost."

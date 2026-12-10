@@ -26,7 +26,7 @@ The run prints one line for the description of your pull request:
 ```text
 Benchmark: pre-pr-review, cases and settings of 0123456789ab, sample 4 (seed 1311768465),
 claude-opus-5-5: caught 2 of 3 before, 3 of 3 after; control findings 1 before, 1 after; n=1;
-41 min, 6.2 M tokens, $27.40.
+41 min, 6.2 M tokens, $27.40 at API list price.
 ```
 
 `n=1` is the number of runs of each case on each side. With one run, the noise of the model can
@@ -36,8 +36,10 @@ change the result of one case. Read the result as a sign, not as a proof.
 
 Prerequisites:
 
-- Claude Code is installed, and you are signed in. The run uses your own credential and costs
-  money: the settings give the most that one run can spend.
+- Claude Code is installed, and you are signed in. The run uses your own credential. The cost in
+  the line is the price of the tokens on the API's list, which `claude` reports. On a Claude
+  subscription, the run uses the limits of the subscription, and you get no bill. With an API key,
+  you pay that price. The settings give the most that one run can spend.
 - Your change is committed. The run reads the commit, not the working tree.
 - The benchmark is on the base branch. A run reads its settings and its cases from the base, so
   that a change cannot select the cases or the budget that judge it.
