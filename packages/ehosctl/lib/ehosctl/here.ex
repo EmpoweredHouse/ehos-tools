@@ -8,8 +8,8 @@ defmodule Ehosctl.Here do
 
   @typedoc """
   `project`, the key of the repository the directory is in (`Ehosctl.ProjectKey`), and
-  `application`, the application the manifest of the directory, or of its repository's top
-  directory, names (`Ehosctl.Project.application/1`); each `nil` when there is none.
+  `application`, the application the manifest of the Mix project the directory is in names
+  (`Ehosctl.Project.application/1`, `Ehosctl.HereImpl.at/1`); each `nil` when there is none.
   """
   @type t :: %{project: Ehosctl.ProjectKey.t() | nil, application: String.t() | nil}
 
@@ -72,12 +72,17 @@ defmodule Ehosctl.HereImpl do
     end
   end
 
-  # The nearest directory from `dir` up to `top` with a `mix.exs`, or `nil`.
+  # The nearest directory from `dir` up to `top` with a `mix.exs`, or `nil`; nothing above `top`
+  # is read, also where `dir` is not under it.
   defp mix_project(dir, top) do
     cond do
+      not under?(dir, top) -> nil
       File.regular?(Path.join(dir, "mix.exs")) -> dir
-      dir == top or Path.dirname(dir) == dir -> nil
+      dir == top -> nil
       true -> mix_project(Path.dirname(dir), top)
     end
   end
+
+  defp under?(dir, top),
+    do: dir == top or String.starts_with?(dir, String.trim_trailing(top, "/") <> "/")
 end

@@ -50,6 +50,27 @@ defmodule Ehosctl.HereTest do
     assert HereImpl.at(Path.join(billing, "lib")).application == "billing"
   end
 
+  test "reads no Mix project outside the top git gives", %{tmp_dir: tmp_dir} do
+    dir = Path.join(tmp_dir, "outside/shop")
+    File.mkdir_p!(dir)
+    File.mkdir_p!(Path.join(tmp_dir, "outside/_build"))
+    File.write!(Path.join(tmp_dir, "outside/mix.exs"), "")
+
+    File.write!(
+      Path.join(tmp_dir, "outside/_build/ehos.manifest.json"),
+      ~s({"application":"other"})
+    )
+
+    stub(Ehosctl.RunnerMock, :run, fn "git", ["-C", ^dir | args], [] ->
+      case args do
+        ["remote" | _] -> {"https://github.com/acme/shop\n", 0}
+        ["rev-parse", "--show-toplevel"] -> {"/srv/shop\n", 0}
+      end
+    end)
+
+    assert HereImpl.at(dir) == %{project: "github.com/acme/shop", application: nil}
+  end
+
   test "is nowhere outside a repository" do
     # A directory outside this checkout, which the test's own tmp_dir is in.
     dir = Path.join(System.tmp_dir!(), "ehosctl-here-#{System.unique_integer([:positive])}")
