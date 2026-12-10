@@ -1,6 +1,6 @@
 ---
 name: pre-pr-review
-description: Use before `gh pr create` or before pushing new commits to an open pull request in eh-os, ehos-tools or ehos_contract, when the review gate refuses `gh pr create`, and when the user asks to review a change before it is sent — two parallel reviews, every finding settled, the repository's checks passed, the review recorded. Not for someone else's pull request.
+description: Use before `gh pr create` or before pushing new commits to an open pull request in eh-os, ehos-tools or ehos_contract, when the review gate refuses `gh pr create`, and when the user asks to review a change before it is sent — two parallel reviews, every finding settled, the repository's checks passed, the review recorded. Not for someone else's pull request: to understand one, `ehos-core:changemap`.
 ---
 
 # Reviewing a change before its pull request

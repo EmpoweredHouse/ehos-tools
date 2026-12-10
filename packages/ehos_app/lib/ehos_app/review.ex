@@ -79,9 +79,10 @@ defmodule EhosApp.Review do
   Refuses with `{:error, message}` when the working tree has uncommitted changes, which the mark
   would not cover, when `git` is not installed, and when `dir` is not in a git repository or
   git fails, with git's own output. Refuses, too, while this machine holds older plugins than the
-  working tree's `.claude/settings.json` pins (`EhosApp.Plugins.check/2`, ehos-tools T-22): the
-  reviews ran with older skills than the ones the repository asks for. With `harness: :codex`,
-  verifies marketplace plugins with `EhosApp.CodexPlugins.check/2` instead.
+  working tree's `.claude/settings.json` pins, or no install that a session in the working tree
+  loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-53): the reviews ran
+  with older skills than the ones the repository asks for, or without some of them. With `harness:
+  :codex`, verifies marketplace plugins with `EhosApp.CodexPlugins.check/2` instead.
   """
   @spec record(Path.t(), [option()]) :: {:ok, String.t()} | {:error, String.t()}
   def record(dir \\ ".", opts \\ []) do
@@ -226,8 +227,9 @@ defmodule EhosApp.Review do
   unreviewed pull requests, not to guess.
 
   A command that opens a pull request is refused, too, while the machine holds older plugins than
-  the `.claude/settings.json` of the session's project pins (`EhosApp.Plugins.check/2`,
-  ehos-tools T-22): the reviews would run with older skills than the ones it asks for. The gate
+  the `.claude/settings.json` of the session's project pins, or no install that a session there
+  loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-53): the reviews
+  would run with older skills than the ones it asks for, or without some of them. The gate
   reads the pins of the project the session started in (`:project`), not of the session's current
   directory or one the command changes into: the session trusted that project's settings, and the
   message the check prints reaches an assistant as commands (ehos-tools#848). The check reads what
@@ -321,10 +323,10 @@ defmodule EhosApp.Review do
   shell; it reads the variable through the `EhosApp.Env` in `opts[:env]`, the process's own
   unless given.
 
-  `plugins` checks that this machine holds the plugins the repository pins, or later ones
-  (`EhosApp.Plugins.check/2`), and prints the commands that move it when it does not, or a note
-  for each marketplace it holds at a later tag. ehos-tools' `SessionStart` hook runs it, so a
-  session that is behind says so at its start.
+  `plugins` checks that this machine holds the plugins the repository pins, or later ones, with an
+  install that a session in the checkout loads (`EhosApp.Plugins.check/2`), and prints the commands
+  that move it when it does not, or a note for each marketplace it holds at a later tag. ehos-tools'
+  `SessionStart` hook runs it, so a session that is behind says so at its start.
   """
   @spec run_task([String.t()], String.t(), [option()]) :: :ok
   def run_task(args, task, opts \\ [])

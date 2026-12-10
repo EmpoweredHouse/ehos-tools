@@ -62,8 +62,8 @@ matter most here:
 - No "simply", "just", "easy", "obviously", no idioms, no emoji.
 - Do not tell how the work went. Say what the change does.
 
-"In short" has one more rule: no module or function names, file paths, codes or issue numbers. Use
-the words of the people who use the thing.
+"In short" has more rules: one paragraph of 120 words or fewer, and no module or function names,
+file paths, codes or issue numbers. Use the words of the people who use the thing.
 
 ## The sections
 
@@ -75,22 +75,27 @@ add more, such as the step of a plan.
 
 ### In short
 
-Four items, one or two sentences each:
+One paragraph, which a reader reads in 60 seconds or less: a maintainer reads hundreds of these
+each month, and decides from this paragraph what the pull request is about. It says three
+things, in this order:
 
-- **Problem:** what goes wrong now, or what is missing, and for whom.
-- **Fix:** what is different after the merge.
-- **How:** the method, in words a person who does not read the code understands.
-- **Benefit:** what the person gets: less time, fewer errors, a thing they can now do.
+1. The problem: what goes wrong now, or what is missing, for whom, with one concrete example.
+2. What the change does, in words a person who does not read the code understands.
+3. What it gives: less time, fewer errors, a thing a person can now do.
+
+Write 120 words or fewer. The goal is that the reader understands, not the fewest words. Do not
+repeat the technical part, and do not tell how the work went.
 
 ```markdown
-- **Problem:** A developer who signs in with an expired token sees "unauthorized", with no
-  reason and no next step.
-- **Fix:** `ehosctl` tells the developer that the sign-in has expired, and how to sign in again.
-- **How:** `ehosctl` reads the reason that EHOS gives for a refusal, and prints a message for it.
-- **Benefit:** The developer knows what to do from the message, without help from the team.
+A developer who signs in with an expired token sees "unauthorized", with no reason and no next
+step. The developer then asks the team for help. After this change, `ehosctl` reads the reason
+that EHOS gives for a refusal, and says that the sign-in has expired. It also tells the
+developer to run `ehosctl login`. The developer can continue without help from the team.
 ```
 
-A command a person types, such as `ehosctl login`, is a word of that person, not a code.
+A command a person types, such as `ehosctl login`, is a word of that person, not a code. Where
+the session has `ehos-dev:voice`, its section "In short" holds the same rule, and
+`measure-prose.exs --in-short` measures the paragraph: write the description to a file and run it.
 
 ### Before and after
 
@@ -185,7 +190,8 @@ Put them where the repository's part says. Do not add a section that the part do
 
 - [ ] The first line names the issue, or says `No issue:` and why.
 - [ ] Each section has text, and the comments of the template are removed.
-- [ ] "In short" has no module names, file paths, codes or issue numbers.
+- [ ] "In short" is one paragraph of 120 words or fewer, with no module names, file paths, codes
+      or issue numbers.
 - [ ] "Before and after" has one concrete example, not a description of one.
 - [ ] Each item of "Risks and consequences" has an answer.
 - [ ] Each sentence has 25 words or fewer and says one fact.

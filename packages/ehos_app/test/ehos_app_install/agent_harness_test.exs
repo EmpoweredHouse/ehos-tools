@@ -1619,7 +1619,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert EhosApp.Review.pull_request_body(template <> "\nNothing found.\n") == :ok
     end
 
-    for version <- ["0.14.0", "0.21.0", "0.27.0"] do
+    for version <- ["0.14.0", "0.21.0", "0.27.0", "0.46.0"] do
       test "replaces the pull request template #{version} wrote", %{new_project: new_project} do
         upgraded =
           phx_test_project()
@@ -1634,7 +1634,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       end
     end
 
-    for version <- ["0.21.0", "0.27.0"] do
+    for version <- ["0.21.0", "0.27.0", "0.46.0"] do
       test "leaves a pull request template #{version} wrote once the developer changed it" do
         edited =
           File.read!("test/fixtures/pull_request_template_#{unquote(version)}.md") <>

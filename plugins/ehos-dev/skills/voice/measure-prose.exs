@@ -6,6 +6,7 @@
 #
 #     elixir measure-prose.exs docs/contract.md docs/refusals.md
 #     elixir measure-prose.exs --long docs/contract.md
+#     elixir measure-prose.exs --in-short plan.md pull-request.md
 #
 # "Codes" counts every code in running text; "Sentences a code carries" counts the sentences
 # with a code outside the parenthesis that closes them. `--long` lists each long sentence and
@@ -14,6 +15,14 @@
 # or a backquote, and an
 # instruction is a sentence whose first word is an imperative verb of the list below. A
 # number in a how-to's steps is not a code: read each hit.
+#
+# `--in-short` measures only the section `## In short` of each file, the opening of a plan, a
+# decision record, an issue or a pull request (`ehos-dev:voice`, "In short"). It fails, with exit
+# status 1, when it names no file, when a file has no such section outside a fence, or when the
+# section is a list, has more than one paragraph, more than 120 words or a long sentence. It lists,
+# to read, each sentence with a code and the text in backquotes: the pattern for codes also matches
+# words such as "P-256", and a command a person types is allowed there, while a module name or a
+# path is not.
 
 defmodule MeasureProse do
   @imperatives ~w(add ask build call change check choose configure copy create declare define
@@ -32,13 +41,107 @@ defmodule MeasureProse do
   # refuses.
   @mermaid ~r/^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:`{3,}|~{3,})[ \t]*mermaid[ \t]*$/im
 
-  @doc "Prints the table for the pages in `args`, and with `--long` each sentence it counts."
+  # The opening of `ehos-dev:voice`, "In short": one paragraph a reader reads in 60 seconds.
+  @in_short_words 120
+
+  @doc """
+  Prints the table for the pages in `args`, and with `--long` each sentence it counts. With
+  `--in-short`, measures the section `## In short` of each file instead, and halts with status 1
+  when one fails or when `args` names no file.
+  """
   @spec main([String.t()]) :: :ok
   def main(args) do
     # Erlang keeps stdout in latin1 when it is not a terminal.
     :io.setopts(:standard_io, encoding: :unicode)
-    {opts, pages} = OptionParser.parse!(args, strict: [long: :boolean])
+    {opts, pages} = OptionParser.parse!(args, strict: [long: :boolean, in_short: :boolean])
 
+    if opts[:in_short], do: in_short(pages), else: pages(pages, opts)
+  end
+
+  defp in_short([]) do
+    IO.puts(:stderr, "Name at least one file to measure.")
+    System.halt(1)
+  end
+
+  defp in_short(pages) do
+    rows = Enum.map(pages, &measure_in_short/1)
+
+    IO.puts("| File | Words | Paragraphs | Long | Codes | Verdict |")
+    IO.puts("| --- | --- | --- | --- | --- | --- |")
+
+    for {page, m} <- rows do
+      IO.puts(
+        "| `#{page}` | #{m.words} | #{m.paragraphs} | #{length(m.long)} | #{length(m.codes)} | " <>
+          "#{verdict(m)} |"
+      )
+    end
+
+    for {page, m} <- rows, m.long != [] or m.codes != [] or m.quoted != [] do
+      IO.puts("\n## #{page}")
+      for {kind, words, s} <- m.long, do: IO.puts("- long #{kind}, #{words} words: #{s}")
+      for s <- m.codes, do: IO.puts("- code, read it: #{s}")
+      for q <- m.quoted, do: IO.puts("- in backquotes, read it: #{q}")
+    end
+
+    if Enum.all?(rows, fn {_page, m} -> verdict(m) == "pass" end), do: :ok, else: System.halt(1)
+  end
+
+  defp verdict(%{found: false}), do: "no `## In short`"
+
+  defp verdict(m) do
+    faults =
+      [
+        m.paragraphs != 1 && "#{m.paragraphs} paragraphs",
+        m.list && "a list, not a paragraph",
+        m.words > @in_short_words && "more than #{@in_short_words} words",
+        m.long != [] && "long sentences"
+      ]
+      |> Enum.filter(& &1)
+
+    if faults == [], do: "pass", else: Enum.join(faults, ", ")
+  end
+
+  # The lines after `## In short`, to the next heading of level 1 or 2, both read outside fences
+  # and HTML comments: an example of the section there is not the section, and a heading there
+  # ends nothing. Fences go first, so a `<!--` in a fenced example opens no comment; a comment
+  # that holds half a fence then hides the rest of the page, which no template does.
+  defp measure_in_short(page) do
+    lines =
+      page
+      |> File.read!()
+      |> String.replace("\r\n", "\n")
+      |> String.split("\n")
+      |> outside_fences()
+      |> Enum.join("\n")
+      |> drop_comments()
+      |> String.split("\n")
+
+    case Enum.split_while(lines, &(not Regex.match?(~r/^##\s+In short\s*$/iu, &1))) do
+      {_before, []} ->
+        {page,
+         %{found: false, words: 0, paragraphs: 0, list: false, long: [], codes: [], quoted: []}}
+
+      {_before, [_heading | rest]} ->
+        section_lines = Enum.take_while(rest, &(not Regex.match?(~r/^\#{1,2}\s/u, &1)))
+        section = Enum.join(section_lines, "\n")
+
+        units = prose(section)
+        sentences = Enum.flat_map(units, &sentences/1)
+
+        {page,
+         %{
+           found: true,
+           words: units |> Enum.map(&words/1) |> Enum.sum(),
+           paragraphs: length(units),
+           list: Enum.any?(section_lines, &list_item?/1),
+           long: long(sentences),
+           codes: for(s <- sentences, Regex.match?(@code, s), do: s),
+           quoted: units |> Enum.flat_map(&Regex.scan(~r/`[^`]+`/u, &1)) |> List.flatten()
+         }}
+    end
+  end
+
+  defp pages(pages, opts) do
     rows = Enum.map(pages, &measure/1)
 
     IO.puts("| Page | Sentences | Long | Codes | Sentences a code carries | Mermaid |")
@@ -68,13 +171,7 @@ defmodule MeasureProse do
   defp measure(page) do
     text = File.read!(page)
     sentences = text |> prose() |> Enum.flat_map(&sentences/1)
-
-    long =
-      for s <- sentences,
-          words = words(s),
-          kind = if(instruction?(s), do: :instruction, else: :description),
-          words > if(kind == :instruction, do: 20, else: 25),
-          do: {kind, words, s}
+    long = long(sentences)
 
     codes = for s <- sentences, carried?(s), do: s
     mentions = sentences |> Enum.flat_map(&Regex.scan(@code, &1)) |> length()
@@ -90,20 +187,42 @@ defmodule MeasureProse do
      }}
   end
 
+  defp long(sentences) do
+    for s <- sentences,
+        words = words(s),
+        kind = if(instruction?(s), do: :instruction, else: :description),
+        words > if(kind == :instruction, do: 20, else: 25),
+        do: {kind, words, s}
+  end
+
   # The page as units of prose: paragraphs and list items, each joined into one line.
   defp prose(text) do
     text
     |> String.replace("\r\n", "\n")
     |> String.replace(~r/\A---\n(?:.*?\n)??---\n/su, "")
-    |> String.replace(~r/<!--.*?-->/su, "")
     |> String.split("\n")
     |> outside_fences()
+    |> Enum.join("\n")
+    |> drop_comments()
+    |> String.split("\n")
     |> Enum.map(&String.replace(&1, ~r/^\s*(?:>\s?)+/u, ""))
     |> Enum.reject(&Regex.match?(~r/^\s*(\||\#{1,6}\s|!\[|<a id=)/u, &1))
     |> Enum.chunk_while([], &chunk/2, fn acc -> {:cont, Enum.reverse(acc), []} end)
     |> Enum.map(&(&1 |> Enum.map(fn l -> String.trim(l) end) |> Enum.join(" ")))
     |> Enum.map(&String.replace(&1, ~r/^([-*+]|[0-9]+[.)])\s+/u, ""))
     |> Enum.reject(&(&1 == ""))
+  end
+
+  # The text with each HTML comment removed, its line breaks too, so a comment inside a paragraph
+  # does not split it, as it does not when the page is rendered. A `<!--` in inline code is part
+  # of a command, not a comment, so a code span is matched first and kept. As in CommonMark, a
+  # span closes on a run of as many backticks and ends at a blank line, so a stray backtick does
+  # not keep a comment; a whole run is matched once, never shorter.
+  defp drop_comments(text) do
+    Regex.replace(~r/(?<!`)(`++)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)|<!--.*?-->/su, text, fn
+      "`" <> _ = code, _ticks -> code
+      _comment, _ticks -> ""
+    end)
   end
 
   # Each line outside a fence, a fence's lines replaced by blank ones. A fence closes on a

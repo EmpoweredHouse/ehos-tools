@@ -20,9 +20,10 @@ is, a `git commit` whose message names it; write such text through a file (`git 
 It does not see a push to an open pull request, or one opened through the API.
 
 `mix review record` and the gate also refuse while this machine holds an older tag of a
-marketplace than `.claude/settings.json` pins, or only an older version of its plugin
-(`mix review plugins`, T-22): the reviews ran with older skills than the ones this
-repository asks for. A later tag passes. A `SessionStart` hook runs the same check at the start of
+marketplace than `.claude/settings.json` pins, only an older version of its plugin, or no install
+that a session in this checkout loads of a plugin the settings enable (`mix review plugins`,
+T-22, T-53): the reviews ran with older skills than the ones this repository asks for, or
+without some of them. A later tag passes. A `SessionStart` hook runs the same check at the start of
 each session and prints the commands that move the machine.
 
 ## Documentation alone
@@ -382,6 +383,12 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
   calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
   the tools it uses, the ones its own steps call for included (#1176).
+- Naming the tools is not limiting them. Claude Code's Agent tool takes no list of tools: a
+  subagent has the tools of its type, and the built-in types keep a shell. A skill that limits a
+  subagent starts it as an agent type that a plugin ships with only those tools, such as
+  `ehos-core:reader`, and says what to do where the harness cannot. A shell allowed for one
+  command is a shell: `git -C … diff --output` writes a file and `-c core.pager=…` runs a program
+  (#1530).
 - A Claude Code permission is as wide as its pattern, and git and a shell are wider than any
   list of them. `Bash(git *)` allows `git push` and `git -c core.pager=<program>`;
   `Bash(git -C * diff *)` with `git push` refused still allows `git -C x difftool -x sh … diff`,

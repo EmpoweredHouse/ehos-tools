@@ -22,7 +22,7 @@ defmodule CorePluginTest do
     assert shared == [], "move each to ehos-core alone, or rename it: #{Enum.join(shared, ", ")}"
   end
 
-  test "every skill and file of a domain plugin that ehos-core names exists" do
+  test "every skill, agent and file of a plugin that ehos-core names exists" do
     missing =
       for path <- Path.wildcard(Path.join(@core, "**/*.md")),
           text = File.read!(path),
@@ -52,13 +52,13 @@ defmodule CorePluginTest do
   defp skill_names(text) do
     plugins = Enum.join(["ehos-core" | domain_plugins()], "|")
 
-    for regex <- [
-          ~r/(?<![\w-])(#{plugins}):([a-z][a-z0-9-]*)/,
-          ~r/`(#{plugins})` plugin's `([a-z][a-z0-9-]*)` skill/
+    for {kind, regex} <- [
+          {:name, ~r/(?<![\w-])(#{plugins}):([a-z][a-z0-9-]*)/},
+          {:skill, ~r/`(#{plugins})` plugin's `([a-z][a-z0-9-]*)` skill/}
         ],
-        [_, plugin, skill] <- Regex.scan(regex, text),
+        [_, plugin, name] <- Regex.scan(regex, text),
         uniq: true,
-        do: {:skill, plugin, skill}
+        do: {kind, plugin, name}
   end
 
   # A Markdown link to a file in this repository's plugins, relative to the file that has it.
@@ -71,11 +71,18 @@ defmodule CorePluginTest do
         do: {:file, file}
   end
 
+  # `plugin:name` names a skill or an agent, such as `ehos-core:reader`; "the plugin's skill" a
+  # skill alone.
+  defp exists?({:name, plugin, name}),
+    do: exists?({:skill, plugin, name}) or File.regular?(agent(plugin, name))
+
   defp exists?({:skill, plugin, skill}),
     do: File.regular?(Path.join([@plugins, plugin, "skills", skill, "SKILL.md"]))
 
   defp exists?({:file, file}), do: File.exists?(file)
 
-  defp describe({:skill, plugin, skill}), do: "#{plugin}:#{skill}"
+  defp describe({_kind, plugin, name}), do: "#{plugin}:#{name}"
   defp describe({:file, file}), do: Path.relative_to(file, @plugins)
+
+  defp agent(plugin, name), do: Path.join([@plugins, plugin, "agents", name <> ".md"])
 end

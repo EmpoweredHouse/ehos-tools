@@ -24,7 +24,8 @@ The method is here; the facts are the repository's, and they win where the two d
   findings stay in the report to the user. A repository whose part names no record: ask the user
   where, before step 4.
 - **The work's record**: the outcome, the judge and what was expected, as `ehos-core:plan` had the
-  plan name them (a saved plan, the step's issue, the pull request's description), and what the
+  plan name them (a saved plan, the step's issue, the pull request's description), the red team's
+  report and the risks it accepted, where the plan's "Red team" section links them, and what the
   repository's part names beside it: in eh-os, the step's evidence record and the decisions on its
   issue.
 - **When it runs** is the repository's part too: in an application after a pull request or a
@@ -97,7 +98,8 @@ Read everything the work left:
   what the repository's part names).
 
 Then check the work against what its plan named: did the judge run, and did it show what was
-expected? A gap, and an outcome the plan never named, is a finding.
+expected? A gap, and an outcome the plan never named, is a finding. So is a risk the red team's
+report accepted that the work then met.
 
 List every point where the work stalled, bent or missed:
 
@@ -236,3 +238,7 @@ To the user, in their language:
   work;
 - the proposals to remove, each with what else it stops;
 - the workarounds still in the code that wait on an issue, and what step 0 applied.
+
+When a lesson is a gap in what the user knows (a tool, a mechanism, a part of EHOS), not a defect
+that an owner can fix, offer `ehos-core:socratic-tutor` on that topic once, in one line, at the end
+of the report. Start it only if the user says yes, and do not offer it again in this retro.

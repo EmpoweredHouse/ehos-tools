@@ -84,6 +84,10 @@ Stop and wait for the answer. Never bundle two decisions, and never ask "which d
 without the costs. If the user wants more detail, research and come back with it. A decision past
 the repository's threshold for a record gets its record, written the way the repository says.
 
+**Then red-team the decisions**, before you propose the phases, with `ehos-core:red-team`. Its
+section "When it runs, and when it is skipped" says whether this plan needs it. The plan's
+section "Red team" links or holds the report, or says in one sentence why the plan skipped it.
+
 ## 4. Propose phases
 
 A short list — `Phase N — name — what it accomplishes — done when` — plus which phases can run in
@@ -108,11 +112,13 @@ conversation. Give the user the path or the link.
 
 Status: planned · YYYY-MM-DD · target branch `<base>`
 
+## In short             (one paragraph, read in 60 seconds: the problem, what changes, what it gives)
 ## Outcome
 ## Judge                (the command or run that shows the outcome, and who starts it)
 ## Expected             (what the judge shows once the outcome holds)
 ## Decisions
 | # | Decision | Choice | Rejected, and why |
+## Red team             (its report or the link to it, or one sentence on why it was skipped)
 ## Current state        (what exists, with file paths)
 ## Out of scope
 ## Phase 1: <name>
@@ -130,11 +136,20 @@ Done when: <the check>. Stop after: yes | no
 The repository's part may add sections of its own; an application's adds its contract and its
 rollout.
 
-Before handing it over: every path the plan reads or modifies exists, and every new one is marked
-new in a directory that exists or under another new path the plan names; no open question is left;
-the judge is a check the assistant can start, or the user's check that step 1 named because none
-can; each phase lists tests before code, ends in a checklist and says whether it stops; someone with
-a clean context could execute it without this conversation.
+**"In short" opens the plan**, and the issue that holds it, for a reader who decides in a minute
+whether the work is right. One paragraph of 120 words or fewer, in Simplified Technical English
+(ASD-STE100): the problem, with one concrete example and who has it; what the work changes; what
+it gives. No module or function names, file paths, codes or issue numbers. Where the session has
+`ehos-dev:voice`, its section "In short" holds the rule, and its `measure-prose.exs --in-short`
+measures the paragraph: run it before you hand the plan over.
+
+Before handing it over: "In short" passes its rule; "Red team" links or holds a report whose every
+finding has its outcome, or says in one sentence why it was skipped; every path the plan reads or
+modifies exists, and every new one is marked new in a directory that exists or under another new
+path the plan names; no open question is left; the judge is a check the assistant can start, or the
+user's check that step 1 named because none can; each phase lists tests before code, ends in a
+checklist and says whether it stops; someone with a clean context could execute it without this
+conversation.
 
 ## 6. Iterate
 
