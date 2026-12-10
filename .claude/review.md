@@ -345,6 +345,13 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
   the command refuses, an exception (`try … after`), and an answer of a shape it cannot read,
   where a `FunctionClauseError` from a parse skipped the end. A cleanup in a `with`'s `else` does
   not see a value its clauses bound, so a listener bound in the `with` stayed open (#924).
+- A new place an installation comes from, such as a project's link, reaches every path that
+  chooses or changes one: `up`'s refusal of a name nobody gave, a bare `login`, and what a
+  sign-in writes besides (`current`). A link chose the installation for `up`, which then made a
+  server, and `login` made the link's installation current for every directory (#1555).
+- What `Ehosctl.Runner.run/3` returns holds stderr too, a warning git wrote before its answer
+  among it, and git prints a path as it is, a newline in a directory's name included: a path
+  read from a program is one line, and absolute, or none (#1555).
 - A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
   under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
   launcher and the VM, which stops in its break menu (#924).

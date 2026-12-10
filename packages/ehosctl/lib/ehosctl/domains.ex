@@ -43,6 +43,9 @@ defmodule Ehosctl.Domains do
   def group, do: :applications
 
   @impl Ehosctl.Command
+  def takes_project_app?(path), do: path == [:map]
+
+  @impl Ehosctl.Command
   def summary, do: "List, map and remove the domains of production applications."
 
   @impl Ehosctl.Command
@@ -72,8 +75,8 @@ defmodule Ehosctl.Domains do
             app: [
               long: "--app",
               value_name: "APPLICATION",
-              required: true,
-              help: "The application that the domain shows."
+              help:
+                "The application that the domain shows. By default, the application of the directory you run it in."
             ],
             env: [
               long: "--env",

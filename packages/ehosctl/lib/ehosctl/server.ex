@@ -471,7 +471,8 @@ defmodule Ehosctl.Server do
       |> Path.expand()
 
   @doc """
-  The installation's name: `flag`, else `EHOSCTL_INSTALLATION`, else the current installation,
+  The installation's name: `flag`, else `EHOSCTL_INSTALLATION`, else the installation the
+  repository in `opts[:here]` is linked to (`Ehosctl.Here`, T-56), else the current installation,
   else, but for `:up`, the only installation with a server on this computer, else `trial` (T-13,
   T-52), for a command that needs, by `need`:
 
@@ -497,13 +498,16 @@ defmodule Ehosctl.Server do
   @spec installation(String.t() | nil, keyword(), :server | :up | :adopt) ::
           {:ok, String.t()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def installation(flag, opts, need \\ :server) do
+    # `Ehosctl.CLI` reads it once for a governed or platform command; a local one, such as `server
+    # handover`, has it read here, since the link holds for every `server` command (T-56).
+    opts = Keyword.put_new_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end)
     servers = servers(opts)
 
     with {:ok, name, from} <- named(flag, servers, need, opts),
          {:ok, name} <- known(need, name, from, servers, opts) do
       # Once the name is settled, so a person at a terminal reads which installation, and why
       # (T-52).
-      Ehosctl.InstallationLine.say(name, nil, from, Keyword.get(opts, :json?, false))
+      Ehosctl.InstallationLine.say(name, nil, from, Keyword.get(opts, :json?, false), here(opts))
       {:ok, name}
     end
   end
@@ -524,11 +528,8 @@ defmodule Ehosctl.Server do
         config_dir = Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(env) end)
 
         case Config.read(config_dir) do
-          {:ok, %Config{current: nil}} ->
-            unnamed(servers, need)
-
-          {:ok, %Config{current: current}} ->
-            {:ok, current, :current}
+          {:ok, config} ->
+            unnamed(config, Config.linked(config, here(opts).project), servers, need)
 
           {:error, kind, message} ->
             {:error, kind,
@@ -540,13 +541,24 @@ defmodule Ehosctl.Server do
     end
   end
 
-  # With no installation named or current, the one server on this computer is the one meant
+  # With no installation named, the repository's link wins over the current installation (T-56).
+  # With no installation named, linked or current, the one server on this computer is the one meant
   # (T-52), whatever its name: a copy that `server import` put here, or a server made before
   # `ehosctl login` named installations. With none or several, it is `trial`, the default name,
   # which is refused when other servers are here. `up` does not take the only server:
   # after `down` its folder stays, and a bare `up` would make again the server that `down` removed.
-  defp unnamed([only], need) when need != :up, do: {:ok, only, :only}
-  defp unnamed(_none_or_several, _need), do: {:ok, "trial", :default}
+  defp unnamed(_config, linked, _servers, _need) when is_binary(linked),
+    do: {:ok, linked, :project}
+
+  defp unnamed(%Config{current: nil}, nil, [only], need) when need != :up,
+    do: {:ok, only, :only}
+
+  defp unnamed(%Config{current: nil}, nil, _none_or_several, _need),
+    do: {:ok, "trial", :default}
+
+  defp unnamed(%Config{current: current}, nil, _servers, _need), do: {:ok, current, :current}
+
+  defp here(opts), do: Keyword.fetch!(opts, :here)
 
   defp known(:adopt, name, from, _servers, _opts) do
     cond do
@@ -565,7 +577,8 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp known(:up, name, from, [_ | _] = servers, _opts) when from in [:current, :default] do
+  defp known(:up, name, from, [_ | _] = servers, _opts)
+       when from in [:current, :project, :default] do
     if name in servers do
       {:ok, name}
     else
@@ -627,6 +640,7 @@ defmodule Ehosctl.Server do
     case from do
       :flag -> said
       :env -> "#{said} (EHOSCTL_INSTALLATION)"
+      :project -> "#{said} (the link of this project)"
       :current -> "#{said} (the current installation)"
       :only -> "#{said} (the only server on this computer)"
       :default -> "#{said} (no installation is named or current)"

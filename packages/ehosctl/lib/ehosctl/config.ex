@@ -39,8 +39,19 @@ defmodule Ehosctl.Config do
   `"warned"` names the kinds of secret whose warning `ehosctl install` or `upgrade` gave on this
   machine, such as `"openbao_key"` (T-30), never a value.
 
+  `"links"` keeps the installation each repository is linked to, by the repository's key
+  (`Ehosctl.ProjectKey`), as `ehosctl link` makes it (T-56):
+
+  ```json
+  "links": {"github.com/acme/shop": "staging"}
+  ```
+
+  The file says `"version": 2` when it holds a link, and `1` when it holds none, so an `ehosctl`
+  that does not know links refuses the file rather than writing it back without them.
+
   A governed command talks to the installation named by `--installation`, else by
-  `EHOSCTL_INSTALLATION`, else the current one (`select/3`).
+  `EHOSCTL_INSTALLATION`, else the address `EHOSCTL_URL` gives, else the one the repository it runs
+  in is linked to, else the current one (`select/4`).
 
   Every function that touches the disk takes the directory, so tests and callers decide where;
   `dir/1` is where `ehosctl` itself looks. Every command that changes the file changes it
@@ -51,7 +62,9 @@ defmodule Ehosctl.Config do
   alias Ehosctl.FileLock
   alias Ehosctl.PrivateFile
 
+  # The file's version with no link, and with one (T-56).
   @version 1
+  @linked_version 2
 
   # What an installation keeps that `ehosctl` trusts, and that belongs to its address: the CA
   # `EHOSCTL_CA_FILE` named (T-14), and the data CA and the gateway CA (`Ehosctl.DataCa`).
@@ -60,7 +73,7 @@ defmodule Ehosctl.Config do
   # A name is typed after `--installation`, so it is kept to what a DNS label allows.
   @name ~r/\A[a-z]([a-z0-9-]{0,61}[a-z0-9])?\z/
 
-  defstruct current: nil, installations: %{}
+  defstruct current: nil, installations: %{}, links: %{}
 
   @typedoc "An installation's name, as a person types it after `--installation`."
   @type name :: String.t()
@@ -71,8 +84,18 @@ defmodule Ehosctl.Config do
   """
   @type installation :: %{required(String.t()) => term()}
 
-  @typedoc "The installations a person knows, and the name of the current one, if any."
-  @type t :: %__MODULE__{current: name() | nil, installations: %{name() => installation()}}
+  @typedoc "A repository's key, as `Ehosctl.ProjectKey` makes it."
+  @type project :: String.t()
+
+  @typedoc """
+  The installations a person knows, the name of the current one, if any, and the installation each
+  repository is linked to.
+  """
+  @type t :: %__MODULE__{
+          current: name() | nil,
+          installations: %{name() => installation()},
+          links: %{project() => name()}
+        }
 
   @typedoc "Why the configuration could not be read, written or used, as `Ehosctl.Output` reports it."
   @type error :: {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
@@ -153,11 +176,13 @@ defmodule Ehosctl.Config do
     file = path(dir)
 
     json =
-      JSON.encode!(%{
-        "version" => @version,
+      %{
+        "version" => if(config.links == %{}, do: @version, else: @linked_version),
         "current" => config.current,
         "installations" => config.installations
-      })
+      }
+      |> maybe_links(config.links)
+      |> JSON.encode!()
 
     result =
       with :ok <- PrivateFile.make_dir(dir) do
@@ -210,6 +235,9 @@ defmodule Ehosctl.Config do
          :ok <- written(read, written, dir),
          do: {:ok, read, written}
   end
+
+  defp maybe_links(json, links) when links == %{}, do: json
+  defp maybe_links(json, links), do: Map.put(json, "links", links)
 
   defp written(same, same, _dir), do: :ok
   defp written(_read, config, dir), do: write(config, dir)
@@ -405,21 +433,65 @@ defmodule Ehosctl.Config do
   end
 
   @doc """
-  Forgets the installation `name`. When it was the current one, none is current afterwards:
-  `ehosctl` never picks another for the person.
+  Forgets the installation `name`, and the links to it. When it was the current one, none is
+  current afterwards: `ehosctl` never picks another for the person.
   """
   @spec remove(t(), name()) :: {:ok, t()} | error()
   def remove(%__MODULE__{} = config, name) do
     with :ok <- known(config, name) do
       current = if config.current == name, do: nil, else: config.current
-      {:ok, %{config | current: current, installations: Map.delete(config.installations, name)}}
+
+      {:ok,
+       %{
+         config
+         | current: current,
+           installations: Map.delete(config.installations, name),
+           links: Map.reject(config.links, fn {_project, linked} -> linked == name end)
+       }}
     end
+  end
+
+  @doc """
+  Links the repository `project` to the installation `name`, which must be known (T-56). A link it
+  had to another installation is replaced. A key that `config.json` could not be read back with,
+  empty or with a control character, is refused.
+  """
+  @spec link(t(), project(), name()) :: {:ok, t()} | error()
+  def link(%__MODULE__{} = config, project, name) do
+    with :ok <- known(config, name),
+         :ok <- keyable(project),
+         do: {:ok, %{config | links: Map.put(config.links, project, name)}}
+  end
+
+  defp keyable(project) do
+    if project?(project),
+      do: :ok,
+      else:
+        {:error, :invalid, "ehosctl cannot keep a link for this repository: its key is not text."}
+  end
+
+  defp project?(project), do: project != "" and Ehosctl.Output.printable?(project)
+
+  @doc "Removes the link of the repository `project`, if it has one."
+  @spec unlink(t(), project()) :: t()
+  def unlink(%__MODULE__{} = config, project),
+    do: %{config | links: Map.delete(config.links, project)}
+
+  @doc "The installation the repository `project` is linked to, or `nil`."
+  @spec linked(t(), project() | nil) :: name() | nil
+  def linked(%__MODULE__{} = config, project), do: config.links[project]
+
+  @doc "The repositories linked to the installation `name`, in order."
+  @spec linked_to(t(), name()) :: [project()]
+  def linked_to(%__MODULE__{} = config, name) do
+    for {project, ^name} <- Enum.sort(config.links), do: project
   end
 
   @doc """
   The installation a governed command talks to: the one `flag` names (`--installation`),
   else the one `env` names (`EHOSCTL_INSTALLATION`), else the address `EHOSCTL_URL` gives, else
-  the current one.
+  the one the repository `project` is linked to (T-56), else the current one. A variable wins over
+  a link, as a name the person or a job gives for this one command.
 
   An address from `EHOSCTL_URL` (T-18) is known to no `config.json`: it is returned under the
   name `#{inspect("EHOSCTL_URL")}`, which no kept installation can have, with `"via" =>
@@ -429,25 +501,33 @@ defmodule Ehosctl.Config do
   With none of them, or a name that is not in `config`, the command cannot talk to any
   installation, which is an error of kind `:not_signed_in`.
   """
-  @spec select(t(), name() | nil, %{String.t() => String.t()}) ::
+  @spec select(t(), name() | nil, %{String.t() => String.t()}, project() | nil) ::
           {:ok, {name(), installation()}} | error()
-  def select(%__MODULE__{} = config, flag, env \\ Ehosctl.SystemEnv.current().all()) do
-    with {:ok, installation, _from} <- selected(config, flag, env), do: {:ok, installation}
+  def select(
+        %__MODULE__{} = config,
+        flag,
+        env \\ Ehosctl.SystemEnv.current().all(),
+        project \\ nil
+      ) do
+    with {:ok, installation, _from} <- selected(config, flag, env, project),
+         do: {:ok, installation}
   end
 
   @doc """
-  `select/3`'s installation, and where it came from, for the line a command prints before it acts
+  `select/4`'s installation, and where it came from, for the line a command prints before it acts
   (`Ehosctl.InstallationLine`, T-52).
   """
-  @spec selected(t(), name() | nil, %{String.t() => String.t()}) ::
+  @spec selected(t(), name() | nil, %{String.t() => String.t()}, project() | nil) ::
           {:ok, {name(), installation()}, Ehosctl.InstallationLine.from()} | error()
-  def selected(%__MODULE__{} = config, flag, env) do
+  def selected(%__MODULE__{} = config, flag, env, project \\ nil) do
     from_env = if present?(env["EHOSCTL_INSTALLATION"]), do: env["EHOSCTL_INSTALLATION"]
+    linked = linked(config, project)
 
     cond do
       flag -> from(named(config, flag), :flag)
       from_env -> from(named(config, from_env), :env)
       present?(env["EHOSCTL_URL"]) -> from(from_url(env["EHOSCTL_URL"]), :url)
+      linked -> from(named(config, linked), :project)
       true -> from(current(config), :current)
     end
   end
@@ -543,8 +623,9 @@ defmodule Ehosctl.Config do
   def from_url?(_installation), do: false
 
   @doc """
-  The installation a command that also runs without one talks to, as `select/3` chooses it from
-  the configuration in `opts[:config_dir]`, or `nil` when none is named and none is current. One
+  The installation a command that also runs without one talks to, as `select/4` chooses it from
+  the configuration in `opts[:config_dir]` and the repository in `opts[:here]`
+  (`Ehosctl.Here`), or `nil` when none is named, linked or current. One
   named, by `flag` or `EHOSCTL_INSTALLATION` (in the environment, `Ehosctl.SystemEnv`), must be known.
   When `opts[:chosen]` holds what `Ehosctl.CLI` chose, and said on stderr, for this command, it
   is that answer: neither `flag` nor the configuration is read again (T-52).
@@ -577,8 +658,11 @@ defmodule Ehosctl.Config do
     named? =
       flag != nil or present?(env["EHOSCTL_INSTALLATION"]) or present?(env["EHOSCTL_URL"])
 
+    here = Keyword.get_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end)
+    project = here.project
+
     with {:ok, config} <- read(config_dir) do
-      case selected(config, flag, env) do
+      case selected(config, flag, env, project) do
         {:ok, installation, from} -> {:ok, {installation, from}}
         {:error, :not_signed_in, _message} when not named? -> {:ok, nil}
         error -> error
@@ -586,7 +670,9 @@ defmodule Ehosctl.Config do
     end
   end
 
-  defp known(config, name) do
+  @doc "`:ok` when `config` knows the installation `name`, else the refusal that names it."
+  @spec known(t(), name()) :: :ok | error()
+  def known(config, name) do
     if Map.has_key?(config.installations, name),
       do: :ok,
       else: {:error, :invalid, unknown(name)}
@@ -617,19 +703,19 @@ defmodule Ehosctl.Config do
   defp parse(nil, _file, _private?), do: {:ok, %__MODULE__{}}
 
   defp parse(%{"version" => version}, file, _private?)
-       when is_integer(version) and version > @version do
+       when is_integer(version) and version > @linked_version do
     {:error, :failed,
      "A newer ehosctl wrote #{file} (version #{version}). Install a later version of " <>
        "ehosctl to use it."}
   end
 
-  defp parse(%{"version" => @version, "installations" => installations} = decoded, file, private?)
-       when is_map(installations) do
+  defp parse(%{"version" => version, "installations" => installations} = decoded, file, private?)
+       when version in [@version, @linked_version] and is_map(installations) do
     current = decoded["current"]
+    links = Map.get(decoded, "links", %{})
 
     cond do
-      not (Enum.all?(installations, fn {name, value} -> valid_name?(name) and valid?(value) end) and
-               (is_nil(current) or is_map_key(installations, current))) ->
+      not shaped?(installations, current, links) ->
         malformed(file)
 
       # T-14: a CA kept here is trusted with the person's sign-ins, so no one else may put one in.
@@ -637,7 +723,7 @@ defmodule Ehosctl.Config do
         shared_ca(file)
 
       true ->
-        {:ok, %__MODULE__{current: current, installations: installations}}
+        {:ok, %__MODULE__{current: current, installations: installations, links: links}}
     end
   end
 
@@ -652,6 +738,21 @@ defmodule Ehosctl.Config do
   end
 
   defp valid?(_installation), do: false
+
+  defp shaped?(installations, current, links) do
+    Enum.all?(installations, fn {name, value} -> valid_name?(name) and valid?(value) end) and
+      (is_nil(current) or is_map_key(installations, current)) and links?(links, installations)
+  end
+
+  # A link names an installation the file knows, as `"current"` does, and its key is printed.
+  defp links?(links, installations) when is_map(links) do
+    Enum.all?(links, fn {project, name} ->
+      project?(project) and is_binary(name) and
+        is_map_key(installations, name)
+    end)
+  end
+
+  defp links?(_links, _installations), do: false
 
   defp malformed(file),
     do:

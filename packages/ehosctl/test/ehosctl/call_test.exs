@@ -412,7 +412,8 @@ defmodule Ehosctl.CallTest do
                                           command again with the same key, the application
                                           runs it only once.
                  --installation           The installation to talk to, instead of
-                                          EHOSCTL_INSTALLATION or the current one.
+                                          EHOSCTL_INSTALLATION, the link of this project or
+                                          the current installation.
 
              Plane: governed. This command acts as you, through EHOS. EHOS decides and records each request.
 
