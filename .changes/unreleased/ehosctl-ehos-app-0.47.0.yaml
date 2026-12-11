@@ -1,0 +1,14 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl init` makes an application from `ehos_app` 0.47.0, not from 0.46.0, at the commit
+      that the tag
+      [`ehos_app-v0.47.0`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.47.0)
+      names. The new application enables the `ehos-core` plugin 0.2.0 beside `ehos-app` 0.16.0. A
+      developer plans a change with `/ehos-core:plan` and looks back on it with `/ehos-core:retro`,
+      in place of `/ehos-app:plan` and `/ehos-app:retro`.
+      The CI of the application runs `ehosctl` 0.69.0.
+time: 2026-12-11T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1518
