@@ -172,7 +172,9 @@ defmodule EhosDesign.ComponentsBrowserTest do
             titleTop: title.top,
             titleBottom: title.bottom,
             actionsHeight: actions.height,
-            buttonHeight: document.querySelector("#head-actions button").getBoundingClientRect().height
+            buttonHeight: document.querySelector("#head-actions button").getBoundingClientRect().height,
+            titleBaseline: document.querySelector("#head-title .baseline").getBoundingClientRect().bottom,
+            buttonBaseline: document.querySelector("#head-actions .baseline").getBoundingClientRect().bottom
           };
         })()
         """,
@@ -184,6 +186,8 @@ defmodule EhosDesign.ComponentsBrowserTest do
           assert head["actionsMiddle"] > head["titleTop"], inspect(head)
           assert head["actionsMiddle"] < head["titleBottom"], inspect(head)
           assert head["actionsHeight"] == head["buttonHeight"], inspect(head)
+          # The title and the buttons' labels stand on one line.
+          assert_in_delta head["titleBaseline"], head["buttonBaseline"], 0.5, inspect(head)
         end
       )
     end

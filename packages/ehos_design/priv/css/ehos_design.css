@@ -321,9 +321,10 @@
       display: flex;
       flex-wrap: nowrap;
       justify-content: space-between;
-      /* At the top, not centred: centred on a sentence of three lines, the buttons sit beside
-         its second line, under the title. */
-      align-items: flex-start;
+      /* On the title's first baseline, not centred: centred on a sentence of three lines, the
+         buttons sit beside its second line, under the title; at the top, the title sits higher
+         than their labels. */
+      align-items: first baseline;
       gap: 24px;
       padding: 14px 16px;
     }

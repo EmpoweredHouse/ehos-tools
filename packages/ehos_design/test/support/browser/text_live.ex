@@ -36,14 +36,19 @@ defmodule EhosDesign.Browser.TextLive do
     <div id="card" style="border: 1px solid var(--border-faint); background: var(--surface-1)">
       <div id="head" class="eh-card-head">
         <div id="head-text" class="eh-card-head-text">
-          <h2 id="head-title" style="margin: 0; font-size: 16px; font-weight: 500">Invoices</h2>
+          <h2 id="head-title" style="margin: 0; font-size: 16px; font-weight: 500">
+            Invoices<span class="baseline" style="display: inline-block; width: 0; height: 0"></span>
+          </h2>
           <p id="head-sentence" style="margin: 2px 0 0; font-size: 13px; line-height: 1.5">
             Every invoice the team sent this year, with its customer, its amount, the date it
             is due and whether the customer paid it.
           </p>
         </div>
         <div id="head-actions" class="eh-card-head-actions">
-          <button style="height: 32px">Export</button>
+          <button style="height: 32px">Export<span
+            class="baseline"
+            style="display: inline-block; width: 0; height: 0"
+          ></span></button>
           <button style="height: 32px">Send an invoice</button>
         </div>
       </div>
