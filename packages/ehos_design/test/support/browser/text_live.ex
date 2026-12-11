@@ -43,8 +43,8 @@ defmodule EhosDesign.Browser.TextLive do
           </p>
         </div>
         <div id="head-actions" class="eh-card-head-actions">
-          <button class="btn btn-secondary btn-sm">Export</button>
-          <button class="btn btn-primary btn-sm">Send an invoice</button>
+          <button style="height: 32px">Export</button>
+          <button style="height: 32px">Send an invoice</button>
         </div>
       </div>
     </div>

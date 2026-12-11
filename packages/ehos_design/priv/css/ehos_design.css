@@ -321,7 +321,9 @@
       display: flex;
       flex-wrap: nowrap;
       justify-content: space-between;
-      align-items: center;
+      /* At the top, not centred: centred on a sentence of three lines, the buttons sit beside
+         its second line, under the title. */
+      align-items: flex-start;
       gap: 24px;
       padding: 14px 16px;
     }

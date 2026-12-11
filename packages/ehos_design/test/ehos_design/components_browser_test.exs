@@ -168,9 +168,11 @@ defmodule EhosDesign.ComponentsBrowserTest do
             sentenceLines: Math.round(sentence.height / line),
             gap: actions.left - text.right,
             right: head.right - actions.right,
-            actionsAboveSentenceEnd: actions.top < sentence.bottom,
-            actionsBelowTitleTop: actions.bottom > title.top,
-            actionsOneLine: actions.height < 2 * 32
+            actionsMiddle: (actions.top + actions.bottom) / 2,
+            titleTop: title.top,
+            titleBottom: title.bottom,
+            actionsHeight: actions.height,
+            buttonHeight: document.querySelector("#head-actions button").getBoundingClientRect().height
           };
         })()
         """,
@@ -178,8 +180,10 @@ defmodule EhosDesign.ComponentsBrowserTest do
           assert is_integer(head["sentenceLines"]) and head["sentenceLines"] > 1, inspect(head)
           assert head["gap"] == 24, inspect(head)
           assert head["right"] == 16, inspect(head)
-          assert head["actionsAboveSentenceEnd"] and head["actionsBelowTitleTop"], inspect(head)
-          assert head["actionsOneLine"], inspect(head)
+          # Beside the title: the middle of the buttons is on the title's line, not lower.
+          assert head["actionsMiddle"] > head["titleTop"], inspect(head)
+          assert head["actionsMiddle"] < head["titleBottom"], inspect(head)
+          assert head["actionsHeight"] == head["buttonHeight"], inspect(head)
         end
       )
     end
