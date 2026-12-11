@@ -187,9 +187,9 @@ copy them into your own static files. A package that commits its built assets, a
   for what is in force, `:neutral` (the default) for meta, `:error` for what failed. Its classes,
   `.eh-badge` and its variants, are in the layer, since the design has no stylesheet of its own
   for it, and daisyUI's `.badge`, `badge-success` and `badge-error` look the same. A badge alone,
-  such as in a table cell, is 22px high. Set `inline` for a badge inside a line of text: it is
-  18px high, centred on the capitals of the text, and 8px from the text on each side. The 8px
-  include one space on each side of the badge, as the HEEx formatter writes it.
+  such as in a table cell, is 22px high. Set `inline` for a badge inside a line of text: it
+  is 18px high and centred on the capitals of the text. In text of 13px to 14px, it is 8px from the
+  text on each side, with one space on each side of the badge, as the HEEx formatter writes it.
 
 The layer also has the head of a card, as classes only. `.eh-card-head` holds
 `.eh-card-head-text`, with the title and one sentence, and `.eh-card-head-actions`, with the

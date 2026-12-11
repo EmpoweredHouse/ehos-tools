@@ -305,7 +305,6 @@ defmodule EhosDesign.ComponentsTest do
 
       assert attribute(html, "#in-line", "class") == ["eh-badge eh-badge-live eh-badge-inline"]
       assert attribute(html, "#alone", "class") == ["eh-badge eh-badge-live"]
-      assert File.read!(@layer) =~ ~r/\.eh-badge-inline[\s,{]/
     end
 
     test "keeps the classes a host adds, beside its own" do

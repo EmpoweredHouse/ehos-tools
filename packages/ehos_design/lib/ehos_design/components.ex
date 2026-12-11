@@ -595,8 +595,9 @@ defmodule EhosDesign.Components do
   markup, as any function component does.
 
   A badge alone, such as in a table cell, is 22px high. Set `inline` for a badge inside a line of
-  text: it is 18px high, centred on the capitals of the text, and 8px from the text on each side.
-  The 8px include one space on each side of the badge, as the HEEx formatter writes it.
+  text: it is 18px high and centred on the capitals of the text. In text of 13px to 14px, it is 8px
+  from the text on each side, with one space on each side of the badge, as the HEEx formatter
+  writes it.
 
   ## Examples
 
