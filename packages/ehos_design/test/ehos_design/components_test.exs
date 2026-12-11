@@ -294,6 +294,19 @@ defmodule EhosDesign.ComponentsTest do
       end
     end
 
+    test "takes the inline class inside a line of text, and only there" do
+      assigns = %{}
+
+      html =
+        render(~H"""
+        <.badge id="in-line" variant={:live} inline>Ready</.badge>
+        <.badge id="alone" variant={:live}>Ready</.badge>
+        """)
+
+      assert attribute(html, "#in-line", "class") == ["eh-badge eh-badge-live eh-badge-inline"]
+      assert attribute(html, "#alone", "class") == ["eh-badge eh-badge-live"]
+    end
+
     test "keeps the classes a host adds, beside its own" do
       assigns = %{}
 

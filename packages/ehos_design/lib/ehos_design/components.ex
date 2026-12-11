@@ -40,8 +40,8 @@ defmodule EhosDesign.Components do
   ## The badge
 
   `badge/1` labels a state in a few uppercase mono letters: `:live`, with a lime dot, for what is
-  in force, `:neutral` for meta, `:error` for what failed. Its look is in `ehos_design.css`, which
-  gives daisyUI's `.badge` the same one.
+  in force, `:neutral` for meta, `:error` for what failed. `inline` makes it fit a line of text.
+  Its look is in `ehos_design.css`, which gives daisyUI's `.badge` the same one.
 
   ## Using them
 
@@ -594,11 +594,23 @@ defmodule EhosDesign.Components do
   of `ehos_design.css`. The dot is decoration; the text says the state. It returns the rendered
   markup, as any function component does.
 
-  ## Example
+  A badge alone, such as in a table cell, is 22px high. Set `inline` for a badge inside a line of
+  text: it is 18px high and centred on the capitals of the text. In text of 13px to 14px, it is 8px
+  from the text on each side, with one space on each side of the badge, as the HEEx formatter
+  writes it.
+
+  ## Examples
 
       <.badge variant={:live}>Open</.badge>
+
+      <p>The order is <.badge variant={:live} inline>Paid</.badge> since Monday</p>
   """
   attr :variant, :atom, values: [:live, :neutral, :error], default: :neutral
+
+  attr :inline, :boolean,
+    default: false,
+    doc: "a badge inside a line of text: smaller, centred on the text, 8px from it"
+
   attr :class, :any, default: nil, doc: "classes beside the badge's own, such as a margin"
   attr :rest, :global
   slot :inner_block, required: true, doc: "the label"
@@ -606,7 +618,7 @@ defmodule EhosDesign.Components do
   @spec badge(map()) :: Phoenix.LiveView.Rendered.t()
   def badge(assigns) do
     ~H"""
-    <span class={["eh-badge", "eh-badge-#{@variant}", @class]} {@rest}>
+    <span class={["eh-badge", "eh-badge-#{@variant}", @inline && "eh-badge-inline", @class]} {@rest}>
       <span :if={@variant == :live} class="eh-badge-dot" aria-hidden="true"></span>
       {render_slot(@inner_block)}
     </span>

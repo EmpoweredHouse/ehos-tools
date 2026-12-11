@@ -132,6 +132,111 @@ defmodule EhosDesign.ComponentsBrowserTest do
     end
   end
 
+  describe "the badge and the card's head" do
+    test "a badge in a line of text is 18px high, centred on the capitals, 8px from the text",
+         %{conn: conn} do
+      conn = text_page(conn)
+
+      for size <- [13, 14] do
+        measure(conn, "inline", size, fn badge ->
+          assert badge["height"] == 18, "at #{size}px: #{inspect(badge)}"
+          assert_in_delta badge["middle"], badge["caps"], 0.75, "at #{size}px: #{inspect(badge)}"
+          assert_in_delta badge["before"], 8, 0.5, "at #{size}px: #{inspect(badge)}"
+          assert_in_delta badge["after"], 8, 0.5, "at #{size}px: #{inspect(badge)}"
+        end)
+      end
+
+      evaluate(
+        conn,
+        "document.getElementById('alone').getBoundingClientRect().height",
+        &assert(&1 == 22, "a badge alone is #{&1}px high")
+      )
+    end
+
+    test "a card's head keeps its actions beside its title while its sentence wraps",
+         %{conn: conn} do
+      conn
+      |> text_page()
+      |> evaluate(
+        """
+        (() => {
+          const box = (id) => document.getElementById(id).getBoundingClientRect();
+          const head = box("head"), text = box("head-text"), title = box("head-title"),
+            sentence = box("head-sentence"), actions = box("head-actions");
+          const line = parseFloat(getComputedStyle(document.getElementById("head-sentence")).lineHeight);
+          return {
+            sentenceLines: Math.round(sentence.height / line),
+            gap: actions.left - text.right,
+            right: head.right - actions.right,
+            actionsMiddle: (actions.top + actions.bottom) / 2,
+            titleTop: title.top,
+            titleBottom: title.bottom,
+            actionsHeight: actions.height,
+            buttonHeight: document.querySelector("#head-actions button").getBoundingClientRect().height,
+            titleBaseline: document.querySelector("#head-title .baseline").getBoundingClientRect().bottom,
+            buttonBaseline: document.querySelector("#head-actions .baseline").getBoundingClientRect().bottom
+          };
+        })()
+        """,
+        fn head ->
+          assert is_integer(head["sentenceLines"]) and head["sentenceLines"] > 1, inspect(head)
+          assert head["gap"] == 24, inspect(head)
+          assert head["right"] == 16, inspect(head)
+          # Beside the title: the middle of the buttons is on the title's line, not lower.
+          assert head["actionsMiddle"] > head["titleTop"], inspect(head)
+          assert head["actionsMiddle"] < head["titleBottom"], inspect(head)
+          assert head["actionsHeight"] == head["buttonHeight"], inspect(head)
+          # The title and the buttons' labels stand on one line.
+          assert_in_delta head["titleBaseline"], head["buttonBaseline"], 0.5, inspect(head)
+        end
+      )
+    end
+  end
+
+  # The page of badges, once the layer's two fonts have loaded: a capital's height and a space's
+  # width are the font's. `document.fonts.status` is "loaded" before a load starts, too.
+  defp text_page(conn) do
+    conn
+    |> visit("/text")
+    |> assert_has("#head")
+    |> eventually(
+      ~s|document.fonts.check("13px 'Albert Sans'") && document.fonts.check("10px 'JetBrains Mono'")|,
+      true
+    )
+  end
+
+  # The badge `id-size`, measured against the line around it: its height, its middle and the
+  # middle of the text's capitals (from the top of the page), and its distance from the text on
+  # each side. A capital's height is the font's, as the browser measures an H in it.
+  defp measure(conn, id, size, fun) do
+    evaluate(
+      conn,
+      """
+      (() => {
+        const el = (name) => document.getElementById(`${name}-#{size}`);
+        const badge = el("#{id}").getBoundingClientRect();
+        const before = el("before").getBoundingClientRect();
+        const after = el("after").getBoundingClientRect();
+        const baseline = el("baseline").getBoundingClientRect().bottom;
+        const style = getComputedStyle(el("line"));
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const cap = context.measureText("H").actualBoundingBoxAscent;
+        return {
+          height: badge.height,
+          middle: (badge.top + badge.bottom) / 2,
+          caps: baseline - cap / 2,
+          before: badge.left - before.right,
+          after: after.left - badge.right
+        };
+      })()
+      """,
+      fun
+    )
+
+    conn
+  end
+
   # The hook mounts once LiveView has connected; a key pressed before then reaches no hook.
   defp connected(conn), do: conn |> visit("/") |> assert_has("[data-phx-main].phx-connected")
 
