@@ -299,5 +299,41 @@
       background: var(--lime);
       box-shadow: 0 0 8px var(--lime);
     }
+    /* A badge inside a line of text: 18px high, not 22px, so that it fits the line; its middle on
+       the middle of the text's capitals, which vertical-align: middle sets 1px too low; and 8px
+       from the text on each side. The text has a space on each side of the badge, as HEEx's
+       formatter writes it, and a space of Albert Sans at 13px to 14px is 3.6px to 3.8px wide:
+       the margin is the rest of the 8px. A badge alone, such as in a table cell, keeps the size
+       above. */
+    .eh-badge-inline {
+      padding: 3px 7px;
+      margin-inline: 4.25px;
+      vertical-align: middle;
+      position: relative;
+      top: -1px;
+    }
+
+    /* A card's head: its title and one sentence on the left, its actions on the right. The
+       sentence wraps in the room the actions leave; the actions keep their line beside the
+       title, and the head never wraps. Markup: .eh-card-head > .eh-card-head-text (the title,
+       then the sentence) and .eh-card-head-actions (the buttons). */
+    .eh-card-head {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+      padding: 14px 16px;
+    }
+    .eh-card-head-text {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .eh-card-head-actions {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
   }
 }

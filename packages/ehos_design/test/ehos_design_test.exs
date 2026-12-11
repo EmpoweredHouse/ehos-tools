@@ -114,10 +114,11 @@ defmodule EhosDesignTest do
     end
   end
 
-  # The badges set a size and spacing, which the rules beside them leave to the page: in a layer
-  # nested in the utilities one, they lose to the utilities a page adds (px-3, text-xs, ml-2),
-  # and still win over daisyUI's badges, which daisyUI nests in a layer declared before it.
-  test "the badges' rules sit in a layer of their own, so a page's utilities override them" do
+  # The badges and a card's head set a size and spacing, which the rules beside them leave to the
+  # page: in a layer nested in the utilities one, they lose to the utilities a page adds (px-3,
+  # text-xs, ml-2), and still win over daisyUI's badges, which daisyUI nests in a layer declared
+  # before it.
+  test "the badges' and the card's head's rules sit in a layer of their own, below the utilities" do
     css = @layer |> File.read!() |> String.replace(~r{/\*.*?\*/}s, "")
 
     nested =
@@ -132,7 +133,11 @@ defmodule EhosDesignTest do
           ".eh-badge-neutral, .badge-neutral",
           ".eh-badge-live, .badge-success",
           ".eh-badge-error, .badge-error",
-          ".eh-badge-dot"
+          ".eh-badge-dot",
+          ".eh-badge-inline",
+          ".eh-card-head",
+          ".eh-card-head-text",
+          ".eh-card-head-actions"
         ] do
       assert selector in Enum.map(blocks(nested), &elem(&1, 0)), selector
 

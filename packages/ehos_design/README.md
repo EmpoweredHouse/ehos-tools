@@ -186,7 +186,15 @@ copy them into your own static files. A package that commits its built assets, a
 - `EhosDesign.Components.badge/1`, a short label for a state: `variant={:live}`, with a lime dot,
   for what is in force, `:neutral` (the default) for meta, `:error` for what failed. Its classes,
   `.eh-badge` and its variants, are in the layer, since the design has no stylesheet of its own
-  for it, and daisyUI's `.badge`, `badge-success` and `badge-error` look the same.
+  for it, and daisyUI's `.badge`, `badge-success` and `badge-error` look the same. A badge alone,
+  such as in a table cell, is 22px high. Set `inline` for a badge inside a line of text: it is
+  18px high, centred on the capitals of the text, and 8px from the text on each side. The 8px
+  include one space on each side of the badge, as the HEEx formatter writes it.
+
+The layer also has the head of a card, as classes only. `.eh-card-head` holds
+`.eh-card-head-text`, with the title and one sentence, and `.eh-card-head-actions`, with the
+buttons. The sentence wraps in the space that the buttons leave. The buttons stay on the right of
+the title, also when the sentence is long.
 
 The picker and the combobox are the listbox's two controls. Each option is a title and an optional
 subtitle, optionally in groups. Both follow the WAI-ARIA Authoring Practices' combobox patterns:
