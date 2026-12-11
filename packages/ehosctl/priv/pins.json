@@ -2,7 +2,7 @@
   "ehos_app": {
     "repository": "EmpoweredHouse/ehos-tools",
     "path": "packages/ehos_app",
-    "ref": "bc7c399b11240cb5ba608a7482ad24173f861af8",
-    "version": "0.47.0"
+    "ref": "2aa8ad78a5041c3d02b7c246558a604e050a967e",
+    "version": "0.48.0"
   }
 }

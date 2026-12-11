@@ -1,12 +1,13 @@
 project: ehosctl
 kind: Changed
 body: |-
-    `ehosctl init` makes an application from `ehos_app` 0.47.0, not from 0.46.0, at the commit
+    `ehosctl init` makes an application from `ehos_app` 0.48.0, not from 0.46.0, at the commit
       that the tag
-      [`ehos_app-v0.47.0`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.47.0)
-      names. The new application enables the `ehos-core` plugin 0.2.0 beside `ehos-app` 0.16.0. A
+      [`ehos_app-v0.48.0`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.48.0)
+      names. The new application enables the `ehos-core` plugin 0.3.0 beside `ehos-app` 0.17.0. A
       developer plans a change with `/ehos-core:plan` and looks back on it with `/ehos-core:retro`,
-      in place of `/ehos-app:plan` and `/ehos-app:retro`.
+      in place of `/ehos-app:plan` and `/ehos-app:retro`. A plan opens with an "In short"
+      paragraph, and `/ehos-core:red-team` attacks a decision that is costly to undo.
       The CI of the application runs `ehosctl` 0.69.0.
 time: 2026-12-11T09:00:00.000000+01:00
 custom:
