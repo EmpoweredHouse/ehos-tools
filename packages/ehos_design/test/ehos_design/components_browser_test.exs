@@ -189,12 +189,16 @@ defmodule EhosDesign.ComponentsBrowserTest do
     end
   end
 
-  # The page of badges, once the layer's fonts have loaded: a capital's height is the font's.
+  # The page of badges, once the layer's two fonts have loaded: a capital's height and a space's
+  # width are the font's. `document.fonts.status` is "loaded" before a load starts, too.
   defp text_page(conn) do
     conn
     |> visit("/text")
     |> assert_has("#head")
-    |> eventually("document.fonts.status", "loaded")
+    |> eventually(
+      ~s|document.fonts.check("13px 'Albert Sans'") && document.fonts.check("10px 'JetBrains Mono'")|,
+      true
+    )
   end
 
   # The badge `id-size`, measured against the line around it: its height, its middle and the
