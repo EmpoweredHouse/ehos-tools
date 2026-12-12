@@ -310,6 +310,20 @@ defmodule Ehosctl.GitHubAccountsTest do
                {0, "Removed grace-h. EHOS refuses the next run of the account.\n", ""}
     end
 
+    # The command it offers reaches the installation the person named, not the current one.
+    test "refuses an id that names no account, and offers the list of that installation",
+         %{opts: opts} do
+      assert ehosctl(["github", "remove", ".."], opts) ==
+               {2, "",
+                "ehosctl: .. is not the id of an account. Run `ehosctl github list " <>
+                  "--installation local` to see the ids.\n"}
+
+      assert ehosctl(["people", "github", "remove", "."], opts) ==
+               {2, "",
+                "ehosctl: . is not the id of an account. Run `ehosctl people github list " <>
+                  "--installation local` to see the ids.\n"}
+    end
+
     test "has no claim any more", %{opts: opts} do
       {2, "", stderr} = ehosctl(["github", "claim"], opts)
       assert stderr =~ "claim"

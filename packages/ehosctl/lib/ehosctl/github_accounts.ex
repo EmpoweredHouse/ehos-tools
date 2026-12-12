@@ -209,7 +209,7 @@ defmodule Ehosctl.GitHubAccounts do
     if clock.monotonic() > deadline do
       {:error, :failed,
        Failure.new("You did not finish the link in the browser in time.",
-         to_do: [Config.command(@again, Keyword.fetch!(opts, :installation))]
+         to_do: [offered(@again, opts)]
        )}
     else
       clock.sleep(@poll_ms)
@@ -298,7 +298,7 @@ defmodule Ehosctl.GitHubAccounts do
   defp revoke_warning(_attempt), do: []
 
   defp remove(prefix, id, look, opts) do
-    with :ok <- an_id(id, look) do
+    with :ok <- an_id(id, look, opts) do
       Api.write(
         opts,
         {:delete, prefix <> Api.segment(id), nil},
@@ -334,12 +334,16 @@ defmodule Ehosctl.GitHubAccounts do
     end
   end
 
-  defp an_id(id, look) when Api.is_nameless(id),
+  defp an_id(id, look, opts) when Api.is_nameless(id),
     do:
       {:error, :invalid,
-       "#{Refusal.shown(id)} is not the id of an account. Run `#{look}` to see the ids."}
+       "#{Refusal.shown(id)} is not the id of an account." <>
+         Output.offered(
+           [" Run ", {:command, offered(look, opts)}, " to see the ids."],
+           " List the accounts to see the ids."
+         )}
 
-  defp an_id(_id, _look), do: :ok
+  defp an_id(_id, _look, _opts), do: :ok
 
   # EHOS's ids are UUIDs, read in either case and answered in lower case.
   defp same_id?(given, id) when is_binary(given) and is_binary(id),
