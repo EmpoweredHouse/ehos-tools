@@ -29,8 +29,8 @@ defmodule Ehosctl.People do
   `ehosctl people agreements | agree | withdraw`: the applications that may read the people, in
   each environment, as the people page agrees (`Ehosctl.Agreements`).
 
-  `ehosctl people github list | confirm | remove`: the GitHub accounts people claim, which a
-  people manager confirms (`Ehosctl.GitHubAccounts`, eh-os D-110).
+  `ehosctl people github list | remove`: the GitHub accounts people linked by signing in with
+  GitHub (`Ehosctl.GitHubAccounts`, eh-os D-222).
   """
 
   @behaviour Ehosctl.Command
@@ -75,7 +75,7 @@ defmodule Ehosctl.People do
       about:
         "Manage the people of the company: list, invite, rename, disable and enable them. " <>
           "Also reset their passwords, send their invitations again, " <>
-          "sign out their terminals, agree to applications that read them, and confirm " <>
+          "sign out their terminals, agree to applications that read them, and remove " <>
           "their GitHub accounts.",
       subcommands:
         [

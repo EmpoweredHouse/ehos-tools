@@ -837,7 +837,7 @@ defmodule Ehosctl.PeopleTest do
                {0,
                 """
                 ehosctl #{Ehosctl.version()}
-                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, sign out their terminals, agree to applications that read them, and confirm their GitHub accounts.
+                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
 
                 USAGE:
                     ehosctl people
@@ -869,8 +869,8 @@ defmodule Ehosctl.PeopleTest do
                                              environment.
                     withdraw                 Withdraw a people agreement. EHOS refuses the next
                                              reading of the people by the application.
-                    github                   List, confirm and remove the GitHub accounts that
-                                             people claim.
+                    github                   List and remove the GitHub accounts that people
+                                             linked.
 
                 Plane: governed. This command acts as you, through EHOS. EHOS decides and records each request.
 

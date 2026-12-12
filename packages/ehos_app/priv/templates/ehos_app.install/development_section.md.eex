@@ -184,10 +184,8 @@ first protect `main` with a ruleset that lets nothing onto it but a merged pull 
 one may bypass. EHOS's warning, when the ref is added, is answered by that ruleset.
 
 Once per developer: they need `ehos.application.deploy` on the application, or the job's token is
-refused (`actor_not_permitted`). Their first build is refused `actor_unknown` until they claim their
-GitHub account from that run with `ehosctl github claim`, and another people manager confirms it
-(`ehosctl people github confirm`, or the console's **GitHub accounts**) after asking them; an
-installation's only people manager confirms their own.
+refused (`actor_not_permitted`). Their first build is refused `actor_unknown` until they link their
+GitHub account: they run `ehosctl github link` and sign in with GitHub as that account.
 
 ## Previews of pull requests
 

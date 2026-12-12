@@ -27,7 +27,9 @@ defmodule Ehosctl.Upgrade do
   otherwise (ehos-tools#296), and the SMTP server it sends mail through (eh-os D-36), unless the
   `--smtp-*` options, `--mail-from` or `--no-mail` say otherwise. The databases outside the
   installation it lists are kept too (eh-os D-170, T-29), and a move to an EHOS before 0.30.0,
-  which has none, is refused while it lists one. The registry credential is
+  which has none, is refused while it lists one. So is the installation's GitHub App (eh-os
+  D-222), unless `--github-app` registers another once the move is confirmed, and a move to an
+  EHOS before 0.40.0, which has none, is refused while there is one. The registry credential is
   `GHCR_TOKEN`, and the SMTP user's password `SMTP_PASSWORD`, as for `install`.
   """
 
@@ -87,7 +89,9 @@ defmodule Ehosctl.Upgrade do
           ]
         ] ++
           Install.sign_in_options() ++
-          Install.mail_options() ++ Install.switch_options() ++ Install.allowed_domains_options(),
+          Install.mail_options() ++
+          Install.switch_options() ++
+          Install.allowed_domains_options() ++ Install.github_app_options(),
       flags:
         [
           allow_downgrade: [
@@ -105,7 +109,8 @@ defmodule Ehosctl.Upgrade do
           yes: [long: "--yes", help: "Do not ask for confirmation."]
         ] ++
           Install.four_eyes_flags() ++
-          Install.mail_flags() ++ Install.switch_flags() ++ Install.allowed_domains_flags()
+          Install.mail_flags() ++
+          Install.switch_flags() ++ Install.allowed_domains_flags() ++ Install.github_app_flags()
     ]
   end
 
@@ -139,10 +144,17 @@ defmodule Ehosctl.Upgrade do
                  Ehosctl.SystemEnv.current().all(),
                  parsed.flags[:no_mail] == true
                )
+           ),
+         {:ok, github_app} <-
+           Install.github_app_secret(
+             kept[:github_app],
+             parsed,
+             if(move == :none, do: %{}, else: Ehosctl.SystemEnv.current().all())
            ) do
       opts =
         opts
         |> Keyword.merge(kept)
+        |> Keyword.put(:github_app, github_app)
         |> Keyword.merge(Install.switch(parsed))
 
       upgrade(move, from, {target, described, wanted}, releases, installed, name, parsed, opts)
@@ -168,13 +180,15 @@ defmodule Ehosctl.Upgrade do
     mail = if parsed.flags[:no_mail], do: mail <> " --no-mail", else: mail
 
     domains = domain_arguments(parsed)
+    github_app = github_app_arguments(parsed)
 
     not_applied =
       for {given, what} <- [
             {limits, "the sign-in limits"},
             {four_eyes, "the four-eyes setting"},
             {mail, "the mail settings"},
-            {domains, "the allowed domains"}
+            {domains, "the allowed domains"},
+            {github_app, "the GitHub App"}
           ],
           given != "",
           do: what
@@ -184,7 +198,7 @@ defmodule Ehosctl.Upgrade do
         do: " --host #{EhosPlatform.Shell.word(parsed.options[:host])}",
         else: ""
 
-    options = host <> limits <> four_eyes <> mail <> domains
+    options = host <> limits <> four_eyes <> mail <> domains <> github_app
     again = "ehosctl install --installation #{name} --version #{from.version}#{options}"
 
     if not_applied != [],
@@ -194,8 +208,13 @@ defmodule Ehosctl.Upgrade do
           "To apply them, install the version that runs again, with the command under Next."
         )
 
-    if Ehosctl.SystemEnv.current().all()["SMTP_PASSWORD"] not in [nil, ""],
+    env = Ehosctl.SystemEnv.current().all()
+
+    if env["SMTP_PASSWORD"] not in [nil, ""],
       do: Ehosctl.Output.warn("ehosctl did not write SMTP_PASSWORD.")
+
+    if env["GITHUB_APP_CLIENT_SECRET"] not in [nil, ""],
+      do: Ehosctl.Output.warn("ehosctl did not write GITHUB_APP_CLIENT_SECRET.")
 
     {:ok,
      %{
@@ -228,7 +247,8 @@ defmodule Ehosctl.Upgrade do
                 signs_in(Keyword.get(opts, :sign_in)) ++
                 approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
                 [mails(Keyword.get(opts, :mail))] ++
-                allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains)
+                allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
+                registers(parsed)
             )
             | notes(read)
           ]),
@@ -241,17 +261,43 @@ defmodule Ehosctl.Upgrade do
     Install.warn_relay(Keyword.get(opts, :mail))
     Install.warn_left_out(installed)
 
-    case Install.confirmed(question(move, from, wanted, read), parsed) do
-      :ok ->
-        with {:ok, done} <-
-               Install.install(name, wanted, parsed.options[:host] || installed.host, opts) do
-          Install.warn_failed_before(installed)
-          {:ok, done}
-        end
+    host = parsed.options[:host] || installed.host
 
+    # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
+    # no app on GitHub.
+    with :ok <- Install.confirmed(question(move, from, wanted, read), parsed),
+         {:ok, registered} <- Install.registered_github_app(parsed, installed, name, host, opts),
+         {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
+      Install.warn_failed_before(installed)
+      {:ok, done}
+    else
       :not_confirmed ->
         {:ok, %{text: Ehosctl.Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
+
+      error ->
+        error
     end
+  end
+
+  # eh-os D-222: said before the question, since GitHub is asked to make an app after it.
+  defp registers(parsed) do
+    if parsed.flags[:github_app] == true,
+      do: [
+        {"GitHub App",
+         "ehosctl registers a new one on GitHub, in the browser, and EHOS uses it to link " <>
+           "GitHub accounts"}
+      ],
+      else: []
+  end
+
+  defp github_app_arguments(parsed) do
+    owner =
+      case parsed.options[:github_app_owner] do
+        nil -> ""
+        owner -> " --github-app-owner #{EhosPlatform.Shell.word(owner)}"
+      end
+
+    if parsed.flags[:github_app] == true, do: " --github-app" <> owner, else: ""
   end
 
   # Said before GitHub is asked anything, so it is said offline too.

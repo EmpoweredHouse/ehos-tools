@@ -377,13 +377,9 @@ jobs:
               echo "No build registered: EHOS refused this job's token. The publish job's \"Register the build\""
               echo "step lists every cause; the two likeliest, most likely first:"
               echo
-              echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. They run"
-              echo "   \`ehosctl github claim <run>\`, with the run \`ehosctl github list\` shows for \`$GITHUB_REPOSITORY\`"
-              echo "   at \`$GITHUB_REF\` (this run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}),"
-              echo "   or none when it lists that run alone;"
-              echo "   another person holding \`ehos.people.manage\` confirms it, after checking with them that the run"
-              echo "   is theirs (\`ehosctl people github confirm\`). Then rerun this run's jobs, if nothing has"
-              echo "   reached \`$GITHUB_REF\` since: a later run registers a build of its own."
+              echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. Its person runs"
+              echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then rerun this run's jobs, if"
+              echo "   nothing has reached \`$GITHUB_REF\` since: a later run registers a build of its own."
               echo "2. The trust is made for pull requests alone, and does not accept \`$GITHUB_REF\`. To have it"
               echo "   accept \`$GITHUB_REF\`, first protect the ref with a ruleset that lets nothing onto it but a"
               echo "   merged pull request, with no one allowed to bypass it: a run on it reaches every preview of"
@@ -417,9 +413,8 @@ jobs:
   # `ehos.application.deploy` and `ehos.application.register` on the application, since each pull
   # request's environment is new and its first deployment registers the application there (eh-os
   # D-52). Their GitHub account must be linked to them in EHOS: until it is, `publish`'s exchange is
-  # refused `actor_unknown`, this job does not run, and that run is the one they claim the account
-  # from (`ehosctl github claim`), which another people manager confirms, after checking with them
-  # that the run is theirs; an installation's only people manager confirms their own.
+  # refused `actor_unknown`, and this job does not run, until they link it by signing in with
+  # GitHub (`ehosctl github link`).
   #
   # One environment per pull request, `<application>-pr-<number>`, deployed again on each push:
   # made on the first, extended on each later one, by eight hours each time, so a preview nobody

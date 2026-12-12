@@ -125,9 +125,16 @@ defmodule EhosPlatform.Install do
   @openbao_seal "ehos-openbao-seal"
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
-  # On that Secret while the governance plane still reads the password before it, so a run that
+  # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
+  # the key the chart reads it from.
+  @github_app_secret "ehos-github-app"
+  @github_app_key "clientSecret"
+  # On either Secret while the governance plane still reads the value before it, so a run that
   # failed after writing it restarts the plane on the next.
   @restart_pending "ehos.empowered.house/restart"
+  # The client id of the GitHub App whose client secret a Secret holds, so a secret written for an
+  # app EHOS did not go on to use is not kept for another (eh-os D-222).
+  @github_app_client_id "ehos.empowered.house/github-app-client-id"
 
   @enforce_keys [:context, :host, :source, :server_command]
   defstruct @enforce_keys ++
@@ -244,6 +251,12 @@ defmodule EhosPlatform.Install do
     * `:smtp_password` — the SMTP user's password, written into the Secret `#{@smtp_secret}` the
       chart reads it from. Without it, the one the cluster holds is kept; a `:mail` with a
       `"username"` and neither is refused before anything changes.
+    * `:github_app` — the installation's GitHub App (eh-os D-222): a map of `"client_id"`,
+      written into the chart's `governance.github.app.clientId`, and, for a new client secret,
+      `"client_secret"`, written into the Secret `#{@github_app_secret}` under
+      `#{@github_app_key}` before the chart. Without `"client_secret"`, the Secret the cluster
+      holds is kept, and an installation with none is refused before anything changes. None: no
+      app, as the chart's default.
     * `:installed` — what is installed, as `installed/1` reads it back: a map of `version`,
       `image` and `chart`, written into the Helm release's values (eh-os D-92). None writes none.
     * `:server_command` — required: how the operator runs the server's commands, for the sentences
@@ -332,9 +345,11 @@ defmodule EhosPlatform.Install do
          {:ok, public} <- public_certificates(target, dir, opts),
          :ok <- allowed_with(allowed_domains, public),
          {:ok, smtp_password} <- smtp_password(target, opts),
+         {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          {:ok, registry_auth, pull_new?} <- credential(target, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
          :ok <- smtp_written(target, smtp_password),
+         :ok <- github_app_written(target, github_app),
          {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
          :ok <- PublicCertificates.earlier_service_removed(target),
@@ -357,6 +372,7 @@ defmodule EhosPlatform.Install do
            sign_in: Keyword.get(opts, :sign_in),
            four_eyes: Keyword.get(opts, :four_eyes),
            mail: Keyword.get(opts, :mail),
+           github_app: github_app_client_id(Keyword.get(opts, :github_app)),
            registry_auth: registry_auth,
            public_certificates: if(public, do: []),
            allowed_domains: allowed_domains,
@@ -380,13 +396,22 @@ defmodule EhosPlatform.Install do
          # Secret marked, so the next run restarts the plane again. The databases first, so the
          # plane restarts against a database that is up.
          :ok <- restart_outdated_databases(target),
-         :ok <- restart_for_password(target, smtp_password),
+         :ok <-
+           restart_for_secrets(target, [
+             {@smtp_secret, smtp_password},
+             {@github_app_secret, github_app}
+           ]),
          {:ok, untold} <- told(dir) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
 
       secrets =
-        installed_secrets(public, ca_file, smtp_password, :pull_credential in untold) ++
+        installed_secrets(
+          public,
+          ca_file,
+          {smtp_password, github_app},
+          :pull_credential in untold
+        ) ++
           seal_secret(seal_after, :openbao_key in untold)
 
       {:ok, %{running(host, digest, public, opts) | secrets: secrets}}
@@ -395,11 +420,17 @@ defmodule EhosPlatform.Install do
 
   # What an installation keeps that a person must know of (ehos-tools T-30): the pull credential,
   # new when this run wrote another token, and what the cluster keeps, which gives no warning.
-  defp installed_secrets(public, ca_file, smtp_password, pull_new?) do
+  defp installed_secrets(public, ca_file, {smtp_password, github_app}, pull_new?) do
     [%Secret{kind: :pull_credential, place: "#{@namespace}/#{@pull_credential}", new?: pull_new?}] ++
       if(smtp_password == :none,
         do: [],
         else: [%Secret{kind: :smtp_password, place: "#{@namespace}/#{@smtp_secret}"}]
+      ) ++
+      if(github_app == :none,
+        do: [],
+        else: [
+          %Secret{kind: :github_app_client_secret, place: "#{@namespace}/#{@github_app_secret}"}
+        ]
       ) ++
       authority_secrets(public) ++
       [
@@ -1196,6 +1227,9 @@ defmodule EhosPlatform.Install do
     * `:mail` — the SMTP server that revision sends mail through (eh-os D-36), as `server/1`'s
       `:mail` takes it, without the password, which stays in its Secret; `nil` when it sends none,
       and `:unreadable` when its settings are not ones `server/1` writes;
+    * `:github_app` — the client id of the GitHub App that revision was given (eh-os D-222), its
+      `governance.github.app.clientId`; `nil` when it has none, and `:unreadable` when it is not one
+      `server/1` writes. Its client secret stays in its Secret.
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
     * `:external_databases` — the databases outside the installation that revision lists (eh-os
@@ -1223,6 +1257,7 @@ defmodule EhosPlatform.Install do
           four_eyes: boolean() | nil,
           four_eyes_runs: boolean() | nil,
           mail: mail() | :unreadable | nil,
+          github_app: String.t() | :unreadable | nil,
           allowed_domains: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
           external_under_development: boolean() | nil,
@@ -1474,6 +1509,7 @@ defmodule EhosPlatform.Install do
       four_eyes: nil,
       four_eyes_runs: nil,
       mail: nil,
+      github_app: nil,
       allowed_domains: nil,
       external_databases: nil,
       external_under_development: nil,
@@ -1604,6 +1640,7 @@ defmodule EhosPlatform.Install do
       sign_in: sign_in(values),
       four_eyes: four_eyes(values),
       mail: mail(values),
+      github_app: github_app_read(at(values, ["governance", "github", "app", "clientId"])),
       allowed_domains: allowed_domains(values),
       external_databases: external,
       external_under_development:
@@ -1705,6 +1742,24 @@ defmodule EhosPlatform.Install do
       _not_written_here -> :unreadable
     end
   end
+
+  # eh-os D-222: the client id the chart was given, empty for none. One `server/1` would not have
+  # written, as a hand-made `helm --set` may leave it, is `:unreadable`, never none: the next
+  # install would otherwise remove the app without a word.
+  defp github_app_read(id) when id in [nil, ""], do: nil
+
+  defp github_app_read(id) when is_binary(id),
+    do: if(github_client_id?(id), do: id, else: :unreadable)
+
+  defp github_app_read(_other), do: :unreadable
+
+  @doc """
+  Whether `value` is a client id `server/1` writes for a GitHub App (eh-os D-222): GitHub's,
+  such as `Iv23liAbC`, of letters, digits, dots, hyphens and underscores, at most 100.
+  """
+  @spec github_client_id?(term()) :: boolean()
+  def github_client_id?(value),
+    do: is_binary(value) and value =~ ~r/\A[A-Za-z0-9._-]{1,100}\z/
 
   # A DNS label: letters, digits and inner hyphens, at most 63 of them.
   @label "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
@@ -2309,28 +2364,47 @@ defmodule EhosPlatform.Install do
   defp smtp_written(target, {:write, password}), do: write_smtp_password(target, password)
   defp smtp_written(_target, _kept), do: :ok
 
-  # eh-os D-36: the chart gives the governance plane the password as a variable, read when its pod
-  # starts, and Helm sees no change in the pod's template when only the Secret changed: a password
-  # written is reached by restarting the governance plane, or the old one would stay in use. The
-  # Secret is marked when written and unmarked once the plane restarted, so a run that failed in
-  # between restarts it on the next, the password then kept.
-  defp restart_for_password(target, {:write, _password}), do: restart_governance(target)
-
-  defp restart_for_password(target, :keep) do
-    jsonpath = "jsonpath={.metadata.annotations.#{String.replace(@restart_pending, ".", "\\.")}}"
-    args = kubectl_args(target, ["get", "secret", @smtp_secret, "-n", @namespace, "-o", jsonpath])
-
-    case target.runner.run("kubectl", args) do
-      {output, 0} -> if output =~ "pending", do: restart_governance(target), else: :ok
-      result -> failure("kubectl", result)
+  # eh-os D-36, D-222: the chart gives the governance plane the SMTP password and the GitHub App's
+  # client secret as variables, read when its pod starts, and Helm sees no change in the pod's
+  # template when only a Secret changed: a value written is reached by restarting the governance
+  # plane, or the old one would stay in use. A Secret is marked when written and unmarked once the
+  # plane restarted, so a run that failed in between restarts it on the next, the value then kept.
+  # One restart serves every Secret that owes one.
+  defp restart_for_secrets(target, decisions) do
+    with {:ok, names} <- restarts_owed(target, decisions) do
+      restart_governance(target, names)
     end
   end
 
-  defp restart_for_password(_target, :none), do: :ok
+  defp restarts_owed(_target, []), do: {:ok, []}
 
-  defp restart_governance(target) do
+  defp restarts_owed(target, [{name, decision} | rest]) do
+    with {:ok, owed?} <- restart_owed(target, name, decision),
+         {:ok, names} <- restarts_owed(target, rest) do
+      {:ok, if(owed?, do: [name | names], else: names)}
+    end
+  end
+
+  defp restart_owed(_target, _name, {:write, _value}), do: {:ok, true}
+  defp restart_owed(_target, _name, :none), do: {:ok, false}
+
+  defp restart_owed(target, name, :keep) do
+    jsonpath = "jsonpath={.metadata.annotations.#{String.replace(@restart_pending, ".", "\\.")}}"
+    args = kubectl_args(target, ["get", "secret", name, "-n", @namespace, "-o", jsonpath])
+
+    # A mark that cannot be read counts as owed: a restart is harmless, and a failed read must
+    # not keep another Secret's value, already written, from being read.
+    case target.runner.run("kubectl", args) do
+      {output, 0} -> {:ok, output =~ "pending"}
+      _result -> {:ok, true}
+    end
+  end
+
+  defp restart_governance(_target, []), do: :ok
+
+  defp restart_governance(target, names) do
     target.progress.(
-      {:step, "Restarting the governance plane, so it sends mail with the new password"}
+      {:step, "Restarting the governance plane, so it reads #{restarted_for(names)}"}
     )
 
     deployment = "deployment/ehos-governance"
@@ -2338,16 +2412,151 @@ defmodule EhosPlatform.Install do
     with :ok <- kubectl(target, ["rollout", "restart", deployment, "-n", @namespace]),
          :ok <-
            kubectl(target, ["rollout", "status", deployment, "-n", @namespace, "--timeout", "10m"]) do
-      kubectl(target, [
-        "annotate",
-        "secret",
-        @smtp_secret,
-        "-n",
-        @namespace,
-        @restart_pending <> "-"
-      ])
+      unmarked(target, names)
     end
   end
+
+  defp unmarked(_target, []), do: :ok
+
+  defp unmarked(target, [name | rest]) do
+    with :ok <-
+           kubectl(target, ["annotate", "secret", name, "-n", @namespace, @restart_pending <> "-"]) do
+      unmarked(target, rest)
+    end
+  end
+
+  defp restarted_for([@smtp_secret]), do: "the new SMTP password"
+  defp restarted_for([@github_app_secret]), do: "the GitHub App's new client secret"
+
+  defp restarted_for(_both),
+    do: "the new SMTP password and the GitHub App's new client secret"
+
+  # eh-os D-222: what to do with the GitHub App's client secret, decided before anything changes:
+  # write the one given; keep the Secret the cluster holds, which an app needs; or nothing, with
+  # no app. A client id with no secret anywhere is refused here, before the chart would start EHOS
+  # without it.
+  defp github_app(_target, nil), do: {:ok, :none}
+
+  defp github_app(_target, %{"client_id" => id}) when not is_binary(id) or id == "",
+    do: {:error, "The GitHub App needs a client id. Nothing was changed."}
+
+  defp github_app(target, %{"client_id" => id} = app) do
+    cond do
+      not github_client_id?(id) ->
+        {:error, "The GitHub App's client id is not one GitHub gives. Nothing was changed."}
+
+      is_binary(app["client_secret"]) and app["client_secret"] != "" ->
+        given_github_app(target, id, app["client_secret"])
+
+      true ->
+        held_github_app(target, id)
+    end
+  end
+
+  defp github_app(_target, _other),
+    do: {:error, "The GitHub App needs a client id. Nothing was changed."}
+
+  # The same secret again, for the same app, is kept: nothing rewritten, and nothing restarted.
+  defp given_github_app(target, id, client_secret) do
+    encoded = Base.encode64(client_secret)
+
+    case held_github_app_secret(target) do
+      {:ok, {^id, ^encoded}} ->
+        target.progress.(
+          {:step,
+           "Keeping the GitHub App's client secret #{@github_app_secret}: it is the one given"}
+        )
+
+        {:ok, :keep}
+
+      {:ok, _other} ->
+        {:ok, {:write, {id, client_secret}}}
+
+      error ->
+        error
+    end
+  end
+
+  # A Secret written for another app, as by a run that registered an app and failed before the
+  # chart took its client id, would pair that app's secret with this one's id. One written with
+  # no client id, by hand, is kept: nothing says it is not this app's.
+  defp held_github_app(target, id) do
+    case held_github_app_secret(target) do
+      {:ok, nil} ->
+        {:error,
+         "The installation's GitHub App has no client secret in the cluster: set " <>
+           "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
+
+      # Kubernetes keeps a Secret with an empty or missing key, and jsonpath reads it as "".
+      {:ok, {_held, ""}} ->
+        {:error,
+         "The installation's GitHub App has no client secret in the cluster: set " <>
+           "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
+
+      {:ok, {held, _secret}} when held not in ["", id] ->
+        {:error,
+         "The cluster holds the client secret of the GitHub App #{held}, but EHOS runs with " <>
+           "the GitHub App #{id}. Set GITHUB_APP_CLIENT_SECRET to the client secret of #{id}, " <>
+           "or register a new app. Nothing was changed."}
+
+      {:ok, _held} ->
+        target.progress.(
+          {:step,
+           "Keeping the GitHub App's client secret #{@github_app_secret} the cluster holds"}
+        )
+
+        {:ok, :keep}
+
+      error ->
+        error
+    end
+  end
+
+  # The client id the Secret was written for ("" when it names none) and its client secret,
+  # base64 as Kubernetes keeps it, or `nil` where there is no Secret. Compared, never printed: a
+  # failure says only that it could not be read.
+  defp held_github_app_secret(target) do
+    jsonpath =
+      "jsonpath={.metadata.annotations.#{String.replace(@github_app_client_id, ".", "\\.")}}" <>
+        ~s|{" "}{.data.#{@github_app_key}}|
+
+    args =
+      kubectl_args(target, ["get", "secret", @github_app_secret, "-n", @namespace, "-o", jsonpath])
+
+    case target.runner.run("kubectl", args) do
+      # A warning kubectl or a credential plugin prints is a line of its own: the answer is the
+      # one line of a client id, a space and base64.
+      {output, 0} ->
+        line =
+          output
+          |> String.split("\n", trim: true)
+          |> Enum.filter(&(&1 =~ ~r/\A[A-Za-z0-9._-]* [A-Za-z0-9+\/=]*\z/))
+          |> List.last("")
+
+        [id | rest] = String.split(line, " ", parts: 2)
+        {:ok, {id, Enum.join(rest)}}
+
+      {output, status} when is_integer(status) ->
+        if output =~ ~s|(NotFound): secrets "#{@github_app_secret}" not found| or
+             output =~ ~s|(NotFound): namespaces "#{@namespace}" not found|,
+           do: {:ok, nil},
+           else:
+             {:error,
+              "kubectl could not read the GitHub App's client secret #{@github_app_secret} " <>
+                "(exit status #{status}). Nothing was changed."}
+
+      result ->
+        failure("kubectl", result)
+    end
+  end
+
+  defp github_app_written(target, {:write, {id, secret}}),
+    do: write_github_app_secret(target, id, secret)
+
+  defp github_app_written(_target, _kept), do: :ok
+
+  defp github_app_client_id(%{"client_id" => id}), do: id
+  defp github_app_client_id(nil), do: nil
 
   # The namespaces whose CloudNativePG clusters EHOS's chart and operator make: the governance
   # plane's database, and the data instances (eh-os D-30).
@@ -3923,6 +4132,33 @@ defmodule EhosPlatform.Install do
     apply_secret(target, secret, [password, encoded], "[the password]")
   end
 
+  @doc """
+  Writes the client secret of the installation's GitHub App, whose client id is `client_id`, into
+  `ehos-system` (eh-os D-222), replacing one there: an Opaque Secret the chart reads under
+  `#{@github_app_key}`, applied as the SMTP password is, and annotated with the client id. The
+  secret is never an argument of a program, nor in what a failure prints.
+  """
+  @spec write_github_app_secret(t(), String.t(), String.t()) :: :ok | {:error, Failure.message()}
+  def write_github_app_secret(%__MODULE__{} = target, client_id, client_secret)
+      when is_binary(client_id) and is_binary(client_secret) and client_secret != "" do
+    target.progress.({:step, "Writing the GitHub App's client secret (#{@github_app_secret})"})
+    encoded = Base.encode64(client_secret)
+
+    secret = %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "Opaque",
+      "metadata" => %{
+        "name" => @github_app_secret,
+        "namespace" => @namespace,
+        "annotations" => %{@restart_pending => "pending", @github_app_client_id => client_id}
+      },
+      "data" => %{@github_app_key => encoded}
+    }
+
+    apply_secret(target, secret, [client_secret, encoded], "[the client secret]")
+  end
+
   @doc false
   # A Secret, with its namespace in case it is not there yet, applied from a file only this user
   # reads, which is removed after; what it holds, `hidden`, is replaced in what a failure prints.
@@ -4503,6 +4739,9 @@ defmodule EhosPlatform.Install do
     # eh-os D-36: the SMTP server, and the Secret its password is in when it authenticates; JSON,
     # as the sign-in limits are. None: the chart's default, which sends no mail.
     mail = mail_args(Keyword.get(opts, :mail))
+    # eh-os D-222: the GitHub App's client id; its secret is in `ehos-github-app`, which the
+    # chart names by default. None: no app.
+    github_app = github_app_args(Keyword.get(opts, :github_app))
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
 
@@ -4524,7 +4763,8 @@ defmodule EhosPlatform.Install do
     files ++
       external_files ++
       chart_values(target, repository, digest, ca_file, prefixes, pull?, {secret, issuers}) ++
-      described ++ recorded ++ sign_in ++ four_eyes ++ mail ++ allowed ++ own ++ public
+      described ++
+      recorded ++ sign_in ++ four_eyes ++ mail ++ github_app ++ allowed ++ own ++ public
   end
 
   # eh-os D-158: the chart's `publicCertificates`, with cert-manager's own HTTP-01 solver, so its
@@ -4580,6 +4820,11 @@ defmodule EhosPlatform.Install do
     ]
 
   defp mail_args(_none), do: []
+
+  defp github_app_args(id) when is_binary(id),
+    do: ["--set-json", "governance.github.app.clientId=#{Jason.encode!(id)}"]
+
+  defp github_app_args(nil), do: []
 
   # A server reached with a user gets the Secret its password is in.
   defp smtp_with_secret(smtp) do

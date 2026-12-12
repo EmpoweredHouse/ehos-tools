@@ -640,7 +640,7 @@ defmodule Ehosctl.UpgradeTest do
                 Move EHOS on the server of an installation to another release, through the tunnel to the server. ehosctl shows the release notes first. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
 
                 USAGE:
-                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN]
+                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--github-app] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG]
 
                 FLAGS:
 
@@ -670,6 +670,10 @@ defmodule Ehosctl.UpgradeTest do
                     --no-allowed-domains        Remove all allowed domains. Remove each mapped
                                                 domain first: EHOS refuses a route for a domain
                                                 that is not allowed.
+                    --github-app                Register a GitHub App on GitHub for this
+                                                installation, in the browser. Each person then
+                                                links a GitHub account by signing in with
+                                                GitHub. Needs EHOS 0.40.0 or later.
 
                 OPTIONS:
 
@@ -711,6 +715,9 @@ defmodule Ehosctl.UpgradeTest do
                                               has. By default EHOS keeps its list. Needs public
                                               certificates. Format: lowercase, as an A-label,
                                               never on the Public Suffix List.
+                    --github-app-owner        The GitHub organization that owns the GitHub App
+                                              that --github-app registers. By default the GitHub
+                                              account that you are signed in to GitHub with.
 
                 Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -1363,6 +1370,107 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-222: the GitHub App through which each person links a GitHub account.
+  describe "upgrade's GitHub App" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.41.0", %{"migrates" => true}),
+        release("0.40.0", %{"migrates" => false}),
+        release("0.39.0", %{"migrates" => false})
+      ])
+
+      :ok
+    end
+
+    @registered %{
+      "name" => "EHOS trial a1b2c3",
+      "html_url" => "https://github.com/apps/ehos-trial-a1b2c3",
+      "owner" => "acme-corp",
+      "client_id" => "Iv23liAbC",
+      "client_secret" => "the-client-secret"
+    }
+
+    test "is registered with --github-app once the move is confirmed, and goes to the install",
+         %{opts: opts} do
+      runs(recorded("0.39.0"))
+
+      expect(Ehosctl.GitHubAppMock, :register, fn request ->
+        assert request == %{installation: "trial", host: @host, owner: nil}
+        {:ok, @registered}
+      end)
+
+      assert {0, stdout, ""} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
+
+      assert stdout =~
+               "  GitHub App   ehosctl registers a new one on GitHub, in the browser, and EHOS " <>
+                 "uses it to link GitHub accounts\n"
+
+      assert stdout =~
+               "People link their GitHub accounts through the GitHub App EHOS trial a1b2c3: " <>
+                 "https://github.com/apps/ehos-trial-a1b2c3\n"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.40.0",
+                  github_app: %{
+                    "client_id" => "Iv23liAbC",
+                    "client_secret" => "the-client-secret"
+                  }
+                )}
+             ]
+    end
+
+    test "registers nothing when the move is not confirmed", %{opts: opts} do
+      runs(recorded("0.40.0"))
+
+      assert {0, stdout, ""} = ehosctl(~w(upgrade --github-app), opts)
+      assert stdout =~ "· ehosctl changed nothing.\n"
+      assert said() == [asked: migrates("0.41.0", "0.41.0")]
+    end
+
+    test "is kept from the running EHOS", %{opts: opts} do
+      runs(recorded("0.40.0"), %{github_app: "Iv23liAbC"})
+      stub_env(Map.put(@env, "GITHUB_APP_CLIENT_SECRET", "rotated"))
+
+      assert {0, _moved, ""} = ehosctl(~w(upgrade --yes), opts)
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.41.0",
+                  github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "rotated"}
+                )}
+             ]
+    end
+
+    test "refuses a move to an EHOS before 0.40.0 while the running EHOS has one", %{opts: opts} do
+      runs(recorded("0.40.0"), %{github_app: "Iv23liAbC"})
+
+      assert ehosctl(~w(upgrade --to 0.39.0 --allow-downgrade --yes), opts) ==
+               {2, "",
+                "ehosctl: EHOS on this server has a GitHub App, and EHOS 0.39.0 cannot use it: " <>
+                  "no one could link a GitHub account. Install 0.40.0 or later. ehosctl changed " <>
+                  "nothing.\n"}
+
+      assert said() == []
+    end
+
+    test "given to the version that runs, names it in the command that installs it",
+         %{opts: opts} do
+      runs(recorded("0.40.0"))
+      stub_env(Map.put(@env, "GITHUB_APP_CLIENT_SECRET", "rotated"))
+
+      assert ehosctl(
+               ~w(upgrade --to 0.40.0 --github-app --github-app-owner EmpoweredHouse),
+               opts
+             ) ==
+               {0, already("0.40.0", " --github-app --github-app-owner EmpoweredHouse"),
+                not_applied("the GitHub App") <>
+                  "! ehosctl did not write GITHUB_APP_CLIENT_SECRET.\n"}
+
+      assert said() == []
+    end
+  end
+
   defp runs(running, fields \\ %{}),
     do:
       Process.put(
@@ -1380,6 +1488,7 @@ defmodule Ehosctl.UpgradeTest do
              allowed_domains: nil,
              external_databases: nil,
              external_under_development: nil,
+             github_app: nil,
              warnings: [],
              last: nil
            },
@@ -1411,6 +1520,7 @@ defmodule Ehosctl.UpgradeTest do
         external_databases: nil,
         external_under_development: nil,
         smtp_password: nil,
+        github_app: nil,
         token: "ghp_token",
         username: nil,
         passphrase: nil,

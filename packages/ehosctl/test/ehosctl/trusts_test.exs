@@ -211,6 +211,30 @@ defmodule Ehosctl.TrustsTest do
                 """, "! EHOS warns: newer_one.\n"}
     end
 
+    test "warns that no one can link an account in an installation without a GitHub App",
+         %{provider: provider, opts: opts} do
+      mock_api(provider, "POST", @path, 201, %{
+        "trust" => %{@listed | "warnings" => ["no_github_app"]}
+      })
+
+      assert ehosctl(
+               ~w(trusts add --app ledger --repo acme/ledger --ref refs/heads/main --owner-id 11
+                  --repo-id 22),
+               opts
+             ) ==
+               {0,
+                """
+                ✓ Trusted acme/ledger in ledger.
+                  Trust   #{@trust}
+                  Refs    refs/heads/main
+                          refs/pull/*/merge
+                """,
+                """
+                ! This installation has no GitHub App, so no one can link a GitHub account.
+                  EHOS refuses each job of this repository until the job's GitHub account is linked. Ask the installation administrator to run ehosctl upgrade --github-app.
+                """}
+    end
+
     test "--json prints EHOS's warnings in the document alone, none on stderr",
          %{provider: provider, opts: opts} do
       mock_api(provider, "POST", @path, 201, %{"trust" => @listed})

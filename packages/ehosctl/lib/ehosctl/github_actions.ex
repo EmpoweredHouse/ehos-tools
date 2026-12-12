@@ -264,10 +264,8 @@ defmodule Ehosctl.GitHubActions do
     "#{issuer} refused this job's GitHub Actions token. Its audit record says why, as a " <>
       "refused deployment_identity.exchange. The most frequent cause: the GitHub account that " <>
       "started the run is not linked to a person in EHOS yet. Then the owner of the account " <>
-      "runs `ehosctl github list`, then `ehosctl github claim RUN`. Another person who holds " <>
-      "ehos.people.manage checks with the owner that the run is theirs, and runs " <>
-      "`ehosctl people github confirm`. If only one person holds it, that person confirms " <>
-      "their own. Other causes: EHOS accepts a job only with #{trusted}, with a ref, " <>
+      "runs `ehosctl github link` and signs in with GitHub. Other causes: EHOS accepts a job " <>
+      "only with #{trusted}, with a ref, " <>
       "environment, workflow and event that the trust accepts, and with a linked account " <>
       "whose person can deploy there."
   end

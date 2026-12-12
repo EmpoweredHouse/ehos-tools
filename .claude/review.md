@@ -353,6 +353,14 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
 - What `Ehosctl.Runner.run/3` returns holds stderr too, a warning git wrote before its answer
   among it, and git prints a path as it is, a newline in a directory's name included: a path
   read from a program is one line, and absolute, or none (#1555).
+- A page that the loopback listener serves, and that holds what proves a callback (a `state`), is
+  read by any local program, and by a web page whose name was rebound to `127.0.0.1`: serve it once,
+  at a random path, to the listener's own `Host` alone. The path is in the browser opener's
+  arguments, which another user of the computer can read, so check what the callback brings back
+  (the app's owner, not only its name) against what was asked for, or show it and ask (#1581).
+- A secret written before a step that can fail outlives the failure, and the next run keeps it:
+  record what it belongs to (a client id), refuse to keep it for anything else, and read again what
+  runs before advice after a failure says to undo something (#1581).
 - A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
   under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
   launcher and the VM, which stops in its break menu (#924).

@@ -186,8 +186,10 @@ defmodule Ehosctl.CommandTest do
 
   # A sign-in acts as the person, so only the governed plane may reach it (eh-os D-87, T-08):
   # the token store, the credentials it renews, and the protocol that obtains them.
+  # The loopback listener a sign-in comes back to holds no credential: `install --github-app`
+  # uses it too.
   @sign_in_files ~w(lib/ehosctl/token_store.ex lib/ehosctl/token_store/ lib/ehosctl/credentials.ex
-                    lib/ehosctl/sign_in.ex lib/ehosctl/sign_in/)
+                    lib/ehosctl/sign_in.ex)
 
   test "no command outside the governed plane reaches the token store" do
     reaching =

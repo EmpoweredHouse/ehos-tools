@@ -13,7 +13,7 @@ defmodule Ehosctl.Login do
   current one as it was.
 
   The browser is sent to EHOS's log-in page and comes back to `ehosctl` on the loopback address
-  (`Ehosctl.SignIn.Loopback`); the password is typed into EHOS's page alone. What it obtains is
+  (`Ehosctl.Loopback`); the password is typed into EHOS's page alone. What it obtains is
   kept by `Ehosctl.Credentials.keep/5` (T-08).
 
   The certificates `EHOSCTL_CA_FILE` names, when it is set, are kept beside the installation, and
@@ -31,9 +31,9 @@ defmodule Ehosctl.Login do
   alias Ehosctl.Credentials
   alias Ehosctl.DataCa
   alias Ehosctl.Failure
+  alias Ehosctl.Loopback
   alias Ehosctl.Output
   alias Ehosctl.SignIn
-  alias Ehosctl.SignIn.Loopback
   alias EhosPlatform.Shell
 
   # How long the person has to sign in in the browser.
