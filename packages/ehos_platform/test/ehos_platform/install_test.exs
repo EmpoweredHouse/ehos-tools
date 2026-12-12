@@ -1012,6 +1012,10 @@ defmodule EhosPlatform.InstallTest do
             {{"Iv23liAbC c2VjcmV0\n", 0}, "", :kept},
             # Written by hand, with no client id: nothing says it is another app's.
             {{" c2VjcmV0\n", 0}, "", :kept},
+            # kubectl and a credential plugin print a warning on a line of its own.
+            {{"Warning: the token expires soon\nIv23liAbC c2VjcmV0", 0}, "", :kept},
+            {{"Iv23liAbC c2VjcmV0\nW1212 12:00:00 warning: v1 ComponentStatus is deprecated\n",
+              0}, "", :kept},
             # A run before wrote it and stopped before the restart.
             {{"Iv23liAbC c2VjcmV0\n", 0}, "pending", :restarted},
             {{~s|Error from server (NotFound): secrets "ehos-github-app" not found|, 1}, "",

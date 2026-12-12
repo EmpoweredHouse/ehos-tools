@@ -17,6 +17,7 @@ defmodule Ehosctl.GitHubAppTest do
     "html_url" => "https://github.com/apps/ehos-kestrow-a1b2c3",
     "client_id" => "Iv23liAbC",
     "client_secret" => "the-client-secret",
+    "owner" => %{"login" => "EmpoweredHouse", "type" => "Organization"},
     "pem" => "-----BEGIN RSA PRIVATE KEY-----\nthe-key\n-----END RSA PRIVATE KEY-----\n",
     "webhook_secret" => "the-webhook-secret"
   }
@@ -67,6 +68,7 @@ defmodule Ehosctl.GitHubAppTest do
                 %{
                   "name" => name,
                   "html_url" => "https://github.com/apps/ehos-kestrow-a1b2c3",
+                  "owner" => "EmpoweredHouse",
                   "client_id" => "Iv23liAbC",
                   "client_secret" => "the-client-secret"
                 }}
@@ -222,6 +224,25 @@ defmodule Ehosctl.GitHubAppTest do
 
       assert message =~
                ~r/\AGitHub gave ehosctl an app that is not named EHOS kestrow [0-9a-f]{6}, so/
+    end
+
+    # Another user of the computer can read the page's address from the browser opener's
+    # arguments, and register an app of the same name under an account of their own.
+    test "refuses an app of another account than the organization named" do
+      browse(self(), fn state -> %{"code" => "the-code", "state" => state} end)
+
+      expect(Ehosctl.HTTPMock, :request, fn :post, _url, nil, :none, _opts ->
+        {:ok,
+         %{status: 201, headers: %{}, body: %{converted() | "owner" => %{"login" => "mallory"}}}}
+      end)
+
+      {result, _stderr} =
+        with_io(:stderr, fn -> GitHubAppImpl.register(%{@request | owner: "EmpoweredHouse"}) end)
+
+      assert {:error, :failed, message} = result
+
+      assert message =~
+               ~r/\AGitHub gave ehosctl the app EHOS kestrow [0-9a-f]{6} of the GitHub account mallory, not of EmpoweredHouse, so ehosctl does not use it. Delete it on GitHub: https:\/\/github.com\/apps\/ehos-kestrow-a1b2c3. ehosctl changed nothing.\z/
     end
 
     test "refuses a conversion whose client id GitHub would not give" do

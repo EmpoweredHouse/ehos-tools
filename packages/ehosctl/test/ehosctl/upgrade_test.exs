@@ -1385,6 +1385,7 @@ defmodule Ehosctl.UpgradeTest do
     @registered %{
       "name" => "EHOS trial a1b2c3",
       "html_url" => "https://github.com/apps/ehos-trial-a1b2c3",
+      "owner" => "acme-corp",
       "client_id" => "Iv23liAbC",
       "client_secret" => "the-client-secret"
     }
@@ -1398,7 +1399,7 @@ defmodule Ehosctl.UpgradeTest do
         {:ok, @registered}
       end)
 
-      assert {0, stdout, ""} = ehosctl(~w(upgrade --to 0.40.0 --github-app), opts)
+      assert {0, stdout, ""} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
 
       assert stdout =~
                "  GitHub App   ehosctl registers a new one on GitHub, in the browser, and EHOS " <>

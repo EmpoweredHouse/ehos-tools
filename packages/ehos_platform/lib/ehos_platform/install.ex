@@ -2516,8 +2516,15 @@ defmodule EhosPlatform.Install do
       kubectl_args(target, ["get", "secret", @github_app_secret, "-n", @namespace, "-o", jsonpath])
 
     case target.runner.run("kubectl", args) do
+      # A warning kubectl or a credential plugin prints is a line of its own: the answer is the
+      # one line of a client id, a space and base64.
       {output, 0} ->
-        line = output |> String.split("\n", trim: true) |> List.last() || ""
+        line =
+          output
+          |> String.split("\n", trim: true)
+          |> Enum.filter(&(&1 =~ ~r/\A[A-Za-z0-9._-]* [A-Za-z0-9+\/=]*\z/))
+          |> List.last("")
+
         [id | rest] = String.split(line, " ", parts: 2)
         {:ok, {id, Enum.join(rest)}}
 

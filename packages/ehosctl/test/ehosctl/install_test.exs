@@ -1342,6 +1342,7 @@ defmodule Ehosctl.InstallTest do
     @registered %{
       "name" => "EHOS acme a1b2c3",
       "html_url" => "https://github.com/apps/ehos-acme-a1b2c3",
+      "owner" => "acme-corp",
       "client_id" => "Iv23liAbC",
       "client_secret" => "the-client-secret"
     }
@@ -1431,13 +1432,41 @@ defmodule Ehosctl.InstallTest do
       Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
       expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
 
-      {1, "", stderr} = ehosctl(~w(install --installation acme --github-app), opts)
+      {1, "", stderr} = ehosctl(~w(install --installation acme --github-app --yes), opts)
 
       assert stderr =~
-               "GitHub made the GitHub App EHOS acme a1b2c3, and EHOS does not use it. Delete " <>
-                 "it on GitHub: https://github.com/apps/ehos-acme-a1b2c3"
+               "GitHub made the GitHub App EHOS acme a1b2c3, and EHOS does not use it. The " <>
+                 "cluster holds its client secret now, which the next install refuses to keep " <>
+                 "for the app EHOS runs with: run the command again, or give " <>
+                 "GITHUB_APP_CLIENT_SECRET of that app. If you do not run it again with " <>
+                 "--github-app, delete the new app on GitHub: " <>
+                 "https://github.com/apps/ehos-acme-a1b2c3"
 
       refute stderr =~ "the-client-secret"
+    end
+
+    # Another user of the computer can register an app of the same name under their own account:
+    # without --github-app-owner, the person sees the account and says yes before EHOS uses it.
+    test "asks before it installs EHOS with an app whose owner no option named", %{opts: opts} do
+      test = self()
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test, {:asked, question})
+        "n\n"
+      end)
+
+      assert ehosctl(~w(install --installation acme --github-app), opts) ==
+               {3, "",
+                "ehosctl: You did not install EHOS with the GitHub App EHOS acme a1b2c3 of " <>
+                  "acme-corp. Delete it on GitHub: https://github.com/apps/ehos-acme-a1b2c3. " <>
+                  "ehosctl changed nothing.\n"}
+
+      assert_received {:asked,
+                       "GitHub made the GitHub App EHOS acme a1b2c3 under the GitHub account " <>
+                         "acme-corp. Install EHOS with it? [y/N] "}
+
+      refute_received {:server, _server}
     end
 
     # Helm gave EHOS the new app's client id before a later step failed: the app is EHOS's now.

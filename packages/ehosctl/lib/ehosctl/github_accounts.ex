@@ -28,10 +28,10 @@ defmodule Ehosctl.GitHubAccounts do
   @look_all "ehosctl people github list"
   @again "ehosctl github link"
 
-  # How often the attempt is read, and how long past its `expires_at`: EHOS gives an attempt
-  # that GitHub answers late its outcome then, so a last read after the expiry can still see it.
   @linked "EHOS linked your GitHub account. A GitHub Actions job that it starts deploys on " <>
             "your behalf."
+  # How often the attempt is read, and how long past its `expires_at`: EHOS gives an attempt
+  # that GitHub answers late its outcome then, so a last read after the expiry can still see it.
   @poll_ms 3_000
   @grace_ms 30_000
   # The wait EHOS's expires_at gives, read on this computer's clock, kept within these bounds, so

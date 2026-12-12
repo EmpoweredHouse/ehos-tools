@@ -223,7 +223,12 @@ ehosctl install --installation acme --github-app --github-app-owner acme-corp
 1. ehosctl opens a page in the browser. Select **Continue to GitHub**.
 2. On GitHub, select **Create GitHub App**. GitHub makes the app under the organization that
    `--github-app-owner` names. Without the option, GitHub makes it under your own account.
-3. ehosctl installs EHOS with the app, and prints the page of the app on GitHub.
+3. Without `--github-app-owner`, ehosctl names the account that GitHub made the app under, and
+   asks before it installs EHOS with it. With the option, ehosctl refuses an app of another account.
+4. ehosctl installs EHOS with the app, and prints the page of the app on GitHub.
+
+The page in the browser works once. If you reload it, or go back to it, ehosctl stops: run the
+command again.
 
 The app asks for no permission, and its webhook is off. Other people can authorize it, so that
 developers outside the organization can link their accounts. ehosctl writes the client secret of

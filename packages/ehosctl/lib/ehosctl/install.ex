@@ -417,17 +417,41 @@ defmodule Ehosctl.Install do
           | :not_confirmed
           | {:error, Ehosctl.Output.kind(), Failure.message()}
   def registered_github_app(%{flags: %{github_app: true}} = parsed, installed, name, host, opts) do
+    owner = parsed.options[:github_app_owner]
+
     with :ok <- replace_confirmed(installed.github_app, name, parsed),
-         {:ok, host} <- console_host(host, name, opts) do
-      Ehosctl.GitHubApp.current().register(%{
-        installation: name,
-        host: host,
-        owner: parsed.options[:github_app_owner]
-      })
+         {:ok, host} <- console_host(host, name, opts),
+         {:ok, app} <-
+           Ehosctl.GitHubApp.current().register(%{installation: name, host: host, owner: owner}) do
+      owner_confirmed(app, owner, parsed)
     end
   end
 
   def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
+
+  # Without --github-app-owner, the account GitHub made the app under is the person's to check:
+  # another user of this computer can read the page's address and register an app of the same
+  # name under their own account first.
+  defp owner_confirmed(app, nil, parsed) do
+    name = Refusal.shown(app["name"])
+    login = Refusal.shown(app["owner"])
+
+    case confirmed(
+           "GitHub made the GitHub App #{name} under the GitHub account #{login}. Install EHOS " <>
+             "with it?",
+           parsed
+         ) do
+      :ok ->
+        {:ok, app}
+
+      :not_confirmed ->
+        {:error, :refused,
+         "You did not install EHOS with the GitHub App #{name} of #{login}. Delete it on " <>
+           "GitHub: #{Refusal.shown(app["html_url"])}. ehosctl changed nothing."}
+    end
+  end
+
+  defp owner_confirmed(app, _owner, _parsed), do: {:ok, app}
 
   defp replace_confirmed(running, name, parsed) when is_binary(running),
     do:
@@ -503,7 +527,10 @@ defmodule Ehosctl.Install do
         " EHOS runs with the new GitHub App #{app}: keep it (#{url})."
 
       {:ok, _installed} ->
-        " GitHub made the GitHub App #{app}, and EHOS does not use it. Delete it on GitHub: #{url}"
+        " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster holds its " <>
+          "client secret now, which the next install refuses to keep for the app EHOS runs " <>
+          "with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
+          "do not run it again with --github-app, delete the new app on GitHub: #{url}"
 
       {:error, _kind, _message} ->
         " GitHub made the GitHub App #{app} (#{url}), and ehosctl could not read whether EHOS " <>

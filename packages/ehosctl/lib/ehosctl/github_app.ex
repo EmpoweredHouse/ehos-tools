@@ -21,16 +21,17 @@ defmodule Ehosctl.GitHubApp do
   @type request :: %{installation: String.t(), host: String.t(), owner: String.t() | nil}
 
   @typedoc """
-  The app GitHub made: its `"name"`, its page on GitHub (`"html_url"`), its `"client_id"` and its
-  `"client_secret"`. Nothing else GitHub returns is kept, its private key and webhook secret
-  included.
+  The app GitHub made: its `"name"`, its page on GitHub (`"html_url"`), the login of the account
+  that owns it (`"owner"`), its `"client_id"` and its `"client_secret"`. Nothing else GitHub
+  returns is kept, its private key and webhook secret included.
   """
   @type registered :: %{String.t() => String.t()}
 
   @doc """
   Registers the app `request` describes: sends the browser to GitHub with its manifest, waits for
   GitHub's code on a loopback address, checks the `state` it sent, and converts the code into the
-  app's client id and secret.
+  app's client id and secret. An app GitHub made under another account than the organization
+  `request` names is refused.
   """
   @callback register(request()) ::
               {:ok, registered()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
@@ -147,8 +148,9 @@ defmodule Ehosctl.GitHubAppImpl do
     name = GitHubApp.app_name(request.installation, random_hex(3))
 
     with {:ok, listener} <- listen(),
-         {:ok, code} <- browsed(listener, request, name) do
-      converted(code, name)
+         {:ok, code} <- browsed(listener, request, name),
+         {:ok, app} <- converted(code, name) do
+      owned(app, request.owner)
     end
   end
 
@@ -175,7 +177,9 @@ defmodule Ehosctl.GitHubAppImpl do
   defp browse(listener, request, name) do
     state = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
     manifest = GitHubApp.manifest(name, request.host, Loopback.redirect_uri(listener))
-    # The page holds the state: at a path no other program can guess, served once.
+    # The page holds the state: at a random path, given to the browser alone, and served once.
+    # The browser's opener has the path among its arguments, which another user of the computer
+    # can read: the owner of the app converted is checked or shown for that.
     path = "/" <> random_hex(16)
     start = Loopback.url(listener, path)
 
@@ -272,7 +276,7 @@ defmodule Ehosctl.GitHubAppImpl do
            public: true
          ) do
       {:ok, %{status: 201, body: %{"name" => ^name} = body}} -> app(body)
-      {:ok, %{status: 201}} -> other_app(name)
+      {:ok, %{status: 201, body: %{"name" => _other}}} -> other_app(name)
       {:ok, %{status: status}} -> not_converted("answered HTTP #{status}")
       {:error, kind, message} -> {:error, kind, Failure.added(message, made(name))}
       {:error, kind, message, :sent} -> {:error, kind, Failure.added(message, made(name))}
@@ -287,13 +291,17 @@ defmodule Ehosctl.GitHubAppImpl do
 
   defp app(%{"client_id" => id, "client_secret" => secret} = body)
        when is_binary(secret) and secret != "" do
+    owner = get_in(body, ["owner", "login"])
+
     with true <- EhosPlatform.Install.github_client_id?(id),
          true <- Output.printable?(secret) and byte_size(secret) <= 200,
-         true <- https?(body["html_url"]) and is_binary(body["name"]) do
+         true <- https?(body["html_url"]) and is_binary(body["name"]),
+         true <- is_binary(owner) and GitHubApp.owner?(owner) do
       {:ok,
        %{
          "name" => body["name"],
          "html_url" => body["html_url"],
+         "owner" => owner,
          "client_id" => id,
          "client_secret" => secret
        }}
@@ -308,6 +316,20 @@ defmodule Ehosctl.GitHubAppImpl do
     do: String.starts_with?(url, "https://github.com/") and Output.printable?(url)
 
   defp https?(_url), do: false
+
+  # The organization named must own the app: a code for an app of the same name that someone else
+  # made would otherwise pass.
+  defp owned(app, nil), do: {:ok, app}
+
+  defp owned(%{"owner" => login} = app, owner) do
+    if String.downcase(login) == String.downcase(owner),
+      do: {:ok, app},
+      else:
+        {:error, :failed,
+         "GitHub gave ehosctl the app #{app["name"]} of the GitHub account #{login}, not of " <>
+           "#{owner}, so ehosctl does not use it. Delete it on GitHub: #{app["html_url"]}. " <>
+           "ehosctl changed nothing."}
+  end
 
   defp other_app(name),
     do:
