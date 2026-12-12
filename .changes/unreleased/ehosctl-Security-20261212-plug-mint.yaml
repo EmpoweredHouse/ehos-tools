@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Security
+body: '`ehosctl` locks Mint 1.12.0, which corrects CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856, CVE-2026-144881 and CVE-2026-142018, and Plug 1.20.6, which corrects CVE-2026-130409 and CVE-2026-135639. With the earlier Mint, a server that `ehosctl` calls could use its memory or its CPU, or make a call wait without end.'
+time: 2026-12-12T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2315
