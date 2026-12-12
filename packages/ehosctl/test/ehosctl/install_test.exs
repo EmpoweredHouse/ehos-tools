@@ -621,8 +621,10 @@ defmodule Ehosctl.InstallTest do
                                               installation, in the browser. Each person then
                                               links a GitHub account by signing in with
                                               GitHub. Needs EHOS 0.40.0 or later.
-                 --yes                        With --github-app, replace the GitHub App
-                                              without a question.
+                 --yes                        With --github-app, answer yes to its questions:
+                                              replace the GitHub App, and use the app of any
+                                              GitHub account when --github-app-owner names
+                                              none.
 
              OPTIONS:
 

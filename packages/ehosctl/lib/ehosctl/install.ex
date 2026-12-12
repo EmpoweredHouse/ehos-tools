@@ -123,7 +123,9 @@ defmodule Ehosctl.Install do
           [
             yes: [
               long: "--yes",
-              help: "With --github-app, replace the GitHub App without a question."
+              help:
+                "With --github-app, answer yes to its questions: replace the GitHub App, and use " <>
+                  "the app of any GitHub account when --github-app-owner names none."
             ]
           ]
     ]

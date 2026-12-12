@@ -225,6 +225,7 @@ ehosctl install --installation acme --github-app --github-app-owner acme-corp
    `--github-app-owner` names. Without the option, GitHub makes it under your own account.
 3. Without `--github-app-owner`, ehosctl names the account that GitHub made the app under, and
    asks before it installs EHOS with it. With the option, ehosctl refuses an app of another account.
+   Check the account: another user of this computer can make an app of the same name.
 4. ehosctl installs EHOS with the app, and prints the page of the app on GitHub.
 
 The page in the browser works once. If you reload it, or go back to it, ehosctl stops: run the
@@ -236,8 +237,8 @@ the app into the Secret `ehos-github-app` in `ehos-system`, and the governance p
 it. ehosctl does not keep the secret, the private key or the webhook secret that GitHub gives.
 
 `install` and `upgrade` keep the app that EHOS uses. If you give `--github-app` again, ehosctl asks
-before the new app replaces the old one. `--yes` answers the question. The accounts that people linked stay
-linked. Delete the old app on GitHub, under Settings, Developer settings, GitHub Apps.
+before the new app replaces the old one. `--yes` answers yes to this question and to the question
+about the account. The accounts that people linked stay linked. Delete the old app on GitHub, under Settings, Developer settings, GitHub Apps.
 
 If you make a new client secret on GitHub, give it to EHOS:
 
