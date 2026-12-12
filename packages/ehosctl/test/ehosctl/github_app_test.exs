@@ -47,31 +47,34 @@ defmodule Ehosctl.GitHubAppTest do
     end
   end
 
-  describe "register/2" do
+  describe "register/1" do
     test "posts the manifest to GitHub from a loopback page, and keeps only the client id and secret" do
       test = self()
       browse(test, fn state -> %{"code" => "the-code", "state" => state} end)
 
       expect(Ehosctl.HTTPMock, :request, fn :post, url, nil, :none, opts ->
         send(test, {:converted, url, opts})
-        {:ok, %{status: 201, headers: %{}, body: @converted}}
+        {:ok, %{status: 201, headers: %{}, body: converted()}}
       end)
 
-      {result, stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request, []) end)
+      {result, stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
+      assert_receive {:start_page, url, 200, policy, action, manifest, done}
+      name = manifest["name"]
+      assert name =~ ~r/\AEHOS kestrow [0-9a-f]{6}\z/
 
       assert result ==
                {:ok,
                 %{
-                  "name" => "EHOS kestrow a1b2c3",
+                  "name" => name,
                   "html_url" => "https://github.com/apps/ehos-kestrow-a1b2c3",
                   "client_id" => "Iv23liAbC",
                   "client_secret" => "the-client-secret"
                 }}
 
-      assert_receive {:start_page, 200, policy, action, manifest, done}
+      # The page that holds the state is at a path no other program can guess.
+      assert url =~ ~r"\Ahttp://127\.0\.0\.1:\d+/[0-9a-f]{32}\z"
       assert policy =~ ~r{form-action https://github\.com\z}
       assert action =~ ~r"\Ahttps://github\.com/settings/apps/new\?state=[A-Za-z0-9_-]{43}\z"
-      assert manifest["name"] =~ ~r/\AEHOS kestrow [0-9a-f]{6}\z/
 
       assert manifest["callback_urls"] == [
                "https://ehos.kestrow.example/github-accounts/callback"
@@ -87,23 +90,21 @@ defmodule Ehosctl.GitHubAppTest do
       assert opts[:headers] == [{"x-github-api-version", "2022-11-28"}]
 
       refute stderr =~ "the-client-secret"
-      assert stderr =~ "==> Opening the browser to register the GitHub App EHOS kestrow "
+      assert stderr =~ "==> Opening the browser to register the GitHub App #{name} on GitHub\n"
     end
 
     test "sends the browser to the organization's page when an owner is named" do
-      test = self()
-      browse(test, fn state -> %{"code" => "the-code", "state" => state} end)
+      browse(self(), fn state -> %{"code" => "the-code", "state" => state} end)
 
       expect(Ehosctl.HTTPMock, :request, fn :post, _url, nil, :none, _opts ->
-        {:ok, %{status: 201, headers: %{}, body: @converted}}
+        {:ok, %{status: 201, headers: %{}, body: converted()}}
       end)
 
       capture_io(:stderr, fn ->
-        assert {:ok, _app} =
-                 GitHubAppImpl.register(%{@request | owner: "EmpoweredHouse"}, [])
+        assert {:ok, _app} = GitHubAppImpl.register(%{@request | owner: "EmpoweredHouse"})
       end)
 
-      assert_receive {:start_page, 200, _policy, action, _manifest, _done}
+      assert_receive {:start_page, _url, 200, _policy, action, _manifest, _done}
 
       assert action =~
                ~r{\Ahttps://github\.com/organizations/EmpoweredHouse/settings/apps/new\?state=}
@@ -119,19 +120,41 @@ defmodule Ehosctl.GitHubAppTest do
 
       expect(Ehosctl.HTTPMock, :request, fn :post, url, nil, :none, _opts ->
         send(test, {:converted, url})
-        {:ok, %{status: 201, headers: %{}, body: @converted}}
+        {:ok, %{status: 201, headers: %{}, body: converted()}}
       end)
 
-      capture_io(:stderr, fn -> assert {:ok, _app} = GitHubAppImpl.register(@request, []) end)
+      capture_io(:stderr, fn -> assert {:ok, _app} = GitHubAppImpl.register(@request) end)
 
-      assert_receive {:start_page, 200, _policy, _action, _manifest, [400, 200]}
+      assert_receive {:start_page, _url, 200, _policy, _action, _manifest, [400, 200]}
       assert_received {:converted, "https://api.github.com/app-manifests/the-code/conversions"}
+    end
+
+    # Another program that read the page could hand ehosctl the code of its own app.
+    test "stops when the page is opened a second time, and converts nothing" do
+      test = self()
+
+      stub(Ehosctl.BrowserMock, :open, fn url, _opts ->
+        Task.start(fn ->
+          {:ok, {{_, first, _}, _, _}} = :httpc.request(String.to_charlist(url))
+          {:ok, {{_, second, _}, _, _}} = :httpc.request(String.to_charlist(url))
+          send(test, {:opened, first, second})
+        end)
+
+        :ok
+      end)
+
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
+      assert_receive {:opened, 200, 404}
+      assert {:error, :failed, message} = result
+
+      assert message =~
+               ~r/\AThe page of the registration was opened a second time, by the browser or another program, so ehosctl stopped. If GitHub made the app EHOS kestrow [0-9a-f]{6}, delete it on GitHub, under Settings, Developer settings, GitHub Apps. Then run the command again. ehosctl changed nothing.\z/
     end
 
     test "refuses GitHub's answer without a code, and converts nothing" do
       browse(self(), fn state -> %{"state" => state, "error" => "access_denied"} end)
 
-      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request, []) end)
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
 
       assert result ==
                {:error, :failed,
@@ -140,9 +163,17 @@ defmodule Ehosctl.GitHubAppTest do
 
     test "says the person did not finish in time" do
       stub(Ehosctl.BrowserMock, :open, fn _url, _opts -> :ok end)
+      # The wait's start, then ten minutes and a millisecond later.
+      {:ok, reads} = Agent.start_link(fn -> [0] end)
 
-      {result, _stderr} =
-        with_io(:stderr, fn -> GitHubAppImpl.register(@request, timeout: 50) end)
+      stub(Ehosctl.ClockMock, :monotonic, fn ->
+        Agent.get_and_update(reads, fn
+          [first] -> {first, []}
+          [] -> {600_001, []}
+        end)
+      end)
+
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
 
       assert result ==
                {:error, :failed,
@@ -156,26 +187,64 @@ defmodule Ehosctl.GitHubAppTest do
         {:ok, %{status: 422, headers: %{}, body: %{"message" => "the-client-secret"}}}
       end)
 
-      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request, []) end)
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
 
       assert result ==
                {:error, :failed,
                 "GitHub answered HTTP 422 when ehosctl asked for the new app's client id and " <>
-                  "secret. If GitHub made the app, delete it on GitHub, under Settings, " <>
+                  "secret. GitHub made the app: delete it on GitHub, under Settings, " <>
                   "Developer settings, GitHub Apps. ehosctl changed nothing."}
+    end
+
+    test "says to delete the app when GitHub cannot be reached for the conversion" do
+      browse(self(), fn state -> %{"code" => "the-code", "state" => state} end)
+
+      expect(Ehosctl.HTTPMock, :request, fn :post, _url, nil, :none, _opts ->
+        {:error, :unreachable, "ehosctl could not reach https://api.github.com."}
+      end)
+
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
+      assert {:error, :unreachable, message} = result
+
+      assert message =~
+               ~r/\Aehosctl could not reach https:\/\/api.github.com. GitHub made the GitHub App EHOS kestrow [0-9a-f]{6}, and EHOS does not use it. Delete it on GitHub, under Settings, Developer settings, GitHub Apps. ehosctl changed nothing.\z/
+    end
+
+    test "refuses an app that does not bear the name asked for" do
+      browse(self(), fn state -> %{"code" => "the-code", "state" => state} end)
+
+      expect(Ehosctl.HTTPMock, :request, fn :post, _url, nil, :none, _opts ->
+        {:ok, %{status: 201, headers: %{}, body: %{converted() | "name" => "Someone's app"}}}
+      end)
+
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
+      assert {:error, :failed, message} = result
+
+      assert message =~
+               ~r/\AGitHub gave ehosctl an app that is not named EHOS kestrow [0-9a-f]{6}, so/
     end
 
     test "refuses a conversion whose client id GitHub would not give" do
       browse(self(), fn state -> %{"code" => "the-code", "state" => state} end)
 
       expect(Ehosctl.HTTPMock, :request, fn :post, _url, nil, :none, _opts ->
-        {:ok, %{status: 201, headers: %{}, body: %{@converted | "client_id" => "a b"}}}
+        {:ok, %{status: 201, headers: %{}, body: %{converted() | "client_id" => "a b"}}}
       end)
 
-      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request, []) end)
+      {result, _stderr} = with_io(:stderr, fn -> GitHubAppImpl.register(@request) end)
 
       assert {:error, :failed, message} = result
       assert message =~ "GitHub answered with an app ehosctl cannot read when"
+    end
+  end
+
+  # What GitHub converts the code into: the app of the manifest the browser posted, whose name
+  # the browser told the test before it sent the code back.
+  defp converted do
+    receive do
+      {:manifest, %{"name" => name}} -> Map.put(@converted, "name", name)
+    after
+      5_000 -> flunk("the browser posted no manifest")
     end
   end
 
@@ -185,12 +254,12 @@ defmodule Ehosctl.GitHubAppTest do
     answers = List.wrap(answers)
 
     stub(Ehosctl.BrowserMock, :open, fn url, _opts ->
-      Task.start(fn -> send(test, visited(url, answers)) end)
+      Task.start(fn -> send(test, visited(test, url, answers)) end)
       :ok
     end)
   end
 
-  defp visited(url, answers) do
+  defp visited(test, url, answers) do
     {:ok, {{_, status, _}, headers, body}} = :httpc.request(String.to_charlist(url))
     body = to_string(body)
     policy = headers |> List.keyfind(~c"content-security-policy", 0) |> elem(1) |> to_string()
@@ -199,10 +268,11 @@ defmodule Ehosctl.GitHubAppTest do
     action = unescape(action)
     manifest = manifest |> unescape() |> JSON.decode!()
     state = URI.decode_query(URI.parse(action).query)["state"]
+    send(test, {:manifest, manifest})
 
     done = Enum.map(answers, &call_back(manifest["redirect_url"], &1.(state)))
     done = if length(done) == 1, do: hd(done), else: done
-    {:start_page, status, policy, action, manifest, done}
+    {:start_page, url, status, policy, action, manifest, done}
   end
 
   # GitHub sending the browser back to the loopback with `query`; the status it is answered with.

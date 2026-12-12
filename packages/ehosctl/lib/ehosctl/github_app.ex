@@ -32,7 +32,7 @@ defmodule Ehosctl.GitHubApp do
   GitHub's code on a loopback address, checks the `state` it sent, and converts the code into the
   app's client id and secret.
   """
-  @callback register(request(), keyword()) ::
+  @callback register(request()) ::
               {:ok, registered()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
 
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
@@ -130,6 +130,7 @@ defmodule Ehosctl.GitHubAppImpl do
 
   @behaviour Ehosctl.GitHubApp
 
+  alias Ehosctl.Failure
   alias Ehosctl.GitHubApp
   alias Ehosctl.Loopback
   alias Ehosctl.Output
@@ -142,18 +143,22 @@ defmodule Ehosctl.GitHubAppImpl do
   @code ~r/\A[A-Za-z0-9_-]{1,100}\z/
 
   @impl true
-  def register(request, opts) do
+  def register(request) do
+    name = GitHubApp.app_name(request.installation, random_hex(3))
+
     with {:ok, listener} <- listen(),
-         {:ok, code} <- browsed(listener, request, Keyword.get(opts, :timeout, @timeout_ms)) do
-      converted(code, opts)
+         {:ok, code} <- browsed(listener, request, name) do
+      converted(code, name)
     end
   end
 
-  defp browsed(listener, request, timeout) do
-    browse(listener, request, timeout)
+  defp browsed(listener, request, name) do
+    browse(listener, request, name)
   after
     Loopback.close(listener)
   end
+
+  defp random_hex(bytes), do: Base.encode16(:crypto.strong_rand_bytes(bytes), case: :lower)
 
   defp listen do
     case Loopback.open() do
@@ -167,12 +172,12 @@ defmodule Ehosctl.GitHubAppImpl do
     end
   end
 
-  defp browse(listener, request, timeout) do
+  defp browse(listener, request, name) do
     state = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
-    suffix = Base.encode16(:crypto.strong_rand_bytes(3), case: :lower)
-    name = GitHubApp.app_name(request.installation, suffix)
     manifest = GitHubApp.manifest(name, request.host, Loopback.redirect_uri(listener))
-    start = Loopback.url(listener, "/")
+    # The page holds the state: at a path no other program can guess, served once.
+    path = "/" <> random_hex(16)
+    start = Loopback.url(listener, path)
 
     Output.progress("Opening the browser to register the GitHub App #{name} on GitHub")
 
@@ -183,9 +188,9 @@ defmodule Ehosctl.GitHubAppImpl do
     Output.progress("Waiting for you to create the app on GitHub")
     Ehosctl.Browser.current().open(start, [])
 
-    pages = %{"/" => start_page(request, state, manifest)}
+    pages = %{path => start_page(request, state, manifest)}
 
-    case Loopback.await(listener, timeout, &answer(&1, state), pages) do
+    case Loopback.await(listener, @timeout_ms, &answer(&1, state), pages) do
       {:ok, {:ok, code}} ->
         {:ok, code}
 
@@ -195,6 +200,15 @@ defmodule Ehosctl.GitHubAppImpl do
       {:error, :timeout} ->
         {:error, :failed,
          "You did not create the GitHub App on GitHub in time. ehosctl changed nothing."}
+
+      # Another program may have read the state from it, and could hand ehosctl the code of an
+      # app of its own.
+      {:error, :reopened} ->
+        {:error, :failed,
+         "The page of the registration was opened a second time, by the browser or another " <>
+           "program, so ehosctl stopped. If GitHub made the app #{name}, delete it on GitHub, " <>
+           "under Settings, Developer settings, GitHub Apps. Then run the command again. " <>
+           "ehosctl changed nothing."}
 
       {:error, reason} ->
         {:error, :failed,
@@ -218,8 +232,9 @@ defmodule Ehosctl.GitHubAppImpl do
       }
     }
 
-  # A callback whose `state` is not the one sent is ignored: a page that found the port must not
-  # hand ehosctl the code of an app someone else owns.
+  # A callback whose `state` is not the one sent is ignored: a program that found the port must
+  # not hand ehosctl the code of an app someone else owns. The state is on the start page alone,
+  # which `Ehosctl.Loopback` serves once, and the app converted must bear the name asked for.
   defp answer(%{"state" => given} = params, state) do
     cond do
       not (is_binary(given) and byte_size(given) == byte_size(state) and
@@ -246,7 +261,7 @@ defmodule Ehosctl.GitHubAppImpl do
 
   # The code, converted into the app. Only what EHOS keeps is read from the answer: the private
   # key and the webhook secret it also holds are never kept, logged or printed.
-  defp converted(code, opts) do
+  defp converted(code, name) do
     url = "#{@api}/app-manifests/#{code}/conversions"
 
     headers = [{"x-github-api-version", "2022-11-28"}]
@@ -254,15 +269,21 @@ defmodule Ehosctl.GitHubAppImpl do
     case Ehosctl.HTTP.current().request(:post, url, nil, :none,
            headers: headers,
            max_bytes: @max_bytes,
-           public: true,
-           timeout: Keyword.get(opts, :http_timeout, 30_000)
+           public: true
          ) do
-      {:ok, %{status: 201, body: %{} = body}} -> app(body)
+      {:ok, %{status: 201, body: %{"name" => ^name} = body}} -> app(body)
+      {:ok, %{status: 201}} -> other_app(name)
       {:ok, %{status: status}} -> not_converted("answered HTTP #{status}")
-      {:error, kind, message} -> {:error, kind, message}
-      {:error, kind, message, :sent} -> {:error, kind, message}
+      {:error, kind, message} -> {:error, kind, Failure.added(message, made(name))}
+      {:error, kind, message, :sent} -> {:error, kind, Failure.added(message, made(name))}
     end
   end
+
+  # By the time GitHub sends the code back, it has made the app.
+  defp made(name),
+    do:
+      " GitHub made the GitHub App #{name}, and EHOS does not use it. Delete it on GitHub, " <>
+        "under Settings, Developer settings, GitHub Apps. ehosctl changed nothing."
 
   defp app(%{"client_id" => id, "client_secret" => secret} = body)
        when is_binary(secret) and secret != "" do
@@ -288,10 +309,18 @@ defmodule Ehosctl.GitHubAppImpl do
 
   defp https?(_url), do: false
 
+  defp other_app(name),
+    do:
+      {:error, :failed,
+       "GitHub gave ehosctl an app that is not named #{name}, so ehosctl does not use it. If " <>
+         "you renamed the app on GitHub, delete it there, under Settings, Developer settings, " <>
+         "GitHub Apps, and run the command again without a change to the name. ehosctl " <>
+         "changed nothing."}
+
   defp not_converted(why),
     do:
       {:error, :failed,
-       "GitHub #{why} when ehosctl asked for the new app's client id and secret. If GitHub " <>
-         "made the app, delete it on GitHub, under Settings, Developer settings, GitHub " <>
+       "GitHub #{why} when ehosctl asked for the new app's client id and secret. GitHub " <>
+         "made the app: delete it on GitHub, under Settings, Developer settings, GitHub " <>
          "Apps. ehosctl changed nothing."}
 end

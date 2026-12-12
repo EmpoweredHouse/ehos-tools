@@ -1037,13 +1037,59 @@ defmodule Ehosctl.SignInTest do
 
       for {count, code} <- [{101, "too-many"}, {100, "c"}] do
         {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
-        headers = for n <- 1..count, do: "x-#{n}: y\r\n"
+        # The Host a browser sends is one of them.
+        headers = ["host: 127.0.0.1:#{port}\r\n" | for(n <- 2..count, do: "x-#{n}: y\r\n")]
         :ok = :gen_tcp.send(socket, ["GET /callback?code=#{code} HTTP/1.1\r\n", headers, "\r\n"])
         _ = :gen_tcp.recv(socket, 0, 2_000)
         :gen_tcp.close(socket)
       end
 
       assert Task.await(waiting) == {:ok, %{"code" => "c"}}
+      Loopback.close(listener)
+    end
+
+    test "answers a request to another host with a 404, as a page rebound to 127.0.0.1 sends" do
+      {:ok, listener} = Loopback.open()
+      %URI{port: port} = URI.parse(Loopback.redirect_uri(listener))
+      page = %{tone: :ok, title: "Start", text: "Start."}
+
+      waiting =
+        Task.async(fn ->
+          Loopback.await(
+            listener,
+            5_000,
+            fn params -> {:done, params, %{tone: :ok, title: "Done", text: "Done."}} end,
+            %{"/start" => page}
+          )
+        end)
+
+      for target <- ["/start", "/callback?code=theirs"] do
+        assert raw_get(port, target, "rebound.example:#{port}") =~ "HTTP/1.1 404 Not Found\r\n"
+      end
+
+      assert raw_get(port, "/start", "127.0.0.1:#{port}") =~ "HTTP/1.1 200 OK\r\n"
+      assert raw_get(port, "/callback?code=c", "127.0.0.1:#{port}") =~ "HTTP/1.1 200 OK\r\n"
+      assert Task.await(waiting) == {:ok, %{"code" => "c"}}
+      Loopback.close(listener)
+    end
+
+    test "serves a page once, and ends the wait when it is asked for again" do
+      {:ok, listener} = Loopback.open()
+      %URI{port: port} = URI.parse(Loopback.redirect_uri(listener))
+
+      waiting =
+        Task.async(fn ->
+          Loopback.await(
+            listener,
+            5_000,
+            fn params -> {:done, params, %{tone: :ok, title: "Done", text: "Done."}} end,
+            %{"/start" => %{tone: :ok, title: "Start", text: "Start."}}
+          )
+        end)
+
+      assert raw_get(port, "/start", "127.0.0.1:#{port}") =~ "HTTP/1.1 200 OK\r\n"
+      assert raw_get(port, "/start", "127.0.0.1:#{port}") =~ "HTTP/1.1 404 Not Found\r\n"
+      assert Task.await(waiting) == {:error, :reopened}
       Loopback.close(listener)
     end
 
@@ -1055,6 +1101,23 @@ defmodule Ehosctl.SignInTest do
              end) == {:error, :timeout}
 
       Loopback.close(listener)
+    end
+  end
+
+  # A GET of `target` from the listener at `port` with the `Host` header `host`, and what it
+  # answered, whole.
+  defp raw_get(port, target, host) do
+    {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+    :ok = :gen_tcp.send(socket, "GET #{target} HTTP/1.1\r\nhost: #{host}\r\n\r\n")
+    answer = read_all(socket, "")
+    :gen_tcp.close(socket)
+    answer
+  end
+
+  defp read_all(socket, read) do
+    case :gen_tcp.recv(socket, 0, 2_000) do
+      {:ok, more} -> read_all(socket, read <> more)
+      {:error, _closed} -> read
     end
   end
 

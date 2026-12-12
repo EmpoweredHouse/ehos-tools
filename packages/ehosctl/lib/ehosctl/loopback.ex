@@ -59,7 +59,10 @@ defmodule Ehosctl.Loopback do
   to `respond`. Returns `{:ok, result}`, or `{:error, :timeout}`. The wait, and each request's
   five seconds, are measured by `Ehosctl.Clock`, and each step of them is a socket's timeout.
   `pages` maps another path to the page a `GET` of it is answered with, without ending the wait:
-  the page the browser is sent to first, when it must post a form from there.
+  the page the browser is sent to first, when it must post a form from there. Each is served
+  once: a second `GET` of it ends the wait with `{:error, :reopened}`, since another program may
+  have read it, and what it holds. A request whose `Host` is not the listener's own address is
+  answered with a 404, so a page that a DNS name rebound to `127.0.0.1` cannot read one.
   """
   @spec await(
           t(),
@@ -67,9 +70,13 @@ defmodule Ehosctl.Loopback do
           (%{String.t() => String.t()} -> response()),
           %{String.t() => Page.t()}
         ) ::
-          {:ok, term()} | {:error, :timeout | :inet.posix()}
-  def await(%{socket: socket}, timeout, respond, pages \\ %{}) do
-    loop(socket, Ehosctl.Clock.current().monotonic() + timeout, {respond, pages})
+          {:ok, term()} | {:error, :timeout | :reopened | :inet.posix()}
+  def await(%{socket: socket, port: port}, timeout, respond, pages \\ %{}) do
+    loop(
+      socket,
+      Ehosctl.Clock.current().monotonic() + timeout,
+      %{respond: respond, pages: pages, served: MapSet.new(), host: "127.0.0.1:#{port}"}
+    )
   end
 
   @doc "The address of the listener's page at `path`: `http://127.0.0.1:<port><path>`."
@@ -98,7 +105,8 @@ defmodule Ehosctl.Loopback do
 
         case serve(client, respond, request_deadline) do
           {:done, result} -> {:ok, result}
-          :continue -> loop(socket, deadline, respond)
+          {:continue, respond} -> loop(socket, deadline, respond)
+          {:error, reason} -> {:error, reason}
         end
 
       {:error, :timeout} ->
@@ -111,61 +119,77 @@ defmodule Ehosctl.Loopback do
 
   defp left(deadline), do: max(deadline - Ehosctl.Clock.current().monotonic(), 0)
 
-  defp serve(client, {respond, pages}, deadline) do
-    result =
-      case read_request(client, deadline) do
-        {:ok, :GET, path, _query} when is_map_key(pages, path) ->
-          reply(client, 200, deadline, Map.fetch!(pages, path))
-          :continue
-
-        {:ok, :GET, "/callback", query} ->
-          case respond.(URI.decode_query(query)) do
-            {:done, result, page} ->
-              reply(client, 200, deadline, page)
-              {:done, result}
-
-            {:ignore, page} ->
-              reply(client, 400, deadline, page)
-              :continue
-          end
-
-        # Plain and short: a browser's favicon or a local process's probe gets no page.
-        {:ok, _method, _path, _query} ->
-          reply(client, 404, deadline, "Not found.")
-
-          :continue
-
-        :error ->
-          :continue
-      end
-
+  defp serve(client, state, deadline) do
+    result = answered(client, read_request(client, deadline), state, deadline)
     :gen_tcp.close(client)
     result
   end
 
+  # Plain and short: a browser's favicon, a local process's probe, and a request to another host
+  # get no page.
+  defp answered(client, {:ok, _method, _path, _query, host}, %{host: own} = state, deadline)
+       when host != own do
+    reply(client, 404, deadline, "Not found.")
+    {:continue, state}
+  end
+
+  defp answered(client, {:ok, :GET, path, _query, _host}, %{pages: pages} = state, deadline)
+       when is_map_key(pages, path) do
+    if MapSet.member?(state.served, path) do
+      reply(client, 404, deadline, "Not found.")
+      {:error, :reopened}
+    else
+      reply(client, 200, deadline, Map.fetch!(pages, path))
+      {:continue, %{state | served: MapSet.put(state.served, path)}}
+    end
+  end
+
+  defp answered(client, {:ok, :GET, "/callback", query, _host}, state, deadline) do
+    case state.respond.(URI.decode_query(query)) do
+      {:done, result, page} ->
+        reply(client, 200, deadline, page)
+        {:done, result}
+
+      {:ignore, page} ->
+        reply(client, 400, deadline, page)
+        {:continue, state}
+    end
+  end
+
+  defp answered(client, {:ok, _method, _path, _query, _host}, state, deadline) do
+    reply(client, 404, deadline, "Not found.")
+    {:continue, state}
+  end
+
+  defp answered(_client, :error, state, _deadline), do: {:continue, state}
+
   defp read_request(client, deadline) do
     with {:ok, {:http_request, method, {:abs_path, target}, _version}} <-
            :gen_tcp.recv(client, 0, left(deadline)),
-         :ok <- skip_headers(client, deadline, @max_headers) do
+         {:ok, host} <- read_headers(client, deadline, @max_headers, nil) do
       {path, query} =
         case String.split(target, "?", parts: 2) do
           [path, query] -> {path, query}
           [path] -> {path, ""}
         end
 
-      {:ok, method, path, query}
+      {:ok, method, path, query, host}
     else
       _other -> :error
     end
   end
 
-  defp skip_headers(client, deadline, headers_left) do
+  # The headers, read to their end for the `Host` alone.
+  defp read_headers(client, deadline, headers_left, host) do
     case :gen_tcp.recv(client, 0, left(deadline)) do
       {:ok, :http_eoh} ->
-        :ok
+        {:ok, host}
+
+      {:ok, {:http_header, _, :Host, _, value}} when headers_left > 0 ->
+        read_headers(client, deadline, headers_left - 1, value)
 
       {:ok, {:http_header, _, _, _, _}} when headers_left > 0 ->
-        skip_headers(client, deadline, headers_left - 1)
+        read_headers(client, deadline, headers_left - 1, host)
 
       _too_many_or_broken ->
         :error
