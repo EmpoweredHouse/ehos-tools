@@ -528,18 +528,34 @@ defmodule Ehosctl.Install do
       {:ok, %{github_app: ^id}} ->
         " EHOS runs with the new GitHub App #{app}: keep it (#{url})."
 
+      # Helm may have applied the new client id in a revision that failed or did not end, while
+      # the revision that runs still names the old one.
+      {:ok, %{last: %{status: status} = last}}
+      when status not in ["uninstalled", "superseded", "deployed"] ->
+        if Map.get(last, :applied) == false,
+          do: delete_app(app, url),
+          else: uncertain_app(app, url, id)
+
       {:ok, _installed} ->
-        " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster holds its " <>
-          "client secret now, which the next install refuses to keep for the app EHOS runs " <>
-          "with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
-          "do not run it again with --github-app, delete the new app on GitHub: #{url}"
+        delete_app(app, url)
 
       {:error, _kind, _message} ->
-        " GitHub made the GitHub App #{app} (#{url}), and ehosctl could not read whether EHOS " <>
-          "runs with it. Keep it if governance.github.app.clientId in the Helm release ehos is " <>
-          "#{Refusal.shown(registered["client_id"])}. Delete it otherwise."
+        uncertain_app(app, url, id)
     end
   end
+
+  defp delete_app(app, url),
+    do:
+      " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster holds its " <>
+        "client secret now, which the next install refuses to keep for the app EHOS runs " <>
+        "with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
+        "do not run it again with --github-app, delete the new app on GitHub: #{url}"
+
+  defp uncertain_app(app, url, id),
+    do:
+      " GitHub made the GitHub App #{app} (#{url}), and ehosctl could not tell whether EHOS " <>
+        "runs with it. Keep it if governance.github.app.clientId in the Helm release ehos is " <>
+        "#{Refusal.shown(id)}. Delete it otherwise."
 
   @doc """
   `:ok` when `question` is `nil`, or answered yes at the terminal, or `parsed` gives `--yes`;

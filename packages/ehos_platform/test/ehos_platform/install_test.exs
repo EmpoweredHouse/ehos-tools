@@ -1010,6 +1010,9 @@ defmodule EhosPlatform.InstallTest do
 
       for {answer, pending, outcome} <- [
             {{"Iv23liAbC c2VjcmV0\n", 0}, "", :kept},
+            # A Secret with no clientSecret, or an empty one: jsonpath reads both as "".
+            {{"Iv23liAbC \n", 0}, "", :refused},
+            {{"Iv23liAbC ", 0}, "", :refused},
             # Written by hand, with no client id: nothing says it is another app's.
             {{" c2VjcmV0\n", 0}, "", :kept},
             # kubectl and a credential plugin print a warning on a line of its own.

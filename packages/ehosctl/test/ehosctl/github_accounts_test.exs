@@ -178,7 +178,7 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert String.ends_with?(
                stderr,
                "ehosctl: You did not finish the link in the browser in time.\n" <>
-                 "What to do:\n  ehosctl github link\n"
+                 "What to do:\n  ehosctl github link --installation local\n"
              ),
              stderr
 

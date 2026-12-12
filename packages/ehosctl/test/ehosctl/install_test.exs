@@ -54,9 +54,9 @@ defmodule Ehosctl.InstallTest do
     def server(opts) do
       send(self(), {:server, opts})
 
-      with id when is_binary(id) <- Process.get({__MODULE__, :installed_after}),
+      with %{} = after_install <- Process.get({__MODULE__, :installed_after}),
            {:ok, installed} <- Process.get({__MODULE__, :installed}) do
-        Process.put({__MODULE__, :installed}, {:ok, %{installed | github_app: id}})
+        Process.put({__MODULE__, :installed}, {:ok, Map.merge(installed, after_install)})
       end
 
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
@@ -1471,6 +1471,44 @@ defmodule Ehosctl.InstallTest do
       refute_received {:server, _server}
     end
 
+    # Helm can apply the new client id in a revision that fails or never ends, while the revision
+    # that runs still names the old one: deleting the app could break what Helm applied.
+    test "does not say to delete the app GitHub made when Helm's last revision may use it",
+         %{opts: opts} do
+      for {last, delete?} <- [
+            {%{revision: 5, status: "failed", description: "context deadline exceeded"}, false},
+            {%{
+               revision: 5,
+               status: "pending-upgrade",
+               description: "Preparing upgrade",
+               applied: nil
+             }, false},
+            {%{
+               revision: 5,
+               status: "pending-upgrade",
+               description: "Preparing upgrade",
+               applied: false
+             }, true}
+          ] do
+        Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
+        expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
+        runs(%{github_app: "Iv23liOld"})
+        Process.put({Platform, :installed_after}, %{last: last})
+
+        {1, "", stderr} = ehosctl(~w(install --installation acme --github-app --yes), opts)
+
+        if delete? do
+          assert stderr =~ "delete the new app on GitHub"
+        else
+          assert stderr =~
+                   "GitHub made the GitHub App EHOS acme a1b2c3 " <>
+                     "(https://github.com/apps/ehos-acme-a1b2c3), and ehosctl could not tell " <>
+                     "whether EHOS runs with it. Keep it if governance.github.app.clientId in " <>
+                     "the Helm release ehos is Iv23liAbC. Delete it otherwise."
+        end
+      end
+    end
+
     # Helm gave EHOS the new app's client id before a later step failed: the app is EHOS's now.
     test "says to keep the app GitHub made when EHOS runs with it after a failed install",
          %{opts: opts} do
@@ -1479,7 +1517,7 @@ defmodule Ehosctl.InstallTest do
       runs(%{github_app: "Iv23liOld"})
 
       # What runs, read again after the failure, has the new client id.
-      Process.put({Platform, :installed_after}, "Iv23liAbC")
+      Process.put({Platform, :installed_after}, %{github_app: "Iv23liAbC"})
 
       {1, "", stderr} = ehosctl(~w(install --installation acme --github-app --yes), opts)
 

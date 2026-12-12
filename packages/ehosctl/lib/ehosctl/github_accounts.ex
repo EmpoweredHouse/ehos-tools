@@ -18,6 +18,7 @@ defmodule Ehosctl.GitHubAccounts do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.Refusal
@@ -207,7 +208,9 @@ defmodule Ehosctl.GitHubAccounts do
 
     if clock.monotonic() > deadline do
       {:error, :failed,
-       Failure.new("You did not finish the link in the browser in time.", to_do: [@again])}
+       Failure.new("You did not finish the link in the browser in time.",
+         to_do: [Config.command(@again, Keyword.fetch!(opts, :installation))]
+       )}
     else
       clock.sleep(@poll_ms)
       read_attempt(attempt, deadline, opts)

@@ -2485,6 +2485,12 @@ defmodule EhosPlatform.Install do
          "The installation's GitHub App has no client secret in the cluster: set " <>
            "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
 
+      # Kubernetes keeps a Secret with an empty or missing key, and jsonpath reads it as "".
+      {:ok, {_held, ""}} ->
+        {:error,
+         "The installation's GitHub App has no client secret in the cluster: set " <>
+           "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
+
       {:ok, {held, _secret}} when held not in ["", id] ->
         {:error,
          "The cluster holds the client secret of the GitHub App #{held}, but EHOS runs with " <>
