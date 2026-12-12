@@ -44,6 +44,7 @@ defmodule Ehosctl.InstallTest do
            allowed_domains: nil,
            external_databases: nil,
            external_under_development: nil,
+           github_app: nil,
            warnings: [],
            last: nil
          }}
@@ -52,6 +53,12 @@ defmodule Ehosctl.InstallTest do
 
     def server(opts) do
       send(self(), {:server, opts})
+
+      with id when is_binary(id) <- Process.get({__MODULE__, :installed_after}),
+           {:ok, installed} <- Process.get({__MODULE__, :installed}) do
+        Process.put({__MODULE__, :installed}, {:ok, %{installed | github_app: id}})
+      end
+
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.mkdir_p!(dir)
 
@@ -1341,7 +1348,7 @@ defmodule Ehosctl.InstallTest do
 
     test "is registered on GitHub with --github-app, and its client id and secret go to the platform",
          %{opts: opts} do
-      expect(Ehosctl.GitHubAppMock, :register, fn request, [] ->
+      expect(Ehosctl.GitHubAppMock, :register, fn request ->
         assert request == %{
                  installation: "acme",
                  host: "ehos.192-0-2-7.sslip.io",
@@ -1410,7 +1417,7 @@ defmodule Ehosctl.InstallTest do
 
       refute_received {:server, _server}
 
-      expect(Ehosctl.GitHubAppMock, :register, fn _request, [] -> {:ok, @registered} end)
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
       {0, _stdout, ""} = ehosctl(~w(install --installation acme --github-app --yes), opts)
 
       assert_server(opts, %{
@@ -1422,7 +1429,7 @@ defmodule Ehosctl.InstallTest do
 
     test "says to delete the app GitHub made when the install fails", %{opts: opts} do
       Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
-      expect(Ehosctl.GitHubAppMock, :register, fn _request, [] -> {:ok, @registered} end)
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
 
       {1, "", stderr} = ehosctl(~w(install --installation acme --github-app), opts)
 
@@ -1431,6 +1438,25 @@ defmodule Ehosctl.InstallTest do
                  "it on GitHub: https://github.com/apps/ehos-acme-a1b2c3"
 
       refute stderr =~ "the-client-secret"
+    end
+
+    # Helm gave EHOS the new app's client id before a later step failed: the app is EHOS's now.
+    test "says to keep the app GitHub made when EHOS runs with it after a failed install",
+         %{opts: opts} do
+      Process.put({Platform, :answer}, {:error, "The console did not become ready."})
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
+      runs(%{github_app: "Iv23liOld"})
+
+      # What runs, read again after the failure, has the new client id.
+      Process.put({Platform, :installed_after}, "Iv23liAbC")
+
+      {1, "", stderr} = ehosctl(~w(install --installation acme --github-app --yes), opts)
+
+      assert stderr =~
+               "EHOS runs with the new GitHub App EHOS acme a1b2c3: keep it " <>
+                 "(https://github.com/apps/ehos-acme-a1b2c3)."
+
+      refute stderr =~ "Delete"
     end
 
     test "registers nothing when a check refuses the install", %{opts: opts} do
@@ -1485,7 +1511,8 @@ defmodule Ehosctl.InstallTest do
       assert Ehosctl.Install.github_app(parsed, :unreadable, "0.40.0") ==
                {:error, :invalid,
                 "EHOS on this server runs with a GitHub App setting that ehosctl did not " <>
-                  "write. Give --github-app to register a new app. ehosctl changed nothing."}
+                  "write. Register a new app with ehosctl install --github-app or ehosctl " <>
+                  "upgrade --github-app. ehosctl changed nothing."}
     end
   end
 

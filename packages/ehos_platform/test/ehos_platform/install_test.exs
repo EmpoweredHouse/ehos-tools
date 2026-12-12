@@ -962,6 +962,7 @@ defmodule EhosPlatform.InstallTest do
                server_calls(
                  dir,
                  server_steps(dir,
+                   github_app: [github_app_held_step()],
                    github_app_written: secret_steps("ehos-github-app"),
                    extra: @github_app_values,
                    restart: restart_steps(["ehos-github-app"])
@@ -984,7 +985,10 @@ defmodule EhosPlatform.InstallTest do
                    "metadata" => %{
                      "name" => "ehos-github-app",
                      "namespace" => "ehos-system",
-                     "annotations" => %{"ehos.empowered.house/restart" => "pending"}
+                     "annotations" => %{
+                       "ehos.empowered.house/restart" => "pending",
+                       "ehos.empowered.house/github-app-client-id" => "Iv23liAbC"
+                     }
                    },
                    "data" => %{"clientSecret" => Base.encode64("0123abcd secret")}
                  }
@@ -1005,11 +1009,15 @@ defmodule EhosPlatform.InstallTest do
       opts = Keyword.put(opts, :github_app, %{"client_id" => "Iv23liAbC"})
 
       for {answer, pending, outcome} <- [
-            {{"secret/ehos-github-app\n", 0}, "", :kept},
+            {{"Iv23liAbC c2VjcmV0\n", 0}, "", :kept},
+            # Written by hand, with no client id: nothing says it is another app's.
+            {{" c2VjcmV0\n", 0}, "", :kept},
             # A run before wrote it and stopped before the restart.
-            {{"secret/ehos-github-app\n", 0}, "pending", :restarted},
+            {{"Iv23liAbC c2VjcmV0\n", 0}, "pending", :restarted},
             {{~s|Error from server (NotFound): secrets "ehos-github-app" not found|, 1}, "",
-             :refused}
+             :refused},
+            # A run that registered another app wrote its secret, and failed before the chart.
+            {{"Iv23liNew c2VjcmV0\n", 0}, "", :another_app}
           ] do
         calls =
           record_calls([
@@ -1018,6 +1026,20 @@ defmodule EhosPlatform.InstallTest do
           ])
 
         case outcome do
+          :another_app ->
+            assert Install.server(opts) ==
+                     {:error,
+                      "The cluster holds the client secret of the GitHub App Iv23liNew, but " <>
+                        "EHOS runs with the GitHub App Iv23liAbC. Set GITHUB_APP_CLIENT_SECRET " <>
+                        "to the client secret of Iv23liAbC, or register a new app. Nothing " <>
+                        "was changed."}
+
+            assert calls.() ==
+                     server_calls(
+                       dir,
+                       checked_steps() ++ [console_issuer_step(), github_app_held_step()]
+                     )
+
           :refused ->
             assert Install.server(opts) ==
                      {:error,
@@ -1049,6 +1071,30 @@ defmodule EhosPlatform.InstallTest do
                      )
         end
       end
+    end
+
+    test "keeps the client secret given when the cluster holds it for the same app, and restarts nothing",
+         %{opts: opts, dir: dir} do
+      app = %{"client_id" => "Iv23liAbC", "client_secret" => "secret"}
+
+      calls =
+        record_calls([
+          {github_app_held_step(), {"Iv23liAbC #{Base.encode64("secret")}\n", 0}},
+          {restart_pending_step("ehos-github-app"), {"", 0}}
+        ])
+
+      assert opts |> Keyword.put(:github_app, app) |> Install.server() ==
+               {:ok, running(dir, github_app?: true)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   github_app: [github_app_held_step()],
+                   extra: @github_app_values,
+                   restart: [restart_pending_step("ehos-github-app")]
+                 )
+               )
     end
 
     test "refuses a GitHub App whose client id GitHub would not give, before anything changes",
@@ -1087,6 +1133,7 @@ defmodule EhosPlatform.InstallTest do
                  server_steps(dir,
                    smtp: [smtp_password_step()],
                    smtp_written: secret_steps("ehos-smtp"),
+                   github_app: [github_app_held_step()],
                    github_app_written: secret_steps("ehos-github-app"),
                    extra: @smtp_values ++ @github_app_values,
                    restart: restart_steps(["ehos-smtp", "ehos-github-app"])
@@ -7394,8 +7441,20 @@ defmodule EhosPlatform.InstallTest do
       {:kubectl,
        ["get", "secret", "ehos-smtp", "-n", "ehos-system", "-o", "jsonpath={.data.password}"]}
 
+  # The client id the GitHub App's Secret was written for, and its client secret, read together.
   defp github_app_held_step,
-    do: {:kubectl, ["get", "secret", "ehos-github-app", "-n", "ehos-system", "-o", "name"]}
+    do:
+      {:kubectl,
+       [
+         "get",
+         "secret",
+         "ehos-github-app",
+         "-n",
+         "ehos-system",
+         "-o",
+         ~S"jsonpath={.metadata.annotations.ehos\.empowered\.house/github-app-client-id}" <>
+           ~S|{" "}{.data.clientSecret}|
+       ]}
 
   defp restart_pending_step(name \\ "ehos-smtp"),
     do:

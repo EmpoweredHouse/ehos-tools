@@ -264,7 +264,7 @@ defmodule Ehosctl.Install do
          # eh-os D-170, T-29: kept, as Helm would otherwise drop the list.
          {:ok, external} <- external_databases(installed, version),
          # eh-os D-222: kept, as Helm would otherwise drop the app's client id.
-         {:ok, github_app} <- github_app(parsed, Map.get(installed, :github_app), version) do
+         {:ok, github_app} <- github_app(parsed, installed.github_app, version) do
       {:ok,
        [
          sign_in: sign_in,
@@ -312,7 +312,9 @@ defmodule Ehosctl.Install do
   (eh-os D-222): `running`, the client id of the running EHOS's app
   (`t:EhosPlatform.Install.installed/0`), kept, with the client secret the cluster holds, or `nil`
   for none. `--github-app` is refused for an EHOS before #{@github_app_since}, and gives `nil`
-  here: `registered_github_app/5` registers the new app once every check has passed. A move to an
+  here: `registered_github_app/5` registers the new app once ehosctl's own checks have passed.
+  The platform's checks come after it, so an install the platform refuses leaves the app on
+  GitHub, and `install_with_app/5` says so. A move to an
   EHOS before #{@github_app_since} is refused while the installation has an app, since no one
   could link a GitHub account there.
   """
@@ -356,8 +358,9 @@ defmodule Ehosctl.Install do
   defp github_app_of(:unreadable, false, nil, _version),
     do:
       {:error, :invalid,
-       "EHOS on this server runs with a GitHub App setting that ehosctl did not write. Give " <>
-         "--github-app to register a new app. ehosctl changed nothing."}
+       "EHOS on this server runs with a GitHub App setting that ehosctl did not write. " <>
+         "Register a new app with ehosctl install --github-app or ehosctl upgrade " <>
+         "--github-app. ehosctl changed nothing."}
 
   defp github_app_of(running, false, nil, version) do
     if since?(version, @github_app_since),
@@ -413,16 +416,18 @@ defmodule Ehosctl.Install do
           {:ok, Ehosctl.GitHubApp.registered() | nil}
           | :not_confirmed
           | {:error, Ehosctl.Output.kind(), Failure.message()}
-  def registered_github_app(parsed, installed, name, host, opts) do
-    with true <- parsed.flags[:github_app] == true || {:ok, nil},
-         :ok <- replace_confirmed(Map.get(installed, :github_app), name, parsed),
+  def registered_github_app(%{flags: %{github_app: true}} = parsed, installed, name, host, opts) do
+    with :ok <- replace_confirmed(installed.github_app, name, parsed),
          {:ok, host} <- console_host(host, name, opts) do
-      Ehosctl.GitHubApp.current().register(
-        %{installation: name, host: host, owner: parsed.options[:github_app_owner]},
-        []
-      )
+      Ehosctl.GitHubApp.current().register(%{
+        installation: name,
+        host: host,
+        owner: parsed.options[:github_app_owner]
+      })
     end
   end
+
+  def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
 
   defp replace_confirmed(running, name, parsed) when is_binary(running),
     do:
@@ -481,12 +486,29 @@ defmodule Ehosctl.Install do
          }}
 
       {:error, kind, message} ->
-        {:error, kind,
-         Failure.added(
-           message,
-           " GitHub made the GitHub App #{Refusal.shown(registered["name"])}, and EHOS does " <>
-             "not use it. Delete it on GitHub: #{Refusal.shown(registered["html_url"])}"
-         )}
+        {:error, kind, Failure.added(message, app_left(name, registered, opts))}
+    end
+  end
+
+  # What became of the app GitHub made, read again from the cluster: an install can fail after
+  # Helm gave EHOS the app's client id, and the app is then the one EHOS runs with.
+  defp app_left(name, registered, opts) do
+    app = Refusal.shown(registered["name"])
+    url = Refusal.shown(registered["html_url"])
+
+    id = registered["client_id"]
+
+    case installed(name, opts) do
+      {:ok, %{github_app: ^id}} ->
+        " EHOS runs with the new GitHub App #{app}: keep it (#{url})."
+
+      {:ok, _installed} ->
+        " GitHub made the GitHub App #{app}, and EHOS does not use it. Delete it on GitHub: #{url}"
+
+      {:error, _kind, _message} ->
+        " GitHub made the GitHub App #{app} (#{url}), and ehosctl could not read whether EHOS " <>
+          "runs with it. Keep it if governance.github.app.clientId in the Helm release ehos is " <>
+          "#{Refusal.shown(registered["client_id"])}. Delete it otherwise."
     end
   end
 

@@ -132,6 +132,9 @@ defmodule EhosPlatform.Install do
   # On either Secret while the governance plane still reads the value before it, so a run that
   # failed after writing it restarts the plane on the next.
   @restart_pending "ehos.empowered.house/restart"
+  # The client id of the GitHub App whose client secret a Secret holds, so a secret written for an
+  # app EHOS did not go on to use is not kept for another (eh-os D-222).
+  @github_app_client_id "ehos.empowered.house/github-app-client-id"
 
   @enforce_keys [:context, :host, :source, :server_command]
   defstruct @enforce_keys ++
@@ -2441,19 +2444,54 @@ defmodule EhosPlatform.Install do
         {:error, "The GitHub App's client id is not one GitHub gives. Nothing was changed."}
 
       is_binary(app["client_secret"]) and app["client_secret"] != "" ->
-        {:ok, {:write, app["client_secret"]}}
+        given_github_app(target, id, app["client_secret"])
 
       true ->
-        held_github_app(target)
+        held_github_app(target, id)
     end
   end
 
   defp github_app(_target, _other),
     do: {:error, "The GitHub App needs a client id. Nothing was changed."}
 
-  defp held_github_app(target) do
-    case secret(target, @github_app_secret, "the GitHub App's client secret") do
-      {:ok, true} ->
+  # The same secret again, for the same app, is kept: nothing rewritten, and nothing restarted.
+  defp given_github_app(target, id, client_secret) do
+    encoded = Base.encode64(client_secret)
+
+    case held_github_app_secret(target) do
+      {:ok, {^id, ^encoded}} ->
+        target.progress.(
+          {:step,
+           "Keeping the GitHub App's client secret #{@github_app_secret}: it is the one given"}
+        )
+
+        {:ok, :keep}
+
+      {:ok, _other} ->
+        {:ok, {:write, {id, client_secret}}}
+
+      error ->
+        error
+    end
+  end
+
+  # A Secret written for another app, as by a run that registered an app and failed before the
+  # chart took its client id, would pair that app's secret with this one's id. One written with
+  # no client id, by hand, is kept: nothing says it is not this app's.
+  defp held_github_app(target, id) do
+    case held_github_app_secret(target) do
+      {:ok, nil} ->
+        {:error,
+         "The installation's GitHub App has no client secret in the cluster: set " <>
+           "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
+
+      {:ok, {held, _secret}} when held not in ["", id] ->
+        {:error,
+         "The cluster holds the client secret of the GitHub App #{held}, but EHOS runs with " <>
+           "the GitHub App #{id}. Set GITHUB_APP_CLIENT_SECRET to the client secret of #{id}, " <>
+           "or register a new app. Nothing was changed."}
+
+      {:ok, _held} ->
         target.progress.(
           {:step,
            "Keeping the GitHub App's client secret #{@github_app_secret} the cluster holds"}
@@ -2461,17 +2499,45 @@ defmodule EhosPlatform.Install do
 
         {:ok, :keep}
 
-      {:ok, false} ->
-        {:error,
-         "The installation's GitHub App has no client secret in the cluster: set " <>
-           "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
-
       error ->
         error
     end
   end
 
-  defp github_app_written(target, {:write, secret}), do: write_github_app_secret(target, secret)
+  # The client id the Secret was written for ("" when it names none) and its client secret,
+  # base64 as Kubernetes keeps it, or `nil` where there is no Secret. Compared, never printed: a
+  # failure says only that it could not be read.
+  defp held_github_app_secret(target) do
+    jsonpath =
+      "jsonpath={.metadata.annotations.#{String.replace(@github_app_client_id, ".", "\\.")}}" <>
+        ~s|{" "}{.data.#{@github_app_key}}|
+
+    args =
+      kubectl_args(target, ["get", "secret", @github_app_secret, "-n", @namespace, "-o", jsonpath])
+
+    case target.runner.run("kubectl", args) do
+      {output, 0} ->
+        line = output |> String.split("\n", trim: true) |> List.last() || ""
+        [id | rest] = String.split(line, " ", parts: 2)
+        {:ok, {id, Enum.join(rest)}}
+
+      {output, status} when is_integer(status) ->
+        if output =~ ~s|(NotFound): secrets "#{@github_app_secret}" not found| or
+             output =~ ~s|(NotFound): namespaces "#{@namespace}" not found|,
+           do: {:ok, nil},
+           else:
+             {:error,
+              "kubectl could not read the GitHub App's client secret #{@github_app_secret} " <>
+                "(exit status #{status}). Nothing was changed."}
+
+      result ->
+        failure("kubectl", result)
+    end
+  end
+
+  defp github_app_written(target, {:write, {id, secret}}),
+    do: write_github_app_secret(target, id, secret)
+
   defp github_app_written(_target, _kept), do: :ok
 
   defp github_app_client_id(%{"client_id" => id}), do: id
@@ -4052,13 +4118,14 @@ defmodule EhosPlatform.Install do
   end
 
   @doc """
-  Writes the client secret of the installation's GitHub App into `ehos-system` (eh-os D-222),
-  replacing one there: an Opaque Secret the chart reads under `#{@github_app_key}`, applied as the
-  SMTP password is. The secret is never an argument of a program, nor in what a failure prints.
+  Writes the client secret of the installation's GitHub App, whose client id is `client_id`, into
+  `ehos-system` (eh-os D-222), replacing one there: an Opaque Secret the chart reads under
+  `#{@github_app_key}`, applied as the SMTP password is, and annotated with the client id. The
+  secret is never an argument of a program, nor in what a failure prints.
   """
-  @spec write_github_app_secret(t(), String.t()) :: :ok | {:error, Failure.message()}
-  def write_github_app_secret(%__MODULE__{} = target, client_secret)
-      when is_binary(client_secret) and client_secret != "" do
+  @spec write_github_app_secret(t(), String.t(), String.t()) :: :ok | {:error, Failure.message()}
+  def write_github_app_secret(%__MODULE__{} = target, client_id, client_secret)
+      when is_binary(client_id) and is_binary(client_secret) and client_secret != "" do
     target.progress.({:step, "Writing the GitHub App's client secret (#{@github_app_secret})"})
     encoded = Base.encode64(client_secret)
 
@@ -4069,7 +4136,7 @@ defmodule EhosPlatform.Install do
       "metadata" => %{
         "name" => @github_app_secret,
         "namespace" => @namespace,
-        "annotations" => %{@restart_pending => "pending"}
+        "annotations" => %{@restart_pending => "pending", @github_app_client_id => client_id}
       },
       "data" => %{@github_app_key => encoded}
     }

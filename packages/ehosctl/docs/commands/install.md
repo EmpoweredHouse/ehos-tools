@@ -240,8 +240,13 @@ If you make a new client secret on GitHub, give it to EHOS:
 GITHUB_APP_CLIENT_SECRET=… ehosctl install --installation acme
 ```
 
-If the install fails after GitHub made the app, ehosctl says so. Delete that app on GitHub, and run
-the command again.
+If the install fails after GitHub made the app, ehosctl says whether EHOS runs with the new app.
+If it does not, delete the new app on GitHub, and run the command again. ehosctl registers the app
+before the platform checks the install, so an install that the platform refuses also leaves the app
+on GitHub.
+
+`install` refuses to keep a client secret that the cluster holds for another app than the one EHOS
+runs with. Give `GITHUB_APP_CLIENT_SECRET` or `--github-app`.
 
 ## What install refuses
 

@@ -1393,7 +1393,7 @@ defmodule Ehosctl.UpgradeTest do
          %{opts: opts} do
       runs(recorded("0.39.0"))
 
-      expect(Ehosctl.GitHubAppMock, :register, fn request, [] ->
+      expect(Ehosctl.GitHubAppMock, :register, fn request ->
         assert request == %{installation: "trial", host: @host, owner: nil}
         {:ok, @registered}
       end)
