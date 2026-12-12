@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Security
+body: '`ehosctl` is built with hpax 1.1.1, which fixes EEF-CVE-2026-129527, EEF-CVE-2026-139970 and EEF-CVE-2026-144493 in the HTTP/2 header compression of its HTTP client.'
+time: 2026-12-12T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1581
