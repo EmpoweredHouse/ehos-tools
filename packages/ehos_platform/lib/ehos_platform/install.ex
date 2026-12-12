@@ -2392,9 +2392,11 @@ defmodule EhosPlatform.Install do
     jsonpath = "jsonpath={.metadata.annotations.#{String.replace(@restart_pending, ".", "\\.")}}"
     args = kubectl_args(target, ["get", "secret", name, "-n", @namespace, "-o", jsonpath])
 
+    # A mark that cannot be read counts as owed: a restart is harmless, and a failed read must
+    # not keep another Secret's value, already written, from being read.
     case target.runner.run("kubectl", args) do
       {output, 0} -> {:ok, output =~ "pending"}
-      result -> failure("kubectl", result)
+      _result -> {:ok, true}
     end
   end
 

@@ -1021,6 +1021,8 @@ defmodule EhosPlatform.InstallTest do
               0}, "", :kept},
             # A run before wrote it and stopped before the restart.
             {{"Iv23liAbC c2VjcmV0\n", 0}, "pending", :restarted},
+            # A mark that cannot be read counts as owed: a restart is harmless.
+            {{"Iv23liAbC c2VjcmV0\n", 0}, {"Unable to connect to the server", 1}, :restarted},
             {{~s|Error from server (NotFound): secrets "ehos-github-app" not found|, 1}, "",
              :refused},
             # A run that registered another app wrote its secret, and failed before the chart.
@@ -1029,7 +1031,8 @@ defmodule EhosPlatform.InstallTest do
         calls =
           record_calls([
             {github_app_held_step(), answer},
-            {restart_pending_step("ehos-github-app"), {pending, 0}}
+            {restart_pending_step("ehos-github-app"),
+             if(is_tuple(pending), do: pending, else: {pending, 0})}
           ])
 
         case outcome do

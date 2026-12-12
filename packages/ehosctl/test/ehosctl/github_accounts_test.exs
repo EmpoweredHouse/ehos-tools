@@ -227,7 +227,7 @@ defmodule Ehosctl.GitHubAccountsTest do
                  "on your behalf.\n"
 
       assert stderr =~ "! ehosctl could not list your GitHub accounts.\n"
-      assert stderr =~ "Run ehosctl github list to see them."
+      assert stderr =~ "Run `ehosctl github list --installation local` to see them."
     end
 
     test "opens no page outside the installation, and reads no other attempt", %{
@@ -284,7 +284,8 @@ defmodule Ehosctl.GitHubAccountsTest do
 
       assert ehosctl(["github", "list"], opts) ==
                {0,
-                "You have no GitHub account. Link one with `ehosctl github link`. EHOS refuses " <>
+                "You have no GitHub account. Link one with `ehosctl github link --installation " <>
+                  "local`. EHOS refuses " <>
                   "a GitHub Actions job that an account not linked starts.\n", ""}
     end
 
@@ -331,7 +332,7 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert ehosctl(["people", "github", "list"], opts) ==
                {0,
                 "No person has a GitHub account linked. An account shows here after its " <>
-                  "person runs `ehosctl github link`.\n", ""}
+                  "person runs `ehosctl github link --installation local`.\n", ""}
     end
 
     test "prints EHOS's refusal to a person who does not manage people",

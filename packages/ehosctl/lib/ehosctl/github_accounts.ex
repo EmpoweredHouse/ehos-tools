@@ -120,7 +120,7 @@ defmodule Ehosctl.GitHubAccounts do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([:list], _parsed, opts) do
     with {:ok, accounts} <- accounts(opts, "/api/v1/me/github-accounts") do
-      {:ok, %{text: mine_text(accounts), json: %{accounts: accounts}}}
+      {:ok, %{text: mine_text(accounts, opts), json: %{accounts: accounts}}}
     end
   end
 
@@ -141,7 +141,7 @@ defmodule Ehosctl.GitHubAccounts do
   @spec people([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def people([:list], _parsed, opts) do
     with {:ok, accounts} <- accounts(opts, "/api/v1/github-accounts") do
-      {:ok, %{text: all_text(accounts), json: %{accounts: accounts}}}
+      {:ok, %{text: all_text(accounts, opts), json: %{accounts: accounts}}}
     end
   end
 
@@ -245,7 +245,7 @@ defmodule Ehosctl.GitHubAccounts do
   # Linked: the person's accounts, since the attempt does not name the one linked. A link the
   # person already had keeps its time, so the account is not picked out of the list.
   defp linked(%{"outcome" => "linked"} = attempt, opts) do
-    linked_with(attempt, accounts(opts, "/api/v1/me/github-accounts"))
+    linked_with(attempt, accounts(opts, "/api/v1/me/github-accounts"), opts)
   end
 
   defp linked(%{"outcome" => outcome} = attempt, _opts) do
@@ -261,20 +261,20 @@ defmodule Ehosctl.GitHubAccounts do
 
   defp outcome_sentence(outcome) when is_binary(outcome), do: Refusal.sentence(outcome)
 
-  defp linked_with(attempt, {:ok, accounts}),
+  defp linked_with(attempt, {:ok, accounts}, opts),
     do:
       {:ok,
        %{
-         text: [@linked <> "\n\n", mine_text(accounts)],
+         text: [@linked <> "\n\n", mine_text(accounts, opts)],
          json: %{attempt: attempt, accounts: accounts},
          warnings: revoke_warning(attempt)
        }}
 
   # The link is made: a failed read of the list after it does not undo it.
-  defp linked_with(attempt, {:error, kind, message, _data}),
-    do: linked_with(attempt, {:error, kind, message})
+  defp linked_with(attempt, {:error, kind, message, _data}, opts),
+    do: linked_with(attempt, {:error, kind, message}, opts)
 
-  defp linked_with(attempt, {:error, _kind, message}),
+  defp linked_with(attempt, {:error, _kind, message}, opts),
     do:
       {:ok,
        %{
@@ -284,7 +284,11 @@ defmodule Ehosctl.GitHubAccounts do
            revoke_warning(attempt) ++
              [
                {"ehosctl could not list your GitHub accounts.",
-                Failure.sentence(message) <> " Run ehosctl github list to see them."}
+                Failure.sentence(message) <>
+                  Output.offered(
+                    [" Run ", {:command, offered(@look, opts)}, " to see them."],
+                    " List them again to see them."
+                  )}
              ]
        }}
 
@@ -367,12 +371,16 @@ defmodule Ehosctl.GitHubAccounts do
 
   defp nil_or_text?(value), do: is_nil(value) or is_binary(value)
 
-  defp mine_text([]),
-    do:
-      "You have no GitHub account. Link one with `ehosctl github link`. EHOS refuses a " <>
-        "GitHub Actions job that an account not linked starts."
+  # A command offered names the installation the command ran against.
+  defp offered(command, opts), do: Config.command(command, Keyword.fetch!(opts, :installation))
 
-  defp mine_text(accounts) do
+  defp mine_text([], opts),
+    do:
+      "You have no GitHub account." <>
+        Output.offered([" Link one with ", {:command, offered(@again, opts)}, "."]) <>
+        " EHOS refuses a GitHub Actions job that an account not linked starts."
+
+  defp mine_text(accounts, _opts) do
     accounts
     |> Enum.map(fn account ->
       %{
@@ -386,12 +394,16 @@ defmodule Ehosctl.GitHubAccounts do
     |> Output.table(["LOGIN", "GITHUB ID", "PROOF", "LINKED", "ID"])
   end
 
-  defp all_text([]),
+  defp all_text([], opts),
     do:
-      "No person has a GitHub account linked. An account shows here after its person runs " <>
-        "`ehosctl github link`."
+      "No person has a GitHub account linked." <>
+        Output.offered([
+          " An account shows here after its person runs ",
+          {:command, offered(@again, opts)},
+          "."
+        ])
 
-  defp all_text(accounts) do
+  defp all_text(accounts, _opts) do
     accounts
     |> Enum.map(fn account ->
       %{

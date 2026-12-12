@@ -529,12 +529,11 @@ defmodule Ehosctl.Install do
         " EHOS runs with the new GitHub App #{app}: keep it (#{url})."
 
       # Helm may have applied the new client id in a revision that failed or did not end, while
-      # the revision that runs still names the old one.
-      {:ok, %{last: %{status: status} = last}}
+      # the revision that runs still names the old one. A pending revision's `:applied` reads the
+      # image of EHOS, not the client id, so it does not tell either.
+      {:ok, %{last: %{status: status}}}
       when status not in ["uninstalled", "superseded", "deployed"] ->
-        if Map.get(last, :applied) == false,
-          do: delete_app(app, url),
-          else: uncertain_app(app, url, id)
+        uncertain_app(app, url, id)
 
       {:ok, _installed} ->
         delete_app(app, url)
@@ -554,8 +553,8 @@ defmodule Ehosctl.Install do
   defp uncertain_app(app, url, id),
     do:
       " GitHub made the GitHub App #{app} (#{url}), and ehosctl could not tell whether EHOS " <>
-        "runs with it. Keep it if governance.github.app.clientId in the Helm release ehos is " <>
-        "#{Refusal.shown(id)}. Delete it otherwise."
+        "runs with it. Keep it: once the Helm release ehos has a deployed revision again, EHOS " <>
+        "uses it if governance.github.app.clientId there is #{Refusal.shown(id)}."
 
   @doc """
   `:ok` when `question` is `nil`, or answered yes at the terminal, or `parsed` gives `--yes`;

@@ -1475,20 +1475,16 @@ defmodule Ehosctl.InstallTest do
     # that runs still names the old one: deleting the app could break what Helm applied.
     test "does not say to delete the app GitHub made when Helm's last revision may use it",
          %{opts: opts} do
-      for {last, delete?} <- [
-            {%{revision: 5, status: "failed", description: "context deadline exceeded"}, false},
-            {%{
-               revision: 5,
-               status: "pending-upgrade",
-               description: "Preparing upgrade",
-               applied: nil
-             }, false},
-            {%{
-               revision: 5,
-               status: "pending-upgrade",
-               description: "Preparing upgrade",
-               applied: false
-             }, true}
+      # A pending revision's :applied reads the image of EHOS, not the client id.
+      for applied <- [nil, false],
+          last <- [
+            %{revision: 5, status: "failed", description: "context deadline exceeded"},
+            %{
+              revision: 5,
+              status: "pending-upgrade",
+              description: "Preparing upgrade",
+              applied: applied
+            }
           ] do
         Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
         expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @registered} end)
@@ -1497,15 +1493,14 @@ defmodule Ehosctl.InstallTest do
 
         {1, "", stderr} = ehosctl(~w(install --installation acme --github-app --yes), opts)
 
-        if delete? do
-          assert stderr =~ "delete the new app on GitHub"
-        else
-          assert stderr =~
-                   "GitHub made the GitHub App EHOS acme a1b2c3 " <>
-                     "(https://github.com/apps/ehos-acme-a1b2c3), and ehosctl could not tell " <>
-                     "whether EHOS runs with it. Keep it if governance.github.app.clientId in " <>
-                     "the Helm release ehos is Iv23liAbC. Delete it otherwise."
-        end
+        assert stderr =~
+                 "GitHub made the GitHub App EHOS acme a1b2c3 " <>
+                   "(https://github.com/apps/ehos-acme-a1b2c3), and ehosctl could not tell " <>
+                   "whether EHOS runs with it. Keep it: once the Helm release ehos has a " <>
+                   "deployed revision again, EHOS uses it if governance.github.app.clientId " <>
+                   "there is Iv23liAbC."
+
+        refute stderr =~ ~r/delete/i
       end
     end
 

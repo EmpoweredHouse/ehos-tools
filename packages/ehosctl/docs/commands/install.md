@@ -240,6 +240,10 @@ it. ehosctl does not keep the secret, the private key or the webhook secret that
 before the new app replaces the old one. `--yes` answers yes to this question and to the question
 about the account. The accounts that people linked stay linked. Delete the old app on GitHub, under Settings, Developer settings, GitHub Apps.
 
+If you move EHOS to a new host, the callback URL of the app on GitHub still names the old one, and
+no one can link an account. Change the callback URL on GitHub, under the app's settings, to
+`https://<new host>/github-accounts/callback`. Or register a new app with `--github-app`.
+
 If you make a new client secret on GitHub, give it to EHOS:
 
 ```sh
