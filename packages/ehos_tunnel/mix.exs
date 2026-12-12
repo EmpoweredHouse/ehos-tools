@@ -26,7 +26,7 @@ defmodule EhosTunnel.MixProject do
   # nothing of EHOS's or Phoenix's.
   defp deps do
     [
-      {:mint, "~> 1.7"},
+      {:mint, "~> 1.12"},
       {:mint_web_socket, "~> 1.0"},
       # The test gateway the client's tests tunnel through: a WebSocket server with TLS client
       # authentication.
