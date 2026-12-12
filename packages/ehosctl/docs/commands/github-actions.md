@@ -37,6 +37,8 @@ EHOS warns, and `add` prints the warning, when a trust accepts:
   repository off.
 - tags without `--protected`.
 - pull requests and branches or tags, without `--protected`.
+- an installation without a GitHub App. No one can link a GitHub account until the installation
+  administrator runs `ehosctl upgrade --github-app`, so EHOS refuses each job of the repository.
 
 The run of a pull request reaches only its own preview. A push to a branch or tag that the trust
 accepts reaches each preview of the application. A trust for `refs/pull/*/merge` only, as above and
@@ -46,24 +48,25 @@ pull request, so EHOS then refuses each run of a pull request.
 
 ## Link your GitHub account
 
-Each developer links their GitHub account one time, with a person who manages people:
+Each developer links their GitHub account one time. EHOS refuses a job that an account not linked
+starts. The installation needs a GitHub App, which the installation administrator adds with
+`ehosctl upgrade --github-app`.
 
 ```sh
-ehosctl github list                         # your accounts, and the runs you can claim one from,
-                                            # each with its commit
-ehosctl github claim [<run>]                # shows the run, asks if it is yours
-ehosctl people github list                  # a people manager: the claims that wait
-ehosctl people github confirm <account id>  # after a check with the person
+ehosctl github link                       # sign in with GitHub in the browser
+ehosctl github list                       # your accounts
+ehosctl people github list                # a people manager: every account linked
 ```
 
-1. EHOS refuses a job whose GitHub account is linked to nobody.
-2. The person claims their account from that run. Nobody types an id or a login.
-3. A person who manages people, and who is not that person, confirms the claim. EHOS warns them when
-   another person claims the same account.
+1. Run `ehosctl github link`. ehosctl opens the console in the browser. The console names the person
+   who is signed in there, and can ask you to sign in again.
+2. Continue to GitHub, sign in there as the account to link, and select **Authorize**.
+3. ehosctl prints the linked account. Nobody confirms the link.
 
-If only one person manages people, as on an installation of one person, they confirm their own
-claim. EHOS records it as a self-confirmation. If several people manage people, a people manager
-cannot confirm their own claim: EHOS lists it as theirs, and refuses the confirmation.
+The link is refused when the account is linked to another person, when you decline on GitHub, or
+when the browser is signed in to the console as another person. ehosctl prints the reason. If
+ehosctl says that GitHub may still hold your authorization, revoke the app on GitHub, under
+Settings, Applications, Authorized GitHub Apps.
 
 `github remove` and `people github remove` remove a link. EHOS refuses the next run of that account.
 

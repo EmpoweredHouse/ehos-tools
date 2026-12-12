@@ -2,34 +2,40 @@ defmodule Ehosctl.GitHubAccounts do
   @moduledoc """
   GitHub accounts linked to people, so that a GitHub Actions job deploys on behalf of the person
   whose push started it (eh-os
-  [`docs/deployment-identity-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/deployment-identity-api.md#github-accounts),
-  D-110), as the console's **GitHub accounts** page links them.
+  [`docs/deployment-identity-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/deployment-identity-api.md#github-accounts)).
+  A person links their own account by signing in with GitHub, through the installation's GitHub
+  App, and no one confirms it (eh-os D-222):
 
-  Linking takes two people, unless only one person may manage people (eh-os D-152), and nobody
-  types an id or a login:
+    * `ehosctl github link | list | remove`: a person's own accounts. `link` starts an attempt
+      at EHOS, opens the console's page for it in the browser, which sends the browser to GitHub,
+      and reads the attempt's outcome until EHOS knows it or the attempt expires.
+    * `ehosctl people github list | remove`: a people manager's view of every link.
 
-    * `ehosctl github list | claim | remove`: a person's own accounts, and the refused runs they
-      may claim an account from. `claim` shows the run, its page on GitHub included, and asks
-      whether it is theirs (`--yes` answers); with no run named, it takes the one there is.
-    * `ehosctl people github list | confirm | remove`: a people manager's view of the claims
-      waiting, each with the run it was claimed from. `confirm` shows the person and the run,
-      warns when someone else claims the same account, and asks; a login is whatever its owner
-      chose, so the person is checked with outside EHOS. The only people manager confirms their
-      own claim, which EHOS records as a self-confirmation; anyone else's own is refused.
-
-  EHOS decides and records each call, and its refusal is printed in its words.
+  EHOS decides and records each call. A refusal is printed in the words of eh-os's
+  `docs/refusals.md`, "Linking a GitHub account": an attempt's outcome carries its code alone.
   """
 
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.Refusal
 
   require Ehosctl.Api
 
   @look "ehosctl github list"
-  @look_waiting "ehosctl people github list"
+  @look_all "ehosctl people github list"
+  @again "ehosctl github link"
+
+  # How often the attempt is read, and how long past its `expires_at`: EHOS gives an attempt
+  # that GitHub answers late its outcome then, so a last read after the expiry can still see it.
+  @poll_ms 3_000
+  @grace_seconds 30
+
+  # The console's advice when GitHub may still hold the person's authorization (refusals.md).
+  @revoke "GitHub may still hold your authorization of the GitHub App of this installation. " <>
+            "Revoke it on GitHub, under Settings, Applications, Authorized GitHub Apps."
 
   @impl Ehosctl.Command
   def name, do: :github
@@ -41,36 +47,26 @@ defmodule Ehosctl.GitHubAccounts do
   def group, do: :access
 
   @impl Ehosctl.Command
-  def summary, do: "List, claim and remove your GitHub accounts."
+  def summary, do: "Link, list and remove your GitHub accounts."
 
   @impl Ehosctl.Command
   def spec do
     [
       about:
-        "List, claim and remove your GitHub accounts. A GitHub Actions job that your " <>
-          "linked account starts deploys on your behalf.",
+        "Link, list and remove your GitHub accounts. A GitHub Actions job that your linked " <>
+          "account starts deploys on your behalf.",
       subcommands: [
-        list: [
-          name: "list",
+        link: [
+          name: "link",
           about:
-            "List your GitHub accounts, and the refused runs that you can claim an account from.",
+            "Link your GitHub account: ehosctl opens the console in the browser, and you sign " <>
+              "in with GitHub there. Nobody confirms the link.",
           flags: Output.json_flag()
         ],
-        claim: [
-          name: "claim",
-          about:
-            "Claim the GitHub account that a refused run of yours names. Then a people " <>
-              "manager confirms it. If you are the only people manager, you confirm it.",
-          args: [
-            run: [
-              value_name: "RUN",
-              required: false,
-              help:
-                "The run, as `ehosctl github list` shows it. If you give no run, ehosctl " <>
-                  "uses the only run that you have."
-            ]
-          ],
-          flags: [yes: [long: "--yes", help: "Do not ask."]] ++ Output.json_flag()
+        list: [
+          name: "list",
+          about: "List your GitHub accounts.",
+          flags: Output.json_flag()
         ],
         remove: [
           name: "remove",
@@ -88,25 +84,16 @@ defmodule Ehosctl.GitHubAccounts do
     [
       github: [
         name: "github",
-        about: "List, confirm and remove the GitHub accounts that people claim.",
+        about: "List and remove the GitHub accounts that people linked.",
         subcommands: [
           list: [
             name: "list",
-            about:
-              "List the claims that wait for confirmation, the oldest first, each with its run.",
+            about: "List the GitHub accounts that people linked, the newest first.",
             flags: Output.json_flag()
-          ],
-          confirm: [
-            name: "confirm",
-            about:
-              "Confirm a claim. First, check with the person that the run is theirs. You " <>
-                "can confirm your own claim only if you are the only people manager.",
-            args: [account: account_arg()],
-            flags: [yes: [long: "--yes", help: "Do not ask."]] ++ Output.json_flag()
           ],
           remove: [
             name: "remove",
-            about: "Remove the GitHub account of a person, or refuse a claim.",
+            about: "Remove the GitHub account of a person. EHOS refuses the next run of it.",
             args: [account: account_arg()],
             flags: Output.json_flag()
           ]
@@ -125,39 +112,18 @@ defmodule Ehosctl.GitHubAccounts do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([:list], _parsed, opts) do
-    with {:ok, accounts, runs} <- mine(opts) do
-      {:ok,
-       %{
-         text: mine_text(accounts, runs),
-         json: %{accounts: accounts, claimable: runs}
-       }}
+    with {:ok, accounts} <- accounts(opts, "/api/v1/me/github-accounts") do
+      {:ok, %{text: mine_text(accounts), json: %{accounts: accounts}}}
     end
   end
 
-  def call([:claim], parsed, opts) do
-    with {:ok, _accounts, runs} <- mine(opts),
-         {:ok, run} <- chosen(runs, parsed.args[:run]),
-         :ok <- confirmed(claim_question(run), parsed) do
-      Api.write(
-        opts,
-        {:post, "/api/v1/me/github-accounts", %{exchange: run["exchange"]}},
-        [
-          status: 201,
-          key: "account",
-          valid?: &(account?(&1) and &1["github_id"] == run["github_id"]),
-          only: &only_account/1,
-          look: @look
-        ],
-        fn account ->
-          "Claimed #{Refusal.shown(account["login"])} as the account " <>
-            "#{Refusal.shown(account["id"])}. A people manager must confirm it with " <>
-            "`ehosctl people github confirm`. If you are the only people manager, you confirm " <>
-            "it. Until then, EHOS refuses the runs of the account."
-        end
-      )
-    else
-      :not_confirmed -> {:ok, %{text: "You did not claim the account.", json: nil}}
-      error -> error
+  def call([:link], parsed, opts) do
+    json? = parsed.flags[:json] == true
+
+    with {:ok, attempt, url} <- start(opts),
+         :ok <- browse(url, json?),
+         {:ok, ended} <- awaited(attempt, opts) do
+      linked(ended, opts)
     end
   end
 
@@ -167,44 +133,137 @@ defmodule Ehosctl.GitHubAccounts do
   @doc "Runs `people github …`, for `Ehosctl.People`."
   @spec people([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def people([:list], _parsed, opts) do
-    with {:ok, waiting} <- waiting(opts) do
-      {:ok, %{text: waiting_text(waiting), json: %{accounts: waiting}}}
-    end
-  end
-
-  def people([:confirm], parsed, opts) do
-    id = parsed.args.account
-
-    with :ok <- an_id(id, @look_waiting),
-         {:ok, waiting} <- waiting(opts),
-         {:ok, claim} <- waiting_claim(waiting, id),
-         :ok <- may_confirm(claim),
-         :ok <- confirmed(confirm_question(claim), parsed) do
-      Api.write(
-        opts,
-        {:post, "/api/v1/github-accounts/#{Api.segment(id)}/confirm",
-         %{github_id: claim["github_id"]}},
-        [
-          status: 200,
-          key: "account",
-          valid?: &(account?(&1) and same_id?(&1["id"], id) and is_binary(&1["confirmed_at"])),
-          only: &only_account/1,
-          look: @look_waiting
-        ],
-        fn account ->
-          "Confirmed #{Refusal.shown(account["login"])} for " <>
-            "#{Refusal.shown(claim["person"]["email"])}. The runs of the account now deploy " <>
-            "on behalf of this person."
-        end
-      )
-    else
-      :not_confirmed -> {:ok, %{text: "You did not confirm the claim.", json: nil}}
-      error -> error
+    with {:ok, accounts} <- accounts(opts, "/api/v1/github-accounts") do
+      {:ok, %{text: all_text(accounts), json: %{accounts: accounts}}}
     end
   end
 
   def people([:remove], parsed, opts),
-    do: remove("/api/v1/github-accounts/", parsed.args.account, @look_waiting, opts)
+    do: remove("/api/v1/github-accounts/", parsed.args.account, @look_all, opts)
+
+  # The attempt EHOS started, and the console's page that takes it in the browser. Nothing was
+  # linked yet, so a start that went unanswered is said as a failure to start again.
+  defp start(opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    case Api.answer(installation, :post, "/api/v1/me/github-accounts/attempts", nil, opts) do
+      {:ok, %{status: 201, body: %{"attempt" => attempt, "url" => url}}} ->
+        if attempt?(attempt) and attempt["outcome"] == "waiting" and page?(url, installation),
+          do: {:ok, only_attempt(attempt), url},
+          else: Api.unexpected(installation)
+
+      {:ok, answer} ->
+        Api.refusal(answer, installation)
+
+      {:error, kind, message, :sent} ->
+        {:error, kind, message}
+
+      error ->
+        error
+    end
+  end
+
+  # The browser is sent only to the installation's own console.
+  defp page?(url, {_name, %{"url" => base}}) when is_binary(url),
+    do:
+      String.starts_with?(url, String.trim_trailing(base, "/") <> "/") and Output.printable?(url)
+
+  defp page?(_url, _installation), do: false
+
+  # The address on a line of its own, to copy when no browser opens, under --json too: a person
+  # reads it there. The steps are left out under --json, as `login` leaves them out.
+  defp browse(url, json?) do
+    if not json?, do: Output.progress("Opening the console in the browser to link your account")
+
+    Output.aside(
+      Output.lines([
+        "  If the browser does not open, go to this address:",
+        "",
+        "    " <> url
+      ])
+    )
+
+    if not json?, do: Output.progress("Waiting for you to sign in with GitHub in the browser")
+
+    Ehosctl.Browser.current().open(url, [])
+  end
+
+  defp awaited(attempt, opts) do
+    {:ok, expires_at, _offset} = DateTime.from_iso8601(attempt["expires_at"])
+    poll(attempt, DateTime.add(expires_at, @grace_seconds), opts)
+  end
+
+  defp poll(attempt, deadline, opts) do
+    clock = Ehosctl.Clock.current()
+
+    if DateTime.after?(clock.now(), deadline) do
+      {:error, :failed,
+       Failure.new("You did not finish the link in the browser in time.", to_do: [@again])}
+    else
+      clock.sleep(@poll_ms)
+      read_attempt(attempt, deadline, opts)
+    end
+  end
+
+  defp read_attempt(attempt, deadline, opts) do
+    installation = Keyword.fetch!(opts, :installation)
+    path = "/api/v1/me/github-accounts/attempts/" <> Api.segment(attempt["id"])
+
+    case Api.read(installation, path, opts) do
+      {:ok, %{"attempt" => %{"outcome" => "waiting"} = read}} ->
+        if same_attempt?(read, attempt),
+          do: poll(attempt, deadline, opts),
+          else: Api.unexpected(installation)
+
+      {:ok, %{"attempt" => read}} ->
+        if same_attempt?(read, attempt),
+          do: {:ok, only_attempt(read)},
+          else: Api.unexpected(installation)
+
+      {:ok, _body} ->
+        Api.unexpected(installation)
+
+      error ->
+        error
+    end
+  end
+
+  defp same_attempt?(read, attempt), do: attempt?(read) and read["id"] == attempt["id"]
+
+  # Linked: the person's accounts, since the attempt does not name the one linked. A link the
+  # person already had keeps its time, so the account is not picked out of the list.
+  defp linked(%{"outcome" => "linked"} = attempt, opts) do
+    with {:ok, accounts} <- accounts(opts, "/api/v1/me/github-accounts") do
+      {:ok,
+       %{
+         text: [
+           "EHOS linked your GitHub account. A GitHub Actions job that it starts deploys on " <>
+             "your behalf.\n\n",
+           mine_text(accounts)
+         ],
+         json: %{attempt: attempt, accounts: accounts},
+         warnings: revoke_warning(attempt)
+       }}
+    end
+  end
+
+  defp linked(%{"outcome" => outcome} = attempt, _opts) do
+    message =
+      case outcome_sentence(outcome) do
+        nil -> "EHOS did not link a GitHub account (#{Refusal.shown(outcome)})."
+        sentence -> sentence
+      end
+
+    message = if attempt["revoke_failed"], do: message <> "\n" <> @revoke, else: message
+    {:error, Refusal.kind(outcome) || :failed, message, %{"code" => outcome}}
+  end
+
+  defp outcome_sentence(outcome) when is_binary(outcome), do: Refusal.sentence(outcome)
+
+  defp revoke_warning(%{"revoke_failed" => true}),
+    do: [{"GitHub may still hold your authorization.", @revoke}]
+
+  defp revoke_warning(_attempt), do: []
 
   defp remove(prefix, id, look, opts) do
     with :ok <- an_id(id, look) do
@@ -226,14 +285,13 @@ defmodule Ehosctl.GitHubAccounts do
     end
   end
 
-  defp mine(opts) do
+  defp accounts(opts, path) do
     installation = Keyword.fetch!(opts, :installation)
 
-    case Api.read(installation, "/api/v1/me/github-accounts", opts) do
-      {:ok, %{"accounts" => accounts, "claimable" => runs}}
-      when is_list(accounts) and is_list(runs) ->
-        if Enum.all?(accounts, &account?/1) and Enum.all?(runs, &run?/1),
-          do: {:ok, Enum.map(accounts, &only_account/1), Enum.map(runs, &only_run/1)},
+    case Api.read(installation, path, opts) do
+      {:ok, %{"accounts" => accounts}} when is_list(accounts) ->
+        if Enum.all?(accounts, &account?/1),
+          do: {:ok, Enum.map(accounts, &only_account/1)},
           else: Api.unexpected(installation)
 
       {:ok, _body} ->
@@ -242,119 +300,6 @@ defmodule Ehosctl.GitHubAccounts do
       error ->
         error
     end
-  end
-
-  defp waiting(opts) do
-    installation = Keyword.fetch!(opts, :installation)
-
-    case Api.read(installation, "/api/v1/github-accounts", opts) do
-      {:ok, %{"accounts" => waiting}} when is_list(waiting) ->
-        if Enum.all?(waiting, &waiting?/1),
-          do: {:ok, Enum.map(waiting, &only_waiting/1)},
-          else: Api.unexpected(installation)
-
-      {:ok, _body} ->
-        Api.unexpected(installation)
-
-      error ->
-        error
-    end
-  end
-
-  defp chosen([], _run),
-    do:
-      {:error, :failed,
-       "You have no refused run to claim an account from. Run a GitHub Actions job of a " <>
-         "trusted repository first. When EHOS refuses the run, you can claim its account."}
-
-  defp chosen([run], nil), do: {:ok, run}
-
-  defp chosen(_runs, nil),
-    do:
-      {:error, :invalid,
-       "You have more than one run to claim from. Give one run, as `#{@look}` shows it."}
-
-  defp chosen(runs, id) do
-    case Enum.find(runs, &same_id?(&1["exchange"], id)) do
-      nil ->
-        {:error, :failed,
-         "#{Refusal.shown(id)} is not one of your runs to claim from. Run `#{@look}` to see them."}
-
-      run ->
-        {:ok, run}
-    end
-  end
-
-  defp waiting_claim(waiting, id) do
-    case Enum.find(waiting, &same_id?(&1["id"], id)) do
-      nil ->
-        {:error, :failed,
-         "#{Refusal.shown(id)} is not a claim that waits for confirmation. Run " <>
-           "`#{@look_waiting}` to see the claims."}
-
-      claim ->
-        {:ok, claim}
-    end
-  end
-
-  # EHOS 0.24.0 and later say whether the caller may confirm a claim: one's own only as the only
-  # people manager (eh-os D-152). Refused before asking, as EHOS would after; an older EHOS says
-  # nothing, and decides. In EHOS's words and kind, as its `self` would be.
-  defp may_confirm(%{"confirmable" => false}),
-    do:
-      {:error, :failed,
-       "You cannot confirm your own claim. Another people manager must confirm it."}
-
-  defp may_confirm(_claim), do: :ok
-
-  defp claim_question(run),
-    do:
-      "The run of #{Refusal.shown(run["login"])}, GitHub id #{run["github_id"]}:\n" <>
-        run_text(run) <> "\nIs this run yours?"
-
-  defp confirm_question(claim) do
-    contested =
-      if claim["contested"],
-        do:
-          "\nAnother person also claims this account. Confirm it only for the person whose " <>
-            "run this is.",
-        else: ""
-
-    "#{Refusal.shown(claim["person"]["email"])} claims #{Refusal.shown(claim["login"])}, " <>
-      "GitHub id #{claim["github_id"]}, from this run:\n" <>
-      run_text(claim["run"]) <>
-      contested <> "\nHave you checked with them that it is theirs?"
-  end
-
-  # A claim made before EHOS kept the run it rests on has none (eh-os's claims from before
-  # 2026-10-16), and a run may leave out what GitHub did not sign.
-  defp run_text(nil),
-    do: "  EHOS does not show this run any more. Ask the person which run it was."
-
-  defp run_text(run) do
-    [
-      "  #{field(run, "repository")} at #{field(run, "ref")}, #{field(run, "event_name")}, " <>
-        "commit #{short(run["sha"])}, #{at(run["at"])}",
-      run["run_url"] && "  #{Refusal.shown(run["run_url"])}"
-    ]
-    |> Enum.filter(& &1)
-    |> Enum.join("\n")
-  end
-
-  defp field(run, key), do: if(run[key], do: Refusal.shown(run[key]), else: "unknown")
-
-  defp at(nil), do: "unknown"
-  defp at(at), do: Output.date(at)
-
-  # A run's commit, as `claim` and `list` show it: in `list` it tells several refused runs on one
-  # ref apart.
-  defp short(sha) when is_binary(sha), do: Refusal.shown(String.slice(sha, 0, 12))
-  defp short(_sha), do: "unknown"
-
-  defp confirmed(question, parsed) do
-    if parsed.flags.yes or Ehosctl.Terminal.confirm(question),
-      do: :ok,
-      else: :not_confirmed
   end
 
   defp an_id(id, look) when Api.is_nameless(id),
@@ -370,133 +315,71 @@ defmodule Ehosctl.GitHubAccounts do
 
   defp same_id?(_given, _id), do: false
 
-  @account ~w(id person_id github_id login claimed_at confirmed_at confirmed_by_id removed_at)
-  @run ~w(exchange github_id login repository ref event_name sha run_url at)
+  @account ~w(id person_id github_id login linked_at proof removed_at)
+  @attempt ~w(id outcome revoke_failed expires_at)
 
-  defp account?(%{"id" => id, "login" => login} = account)
-       when is_binary(id) and is_binary(login),
+  defp account?(%{"id" => id, "login" => login, "proof" => proof} = account)
+       when is_binary(id) and is_binary(login) and is_binary(proof),
        do:
-         is_integer(account["github_id"]) and is_binary(account["claimed_at"]) and
-           nil_or_text?(account["confirmed_at"]) and nil_or_text?(account["removed_at"])
+         is_integer(account["github_id"]) and is_binary(account["person_id"]) and
+           is_binary(account["linked_at"]) and nil_or_text?(account["removed_at"])
 
   defp account?(_account), do: false
 
-  defp run?(%{"exchange" => exchange, "login" => login} = run)
-       when is_binary(exchange) and is_binary(login),
+  defp attempt?(%{"id" => id, "outcome" => outcome, "expires_at" => expires_at} = attempt)
+       when is_binary(id) and is_binary(outcome) and is_binary(expires_at),
        do:
-         is_integer(run["github_id"]) and
-           Enum.all?(~w(repository ref event_name sha run_url at), &nil_or_text?(run[&1]))
+         is_boolean(attempt["revoke_failed"]) and
+           match?({:ok, _at, _offset}, DateTime.from_iso8601(expires_at))
 
-  defp run?(_run), do: false
-
-  defp waiting?(%{"person" => %{"id" => id, "email" => email}} = claim)
-       when is_binary(id) and is_binary(email),
-       do:
-         account?(claim) and (is_nil(claim["run"]) or run?(claim["run"])) and
-           is_boolean(claim["contested"]) and
-           (not Map.has_key?(claim, "confirmable") or is_boolean(claim["confirmable"]))
-
-  defp waiting?(_claim), do: false
+  defp attempt?(_attempt), do: false
 
   defp only_account(account), do: Map.take(account, @account)
-  defp only_run(run), do: Map.take(run, @run)
-
-  defp only_waiting(claim) do
-    claim
-    |> only_account()
-    |> Map.merge(%{
-      "person" => Map.take(claim["person"], ~w(id email)),
-      "run" => claim["run"] && Map.take(claim["run"], @run),
-      "contested" => claim["contested"]
-    })
-    |> confirmable(claim["confirmable"])
-  end
-
-  # Whether the caller may confirm it, which EHOS 0.24.0 and later say (eh-os D-152): the only
-  # people manager may confirm their own claim.
-  defp confirmable(claim, confirmable) when is_boolean(confirmable),
-    do: Map.put(claim, "confirmable", confirmable)
-
-  defp confirmable(claim, _absent), do: claim
+  defp only_attempt(attempt), do: Map.take(attempt, @attempt)
 
   defp nil_or_text?(value), do: is_nil(value) or is_binary(value)
 
-  defp mine_text(accounts, runs) do
-    accounts_text =
-      case accounts do
-        [] ->
-          "You have no GitHub account. Claim one with `ehosctl github claim` after EHOS " <>
-            "refuses a run of yours."
-
-        accounts ->
-          accounts
-          |> Enum.map(fn account ->
-            %{
-              "LOGIN" => Refusal.shown(account["login"]),
-              "GITHUB ID" => to_string(account["github_id"]),
-              "STATE" => state(account),
-              "ID" => Refusal.shown(account["id"])
-            }
-          end)
-          |> Output.table(["LOGIN", "GITHUB ID", "STATE", "ID"])
-      end
-
-    runs_text =
-      case runs do
-        [] ->
-          ""
-
-        runs ->
-          "\n\nRuns that you can claim an account from, with `ehosctl github claim RUN`:\n" <>
-            (runs
-             |> Enum.map(fn run ->
-               %{
-                 "LOGIN" => Refusal.shown(run["login"]),
-                 "REPOSITORY" => Refusal.named(run["repository"]),
-                 "REF" => Refusal.named(run["ref"]),
-                 "COMMIT" => short(run["sha"]),
-                 "AT" => Output.date(run["at"]),
-                 "RUN" => Refusal.shown(run["exchange"])
-               }
-             end)
-             |> Output.table(["LOGIN", "REPOSITORY", "REF", "COMMIT", "AT", "RUN"]))
-      end
-
-    accounts_text <> runs_text
-  end
-
-  defp state(%{"removed_at" => removed}) when is_binary(removed), do: "removed"
-  defp state(%{"confirmed_at" => confirmed}) when is_binary(confirmed), do: "linked"
-  defp state(_account), do: "claimed, not confirmed yet"
-
-  defp note(claim) do
-    [
-      claim["confirmable"] == false && "yours: another people manager confirms it",
-      claim["contested"] && "someone else claims it too"
-    ]
-    |> Enum.filter(&is_binary/1)
-    |> noted()
-  end
-
-  defp noted([]), do: Output.none()
-  defp noted(notes), do: Enum.join(notes, "; ")
-
-  defp waiting_text([]),
+  defp mine_text([]),
     do:
-      "No claim of a GitHub account waits for confirmation. A claim shows here after a " <>
-        "person runs `ehosctl github claim`."
+      "You have no GitHub account. Link one with `ehosctl github link`. EHOS refuses a " <>
+        "GitHub Actions job that an account not linked starts."
 
-  defp waiting_text(waiting) do
-    waiting
-    |> Enum.map(fn claim ->
+  defp mine_text(accounts) do
+    accounts
+    |> Enum.map(fn account ->
       %{
-        "PERSON" => Refusal.shown(claim["person"]["email"]),
-        "LOGIN" => Refusal.shown(claim["login"]),
-        "REPOSITORY" => Refusal.named((claim["run"] || %{})["repository"]),
-        "NOTE" => note(claim),
-        "ID" => Refusal.shown(claim["id"])
+        "LOGIN" => Refusal.shown(account["login"]),
+        "GITHUB ID" => to_string(account["github_id"]),
+        "PROOF" => proof(account["proof"]),
+        "LINKED" => Output.date(account["linked_at"]),
+        "ID" => Refusal.shown(account["id"])
       }
     end)
-    |> Output.table(["PERSON", "LOGIN", "REPOSITORY", "NOTE", "ID"])
+    |> Output.table(["LOGIN", "GITHUB ID", "PROOF", "LINKED", "ID"])
   end
+
+  defp all_text([]),
+    do:
+      "No person has a GitHub account linked. An account shows here after its person runs " <>
+        "`ehosctl github link`."
+
+  defp all_text(accounts) do
+    accounts
+    |> Enum.map(fn account ->
+      %{
+        "PERSON" => Refusal.shown(account["person_id"]),
+        "LOGIN" => Refusal.shown(account["login"]),
+        "PROOF" => proof(account["proof"]),
+        "LINKED" => Output.date(account["linked_at"]),
+        "ID" => Refusal.shown(account["id"])
+      }
+    end)
+    |> Output.table(["PERSON", "LOGIN", "PROOF", "LINKED", "ID"])
+  end
+
+  # How the link was proved: by signing in with GitHub, or by a claim from a refused run, which
+  # EHOS removes once the installation's GitHub App answers for the first time.
+  defp proof("github_sign_in"), do: "signed in with GitHub"
+  defp proof("run_claim"), do: "claimed from a run"
+  defp proof(other), do: Refusal.shown(other)
 end
