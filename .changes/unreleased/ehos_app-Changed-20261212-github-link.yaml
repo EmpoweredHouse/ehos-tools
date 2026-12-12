@@ -1,0 +1,7 @@
+project: ehos_app
+kind: Changed
+body: 'The CI workflow and the development guide that `ehos_app` writes tell a developer whose build EHOS refused, because their GitHub account is not linked, to run `ehosctl github link`. They no longer name `ehosctl github claim` and `ehosctl people github confirm`, which `ehosctl` no longer has.'
+time: 2026-12-12T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1581

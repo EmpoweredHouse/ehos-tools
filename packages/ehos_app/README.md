@@ -281,7 +281,7 @@ reaches the application alone
 eh-os D-110). EHOS must trust the repository (`ehosctl trusts add`), on `refs/pull/*/merge` for pull
 requests, and on `refs/heads/main` too for `main`'s builds once a ruleset protects `main`; each
 developer needs `ehos.application.deploy` on the application, and their GitHub account linked to
-them (`ehosctl github claim`, confirmed by another people manager, or by the only one). Without the
+them (`ehosctl github link`, which signs them in with GitHub). Without the
 variables, `publish` passes and says how to set them.
 
 A repository that sets the variable `EHOS_PREVIEWS` to `true` also gets a preview of each of its own

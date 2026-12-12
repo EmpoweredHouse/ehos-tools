@@ -596,8 +596,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       # the artifact as it was, and only where the repository names its installation. The id
       # reaches `$GITHUB_OUTPUT` and `preview` only in its form: `jq` prints `null` for a missing
       # one. EHOS refusing the token on a push leaves `main` as it was before builds, and names the
-      # likeliest cause first, an account not linked yet, with `ehosctl github claim` and this run
-      # to claim it from (#595); then how to add the ref, keeping the trust's others, once the ref
+      # likeliest cause first, an account not linked yet, with `ehosctl github link` to link it
+      # (#595, #1581); then how to add the ref, keeping the trust's others, once the ref
       # is protected. A refused registration, a pull request's refusal and any other failure fail
       # the job.
       assert workflow["jobs"]["publish"] ==
@@ -736,13 +736,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                          echo "No build registered: EHOS refused this job's token. The publish job's \"Register the build\""
                          echo "step lists every cause; the two likeliest, most likely first:"
                          echo
-                         echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. They run"
-                         echo "   \`ehosctl github claim <run>\`, with the run \`ehosctl github list\` shows for \`$GITHUB_REPOSITORY\`"
-                         echo "   at \`$GITHUB_REF\` (this run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}),"
-                         echo "   or none when it lists that run alone;"
-                         echo "   another person holding \`ehos.people.manage\` confirms it, after checking with them that the run"
-                         echo "   is theirs (\`ehosctl people github confirm\`). Then rerun this run's jobs, if nothing has"
-                         echo "   reached \`$GITHUB_REF\` since: a later run registers a build of its own."
+                         echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. Its person runs"
+                         echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then rerun this run's jobs, if"
+                         echo "   nothing has reached \`$GITHUB_REF\` since: a later run registers a build of its own."
                          echo "2. The trust is made for pull requests alone, and does not accept \`$GITHUB_REF\`. To have it"
                          echo "   accept \`$GITHUB_REF\`, first protect the ref with a ruleset that lets nothing onto it but a"
                          echo "   merged pull request, with no one allowed to bypass it: a run on it reaches every preview of"

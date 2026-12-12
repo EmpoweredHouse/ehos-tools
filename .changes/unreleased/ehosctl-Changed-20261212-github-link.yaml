@@ -1,6 +1,6 @@
 project: ehosctl
 kind: Changed
-body: '`ehosctl github link` links your GitHub account: it opens the console in the browser, you sign in with GitHub there, and nobody confirms the link. It needs EHOS 0.40.0 or later, on an installation with a GitHub App. `ehosctl github claim` and `ehosctl people github confirm` are gone, since EHOS no longer accepts a claim. `ehosctl github list` and `ehosctl people github list` show when each account was linked and how. `ehosctl trusts add` warns when the installation has no GitHub App.'
+body: '`ehosctl github link` links your GitHub account: it opens the console in the browser, you sign in with GitHub there, and nobody confirms the link. It needs EHOS 0.40.0 or later, on an installation with a GitHub App. `ehosctl github claim` and `ehosctl people github confirm` are gone, since EHOS no longer accepts a claim. `ehosctl github list` and `ehosctl people github list` show when each account was linked and how. `ehosctl trusts add` warns when the installation has no GitHub App. The shared workflow `ehos-service.yml` names `ehosctl github link` when EHOS refuses a build for an account not linked.'
 time: 2026-12-12T12:20:00.000000+01:00
 custom:
     Breaking: "Yes"
