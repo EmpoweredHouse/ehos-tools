@@ -31,6 +31,9 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 - the databases outside the installation, from EHOS 0.30.0. `upgrade` refuses to move to an older
   EHOS while the installation lists one. It leaves out a database whose managing role is not in
   the Secret `ehos-external-<name>`, and says so.
+- the GitHub App through which people link their GitHub accounts, from EHOS 0.40.0. `upgrade`
+  refuses to move to an older EHOS while the installation has one. `--github-app` registers a new
+  app on GitHub after you confirm the move.
 
 [Installing EHOS on the server](install.md) says what each of these settings does.
 
@@ -41,8 +44,8 @@ Before `upgrade` changes anything:
 - It refuses a lower version, unless you give `--allow-downgrade`. Migrations do not run backwards,
   so the older code meets the database that the newer code left.
 - If the target is the version that runs, `upgrade` changes nothing. To install it again, run
-  `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options
-  and the allowed domains.
+  `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options,
+  the allowed domains and `--github-app`.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.

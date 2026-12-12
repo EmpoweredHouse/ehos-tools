@@ -12,7 +12,7 @@ defmodule Ehosctl.SignIn do
       a `nonce`, scope `openid email`, `max_age=0` so EHOS asks for the password, no `prompt` and
       no `resource` (`authorization/2`), pushed to EHOS first when its discovery names an
       endpoint for that (RFC 9126, `c:redirect_url/2`). The browser comes back to
-      `http://127.0.0.1:<port>/callback` (`Ehosctl.SignIn.Loopback`), where `state` and `iss`
+      `http://127.0.0.1:<port>/callback` (`Ehosctl.Loopback`), where `state` and `iss`
       (RFC 9207) are checked (`callback/3`).
     * **The exchange** gives a credential for EHOS's API, a refresh token and an ID token, whose
       signature, issuer, audience and `nonce` oidcc checks (`c:exchange/3`).

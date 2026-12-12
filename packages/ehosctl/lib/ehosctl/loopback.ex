@@ -1,7 +1,8 @@
-defmodule Ehosctl.SignIn.Loopback do
+defmodule Ehosctl.Loopback do
   @moduledoc """
   Where the browser comes back to (T-09): a socket on `127.0.0.1`, on a port the kernel picks,
-  that waits for one request to `/callback`.
+  that waits for one request to `/callback`, after a sign-in (`Ehosctl.Login`) or the
+  registration of a GitHub App (`Ehosctl.GitHubApp`). It holds no credential.
 
   Requests are read with the VM's own HTTP parser (`packet: :http_bin`), their request line and
   headers only, never a body, one at a time. Any other request is answered with a 404 and does not
@@ -12,14 +13,14 @@ defmodule Ehosctl.SignIn.Loopback do
   never past the wait's own end.
   """
 
-  alias Ehosctl.SignIn.Page
+  alias Ehosctl.Loopback.Page
 
   @typedoc "An open listener."
   @opaque t :: %{socket: :gen_tcp.socket(), port: :inet.port_number()}
 
   @typedoc """
   What `await/3` does with a callback's query: `{:done, result, page}` answers with `page`
-  (`Ehosctl.SignIn.Page`) and returns `result`, `{:ignore, page}` answers and keeps waiting.
+  (`Ehosctl.Loopback.Page`) and returns `result`, `{:ignore, page}` answers and keeps waiting.
   """
   @type response :: {:done, term(), Page.t()} | {:ignore, Page.t()}
 
@@ -57,12 +58,23 @@ defmodule Ehosctl.SignIn.Loopback do
   Waits up to `timeout` milliseconds for a request to `/callback`, and hands its query, decoded,
   to `respond`. Returns `{:ok, result}`, or `{:error, :timeout}`. The wait, and each request's
   five seconds, are measured by `Ehosctl.Clock`, and each step of them is a socket's timeout.
+  `pages` maps another path to the page a `GET` of it is answered with, without ending the wait:
+  the page the browser is sent to first, when it must post a form from there.
   """
-  @spec await(t(), non_neg_integer(), (%{String.t() => String.t()} -> response())) ::
+  @spec await(
+          t(),
+          non_neg_integer(),
+          (%{String.t() => String.t()} -> response()),
+          %{String.t() => Page.t()}
+        ) ::
           {:ok, term()} | {:error, :timeout | :inet.posix()}
-  def await(%{socket: socket}, timeout, respond) do
-    loop(socket, Ehosctl.Clock.current().monotonic() + timeout, respond)
+  def await(%{socket: socket}, timeout, respond, pages \\ %{}) do
+    loop(socket, Ehosctl.Clock.current().monotonic() + timeout, {respond, pages})
   end
+
+  @doc "The address of the listener's page at `path`: `http://127.0.0.1:<port><path>`."
+  @spec url(t(), String.t()) :: String.t()
+  def url(%{port: port}, path), do: "http://127.0.0.1:#{port}#{path}"
 
   @doc "Closes the listener."
   @spec close(t()) :: :ok
@@ -99,9 +111,13 @@ defmodule Ehosctl.SignIn.Loopback do
 
   defp left(deadline), do: max(deadline - Ehosctl.Clock.current().monotonic(), 0)
 
-  defp serve(client, respond, deadline) do
+  defp serve(client, {respond, pages}, deadline) do
     result =
       case read_request(client, deadline) do
+        {:ok, :GET, path, _query} when is_map_key(pages, path) ->
+          reply(client, 200, deadline, Map.fetch!(pages, path))
+          :continue
+
         {:ok, :GET, "/callback", query} ->
           case respond.(URI.decode_query(query)) do
             {:done, result, page} ->
@@ -156,7 +172,10 @@ defmodule Ehosctl.SignIn.Loopback do
     end
   end
 
-  # A page of its own (`Ehosctl.SignIn.Page`), which loads nothing and sends no referrer: its
+  defp policy(page) when is_binary(page), do: Page.content_security_policy()
+  defp policy(page), do: Page.content_security_policy(page)
+
+  # A page of its own (`Ehosctl.Loopback.Page`), which loads nothing and sends no referrer: its
   # address holds the code.
   defp reply(client, status, deadline, page) do
     {type, body} =
@@ -176,7 +195,7 @@ defmodule Ehosctl.SignIn.Loopback do
       "Content-Length: #{IO.iodata_length(body)}\r\n",
       "Cache-Control: no-store\r\n",
       "Referrer-Policy: no-referrer\r\n",
-      "Content-Security-Policy: #{Page.content_security_policy()}\r\n",
+      "Content-Security-Policy: #{policy(page)}\r\n",
       "Connection: close\r\n\r\n",
       body
     ])

@@ -10,6 +10,7 @@ defmodule Ehosctl.Mocks do
   Hammox.defmock(Ehosctl.CommandRunnerMock, for: EhosPlatform.CommandRunner)
   Hammox.defmock(Ehosctl.ClockMock, for: Ehosctl.Clock)
   Hammox.defmock(Ehosctl.FileSystemMock, for: Ehosctl.FileSystem)
+  Hammox.defmock(Ehosctl.GitHubAppMock, for: Ehosctl.GitHubApp)
   Hammox.defmock(Ehosctl.HereMock, for: Ehosctl.Here)
   Hammox.defmock(Ehosctl.HTTPMock, for: Ehosctl.HTTP)
   Hammox.defmock(Ehosctl.OSMock, for: Ehosctl.OS)

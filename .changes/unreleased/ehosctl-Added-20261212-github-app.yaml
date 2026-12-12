@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl install --github-app` and `ehosctl upgrade --github-app` register the GitHub App of the installation on GitHub, in the browser, so that each person can link a GitHub account. `--github-app-owner` names the organization that owns the app. ehosctl writes the client secret of the app into the cluster and keeps nothing else that GitHub gives. Later installs and upgrades keep the app, and `GITHUB_APP_CLIENT_SECRET` replaces its secret. It needs EHOS 0.40.0 or later.'
+time: 2026-12-12T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1581

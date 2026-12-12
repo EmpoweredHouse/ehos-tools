@@ -5,6 +5,7 @@ config :ehosctl, Ehosctl.ServerState, impl: Ehosctl.ServerStateImpl
 config :ehosctl, Ehosctl.StatePassphrase, impl: Ehosctl.StatePassphraseImpl
 config :ehosctl, Ehosctl.SystemEnv, impl: Ehosctl.SystemEnvImpl
 config :ehosctl, Ehosctl.OS, impl: Ehosctl.OSImpl
+config :ehosctl, Ehosctl.GitHubApp, impl: Ehosctl.GitHubAppImpl
 config :ehosctl, Ehosctl.Here, impl: Ehosctl.HereImpl
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerImpl
 config :ehosctl, Ehosctl.Browser, impl: Ehosctl.BrowserImpl

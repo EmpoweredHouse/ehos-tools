@@ -1,6 +1,6 @@
-defmodule Ehosctl.SignIn.Page do
+defmodule Ehosctl.Loopback.Page do
   @moduledoc """
-  The page the browser shows when it comes back to `ehosctl` (`Ehosctl.SignIn.Loopback`): one
+  The page the browser shows when it comes back to `ehosctl` (`Ehosctl.Loopback`): one
   line on what happened, in the EmpoweredHouse design system, as EHOS's log-in page the browser
   just left is.
 
@@ -83,29 +83,61 @@ defmodule Ehosctl.SignIn.Page do
   </style>
   """
 
-  @typedoc "What happened, as the page says it: an outcome, a title, a sentence and a hint."
+  @typedoc """
+  What happened, as the page says it: an outcome, a title, a sentence and a hint; or, with a
+  `:form`, where the browser goes next: a button that posts hidden fields to `:action`, as the
+  registration of a GitHub App from a manifest needs (eh-os D-222).
+  """
   @type t :: %{
           required(:tone) => :ok | :error,
           required(:title) => String.t(),
           required(:text) => String.t(),
-          optional(:hint) => String.t()
+          optional(:hint) => String.t(),
+          optional(:form) => form()
+        }
+
+  @typedoc "A form the page posts when its button is selected: no script sends it."
+  @type form :: %{
+          required(:action) => String.t(),
+          required(:fields) => [{String.t(), String.t()}],
+          required(:button) => String.t()
         }
 
   @doc """
   The `Content-Security-Policy` the page is served with: nothing loaded, its own inline styles
-  and fonts alone.
+  and fonts alone, and no form sent anywhere.
   """
   @spec content_security_policy() :: String.t()
-  def content_security_policy,
+  def content_security_policy, do: policy("'none'")
+
+  @doc """
+  The `Content-Security-Policy` `page` is served with: `content_security_policy/0`'s, and a form
+  sent only to the origin of the page's `:form` action, when it has one.
+
+      iex> Ehosctl.Loopback.Page.content_security_policy(%{
+      ...>   tone: :ok, title: "t", text: "x",
+      ...>   form: %{action: "https://github.com/settings/apps/new?state=s", fields: [], button: "Go"}
+      ...> }) =~ "form-action https://github.com"
+      true
+  """
+  @spec content_security_policy(t()) :: String.t()
+  def content_security_policy(%{form: %{action: action}}) do
+    %URI{scheme: "https", host: host} = URI.parse(action)
+    policy("https://" <> host)
+  end
+
+  def content_security_policy(_page), do: content_security_policy()
+
+  defp policy(form_action),
     do:
       "default-src 'none'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; " <>
-        "form-action 'none'"
+        "form-action #{form_action}"
 
   @doc """
   The page, as HTML in iodata: its head is one binary built when `ehosctl` is compiled, not copied
   for each request. Every text in `page` is escaped.
 
-      iex> page = Ehosctl.SignIn.Page.render(%{tone: :ok, title: "Signed in", text: "<b>"})
+      iex> page = Ehosctl.Loopback.Page.render(%{tone: :ok, title: "Signed in", text: "<b>"})
       iex> html = IO.iodata_to_binary(page)
       iex> html =~ "Signed in" and html =~ "&lt;b&gt;" and not (html =~ "<b>")
       true
@@ -130,13 +162,30 @@ defmodule Ehosctl.SignIn.Page do
       <span class="eh-outcome-mark" aria-hidden="true"></span>
       <h1 class="eh-outcome-title">#{escape(title)}</h1>
       <p class="eh-outcome-text">#{escape(text)}</p>
-      #{hint}
+      #{hint}#{form(page[:form])}
       </div>
       </main>
       </body>
       </html>
       """
     ]
+  end
+
+  defp form(nil), do: ""
+
+  defp form(%{action: action, fields: fields, button: button}) do
+    hidden =
+      Enum.map_join(fields, "\n", fn {name, value} ->
+        ~s(<input type="hidden" name="#{escape(name)}" value="#{escape(value)}">)
+      end)
+
+    """
+
+    <form method="post" action="#{escape(action)}">
+    #{hidden}
+    <button type="submit" class="eh-outcome-hint">#{escape(button)}</button>
+    </form>\
+    """
   end
 
   defp kind(:ok), do: ""

@@ -46,10 +46,19 @@ defmodule Ehosctl.Install do
   the sign-in limits are, and `upgrade` keeps it too: Helm does not reuse a release's values, so a
   list not given again would be emptied. `EhosPlatform.Install` refuses a domain on the Public
   Suffix List, the console's host, and allowed domains without public certificates.
+
+  The installation's GitHub App, through which each person links a GitHub account by signing in
+  with GitHub (eh-os D-222), is registered on GitHub by `--github-app`, under the GitHub account
+  of the person who runs it or the organization `--github-app-owner` names, and kept by every
+  later install or upgrade. Its client secret goes to the cluster alone, never to a file or the
+  terminal; `GITHUB_APP_CLIENT_SECRET` replaces it there when GitHub gives a new one. An EHOS
+  before 0.40.0 has no GitHub App, so a move to one is refused while the installation has one.
   """
 
   # The name under which config.json marks that OpenBao's key was warned of (T-30, T-36).
   @openbao_mark :openbao_key_owner
+  # eh-os D-222: the first EHOS with a GitHub App.
+  @github_app_since "0.40.0"
 
   @behaviour Ehosctl.Command
 
@@ -101,11 +110,22 @@ defmodule Ehosctl.Install do
                 "ehos.<address>.sslip.io on a first install, from the address of the tunnel."
           ]
         ] ++
-          sign_in_options() ++ mail_options() ++ switch_options() ++ allowed_domains_options(),
+          sign_in_options() ++
+          mail_options() ++
+          switch_options() ++ allowed_domains_options() ++ github_app_options(),
       flags:
         four_eyes_flags() ++
           mail_flags() ++
-          switch_flags() ++ public_certificates_flags() ++ allowed_domains_flags()
+          switch_flags() ++
+          public_certificates_flags() ++
+          allowed_domains_flags() ++
+          github_app_flags() ++
+          [
+            yes: [
+              long: "--yes",
+              help: "With --github-app, replace the GitHub App without a question."
+            ]
+          ]
     ]
   end
 
@@ -242,14 +262,231 @@ defmodule Ehosctl.Install do
          # another (ehos-tools#902).
          {:ok, allowed_domains} <- allowed_domains(parsed, installed.allowed_domains, version),
          # eh-os D-170, T-29: kept, as Helm would otherwise drop the list.
-         {:ok, external} <- external_databases(installed, version) do
+         {:ok, external} <- external_databases(installed, version),
+         # eh-os D-222: kept, as Helm would otherwise drop the app's client id.
+         {:ok, github_app} <- github_app(parsed, Map.get(installed, :github_app), version) do
       {:ok,
        [
          sign_in: sign_in,
          four_eyes: four_eyes,
          mail: mail,
-         allowed_domains: allowed_domains
+         allowed_domains: allowed_domains,
+         github_app: github_app
        ] ++ external}
+    end
+  end
+
+  @doc """
+  The option that names the organization to own the GitHub App `--github-app` registers,
+  `install`'s and `upgrade`'s (eh-os D-222).
+  """
+  @spec github_app_options() :: keyword()
+  def github_app_options do
+    [
+      github_app_owner: [
+        long: "--github-app-owner",
+        value_name: "ORG",
+        help:
+          "The GitHub organization that owns the GitHub App that --github-app registers. By " <>
+            "default the GitHub account that you are signed in to GitHub with."
+      ]
+    ]
+  end
+
+  @doc "The flag that registers the installation's GitHub App, `install`'s and `upgrade`'s."
+  @spec github_app_flags() :: keyword()
+  def github_app_flags do
+    [
+      github_app: [
+        long: "--github-app",
+        help:
+          "Register a GitHub App on GitHub for this installation, in the browser. Each person " <>
+            "then links a GitHub account by signing in with GitHub. Needs EHOS " <>
+            "#{@github_app_since} or later."
+      ]
+    ]
+  end
+
+  @doc """
+  The GitHub App to install `version` with, as `EhosPlatform.Install.server/1`'s `:github_app`
+  (eh-os D-222): `running`, the client id of the running EHOS's app
+  (`t:EhosPlatform.Install.installed/0`), kept, with the client secret the cluster holds, or `nil`
+  for none. `--github-app` is refused for an EHOS before #{@github_app_since}, and gives `nil`
+  here: `registered_github_app/5` registers the new app once every check has passed. A move to an
+  EHOS before #{@github_app_since} is refused while the installation has an app, since no one
+  could link a GitHub account there.
+  """
+  @spec github_app(Optimus.ParseResult.t(), String.t() | :unreadable | nil, String.t()) ::
+          {:ok, %{String.t() => String.t()} | nil} | {:error, :invalid, String.t()}
+  def github_app(parsed, running, version),
+    do:
+      github_app_of(
+        running,
+        parsed.flags[:github_app] == true,
+        parsed.options[:github_app_owner],
+        version
+      )
+
+  defp github_app_of(_running, false, owner, _version) when owner != nil,
+    do:
+      {:error, :invalid,
+       "--github-app-owner names the owner of the GitHub App that --github-app registers. Give " <>
+         "--github-app with it, or leave it out. ehosctl changed nothing."}
+
+  defp github_app_of(running, true, owner, version) do
+    cond do
+      owner != nil and not Ehosctl.GitHubApp.owner?(owner) ->
+        {:error, :invalid,
+         "--github-app-owner must be the name of a GitHub organization, and " <>
+           "#{Refusal.shown(inspect(owner))} is not one. ehosctl changed nothing."}
+
+      not since?(version, @github_app_since) ->
+        {:error, :invalid,
+         "EHOS #{version} has no GitHub App: --github-app needs EHOS #{@github_app_since} or " <>
+           "later. Install #{@github_app_since} or later. ehosctl changed nothing."}
+
+      # The app that runs stays until the new one is registered, so a refusal changes nothing.
+      true ->
+        {:ok, if(is_binary(running), do: %{"client_id" => running})}
+    end
+  end
+
+  defp github_app_of(nil, false, nil, _version), do: {:ok, nil}
+
+  defp github_app_of(:unreadable, false, nil, _version),
+    do:
+      {:error, :invalid,
+       "EHOS on this server runs with a GitHub App setting that ehosctl did not write. Give " <>
+         "--github-app to register a new app. ehosctl changed nothing."}
+
+  defp github_app_of(running, false, nil, version) do
+    if since?(version, @github_app_since),
+      do: {:ok, %{"client_id" => running}},
+      else:
+        {:error, :invalid,
+         "EHOS on this server has a GitHub App, and EHOS #{version} cannot use it: no one " <>
+           "could link a GitHub account. Install #{@github_app_since} or later. ehosctl " <>
+           "changed nothing."}
+  end
+
+  @doc """
+  The GitHub App `kept` (`github_app/3`) with the client secret `GITHUB_APP_CLIENT_SECRET` gives in
+  `env`, which replaces the one the cluster holds, as after the secret is rotated on GitHub. The
+  variable is refused with `--github-app`, whose new app has its own secret, and when there is no
+  app to give it to.
+  """
+  @spec github_app_secret(%{String.t() => String.t()} | nil, Optimus.ParseResult.t(), map()) ::
+          {:ok, %{String.t() => String.t()} | nil} | {:error, :invalid, String.t()}
+  def github_app_secret(kept, parsed, env),
+    do: secret_for(kept, parsed.flags[:github_app] == true, env["GITHUB_APP_CLIENT_SECRET"])
+
+  defp secret_for(kept, _new?, secret) when secret in [nil, ""], do: {:ok, kept}
+
+  defp secret_for(_kept, true, _secret),
+    do:
+      {:error, :invalid,
+       "GITHUB_APP_CLIENT_SECRET is set, but --github-app registers a new GitHub App with a " <>
+         "secret of its own. Unset GITHUB_APP_CLIENT_SECRET. ehosctl changed nothing."}
+
+  defp secret_for(nil, false, _secret),
+    do:
+      {:error, :invalid,
+       "GITHUB_APP_CLIENT_SECRET is set, but EHOS has no GitHub App to use it with. Give " <>
+         "--github-app to register one, or unset GITHUB_APP_CLIENT_SECRET. ehosctl changed " <>
+         "nothing."}
+
+  defp secret_for(kept, false, secret), do: {:ok, Map.put(kept, "client_secret", secret)}
+
+  @doc """
+  The GitHub App `--github-app` registers on GitHub for the installation `name`, whose console is
+  at `host` (`nil`: the one the tunnel's address gives), or `nil` without the flag. When the
+  installation has an app already, the person is asked first: the new app replaces it, and the
+  old one stays on GitHub. `opts` as `call/3`'s.
+  """
+  @spec registered_github_app(
+          Optimus.ParseResult.t(),
+          Platform.installed(),
+          String.t(),
+          String.t() | nil,
+          keyword()
+        ) ::
+          {:ok, Ehosctl.GitHubApp.registered() | nil}
+          | :not_confirmed
+          | {:error, Ehosctl.Output.kind(), Failure.message()}
+  def registered_github_app(parsed, installed, name, host, opts) do
+    with true <- parsed.flags[:github_app] == true || {:ok, nil},
+         :ok <- replace_confirmed(Map.get(installed, :github_app), name, parsed),
+         {:ok, host} <- console_host(host, name, opts) do
+      Ehosctl.GitHubApp.current().register(
+        %{installation: name, host: host, owner: parsed.options[:github_app_owner]},
+        []
+      )
+    end
+  end
+
+  defp replace_confirmed(running, name, parsed) when is_binary(running),
+    do:
+      confirmed(
+        "EHOS on #{name} has a GitHub App already. The new app replaces it, and the GitHub " <>
+          "accounts that people linked stay linked. The old app stays on GitHub until you " <>
+          "delete it. Register a new GitHub App?",
+        parsed
+      )
+
+  defp replace_confirmed(_running, _name, _parsed), do: :ok
+
+  defp console_host(host, _name, _opts) when is_binary(host), do: {:ok, host}
+
+  defp console_host(nil, name, opts) do
+    case Platform.tunnel_address(name: name, home: Ehosctl.Server.home(opts)) do
+      nil ->
+        {:error, :invalid,
+         "ehosctl cannot tell the host of the console of #{name}, which the GitHub App calls " <>
+           "back. Give --host. ehosctl changed nothing."}
+
+      address ->
+        {:ok, Platform.sslip_host(address)}
+    end
+  end
+
+  @doc """
+  Installs with the GitHub App `registered` (`registered_github_app/5`), when there is one, in
+  place of the one `opts` kept, and names it in the result: GitHub made it, so a failed install
+  says to delete it there. `install/4` otherwise.
+  """
+  @spec install_with_app(
+          String.t(),
+          %{String.t() => String.t()},
+          String.t() | nil,
+          keyword(),
+          Ehosctl.GitHubApp.registered() | nil
+        ) :: Ehosctl.Command.result()
+  def install_with_app(name, wanted, host, opts, nil), do: install(name, wanted, host, opts)
+
+  def install_with_app(name, wanted, host, opts, registered) do
+    app = Map.take(registered, ["client_id", "client_secret"])
+
+    case install(name, wanted, host, Keyword.put(opts, :github_app, app)) do
+      {:ok, done} ->
+        {:ok,
+         %{
+           done
+           | text:
+               Output.lines([
+                 done.text,
+                 "",
+                 "People link their GitHub accounts through the GitHub App " <>
+                   "#{Refusal.shown(registered["name"])}: #{Refusal.shown(registered["html_url"])}"
+               ])
+         }}
+
+      {:error, kind, message} ->
+        {:error, kind,
+         Failure.added(
+           message,
+           " GitHub made the GitHub App #{Refusal.shown(registered["name"])}, and EHOS does " <>
+             "not use it. Delete it on GitHub: #{Refusal.shown(registered["html_url"])}"
+         )}
     end
   end
 
@@ -832,21 +1069,33 @@ defmodule Ehosctl.Install do
              Ehosctl.SystemEnv.current().all(),
              parsed.flags[:no_mail] == true
            ),
+         {:ok, github_app} <-
+           github_app_secret(kept[:github_app], parsed, Ehosctl.SystemEnv.current().all()),
          :ok <- warn_relay(mail),
          :ok <- warn_left_out(installed),
+         host = parsed.options[:host] || installed.host,
+         {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
          {:ok, done} <-
-           install(
+           install_with_app(
              name,
              wanted,
-             parsed.options[:host] || installed.host,
+             host,
              opts
              |> Keyword.merge(kept)
+             |> Keyword.put(:github_app, github_app)
              |> Keyword.merge(switch(parsed))
              |> Keyword.put(:public_certificates, parsed.flags[:public_certificates] == true)
-             |> Keyword.put(:skip_port_53_check, parsed.flags[:skip_port_53_check] == true)
+             |> Keyword.put(:skip_port_53_check, parsed.flags[:skip_port_53_check] == true),
+             registered
            ) do
       warn_failed_before(installed)
       {:ok, done}
+    else
+      :not_confirmed ->
+        {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
+
+      error ->
+        error
     end
   end
 
@@ -1048,8 +1297,9 @@ defmodule Ehosctl.Install do
   `:four_eyes`, what `four_eyes/3` gave (eh-os D-105), or none for the chart's, and `:mail`, the
   SMTP server `mail/2` gave (eh-os D-36), or none to send no mail,
   `:external_databases` and `:external_under_development`, what `external_databases/2` gave, or
-  none for the chart's, and `:keep_smtp_password`, `true` to keep the SMTP password the cluster
-  holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail.
+  none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
+  holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
+  `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none.
   """
   @spec install(String.t(), %{String.t() => String.t()}, String.t() | nil, keyword()) ::
           Ehosctl.Command.result()
@@ -1073,6 +1323,7 @@ defmodule Ehosctl.Install do
                    external_databases: Keyword.get(opts, :external_databases),
                    external_under_development: Keyword.get(opts, :external_under_development),
                    smtp_password: smtp_password(opts, env),
+                   github_app: Keyword.get(opts, :github_app),
                    token: env["GHCR_TOKEN"],
                    username: env["GHCR_USERNAME"],
                    # eh-os#823: a server running k3s's Traefik is switched over SSH first,

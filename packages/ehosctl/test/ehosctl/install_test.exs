@@ -571,7 +571,7 @@ defmodule Ehosctl.InstallTest do
              Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
-                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN]
+                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG]
 
              FLAGS:
 
@@ -610,6 +610,12 @@ defmodule Ehosctl.InstallTest do
                  --no-allowed-domains         Remove all allowed domains. Remove each mapped
                                               domain first: EHOS refuses a route for a domain
                                               that is not allowed.
+                 --github-app                 Register a GitHub App on GitHub for this
+                                              installation, in the browser. Each person then
+                                              links a GitHub account by signing in with
+                                              GitHub. Needs EHOS 0.40.0 or later.
+                 --yes                        With --github-app, replace the GitHub App
+                                              without a question.
 
              OPTIONS:
 
@@ -651,6 +657,9 @@ defmodule Ehosctl.InstallTest do
                                            has. By default EHOS keeps its list. Needs public
                                            certificates. Format: lowercase, as an A-label,
                                            never on the Public Suffix List.
+                 --github-app-owner        The GitHub organization that owns the GitHub App
+                                           that --github-app registers. By default the GitHub
+                                           account that you are signed in to GitHub with.
 
              Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -1309,6 +1318,177 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # eh-os D-222: the GitHub App through which each person links a GitHub account.
+  describe "install's GitHub App" do
+    setup %{github: github, opts: opts} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.40.0"), release("0.39.0")])
+
+      File.write!(
+        Path.join([opts[:home], "acme", "tunnel.json"]),
+        ~s({"address": "192.0.2.7"})
+      )
+
+      :ok
+    end
+
+    @running_0_40 %{"version" => "0.40.0", "image" => @image, "chart" => @chart}
+    @registered %{
+      "name" => "EHOS acme a1b2c3",
+      "html_url" => "https://github.com/apps/ehos-acme-a1b2c3",
+      "client_id" => "Iv23liAbC",
+      "client_secret" => "the-client-secret"
+    }
+
+    test "is registered on GitHub with --github-app, and its client id and secret go to the platform",
+         %{opts: opts} do
+      expect(Ehosctl.GitHubAppMock, :register, fn request, [] ->
+        assert request == %{
+                 installation: "acme",
+                 host: "ehos.192-0-2-7.sslip.io",
+                 owner: "EmpoweredHouse"
+               }
+
+        {:ok, @registered}
+      end)
+
+      assert ehosctl(
+               ~w(install --installation acme --github-app --github-app-owner EmpoweredHouse),
+               opts
+             ) ==
+               {0,
+                installed("acme") <>
+                  "\nPeople link their GitHub accounts through the GitHub App EHOS acme " <>
+                  "a1b2c3: https://github.com/apps/ehos-acme-a1b2c3\n", ""}
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_40,
+        github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "the-client-secret"}
+      })
+    end
+
+    test "is kept from the running EHOS, with the secret the cluster holds or GITHUB_APP_CLIENT_SECRET",
+         %{opts: opts} do
+      runs(%{running: @running_0_40, github_app: "Iv23liAbC"})
+
+      {0, _stdout, ""} = ehosctl(~w(install --installation acme), opts)
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_40,
+        github_app: %{"client_id" => "Iv23liAbC"}
+      })
+
+      stub_env(Map.put(@env, "GITHUB_APP_CLIENT_SECRET", "rotated"))
+      {0, _stdout, ""} = ehosctl(~w(install --installation acme), opts)
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_40,
+        github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "rotated"}
+      })
+    end
+
+    test "replaces the running EHOS's app only once the person says yes", %{opts: opts} do
+      runs(%{running: @running_0_40, github_app: "Iv23liOld"})
+      test = self()
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test, {:asked, question})
+        "n\n"
+      end)
+
+      assert ehosctl(~w(install --installation acme --github-app), opts) ==
+               {0, "· ehosctl changed nothing.\n", ""}
+
+      assert_received {:asked, question}
+
+      assert question ==
+               "EHOS on acme has a GitHub App already. The new app replaces it, and the GitHub " <>
+                 "accounts that people linked stay linked. The old app stays on GitHub until " <>
+                 "you delete it. Register a new GitHub App? [y/N] "
+
+      refute_received {:server, _server}
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request, [] -> {:ok, @registered} end)
+      {0, _stdout, ""} = ehosctl(~w(install --installation acme --github-app --yes), opts)
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_40,
+        github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "the-client-secret"}
+      })
+    end
+
+    test "says to delete the app GitHub made when the install fails", %{opts: opts} do
+      Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
+      expect(Ehosctl.GitHubAppMock, :register, fn _request, [] -> {:ok, @registered} end)
+
+      {1, "", stderr} = ehosctl(~w(install --installation acme --github-app), opts)
+
+      assert stderr =~
+               "GitHub made the GitHub App EHOS acme a1b2c3, and EHOS does not use it. Delete " <>
+                 "it on GitHub: https://github.com/apps/ehos-acme-a1b2c3"
+
+      refute stderr =~ "the-client-secret"
+    end
+
+    test "registers nothing when a check refuses the install", %{opts: opts} do
+      for {args, env, said} <- [
+            {~w(--version 0.39.0 --github-app), @env,
+             "EHOS 0.39.0 has no GitHub App: --github-app needs EHOS 0.40.0 or later. Install " <>
+               "0.40.0 or later. ehosctl changed nothing."},
+            {~w(--github-app-owner EmpoweredHouse), @env,
+             "--github-app-owner names the owner of the GitHub App that --github-app " <>
+               "registers. Give --github-app with it, or leave it out. ehosctl changed nothing."},
+            {~w(--github-app --github-app-owner a/b), @env,
+             "--github-app-owner must be the name of a GitHub organization, and \"a/b\" is not " <>
+               "one. ehosctl changed nothing."},
+            {~w(--github-app), Map.put(@env, "GITHUB_APP_CLIENT_SECRET", "s"),
+             "GITHUB_APP_CLIENT_SECRET is set, but --github-app registers a new GitHub App " <>
+               "with a secret of its own. Unset GITHUB_APP_CLIENT_SECRET. ehosctl changed " <>
+               "nothing."},
+            {[], Map.put(@env, "GITHUB_APP_CLIENT_SECRET", "s"),
+             "GITHUB_APP_CLIENT_SECRET is set, but EHOS has no GitHub App to use it with. Give " <>
+               "--github-app to register one, or unset GITHUB_APP_CLIENT_SECRET. ehosctl " <>
+               "changed nothing."}
+          ] do
+        stub_env(env)
+
+        assert ehosctl(["install", "--installation", "acme" | args], opts) ==
+                 {2, "", "ehosctl: #{said}\n"},
+               inspect(args)
+      end
+
+      refute_received {:server, _server}
+    end
+  end
+
+  describe "github_app/3" do
+    setup do
+      {:ok, parsed} = Optimus.parse(Optimus.new!(Ehosctl.Install.spec()), [])
+      %{parsed: parsed}
+    end
+
+    test "keeps the running app, and refuses a move to an EHOS without one while there is one",
+         %{parsed: parsed} do
+      assert Ehosctl.Install.github_app(parsed, "Iv23liAbC", "0.40.0") ==
+               {:ok, %{"client_id" => "Iv23liAbC"}}
+
+      assert Ehosctl.Install.github_app(parsed, nil, "0.39.0") == {:ok, nil}
+
+      assert Ehosctl.Install.github_app(parsed, "Iv23liAbC", "0.39.0") ==
+               {:error, :invalid,
+                "EHOS on this server has a GitHub App, and EHOS 0.39.0 cannot use it: no one " <>
+                  "could link a GitHub account. Install 0.40.0 or later. ehosctl changed nothing."}
+
+      assert Ehosctl.Install.github_app(parsed, :unreadable, "0.40.0") ==
+               {:error, :invalid,
+                "EHOS on this server runs with a GitHub App setting that ehosctl did not " <>
+                  "write. Give --github-app to register a new app. ehosctl changed nothing."}
+    end
+  end
+
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
   # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
@@ -1441,6 +1621,7 @@ defmodule Ehosctl.InstallTest do
              allowed_domains: nil,
              external_databases: nil,
              external_under_development: nil,
+             github_app: nil,
              warnings: [],
              last: nil
            },
@@ -1514,7 +1695,8 @@ defmodule Ehosctl.InstallTest do
         switch_traefik: false,
         public_certificates: false,
         skip_port_53_check: false,
-        ssh_key: nil
+        ssh_key: nil,
+        github_app: nil
       })
       |> Map.merge(fields)
 

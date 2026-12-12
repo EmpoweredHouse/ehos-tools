@@ -7,8 +7,8 @@ defmodule Ehosctl.SignInTest do
   alias Ehosctl.FakeIssuer
   alias Ehosctl.HTTP
   alias Ehosctl.HTTPImpl
+  alias Ehosctl.Loopback
   alias Ehosctl.SignIn
-  alias Ehosctl.SignIn.Loopback
   alias Ehosctl.SignInImpl
 
   @ca_changed "If the installation's CA changed, sign in to staging again with EHOSCTL_CA_FILE " <>
@@ -16,7 +16,7 @@ defmodule Ehosctl.SignInTest do
   @sign_in_with_ca "EHOSCTL_CA_FILE=FILE ehosctl login --installation staging"
 
   doctest Ehosctl.SignIn
-  doctest Ehosctl.SignIn.Page
+  doctest Ehosctl.Loopback.Page
 
   # A sign-in's request, and the issuer it was sent to, as `SignIn.callback/3` reads them.
   @request %{state: "the-state", nonce: "n", verifier: "v", redirect_uri: "r"}
@@ -852,7 +852,7 @@ defmodule Ehosctl.SignInTest do
     test "uses only classes the design system defines" do
       html =
         %{tone: :error, title: "t", text: "x", hint: "h"}
-        |> Ehosctl.SignIn.Page.render()
+        |> Ehosctl.Loopback.Page.render()
         |> IO.iodata_to_binary()
 
       [styles, body] = String.split(html, "</style>", parts: 2)
@@ -1085,7 +1085,9 @@ defmodule Ehosctl.SignInTest do
   # The page a callback answered `{:done, _, %{tone: :ok, title: "Done", text: "Done."}}` gets.
   defp done_page,
     do:
-      IO.iodata_to_binary(Ehosctl.SignIn.Page.render(%{tone: :ok, title: "Done", text: "Done."}))
+      IO.iodata_to_binary(
+        Ehosctl.Loopback.Page.render(%{tone: :ok, title: "Done", text: "Done."})
+      )
 
   # The headers the loopback listener answers with, as `:httpc` gives them.
   defp loopback_headers(type, length) do

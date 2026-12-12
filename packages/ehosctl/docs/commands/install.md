@@ -209,6 +209,40 @@ names the host of the relay under `needs.egress` can then send as anyone in the 
 company. Its mail agreement does not stop it. If applications of others run on the installation,
 give EHOS a user of the relay. Then make the relay require that user, not the address of the server.
 
+## Let people link their GitHub accounts
+
+EHOS deploys from a GitHub Actions job only for a person who linked the GitHub account that
+started the job. A person links an account with `ehosctl github link`
+([GitHub Actions](github-actions.md)), through a GitHub App of the installation. `--github-app`
+registers that app on GitHub. It needs EHOS 0.40.0 or later.
+
+```sh
+ehosctl install --installation acme --github-app --github-app-owner acme-corp
+```
+
+1. ehosctl opens a page in the browser. Select **Continue to GitHub**.
+2. On GitHub, select **Create GitHub App**. GitHub makes the app under the organization that
+   `--github-app-owner` names. Without the option, GitHub makes it under your own account.
+3. ehosctl installs EHOS with the app, and prints the page of the app on GitHub.
+
+The app asks for no permission, and its webhook is off. Other people can authorize it, so that
+developers outside the organization can link their accounts. ehosctl writes the client secret of
+the app into the Secret `ehos-github-app` in `ehos-system`, and the governance plane restarts to use
+it. ehosctl does not keep the secret, the private key or the webhook secret that GitHub gives.
+
+`install` and `upgrade` keep the app that EHOS uses. If you give `--github-app` again, ehosctl asks
+before the new app replaces the old one. `--yes` answers the question. The accounts that people linked stay
+linked. Delete the old app on GitHub, under Settings, Developer settings, GitHub Apps.
+
+If you make a new client secret on GitHub, give it to EHOS:
+
+```sh
+GITHUB_APP_CLIENT_SECRET=… ehosctl install --installation acme
+```
+
+If the install fails after GitHub made the app, ehosctl says so. Delete that app on GitHub, and run
+the command again.
+
 ## What install refuses
 
 Before it changes anything, `install` reads the version, the image and the chart from the Helm
@@ -217,6 +251,7 @@ release, in its last deployed revision.
 - If the same version runs, `install` installs it again. This changes nothing in place.
 - If another version runs, `install` refuses. Run `ehosctl upgrade` to move to another version.
 - If the same version runs, but its release now names other digests, `install` refuses.
+- If EHOS has a GitHub App, `install` refuses an EHOS before 0.40.0, which cannot use it.
 - If EHOS was installed with `mix ehos.install`, `install` cannot read its version and refuses. Run
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
