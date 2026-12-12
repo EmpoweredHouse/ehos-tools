@@ -41,6 +41,7 @@ defmodule EhosPlatform.Secret do
           | :acme_dns_account
           | :pull_credential
           | :smtp_password
+          | :github_app_client_secret
           | :openbao_key
           | :console_tls_key
           | :refresh_token
@@ -154,6 +155,12 @@ defmodule EhosPlatform.Secret do
     smtp_password: %{
       label: "SMTP password",
       weight: "With the SMTP password, a person can send mail as the installation.",
+      keeper: :cluster
+    },
+    github_app_client_secret: %{
+      label: "GitHub App client secret",
+      weight:
+        "With the client secret of the GitHub App, a person can ask GitHub who signs in to the app, as the installation.",
       keeper: :cluster
     },
     openbao_key: %{
