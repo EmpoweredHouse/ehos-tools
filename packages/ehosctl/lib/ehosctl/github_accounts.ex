@@ -30,8 +30,14 @@ defmodule Ehosctl.GitHubAccounts do
 
   # How often the attempt is read, and how long past its `expires_at`: EHOS gives an attempt
   # that GitHub answers late its outcome then, so a last read after the expiry can still see it.
+  @linked "EHOS linked your GitHub account. A GitHub Actions job that it starts deploys on " <>
+            "your behalf."
   @poll_ms 3_000
-  @grace_seconds 30
+  @grace_ms 30_000
+  # The wait EHOS's expires_at gives, read on this computer's clock, kept within these bounds, so
+  # a clock that is off waits neither for ever nor not at all. EHOS gives an attempt 10 minutes.
+  @min_wait_ms 60_000
+  @max_wait_ms 15 * 60_000
 
   # The console's advice when GitHub may still hold the person's authorization (refusals.md).
   @revoke "GitHub may still hold your authorization of the GitHub App of this installation. " <>
@@ -189,14 +195,17 @@ defmodule Ehosctl.GitHubAccounts do
   end
 
   defp awaited(attempt, opts) do
+    clock = Ehosctl.Clock.current()
     {:ok, expires_at, _offset} = DateTime.from_iso8601(attempt["expires_at"])
-    poll(attempt, DateTime.add(expires_at, @grace_seconds), opts)
+    wait = DateTime.diff(expires_at, clock.now(), :millisecond)
+    wait = wait |> max(@min_wait_ms) |> min(@max_wait_ms)
+    poll(attempt, clock.monotonic() + wait + @grace_ms, opts)
   end
 
   defp poll(attempt, deadline, opts) do
     clock = Ehosctl.Clock.current()
 
-    if DateTime.after?(clock.now(), deadline) do
+    if clock.monotonic() > deadline do
       {:error, :failed,
        Failure.new("You did not finish the link in the browser in time.", to_do: [@again])}
     else
@@ -233,18 +242,7 @@ defmodule Ehosctl.GitHubAccounts do
   # Linked: the person's accounts, since the attempt does not name the one linked. A link the
   # person already had keeps its time, so the account is not picked out of the list.
   defp linked(%{"outcome" => "linked"} = attempt, opts) do
-    with {:ok, accounts} <- accounts(opts, "/api/v1/me/github-accounts") do
-      {:ok,
-       %{
-         text: [
-           "EHOS linked your GitHub account. A GitHub Actions job that it starts deploys on " <>
-             "your behalf.\n\n",
-           mine_text(accounts)
-         ],
-         json: %{attempt: attempt, accounts: accounts},
-         warnings: revoke_warning(attempt)
-       }}
-    end
+    linked_with(attempt, accounts(opts, "/api/v1/me/github-accounts"))
   end
 
   defp linked(%{"outcome" => outcome} = attempt, _opts) do
@@ -259,6 +257,33 @@ defmodule Ehosctl.GitHubAccounts do
   end
 
   defp outcome_sentence(outcome) when is_binary(outcome), do: Refusal.sentence(outcome)
+
+  defp linked_with(attempt, {:ok, accounts}),
+    do:
+      {:ok,
+       %{
+         text: [@linked <> "\n\n", mine_text(accounts)],
+         json: %{attempt: attempt, accounts: accounts},
+         warnings: revoke_warning(attempt)
+       }}
+
+  # The link is made: a failed read of the list after it does not undo it.
+  defp linked_with(attempt, {:error, kind, message, _data}),
+    do: linked_with(attempt, {:error, kind, message})
+
+  defp linked_with(attempt, {:error, _kind, message}),
+    do:
+      {:ok,
+       %{
+         text: @linked,
+         json: %{attempt: attempt, accounts: nil},
+         warnings:
+           revoke_warning(attempt) ++
+             [
+               {"ehosctl could not list your GitHub accounts.",
+                Failure.sentence(message) <> " Run ehosctl github list to see them."}
+             ]
+       }}
 
   defp revoke_warning(%{"revoke_failed" => true}),
     do: [{"GitHub may still hold your authorization.", @revoke}]

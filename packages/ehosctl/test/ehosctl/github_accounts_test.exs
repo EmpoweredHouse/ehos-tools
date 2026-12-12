@@ -186,6 +186,50 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert length(FakeProvider.requests(provider, "GET #{@attempts}/#{@attempt}")) == 211
     end
 
+    # A clock off from EHOS's: an expires_at a day away, or an hour gone, read on this computer.
+    test "waits at least a minute and at most 15, whatever expires_at says", %{
+      provider: provider,
+      opts: opts
+    } do
+      for {seconds, reads} <- [{86_400, 311}, {-3_600, 31}] do
+        FakeProvider.stub_api(provider, "POST", @attempts, fn _request ->
+          {201,
+           %{
+             "attempt" => waiting(seconds),
+             "url" => "#{provider.issuer}/github-accounts?attempt=#{@attempt}"
+           }}
+        end)
+
+        before = length(FakeProvider.requests(provider, "GET #{@attempts}/#{@attempt}"))
+        api(provider, "GET", "#{@attempts}/#{@attempt}", 200, %{"attempt" => waiting(seconds)})
+
+        {1, "", _stderr} = ehosctl(["github", "link"], opts)
+
+        # Every 3 seconds, up to the bound and 30 seconds after, that one included.
+        assert length(FakeProvider.requests(provider, "GET #{@attempts}/#{@attempt}")) - before ==
+                 reads
+      end
+    end
+
+    # The link is made: the read of the list after it failing does not undo it.
+    test "says the account is linked when the list after it cannot be read", %{
+      provider: provider,
+      opts: opts
+    } do
+      started(provider, "#{provider.issuer}/github-accounts?attempt=#{@attempt}")
+      answers(provider, [outcome("linked")])
+      api(provider, "GET", "/api/v1/me/github-accounts", 503, %{})
+
+      assert {0, stdout, stderr} = ehosctl(["github", "link"], opts)
+
+      assert stdout ==
+               "EHOS linked your GitHub account. A GitHub Actions job that it starts deploys " <>
+                 "on your behalf.\n"
+
+      assert stderr =~ "! ehosctl could not list your GitHub accounts.\n"
+      assert stderr =~ "Run ehosctl github list to see them."
+    end
+
     test "opens no page outside the installation, and reads no other attempt", %{
       provider: provider,
       opts: opts
@@ -316,9 +360,10 @@ defmodule Ehosctl.GitHubAccountsTest do
   end
 
   # An attempt that expires 10 minutes from the clock's now, waiting.
-  defp waiting do
+  # An attempt EHOS waits on, which expires `seconds` from now on this computer's clock.
+  defp waiting(seconds \\ 600) do
     expires_at =
-      Ehosctl.Clock.current().now() |> DateTime.add(600) |> DateTime.to_iso8601()
+      Ehosctl.Clock.current().now() |> DateTime.add(seconds) |> DateTime.to_iso8601()
 
     %{
       "id" => @attempt,
