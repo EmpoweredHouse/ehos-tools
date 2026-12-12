@@ -1,0 +1,7 @@
+project: ehos_tunnel
+kind: Security
+body: '`ehos_tunnel` asks for Mint 1.12 or a later 1.x, which fixes CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856, CVE-2026-144881 and CVE-2026-142018. The CA given as `:cacerts` or `:cacertfile` must be a CA certificate or self-signed. A tunnel closes when the gateway takes nothing it sends for 30 seconds, and a `:cacertfile` rewritten at the same path is read again.'
+time: 2026-12-12T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2315

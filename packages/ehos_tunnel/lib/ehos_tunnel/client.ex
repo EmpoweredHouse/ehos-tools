@@ -71,9 +71,8 @@ defmodule EhosTunnel.ClientImpl do
   - `:cacerts`, a list of DER certificates, or `:cacertfile`, a PEM file: the CA the gateway's
     certificate is verified against: the gateway CA that EHOS gives as `gatewayCa`, and the
     caller keeps from its first login (eh-os D-181), never the system's roots. One is required;
-    the gateway's certificate must also name the URL's host. Prefer `:cacerts`: Mint keeps what
-    it read of each `:cacertfile` path for the life of the VM, so a file rewritten at the same
-    path is not read again;
+    the gateway's certificate must also name the URL's host, and the CA must be a CA certificate
+    or self-signed;
   - `:port`: the local port, 0 (the default) for one the system chooses;
   - `:on_event`: a function of one `t:EhosTunnel.Client.event/0`, called in the tunnel's or the
     listener's process; by default it does nothing;
