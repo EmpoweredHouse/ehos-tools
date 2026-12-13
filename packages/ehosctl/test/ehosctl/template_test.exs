@@ -64,9 +64,11 @@ defmodule Ehosctl.TemplateTest do
       Regex.run(~r/^  "phx_new": \{:hex, :phx_new, "([^"]+)"/m, lock, capture: :all_but_first)
 
     assert locked == [Template.phx_new()], """
-    A new phx_new pin moves ehos_app's lock with it: in packages/ehos_app, \
-    `mix deps.update phx_new` to the pinned version. If its welcome page changed, add the \
-    page's hash to @phoenix_home_pages in ehos_app.install.ex.
+    ehos_app's mix.lock holds phx_new #{inspect(locked)}, and ehosctl pins \
+    #{Template.phx_new()}: move the two together. To move the lock, require \
+    "== <pin>" in packages/ehos_app/mix.exs, run `mix deps.update phx_new` there, and \
+    put back "~> <pin>". If the pinned welcome page changed, add its hash to \
+    @phoenix_home_pages in ehos_app.install.ex.
     """
   end
 
