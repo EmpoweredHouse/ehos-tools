@@ -116,6 +116,41 @@ defmodule ChangelogWorkflowTest do
     assert run(repo) == {@ehosctl_missing, 1}
   end
 
+  # Git reports a fragment a pull request renames as renamed, not added (ehos-tools#1580).
+  test "a fragment the pull request renames and changes covers its package", %{repo: repo} do
+    fragment = "project: ehos_platform\nkind: Changed\nbody: The server runs OpenTofu 1.10.\n"
+    write!(repo, ".changes/unreleased/ehos_platform-0.22.0.yaml", fragment)
+    commit!(repo, "a fragment on main")
+
+    File.rm!(Path.join(repo, ".changes/unreleased/ehos_platform-0.22.0.yaml"))
+
+    write!(
+      repo,
+      ".changes/unreleased/ehos_platform-0.23.0.yaml",
+      String.replace(fragment, "1.10", "1.11")
+    )
+
+    write!(
+      repo,
+      "packages/ehos_platform/lib/ehos_platform.ex",
+      "defmodule EhosPlatform do\nend\n"
+    )
+
+    commit!(repo, "rename the fragment")
+
+    assert run(repo, [{"EHOSCTL_CODE", "false"}, {"EHOSCTL_CODE_FILES", ""}]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: a fragment has the change.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              """, 0}
+  end
+
   # A release's pull request sets the version in mix.exs, given here with any other change, and
   # adds the section of its notes.
   defp release!(repo, mix_exs) do
@@ -124,9 +159,10 @@ defmodule ChangelogWorkflowTest do
     commit!(repo, "Release ehos_platform 0.23.0")
   end
 
-  # What the paths filter gives the step for a change to ehos_platform's mix.exs alone.
-  defp run(repo) do
-    env = [
+  # What the paths filter gives the step for a change to ehos_platform's mix.exs alone, but for
+  # the outputs `overrides` names.
+  defp run(repo, overrides \\ []) do
+    defaults = [
       {"EHOSCTL_CODE", "true"},
       {"EHOSCTL_CODE_FILES", "packages/ehos_platform/mix.exs"},
       {"EHOS_APP_CODE", "false"},
@@ -140,6 +176,9 @@ defmodule ChangelogWorkflowTest do
       # A non-interactive bash runs the file this names; GitHub's runner sets none.
       {"BASH_ENV", nil}
     ]
+
+    env =
+      Enum.map(defaults, fn {name, value} -> List.keyfind(overrides, name, 0, {name, value}) end)
 
     System.cmd("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script()],
       cd: repo,
