@@ -21,6 +21,7 @@ defmodule Ehosctl.GitHubAccounts do
   alias Ehosctl.Config
   alias Ehosctl.Failure
   alias Ehosctl.Output
+  alias Ehosctl.Pages
   alias Ehosctl.Refusal
 
   require Ehosctl.Api
@@ -317,21 +318,14 @@ defmodule Ehosctl.GitHubAccounts do
     end
   end
 
+  # Every page: EHOS gives a person's own accounts 50 a page, each naming the next in its `Link`
+  # header (`Ehosctl.Pages`). A list in one answer, as a people manager's, is its only page.
   defp accounts(opts, path) do
     installation = Keyword.fetch!(opts, :installation)
+    spec = [key: "accounts", valid?: &account?/1, only: &only_account/1]
 
-    case Api.read(installation, path, opts) do
-      {:ok, %{"accounts" => accounts}} when is_list(accounts) ->
-        if Enum.all?(accounts, &account?/1),
-          do: {:ok, Enum.map(accounts, &only_account/1)},
-          else: Api.unexpected(installation)
-
-      {:ok, _body} ->
-        Api.unexpected(installation)
-
-      error ->
-        error
-    end
+    with {:ok, accounts, _more?} <- Pages.read(installation, path, spec, nil, opts),
+         do: {:ok, accounts}
   end
 
   defp an_id(id, look, opts) when Api.is_nameless(id),
