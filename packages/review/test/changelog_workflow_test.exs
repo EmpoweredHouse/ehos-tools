@@ -118,7 +118,14 @@ defmodule ChangelogWorkflowTest do
 
   # Git reports a fragment a pull request renames as renamed, not added (ehos-tools#1580).
   test "a fragment the pull request renames and changes covers its package", %{repo: repo} do
-    fragment = "project: ehos_platform\nkind: Changed\nbody: The server runs OpenTofu 1.10.\n"
+    fragment = """
+    project: ehos_platform
+    kind: Changed
+    body: |-
+      The server is made with OpenTofu 1.10, which the installation code runs from its own
+      checkout, and every program it starts runs through the command runner.
+    """
+
     write!(repo, ".changes/unreleased/ehos_platform-0.22.0.yaml", fragment)
     commit!(repo, "a fragment on main")
 
@@ -137,6 +144,9 @@ defmodule ChangelogWorkflowTest do
     )
 
     commit!(repo, "rename the fragment")
+
+    assert git!(repo, ["diff", "--name-status", "HEAD^1", "HEAD", "--", ".changes"]) =~
+             ~r/^R\d+\t/
 
     assert run(repo, [{"EHOSCTL_CODE", "false"}, {"EHOSCTL_CODE_FILES", ""}]) ==
              {"""
