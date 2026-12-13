@@ -3946,7 +3946,8 @@ defmodule EhosPlatform.InstallTest do
     # At the pinned charts, cert-manager's top-level `resources` is its controller's, and its
     # cainjector and webhook have their own; trust-manager's and CloudNativePG's are their
     # operator's. Requests alone: a memory limit would kill a controller that grows past it
-    # (ehos-tools#576).
+    # (ehos-tools#576). Traefik alone has a memory limit too, so that many connections cannot fill
+    # the node's memory (EmpoweredHouse/eh-os#2438).
     test "requests CPU and memory for every prerequisite's long-running pods", %{target: target} do
       calls = record_calls()
 
@@ -3963,7 +3964,11 @@ defmodule EhosPlatform.InstallTest do
                  "webhook.resources.requests.memory=48Mi"
                ],
                "trust-manager" => ["resources.requests.cpu=10m", "resources.requests.memory=48Mi"],
-               "traefik" => ["resources.requests.cpu=100m", "resources.requests.memory=64Mi"]
+               "traefik" => [
+                 "resources.limits.memory=512Mi",
+                 "resources.requests.cpu=100m",
+                 "resources.requests.memory=128Mi"
+               ]
              }
     end
 
@@ -3999,7 +4004,7 @@ defmodule EhosPlatform.InstallTest do
              }
     end
 
-    test "upgrades a prerequisite installed with no class or requests, leaving Traefik as it is",
+    test "upgrades a prerequisite installed with no class or requests, and Traefik from its old memory",
          %{target: target} do
       calls = mock_prerequisites_deployed_with(&before_class/1)
 
@@ -4011,7 +4016,7 @@ defmodule EhosPlatform.InstallTest do
                    false,
                    release_steps("cnpg", true) ++
                      release_steps("cert-manager", true) ++
-                     release_steps("trust-manager", true) ++ deployed_release_steps("traefik")
+                     release_steps("trust-manager", true) ++ release_steps("traefik", true)
                  )
                )
     end
@@ -4031,7 +4036,7 @@ defmodule EhosPlatform.InstallTest do
                    false,
                    deployed_release_steps("cnpg") ++
                      release_steps("cert-manager", true) ++
-                     release_steps("trust-manager", true) ++ deployed_release_steps("traefik")
+                     release_steps("trust-manager", true) ++ release_steps("traefik", true)
                  )
                )
     end
@@ -4049,7 +4054,7 @@ defmodule EhosPlatform.InstallTest do
                    false,
                    release_steps("cnpg", true) ++
                      release_steps("cert-manager", true) ++
-                     release_steps("trust-manager", true) ++ deployed_release_steps("traefik")
+                     release_steps("trust-manager", true) ++ release_steps("traefik", true)
                  )
                )
     end
@@ -6644,9 +6649,9 @@ defmodule EhosPlatform.InstallTest do
   defp helm_values(values) when values == %{}, do: {"null\n", 0}
   defp helm_values(values), do: {Jason.encode!(values), 0}
 
-  # A prerequisite's values as an installation before ehos-tools#576 has them: Traefik's as they
-  # are, the others' without the requests, and without the image digests 0.13.0 did not set.
-  defp before_requests(%{release: "traefik", values: values}), do: values
+  # A prerequisite's values as an installation before ehos-tools#576 has them: Traefik's as below,
+  # the others' without the requests, and without the image digests 0.13.0 did not set.
+  defp before_requests(%{release: "traefik"} = traefik), do: before_digests(traefik)
 
   defp before_requests(prerequisite) do
     prerequisite
@@ -6666,10 +6671,14 @@ defmodule EhosPlatform.InstallTest do
     |> drop_in("webhook", "image")
   end
 
+  # Traefik's, before EmpoweredHouse/eh-os#2438, with the 64Mi it requested and no memory limit.
+  defp before_digests(%{release: "traefik", values: values}),
+    do: Map.put(values, "resources", %{"requests" => %{"cpu" => "100m", "memory" => "64Mi"}})
+
   defp before_digests(%{values: values}), do: values
 
   # As before eh-os D-143 too: without the class as well.
-  defp before_class(%{release: "traefik", values: values}), do: values
+  defp before_class(%{release: "traefik"} = traefik), do: before_requests(traefik)
 
   defp before_class(prerequisite) do
     prerequisite
@@ -7790,9 +7799,11 @@ defmodule EhosPlatform.InstallTest do
       "--set",
       "rbac.namespaced=true",
       "--set",
+      "resources.limits.memory=512Mi",
+      "--set",
       "resources.requests.cpu=100m",
       "--set",
-      "resources.requests.memory=64Mi",
+      "resources.requests.memory=128Mi",
       "--set",
       "service.spec.externalTrafficPolicy=Local"
     ]

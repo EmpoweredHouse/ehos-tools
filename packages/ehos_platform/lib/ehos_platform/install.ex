@@ -3293,11 +3293,12 @@ defmodule EhosPlatform.Install do
   #
   # ehos-tools#576: each long-running pod requests half again the most memory it used, idle beside
   # one EHOS installation or issuing and renewing 300 certificates on k3d, rounded up to 16 MiB, and
-  # about what CPU it uses between bursts, so the scheduler keeps room for it; Traefik's were set
-  # before. No limit: a controller that grew past one would be killed, and only Guaranteed, a CPU
-  # and a memory limit each equal to its request, moves the OOM killer's choice much (-997); a
-  # request alone takes a pod from BestEffort's 1000 to Burstable's 987 to 995 on an 8 GiB node. The
-  # requests come out of what an installation has for EHOS (eh-os D-142).
+  # about what CPU it uses between bursts, so the scheduler keeps room for it; Traefik's are set at
+  # its values below. No limit but Traefik's (EmpoweredHouse/eh-os#2438): a controller that grew
+  # past one would be killed, and only Guaranteed, a CPU and a memory limit each equal to its
+  # request, moves the OOM killer's choice much (-997); a request alone takes a pod from
+  # BestEffort's 1000 to Burstable's 987 to 995 on an 8 GiB node. The requests come out of what an
+  # installation has for EHOS (eh-os D-142).
   def prerequisite_releases do
     [
       %{
@@ -3416,7 +3417,14 @@ defmodule EhosPlatform.Install do
           "global" => %{"checkNewVersion" => false},
           # Every request goes through it.
           "priorityClassName" => @critical,
-          "resources" => %{"requests" => %{"cpu" => "100m", "memory" => "64Mi"}}
+          # EmpoweredHouse/eh-os#2438: a memory limit, so that many connections cannot fill the
+          # node's memory; past it, Kubernetes restarts Traefik. Its chart sets GOMEMLIMIT to 90%
+          # of the limit, so Go collects garbage before it. The limit is about 10 times what
+          # Traefik 3.7.15 used idle, 30 to 45 MiB.
+          "resources" => %{
+            "requests" => %{"cpu" => "100m", "memory" => "128Mi"},
+            "limits" => %{"memory" => "512Mi"}
+          }
         }
       }
     ]
