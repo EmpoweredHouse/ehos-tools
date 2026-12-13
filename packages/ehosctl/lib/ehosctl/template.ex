@@ -11,7 +11,7 @@ defmodule Ehosctl.Template do
 
   @erlang "28.5.0.7"
   @elixir "1.20.4-otp-28"
-  @phx_new "1.8.14"
+  @phx_new "1.8.17"
   @igniter_new "0.5.35"
   # `igniter.new` gives the new project `{:igniter, "~> 0.6", only: [:dev, :test]}`, so its lock
   # takes the newest Igniter. `ehos_app` and `oidcc` require Igniter below 0.9, which came out on
