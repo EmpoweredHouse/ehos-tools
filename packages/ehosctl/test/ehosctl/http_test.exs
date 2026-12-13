@@ -83,6 +83,24 @@ defmodule Ehosctl.HTTPTest do
                 }}
     end
 
+    test "ends a request with a body by its timeout and the body's time, when no answer comes" do
+      # 100 KB at 1 Mbit/s: 800 ms beside the timeout.
+      url = silent_server()
+
+      result =
+        within(fn ->
+          HTTPImpl.request(
+            :post,
+            url <> "/api/v1",
+            "token",
+            {:raw, "text/plain", :binary.copy("x", 100_000)},
+            timeout: 500
+          )
+        end)
+
+      assert result == {:error, :unreachable, %Failure{said: "#{url} did not answer."}, :sent}
+    end
+
     test "ends an answer that keeps coming by its deadline" do
       url = trickling_server()
 

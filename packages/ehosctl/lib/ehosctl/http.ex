@@ -34,8 +34,10 @@ defmodule Ehosctl.HTTP do
   `EHOSCTL_CA_FILE` is read from `Ehosctl.SystemEnv`. `opts` may name `:ca`, the CA kept for the installation
   (`Ehosctl.TLS.request_opts/3`), `:headers`, sent besides, and `:timeout`
   in milliseconds, instead of the 30 seconds every request has: as long to connect, and again for
-  the answer, with the time the body takes to send at 1 Mbit/s added, about 4.5 minutes for 32 MiB. A caller that needs one bound on both, as the update
-  notice does, waits for the request itself.
+  the answer, with the time the body takes to send at 1 Mbit/s added, about 4.5 minutes for 32
+  MiB. Finch checks the answer's bound only between its waits, each bound by the same time, so a
+  server that sends a little and then nothing can hold a request up to twice that. A caller that
+  needs one bound on both, as the update notice does, waits for the request itself.
 
   A success is read no further than `:max_bytes`, 16 MiB unless given, and any other answer to
   1 MiB: past it, the body is `nil`, as a body that is not JSON is. A redirect is not read at all.
@@ -273,9 +275,10 @@ defmodule Ehosctl.HTTPImpl do
   @not_connected {__MODULE__, :not_connected}
 
   # A body is given the time it takes to send at this rate, 1 Mbit/s, beside the request's timeout:
-  # a deployment's 32 MiB of graph documents then has about 4.5 minutes more. The socket hands
-  # the body to the system at once, so the wait for the answer is what the upload takes; Mint's own
-  # bound on a send, 30 seconds, ends only one that moves nothing for that long.
+  # a deployment's 32 MiB of graph documents then has about 4.5 minutes more. Mint hands the whole
+  # body to the socket in one send, which returns at once, so its own bound on a send, 30 seconds,
+  # does not apply to the upload: the wait for the answer is what the upload takes, and what ends
+  # one that is slow or stalls.
   @slowest_upload_bytes_per_second 125_000
 
   @impl true
@@ -303,9 +306,9 @@ defmodule Ehosctl.HTTPImpl do
       timeout = Keyword.get(opts, :timeout, request_opts.timeout)
       answer_timeout = timeout + upload_ms(content)
 
-      # As long to connect, and about as long again for the answer once connected:
-      # `request_timeout` bounds it, headers included, though Finch checks it only between waits,
-      # each bound by `receive_timeout`.
+      # As long to connect, and as long again plus the body's time at 1 Mbit/s for the answer once
+      # connected: `request_timeout` bounds it, headers included, though Finch checks it only
+      # between waits, each bound by `receive_timeout`.
       request =
         Req.new(
           method: method,
