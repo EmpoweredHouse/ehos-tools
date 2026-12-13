@@ -144,6 +144,8 @@ defmodule EhosPlatform.InstallTest do
   @oci ~s({"name":"trial","provider":"oci"})
 
   # The chart's values for the SMTP server `a@b.cd` sends through, `h`, as `u`.
+  @github_app_values ["--set-json", ~s(governance.github.app.clientId="Iv23liAbC")]
+
   @smtp_values [
     "--set-json",
     ~s(governance.mail={"from":"a@b.cd","smtp":{"host":"h",) <>
@@ -330,8 +332,20 @@ defmodule EhosPlatform.InstallTest do
 
   describe "kubectl_args/2" do
     test "names the context, and the kubeconfig when the target has one" do
-      local = %Install{context: "k3d-ehos", host: "ehos.localhost", source: @source}
-      server = %Install{context: "ehos-trial", host: @host, kubeconfig: "/k", source: @source}
+      local = %Install{
+        server_command: "ehosctl server",
+        context: "k3d-ehos",
+        host: "ehos.localhost",
+        source: @source
+      }
+
+      server = %Install{
+        server_command: "ehosctl server",
+        context: "ehos-trial",
+        host: @host,
+        kubeconfig: "/k",
+        source: @source
+      }
 
       assert Install.kubectl_args(local, ["get", "nodes"]) == [
                "--context",
@@ -354,6 +368,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"152.70.8.238","port":16443}))
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         source: @source,
         home: home,
@@ -931,6 +947,208 @@ defmodule EhosPlatform.InstallTest do
                    )
                  )
       end
+    end
+
+    # eh-os D-222: the client id as JSON, the client secret in the Secret the chart names by default.
+    test "gives the chart the GitHub App's client id, and writes its client secret from a file before the chart",
+         %{opts: opts, dir: dir} do
+      calls = mock_secret_files()
+      app = %{"client_id" => "Iv23liAbC", "client_secret" => "0123abcd secret"}
+
+      assert opts |> Keyword.put(:github_app, app) |> Install.server() ==
+               {:ok, running(dir, github_app?: true)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   github_app: [github_app_held_step()],
+                   github_app_written: secret_steps("ehos-github-app"),
+                   extra: @github_app_values,
+                   restart: restart_steps(["ehos-github-app"])
+                 )
+               )
+
+      assert_received {:secret, "ehos-github-app", contents, mode, path}
+      assert Bitwise.band(mode, 0o777) == 0o600
+      refute File.exists?(path)
+
+      assert Jason.decode!(contents) == %{
+               "apiVersion" => "v1",
+               "kind" => "List",
+               "items" => [
+                 @namespace_document,
+                 %{
+                   "apiVersion" => "v1",
+                   "kind" => "Secret",
+                   "type" => "Opaque",
+                   "metadata" => %{
+                     "name" => "ehos-github-app",
+                     "namespace" => "ehos-system",
+                     "annotations" => %{
+                       "ehos.empowered.house/restart" => "pending",
+                       "ehos.empowered.house/github-app-client-id" => "Iv23liAbC"
+                     }
+                   },
+                   "data" => %{"clientSecret" => Base.encode64("0123abcd secret")}
+                 }
+               ]
+             }
+
+      for {_program, args} <- calls.(), arg <- args do
+        refute arg =~ "0123abcd secret"
+        refute arg =~ Base.encode64("0123abcd secret")
+      end
+    end
+
+    test "keeps the GitHub App's client secret the cluster holds, and refuses an app with none",
+         %{
+           opts: opts,
+           dir: dir
+         } do
+      opts = Keyword.put(opts, :github_app, %{"client_id" => "Iv23liAbC"})
+
+      for {answer, pending, outcome} <- [
+            {{"Iv23liAbC c2VjcmV0\n", 0}, "", :kept},
+            # A Secret with no clientSecret, or an empty one: jsonpath reads both as "".
+            {{"Iv23liAbC \n", 0}, "", :refused},
+            {{"Iv23liAbC ", 0}, "", :refused},
+            # Written by hand, with no client id: nothing says it is another app's.
+            {{" c2VjcmV0\n", 0}, "", :kept},
+            # kubectl and a credential plugin print a warning on a line of its own.
+            {{"Warning: the token expires soon\nIv23liAbC c2VjcmV0", 0}, "", :kept},
+            {{"Iv23liAbC c2VjcmV0\nW1212 12:00:00 warning: v1 ComponentStatus is deprecated\n",
+              0}, "", :kept},
+            # A run before wrote it and stopped before the restart.
+            {{"Iv23liAbC c2VjcmV0\n", 0}, "pending", :restarted},
+            # A mark that cannot be read counts as owed: a restart is harmless.
+            {{"Iv23liAbC c2VjcmV0\n", 0}, {"Unable to connect to the server", 1}, :restarted},
+            {{~s|Error from server (NotFound): secrets "ehos-github-app" not found|, 1}, "",
+             :refused},
+            # A run that registered another app wrote its secret, and failed before the chart.
+            {{"Iv23liNew c2VjcmV0\n", 0}, "", :another_app}
+          ] do
+        calls =
+          record_calls([
+            {github_app_held_step(), answer},
+            {restart_pending_step("ehos-github-app"),
+             if(is_tuple(pending), do: pending, else: {pending, 0})}
+          ])
+
+        case outcome do
+          :another_app ->
+            assert Install.server(opts) ==
+                     {:error,
+                      "The cluster holds the client secret of the GitHub App Iv23liNew, but " <>
+                        "EHOS runs with the GitHub App Iv23liAbC. Set GITHUB_APP_CLIENT_SECRET " <>
+                        "to the client secret of Iv23liAbC, or register a new app. Nothing " <>
+                        "was changed."}
+
+            assert calls.() ==
+                     server_calls(
+                       dir,
+                       checked_steps() ++ [console_issuer_step(), github_app_held_step()]
+                     )
+
+          :refused ->
+            assert Install.server(opts) ==
+                     {:error,
+                      "The installation's GitHub App has no client secret in the cluster: set " <>
+                        "GITHUB_APP_CLIENT_SECRET to it. Nothing was changed."}
+
+            assert calls.() ==
+                     server_calls(
+                       dir,
+                       checked_steps() ++ [console_issuer_step(), github_app_held_step()]
+                     )
+
+          kept_or_restarted ->
+            assert Install.server(opts) == {:ok, running(dir, github_app?: true)}
+
+            restart =
+              if kept_or_restarted == :restarted,
+                do: restart_steps(["ehos-github-app"]),
+                else: []
+
+            assert calls.() ==
+                     server_calls(
+                       dir,
+                       server_steps(dir,
+                         github_app: [github_app_held_step()],
+                         extra: @github_app_values,
+                         restart: [restart_pending_step("ehos-github-app") | restart]
+                       )
+                     )
+        end
+      end
+    end
+
+    test "keeps the client secret given when the cluster holds it for the same app, and restarts nothing",
+         %{opts: opts, dir: dir} do
+      app = %{"client_id" => "Iv23liAbC", "client_secret" => "secret"}
+
+      calls =
+        record_calls([
+          {github_app_held_step(), {"Iv23liAbC #{Base.encode64("secret")}\n", 0}},
+          {restart_pending_step("ehos-github-app"), {"", 0}}
+        ])
+
+      assert opts |> Keyword.put(:github_app, app) |> Install.server() ==
+               {:ok, running(dir, github_app?: true)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   github_app: [github_app_held_step()],
+                   extra: @github_app_values,
+                   restart: [restart_pending_step("ehos-github-app")]
+                 )
+               )
+    end
+
+    test "refuses a GitHub App whose client id GitHub would not give, before anything changes",
+         %{opts: opts} do
+      for app <- [
+            %{"client_id" => "", "client_secret" => "s"},
+            %{"client_id" => 12_345, "client_secret" => "s"},
+            %{"client_id" => "Iv23 li\nAbC", "client_secret" => "s"},
+            %{"client_secret" => "s"}
+          ] do
+        calls = record_calls()
+        assert {:error, message} = opts |> Keyword.put(:github_app, app) |> Install.server()
+        assert message =~ "Nothing was changed."
+        refute message =~ "s\"" or message =~ "secret s"
+        refute Enum.any?(calls.(), fn {_program, args} -> "apply" in args end)
+      end
+    end
+
+    # Both Secrets owe a restart: the governance plane restarts once, and both are unmarked.
+    test "restarts the governance plane once for a new SMTP password and a new client secret", %{
+      opts: opts,
+      dir: dir
+    } do
+      mail = %{"from" => "a@b.cd", "smtp" => %{"host" => "h", "port" => 587, "username" => "u"}}
+      calls = record_calls([{smtp_password_step(), {"old", 0}}])
+
+      assert opts
+             |> Keyword.put(:mail, mail)
+             |> Keyword.put(:smtp_password, "new")
+             |> Keyword.put(:github_app, %{"client_id" => "Iv23liAbC", "client_secret" => "s"})
+             |> Install.server() == {:ok, running(dir, smtp?: true, github_app?: true)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   smtp: [smtp_password_step()],
+                   smtp_written: secret_steps("ehos-smtp"),
+                   github_app: [github_app_held_step()],
+                   github_app_written: secret_steps("ehos-github-app"),
+                   extra: @smtp_values ++ @github_app_values,
+                   restart: restart_steps(["ehos-smtp", "ehos-github-app"])
+                 )
+               )
     end
 
     # eh-os D-117: the chart makes the console's Certificate since; one cert-manager made for the
@@ -1749,6 +1967,17 @@ defmodule EhosPlatform.InstallTest do
       assert error == %KeyError{key: :source}
     end
 
+    test "refuses a missing :server_command or :name_option by its name, before it runs anything",
+         %{opts: opts} do
+      mock_nothing_runs()
+
+      for key <- [:server_command, :name_option] do
+        error = assert_raise KeyError, fn -> Install.server(Keyword.delete(opts, key)) end
+
+        assert error == %KeyError{key: key}
+      end
+    end
+
     test "refuses :sleep, which :clock replaced, before it runs anything", %{opts: opts} do
       mock_nothing_runs()
 
@@ -2169,14 +2398,14 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "The server's address is unknown: open the tunnel first " <>
-                  "(`mix ehos.server tunnel`), or give --host"}
+                  "(`ehosctl server tunnel`), or give --host"}
 
       File.rm!(Path.join(dir, "kubeconfig"))
 
       assert Install.server(opts) ==
                {:error,
                 "#{Path.join(dir, "kubeconfig")} is missing. Open the tunnel first: " <>
-                  "`mix ehos.server tunnel`"}
+                  "`ehosctl server tunnel`"}
     end
 
     test "refuses a host or a name that is not a plain DNS name", %{opts: opts} do
@@ -2224,7 +2453,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "The cluster does not answer through the tunnel (exit status 1). Open it with " <>
-                  "`mix ehos.server tunnel`:\nThe connection to the server 127.0.0.1:16443 was " <>
+                  "`ehosctl server tunnel`:\nThe connection to the server 127.0.0.1:16443 was " <>
                   "refused"}
     end
   end
@@ -2262,6 +2491,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join(dir, "server.tfvars.json"), ~s({"public_certificates":true}))
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         source: @source,
         home: home,
@@ -2311,7 +2542,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 "Port 53 of the server is closed, and Let's Encrypt asks acme-dns there for " <>
-                  "the console's certificate: run `mix ehos.server up --public-certificates` " <>
+                  "the console's certificate: run `ehosctl server up --public-certificates` " <>
                   "first. Nothing was changed"}
 
       assert calls.() == server_calls(dir, checked_steps() ++ [console_issuer_step()])
@@ -2381,7 +2612,7 @@ defmodule EhosPlatform.InstallTest do
 
       # ehos-tools#901: the generated CI reads EHOSCTL_URL and EHOSCTL_CA_PEM of its repository.
       assert report.next == [
-               "mix ehos.server invite EMAIL",
+               "ehosctl server invite EMAIL",
                "gh variable set EHOSCTL_URL --repo OWNER/REPOSITORY --body " <>
                  "https://ehos.client.example",
                "gh variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY",
@@ -2525,8 +2756,8 @@ defmodule EhosPlatform.InstallTest do
                   "acme-dns on the server, 152.70.8.238, does not answer on port 53 from this " <>
                     "machine (no answer (:timeout)). Let's Encrypt asks acme-dns there for the " <>
                     "console's certificate. A server that an EHOS release before 0.27.0 made " <>
-                    "keeps port 53 closed, also with --public-certificates. Run `mix " <>
-                    "ehos.server up --public-certificates` with the modules of EHOS 0.27.0 or " <>
+                    "keeps port 53 closed, also with --public-certificates. Run `ehosctl " <>
+                    "server up --public-certificates` with the modules of EHOS 0.27.0 or " <>
                     "later, then run this command again. A firewall that was added in the cloud " <>
                     "of the server can also keep port 53 closed. " <> dig() <> " " <> unchanged}
 
@@ -2581,7 +2812,7 @@ defmodule EhosPlatform.InstallTest do
                   "cannot tell whether port 53 of the server is open. " <>
                   dig() <>
                   " A server that an EHOS release before 0.27.0 made keeps port 53 closed, " <>
-                  "also with --public-certificates. Run `mix ehos.server up " <>
+                  "also with --public-certificates. Run `ehosctl server up " <>
                   "--public-certificates` with the modules of EHOS 0.27.0 or later, then run " <>
                   "this command again. A firewall that was added in the cloud of the server can " <>
                   "also keep port 53 closed. If port 53 of the server is open, run this command " <>
@@ -2796,7 +3027,7 @@ defmodule EhosPlatform.InstallTest do
              ]
 
       assert report.next == [
-               "mix ehos.server invite EMAIL --installation trial",
+               "ehosctl server invite EMAIL --installation trial",
                "gh variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY",
                "ehosctl trusts list --app APPLICATION --installation trial"
              ]
@@ -3619,6 +3850,7 @@ defmodule EhosPlatform.InstallTest do
     setup do
       %{
         target: %Install{
+          server_command: "ehosctl server",
           context: "k3d-ehos",
           host: "ehos.localhost",
           runner: CommandRunnerMock,
@@ -3998,6 +4230,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         kubeconfig: "/k",
@@ -4025,6 +4258,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4052,6 +4286,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4082,6 +4317,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4114,6 +4350,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls(&applied(test, &1, step(&2)))
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4165,6 +4402,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls()
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4196,6 +4434,7 @@ defmodule EhosPlatform.InstallTest do
       ])
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4229,6 +4468,7 @@ defmodule EhosPlatform.InstallTest do
       ])
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4251,6 +4491,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls([{{:kubectl, ["get", "secret", "ehos-pull-credential"]}, {"", 0}}])
 
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         runner: CommandRunnerMock,
@@ -4280,7 +4521,12 @@ defmodule EhosPlatform.InstallTest do
 
     # ehos-tools#543: Keyword.fetch!/2's KeyError would hold `:registry_auth`, the token in it.
     test "refuses a missing option by its name, and holds none of the others" do
-      target = %Install{context: "ehos-trial", host: @host, source: @source}
+      target = %Install{
+        server_command: "ehosctl server",
+        context: "ehos-trial",
+        host: @host,
+        source: @source
+      }
 
       error =
         assert_raise KeyError, fn ->
@@ -4295,6 +4541,7 @@ defmodule EhosPlatform.InstallTest do
     # ehos-tools#174, ehos-tools#300.
     test "is there, not there, or unknown when kubectl could not say" do
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-acme",
         host: @host,
         kubeconfig: "/k",
@@ -4337,6 +4584,7 @@ defmodule EhosPlatform.InstallTest do
   describe "restart_outdated_databases/1" do
     setup do
       target = %Install{
+        server_command: "ehosctl server",
         context: "ehos-trial",
         host: @host,
         kubeconfig: "/k",
@@ -4736,7 +4984,17 @@ defmodule EhosPlatform.InstallTest do
       home = Path.join(tmp_dir, "ehos")
       File.mkdir_p!(Path.join(home, "acme"))
       File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
-      %{opts: [runner: CommandRunnerMock, home: home, name: "acme"], home: home}
+
+      %{
+        opts: [
+          runner: CommandRunnerMock,
+          home: home,
+          name: "acme",
+          server_command: "ehosctl server",
+          name_option: "--name"
+        ],
+        home: home
+      }
     end
 
     # eh-os D-128, ehos-tools#350: what the server runs with, given or decided by the chart, from
@@ -5288,6 +5546,27 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # eh-os D-222: the client id server/1 wrote, for `ehosctl upgrade` to keep; never its secret.
+    test "reads the GitHub App's client id the deployed revision was given", %{opts: opts} do
+      for {github, expected} <- [
+            {%{"app" => %{"clientId" => "Iv23liAbC"}}, "Iv23liAbC"},
+            {%{"app" => %{"clientId" => ""}}, nil},
+            {%{"app" => %{}}, nil},
+            {"github", nil},
+            # Not what server/1 writes: said, never read as no app.
+            {%{"app" => %{"clientId" => "Iv23 \n liAbC"}}, :unreadable},
+            {%{"app" => %{"clientId" => 12_345}}, :unreadable}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{"installed" => @installed, "governance" => %{"github" => github}}), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) == {:ok, %{installed(@installed) | github_app: expected}}
+      end
+    end
+
     test "takes only hosts, senders and users an SMTP server and a header take" do
       for host <- ["smtp.example.com", "mail", "smtp-1.eu.example.org"],
           do: assert(Install.mail_host?(host), host)
@@ -5338,7 +5617,7 @@ defmodule EhosPlatform.InstallTest do
                 failed(
                   "helm",
                   "Error: Kubernetes cluster unreachable\n",
-                  "\nIs the tunnel open? `mix ehos.server tunnel` opens it."
+                  "\nIs the tunnel open? `ehosctl server tunnel` opens it."
                 )}
 
       mock_helm([{"not json", 0}])
@@ -5365,7 +5644,7 @@ defmodule EhosPlatform.InstallTest do
                 failed(
                   "helm",
                   "Error: timeout\n",
-                  "\nIs the tunnel open? `mix ehos.server tunnel` opens it."
+                  "\nIs the tunnel open? `ehosctl server tunnel` opens it."
                 )}
 
       kubeconfig = Path.join([home, "other", "kubeconfig"])
@@ -5398,6 +5677,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         home: home,
         name: "acme",
@@ -5745,6 +6026,8 @@ defmodule EhosPlatform.InstallTest do
       File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
 
       opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
         runner: CommandRunnerMock,
         home: home,
         name: "acme",
@@ -6638,6 +6921,7 @@ defmodule EhosPlatform.InstallTest do
       four_eyes: nil,
       four_eyes_runs: nil,
       mail: nil,
+      github_app: nil,
       allowed_domains: nil,
       external_databases: nil,
       external_under_development: nil,
@@ -6827,7 +7111,7 @@ defmodule EhosPlatform.InstallTest do
   # What server/1 says once EHOS runs, its CA in `dir`.
   defp running(dir, opts \\ []) do
     host = Keyword.get(opts, :host, @host)
-    invite = Keyword.get(opts, :invite, "mix ehos.server invite EMAIL")
+    invite = Keyword.get(opts, :invite, "ehosctl server invite EMAIL")
 
     %Report{
       outcome: "EHOS is running at https://#{host}.",
@@ -6854,6 +7138,10 @@ defmodule EhosPlatform.InstallTest do
     ] ++
       if(Keyword.get(opts, :smtp?, false),
         do: [%Secret{kind: :smtp_password, place: "ehos-system/ehos-smtp"}],
+        else: []
+      ) ++
+      if(Keyword.get(opts, :github_app?, false),
+        do: [%Secret{kind: :github_app_client_secret, place: "ehos-system/ehos-github-app"}],
         else: []
       ) ++
       [
@@ -6883,8 +7171,10 @@ defmodule EhosPlatform.InstallTest do
       checks: checked_steps(k3s?),
       public: [console_issuer_step()],
       smtp: [],
+      github_app: [],
       credential: [held_credential_step() | pull_credential_steps()],
       smtp_written: [],
+      github_app_written: [],
       earlier_service: [earlier_service_step()],
       switch: [],
       prerequisites: prerequisite_steps(k3s?),
@@ -7161,13 +7451,28 @@ defmodule EhosPlatform.InstallTest do
       {:kubectl,
        ["get", "secret", "ehos-smtp", "-n", "ehos-system", "-o", "jsonpath={.data.password}"]}
 
-  defp restart_pending_step,
+  # The client id the GitHub App's Secret was written for, and its client secret, read together.
+  defp github_app_held_step,
     do:
       {:kubectl,
        [
          "get",
          "secret",
-         "ehos-smtp",
+         "ehos-github-app",
+         "-n",
+         "ehos-system",
+         "-o",
+         ~S"jsonpath={.metadata.annotations.ehos\.empowered\.house/github-app-client-id}" <>
+           ~S|{" "}{.data.clientSecret}|
+       ]}
+
+  defp restart_pending_step(name \\ "ehos-smtp"),
+    do:
+      {:kubectl,
+       [
+         "get",
+         "secret",
+         name,
          "-n",
          "ehos-system",
          "-o",
@@ -7255,8 +7560,8 @@ defmodule EhosPlatform.InstallTest do
        ]}
     ]
 
-  # The governance plane restarted, waited for, and the restart no longer owed.
-  defp restart_steps,
+  # The governance plane restarted, waited for, and the restart no longer owed on each of `names`.
+  defp restart_steps(names \\ ["ehos-smtp"]),
     do: [
       {:kubectl, ["rollout", "restart", "deployment/ehos-governance", "-n", "ehos-system"]},
       {:kubectl,
@@ -7268,9 +7573,11 @@ defmodule EhosPlatform.InstallTest do
          "ehos-system",
          "--timeout",
          "10m"
-       ]},
-      {:kubectl,
-       ["annotate", "secret", "ehos-smtp", "-n", "ehos-system", "ehos.empowered.house/restart-"]}
+       ]}
+      | for name <- names do
+          {:kubectl,
+           ["annotate", "secret", name, "-n", "ehos-system", "ehos.empowered.house/restart-"]}
+        end
     ]
 
   # The prerequisites on a cluster that has none: the ExternalName policy, then each release
@@ -7517,7 +7824,7 @@ defmodule EhosPlatform.InstallTest do
       {:warning, "The cluster runs Kubernetes #{version}, older than 1.37.",
        "On it, when the isolation policy of EHOS is deleted and made again, it refuses the pods " <>
          "of each new environment until the API server restarts. Move a server that " <>
-         "`mix ehos.server up` made to 1.37 by hand one time, with the gateway-api-crd of k3s " <>
+         "`ehosctl server up` made to 1.37 by hand one time, with the gateway-api-crd of k3s " <>
          "disabled beside its Traefik. The owner of any other cluster upgrades it."}
 
   # The API server's `/version` answer, as `kubectl get --raw /version` prints it.
@@ -7539,7 +7846,7 @@ defmodule EhosPlatform.InstallTest do
        "The nodes of the cluster have #{millicores}m of CPU to allocate, and the pods of EHOS " <>
          "request about 1000m of it.",
        "Kubernetes may then never schedule the grants Job of an application and its rollouts. " <>
-         "Give the server 2 CPUs or more. On Oracle, run `mix ehos.server up --ocpus 2`."}
+         "Give the server 2 CPUs or more. On Oracle, run `ehosctl server up --ocpus 2`."}
 
   # What server/1 says as it goes, part by part, in order, as `server_steps/2` runs it. An option
   # named for a part replaces its lines; `:host` is the console's.

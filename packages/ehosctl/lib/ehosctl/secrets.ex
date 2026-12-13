@@ -50,6 +50,9 @@ defmodule Ehosctl.Secrets do
   def group, do: :applications
 
   @impl Ehosctl.Command
+  def takes_project_app?(_path), do: true
+
+  @impl Ehosctl.Command
   def summary, do: "List, set and delete the secrets of an application."
 
   @impl Ehosctl.Command
@@ -58,8 +61,8 @@ defmodule Ehosctl.Secrets do
       app: [
         long: "--app",
         value_name: "APPLICATION",
-        required: true,
-        help: "The application that the secrets belong to."
+        help:
+          "The application that the secrets belong to. By default, the application of the directory you run it in."
       ],
       env: [
         long: "--env",

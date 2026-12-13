@@ -14,6 +14,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
   @pull_request_template ".github/pull_request_template.md"
 
   describe "a file reached through a symbolic link" do
+    # ehos-tools#1518: the sentence that names ehos-app's retro is not changed through a link.
+    test "leaves a linked docs/platform-issues.md that names ehos-app's retro, and says to change it",
+         %{tmp_dir: dir} do
+      earlier = "# Platform issues\n\nWhat changes here. `/ehos-app:retro` keeps it.\n"
+      File.mkdir_p!(Path.join(dir, "shared"))
+      File.write!(Path.join(dir, "shared/platform-issues.md"), earlier)
+      File.mkdir_p!(Path.join(dir, "shop"))
+      File.ln_s!("../shared", Path.join(dir, "shop/docs"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        igniter =
+          phx_test_project() |> with_file("docs/platform-issues.md", earlier) |> run_installer()
+
+        assert content(igniter, "docs/platform-issues.md") == earlier
+
+        assert notices_on(igniter, "docs/platform-issues.md") == [
+                 """
+                 docs/platform-issues.md names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
+                 `/ehos-core:retro` in its place: it keeps that file now.
+                 """
+               ]
+      end)
+    end
+
     test "leaves a CI workflow an earlier version wrote, linked to another file, and says so",
          %{tmp_dir: dir} do
       earlier = File.read!("test/fixtures/ci_workflows/0.38.0.yml")

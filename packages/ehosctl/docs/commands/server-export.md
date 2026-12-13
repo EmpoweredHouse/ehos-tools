@@ -22,7 +22,7 @@ cloud credential.
 - mise is on both computers. `export` and `import` run age 1.3.2. If mise has not installed it,
   the command installs it with mise first.
 - `EHOS_STATE_PASSPHRASE` is set on the computer that exports, or its keychain holds the state
-  passphrase.
+  passphrase ([Give the state passphrase](server.md#give-the-state-passphrase)).
 
 If mise cannot install age, the command stops and shows what mise printed. If mise could not
 reach a server, try again from another network. If mise is old, update it.
@@ -85,16 +85,17 @@ such a file.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-`export --hand-over` refuses while a `server up`, `down` or `adopt` of the installation runs on
-this computer. While the export runs, those commands refuse. When the other command has finished,
-run your command again. Each of these commands holds the file `~/.ehos/<installation>.lock`
-while it runs. If a command stopped, the next command removes its lock file.
+`export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`
+or `import` of the installation runs on this computer. While the export runs, those commands
+refuse. When the other command has finished, run your command again. Each of these commands
+holds the file `~/.ehos/<installation>.lock` while it runs. If a command stopped, the next
+command removes its lock file.
 
 If the lock file stays but no `ehosctl` runs, the refusal names the files to remove. This can
 occur after a restart of the computer. Remove the files, and then run the command again.
 
-An earlier version of `ehosctl` does not hold this lock. Do not run `up`, `down` or `adopt` of an
-earlier version while the export runs.
+An earlier version of `ehosctl` does not hold this lock. Do not run `up`, `down`, `adopt`,
+`tunnel` or `import` of an earlier version while the export runs.
 
 If a command stopped before it ended, end its work, and then run the export again:
 
@@ -166,8 +167,7 @@ passphrase. Move the folder back to `~/.ehos/office` when nothing else is there.
 until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE` not set. Another
 import of that name can write over the passphrase under its own name. The command prints each of
 these commands only if it is safe to paste into a shell. Otherwise it prints only the name under
-which the keychain keeps the passphrase. Do not run two imports of one installation at the same
-time: each keeps the passphrase that it reads, which the other can change.
+which the keychain keeps the passphrase.
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
@@ -192,14 +192,39 @@ The command reads the file as a file from another person. It imports nothing whe
 
 The command then prints the next commands:
 
-- After a hand-over, an `up` that admits the address of the person on SSH, then a `tunnel` that
-  writes a kubeconfig with a certificate of their own.
+- After a hand-over, an `allow` that admits the addresses of the person on SSH, then a `tunnel`
+  that writes a kubeconfig with a certificate of their own.
 - For a copy, a `tunnel` alone. The person sends their public IPv4 address to the owner of the
-  state, whose next `up` admits it.
+  state, whose `allow` admits it.
 
-The next commands use the key that `--ssh-key` gave, or the one key in `~/.ssh` that opened the
-file. If several keys can open it, and none is `~/.ssh/ehos_office_admin`, the commands say `KEY`,
-and the command lists the keys that it can be.
+The copy records the key that the person logs in with, so the next commands need no `--ssh-key`.
+The copy records one of these keys:
+
+- The key that `--ssh-key` gives, if it gives one key.
+- The one key in `~/.ssh` that opened the file, if `~/.ssh` has one key and `--ssh-key` gives none.
+- `ehos_office_admin`, if `--ssh-key` gives several keys or `~/.ssh` has several keys, and it is one
+  of them.
+- `~/.ssh/ehos_office_admin`, if the file has a passphrase, `--ssh-key` gives no key, and
+  `~/.ssh` has it.
+
+For a file with a passphrase, the copy records a key that `--ssh-key` gives only if the key is a
+file on this computer.
+
+Otherwise the copy records no key, and the `tunnel` command gives `--ssh-key`. For several keys, it
+says `KEY` and lists the keys that it can be. For a file with a passphrase and no `--ssh-key`, it
+names `~/.ssh/ehos_office_admin`. Otherwise it says `KEY`.
+
+The copy does not record the sender as the administrator who logs in. The first `tunnel` finds who
+the person is from the line of their key on the server.
+
+`import` refuses while another `ehosctl server` command of the same installation runs on this
+computer, such as `up`, `tunnel` or `export --hand-over`. It then moves nothing and imports
+nothing. When the other command has finished, run `import` again. `import` holds the lock file
+`~/.ehos/<installation>.lock` after age opens the file, until the copy is in its place. An earlier
+version of `ehosctl` does not hold this lock. Do not run an import of an earlier version while
+another import of the same installation runs. With `--force`, each can write over the state
+passphrase that the other keeps in the keychain. The keychain can then keep no copy of the
+passphrase of one installation.
 
 ## Take the state over
 
@@ -245,3 +270,5 @@ Neither prints a secret.
   the file, the keychain, and the copy that does not own the state.
 - [T-47](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0047-ehosctl-server-up-down-adopt-and-export-hand-over-hold-a-lock-of-the-installation-and-refuse-while-another-holds-it.md):
   the lock of the installation.
+- [T-54](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0054-ehosctl-server-tunnel-and-server-import-hold-the-installation-s-lock-too.md):
+  `tunnel` and `import` hold the lock too.

@@ -61,6 +61,46 @@ defmodule Ehosctl.HTTPTest do
       assert result == {:error, :unreachable, %Failure{said: "#{url} did not answer."}, :sent}
     end
 
+    test "gives a body the time a slow uplink takes to send it, beside the timeout" do
+      # About 400 KB a second: 1 MB takes some 2.5 seconds to arrive, far past the timeout, and
+      # inside the time 1 MB takes at 1 Mbit/s, 8 seconds.
+      url = slow_reading_server(16_384, 40)
+      body = :binary.copy("x", 1_000_000)
+
+      result =
+        within(fn ->
+          HTTPImpl.request(:post, url <> "/api/v1", "token", {:raw, "text/plain", body},
+            timeout: 500
+          )
+        end)
+
+      assert result ==
+               {:ok,
+                %{
+                  status: 200,
+                  body: %{"read" => 1_000_000},
+                  headers: %{"content-length" => "17", "content-type" => "application/json"}
+                }}
+    end
+
+    test "ends a request with a body when the server never answers" do
+      # 100 KB at 1 Mbit/s: 800 ms beside the timeout.
+      url = silent_server()
+
+      result =
+        within(fn ->
+          HTTPImpl.request(
+            :post,
+            url <> "/api/v1",
+            "token",
+            {:raw, "text/plain", :binary.copy("x", 100_000)},
+            timeout: 500
+          )
+        end)
+
+      assert result == {:error, :unreachable, %Failure{said: "#{url} did not answer."}, :sent}
+    end
+
     test "ends an answer that keeps coming by its deadline" do
       url = trickling_server()
 
@@ -238,6 +278,52 @@ defmodule Ehosctl.HTTPTest do
     :ok = :gen_tcp.controlling_process(listen, holder)
     on_exit(fn -> Process.exit(holder, :kill) end)
     "http://localhost:#{port}"
+  end
+
+  # A server that reads a request's body `chunk` bytes at a time, `wait` ms apart, and then answers
+  # how many bytes it read: a client on a slow uplink, as the server sees it.
+  defp slow_reading_server(chunk, wait) do
+    {listen, port} = listen()
+
+    holder =
+      spawn(fn ->
+        {:ok, socket} = :gen_tcp.accept(listen)
+        {head, rest} = read_head(socket, "")
+        [_, length] = Regex.run(~r/content-length: (\d+)/i, head)
+        read = read_slowly(socket, byte_size(rest), String.to_integer(length), chunk, wait)
+        answer = ~s({"read": #{read}})
+
+        :gen_tcp.send(
+          socket,
+          "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n" <>
+            "content-length: #{byte_size(answer)}\r\n\r\n" <> answer
+        )
+
+        Process.sleep(:infinity)
+      end)
+
+    :ok = :gen_tcp.controlling_process(listen, holder)
+    on_exit(fn -> Process.exit(holder, :kill) end)
+    "http://localhost:#{port}"
+  end
+
+  defp read_head(socket, read) do
+    case String.split(read, "\r\n\r\n", parts: 2) do
+      [head, rest] ->
+        {head, rest}
+
+      [_partial] ->
+        {:ok, more} = :gen_tcp.recv(socket, 0)
+        read_head(socket, read <> more)
+    end
+  end
+
+  defp read_slowly(_socket, read, length, _chunk, _wait) when read >= length, do: read
+
+  defp read_slowly(socket, read, length, chunk, wait) do
+    Process.sleep(wait)
+    {:ok, data} = :gen_tcp.recv(socket, min(chunk, length - read))
+    read_slowly(socket, read + byte_size(data), length, chunk, wait)
   end
 
   # A server that answers 200 and then sends one byte every 200 ms, for as long as it is read: an

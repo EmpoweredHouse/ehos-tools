@@ -3,7 +3,7 @@ defmodule Ehosctl.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.69.0"
+  @version "0.70.0"
 
   # The pages of `docs/commands/`, in the order the reference lists them: how a command answers
   # first, then the local commands, signing in, the governed commands, and the platform's last.
@@ -91,6 +91,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Command,
           Ehosctl.Failure,
           Ehosctl.Output,
+          Ehosctl.InstallationLine,
           Ehosctl.PlatformReport,
           Ehosctl.Refusal,
           Ehosctl.Notice
@@ -100,18 +101,21 @@ defmodule Ehosctl.MixProject do
           Ehosctl.InitService,
           Ehosctl.Template,
           Ehosctl.Mise,
-          Ehosctl.Installations
+          Ehosctl.Installations,
+          Ehosctl.Link,
+          Ehosctl.Unlink
         ],
         "Signing in": [
           Ehosctl.Config,
+          Ehosctl.ProjectKey,
           Ehosctl.Login,
           Ehosctl.Logout,
           Ehosctl.Whoami,
           Ehosctl.Terminals,
           Ehosctl.Assistants,
           Ehosctl.SignIn,
-          Ehosctl.SignIn.Loopback,
-          Ehosctl.SignIn.Page,
+          Ehosctl.Loopback,
+          Ehosctl.Loopback.Page,
           Ehosctl.Credentials,
           Ehosctl.Credential,
           Ehosctl.GitHubActions,
@@ -204,6 +208,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.StatePassphrase,
           Ehosctl.Install,
           Ehosctl.Upgrade,
+          Ehosctl.GitHubApp,
           Ehosctl.ResourcesAddDatabase,
           Ehosctl.ResourcesMarkGone,
           Ehosctl.ResourcesRemoveDatabase,
@@ -240,8 +245,11 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerStateImpl,
           Ehosctl.StatePassphraseImpl,
           Ehosctl.SignInImpl,
+          Ehosctl.GitHubAppImpl,
           Ehosctl.SystemEnv,
           Ehosctl.SystemEnvImpl,
+          Ehosctl.Here,
+          Ehosctl.HereImpl,
           Ehosctl.SystemKeychain,
           Ehosctl.SystemKeychainImpl,
           Ehosctl.Terminal,

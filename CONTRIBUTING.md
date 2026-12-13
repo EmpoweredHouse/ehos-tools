@@ -22,8 +22,9 @@ documentation.
 | `packages/ehos_release/` | the release of a component of eh-os, ehos-tools or ehos_contract through one pull request, a Mix project that the release's reusable workflows, `.github/workflows/ehos-release-open.yml`, `-merged.yml` and `-tag.yml`, run: it collects the changie fragments, computes the version, checks the pins into the three repositories, and checks a release's merge commit again before the workflow tags it. `.github/workflows/ehos-pins.yml` runs its check of the pins on a pull request ([T-34](docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)) |
 | `packages/review/` | the review gate, a Mix project never released: `mix review record` marks a reviewed commit, a Claude Code hook refuses `gh pr create` without the mark, `mix review pull_request` checks in CI that a pull request's description records its review, `mix review.changelog` that a change leaves released changelog sections as they were, and `mix review.plugins` that a change to a plugin raises a version already tagged. Its tests also keep the two plugins' copies of `pre-pr-review`'s procedure one, and those of `pull-request`'s description and template, which `.github/pull_request_template.md` and `ehos_app`'s template are copies of. The gate is `ehos_app`'s `EhosApp.Review`, the one every application has, which it depends on by path |
 | `.claude/skills/`, `.claude/review.md` | skills for Claude Code: `sync-design-system` refreshes `ehos_design`'s tokens and components' stylesheets from Claude Design. `.claude/review.md` is this repository's part of `ehos-dev:pre-pr-review` |
-| `plugins/ehos-core/` | `ehos-core`, the way of working every EHOS repository and every application shares, beside the plugin of its domain ([T-33](docs/adr/0033-one-way-of-working-for-ehos-s-repositories-and-its-applications-a-method-plugin-they-pull-plugins-by-domain-and-lessons-sent-to-their-owner.md)): `plan` plans a piece of work by its outcome, the judge that shows it and what is expected, and `retro` looks back on finished work and sends each lesson to whoever can fix it, keeping a private repository's code private. Each skill reads the repository's own part (here, this file and `.claude/review.md`). Listed in all three marketplaces, so a repository takes it through the `ref` it already pins and enables it beside its domain plugin; released by a tag `ehos-core-vX.Y.Z` ("Versions and releases"). `pre-pr-review` and `pull-request` stay in both domain plugins until the benchmark T-33 describes can judge their merge, and `ehos-app` keeps its own `plan` and `retro` until the installer enables `ehos-core` in applications |
-| `plugins/ehos-app/`, `.claude-plugin/ehos-app.json` | `ehos-app`, the plugin every application `ehos_app` generates enables in its `.claude/settings.json`, at the tag `Mix.Tasks.EhosApp.Install` pins ([T-15](docs/adr/0015-an-application-s-skills-are-the-ehos-app-plugin-its-claude-code-settings-enable-not-copies-in-the-project.md)), from the marketplace `ehos-app` that `.claude-plugin/ehos-app.json` declares, a name of its own beside `ehos-tools` ([T-16](docs/adr/0016-applications-take-the-ehos-app-plugin-from-a-marketplace-of-its-own-name.md)): `plan`, `ship`, `pre-pr-review`, `pull-request`, `review`, `elixir`, `elixir-anti-patterns-review`, `sample-data` and `retro`, for working on an application. Released by a tag `ehos-app-vX.Y.Z` ("Versions and releases") |
+| `packages/bench/` | the benchmark of the way of working, a Mix project never released: `mix bench run` runs a review procedure before and after a change, on a sample of cases from this repository's history (each a change whose review missed a defect that a later commit fixed), has a judge model score each report, and prints the `Benchmark:` line a pull request that changes the procedure carries, with what each side caught and the run's time, tokens and cost ([T-33](docs/adr/0033-one-way-of-working-for-ehos-s-repositories-and-its-applications-a-method-plugin-they-pull-plugins-by-domain-and-lessons-sent-to-their-owner.md)). It reads its cases and settings from the base branch, and runs with the author's own Claude credential, never in CI. How to run it and add a case: its `README.md` |
+| `plugins/ehos-core/` | `ehos-core`, the way of working every EHOS repository and every application shares, beside the plugin of its domain ([T-33](docs/adr/0033-one-way-of-working-for-ehos-s-repositories-and-its-applications-a-method-plugin-they-pull-plugins-by-domain-and-lessons-sent-to-their-owner.md)): `plan` plans a piece of work by its outcome, the judge that shows it and what is expected, `red-team` attacks a plan or a decision record before it is approved, `retro` looks back on finished work and sends each lesson to whoever can fix it, keeping a private repository's code private, `changemap` maps someone else's pull request before it is reviewed, and `socratic-tutor`, from Jane Street's `agent_skills` under the MIT License kept beside it, teaches a topic when the user asks. Its agent `reader` only reads the files it is given: `red-team` and `changemap` start their subagents as it. Each skill reads the repository's own part (here, this file and `.claude/review.md`). Listed in all three marketplaces, so a repository takes it through the `ref` it already pins and enables it beside its domain plugin; released by a tag `ehos-core-vX.Y.Z` ("Versions and releases"). `pre-pr-review` and `pull-request` stay in both domain plugins until they move one at a time, each judged by the benchmark in `packages/bench` (#1507). `ehos_app`'s installer enables it in applications, from the `ehos-app` marketplace, and an application's part of `plan` is the `docs/planning.md` it writes |
+| `plugins/ehos-app/`, `.claude-plugin/ehos-app.json` | `ehos-app`, the plugin every application `ehos_app` generates enables in its `.claude/settings.json`, at the tag `Mix.Tasks.EhosApp.Install` pins ([T-15](docs/adr/0015-an-application-s-skills-are-the-ehos-app-plugin-its-claude-code-settings-enable-not-copies-in-the-project.md)), from the marketplace `ehos-app` that `.claude-plugin/ehos-app.json` declares, a name of its own beside `ehos-tools` ([T-16](docs/adr/0016-applications-take-the-ehos-app-plugin-from-a-marketplace-of-its-own-name.md)): `ship`, `pre-pr-review`, `pull-request`, `review`, `elixir`, `elixir-anti-patterns-review` and `sample-data`, for working on an application, beside `ehos-core`, which plans a change and looks back on it. Released by a tag `ehos-app-vX.Y.Z` ("Versions and releases") |
 | `plugins/ehos-dev/`, `.claude-plugin/` | `ehos-dev`, a Claude Code plugin in this repository's marketplace, with the skills eh-os, ehos-tools and ehos_contract share: `release` says how a changelog line is written and a component released, `stage-issue` how a planned piece of work is run through a GitHub issue, `pre-pr-review` how a change is reviewed before its pull request, `pull-request` how its description is written and it is opened, from the template every EHOS repository and application shares, `write-adr` how a decision record is written in eh-os and here, not in ehos_contract, which keeps dated amendments instead, `architecture` how eh-os's architecture pages are kept current with a change in any of the three, `elixir` how Elixir and its tests are written in the three, `elixir-anti-patterns-review` how their Elixir is reviewed for anti-patterns, `voice` how any text a person reads about EHOS is written, in the docs and the console: as technical documentation, with the sentence rules of ASD-STE100 and the words of the glossary of the component that owns each word, `diagrams` how a diagram in that documentation is drawn and generated with `ehos_diagrams`. All three enable it in `.claude/settings.json`, and Claude Code offers to install it from GitHub, at the tag their `ref` names, once the folder is trusted; a change to it is released by a tag `ehos-dev-vX.Y.Z` ("Versions and releases"). A machine without a GitHub SSH key sets `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` |
 | `packaging/homebrew/` | the draft Homebrew formula, published to a tap once the repository is public |
 | `packaging/acme-dns/` | acme-dns's image for amd64 and arm64, which its project publishes for amd64 alone; `.github/workflows/acme-dns.yml` builds it, scans both architectures and publishes it from `main`, for `ehos_platform`'s installer to pin by digest, `acme-dns-scan.yml` scans the pinned digest every week, Renovate (`.github/renovate.json5`, `renovate.yml`) opens the pull requests that move its pins (eh-os D-158, T-24), and `acme-dns-node.yml` runs acme-dns through the installer on k3s on an Ubuntu runner, whose resolver is a stub on `127.0.0.53`, on a pull request that changes acme-dns's manifest or how it is applied (T-25) |
@@ -86,8 +87,10 @@ it. There are no milestones here; a step's issues here are linked from the eh-os
 The `ehos-dev:stage-issue` skill is the same procedure for an assistant, with how an issue is
 written; it reads this section and the one before it for what is this repository's.
 
-`ehos-core:plan` and `ehos-core:retro` come from the `ehos-core` plugin and read the same two
-sections. This repository's part of a retro is as follows:
+`ehos-core:plan`, `ehos-core:red-team`, `ehos-core:retro` and `ehos-core:changemap` come from the
+`ehos-core` plugin and read the same two sections. A red team's report on a plan or a decision
+record is a comment on the issue it was made under, and the plan's "Red team" section or the
+record's "More information" links it. This repository's part of a retro is as follows:
 
 - **It runs** if a review of an issue of its own left a follow-up, or its plan changed course,
   when that issue closes. A step's part gets no retro here. eh-os runs one when the stage closes,
@@ -215,6 +218,8 @@ test is written: Hammox's mocks, its name, its layout, `==` on the whole answer,
 
 - **A generated file** is asserted on the lines the test is about.
 - **Tests written before these rules** move with their area, as code does.
+- **A rewritten test** keeps each check that a thing is not there. A test that compares only the
+  line the installer changes misses what the installer adds beside it.
 - **Installer tests** run on `Igniter.Test.phx_test_project/1` and assert the files and patches it
   produces.
 - **CLI tests** replace the command runner and read the steps a command would run. No test starts
@@ -368,8 +373,8 @@ secret. Keep the key of a GitHub App in an environment that only `main` may use,
 repository secret: a branch can add a workflow that prints any repository secret.
 `WorkflowSecretsTest`, in `packages/review`, fails if a workflow names the key of *ehos-tools CI*,
 `EHOS_CI_APP_ID` or `EHOS_CI_APP_PRIVATE_KEY` (#1169). `ReleaseWorkflowTest`, beside it, fails if
-a workflow but `release-pull-request.yml`, `ehos-release-open.yml` and `ehos-release-tag.yml` names
-the release App's secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the environment
+a workflow but `release-pull-request.yml`, `ehos-release-open.yml`, `ehos-release-tag.yml` and
+`ehosctl-pin.yml` (T-51) names the release App's secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` or the environment
 `release-app`, if a stage's workflow holds a job of another stage, or if a job that names that
 environment runs more than a checkout, the artifact's download, `git`, `gh`, `jq` and
 the token action. How a
@@ -395,6 +400,15 @@ workflow's actions, the toolchains in `.tool-versions`, changie, the browser tes
 ([T-41](docs/adr/0041-renovate-moves-every-third-party-pin-of-ehos-tools-but-mix-whose-manager-waits-until-main-requires-an-approving-review.md)).
 Its Mix manager stays off while `main` requires no approving review: it would run a new release's
 code next to the App's token. Renovate keeps a Dependency Dashboard issue listing what it found.
+Try a change to a manager with a local lookup (`renovate --platform=local --dry-run=lookup`)
+against the files it reads. Then read every file that holds the same pin. Without these steps, a
+change to the managers made these errors:
+
+- A pattern for `.tool-versions` matched `changie = ` in `mise.toml`.
+- Hex's versioning wrote `== 1.8.17` for a bare version.
+- Elixir lost its `-otp-28`.
+- The template's pins left the table of `docs/commands/init.md` behind, which
+  `Ehosctl.TemplateTest` holds equal.
 
 ## Commits and pull requests
 
@@ -457,7 +471,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `ehos_platform` that `ehosctl` ships names both projects. A pull request without one says why on
   a line of its description, `No changelog: <why>`, and the `changelog` check fails it otherwise.
   A user of `ehosctl` sees what goes into its binary, the files CI's `build` filter lists, and one
-  of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs and CI are not seen.
+  of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs and CI are not seen. The
+  `ehos-dev:changelog` skill says how to write the line.
 - **The changelog** is written by a release alone, from the fragments: `changie batch` writes
   `.changes/<package>/X.Y.Z.md`, and `changie merge` writes `CHANGELOG.md` from those files and
   `.changes/header.tpl.md`. Never edit either by hand: the `changelog` check fails a change to a
@@ -493,16 +508,37 @@ describes. The `ehos-dev:release` skill says how to apply it.
   platforms, and the tag publishes the binaries that run built (`release-ehosctl.yml`), then
   installs them back through mise. The binary exists only after the tag, so the release cannot
   move the `ehosctl` that the template's CI pins. When the release is marked latest and installs
-  everywhere, `release-ehosctl.yml` opens the issue "Move the template's ehosctl pin to X.Y.Z".
-  The issue gives the two values every job reads: `ci.yml.eex`'s `PINNED_EHOSCTL_VERSION`, and
-  `PINNED_EHOSCTL_SHA256`, the SHA-256 alone from the `ehosctl_linux_x64` line in `SHA256SUMS`.
-  The person who released opens the pull request that sets them, with a fragment of `ehos_app`,
-  and closes the issue with it. A gate `verify` gains then reaches applications' CI with the next
-  `ehos_app`. Until that pull request merges, `Ehosctl.TemplateTest` fails each pull request that
-  runs `ehosctl`'s tests. If an `install` job fails, no issue opens: run the failed jobs again
-  within 30 days. A run again opens none once a newer release is latest, since that release's own
-  run names its pin. When an `ehos_app` release wrote the workflow the pull request replaces, that workflow's hash
-  goes in `@earlier_ci_workflows`, with its fixture. The tag of a release also releases
+  everywhere, `release-ehosctl.yml` starts `ehosctl-pin.yml` on `main`
+  ([T-51](docs/adr/0051-after-an-ehosctl-release-a-workflow-on-main-opens-the-pull-request-that-moves-the-template-s-pin-with-the-release-app-s-token.md)).
+  That workflow checks the release and its binary, and the release App opens the pull request
+  "The template CI runs ehosctl X.Y.Z". The pull request sets the two values every job reads,
+  `PINNED_EHOSCTL_VERSION` and `PINNED_EHOSCTL_SHA256` in `ci.yml.eex`. It also adds a fragment
+  of `ehos_app`. When an `ehos_app` release wrote the workflow that it replaces, it adds that
+  workflow's hash to `@earlier_ci_workflows`, with its fixture. The person who released reviews
+  it by the list in its description, and merges it. A gate `verify` gains then reaches
+  applications' CI with the next `ehos_app`. Until that pull request merges,
+  `Ehosctl.TemplateTest` fails each pull request that runs `ehosctl`'s tests. If
+  `ehosctl-pin.yml` fails, it opens the issue "Move the template ehosctl pin to X.Y.Z". The issue
+  holds the steps by hand and says when to take them. No other file writes them down. Anyone can
+  open an issue with that title (#1511). Take the steps only from the issue that the summary of
+  the failed run names, and check that `github-actions` opened it. A later run on `main` that
+  fails adds a comment to that issue. The comment names the run and the SHA-256 that it checked,
+  or says that it checked none. The latest run decides the steps by hand. Nothing opens in these
+  cases:
+  - An `install` job or the job `pin` of `release-ehosctl.yml` fails or is cancelled:
+    `ehosctl-pin.yml` does not start. Run the failed or cancelled jobs again within 30 days.
+  - A run of `ehosctl-pin.yml` is cancelled: start it again on `main`,
+    `gh workflow run ehosctl-pin.yml --ref main -f version=X.Y.Z`.
+  - The release run's `ehosctl` artifact is older than 7 days: neither `publish` nor a re-run can
+    publish the tag, and a new run cannot replace it, since the tag names that run. The tag stays,
+    and the next version is the release.
+
+  A run again starts nothing once a newer release is latest, since the run of that release moves
+  the pin. A `vX.Y.Z` tag on `main` that can no longer publish goes into `@unpublished` of
+  `Ehosctl.TemplateTest`, in a pull request as soon as that is known: after its artifact expired,
+  a fault in its commit that stops its release job, or a fault in the tag itself, such as a tag
+  made by hand. Never add a tag whose `publish` waits for approval while its artifact is kept:
+  once it publishes, the test would no longer ask for its pin. The tag of a release also releases
   `.github/workflows/ehos-service.yml`, a utility service's shared pipeline: at its commit, it
   installs the `ehosctl` whose version `packages/ehosctl/mix.exs` holds there, which is that
   release's
@@ -513,7 +549,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   change to it is tried by hand first, from a repository that calls it at the branch's commit.
 - **Releasing `ehos_app`.** Before you start its release, point the `ref` and `version` of
   `ehos-app plugin` in `packages/ehos_app/priv/pins.json` at the commit the pinned
-  `ehos-app-vX.Y.Z` tag names (`git rev-parse ehos-app-vX.Y.Z^{commit}`): Codex installs the plugin
+  `ehos-app-vX.Y.Z` tag names (`git rev-parse ehos-app-vX.Y.Z^{commit}`), and `ehos-core plugin` at
+  the same commit and the version its `plugin.json` has there: Codex installs the plugin
   by that commit, and refuses a review while its version is not the one pinned. The release refuses
   a commit in that file that no protected tag names. `ehosctl` installs `packages/ehos_app` at the
   commit its tag names (`git rev-parse ehos_app-vX.Y.Z^{commit}`), so after the tag set the `ref`
@@ -554,44 +591,65 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-vX.Y.Z`, which declares the
   marketplace in your user settings at that tag, for every repository on the machine. Take these
   steps only to move to a later tag than the machine has: a later tag serves a repository that pins
-  an earlier one too, and moving back would refuse the other. The removal uninstalls the plugins,
-  so in each checkout you work in, run
-  `claude plugin install ehos-dev@ehos-tools --scope project`, and the same for
-  `ehos-core@ehos-tools` and `diagram-design@ehos-tools`. Then restart Claude Code, and check
-  the version with `claude plugin list`. If `git diff .claude/settings.json` shows a change that
-  these commands made, undo that change alone, and keep any change of your own. The review gate
-  checks this (T-22): it refuses to record a review, or to open a pull request, while the machine
-  holds an older tag than the repository pins, or only an older version of its plugin, and prints
-  the commands that fix it. Here, a `SessionStart` hook runs the same check,
-  `mix review plugins`, at the start of each session.
+  an earlier one too, and moving back would refuse the other. The removal uninstalls the
+  marketplace's plugins in every project on the machine, not only in the checkout you are in. So
+  install each of them again for your user, and disable it there:
+  `claude plugin install ehos-dev@ehos-tools --scope user`, then
+  `claude plugin disable ehos-dev@ehos-tools --scope user`, and the same two for
+  `ehos-core@ehos-tools` and `diagram-design@ehos-tools`. An install for the user reaches every
+  worktree, and each Claude Code desktop session runs in a new one; an install for a project or
+  a checkout does not reach the next worktree. Disabled for the user, a plugin loads only in a
+  repository whose settings enable it, so `ehos-dev` stays out of applications. ehos_contract
+  enables its plugins in a `.claude/settings.local.json` that each worktree needs its own copy of,
+  as its `CONTRIBUTING.md` says: after these commands, a worktree there without that copy loads
+  none of them
+  ([T-53](docs/adr/0053-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md)).
+  Then restart Claude Code: `/reload-plugins` does not load a plugin that was not loaded before
+  (#1227). Check the versions with `claude plugin list`. If `git diff .claude/settings.json` shows
+  a change that these commands made, undo that change alone, and keep any change of your own. The
+  review gate checks this (T-22, T-53): it refuses to record a review, or to open a pull request,
+  while the machine holds an older tag than the repository pins, only older versions of the plugin
+  the tag names in every install that a session in the checkout loads, or no install that a session
+  in the checkout loads of a plugin the repository enables, and prints the commands that fix it.
+  Here, a `SessionStart` hook runs the same check, `mix review plugins`, at the start of each
+  session. It does not compare the version of `ehos-core` or `diagram-design`, since the tag names
+  only `ehos-dev`'s.
 - **Releasing the `ehos-app` plugin.** As `ehos-dev`: raise `version` in
-  `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin, and
-  in the same pull request the `version` of `ehos-app plugin` in `packages/ehos_app/priv/pins.json`,
-  which a test holds to that version; then tag its merge commit `ehos-app-vX.Y.Z` and push the
-  tag, before `ehos_app` is released. An application takes it with the next `ehos_app` it moves to, whose
-  installer moves the `ref` of the `ehos-app` marketplace in its `.claude/settings.json`. That
-  `ref` reaches a machine only when Claude Code adds the marketplace. A machine that has
-  `ehos-app` moves to the new tag in three steps: run `claude plugin marketplace remove ehos-app`
-  outside every checkout; start Claude Code in the application's checkout and accept its offer to
-  add the marketplace that `.claude/settings.json` declares, since the command line cannot add a
-  marketplace read from a file of its repository; then run
-  `claude plugin install ehos-app@ehos-app --scope project` and restart. The review gate of the
-  application prints these steps. A plugin
-  added to or removed from `.claude-plugin/marketplace.json` is added to or removed from
-  `.claude-plugin/ehos-app.json` and `.agents/plugins/marketplace.json` only if applications
-  should have it.
+  `plugins/ehos-app/.claude-plugin/plugin.json` in the pull request that changes the plugin; then
+  tag its merge commit `ehos-app-vX.Y.Z` and push the tag. A second pull request moves the `ehos-app
+  plugin` pin in `packages/ehos_app/priv/pins.json` to that version and commit. It moves the
+  `ehos-core plugin` pin to the same commit, at the version its `plugin.json` has there. It adds a
+  changie fragment of `ehos_app`. A test with the network holds the `ehos-app` pin to its tag, and
+  both pins to the versions their `plugin.json` has at that commit. Merge the pull request before
+  `ehos_app` is released. Until then a
+  test lets `plugin.json` be ahead of the pin. An application takes it with the next `ehos_app` it
+  moves to, whose installer moves the `ref` of the `ehos-app` marketplace in its
+  `.claude/settings.json`. That `ref` reaches a machine only when Claude Code adds the marketplace.
+  A machine that has `ehos-app` moves to the new tag in three steps: run `claude plugin marketplace
+  remove ehos-app` outside every checkout; start Claude Code in the application's checkout and
+  accept its offer to add the marketplace that `.claude/settings.json` declares, since the command
+  line cannot add a marketplace read from a file of its repository; then run `claude plugin install
+  ehos-app@ehos-app --scope user` and `claude plugin disable ehos-app@ehos-app --scope user`, and
+  the same two for `ehos-core@ehos-app`, which the removal uninstalls too, and restart (T-53). The
+  review gate of the application prints these steps. A plugin added to or removed from
+  `.claude-plugin/marketplace.json` is added to or removed from `.claude-plugin/ehos-app.json` and
+  `.agents/plugins/marketplace.json` only if applications should have it.
 - **Releasing the `ehos-core` plugin.** `ehos-core` reaches a repository through the `ref` of a
   domain plugin's tag, since all three marketplaces list it. eh-os, ehos-tools and ehos_contract
   take it with the next `ehos-dev` tag they move to, and enable `ehos-core@ehos-tools` in the pull
   request that first moves there. An application takes it with the next `ehos-app` tag its
   installer pins. So the pull request that changes `ehos-core` raises three versions: its own in
-  `plugins/ehos-core/.claude-plugin/plugin.json`, `ehos-dev`'s, and `ehos-app`'s, with the
-  `ehos-app plugin` pin in `packages/ehos_app/priv/pins.json` and a line in `ehos_app`'s changelog. After the merge,
+  `plugins/ehos-core/.claude-plugin/plugin.json`, `ehos-dev`'s, and `ehos-app`'s. After the merge,
   put the three tags on its merge commit, `ehos-core-vX.Y.Z`, `ehos-dev-vX.Y.Z` and
   `ehos-app-vX.Y.Z`, and push them, on the user's go; then take each domain plugin's further steps
-  above. `mix review.plugins` holds `ehos-core` as it holds the others. Until the benchmark T-33
-  describes exists, the pull request says so in its description (`.claude/review.md`, "The pull
-  request").
+  above. The pull request that moves the `ehos-app plugin` pin moves the `ehos-core plugin` pin
+  beside it, to the same commit and `ehos-core`'s new version, with a changie fragment of
+  `ehos_app`. eh-os and ehos_contract keep their own `.github/pull_request_template.md`, which no
+  test here holds: when a tag changes the template of the `pull-request` skill, the pull request
+  that moves each one's `ref` copies it there too. `mix review.plugins` holds `ehos-core` as it
+  holds the others. A pull request that changes it says how it was judged: the `Benchmark:` line
+  of `mix bench run` in `packages/bench`, when the author ran it, or the two reviews and the user
+  (`.claude/review.md`, "The pull request").
 - **Moving `diagram-design`.** The marketplace lists Cathryn Lavery's `diagram-design` from its own
   repository, pinned to one commit (`sha` in `.claude-plugin/marketplace.json`), since it has no
   tags and changes often. To take a later version, read what changed between the two commits: its

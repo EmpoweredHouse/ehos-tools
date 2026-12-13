@@ -84,7 +84,9 @@ review it. Neither part is cut down for the other.
 - **"In short" first, for anyone.** What goes wrong today or what is missing, for whom, with one
   example (an application, a person signing in, an operator deploying, a clinic using a contract),
   and what will be different once the step is done. No module or function names, codes or file
-  paths in this section; a reader who stops here knows what the step is for.
+  paths in this section; a reader who stops here knows what the step is for. It is one paragraph
+  of 120 words or fewer, as `ehos-dev:voice`, "In short", says: measure it with its
+  `measure-prose.exs --in-short` before you open the issue.
 - **The technical part has no such limit.** Modules, files, endpoints, records, refusal and rule
   codes, the order of the work — whatever an engineer needs. A code still never stands alone: its
   meaning first, then the code, linked where it has a page: "a sign-in lasts at most 12 hours
@@ -96,9 +98,8 @@ review it. Neither part is cut down for the other.
 - **Scope as two short lists:** what is in, and what is deliberately out, with why for each "out".
 - **Done when, as something checkable:** a test that passes, a page that shows something, a command
   and what it prints, a warning or a refusal, a CI job.
-- **Plain writing.** The problem before the solution, active voice, direct verbs, sentences that
-  each say one thing. No filler ("leverage", "robust", "seamless", "it's worth noting"), no "not X
-  but Y" constructions, no colon reveals, no bold scattered mid-sentence, no closing summary. Where
-  the `no-ai-slop` skill is installed, run its detect mode on a draft when in doubt.
+- **Plain writing**, by the sentence rules of `ehos-dev:voice`, "The sentences": the problem
+  before the solution, one fact or one instruction in a sentence, the active voice, no closing
+  summary.
 - **Decisions in the same plain form:** "We chose A. B would have meant …; C would have meant …."
 - **In English**, like everything else these repositories leave on GitHub.

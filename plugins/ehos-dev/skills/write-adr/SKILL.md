@@ -50,18 +50,26 @@ goes where its `CLAUDE.md` says.
 2. **Start from [template.md](template.md)** (MADR 4.0, trimmed). Put the repository's prefix in
    the title (`D-27 · …`, `T-03 · …`), and fill the front matter: `status`, today's `date`,
    `decision-makers`.
-3. **Title** states the decision as a sentence, not the topic: "EHOS signs people in and issues the
+3. **"In short" opens the record**: one paragraph of 120 words or fewer, in the words of a person
+   who does not read the code, as `ehos-dev:voice`, "In short", says. The rest of the record keeps
+   its technical form. Measure it with that skill's `measure-prose.exs --in-short` before you ask
+   the user to accept the record.
+4. **Title** states the decision as a sentence, not the topic: "EHOS signs people in and issues the
    credentials applications verify locally", not "Identity"; "ehos_app pins a GitHub dependency to
    a commit, not to its tag", not "Pinning".
-4. **Considered options** are the ones really considered. Two options where one is a straw man is a
+5. **Considered options** are the ones really considered. Two options where one is a straw man is a
    justification, not a record.
-5. **Consequences** include the bad ones, each with its mitigation if there is one. A record with
+6. **Consequences** include the bad ones, each with its mitigation if there is one. A record with
    only benefits was written to win an argument.
-6. **Confirmation** names the test, check or measurement that would fail if the decision stopped
+7. **Confirmation** names the test, check or measurement that would fail if the decision stopped
    holding, by the identifier the section names where there is one. If none exists yet, say what
    must be written.
-7. **Link** as the section says: within the repository by relative path, to another repository by
+8. **Link** as the section says: within the repository by relative path, to another repository by
    its GitHub URL, never a local path.
+9. **Red team** the record before you ask the user to accept it, with `ehos-core:red-team`. Its
+   section "When it runs, and when it is skipped" says when the plan's report already covers the
+   record. A risk the user accepts goes to Consequences as "Bad, because …", and "More
+   information" links the report.
 
 ## Status
 

@@ -52,8 +52,8 @@ defmodule Ehosctl.TemplateServiceEntries do
       app: [
         long: "--app",
         value_name: "APPLICATION",
-        required: true,
-        help: "The name of the application that calls the utility service."
+        help:
+          "The name of the application that calls the utility service. By default, the application of the directory you run it in."
       ]
     ]
 

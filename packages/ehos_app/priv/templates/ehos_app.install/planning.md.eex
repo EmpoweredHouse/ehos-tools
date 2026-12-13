@@ -1,0 +1,5 @@
+<%= @section %>
+## This application's part
+
+<!-- What planning needs here beyond the template's part above: a decision that recurs in this
+application, a document a plan of an area reads, a section its plans add. -->

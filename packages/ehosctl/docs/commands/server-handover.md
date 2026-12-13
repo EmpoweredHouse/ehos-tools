@@ -78,7 +78,7 @@ The sections come in this order:
    before you give a copy. Then the section gives the `export --hand-over` that gives the state to
    the person, and the `export` that gives a copy.
 10. **What the person runs on their machine:** `server import` with the file, then
-   `install --version` with the version that runs, and `login`. `import` prints the `up` and the
+   `install --version` with the version that runs, and `login`. `import` prints the `allow` and the
    `tunnel` of a hand-over, or the `tunnel` of a copy. Their `server tunnel` writes a kubeconfig
    with a certificate of their own.
 11. **The steps in the password manager.** If the 1Password CLI, `op`, is on the path, the section

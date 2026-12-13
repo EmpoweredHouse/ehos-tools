@@ -45,9 +45,10 @@ defmodule Ehosctl.Verify do
   are a list in the result, or, when a gate fails or the bundle's directory cannot be emptied,
   in the error's object.
 
-  Then, when an installation is chosen (`--installation`, `EHOSCTL_INSTALLATION`, or the current
-  one), EHOS checks the `ehos.yaml` and the manifest (`POST /api/v1/ehos-yaml/check`, once for each;
-  eh-os [`docs/ehos-yaml.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/ehos-yaml.md),
+  Then, when an installation is chosen (in `Ehosctl.Config.selected/4`'s order, the link of the
+  project included, T-56), EHOS checks the `ehos.yaml` and the manifest
+  (`POST /api/v1/ehos-yaml/check`, once for each; eh-os
+  [`docs/ehos-yaml.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/ehos-yaml.md),
   "Checking a file"). With none, it says the check was left out. It submits nothing.
 
   In the directory of a utility service, which holds `ehos.yaml` and no `mix.exs` (eh-os

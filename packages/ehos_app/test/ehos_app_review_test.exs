@@ -61,8 +61,12 @@ defmodule Mix.Tasks.EhosApp.ReviewTest do
       later = String.replace(ref, ~r/-v\d+\.\d+\.\d+\z/, "-v999.0.0")
       mock_held(repo, later)
 
+      # Every plugin this repository enables is installed for the user, which a session here loads.
+      installed =
+        for id <- enabled(), do: %{"id" => id, "version" => "999.0.0", "scope" => "user"}
+
       expect(EhosApp.ClaudeMock, :run, fn ["plugin", "list", "--json"], _dir ->
-        {:ok, ~s([{"id": "ehos-dev@ehos-tools", "version": "999.0.0", "scope": "user"}])}
+        {:ok, JSON.encode!(installed)}
       end)
 
       assert capture_io(fn -> assert plugins() == :ok end) =~
@@ -79,16 +83,19 @@ defmodule Mix.Tasks.EhosApp.ReviewTest do
   end
 
   defp pinned do
+    source = settings()["extraKnownMarketplaces"]["ehos-tools"]["source"]
+    {source["repo"], source["ref"]}
+  end
+
+  defp enabled, do: for({id, true} <- settings()["enabledPlugins"], do: id)
+
+  defp settings do
     {top, 0} = System.cmd("git", ["rev-parse", "--show-toplevel"])
 
-    settings =
-      [String.trim(top), ".claude", "settings.json"]
-      |> Path.join()
-      |> File.read!()
-      |> JSON.decode!()
-
-    source = settings["extraKnownMarketplaces"]["ehos-tools"]["source"]
-    {source["repo"], source["ref"]}
+    [String.trim(top), ".claude", "settings.json"]
+    |> Path.join()
+    |> File.read!()
+    |> JSON.decode!()
   end
 
   defp plugins,

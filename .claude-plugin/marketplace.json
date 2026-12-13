@@ -10,7 +10,7 @@
     {
       "name": "ehos-core",
       "source": "./plugins/ehos-core",
-      "description": "The way of working every EHOS repository and every application built on EHOS shares, beside the plugin of its domain (T-33): plan a piece of work by the outcome, the outside judge that shows it and what is expected, and look back on finished work to send each lesson to whoever can fix it, keeping a private repository's code private."
+      "description": "The way of working every EHOS repository and every application built on EHOS shares, beside the plugin of its domain (T-33): plan a piece of work by the outcome, the outside judge that shows it and what is expected, attack a plan or a decision record with a red team and a blue team before it is approved, look back on finished work to send each lesson to whoever can fix it, keeping a private repository's code private, map someone else's pull request before it is reviewed, and tutor the user on a topic when they ask (Jane Street's socratic-tutor, MIT)."
     },
     {
       "name": "ehos-dev",
@@ -20,7 +20,7 @@
     {
       "name": "ehos-app",
       "source": "./plugins/ehos-app",
-      "description": "Skills for working on an application built on EHOS, which ehos_app's template enables in every project it generates: plan a change, ship it to a ready pull request, review your own change and record it for the review gate before its pull request opens, write its description from the template every EHOS repository and application shares and open it, review a branch through the application's lenses (its contracts, credentials, ehos.yaml, migrations), write Elixir and its tests as the template's rules say, review Elixir for anti-patterns, draft the sample data an ephemeral environment's seed records through the contracts, and look back on finished work to file the platform's defects it met where they can be fixed."
+      "description": "Skills for working on an application built on EHOS, which ehos_app's template enables in every project it generates beside ehos-core, which plans a change and looks back on it (T-33): ship a change to a ready pull request, review your own change and record it for the review gate before its pull request opens, write its description from the template every EHOS repository and application shares and open it, review a branch through the application's lenses (its contracts, credentials, ehos.yaml, migrations), write Elixir and its tests as the template's rules say, review Elixir for anti-patterns, and draft the sample data an ephemeral environment's seed records through the contracts."
     },
     {
       "name": "diagram-design",

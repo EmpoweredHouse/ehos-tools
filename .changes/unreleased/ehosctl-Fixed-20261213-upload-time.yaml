@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl` now gives a request with a large body the time the body takes to send at 1 Mbit/s, beside its timeout. Before, `ehosctl deploy` with 32 MiB of graph documents waited 30 seconds in all, upload included, so on a link slower than about 9 Mbit/s it stopped with "did not answer". Now it waits about 5 minutes for the answer to such a deployment.
+time: 2026-12-13T23:10:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1587

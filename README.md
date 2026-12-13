@@ -45,8 +45,8 @@ own version and tags. Nothing at the root is a Mix project.
 | [`packages/ehos_bus`](packages/ehos_bus/README.md) | An application's adapter to its bus proxy, through which it publishes events to other applications and takes theirs. A generated project and eh-os's tests depend on it | `ehos_bus-vX.Y.Z` |
 | [`packages/ehos_release`](packages/ehos_release/README.md) | The release of a component of eh-os, ehos-tools or ehos_contract through one pull request: the code that collects the changelog fragments, computes the version and checks the pins, and the reusable workflows that run it: one for each stage of a release, `ehos-release-*.yml`, and `ehos-pins.yml` | `ehos_release-vX.Y.Z` |
 | [`packages/review`](packages/review/README.md) | The review gate for this repository's own pull requests, and CI's check that released changelog sections stay as they were | Never released |
-| [`plugins/ehos-core`](plugins/ehos-core/skills) | The Claude Code plugin for the way of working that every EHOS repository and every generated application uses beside the plugin of its domain: plan a piece of work, and look back on it to send each lesson to the repository that can fix it | `ehos-core-vX.Y.Z` |
-| [`plugins/ehos-app`](plugins/ehos-app/skills) | The Claude Code plugin every generated application enables: skills that plan a change, ship it, and review it through the application's contracts | `ehos-app-vX.Y.Z` |
+| [`plugins/ehos-core`](plugins/ehos-core/skills) | The Claude Code plugin for the way of working that every EHOS repository and every generated application uses beside the plugin of its domain: plan a piece of work, attack a plan or a decision record before it is approved, look back on it to send each lesson to the repository that can fix it, map someone else's pull request, and tutor on request | `ehos-core-vX.Y.Z` |
+| [`plugins/ehos-app`](plugins/ehos-app/skills) | The Claude Code plugin every generated application enables beside `ehos-core`: skills that ship a change and review it through the application's contracts | `ehos-app-vX.Y.Z` |
 | [`plugins/ehos-dev`](plugins/ehos-dev/skills) | The Claude Code plugin eh-os, ehos-tools and ehos_contract share: releasing, running a piece of work through an issue, reviewing before a pull request, writing a decision record, keeping eh-os's architecture current, writing Elixir and its tests, writing what a person reads in the docs and the console, drawing a diagram for the docs | `ehos-dev-vX.Y.Z` |
 | [`packaging/homebrew`](packaging/homebrew/ehosctl.rb) | The draft Homebrew formula, for a tap once the repository is public | Not yet |
 | [`docs/`](docs) | Why the stack is what it is, what was measured and what is still open, the way from an empty machine to an application in use, and the decisions since: see [Where the work is recorded](#where-the-work-is-recorded) | |
@@ -84,8 +84,8 @@ To sign in to the application on your own computer, [try it on a local EHOS](doc
 mise use -g github:EmpoweredHouse/ehos-tools
 ```
 
-`ehosctl` runs on macOS and Linux, on arm64 and x64; Windows is not supported
-([why](packages/ehosctl/README.md#windows)). The binaries are
+`ehosctl` runs on macOS and Linux, on arm64 and x64. On Windows, try the Linux binary in WSL 2.
+Nobody has tested this yet ([how](docs/windows.md)). The binaries are
 also attached to each [release](https://github.com/empoweredhouse/ehos-tools/releases), with a
 `SHA256SUMS` file to check them against. [`ehosctl`'s README](packages/ehosctl/README.md#installing)
 has the rest: [a GitHub token for mise](packages/ehosctl/README.md#a-github-token-for-mise),

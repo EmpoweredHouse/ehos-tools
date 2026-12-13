@@ -31,13 +31,11 @@ At step 4, once `mix precommit` has run and what it changed is committed:
   It reads the change itself, and invokes no skill from outside this plugin. The skills below
   come with this plugin, and none is optional.
 - **the application's lenses, security and performance**: every lens the changed paths trigger,
-  as `ehos-app:review`'s [references/lenses.md](../review/references/lenses.md) lists them,
-  applied with its [checklist.md](../review/references/checklist.md). Give the subagent the
-  absolute paths of both files: this skill's own directory (Claude Code shows it when the skill
-  loads), followed by `../review/references/lenses.md` and `../review/references/checklist.md`.
-  Tell it to read them with its file-reading tool and not to invoke `ehos-app:review`, which only
-  a user starts: the Skill tool refuses it to a model, and a reviewer refused it has reviewed from
-  memory before. Its report has a table for every lens triggered, each item marked PASS, FAIL or
+  as [references/lenses.md](references/lenses.md) lists them, applied with its
+  [checklist.md](references/checklist.md). Give the subagent the absolute paths of both files:
+  this skill's own directory (Claude Code shows it when the skill loads), followed by
+  `references/lenses.md` and `references/checklist.md`. Tell it to read them with its
+  file-reading tool. Its report has a table for every lens triggered, each item marked PASS, FAIL or
   N/A, as `lenses.md` shows. Then security beyond the lenses (input that reaches a query, a log
   line that carries a person's data or a credential, a secret in the code) and performance (a
   query in a loop, an unbounded read, work in a request that belongs in Oban). For Elixir changes,

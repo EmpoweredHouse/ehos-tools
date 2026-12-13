@@ -43,7 +43,7 @@ defmodule Ehosctl.ServerAllow do
             value_name: "NAME",
             help:
               "The installation of the server. By default EHOSCTL_INSTALLATION, else the current " <>
-                "installation, else trial."
+                "installation, else the only server on this computer, else trial."
           ],
           name: [
             long: "--name",

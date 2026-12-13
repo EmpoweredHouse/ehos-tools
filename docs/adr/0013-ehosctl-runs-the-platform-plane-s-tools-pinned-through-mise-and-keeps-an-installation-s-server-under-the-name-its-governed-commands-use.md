@@ -7,6 +7,8 @@ consulted: []
 
 # T-13 · `ehosctl` runs the platform plane's tools pinned through mise, and keeps an installation's server under the name its governed commands use
 
+Amended by [T-52](0052-a-platform-command-with-no-installation-named-or-current-uses-the-only-server-on-the-computer-and-every-command-says-its-installation-and-where-it-came-from.md): with no installation named or current, a platform command uses the only server on the computer before `trial`, and says which installation it acts on.
+
 Decides what [eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
 left to ehos-tools: how platform commands run their tools, and how an installation's
 `~/.ehos/<name>/` relates to the installations

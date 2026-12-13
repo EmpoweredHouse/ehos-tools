@@ -221,6 +221,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
            allowed_domains: nil,
            external_databases: external,
            external_under_development: true,
+           github_app: nil,
            warnings: [],
            revision: 3,
            last: nil

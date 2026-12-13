@@ -30,7 +30,8 @@ defmodule Ehosctl.Refusal do
                     disabled unknown_principal revoked)
   @refused ~w(forbidden missing_capability outside_scope unscoped_grant no_capability no_role
               escalation beyond_owner beyond_inviter workload no_console deployment_identity
-              presented beyond_rule not_agreed beyond_agreement not_a_person)
+              presented beyond_rule not_agreed beyond_agreement not_a_person
+              not_yours not_permitted denied)
   @failed ~w(not_found no_route build_not_found no_application no_template not_its_environment
              unknown_audience unknown_scope not_created
              already_bound in_use joined person_disabled last_administrator self superseded
@@ -45,7 +46,8 @@ defmodule Ehosctl.Refusal do
              self_approval requester_cannot_deploy already_requested readers_not_held
              wider_than_asked domain_not_asked too_many_callers no_hosts hosts_changed
              callers_changed callers_not_held already_open already_ended too_many_sessions
-             no_database outside_installation session_refused not_outside binding_ends)
+             no_database outside_installation session_refused not_outside binding_ends
+             no_github_app)
   @invalid ~w(invalid repository_required rejected invalid_image too_large across_the_line
               schema_too_long
               schema_too_long_elsewhere schema_reserved idempotency_key_required idempotency_key_invalid
@@ -59,7 +61,7 @@ defmodule Ehosctl.Refusal do
   @unreachable ~w(cluster_refused being_removed not_mailed ehos_unavailable not_supplied too_many_calls
                   temporarily_unavailable logs_unavailable too_many_tails
                   secrets_unavailable too_many_invitations mail_disabled too_many_messages
-                  too_many_links instance_full not_applied)
+                  too_many_links instance_full not_applied github_unavailable too_many_attempts)
 
   @doc """
   The kind of a refusal's code, or `nil` for a code refusals.md does not name.
@@ -288,6 +290,41 @@ defmodule Ehosctl.Refusal do
 
   defp sentence("no_actor", _ctx),
     do: "The application did not receive your credential. Run `ehosctl login`."
+
+  # A link of a GitHub account (eh-os D-222): the console, its return from GitHub and
+  # `ehosctl github link` say the same sentence.
+  defp sentence("not_yours", _ctx),
+    do:
+      "EHOS did not link a GitHub account. This link does not belong to your sign-in in this " <>
+        "browser, or it ended. Start a new link."
+
+  defp sentence("already_linked", _ctx),
+    do:
+      "EHOS did not link the GitHub account. It is linked to another person. Ask that person " <>
+        "or a people manager to remove it."
+
+  defp sentence("not_permitted", _ctx),
+    do:
+      "EHOS did not link a GitHub account. Your account is disabled, or it no longer opens " <>
+        "the console. Ask a person who manages people."
+
+  defp sentence("denied", _ctx),
+    do:
+      "EHOS did not link a GitHub account. You did not authorize the GitHub App on GitHub. " <>
+        "Start a new link, and select Authorize on GitHub."
+
+  defp sentence("github_unavailable", _ctx),
+    do:
+      "EHOS did not link a GitHub account. GitHub did not answer in time, or did not name a " <>
+        "GitHub user. Try again later."
+
+  defp sentence("no_github_app", _ctx),
+    do:
+      "This installation has no GitHub App, so no one can link a GitHub account. Ask the " <>
+        "installation administrator to run ehosctl upgrade --github-app."
+
+  defp sentence("too_many_attempts", _ctx),
+    do: "You started 10 links in the last minute. Try again in 1 minute."
 
   defp sentence(_code, _ctx), do: nil
 

@@ -1,10 +1,11 @@
 defmodule ReleaseWorkflowTest do
   # T-34, as eh-os D-197 does for its CI App: the release App's key can tag and push release
   # branches, and the environment `release-app` that holds it admits any workflow on `main`. So the
-  # key stays with the release workflows only while no other workflow names it, and is safe there only
-  # while the jobs that name the environment run nothing but a checkout, git, gh, jq and GitHub's
-  # token action, on inputs that reach them through `env:` alone, and check what they act on
-  # before they mint the token. This holds against a mistake, not against a change to this test.
+  # key stays with the release workflows, and the pin of ehosctl that T-51 opens with it, only while
+  # no other workflow names it, and is safe there only while the jobs that name the environment run
+  # nothing but a checkout, git, gh, jq and GitHub's token action, on inputs that reach them through
+  # `env:` alone, and check what they act on before they mint the token. This holds against a
+  # mistake, not against a change to this test.
   use ExUnit.Case, async: true
 
   @workflows Path.expand("../../../.github/workflows", __DIR__)
@@ -17,9 +18,16 @@ defmodule ReleaseWorkflowTest do
   @release Map.values(@stages)
   @pins Path.join(@workflows, "ehos-pins.yml")
   @caller Path.join(@workflows, "release-pull-request.yml")
+  # T-51: the pull request that moves the template's pin of ehosctl after its release.
+  @pin Path.join(@workflows, "ehosctl-pin.yml")
 
-  # The two stages that hold the key, and their one caller, which passes it by name.
-  @naming_the_key ["ehos-release-open.yml", "ehos-release-tag.yml", "release-pull-request.yml"]
+  # The two stages that hold the key, their one caller, which passes it by name, and the pin.
+  @naming_the_key [
+    "ehos-release-open.yml",
+    "ehos-release-tag.yml",
+    "ehosctl-pin.yml",
+    "release-pull-request.yml"
+  ]
 
   # What the jobs that hold the key may use, and what their `run:` may not: a program that runs
   # other code, a shell started again, or a file of the checkout run as a program.
@@ -36,8 +44,8 @@ defmodule ReleaseWorkflowTest do
     ~r/\bgh\s+(extension|ext|alias)\b|\bgit\s+(config\b|-c\s+(alias|core)\.)/
   ]
 
-  test "no workflow but the stages open and tag and their caller names the release App's key or " <>
-         "the environment release-app" do
+  test "no workflow but the stages open and tag, their caller and the pin names the release App's " <>
+         "key or the environment release-app" do
     naming =
       for path <- Path.wildcard(Path.join(@workflows, "*.{yml,yaml}")),
           File.read!(path) =~ ~r/RELEASE_APP_|release-app/i,
@@ -93,7 +101,7 @@ defmodule ReleaseWorkflowTest do
     key = ["RELEASE_APP_CLIENT_ID", "RELEASE_APP_PRIVATE_KEY"]
 
     assert stages == %{
-             "open" => {["collect", "open"], ["component", "version"], key, []},
+             "open" => {["collect", "open"], ["component", "refresh", "version"], key, []},
              "merged" =>
                {["check", "find", "verdict"], ["commit"], [],
                 ["component", "refused", "release", "version"]},
@@ -114,19 +122,61 @@ defmodule ReleaseWorkflowTest do
     assert Enum.map(keyed, &environment(release_jobs()[&1])) |> Enum.uniq() == ["release-app"]
     assert Enum.sort(keyed) == ["open", "tag"]
 
-    for name <- keyed, step <- release_jobs()[name]["steps"] do
-      if step["uses"],
-        do: assert(action(step["uses"]) in @keyed_actions, "#{name}: #{step["uses"]}")
+    for name <- keyed, do: assert_keyed_steps(name, release_jobs()[name]["steps"])
+  end
 
-      if step["run"] do
-        for pattern <- @not_in_keyed_runs,
-            do:
-              refute(
-                step["run"] =~ pattern,
-                "#{name} runs #{inspect(Regex.run(pattern, step["run"]))}"
-              )
-      end
+  test "the pin's one job in release-app is open, which checks the patch before it mints a token " <>
+         "for pushes and pull requests alone, and runs no program that runs other code" do
+    pin = workflow(@pin)
+    assert Map.keys(pin["on"]) == ["workflow_dispatch"]
+    assert pin["permissions"] == %{}
+
+    keyed = for {name, job} <- pin["jobs"], environment(job) != nil, do: {name, environment(job)}
+    assert keyed == [{"open", "release-app"}]
+
+    open = pin["jobs"]["open"]
+    assert_keyed_steps("open", open["steps"])
+
+    {before, [token | _after]} =
+      Enum.split_while(open["steps"], &(action(&1["uses"]) != "actions/create-github-app-token"))
+
+    checks = Enum.map_join(before, "\n", &(&1["run"] || ""))
+
+    for check <- [
+          ~s([ "$GITHUB_REF" = "refs/heads/main" ] || refuse),
+          "git apply --summary",
+          "git apply --numstat",
+          ~s(refuse "The patch changes $path, which is not a file of the pin"),
+          "git apply --index",
+          ~s(gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS),
+          ~s(|| refuse "The SHA256SUMS of v$version cannot be downloaded"),
+          ~s(ehosctl_linux_x64$' "$RUNNER_TEMP/sums/SHA256SUMS" || true; }),
+          ~s(refuse "The patch pins another SHA-256 than the SHA256SUMS of v$version"),
+          ~s(if [ "$latest" != "v$VERSION" ]; then)
+        ] do
+      assert checks =~ check, "open does not check #{check} before it mints the token"
     end
+
+    assert token["with"] == %{
+             "client-id" => "${{ secrets.RELEASE_APP_CLIENT_ID }}",
+             "private-key" => "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+             "repositories" => "${{ github.event.repository.name }}",
+             "permission-contents" => "write",
+             "permission-pull-requests" => "write"
+           }
+
+    secret = ~r/secrets\s*[.\[]/
+
+    for {name, job} <- pin["jobs"], step <- job["steps"] do
+      named = inspect(step) =~ secret
+      assert named == (step == token), "#{name} names a secret outside the token step"
+    end
+
+    for {name, job} <- pin["jobs"] do
+      refute inspect(Map.delete(job, "steps")) =~ secret, "#{name} names a secret"
+    end
+
+    refute inspect(Map.delete(pin, "jobs")) =~ secret, "ehosctl-pin.yml names a secret"
   end
 
   test "the open job checks the patch, and the tag job checks the pull request, before the token" do
@@ -162,13 +212,14 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "no job's own token may write but the refusal's, which opens an issue" do
-    for {name, job} <- Map.to_list(release_jobs()) ++ Map.to_list(jobs(@pins)) do
+    for {name, job} <-
+          Map.to_list(release_jobs()) ++ Map.to_list(jobs(@pins)) ++ Map.to_list(jobs(@pin)) do
       writes = for {scope, "write"} <- Map.get(job, "permissions", %{}), do: scope
       expected = if name == "refuse", do: ["issues"], else: []
       assert writes == expected, "#{name} asks its token for #{inspect(writes)}"
     end
 
-    for path <- [@pins | @release],
+    for path <- [@pins, @pin | @release],
         do: assert(workflow(path)["permissions"] == %{}, Path.basename(path))
   end
 
@@ -194,6 +245,27 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
+  test "a forced push is found in every form git takes it, and a plain push is not" do
+    forced = [
+      ~S(git push --force origin "HEAD:refs/heads/$BRANCH"),
+      ~S(git push -f origin x),
+      ~S(git push -uf origin x),
+      ~S(git push origin "+HEAD:refs/heads/$BRANCH"),
+      ~S(git push origin +main),
+      ~S(git -C caller push --force-with-lease=refs/heads/x:abc origin x),
+      "GIT_CONFIG_COUNT=1 \\\n  git push \\\n  --force origin x"
+    ]
+
+    plain = [
+      ~S(git push origin "HEAD:refs/heads/$BRANCH"),
+      ~S(git -c user.name="x[bot]" commit -q -m "Release a 1.0.0"),
+      ~S(git push origin "HEAD:refs/heads/$BRANCH"; echo "--force is refused")
+    ]
+
+    assert Enum.reject(forced, &forced_push?/1) == []
+    assert Enum.filter(plain, &forced_push?/1) == []
+  end
+
   test "the walk of quotes finds a quote mark that splits a program, and nothing in valid shell" do
     # Each passes `bash -n`: the pairs split the program without a syntax error. "steps' " closes
     # before a space, which the walk lets pass; "jobs'" opens after a letter, which it finds.
@@ -212,7 +284,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "every input reaches a step through env:, never through ${{ }} in a run" do
-    for path <- [@pins | @release],
+    for path <- [@pins, @pin | @release],
         {name, job} <- jobs(path),
         step <- job["steps"],
         step["run"] do
@@ -221,7 +293,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "every action is pinned by a commit, with its tag in a comment" do
-    for path <- [@pins | @release],
+    for path <- [@pins, @pin | @release],
         line <- String.split(File.read!(path), "\n"),
         line =~ ~r/^\s*(-\s+)?uses:/ do
       assert line =~ ~r/uses: [\w.-]+\/[\w.\/-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
@@ -230,7 +302,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "every checkout leaves no credentials behind" do
-    for path <- [@pins | @release],
+    for path <- [@pins, @pin | @release],
         {name, job} <- jobs(path),
         step <- job["steps"],
         action(step["uses"]) == "actions/checkout" do
@@ -295,6 +367,90 @@ defmodule ReleaseWorkflowTest do
 
     for {name, job} <- jobs(@caller),
         do: refute(Map.has_key?(job["with"], "stage"), "#{name} passes an input stage")
+  end
+
+  # T-50: a refresh is the stage open, which the caller runs in that mode for the action refresh.
+  test "release-pull-request.yml passes refresh to open alone, true for the action refresh, " <>
+         "and runs one open of a component at a time" do
+    assert workflow(@caller)["on"]["workflow_dispatch"]["inputs"]["action"]["options"] ==
+             ["open", "refresh", "tag"]
+
+    open = jobs(@caller)["open"]
+    assert open["if"] =~ "inputs.action == 'refresh'"
+    assert open["with"]["refresh"] == "${{ inputs.action == 'refresh' }}"
+
+    for {name, job} <- jobs(@caller),
+        name != "open",
+        do: refute(Map.has_key?(job["with"], "refresh"), "#{name} passes refresh")
+
+    # Two refreshes of a component that overlap could push or describe an older main last. The
+    # group is the workflow's: a refresh that waited in its commit's group first could still start
+    # after a later one.
+    refute Map.has_key?(open, "concurrency")
+
+    assert workflow(@caller)["concurrency"] == %{
+             "group" =>
+               "${{ (inputs.action == 'open' || inputs.action == 'refresh') " <>
+                 "&& format('release-open-{0}-{1}', github.ref, inputs.component) " <>
+                 "|| format('release-{0}', inputs.commit || github.sha) }}",
+             "cancel-in-progress" => false
+           }
+  end
+
+  # T-50: the open job pushes a new branch and opens its pull request, or, in a refresh, reads the
+  # one open pull request of the branch before the token and force-pushes over the head it read
+  # alone. No other step forces a git push.
+  test "a refresh reads the branch's open pull request before the token, and replaces its head " <>
+         "alone" do
+    steps = release_jobs()["open"]["steps"]
+    by_name = Map.new(steps, &{&1["name"], &1})
+
+    assert before_token("open") =~ "pulls?state=open&base=main&head="
+
+    # A run started again keeps its first commit: it refuses a branch on a main its commit lacks.
+    assert before_token("open") =~
+             ~S|parent=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head" --jq '.parents[0].sha')|
+
+    assert before_token("open") =~ ~S(compare/$parent...$GITHUB_SHA)
+
+    assert before_token("open") =~
+             ~S(if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then)
+
+    # Every check before the token runs in both modes: a step the refresh skipped would let the
+    # App push a patch nobody checked.
+    moded = for step <- steps_before_token("open"), step["if"] != nil, do: step["name"]
+
+    assert moded == [
+             "The release branch does not exist yet",
+             "The release branch has one open pull request to refresh"
+           ]
+
+    assert Enum.map(
+             [
+               "The release branch does not exist yet",
+               "The release branch has one open pull request to refresh",
+               "Push the release branch and open its pull request",
+               "Force-push the release branch and update its pull request"
+             ],
+             &by_name[&1]["if"]
+           ) == [
+             "${{ !inputs.refresh }}",
+             "inputs.refresh",
+             "${{ !inputs.refresh }}",
+             "inputs.refresh"
+           ]
+
+    forced =
+      for {name, job} <- release_jobs(),
+          step <- job["steps"],
+          run = step["run"],
+          run != nil and forced_push?(run),
+          do: {name, step["name"]}
+
+    assert forced == [{"open", "Force-push the release branch and update its pull request"}]
+
+    assert by_name["Force-push the release branch and update its pull request"]["run"] =~
+             ~S(git push --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin "HEAD:refs/heads/$BRANCH")
   end
 
   test "the tag job refuses a run that is not on main, and a release that leaves out a version " <>
@@ -688,10 +844,33 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
-  defp before_token(job) do
-    release_jobs()[job]["steps"]
-    |> Enum.take_while(&(action(&1["uses"]) != "actions/create-github-app-token"))
-    |> Enum.map_join("\n", &(&1["run"] || ""))
+  # A job that holds the key uses the allowed actions alone, and runs no program that runs other
+  # code.
+  defp assert_keyed_steps(name, steps) do
+    for step <- steps, step["uses"] do
+      assert action(step["uses"]) in @keyed_actions, "#{name}: #{step["uses"]}"
+    end
+
+    for step <- steps, step["run"], pattern <- @not_in_keyed_runs do
+      refute step["run"] =~ pattern, "#{name} runs #{inspect(Regex.run(pattern, step["run"]))}"
+    end
+  end
+
+  defp before_token(job), do: Enum.map_join(steps_before_token(job), "\n", &(&1["run"] || ""))
+
+  defp steps_before_token(job) do
+    Enum.take_while(
+      release_jobs()[job]["steps"],
+      &(action(&1["uses"]) != "actions/create-github-app-token")
+    )
+  end
+
+  # A git push, with git's own options before `push` and its lines joined where a backslash ends
+  # one, that forces: --force or --force-with-lease, a bundle of short options with f, or a refspec
+  # that starts with +, quoted or not.
+  defp forced_push?(run) do
+    String.replace(run, "\\\n", " ") =~
+      ~r/\bgit\b(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+push\b[^\n;|&]*(?:\s--force|\s-[a-zA-Z]*f[a-zA-Z]*\b|[\s"']\+)/
   end
 
   # GitHub takes an environment as a name, or as a map with one.

@@ -167,7 +167,7 @@ defmodule Ehosctl.Bundle do
   defp assistant_left_out(url),
     do:
       {"#{Refusal.shown(url)} does not take assistant documents yet.",
-       "Its EHOS does not read #{@v3}, so ehosctl sent the bundle without #{@assistant}. The " <>
+       "Its EHOS does not read #{@v3}, so ehosctl leaves #{@assistant} out of what it sends. The " <>
          "application opens nothing to an AI assistant there until the operator upgrades EHOS."}
 
   @doc """

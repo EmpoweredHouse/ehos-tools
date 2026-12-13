@@ -299,5 +299,13 @@ The order it is built in, each a pull request of its own:
    start once the benchmark merges.
 5. `ehos_app`: the installer enables `ehos-core` in applications.
 
+Step 5 was done in #1518, with two readings of this record. An application's part of `plan` is
+`docs/planning.md`, a document the installer writes beside `AGENTS.md`, since `AGENTS.md` and
+`DEVELOPMENT.md` are at the line budgets the application's own harness test holds them to. And
+for Codex, an upgrade names `ehos-core` in the settings it prints to merge, and leaves an
+existing `.codex/config.toml` as it is, as T-31 decided for every pin; the one it rewrites, the
+configuration T-31 first wrote on `main` before its release, gets `ehos-core` with the move, off
+where the developer turned `ehos-app` off.
+
 Revisit if Claude Code or Codex let a plugin depend on another, so that a domain plugin can pull
 `ehos-core` itself; or if the benchmark costs more than the misses it prevents.

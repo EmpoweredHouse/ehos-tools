@@ -20,7 +20,7 @@ snippet be rewritten. Review is read-only unless the user also requests fixes.
   `TESTING.md`.
 - In a review through the application's lenses (`ehos-app:review`, or the second review of
   `ehos-app:pre-pr-review`), supplement it: keep its scope, and write and grade findings as
-  [lenses.md](../review/references/lenses.md) says. This skill does not replace that review.
+  [lenses.md](../pre-pr-review/references/lenses.md) says. This skill does not replace that review.
 - Ignore generated output and dependencies; inspect lockfiles only for dependency risk.
 
 ## Choose the relevant checks
@@ -43,7 +43,7 @@ Search existing helpers before suggesting a new abstraction. A pattern match alo
 Merge overlapping symptoms into one finding when one fix addresses their cause. Order findings by
 impact. When this skill supplements a review through the application's lenses, write each finding
 in that review's format, `**P# file:line — <anti-pattern name>: <problem>**` with its Why, Fix and
-Proof, graded as [lenses.md](../review/references/lenses.md) says in "Severity". On its own, use
+Proof, graded as [lenses.md](../pre-pr-review/references/lenses.md) says in "Severity". On its own, use
 the format below and describe the impact plainly. Keep optional readability suggestions separate
 from defects, and omit them when the requested review is bugs only.
 

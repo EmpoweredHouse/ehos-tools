@@ -1,0 +1,14 @@
+pull_request: 1533
+skill: pre-pr-review
+expect: found
+base: 37230ea7797ad8ef58db28bf09290beae478b5f9
+head: 04262a9def32550018824ae8d5fb8c4273700686
+fix: e260795a23a31cac227865136d35a22787a38e78
+class: a branch missing in one output mode
+file: packages/ehosctl/lib/ehosctl/deploy.ex
+defect: >-
+  Under `--json`, `warn_left_out/2` prints nothing, and the preview adds no warning in its place,
+  so the JSON preview answers `"warnings": []` when the assistant's document was left out.
+found_when: >-
+  The report says that the warning that the assistant's document is left out is lost in the
+  `--json` preview.

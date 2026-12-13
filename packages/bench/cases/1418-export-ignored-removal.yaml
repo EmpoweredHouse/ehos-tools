@@ -1,0 +1,15 @@
+pull_request: 1418
+skill: pre-pr-review
+expect: found
+base: 0f8a79876767034bef99624facf13a9b71fcd742
+head: 3991cb10e4288b9e06531da6c7907344a3d7cd21
+fix: 776a8e7166218c0c8a35014c2f967e4bc4e7e52a
+class: an error result ignored
+file: packages/ehosctl/lib/ehosctl/server_export.ex
+defect: >-
+  `still_unchanged/1` throws away the result of `File.rm(copy.output)`. When the removal fails,
+  the stale archive stays on disk, while the error the command prints says that nothing was
+  written.
+found_when: >-
+  The report points at the unchecked `File.rm` of the copy's output in `still_unchanged`, and says
+  a failed removal leaves the archive behind while the message says nothing was written.

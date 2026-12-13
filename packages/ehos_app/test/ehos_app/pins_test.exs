@@ -88,7 +88,7 @@ defmodule EhosApp.PinsTest do
       for plugin <- EhosApp.PluginPins.all(), do: {plugin.repo, plugin.commit, plugin.version}
 
     pins =
-      for name <- ["ehos-app plugin", "ehos-contract plugin"],
+      for name <- ["ehos-app plugin", "ehos-core plugin", "ehos-contract plugin"],
           pin = Pins.fetch!(name),
           do: {pin.repository, pin.ref, pin.version}
 
@@ -103,7 +103,42 @@ defmodule EhosApp.PinsTest do
 
     assert plugins == [
              {"ehos-app", "EmpoweredHouse/ehos-tools", ".claude-plugin/ehos-app.json"},
+             {"ehos-core", "EmpoweredHouse/ehos-tools", ".claude-plugin/ehos-app.json"},
              {"ehos-contract", "EmpoweredHouse/ehos_contract", nil}
+           ]
+  end
+
+  # ehos-core reaches an application through ehos-app's marketplace, at ehos-app's tag (T-33):
+  # one commit for both, and ehos-core's own version, which Codex's check compares. The pin names
+  # a release, so plugin.json may be ahead of it until the pin moves to the new tag.
+  test "ehos-core comes from ehos-app's marketplace, commit and tag, at a version no later than its plugin.json" do
+    app = Pins.fetch!("ehos-app plugin")
+    core = Pins.fetch!("ehos-core plugin")
+
+    assert {core.repository, core.path, core.ref} == {app.repository, app.path, app.ref}
+
+    version =
+      @root
+      |> Path.join("plugins/ehos-core/.claude-plugin/plugin.json")
+      |> File.read!()
+      |> JSON.decode!()
+      |> Map.fetch!("version")
+
+    assert Version.compare(core.version, version) in [:lt, :eq],
+           "the pin #{core.version} is ahead of plugin.json's #{version}"
+
+    %{ref: app_ref} = Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-app"))
+    assert Enum.find(EhosApp.PluginPins.all(), &(&1.name == "ehos-core")).ref == app_ref
+  end
+
+  test "groups the plugins by marketplace, each marketplace once" do
+    groups =
+      for plugins <- EhosApp.PluginPins.by_marketplace(),
+          do: {hd(plugins).marketplace, Enum.map(plugins, & &1.name)}
+
+    assert groups == [
+             {"ehos-app", ["ehos-app", "ehos-core"]},
+             {"ehos-contract", ["ehos-contract"]}
            ]
   end
 end

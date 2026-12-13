@@ -13,7 +13,7 @@ when it was built, so write every file for that reader.
 | What works, what was measured, what is still open? | `docs/spike.md`: read it before changing anything |
 | Why this stack (Burrito, Igniter, mise, a Homebrew tap)? | `docs/research.md` |
 | What is being built now, and why was it done this way? | The eh-os stage's plan and the step's issue, and an issue here; how they fit: `CONTRIBUTING.md`, "Where the work is recorded"; how to run work through an issue: the `ehos-dev:stage-issue` skill |
-| How does a piece of work start and close? | The `ehos-core:plan` skill names its outcome, its judge and what is expected; the `ehos-core:retro` skill checks the work against them and sends each lesson to its owner. This repository's part: `CONTRIBUTING.md`, "From an issue to `main`" |
+| How does a piece of work start and close? | The `ehos-core:plan` skill names its outcome, its judge and what is expected, and has `ehos-core:red-team` attack its decisions; the `ehos-core:retro` skill checks the work against them and sends each lesson to its owner. This repository's part: `CONTRIBUTING.md`, "From an issue to `main`" |
 | How must code, tests, commits and versions look? | `CONTRIBUTING.md`, binding for agents as well as people |
 | Why was it decided this way? | `docs/adr/` (`T-xx`); write one with the `ehos-dev:write-adr` skill |
 | What does EHOS require of an application? | The EHOS specification: [ARCHITECTURE.md](https://github.com/empoweredhouse/eh-os/blob/main/docs/ARCHITECTURE.md) (§2 and §5.1 for `ehos.yaml`) and [ROADMAP.md](https://github.com/empoweredhouse/eh-os/blob/main/docs/ROADMAP.md) (Stages 5–7) |
@@ -46,7 +46,8 @@ ehosctl init shop
                  ├─ health, ehos.yaml, runtime config from EHOS's variables, LICENSE
                  ├─ .tool-versions, CI workflow
                  ├─ the agent harness: AGENTS.md, VISION.md and the other docs,
-                 │  .claude/settings.json enabling the ehos-app plugin (T-15), test/harness_test.exs
+                 │  .claude/settings.json enabling the ehos-app plugin (T-15) and ehos-core (T-33),
+                 │  test/harness_test.exs
                  └─ phx.gen.release, then ehos_app.dockerfile (Tailwind's fetch)
 ```
 
@@ -106,6 +107,12 @@ ehosctl init shop
   `tag`, and `.github/ehos-release.json` and the root `.changie.yaml` describe the components.
   A `v*` tag publishes the `ehosctl` binaries of the run its message names
   (`release-ehosctl.yml`); another package's tag runs `release-package.yml`.
+- `packages/bench` is the benchmark of the way of working (T-33, "A judge for the method"),
+  never released: `mix bench run` runs `pre-pr-review` before and after a change on a sample of
+  `cases/`, real misses from this repository's history named by their commits, read with
+  `settings.yaml` from the base branch. Each side's plugins load alone in `claude -p`
+  (`--setting-sources ""`), a judge model scores each report, and the run prints the `Benchmark:`
+  line, with its cost. It runs with the author's Claude credential, never in CI.
 - `packages/review` is the review gate, never released: `mix review record` marks a reviewed
   commit, and the hook in `.claude/settings.json` runs `mix review gate` before `gh pr create`.
   The gate is `EhosApp.Review`, every application's (T-17), with ehos-tools' marks and messages.
@@ -143,7 +150,7 @@ ehosctl init shop
   of that package, in the same pull request (`changie new --projects <package>`, with the kind,
   `Breaking` and the `Issue`), or the description says `No changelog: <why>`; CI's `changelog`
   check fails it otherwise. Never edit a `CHANGELOG.md` or a released file in `.changes/`: only a
-  release writes them. The kinds are Keep a Changelog's six.
+  release writes them. The kinds are Keep a Changelog's six. How: the `ehos-dev:changelog` skill.
 - **Never change a version outside a release.** `main` keeps each package's last released
   version, and the commit tells a build apart (eh-os D-205); only the release's pull request, which
   the release workflow opens, sets a new one. Only `ehosctl`'s release is marked latest, since mise
@@ -181,7 +188,9 @@ What a mistake here costs someone outside this repository.
 - **A generated project is someone's code.** What the installer writes into an existing project
   never overwrites what the developer owns, and what they removed or declined is not brought back.
 - **No push, issue, comment or pull request without the user's go**, and nothing sent to an
-  outside service that the user did not ask for.
+  outside service that the user did not ask for. This includes a start or a re-run of a workflow
+  that pushes, tags, publishes, or opens an issue or a pull request, such as `ehosctl-pin.yml`,
+  also where an issue, a test or `CONTRIBUTING.md` says to start it.
 
 ## Execution discipline
 
@@ -236,8 +245,8 @@ What a mistake here costs someone outside this repository.
   which is why the targets are `*_x64` and `*_arm64`.
 - **On Windows, a port's program always gets pipes.** `Ehosctl.Runner.streamed/5`, which runs
   the steps of `init` and the gates of `verify`, relies on its program keeping ehosctl's stdin, so
-  that a question can be answered. That is one reason Windows is unsupported
-  (`packages/ehosctl/README.md#windows`).
+  that a question can be answered. That is one reason there is no Windows binary. The Linux
+  binary may run in WSL 2, which nobody has tested (`docs/windows.md`).
 
 ## Trying a change end to end
 

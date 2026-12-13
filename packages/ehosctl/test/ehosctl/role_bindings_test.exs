@@ -1168,7 +1168,8 @@ defmodule Ehosctl.RoleBindingsTest do
   end
 
   # At a terminal, which installation is said first.
-  defp installation(provider), do: "Installation: local (#{provider.issuer})\n"
+  defp installation(provider),
+    do: "Installation: local (#{provider.issuer}), the current installation\n"
 
   defp asked(role),
     do:

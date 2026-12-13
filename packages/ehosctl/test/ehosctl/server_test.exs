@@ -3,6 +3,8 @@ defmodule Ehosctl.ServerTest do
   # each other would read each other's errors.
   use Ehosctl.Case, async: false
 
+  import ExUnit.CaptureIO
+
   alias Ehosctl.Config
   alias Ehosctl.FakeGitHub
   alias Ehosctl.FakeHTTP
@@ -68,9 +70,9 @@ defmodule Ehosctl.ServerTest do
                   "machine. ehosctl changed nothing.\n"
 
   @yes_refused "ehosctl removed nothing. --yes needs --installation on the " <>
-                 "command line, with the installation whose server it removes. " <>
-                 "EHOSCTL_INSTALLATION and the current installation (acme here) do not " <>
-                 "count.\n"
+                 "command line, with the installation whose server it removes. Without " <>
+                 "it, ehosctl came to acme, and a name from EHOSCTL_INSTALLATION, the " <>
+                 "current installation or a default does not count.\n"
 
   @link "https://ehos.192-0-2-7.sslip.io/people/log-in/" <> String.duplicate("aB3_-", 9)
   @invited_line "Invited ada@example.com. This link signs them in once, within 15 minutes:"
@@ -108,6 +110,202 @@ defmodule Ehosctl.ServerTest do
       stub_env(%{"EHOSCTL_INSTALLATION" => "staging"})
       assert Ehosctl.Server.installation(nil, opts) == {:ok, "staging"}
       assert Ehosctl.Server.installation("check", opts) == {:ok, "check"}
+    end
+
+    test "is the installation the repository is linked to, after the names given, before the " <>
+           "current one",
+         %{opts: opts, home: home} do
+      for name <- ~w(acme staging check), do: made(home, name)
+
+      :ok =
+        Config.write(
+          %Config{
+            current: "acme",
+            installations: %{
+              "acme" => %{"url" => "https://a"},
+              "staging" => %{"url" => "https://s"}
+            },
+            links: %{"github.com/acme/shop" => "staging"}
+          },
+          opts[:config_dir]
+        )
+
+      shop = Keyword.put(opts, :here, %{project: "github.com/acme/shop", application: nil})
+      notes = Keyword.put(opts, :here, %{project: "github.com/acme/notes", application: nil})
+
+      assert Ehosctl.Server.installation(nil, shop) == {:ok, "staging"}
+      assert Ehosctl.Server.installation(nil, shop, :up) == {:ok, "staging"}
+      assert Ehosctl.Server.installation(nil, notes) == {:ok, "acme"}
+      assert Ehosctl.Server.installation("check", shop) == {:ok, "check"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "check"})
+      assert Ehosctl.Server.installation(nil, shop) == {:ok, "check"}
+    end
+
+    test "says the link, or that the repository has none, on stderr", %{opts: opts, home: home} do
+      made(home, "staging")
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      :ok =
+        Config.write(
+          %Config{
+            installations: %{"staging" => %{"url" => "https://s"}},
+            links: %{"github.com/acme/shop" => "staging"}
+          },
+          opts[:config_dir]
+        )
+
+      shop = Keyword.put(opts, :here, %{project: "github.com/acme/shop", application: "shop"})
+      notes = Keyword.put(opts, :here, %{project: "github.com/acme/notes", application: nil})
+
+      assert capture_io(:stderr, fn ->
+               assert Ehosctl.Server.installation(nil, shop) == {:ok, "staging"}
+             end) == "Installation: staging, from this project, for the application shop\n"
+
+      assert capture_io(:stderr, fn ->
+               assert Ehosctl.Server.installation(nil, notes) == {:ok, "staging"}
+             end) ==
+               "Installation: staging, the only server on this computer. This project has no " <>
+                 "link to an installation: run `ehosctl link` to make one.\n"
+    end
+
+    test "up refuses the link's installation that has no server here, as it does the current one",
+         %{opts: opts, home: home} do
+      made(home, "acme")
+
+      :ok =
+        Config.write(
+          %Config{
+            installations: %{
+              "acme" => %{"url" => "https://a"},
+              "staging" => %{"url" => "https://s"}
+            },
+            links: %{"github.com/acme/shop" => "staging"}
+          },
+          opts[:config_dir]
+        )
+
+      shop = Keyword.put(opts, :here, %{project: "github.com/acme/shop", application: nil})
+
+      assert {:error, :invalid, message} = Ehosctl.Server.installation(nil, shop, :up)
+      assert message =~ "staging (the link of this project)"
+      assert message =~ "`up` makes a new server only for a name that you give"
+    end
+
+    test "reads the repository itself for a local command, which the CLI hands none", %{
+      opts: opts,
+      home: home
+    } do
+      for name <- ~w(acme staging), do: made(home, name)
+
+      :ok =
+        Config.write(
+          %Config{
+            current: "acme",
+            installations: %{
+              "acme" => %{"url" => "https://a"},
+              "staging" => %{"url" => "https://s"}
+            },
+            links: %{"github.com/acme/shop" => "staging"}
+          },
+          opts[:config_dir]
+        )
+
+      expect(Ehosctl.HereMock, :here, fn ->
+        %{project: "github.com/acme/shop", application: nil}
+      end)
+
+      assert Ehosctl.Server.installation(nil, opts) == {:ok, "staging"}
+    end
+
+    test "refuses the link's installation when this computer has no server for it", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      :ok =
+        Config.write(
+          %Config{
+            installations: %{"staging" => %{"url" => "https://s"}},
+            links: %{"github.com/acme/shop" => "staging"}
+          },
+          opts[:config_dir]
+        )
+
+      shop = Keyword.put(opts, :here, %{project: "github.com/acme/shop", application: nil})
+
+      assert Ehosctl.Server.installation(nil, shop) ==
+               {:error, :invalid,
+                "This computer has no server for the installation staging (the link of this " <>
+                  "project). It has a server for the installation acme. Run the command again " <>
+                  "with --installation acme."}
+    end
+
+    test "is the only server on this computer when no installation is named or current", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      assert Ehosctl.Server.installation(nil, opts) == {:ok, "acme"}
+    end
+
+    test "is not the only server for up, which refuses as before but for trial's", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      # After `down` the folder stays: a bare `up` that took it would make the server again.
+      assert Ehosctl.Server.installation(nil, opts, :up) ==
+               {:error, :invalid,
+                "This computer has no server for the installation trial (no installation is " <>
+                  "named or current). It has a server for the installation acme. `up` makes a " <>
+                  "new server only for a name that you give. Run it again with --installation " <>
+                  "acme to change that server, or with --installation trial --provider PROVIDER " <>
+                  "(aws, gcp, oci, ovh) to make a new server."}
+
+      {0, help, ""} = ehosctl(~w(server up --help), opts)
+      assert help =~ "installation, else trial.\n"
+      refute help =~ "only server"
+
+      # The only server under `trial` is the one a bare `up` makes again, as before.
+      File.rm_rf!(Path.join(home, "acme"))
+      made(home, "trial")
+      assert Ehosctl.Server.installation(nil, opts, :up) == {:ok, "trial"}
+    end
+
+    test "is not the only server on this computer when another installation is current", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      :ok =
+        Config.write(
+          %Config{current: "office", installations: %{"office" => %{"url" => "https://ehos.o"}}},
+          opts[:config_dir]
+        )
+
+      assert Ehosctl.Server.installation(nil, opts) ==
+               {:error, :invalid,
+                "This computer has no server for the installation office (the current " <>
+                  "installation). It has a server for the installation acme. Run the command " <>
+                  "again with --installation acme."}
+    end
+
+    test "is trial when this computer has no server, or several", %{opts: opts, home: home} do
+      assert {:error, :failed, _no_server} = Ehosctl.Server.installation(nil, opts)
+      assert Ehosctl.Server.installation(nil, opts, :up) == {:ok, "trial"}
+
+      for name <- ~w(acme staging), do: made(home, name)
+
+      assert Ehosctl.Server.installation(nil, opts) ==
+               {:error, :invalid,
+                "This computer has no server for the installation trial (no installation is " <>
+                  "named or current). It has servers for the installations acme, staging. Run " <>
+                  "the command again with --installation and one of them."}
     end
 
     test "is looked for in ~/.ehos when no home is given", %{opts: opts, tmp_dir: dir} do
@@ -567,18 +765,20 @@ defmodule Ehosctl.ServerTest do
     end
 
     test "makes no new trial server, when no installation is named or current, while " <>
-           "another has one",
+           "others have one",
          %{opts: opts, home: home, github: github, tmp_dir: dir} do
       serve_releases(github, [release("0.6.0", modules(dir))])
       made(home, "acme")
+      made(home, "office")
 
       assert ehosctl(~w(server up --provider oci), opts) ==
                {2, "",
                 "ehosctl: This computer has no server for the installation trial (no " <>
-                  "installation is named or current). It has a server for the installation " <>
-                  "acme. `up` makes a new server only for a name that you give. Run it again " <>
-                  "with --installation acme to change that server, or with --installation " <>
-                  "trial --provider PROVIDER (aws, gcp, oci, ovh) to make a new server.\n"}
+                  "installation is named or current). It has servers for the installations " <>
+                  "acme, office. `up` makes a new server only for a name that you give. Run it " <>
+                  "again with --installation and one of them to change that server, or with " <>
+                  "--installation trial --provider PROVIDER (aws, gcp, oci, ovh) to make a new " <>
+                  "server.\n"}
 
       assert platform_calls() == []
 
@@ -1249,6 +1449,48 @@ defmodule Ehosctl.ServerTest do
   end
 
   describe "server status, tunnel and down" do
+    test "say on stderr which installation they act on and why, when a person reads stderr", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      {0, _stdout, ""} = ehosctl(~w(server up --provider oci), opts)
+      made(home, "trial")
+      _up = platform_calls()
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, the only server on this computer\n"}
+
+      assert ehosctl(~w(server status --installation trial), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, from --installation\n"}
+
+      made(home, "acme")
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n",
+                "Installation: trial, no installation is named or current\n"}
+
+      :ok =
+        Config.write(
+          %Config{current: "trial", installations: %{"trial" => %{"url" => "https://ehos.t"}}},
+          opts[:config_dir]
+        )
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, the current installation\n"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "trial"})
+
+      assert ehosctl(~w(server status), opts) ==
+               {0, "✓ status done.\n", "Installation: trial, from EHOSCTL_INSTALLATION\n"}
+
+      stub_env(%{"EHOSCTL_INSTALLATION" => "trial", "CI" => "true"})
+      assert ehosctl(~w(server status), opts) == {0, "✓ status done.\n", ""}
+    end
+
     test "plan against the release up kept, without asking GitHub", %{
       github: github,
       opts: opts,
@@ -1468,7 +1710,10 @@ defmodule Ehosctl.ServerTest do
       made(home, "acme")
       mock_no_question()
 
-      # Neither the current installation nor EHOSCTL_INSTALLATION names it for --yes.
+      # Neither the only server, the current installation nor EHOSCTL_INSTALLATION names it for
+      # --yes.
+      assert ehosctl(~w(server down --yes), opts) == {2, "", @yes_refused}
+
       current!(opts, "acme")
       assert ehosctl(~w(server down --yes), opts) == {2, "", @yes_refused}
 
@@ -1890,7 +2135,7 @@ defmodule Ehosctl.ServerTest do
 
                  --installation        The installation of the server. By default
                                        EHOSCTL_INSTALLATION, else the current installation,
-                                       else trial.
+                                       else the only server on this computer, else trial.
 
              Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -2516,6 +2761,62 @@ defmodule Ehosctl.ServerTest do
       assert Ehosctl.Clock.current().monotonic() == 0
     end
 
+    test "is held by tunnel while it runs: export --hand-over refuses meanwhile", %{
+      github: github,
+      opts: opts,
+      home: home,
+      tmp_dir: dir
+    } do
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      made(home, "acme")
+
+      # The hand-over runs between the tunnel's read of `installation.json` and its write.
+      answer_platform(:tunnel, fn _opts ->
+        send(self(), {:export, hand_over("acme", Path.join(dir, "acme.age"), opts)})
+        {:ok, %EhosPlatform.Report{outcome: "tunnel done."}}
+      end)
+
+      assert ehosctl(~w(server tunnel --installation acme), opts) == {0, "✓ tunnel done.\n", ""}
+      assert_received {:export, export}
+      assert export == {:error, :failed, busy(home, "acme")}
+      refute File.exists?(Path.join(dir, "acme.age"))
+      refute File.exists?(Path.join(home, "acme.lock"))
+    end
+
+    test "refuses tunnel at once while another command holds it, and leaves the mark of a " <>
+           "hand-over",
+         %{opts: opts, home: home} do
+      made(home, "acme")
+      place = Path.join([home, "acme", "installation.json"])
+      File.write!(place, ~s({"provider": "oci", "handed_over": {"to": ["SHA256:anna"]}}))
+      stub_virtual_clock()
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          ehosctl(~w(server tunnel --installation acme), opts)
+        end)
+
+      assert held == {1, "", "ehosctl: #{busy(home, "acme")}\n"}
+      assert File.read!(place) == ~s({"provider": "oci", "handed_over": {"to": ["SHA256:anna"]}})
+      assert platform_calls() == []
+      assert Ehosctl.Clock.current().monotonic() == 0
+    end
+
+    test "is not taken by tunnel --close, which writes nothing it reads", %{
+      opts: opts,
+      home: home
+    } do
+      made(home, "acme")
+
+      held =
+        Ehosctl.Server.with_lock(home, "acme", fn ->
+          ehosctl(~w(server tunnel --installation acme --close), opts)
+        end)
+
+      assert held == {0, "✓ close_tunnel done.\n", ""}
+      assert platform_calls() == [close_tunnel: platform_opts(home, "acme", [])]
+    end
+
     # The lock takes its name by a hard link to a file written first, which is gone once the lock
     # has its name. No test can stop a command between two writes to see that it is never empty.
     test "holds the holder's id while it runs, and leaves no other file", %{
@@ -2562,8 +2863,8 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove or export --hand-over. When it has finished, run this command " <>
-        "again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
+        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
   defp dead_pid do

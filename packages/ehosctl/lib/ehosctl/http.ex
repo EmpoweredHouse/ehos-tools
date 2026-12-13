@@ -34,8 +34,10 @@ defmodule Ehosctl.HTTP do
   `EHOSCTL_CA_FILE` is read from `Ehosctl.SystemEnv`. `opts` may name `:ca`, the CA kept for the installation
   (`Ehosctl.TLS.request_opts/3`), `:headers`, sent besides, and `:timeout`
   in milliseconds, instead of the 30 seconds every request has: as long to connect, and again for
-  the answer once the request is sent. A caller that needs one bound on both, as the update
-  notice does, waits for the request itself.
+  the answer, with the time the body takes to send at 1 Mbit/s added, about 4.5 minutes for 32
+  MiB. Finch checks the answer's bound only between its waits, each bound by the same time, so a
+  server that sends a little and then nothing can hold a request up to twice that. A caller that
+  needs one bound on both, as the update notice does, waits for the request itself.
 
   A success is read no further than `:max_bytes`, 16 MiB unless given, and any other answer to
   1 MiB: past it, the body is `nil`, as a body that is not JSON is. A redirect is not read at all.
@@ -272,6 +274,13 @@ defmodule Ehosctl.HTTPImpl do
   # Set in the calling process when Finch could not connect (`watch_connections/0`).
   @not_connected {__MODULE__, :not_connected}
 
+  # A body is given the time it takes to send at this rate, 1 Mbit/s, beside the request's timeout:
+  # a deployment's 32 MiB of graph documents then has about 4.5 minutes more. Mint hands the whole
+  # body to the socket in one send, which returns at once, so its own bound on a send, 30 seconds,
+  # does not apply to the upload: the wait for the answer is what the upload takes, and what ends
+  # one that is slow or stalls.
+  @slowest_upload_bytes_per_second 125_000
+
   @impl true
   def request(method, url, credential, body, opts) do
     env = Ehosctl.SystemEnv.current().all()
@@ -287,7 +296,6 @@ defmodule Ehosctl.HTTPImpl do
            Enum.all?(headers, fn {_name, value} -> header?(value) end) ||
              {:error, :failed, "ehosctl will not send a header holding a line break or non-ASCII"},
          {:ok, request_opts} <- Ehosctl.TLS.request_opts(url, env, Keyword.get(opts, :ca)) do
-      timeout = Keyword.get(opts, :timeout, request_opts.timeout)
       max_bytes = Keyword.get(opts, :max_bytes, @max_request_bytes)
 
       # The answer's bytes as Req reads them, for any status, which `:httpc` reads whole when it
@@ -295,10 +303,12 @@ defmodule Ehosctl.HTTPImpl do
       # redirect not at all.
       into = &read_into(&1, &2, max_bytes)
       {content, headers} = content(method, body, headers)
+      timeout = Keyword.get(opts, :timeout, request_opts.timeout)
+      answer_timeout = timeout + upload_ms(content)
 
-      # As long to connect, and about as long again for the answer once connected:
-      # `request_timeout` bounds it, headers included, though Finch checks it only between waits,
-      # each bound by `receive_timeout`.
+      # As long to connect, and as long again plus the body's time at 1 Mbit/s for the answer once
+      # connected: `request_timeout` bounds it, headers included, though Finch checks it only
+      # between waits, each bound by `receive_timeout`.
       request =
         Req.new(
           method: method,
@@ -312,8 +322,8 @@ defmodule Ehosctl.HTTPImpl do
           retry: false,
           decode_body: false,
           compressed: false,
-          receive_timeout: timeout,
-          request_timeout: timeout,
+          receive_timeout: answer_timeout,
+          request_timeout: answer_timeout,
           connect_options:
             [timeout: timeout] ++
               if(ssl = request_opts[:ssl], do: [transport_opts: ssl], else: [])
@@ -350,6 +360,11 @@ defmodule Ehosctl.HTTPImpl do
         {:cont, {request, Req.Response.put_private(response, :read, {[part | parts], size})}}
     end
   end
+
+  defp upload_ms(nil), do: 0
+
+  defp upload_ms(content),
+    do: div(IO.iodata_length(content) * 1000, @slowest_upload_bytes_per_second)
 
   defp content(:get, _body, headers), do: {nil, headers}
 

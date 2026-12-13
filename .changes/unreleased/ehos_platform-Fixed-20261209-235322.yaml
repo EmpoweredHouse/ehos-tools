@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Fixed
+body: 'The README and the docs of `EhosPlatform.Server` and `EhosPlatform.Install` name only programs that exist: `ehosctl` makes and removes a server, and eh-os''s `mix ehos.cluster` installs EHOS in a local cluster.'
+time: 2026-12-09T23:53:22.525047+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1441

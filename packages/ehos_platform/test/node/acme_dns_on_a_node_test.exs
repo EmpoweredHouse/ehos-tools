@@ -38,6 +38,7 @@ defmodule EhosPlatform.AcmeDnsOnANodeTest do
     kubeconfig = System.fetch_env!("KUBECONFIG")
 
     target = %Install{
+      server_command: "ehosctl server",
       context: "default",
       kubeconfig: kubeconfig,
       host: @host,

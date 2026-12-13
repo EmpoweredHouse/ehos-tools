@@ -16,8 +16,8 @@ defmodule Ehosctl.BuildsTest do
   @commit String.duplicate("c0ffee12", 5)
   @builds "/api/v1/applications/ledger/builds"
   # What `builds register` says when the installation's EHOS does not read ehos.bundle/v3.
-  @left_out "Its EHOS does not read ehos.bundle/v3, so ehosctl sent the bundle without " <>
-              "ehos.assistant.json. The application opens nothing to an AI assistant there until " <>
+  @left_out "Its EHOS does not read ehos.bundle/v3, so ehosctl leaves " <>
+              "ehos.assistant.json out of what it sends. The application opens nothing to an AI assistant there until " <>
               "the operator upgrades EHOS."
   # A value with what a shell expands, a quote that ends a word, and a character a terminal acts on.
   @odd "x$(id)'\e"

@@ -79,7 +79,16 @@ defmodule Ehosctl.Command do
   """
   @callback mounted() :: [module()]
 
-  @optional_callbacks chooses_installation?: 0, runs_bare?: 0, mounted: 0
+  @doc """
+  Whether the subcommand `path` takes the application of the directory it runs in when its
+  `--app` is left out (T-56): the application the manifest `ehosctl verify` wrote names
+  (`Ehosctl.Here`). Its `--app` is then not `required` in `c:spec/0`, and the command is refused
+  when no application is known. Only an `--app` that a command cannot run without takes one: an
+  optional `--app` keeps its meaning when it is left out. Optional; `false` when not defined.
+  """
+  @callback takes_project_app?(path :: [atom()]) :: boolean()
+
+  @optional_callbacks chooses_installation?: 0, runs_bare?: 0, mounted: 0, takes_project_app?: 1
 
   @doc "The planes a command can belong to."
   @spec planes() :: [plane()]

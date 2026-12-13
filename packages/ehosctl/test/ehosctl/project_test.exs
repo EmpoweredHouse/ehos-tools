@@ -178,6 +178,32 @@ defmodule Ehosctl.ProjectTest do
     assert Project.read(dir) == :none
   end
 
+  describe "application/1" do
+    test "is the application the bundle's manifest names, else the older manifest's",
+         %{tmp_dir: dir} do
+      bundle = "_build/ehos.bundle/ehos.manifest.json"
+      older = "_build/ehos.manifest.json"
+
+      application(dir, %{older => ~s({"schema":"ehos.manifest/v2","application":"ledger"})})
+      assert Project.application(dir) == "ledger"
+
+      application(dir, %{bundle => ~s({"schema":"ehos.manifest/v2","application":"shop"})})
+      assert Project.application(dir) == "shop"
+    end
+
+    test "is none before verify wrote a manifest, or when it names none ehosctl can print",
+         %{tmp_dir: dir} do
+      assert Project.application(dir) == nil
+
+      for manifest <-
+            [~s({"schema":"ehos.manifest/v2"}), ~s({"application":7}), "not json"] ++
+              [~s({"application":"sh\\u001b[2Jop"}), ~s({"application":"a b"})] do
+        application(dir, %{"_build/ehos.manifest.json" => manifest})
+        assert Project.application(dir) == nil, manifest
+      end
+    end
+  end
+
   defp application(dir, files) do
     for {name, contents} <- files do
       path = Path.join(dir, name)

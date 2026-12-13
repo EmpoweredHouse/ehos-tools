@@ -6,12 +6,13 @@ defmodule Ehosctl.Server do
   with (T-13).
 
   The installation is the one `--installation` names, else `EHOSCTL_INSTALLATION`, else the
-  current one, else `trial` (T-13), and its server's files are in `~/.ehos/<name>/`, as
-  `mix ehos.server` keeps them, so a server made with Mix is read as it is. Every command but
-  `up` refuses a name no server's state is kept under, naming those that have one, and `up`
-  makes no new server under a name it was not given while another installation has one
-  (`installation/3`); every command it suggests names the installation. The OpenTofu modules
-  come from an EHOS release (`Ehosctl.ServerRelease`), never a checkout.
+  current one, else, but for `up`, the only server on this computer, else `trial` (T-13, T-52),
+  and its server's files are in `~/.ehos/<name>/`, where an earlier tool kept them too, so a server
+  that tool made is read as it is. Every command but `up` refuses a name no server's state is kept
+  under, naming those that have one, and `up` makes no new server under a name it was not given
+  while another installation has one (`installation/3`); every command it suggests names the
+  installation. The OpenTofu modules come from an EHOS release (`Ehosctl.ServerRelease`), never a
+  checkout.
 
   `EHOS_STATE_PASSPHRASE` encrypts OpenTofu's state; the provider's credentials are where its
   own tools keep them, as `ehosctl doctor` reports. `down` says what is lost and removes nothing
@@ -86,7 +87,7 @@ defmodule Ehosctl.Server do
       value_name: "NAME",
       help:
         "The installation of the server. By default EHOSCTL_INSTALLATION, else the current " <>
-          "installation, else trial."
+          "installation, else the only server on this computer, else trial."
     ],
     version: [
       long: "--version",
@@ -122,6 +123,17 @@ defmodule Ehosctl.Server do
           "By default the key that `up` recorded, else ~/.ssh/ehos_oci."
     ]
   ]
+  # `up` does not take the only server on this computer (`installation/3`).
+  @up_where Keyword.update!(
+              @where,
+              :installation,
+              &Keyword.put(
+                &1,
+                :help,
+                "The installation of the server. By default EHOSCTL_INSTALLATION, else the " <>
+                  "current installation, else trial."
+              )
+            )
 
   @up [
     oci_profile: [
@@ -192,7 +204,7 @@ defmodule Ehosctl.Server do
         up: [
           name: "up",
           about: "Make the server, or change it to match the modules, and wait until k3s runs.",
-          options: @where ++ @up,
+          options: @up_where ++ @up,
           flags: [
             force: [
               long: "--force",
@@ -378,7 +390,7 @@ defmodule Ehosctl.Server do
 
     with {:ok, name} <- installation(options[:installation], opts, need),
          {:ok, message} <-
-           locked(subcommand, home(opts), name, fn ->
+           locked(subcommand, parsed, home(opts), name, fn ->
              ran(subcommand, name, server, parsed, opts)
            end) do
       {:ok, %{text: message, json: nil}}
@@ -398,16 +410,22 @@ defmodule Ehosctl.Server do
 
   # T-47: the commands that change the state hold the installation's lock from before their first
   # question or download to their end, so `export --hand-over` never hands over a state that one
-  # of them changes after it.
-  defp locked(subcommand, home, name, fun) when subcommand in [:up, :down, :adopt],
+  # of them changes after it. T-54: so does `tunnel`, which reads `installation.json` and writes it
+  # back whole, and refreshes the state; a hand-over's mark written in between would be lost.
+  # `tunnel --close` writes neither.
+  defp locked(subcommand, _parsed, home, name, fun) when subcommand in [:up, :down, :adopt],
     do: with_lock(home, name, fun)
 
-  defp locked(_subcommand, _home, _name, fun), do: fun.()
+  defp locked(:tunnel, %{flags: %{close: true}}, _home, _name, fun), do: fun.()
+  defp locked(:tunnel, _parsed, home, name, fun), do: with_lock(home, name, fun)
+
+  defp locked(_subcommand, _parsed, _home, _name, fun), do: fun.()
 
   @doc """
   Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
   returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, `allow`
-  and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), and
+  and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), `tunnel` but for
+  `--close` for its whole run, `import` while it puts the copy in place (T-54), and
   `export --hand-over` until it has marked the folder as handed over. A command that finds it
   refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
   stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
@@ -422,7 +440,8 @@ defmodule Ehosctl.Server do
   def with_lock(home, name, fun) do
     busy =
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove or export --hand-over. When it has finished, run this command again."
+        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "this command again."
 
     with :ok <- home_made(home),
          do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
@@ -452,8 +471,10 @@ defmodule Ehosctl.Server do
       |> Path.expand()
 
   @doc """
-  The installation's name: `flag`, else `EHOSCTL_INSTALLATION`, else the current installation,
-  else `trial` (T-13), for a command that needs, by `need`:
+  The installation's name: `flag`, else `EHOSCTL_INSTALLATION`, else the installation the
+  repository in `opts[:here]` is linked to (`Ehosctl.Here`, T-56), else the current installation,
+  else, but for `:up`, the only installation with a server on this computer, else `trial` (T-13,
+  T-52), for a command that needs, by `need`:
 
     * `:server` (the default), a server already made: its state kept under `~/.ehos/<name>/`, as
       `EhosPlatform.Server.made?/1` reads it. A name with none is refused, naming the
@@ -463,7 +484,8 @@ defmodule Ehosctl.Server do
     * `:up`, a name the OpenTofu module takes as well as T-07's. When the name was not given,
       but is the current installation's or the fallback `trial`, and no server is under it while
       another installation has one, it is refused too, rather than a second server made:
-      `--installation` says which is meant;
+      `--installation` says which is meant. The only server is not taken: after `down` its folder
+      stays, and a bare `up` would make again the server that `down` removed;
     * `:adopt`, a name the OpenTofu module takes, given with `--installation`: `adopt` writes the
       state of a server that this machine does not know, so no default can name it.
 
@@ -476,12 +498,22 @@ defmodule Ehosctl.Server do
   @spec installation(String.t() | nil, keyword(), :server | :up | :adopt) ::
           {:ok, String.t()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def installation(flag, opts, need \\ :server) do
-    with {:ok, name, from} <- named(flag, opts),
-         do: known(need, name, from, servers(opts), opts)
+    # `Ehosctl.CLI` reads it once for a governed or platform command; a local one, such as `server
+    # handover`, has it read here, since the link holds for every `server` command (T-56).
+    opts = Keyword.put_new_lazy(opts, :here, fn -> Ehosctl.Here.current().here() end)
+    servers = servers(opts)
+
+    with {:ok, name, from} <- named(flag, servers, need, opts),
+         {:ok, name} <- known(need, name, from, servers, opts) do
+      # Once the name is settled, so a person at a terminal reads which installation, and why
+      # (T-52).
+      Ehosctl.InstallationLine.say(name, nil, from, Keyword.get(opts, :json?, false), here(opts))
+      {:ok, name}
+    end
   end
 
   # The name, and where it came from.
-  defp named(flag, opts) do
+  defp named(flag, servers, need, opts) do
     env = Ehosctl.SystemEnv.current().all()
     from_env = env["EHOSCTL_INSTALLATION"]
 
@@ -496,11 +528,8 @@ defmodule Ehosctl.Server do
         config_dir = Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(env) end)
 
         case Config.read(config_dir) do
-          {:ok, %Config{current: nil}} ->
-            {:ok, "trial", :default}
-
-          {:ok, %Config{current: current}} ->
-            {:ok, current, :current}
+          {:ok, config} ->
+            unnamed(config, Config.linked(config, here(opts).project), servers, need)
 
           {:error, kind, message} ->
             {:error, kind,
@@ -511,6 +540,25 @@ defmodule Ehosctl.Server do
         end
     end
   end
+
+  # With no installation named, the repository's link wins over the current installation (T-56).
+  # With no installation named, linked or current, the one server on this computer is the one meant
+  # (T-52), whatever its name: a copy that `server import` put here, or a server made before
+  # `ehosctl login` named installations. With none or several, it is `trial`, the default name,
+  # which is refused when other servers are here. `up` does not take the only server:
+  # after `down` its folder stays, and a bare `up` would make again the server that `down` removed.
+  defp unnamed(_config, linked, _servers, _need) when is_binary(linked),
+    do: {:ok, linked, :project}
+
+  defp unnamed(%Config{current: nil}, nil, [only], need) when need != :up,
+    do: {:ok, only, :only}
+
+  defp unnamed(%Config{current: nil}, nil, _none_or_several, _need),
+    do: {:ok, "trial", :default}
+
+  defp unnamed(%Config{current: current}, nil, _servers, _need), do: {:ok, current, :current}
+
+  defp here(opts), do: Keyword.fetch!(opts, :here)
 
   defp known(:adopt, name, from, _servers, _opts) do
     cond do
@@ -529,7 +577,8 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp known(:up, name, from, [_ | _] = servers, _opts) when from in [:current, :default] do
+  defp known(:up, name, from, [_ | _] = servers, _opts)
+       when from in [:current, :project, :default] do
     if name in servers do
       {:ok, name}
     else
@@ -591,7 +640,9 @@ defmodule Ehosctl.Server do
     case from do
       :flag -> said
       :env -> "#{said} (EHOSCTL_INSTALLATION)"
+      :project -> "#{said} (the link of this project)"
       :current -> "#{said} (the current installation)"
+      :only -> "#{said} (the only server on this computer)"
       :default -> "#{said} (no installation is named or current)"
     end
   end
@@ -681,16 +732,17 @@ defmodule Ehosctl.Server do
   # when GitHub deletes a repository: a `y` typed out of habit, or an installation mistaken for
   # the current one, removes nothing, and the command fails so a script sees it. `--yes` asks
   # nothing, and is taken only with `--installation` on the command line itself, so a script says
-  # in its own words which server it removes, never through EHOSCTL_INSTALLATION or the current
-  # installation (ehos-tools#430).
+  # in its own words which server it removes, never through EHOSCTL_INSTALLATION, the current
+  # installation or the only server (ehos-tools#430).
   defp confirmed(:down, name, parsed, opts) do
     cond do
       parsed.flags[:yes] and parsed.options[:installation] == nil ->
         # The name it came to is not put into a command to copy: it is the one --yes refuses.
         {:error, :invalid,
          "ehosctl removed nothing. --yes needs --installation on the command line, with the " <>
-           "installation whose server it removes. EHOSCTL_INSTALLATION and the current " <>
-           "installation (#{name} here) do not count."}
+           "installation whose server it removes. Without it, ehosctl came to #{name}, and a " <>
+           "name from EHOSCTL_INSTALLATION, the current installation or a default does not " <>
+           "count."}
 
       parsed.flags[:yes] ->
         :ok

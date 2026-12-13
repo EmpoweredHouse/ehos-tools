@@ -64,6 +64,10 @@ when. After the clients, it shows the AI assistants that EHOS knows and that are
 their names, and if the installation names their hosts. `--json` gives the fields that `ehosctl`
 knows, as EHOS gives them: `assistant_clients`, and `known_assistants` when EHOS gives it.
 
+If `ehosctl` cannot read the list of known AI assistants, it shows the clients and a warning.
+`--json` then gives no `known_assistants`, and gives the warning in `warnings`. If EHOS is newer
+than `ehosctl`, [install a later version of `ehosctl`](../../README.md#installing).
+
 ## Remove a client
 
 Run `ehosctl assistant-clients remove URL`. People can no longer sign in from the client, and

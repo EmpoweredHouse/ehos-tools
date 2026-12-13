@@ -14,14 +14,17 @@ defmodule Ehosctl.RefusalTest do
   # resource binding's Conflict, from eh-os's external-database work (eh-os#1737); `binding_ends`,
   # a data session's Conflict, and a role binding's `reason_required`, `invalid_reason`,
   # `invalid_duration` and `not_expiring`, Invalid, are later still, from eh-os D-203
-  # (ehos-tools#1164).
+  # (ehos-tools#1164). The codes of a link of a GitHub account are later still, from eh-os D-222
+  # (ehos-tools#1581): `not_yours`, `not_permitted` and `denied` Refused, `no_github_app` a
+  # Conflict, and `github_unavailable` and `too_many_attempts` Unavailable.
   @refusals_md %{
     not_signed_in:
       ~w(bad_signature disabled expired malformed missing no_actor no_credential no_keys
                        revoked signed_out unknown_key unknown_principal wrong_audience wrong_issuer),
     refused: ~w(beyond_inviter beyond_owner beyond_rule deployment_identity escalation forbidden
                  missing_capability no_capability no_console no_role outside_scope presented
-                 unscoped_grant workload not_agreed beyond_agreement not_a_person),
+                 unscoped_grant workload not_agreed beyond_agreement not_a_person not_yours
+                 not_permitted denied),
     failed:
       ~w(not_outside already_bound already_linked already_registered already_requested already_set
                 binding_moved build_not_found candidate_gone changed conflict database_kept
@@ -36,7 +39,7 @@ defmodule Ehosctl.RefusalTest do
                 unknown_audience unknown_scope used would_be_refused wider_than_asked domain_not_asked
                 no_route too_many_entries too_many_callers no_hosts hosts_changed callers_changed
                 callers_not_held already_open already_ended too_many_sessions no_database
-                outside_installation session_refused binding_ends),
+                outside_installation session_refused binding_ends no_github_app),
     invalid: ~w(across_the_line application_required body_is_not_a_json_object
                  confirmation_required correlation_id_is_not_a_uuid ephemeral expiry_too_long
                  idempotency_key_invalid idempotency_key_required invalid invalid_email
@@ -49,7 +52,8 @@ defmodule Ehosctl.RefusalTest do
     unreachable: ~w(being_removed cluster_refused ehos_unavailable logs_unavailable not_mailed
                      not_supplied secrets_unavailable temporarily_unavailable too_many_calls
                      too_many_invitations too_many_tails mail_disabled too_many_messages
-                     too_many_links instance_full not_applied)
+                     too_many_links instance_full not_applied github_unavailable
+                     too_many_attempts)
   }
 
   # refusals.md's sentences that need nothing filled in, from its sentence tables at the commit
@@ -61,6 +65,19 @@ defmodule Ehosctl.RefusalTest do
   # `message`, with the seconds or the bytes only it knows, and the row for text EHOS cannot store
   # has no code.
   @sentences %{
+    "already_linked" =>
+      "EHOS did not link the GitHub account. It is linked to another person. Ask that person or a people manager to remove it.",
+    "denied" =>
+      "EHOS did not link a GitHub account. You did not authorize the GitHub App on GitHub. Start a new link, and select Authorize on GitHub.",
+    "github_unavailable" =>
+      "EHOS did not link a GitHub account. GitHub did not answer in time, or did not name a GitHub user. Try again later.",
+    "no_github_app" =>
+      "This installation has no GitHub App, so no one can link a GitHub account. Ask the installation administrator to run ehosctl upgrade --github-app.",
+    "not_permitted" =>
+      "EHOS did not link a GitHub account. Your account is disabled, or it no longer opens the console. Ask a person who manages people.",
+    "not_yours" =>
+      "EHOS did not link a GitHub account. This link does not belong to your sign-in in this browser, or it ended. Start a new link.",
+    "too_many_attempts" => "You started 10 links in the last minute. Try again in 1 minute.",
     "bad_signature" => "Your credential is damaged or was not issued by EHOS. Sign in again.",
     "conflict" => "Something changed it at the same moment. Try again.",
     "deployment_identity" =>

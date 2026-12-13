@@ -7,6 +7,12 @@ consulted: []
 
 # <prefix>-NN · Decision stated as a sentence
 
+## In short
+
+One paragraph of 120 words or fewer, for a reader who decides in a minute whether the decision is
+right. It says the problem, what the decision changes and what it gives. Simplified Technical English, and no
+module names, file paths or codes (`ehos-dev:voice`, "In short").
+
 ## Context and problem statement
 
 What forces the decision now, in two or three paragraphs. Link what makes it necessary: a

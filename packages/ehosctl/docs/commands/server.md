@@ -6,8 +6,10 @@ for the installation administrator. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page.
 
+Most `server` commands read the state passphrase of the installation:
+[Give the state passphrase](#give-the-state-passphrase).
+
 ```sh
-export EHOS_STATE_PASSPHRASE=…        # encrypts the state of OpenTofu; keep it with your passwords
 ehosctl doctor                        # the tools, cloud account and GitHub token these commands need
 ehosctl server up --provider oci      # make the server; wait until k3s runs on it
 ehosctl server tunnel                 # an SSH tunnel to its Kubernetes API, and a kubeconfig
@@ -23,8 +25,11 @@ sign-in, and they read no data of an application.
 ## Choose the installation
 
 The installation is the one that `--installation` names. Else it is `EHOSCTL_INSTALLATION`, else the
-current installation, else `trial`. The files of its server are in `~/.ehos/<name>/`, where
-`mix ehos.server` keeps them. So `ehosctl` reads a server that Mix made as it is.
+installation that the project of the current directory is linked to
+([Installations](installations.md#link-a-project-to-an-installation)), else the current
+installation. If no installation is linked or current and this computer has the server of one
+installation only, the installation is that one. Otherwise it is `trial`. The files of its server
+are in `~/.ehos/<name>/`. `ehosctl` reads a server that an earlier tool made there as it is.
 
 - `status`, `tunnel`, `down`, `install` and `upgrade` refuse a name that has no server on this
   machine, before anything runs. The refusal names the installations that have a server.
@@ -32,12 +37,44 @@ current installation, else `trial`. The files of its server are in `~/.ehos/<nam
   current installation then has the name of the host, so give `--installation trial`.
 - `up` makes a new server under the name that you give. Without `--installation`, it makes one under
   the current installation or `trial` only when no other installation has a server. Otherwise it
-  asks for `--installation`.
+  asks for `--installation`. `up` does not take the only server of another installation: give its
+  name to change it. After `down`, the folder of the installation stays. So a bare `up` makes the
+  server again only for the current installation or for `trial`.
 - The OpenTofu module refuses a name longer than 16 characters, so such a name cannot be the name of
   a new server.
 
 Each command that these commands suggest, such as the tunnel after `up`, names the installation. So
 it reaches the same server, whichever installation is current when you run it.
+
+## Give the state passphrase
+
+The state passphrase encrypts the state of OpenTofu in `~/.ehos/<name>/`. Keep it in your password
+manager. `ehosctl server` reads it from `EHOS_STATE_PASSPHRASE`. If the variable is not set, it
+reads the passphrase that `ehosctl server import` kept in the keychain.
+
+Give the passphrase to one command in a subshell. In zsh, the shell of macOS:
+
+```sh
+(unset v; set +ax; IFS= read -rs 'v?State passphrase: ' && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --provider oci)
+```
+
+In bash:
+
+```sh
+(unset v; set +ax; IFS= read -rsp 'State passphrase: ' v && echo && EHOS_STATE_PASSPHRASE="$v" ehosctl server up --provider oci)
+```
+
+Put the command that you run in place of `ehosctl server up --provider oci`.
+
+`read -rs` waits for you to paste the passphrase. It does not show it, and your shell does not keep
+it in its history. The parentheses start a subshell, which ends with the command. No other command
+of your shell gets the passphrase. `unset v` and `set +ax` keep the variable `v` out of the
+environment of ehosctl and out of a trace. `IFS=` keeps the spaces at the start and end of the
+passphrase.
+
+Do not type the passphrase on the command line, and do not export it. The shell keeps a command
+line in its history. An exported variable reaches each program that the shell starts after it,
+such as the build script of a dependency.
 
 ## Check this machine before the first server
 
@@ -107,19 +144,20 @@ To move a server to the modules of a newer release, run `up --version <version>`
 that it shows.
 
 After `up` keeps a release, `tunnel`, `status` and `down` use it with no network, and refuse another
-`--version`. A server made with `mix ehos.server` has no release kept. The first time that one of
+`--version`. A server that an earlier tool made has no release kept. The first time that one of
 these commands runs, it takes the newest release, or the release that `--version` names, and keeps
 it. `ehosctl` needs a GitHub token to read the releases of EHOS while they are private, as
 `ehosctl versions` does.
 
-`up`, `down`, `adopt`, `allow` and `admin remove` run one at a time for an installation on this
-computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `export --hand-over` does. If another of these
-commands runs, the command refuses at once and changes nothing. If the refusal names lock files
+`up`, `down`, `adopt`, `allow`, `admin remove` and `tunnel` run one at a time for an installation
+on this computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `import` and
+`export --hand-over` do. If another of these commands runs, the command refuses at once and
+changes nothing. `status` and `tunnel --close` hold no lock. If the refusal names lock files
 but no `ehosctl` runs, remove those files, and then run the command again.
 
 ### The options of up
 
-`up` takes the options of `mix ehos.server`:
+`up` takes these options:
 
 - `--provider`: `oci`, `aws`, `gcp` or `ovh`. A new server needs it. A server stays with its
   provider.
@@ -161,7 +199,7 @@ but no `ehosctl` runs, remove those files, and then run the command again.
   on Oracle Cloud that a release before EHOS 0.34.0 made has an address that changes one time. If
   a change cannot wait on such a server, such as the addresses that SSH admits, use the modules
   last applied to it: they keep the address. Run `up` without `--version` if `up` kept that
-  release. A server made with `mix ehos.server` has no release kept: give `--version` with the
+  release. A server that an earlier tool made has no release kept: give `--version` with the
   release last applied. This does not apply with `--replace`: a server made again gets a new
   address.
 - `--force`: run from a copy of the installation that another installation administrator owns, or
@@ -256,8 +294,10 @@ that owns the installation uses it when no installation administrator is left, a
 `~/.ehos/<installation>/` is old or lost. After `adopt`, `up`, `tunnel`, `status`, `server admin`
 and `down` work on the server again.
 
+Give `adopt` a new state passphrase, not the passphrase of the old copy, as
+[Give the state passphrase](#give-the-state-passphrase) shows.
+
 ```sh
-export EHOS_STATE_PASSPHRASE=…   # a new passphrase, not the passphrase of the old copy
 ehosctl server adopt --installation <name> --provider gcp --gcp-project <project> --ssh-key ~/.ssh/<name>_owner
 ehosctl server adopt --installation <name> --provider oci [--oci-profile <profile>] --ssh-key ~/.ssh/<name>_owner
 ```
@@ -284,7 +324,8 @@ Prerequisites:
 
   If the group is in an identity domain other than `Default`, write it as
   `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
-- A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`.
+- A new state passphrase of at least 16 characters in `EHOS_STATE_PASSPHRASE`
+  ([Give the state passphrase](#give-the-state-passphrase)).
 - No state, no `server.tfvars.json` and no `installation.json` in `~/.ehos/<installation>/`. If
   the folder holds an old copy, move it aside first.
 

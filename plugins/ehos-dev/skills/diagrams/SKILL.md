@@ -1,6 +1,6 @@
 ---
 name: diagrams
-description: Before you add or change a diagram in documentation about EHOS — an architecture overview, a flow, a sequence, the states of one thing — choose the one question it answers and its type, lay it out with the method of the `diagram-design` plugin within the budget, use the words of the glossary that owns each label, and say in the text what the picture says. Write the SVG source and generate it: with `mix ehos.gen.diagrams` in eh-os, and with `mix ehos_diagrams.gen`, from the `ehos_diagrams` package of ehos-tools, in another repository. Use with `ehos-dev:voice`, which says when a page needs a picture. Do not use for the contract graph that `ehos_contract_graph` draws from data, nor for a screen of the console.
+description: Use before you add or change a diagram in a page about EHOS: an architecture overview, a flow, a sequence, the states of one thing. Gives the type, the budget, the words and how to generate the SVG with ehos_diagrams. Not for the graph ehos_contract_graph draws, nor a console screen.
 ---
 
 # Drawing a diagram for EHOS documentation
@@ -131,14 +131,12 @@ of each concept. The package README tells how a repository depends on it:
 | another repository | `sources:` in `ehos_diagrams:` of its `mix.exs` | `out:` in the same place | `mix ehos_diagrams.gen` |
 
 eh-os runs its own task, because the task also writes the generated regions of its pages from
-`maturity.yml`. Until eh-os moves to the package (eh-os#1106), its task uses its own copy of the
-generator.
+`maturity.yml`. The task gives eh-os's vocabulary to `ehos_diagrams`.
 
 In a repository other than eh-os that does not depend on `ehos_diagrams`, do not add a Mermaid
 block. Write the source by the rules of this skill, show it to the user, and tell them that the
-repository needs the package. Adding the dependency is a change of its own. "In another
-repository", below, says what it needs. eh-os always follows
-the steps below with its own task.
+repository needs the package. Adding the dependency is a change of its own. The package README says what it needs. eh-os
+always follows the steps below with its own task.
 
 1. Write the source. Start it with this header:
 
@@ -158,8 +156,7 @@ the steps below with its own task.
    a dash (`command-arrow` in `command.svg`).
 2. Give each element a class of the skin. The class sets the look; the source has no colour, no font
    and no `style`. The classes are in `@skin` of `packages/ehos_diagrams/lib/ehos_diagrams.ex` in
-   ehos-tools; in eh-os, until eh-os#1106, in `@skin` of its `lib/ehos/dev/diagrams.ex`. The most
-   used:
+   ehos-tools. The most used:
    - parts: `n-focal` (the accent), `n-back`, `n-store`, `n-shared`, `n-ext`;
    - connectors: `arr` (solid), `uses` (dashed), `ring`, with `head` for an arrowhead;
    - text: `name`, `sub`, `lbl` (a connector's label), `zlabel` (a zone's label);
@@ -178,65 +175,11 @@ the steps below with its own task.
    - a page has a Mermaid block;
    - in eh-os, a generated region of a page was edited by hand.
 
-   `EhosDiagrams` and `mix ehos_diagrams.gen` in the package have the full list; in eh-os, until
-   eh-os#1106, `lib/mix/tasks/ehos.gen.diagrams.ex`.
+   `EhosDiagrams` and `mix ehos_diagrams.gen` in the package have the full list.
 6. Look at the output in the light theme and in the dark theme.
 
 In eh-os, when the architecture changes, `ehos-dev:architecture`, step 6, tells you which diagrams
 to update.
-
-## In another repository
-
-A repository other than eh-os meets these points when it adds `ehos_diagrams`. The package README
-gives the dependency and the configuration.
-
-- **A private ehos-tools needs a token in CI.** While ehos-tools is private, `mix deps.get` needs
-  a token in the CI of the host. eh-os and ehos_contract get one from the "ehos-tools CI" GitHub
-  App, through `actions/create-github-app-token`. A maintainer adds its secrets to the host:
-  `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. A pull request from a fork gets no secrets, so
-  its gate fails. A contributor who cannot read ehos-tools cannot run `mix deps.get`.
-- **Keep the key of the App from people who must not have it.** The key can make a token for each
-  repository that the App is installed on, ehos_contract too. A person with write access to the
-  host can change a workflow and read the key. Give write access only to people who can read each
-  of those repositories. Do not turn on "Send secrets and variables to workflows from fork pull
-  requests" (Settings, Actions, General). Do not run the gate on `pull_request_target` or
-  `workflow_run`: these give the secrets to the code of a fork.
-- **Give the token to one step.** Ask for `repositories: ehos-tools` and
-  `permission-contents: read`. Give the token to the `mix deps.get` step alone. Put it in a Git
-  `insteadOf` rule in the environment of that step: `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0`,
-  `GIT_CONFIG_VALUE_0`. Do not write it with `git config`. Check out with
-  `persist-credentials: false`. Then the steps that compile and test the code do not have the
-  token. The `mix.exs` of each dependency still runs in the `mix deps.get` step, and can read
-  ehos-tools with the token.
-- **Keep ehos-tools out of the caches of CI.** A pull request, also from a fork, can restore the
-  caches of the base branch. In the paths of the caches, list the children of `deps` and `_build`,
-  and exclude the packages of ehos-tools:
-
-  ```yaml
-  path: |
-    deps/*
-    !deps/ehos_*
-    _build/*/lib/*
-    !_build/*/lib/ehos_*
-  ```
-
-  Do not list `deps` or `_build` itself. `actions/cache` archives a listed directory whole. A `!`
-  pattern removes a path only when the list holds that path. Also:
-  - Exclude each other private package the same way, such as `ehos_contract*` in eh-os.
-  - Write the pair of patterns for each Mix project of the repository, such as `packages/*/deps/*`.
-  - Do not cache a Dialyzer PLT where a pull request can restore it: it holds the types of
-    `ehos_*` too.
-  - If an earlier cache listed `deps` or `_build` whole, delete its entries (`gh cache delete`).
-    A new key is not enough: a `restore-keys` prefix, or a step in a pull request, can still
-    restore an old entry.
-- **`ehos_design` brings Phoenix LiveView into `:dev` and `:test`.** The generator reads the tokens
-  and the fonts in its `priv/`, but Mix compiles all of `ehos_design`. In a library, this adds
-  Phoenix LiveView, premailex and floki to `:dev` and `:test`. A dependency of the host in `:test`
-  alone, such as `phoenix_html`, can then need `only: [:dev, :test]`.
-- **Leave out of `documents:` a page that still has a Mermaid block.** The `--check` fails on a
-  Mermaid block in a page of `documents:`. Add each page when you convert its diagrams.
-- **Give ExDoc the outputs.** If ExDoc publishes the pages, add the directory of the outputs to
-  `assets:`, in the `docs/0` function of `mix.exs`. Example: `assets: %{"docs/img" => "img"}`.
 
 ## Before you finish
 

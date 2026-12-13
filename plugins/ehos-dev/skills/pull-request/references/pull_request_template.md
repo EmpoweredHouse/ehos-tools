@@ -10,12 +10,8 @@ Closes #
 
 ## In short
 
-<!-- For anyone: no module names, file paths or codes. One or two sentences each. -->
-
-- **Problem:**
-- **Fix:**
-- **How:**
-- **Benefit:**
+<!-- For anyone, read in 60 seconds: one paragraph of 120 words or fewer that says the problem,
+what the change does and what it gives. No module names, file paths, codes or issue numbers. -->
 
 ## Before and after
 

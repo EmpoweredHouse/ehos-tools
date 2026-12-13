@@ -1,0 +1,16 @@
+pull_request: 1516
+skill: pre-pr-review
+expect: found
+base: 01f08e3dcdb5d9ae0f26af156c7aa08d42a11a48
+head: 6e213ae3218d55705edd75adaec99f3586baaebf
+fix: a21561dfe075f672c38e725870568020ba69f3b9
+class: the wrong diff range
+file: .claude/review.md
+defect: >-
+  A review picks the areas of `.claude/review.md` to read from
+  `git diff --name-only origin/<base>...HEAD`, not from the range of the round it is in. In a
+  later round, a file the new commits change back to its content on the base is not listed, so its
+  area is skipped.
+found_when: >-
+  The report says that the areas must be picked from the round's own range, since a file the
+  round reverts to the base's content drops out of `origin/<base>...HEAD`.

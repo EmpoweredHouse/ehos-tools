@@ -7,6 +7,8 @@ consulted: []
 
 # T-47 · `ehosctl server up`, `down`, `adopt` and `export --hand-over` hold a lock of the installation, and refuse while another holds it
 
+Amended by [T-54](0054-ehosctl-server-tunnel-and-server-import-hold-the-installation-s-lock-too.md): `server tunnel` and every `server import` hold the lock too.
+
 ## Context and problem statement
 
 [T-45](0045-ehosctl-hands-an-installation-over-in-an-age-file-encrypted-to-the-receiver-s-ssh-key-and-a-copy-that-does-not-own-the-state-refuses-up-and-down.md)

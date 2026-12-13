@@ -12,6 +12,7 @@ defmodule EhosPlatform.MoveTest do
   setup :verify_on_exit!
 
   @target %Install{
+    server_command: "ehosctl server",
     context: "ehos-trial",
     host: "ehos.client.example",
     source: Source.checkout("/src/eh-os"),

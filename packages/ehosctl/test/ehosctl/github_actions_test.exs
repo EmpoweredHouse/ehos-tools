@@ -194,11 +194,8 @@ defmodule Ehosctl.GitHubActionsTest do
               "ehosctl: #{provider.issuer} refused this job's GitHub Actions token. Its audit " <>
                 "record says why, as a refused deployment_identity.exchange. The most frequent " <>
                 "cause: the GitHub account that started the run is not linked to a person in " <>
-                "EHOS yet. Then the owner of the account runs `ehosctl github list`, then " <>
-                "`ehosctl github claim RUN`. Another person who holds ehos.people.manage " <>
-                "checks with the owner that the run is theirs, and runs " <>
-                "`ehosctl people github confirm`. If only one person holds it, that person " <>
-                "confirms their own. Other causes: EHOS accepts a job only with a repository " <>
+                "EHOS yet. Then the owner of the account runs `ehosctl github link` and signs " <>
+                "in with GitHub. Other causes: EHOS accepts a job only with a repository " <>
                 "that ledger trusts, an application of that name " <>
                 "(`ehosctl trusts list --app ledger`), with a ref, environment, workflow and " <>
                 "event that the trust accepts, and with a linked account whose person can " <>
@@ -214,11 +211,8 @@ defmodule Ehosctl.GitHubActionsTest do
               "ehosctl: #{provider.issuer} refused this job's GitHub Actions token. Its audit " <>
                 "record says why, as a refused deployment_identity.exchange. The most frequent " <>
                 "cause: the GitHub account that started the run is not linked to a person in " <>
-                "EHOS yet. Then the owner of the account runs `ehosctl github list`, then " <>
-                "`ehosctl github claim RUN`. Another person who holds ehos.people.manage " <>
-                "checks with the owner that the run is theirs, and runs " <>
-                "`ehosctl people github confirm`. If only one person holds it, that person " <>
-                "confirms their own. Other causes: EHOS accepts a job only with a repository " <>
+                "EHOS yet. Then the owner of the account runs `ehosctl github link` and signs " <>
+                "in with GitHub. Other causes: EHOS accepts a job only with a repository " <>
                 ~S|that "x$(id)'\e" trusts, an application of that name, with a ref, | <>
                 "environment, workflow and event that the trust accepts, and with a linked " <>
                 "account whose person can deploy there.\n"}
@@ -239,11 +233,8 @@ defmodule Ehosctl.GitHubActionsTest do
              "#{provider.issuer} refused this job's GitHub Actions token. Its audit record " <>
                "says why, as a refused deployment_identity.exchange. The most frequent cause: " <>
                "the GitHub account that started the run is not linked to a person in EHOS yet. " <>
-               "Then the owner of the account runs `ehosctl github list`, then " <>
-               "`ehosctl github claim RUN`. Another person who holds ehos.people.manage " <>
-               "checks with the owner that the run is theirs, and runs " <>
-               "`ehosctl people github confirm`. If only one person holds it, that person " <>
-               "confirms their own. Other causes: EHOS accepts a job only with a repository " <>
+               "Then the owner of the account runs `ehosctl github link` and signs in with " <>
+               "GitHub. Other causes: EHOS accepts a job only with a repository " <>
                "that exactly one application trusts, with a ref, environment, workflow and " <>
                "event that the trust accepts, and with a linked account whose person can " <>
                "deploy there."

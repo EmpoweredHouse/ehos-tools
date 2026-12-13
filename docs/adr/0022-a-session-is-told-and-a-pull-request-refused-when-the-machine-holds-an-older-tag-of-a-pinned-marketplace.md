@@ -7,6 +7,8 @@ consulted: []
 
 # T-22 · A session is told, and a pull request refused, when the machine holds an older tag of a marketplace the repository pins
 
+Amended by [T-53](0053-plugins-are-installed-for-the-user-and-disabled-there-and-the-gate-counts-only-an-install-for-the-user-or-for-the-checkout-it-checks.md): the gate advises an install for the user, disabled there, and counts only an install for the user or for the checkout it checks; an enabled plugin with no such install refuses.
+
 ## Context and problem statement
 
 eh-os, ehos-tools and eh-os-contract take the `ehos-dev` and `diagram-design` plugins from the
@@ -34,7 +36,7 @@ for each tag, on each machine, is missed: this decision is how the machine's sta
   govern.
 - A review is not recorded, and its pull request not opened, with skills older than the pin.
 - The repository keeps its pin: a plugin version changes only through a tag the repository moves
-  to in a pull request (`.claude/review.md`, "Pins and releases").
+  to in a pull request (`.claude/review.md`, "Pins, releases and workflows").
 - One implementation, shared as the review gate is
   ([T-17](0017-an-application-s-review-gate-is-ehos-app-s-tasks-a-hook-its-installer-writes-and-a-skill-an-assistant-runs.md)).
 - Nothing changes the person's Claude Code configuration without them.

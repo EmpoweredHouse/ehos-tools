@@ -52,8 +52,8 @@ defmodule Ehosctl.TemplateEntries do
       app: [
         long: "--app",
         value_name: "APPLICATION",
-        required: true,
-        help: "The name of the application."
+        help:
+          "The name of the application. By default, the application of the directory you run it in."
       ]
     ]
 

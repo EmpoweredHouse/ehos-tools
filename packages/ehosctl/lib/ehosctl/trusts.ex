@@ -55,7 +55,11 @@ defmodule Ehosctl.Trusts do
          "branch or a tag that this trust accepts can run a job there and reach each preview of " <>
          "the application. To stop this, remove the trust and add it again for " <>
          "'refs/pull/*/merge' only. Do not use --protected for it: GitHub protects no ref of a " <>
-         "pull request, so EHOS would refuse each run of a pull request."}
+         "pull request, so EHOS would refuse each run of a pull request."},
+    "no_github_app" =>
+      {"This installation has no GitHub App, so no one can link a GitHub account.",
+       "EHOS refuses each job of this repository until the job's GitHub account is linked. Ask " <>
+         "the installation administrator to run ehosctl upgrade --github-app."}
   }
 
   @impl Ehosctl.Command
