@@ -60,8 +60,14 @@ defmodule Ehosctl.TemplateTest do
   test "ehos_app's tests make their projects with the pinned phx_new" do
     lock = File.read!(Path.expand("../../../ehos_app/mix.lock", __DIR__))
 
-    assert Regex.run(~r/^  "phx_new": \{:hex, :phx_new, "([^"]+)"/m, lock, capture: :all_but_first) ==
-             [Template.phx_new()]
+    locked =
+      Regex.run(~r/^  "phx_new": \{:hex, :phx_new, "([^"]+)"/m, lock, capture: :all_but_first)
+
+    assert locked == [Template.phx_new()], """
+    A new phx_new pin moves ehos_app's lock with it: in packages/ehos_app, \
+    `mix deps.update phx_new` to the pinned version. If its welcome page changed, add the \
+    page's hash to @phoenix_home_pages in ehos_app.install.ex.
+    """
   end
 
   # Tags whose release job published nothing, so no binary or SHA256SUMS exists to pin. A
