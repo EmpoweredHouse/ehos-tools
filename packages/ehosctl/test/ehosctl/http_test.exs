@@ -288,7 +288,6 @@ defmodule Ehosctl.HTTPTest do
     holder =
       spawn(fn ->
         {:ok, socket} = :gen_tcp.accept(listen)
-        :ok = :inet.setopts(socket, recbuf: chunk)
         {head, rest} = read_head(socket, "")
         [_, length] = Regex.run(~r/content-length: (\d+)/i, head)
         read = read_slowly(socket, byte_size(rest), String.to_integer(length), chunk, wait)
