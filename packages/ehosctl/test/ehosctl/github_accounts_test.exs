@@ -283,11 +283,11 @@ defmodule Ehosctl.GitHubAccountsTest do
       older = %{@linked | "id" => "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d", "login" => "grace-old"}
 
       FakeProvider.stub_api(provider, "GET", "/api/v1/me/github-accounts", fn
-        %{query: %{"before" => "c1"}} ->
+        %{query: %{"after" => "c1"}} ->
           {200, %{"accounts" => [older]}}
 
         %{query: query} when query == %{} ->
-          {200, [{"link", ~s(</api/v1/me/github-accounts?before=c1>; rel="next")}],
+          {200, [{"link", ~s(</api/v1/me/github-accounts?after=c1>; rel="next")}],
            %{"accounts" => [@linked]}}
       end)
 

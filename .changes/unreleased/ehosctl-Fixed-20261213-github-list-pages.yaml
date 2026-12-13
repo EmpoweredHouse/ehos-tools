@@ -1,7 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: '`ehosctl github list` shows every GitHub account linked to you. EHOS gives the list 50 accounts a page, and `ehosctl` reads each page. Before, it showed only the first 50.'
-time: 2026-12-13T21:00:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1599
