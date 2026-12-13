@@ -279,6 +279,23 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert JSON.decode!(json) == %{"accounts" => [@linked, claimed]}
     end
 
+    test "reads every page of their accounts", %{provider: provider, opts: opts} do
+      older = %{@linked | "id" => "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d", "login" => "grace-old"}
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1/me/github-accounts", fn
+        %{query: %{"before" => "c1"}} ->
+          {200, %{"accounts" => [older]}}
+
+        %{query: query} when query == %{} ->
+          {200, [{"link", ~s(</api/v1/me/github-accounts?before=c1>; rel="next")}],
+           %{"accounts" => [@linked]}}
+      end)
+
+      {0, json, ""} = ehosctl(["github", "list", "--json"], opts)
+      assert JSON.decode!(json) == %{"accounts" => [@linked, older]}
+      assert length(FakeProvider.requests(provider, "GET /api/v1/me/github-accounts")) == 2
+    end
+
     test "says how to link an account when they have none", %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/me/github-accounts", 200, %{"accounts" => []})
 
