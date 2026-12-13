@@ -145,7 +145,7 @@ defmodule ChangelogWorkflowTest do
 
     commit!(repo, "rename the fragment")
 
-    assert git!(repo, ["diff", "--name-status", "HEAD^1", "HEAD", "--", ".changes"]) =~
+    assert git!(repo, ["diff", "-M", "--name-status", "HEAD^1", "HEAD", "--", ".changes"]) =~
              ~r/^R\d+\t/
 
     assert run(repo, [{"EHOSCTL_CODE", "false"}, {"EHOSCTL_CODE_FILES", ""}]) ==
