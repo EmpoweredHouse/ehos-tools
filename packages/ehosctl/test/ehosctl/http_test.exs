@@ -83,7 +83,7 @@ defmodule Ehosctl.HTTPTest do
                 }}
     end
 
-    test "ends a request with a body by its timeout and the body's time, when no answer comes" do
+    test "ends a request with a body when the server never answers" do
       # 100 KB at 1 Mbit/s: 800 ms beside the timeout.
       url = silent_server()
 
