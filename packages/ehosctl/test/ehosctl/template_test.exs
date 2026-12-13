@@ -55,6 +55,15 @@ defmodule Ehosctl.TemplateTest do
            ]
   end
 
+  # `ehos_app`'s tests build their Phoenix projects with the `phx_new` its lock holds, so they
+  # test the projects `ehosctl init` makes only while that is the pinned one (ehos-tools#1604).
+  test "ehos_app's tests make their projects with the pinned phx_new" do
+    lock = File.read!(Path.expand("../../../ehos_app/mix.lock", __DIR__))
+
+    assert Regex.run(~r/^  "phx_new": \{:hex, :phx_new, "([^"]+)"/m, lock, capture: :all_but_first) ==
+             [Template.phx_new()]
+  end
+
   # Tags whose release job published nothing, so no binary or SHA256SUMS exists to pin. A
   # repository rule keeps every pushed tag: v0.45.0 names c989f96a, whose CI failed
   # ehos_design's audit and an e2e job, and its changes were released as 0.46.0.

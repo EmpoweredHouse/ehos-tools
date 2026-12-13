@@ -4935,8 +4935,8 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Phoenix's welcome page, as `phx.new` writes it, by the SHA-256 of its bytes with LF line
-    # endings: 1.8.14's, the version `ehosctl` has pinned since its first release (and what
-    # `Igniter.Test.phx_test_project/1` writes). It names no application, so every project
+    # endings: the page every `phx_new` from 1.8.14, `ehosctl`'s first pin, to 1.8.17 writes
+    # (and what `Igniter.Test.phx_test_project/1` writes). It names no application, so every project
     # `ehosctl init` makes gets the same bytes; `phx.new` with other options may not. A page that
     # is not one of these is the developer's, and stays. A later `phx_new` pin adds its page's
     # hash here: until then its welcome page is left with a notice, which says so, and a project

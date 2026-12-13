@@ -101,8 +101,9 @@ defmodule EhosApp.MixProject do
       # release without CVE-2026-82584 (terminal escapes in install prompts).
       {:igniter, "~> 0.8.4", optional: true},
       {:toml, "~> 0.7.0"},
-      # The installer composes `phx.gen.release`, and its tests build a Phoenix project.
-      {:phx_new, "~> 1.8.14", only: :test, runtime: false},
+      # The installer composes `phx.gen.release`, and its tests build a Phoenix project. The lock
+      # holds the `phx_new` that `ehosctl` pins, and `Ehosctl.TemplateTest` checks the two agree.
+      {:phx_new, "~> 1.8.17", only: :test, runtime: false},
       # The tests check the generated `ehos.yaml` against the JSON Schema EHOS defines it
       # by, as eh-os does: YAML read with yaml_elixir, draft 2020-12 checked with JSV, the
       # one library on Hex that implements it in full.
