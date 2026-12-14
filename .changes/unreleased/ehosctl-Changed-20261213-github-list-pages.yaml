@@ -1,7 +1,0 @@
-project: ehosctl
-kind: Changed
-body: '`ehosctl github list` reads every page of the GitHub accounts linked to you. An EHOS that gives the list in pages of 50 needs this release to show more than 50.'
-time: 2026-12-13T21:00:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1599
