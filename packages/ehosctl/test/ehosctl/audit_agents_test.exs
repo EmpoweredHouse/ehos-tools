@@ -116,6 +116,67 @@ defmodule Ehosctl.AuditAgentsTest do
                 "ehosctl: --limit is outside the range. Give a whole number from 1 to 10000.\n"}
     end
 
+    test "--app, --env and --outcome narrow the rows EHOS reads", %{
+      provider: provider,
+      opts: opts
+    } do
+      serve(provider, "/api/v1/audit", [@row])
+
+      {0, _stdout, ""} = ehosctl(["audit", "--app", "ledger", "--outcome", "refused"], opts)
+      {0, _stdout, ""} = ehosctl(["audit", "--env", "staging"], opts)
+
+      assert FakeProvider.requests(provider, "GET /api/v1/audit") == [
+               list_request("/api/v1/audit", %{
+                 "limit" => "101",
+                 "where" => "application:ledger",
+                 "outcome" => "refused"
+               }),
+               list_request("/api/v1/audit", %{"limit" => "101", "where" => "environment:staging"})
+             ]
+    end
+
+    test "says when no decision matches, and refuses a place twice or an unknown outcome",
+         %{provider: provider, opts: opts} do
+      serve(provider, "/api/v1/audit", [])
+
+      assert ehosctl(["audit", "--outcome", "allowed"], opts) ==
+               {0, "No decisions match. Give another --app, --env or --outcome to see more.\n",
+                ""}
+
+      assert ehosctl(["audit", "--app", "ledger", "--env", "staging"], opts) ==
+               {2, "", "ehosctl: Give --app or --env, not both.\n"}
+
+      assert ehosctl(["audit", "--outcome", "maybe"], opts) ==
+               {2, "", "ehosctl: --outcome is allowed or refused.\n"}
+
+      assert FakeProvider.requests(provider, "GET /api/v1/audit") == [
+               list_request("/api/v1/audit", %{"limit" => "101", "outcome" => "allowed"})
+             ]
+    end
+
+    test "an installation that answers rows outside the filter is said not to narrow, and exits 1",
+         %{provider: provider, opts: opts} do
+      serve(provider, "/api/v1/audit", [@row])
+
+      for args <- [["--outcome", "allowed"], ["--app", "billing"], ["--env", "production"]] do
+        assert ehosctl(["audit" | args], opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} does not narrow the audit record yet, so ehosctl " <>
+                    "shows no rows. Leave out --app, --env and --outcome to list every decision.\n"}
+      end
+    end
+
+    test "an empty --app or --env is refused before anything is sent",
+         %{provider: provider, opts: opts} do
+      assert ehosctl(["audit", "--app", ""], opts) ==
+               {2, "", "ehosctl: --app needs the name of an application.\n"}
+
+      assert ehosctl(["audit", "--env", ""], opts) ==
+               {2, "", "ehosctl: --env needs the name of an environment.\n"}
+
+      assert FakeProvider.requests(provider, "GET /api/v1/audit") == []
+    end
+
     test "a refused read exits 3, and a row EHOS would not give is not printed",
          %{provider: provider, opts: opts} do
       FakeProvider.stub_api(provider, "GET", "/api/v1/audit", fn _ ->
