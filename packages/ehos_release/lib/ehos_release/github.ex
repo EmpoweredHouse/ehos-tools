@@ -41,6 +41,13 @@ defmodule EhosRelease.GitHub do
               {:ok, map()} | {:error, String.t()}
 
   @doc """
+  The text of the file at `path` of `repository` as the commit `ref` holds it; `ref` may be any
+  revision GitHub resolves, such as `<sha>^1`.
+  """
+  @callback contents(repository :: String.t(), path :: String.t(), ref :: String.t()) ::
+              {:ok, binary()} | {:error, String.t()}
+
+  @doc """
   Every file pull request `number` changes, each with its `status` and `patch`, read page by
   page, or a refusal when GitHub lists more than it shows, 3000.
   """
@@ -115,6 +122,20 @@ defmodule EhosRelease.GitHubImpl do
     end
   end
 
+  @impl true
+  def contents(repository, path, ref) do
+    query = URI.encode_query(%{"ref" => ref})
+
+    case get(
+           "/repos/#{repository}/contents/#{URI.encode(path)}?#{query}",
+           "application/vnd.github.raw"
+         ) do
+      {:ok, text} when is_binary(text) -> {:ok, text}
+      {:ok, _body} -> {:error, "GitHub's #{path} at #{ref} is not a file"}
+      {:error, reason} -> {:error, "GitHub's #{path} at #{ref} #{reason}"}
+    end
+  end
+
   # GitHub lists at most 3000 files of a pull request, 30 pages of 100; a release changes a few.
   @impl true
   def pull_files(repository, number), do: files_from(repository, number, 1, [])
@@ -145,17 +166,21 @@ defmodule EhosRelease.GitHubImpl do
     end
   end
 
-  defp get(path) do
-    case Req.get("https://api.github.com" <> path, headers: headers(), retry: :transient) do
+  defp get(path, accept \\ "application/vnd.github+json") do
+    case Req.get("https://api.github.com" <> path,
+           headers: headers(accept),
+           retry: :transient,
+           decode_body: accept == "application/vnd.github+json"
+         ) do
       {:ok, %Req.Response{status: 200, body: body}} -> {:ok, body}
       {:ok, %Req.Response{status: status}} -> {:error, "answered #{status}"}
       {:error, _exception} -> {:error, "could not be reached"}
     end
   end
 
-  defp headers do
+  defp headers(accept) do
     base = [
-      {"accept", "application/vnd.github+json"},
+      {"accept", accept},
       {"x-github-api-version", "2022-11-28"}
     ]
 

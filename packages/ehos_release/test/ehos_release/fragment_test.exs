@@ -7,16 +7,20 @@ defmodule EhosRelease.FragmentTest do
 
   @moduletag :tmp_dir
 
-  @config %ChangieConfig{changes_dir: ".changes", unreleased_dir: "unreleased", projects: %{}}
+  @config %ChangieConfig{
+    changes_dir: ".changes",
+    unreleased_dir: "unreleased",
+    projects: Map.new(~w(shop shop_ui shop_api shop-ui), &{&1, "packages/#{&1}/CHANGELOG.md"})
+  }
 
   test "reads the fragments of the projects asked for, and leaves the others out", %{tmp_dir: dir} do
-    fragment!(dir, "a.yaml")
-    fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+    fragment!(dir, "shop-a.yaml")
+    fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
     assert Fragment.read(Source.checkout(dir), @config, ["shop"]) ==
              {[
                 %Fragment{
-                  file: ".changes/unreleased/a.yaml",
+                  file: ".changes/unreleased/shop-a.yaml",
                   project: "shop",
                   kind: "Added",
                   body: "A thing",
@@ -44,6 +48,42 @@ defmodule EhosRelease.FragmentTest do
                 ".changes/unreleased/c.yaml: Breaking is not Yes or No",
                 ".changes/unreleased/d.yaml is not a fragment changie can read"
               ]}
+  end
+
+  # A release finds a fragment's project by its file name (ehos-tools#1614), so a fragment of a
+  # project it releases, or one whose name says so, must be named for its project.
+  test "refuses a fragment of a project asked for whose name does not start with its project, " <>
+         "and leaves out another project's",
+       %{tmp_dir: dir} do
+    fragment!(dir, "a.yaml")
+    fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop")
+    fragment!(dir, "shop-c.yaml", "Fixed", "shop_api")
+    fragment!(dir, "d.yaml", "Fixed", "shop_api")
+
+    assert Fragment.read(Source.checkout(dir), @config, ["shop"]) ==
+             {[],
+              [
+                ".changes/unreleased/a.yaml is a fragment of shop, and its name does not start " <>
+                  "with shop-",
+                ".changes/unreleased/shop-c.yaml is a fragment of shop_api, and its name does " <>
+                  "not start with shop_api-",
+                ".changes/unreleased/shop_ui-b.yaml is a fragment of shop, and its name does " <>
+                  "not start with shop-"
+              ]}
+  end
+
+  test "reads a fragment's project from its name by the longest key it starts with",
+       %{tmp_dir: dir} do
+    fragment!(dir, "shop-ui-a.yaml", "Fixed", "shop-ui")
+
+    assert Fragment.read(Source.checkout(dir), @config, ["shop"]) == {[], []}
+
+    assert {[%Fragment{project: "shop-ui"}], []} =
+             Fragment.read(Source.checkout(dir), @config, ["shop-ui"])
+
+    assert Fragment.project(".changes/unreleased/shop-ui-a.yaml", @config) == "shop-ui"
+    assert Fragment.project(".changes/unreleased/shop_ui-a.yaml", @config) == "shop_ui"
+    assert Fragment.project(".changes/unreleased/shopping-a.yaml", @config) == nil
   end
 
   defp fragment(kind, breaking, issue) do

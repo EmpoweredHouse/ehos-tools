@@ -16,8 +16,8 @@ defmodule EhosRelease.OpenTest do
   test "prepares the release at the floor of its fragments: the patch, the description, the branch",
        %{tmp_dir: dir} do
     write!(dir, "0.4.0")
-    fragment!(dir, "a.yaml")
-    fragment!(dir, "other.yaml", "Fixed", "shop_ui")
+    fragment!(dir, "shop-a.yaml")
+    fragment!(dir, "shop_ui-other.yaml", "Fixed", "shop_ui")
 
     mock_checks(dir, "0.5.0")
     mock_release(dir, "0.5.0")
@@ -42,7 +42,7 @@ defmodule EhosRelease.OpenTest do
   test "takes the maintainer's version above the floor, and shows an issue it cannot read as unknown",
        %{tmp_dir: dir} do
     write!(dir, "0.4.0")
-    fragment!(dir, "a.yaml")
+    fragment!(dir, "shop-a.yaml")
     mock_checks(dir, "0.5.0")
     mock_release(dir, "1.0.0")
     expect(GitHubMock, :issue_state, fn _repository, 7 -> {:error, "answered 404"} end)
@@ -55,7 +55,7 @@ defmodule EhosRelease.OpenTest do
 
   test "refuses a version below the floor, and changes nothing", %{tmp_dir: dir} do
     write!(dir, "0.4.0")
-    fragment!(dir, "a.yaml")
+    fragment!(dir, "shop-a.yaml")
     mock_checks(dir, "0.5.0")
 
     assert Open.open(dir, @repository, "shop", "0.4.1", mocks()) ==
@@ -87,7 +87,7 @@ defmodule EhosRelease.OpenTest do
 
   test "names the version file it could not write", %{tmp_dir: dir} do
     write!(dir, "0.4.0")
-    fragment!(dir, "a.yaml")
+    fragment!(dir, "shop-a.yaml")
     mix_exs = Path.join(dir, "packages/shop/mix.exs")
     File.chmod!(mix_exs, 0o444)
     on_exit(fn -> File.chmod(mix_exs, 0o644) end)
@@ -102,7 +102,7 @@ defmodule EhosRelease.OpenTest do
 
   test "refuses to write through a symbolic link the checkout holds", %{tmp_dir: dir} do
     write!(dir, "0.4.0")
-    fragment!(dir, "a.yaml")
+    fragment!(dir, "shop-a.yaml")
     outside = Path.join(dir, "../outside-#{System.unique_integer([:positive])}")
     File.mkdir_p!(outside)
     File.rename!(Path.join(dir, "packages/shop"), Path.join(outside, "shop"))
@@ -117,7 +117,7 @@ defmodule EhosRelease.OpenTest do
   test "refuses a link at another project's changelog, which changie merge writes too",
        %{tmp_dir: dir} do
     write!(dir, "0.4.0")
-    fragment!(dir, "a.yaml")
+    fragment!(dir, "shop-a.yaml")
     outside = Path.join(dir, "../outside-#{System.unique_integer([:positive])}")
     File.mkdir_p!(outside)
     File.write!(Path.join(outside, "script.sh"), "")
@@ -188,8 +188,8 @@ defmodule EhosRelease.OpenTest do
       end)
 
     write(dir, ".github/ehos-release.json", JSON.encode!(config))
-    fragment!(dir, "a.yaml")
-    fragment!(dir, "b.yaml", "Added", "shop_ui")
+    fragment!(dir, "shop-a.yaml")
+    fragment!(dir, "shop_ui-b.yaml", "Added", "shop_ui")
 
     expect(ChangieMock, :next, 2, fn
       ^dir, "shop" -> {:ok, "0.4.1"}
@@ -213,8 +213,8 @@ defmodule EhosRelease.OpenTest do
     test "releases each project with fragments at its own version, and leaves the others",
          %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
-      fragment!(dir, "a.yaml")
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop-a.yaml")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
       mock_pins_and_tags()
@@ -236,7 +236,7 @@ defmodule EhosRelease.OpenTest do
            "a minor marked breaking (T-40, T-44; ehos_contract#729)",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
-      fragment!(dir, "a.yaml")
+      fragment!(dir, "shop-a.yaml")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
       expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
@@ -267,7 +267,7 @@ defmodule EhosRelease.OpenTest do
     test "moves the project that requires a patched project by a patch, not marked breaking",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
-      fragment!(dir, "a.yaml", "Fixed")
+      fragment!(dir, "shop-a.yaml", "Fixed")
 
       mock_floors(dir, %{"shop" => {:ok, "0.4.1"}})
       expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
@@ -291,8 +291,8 @@ defmodule EhosRelease.OpenTest do
     test "raises a project's own floor when its requirement needs more than its fragments give",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
-      fragment!(dir, "a.yaml")
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop-a.yaml")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
       expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
@@ -312,7 +312,7 @@ defmodule EhosRelease.OpenTest do
       |> write_requirement!("0.4.0")
       |> write_requirement!("shop_api", "shop_ui", "0.2.0")
 
-      fragment!(dir, "a.yaml")
+      fragment!(dir, "shop-a.yaml")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
 
@@ -342,8 +342,8 @@ defmodule EhosRelease.OpenTest do
     test "releases a project with no release yet at its floor, whatever its requirement moves",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
-      fragment!(dir, "a.yaml")
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop-a.yaml")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
 
@@ -370,8 +370,8 @@ defmodule EhosRelease.OpenTest do
            "though its fragments release it",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
-      fragment!(dir, "a.yaml")
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop-a.yaml")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}, "shop_ui" => {:ok, "0.2.1"}})
 
@@ -387,7 +387,7 @@ defmodule EhosRelease.OpenTest do
 
     test "refuses a requirement that holds no version X.Y.Z", %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0.1")
-      fragment!(dir, "a.yaml")
+      fragment!(dir, "shop-a.yaml")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
       mock_pins_and_tags()
@@ -400,7 +400,7 @@ defmodule EhosRelease.OpenTest do
     test "refuses a requirement above the version the release gives its project",
          %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.6.0")
-      fragment!(dir, "a.yaml")
+      fragment!(dir, "shop-a.yaml")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
       mock_pins_and_tags()
@@ -415,8 +415,9 @@ defmodule EhosRelease.OpenTest do
 
     test "refuses a fragment of its own name the checkout holds already", %{tmp_dir: dir} do
       dir |> write_tagged!(@versions) |> write_requirement!("0.4.0")
-      fragment!(dir, "a.yaml")
-      fragment!(dir, "ehos-release.shop_ui.requires.shop.yaml", "Fixed", "shop_api")
+      fragment!(dir, "shop-a.yaml")
+      # Of a project outside the component, whose name the release does not read.
+      fragment!(dir, "ehos-release.shop_ui.requires.shop.yaml", "Fixed", "elsewhere")
 
       mock_floors(dir, %{"shop" => {:ok, "0.5.0"}})
       expect(ChangieMock, :latest, fn ^dir, "shop_ui" -> {:ok, "0.2.0"} end)
@@ -434,7 +435,7 @@ defmodule EhosRelease.OpenTest do
            "project changed",
          %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
       expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
@@ -460,7 +461,7 @@ defmodule EhosRelease.OpenTest do
 
     test "takes the maintainer's version for the tag project alone", %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
       expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
@@ -481,8 +482,8 @@ defmodule EhosRelease.OpenTest do
     test "names the tag after the tag project's version, when another project's is higher",
          %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
-      fragment!(dir, "a.yaml", "Fixed")
-      fragment!(dir, "b.yaml", "Added", "shop_api")
+      fragment!(dir, "shop-a.yaml", "Fixed")
+      fragment!(dir, "shop_api-b.yaml", "Added", "shop_api")
 
       mock_floors(dir, %{"shop" => {:ok, "0.4.1"}, "shop_api" => {:ok, "0.10.0"}})
       mock_pins_and_tags()
@@ -499,7 +500,7 @@ defmodule EhosRelease.OpenTest do
            "fragment",
          %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
 
       mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
       expect(ChangieMock, :latest, fn ^dir, "shop" -> {:ok, "0.4.0"} end)
@@ -512,7 +513,7 @@ defmodule EhosRelease.OpenTest do
 
     test "refuses a header file of its own name the checkout holds already", %{tmp_dir: dir} do
       write_tagged!(dir, @versions)
-      fragment!(dir, "b.yaml", "Fixed", "shop_ui")
+      fragment!(dir, "shop_ui-b.yaml", "Fixed", "shop_ui")
       write(dir, ".changes/unreleased/ehos-release-shop.md", "x")
 
       mock_floors(dir, %{"shop_ui" => {:ok, "0.2.1"}})
@@ -584,7 +585,7 @@ defmodule EhosRelease.OpenTest do
 
   defp mock_release(dir, version) do
     expect(ChangieMock, :batch, fn ^dir, "shop", ^version ->
-      File.rm!(Path.join(dir, ".changes/unreleased/a.yaml"))
+      File.rm!(Path.join(dir, ".changes/unreleased/shop-a.yaml"))
       write(dir, ".changes/shop/#{version}.md", "## [#{version}] - 2026-11-28\n")
       :ok
     end)

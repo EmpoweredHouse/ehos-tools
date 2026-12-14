@@ -13,11 +13,12 @@ defmodule EhosRelease.MergedTest do
   @repository "EmpoweredHouse/shop"
   @tools "EmpoweredHouse/ehos-tools"
   @commit String.duplicate("c", 40)
+  @parent @commit <> "^1"
 
   @files [
     %{"filename" => "packages/shop/CHANGELOG.md", "status" => "modified", "patch" => "+x"},
     %{"filename" => ".changes/shop/0.5.0.md", "status" => "added", "patch" => "+x"},
-    %{"filename" => ".changes/unreleased/a.yaml", "status" => "removed", "patch" => "-x"},
+    %{"filename" => ".changes/unreleased/shop-a.yaml", "status" => "removed", "patch" => "-x"},
     %{
       "filename" => "packages/shop/mix.exs",
       "status" => "modified",
@@ -28,6 +29,11 @@ defmodule EhosRelease.MergedTest do
 
   setup %{tmp_dir: dir} do
     write!(dir, "0.5.0")
+
+    stub(GitHubMock, :contents, fn @repository, ".changes/unreleased/" <> name, @parent ->
+      {:ok, fragment_text(name |> String.split("-") |> hd())}
+    end)
+
     :ok
   end
 
@@ -52,7 +58,7 @@ defmodule EhosRelease.MergedTest do
       Enum.at(@files, 0),
       %{
         "filename" => ".changes/shop/0.5.0.md",
-        "previous_filename" => ".changes/unreleased/a.yaml",
+        "previous_filename" => ".changes/unreleased/shop-a.yaml",
         "status" => "renamed",
         "patch" => "-x\n+x"
       },
@@ -185,6 +191,109 @@ defmodule EhosRelease.MergedTest do
     assert {:ok, %{version: "0.5.0"}} = Merged.merged(dir, @repository, @commit, mocks())
   end
 
+  # ehos-tools#1614: under the changes directory, a release removes the fragments of the projects
+  # it moves and adds their notes at the versions it moves them to, and nothing else.
+  test "refuses a change under the changes directory that is no fragment it removes or notes " <>
+         "it adds",
+       %{tmp_dir: dir} do
+    changes = [
+      {".changes/shop/0.4.0.md", "removed"},
+      {".changes/shop/0.3.0.md", "modified"},
+      {".changes/shop/0.6.0.md", "added"},
+      {".changes/shop_ui/0.2.1.md", "added"},
+      {".changes/unreleased/shop_ui-a.yaml", "removed"},
+      {".changes/unreleased/b.yaml", "removed"},
+      {".changes/unreleased/shop-c.yml", "removed"},
+      {".changes/unreleased/shop-d.yaml", "modified"},
+      {".changes/unreleased/shop-e.yaml", "added"},
+      {".changes/unreleased/ehos-release-shop.md", "added"},
+      {".changes/header.tpl.md", "modified"},
+      {".changes/shop/../x.md", "added"}
+    ]
+
+    mock_pull(pull())
+    mock_role("admin")
+
+    mock_files(
+      @files ++
+        Enum.map(changes, fn {name, status} ->
+          %{"filename" => name, "status" => status, "patch" => "+x"}
+        end)
+    )
+
+    mock_pins_and_tags()
+
+    assert Merged.merged(dir, @repository, @commit, mocks()) ==
+             {:error,
+              Enum.map(changes, fn {name, status} ->
+                "pull request 12 has #{name} #{status}, which is no fragment the release " <>
+                  "removes or notes it adds"
+              end)}
+  end
+
+  test "refuses notes that GitHub lists as another project's fragment renamed", %{tmp_dir: dir} do
+    mock_pull(pull())
+    mock_role("admin")
+
+    mock_files([
+      Enum.at(@files, 0),
+      %{
+        "filename" => ".changes/shop/0.5.0.md",
+        "previous_filename" => ".changes/unreleased/shop_ui-a.yaml",
+        "status" => "renamed",
+        "patch" => "-x\n+x"
+      },
+      Enum.at(@files, 3)
+    ])
+
+    mock_pins_and_tags()
+
+    assert Merged.merged(dir, @repository, @commit, mocks()) ==
+             {:error,
+              [
+                "pull request 12 has .changes/unreleased/shop_ui-a.yaml removed, which is no " <>
+                  "fragment the release removes or notes it adds"
+              ]}
+  end
+
+  # The name alone does not say whose a fragment is: main held it before the merge, so its
+  # first parent says.
+  test "refuses a removed fragment whose text names a project it does not release, or that " <>
+         "main did not hold as a fragment",
+       %{tmp_dir: dir} do
+    removed = fn name ->
+      %{"filename" => ".changes/unreleased/#{name}", "status" => "removed", "patch" => "-x"}
+    end
+
+    expect(GitHubMock, :contents, 4, fn
+      @repository, ".changes/unreleased/shop-a.yaml", @parent ->
+        {:ok, fragment_text("shop")}
+
+      @repository, ".changes/unreleased/shop-b.yaml", @parent ->
+        {:ok, fragment_text("shop_ui")}
+
+      @repository, ".changes/unreleased/shop-c.yaml", @parent ->
+        {:ok, "- a list\n"}
+
+      @repository, ".changes/unreleased/shop-d.yaml", @parent ->
+        {:error, "GitHub's x answered 404"}
+    end)
+
+    mock_pull(pull())
+    mock_role("admin")
+    mock_files(@files ++ Enum.map(~w(shop-b.yaml shop-c.yaml shop-d.yaml), removed))
+    mock_pins_and_tags()
+
+    assert Merged.merged(dir, @repository, @commit, mocks()) ==
+             {:error,
+              [
+                "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
+                  "shop_ui, which it does not release",
+                ".changes/unreleased/shop-c.yaml is not a fragment changie can read",
+                "GitHub's x answered 404"
+              ]}
+  end
+
   test "refuses a release that deletes a changelog", %{tmp_dir: dir} do
     mock_pull(pull())
     mock_role("admin")
@@ -206,7 +315,7 @@ defmodule EhosRelease.MergedTest do
   test "refuses a fragment left on the merge commit, a version file without the version, and " <>
          "a tag that exists",
        %{tmp_dir: dir} do
-    fragment!(dir, "late.yaml")
+    fragment!(dir, "shop-late.yaml")
     write(dir, "packages/shop/mix.exs", "  @version \"0.4.0\"\n")
     mock_pull(pull())
     mock_role("admin")
@@ -218,7 +327,7 @@ defmodule EhosRelease.MergedTest do
               [
                 "packages/shop/mix.exs holds 0.4.0, not 0.5.0",
                 "fragments of shop are left on the merge commit, merged after the release was " <>
-                  "opened: .changes/unreleased/late.yaml",
+                  "opened: .changes/unreleased/shop-late.yaml",
                 "the tag v0.5.0 exists already"
               ]}
   end
@@ -281,6 +390,40 @@ defmodule EhosRelease.MergedTest do
                 ]}
     end
 
+    test "refuses notes and a fragment of a project outside the component", %{tmp_dir: dir} do
+      File.write!(
+        Path.join(dir, ".changie.yaml"),
+        File.read!(Path.join(dir, ".changie.yaml")) <>
+          "  - label: other\n    key: other\n    changelog: packages/other/CHANGELOG.md\n"
+      )
+
+      mock_pull(pull())
+      mock_role("admin")
+
+      mock_files(
+        tagged_files() ++
+          [
+            %{"filename" => ".changes/other/1.0.0.md", "status" => "added", "patch" => "+x"},
+            %{
+              "filename" => ".changes/unreleased/other-a.yaml",
+              "status" => "removed",
+              "patch" => "-x"
+            }
+          ]
+      )
+
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 has .changes/other/1.0.0.md added, which is no fragment the " <>
+                    "release removes or notes it adds",
+                  "pull request 12 has .changes/unreleased/other-a.yaml removed, which is no " <>
+                    "fragment the release removes or notes it adds"
+                ]}
+    end
+
     test "refuses a version file moved to a version that is not above the one it held",
          %{tmp_dir: dir} do
       write(dir, "packages/shop_ui/mix.exs", "  @version \"0.1.0\"\n")
@@ -334,6 +477,8 @@ defmodule EhosRelease.MergedTest do
       assert Merged.merged(dir, @repository, @commit, mocks()) ==
                {:error,
                 [
+                  "pull request 12 has .changes/shop_ui/0.02.1.md added, which is no fragment " <>
+                    "the release removes or notes it adds",
                   "pull request 12 changes packages/shop_ui/mix.exs, the version file of a " <>
                     "project it does not release"
                 ]}
@@ -377,6 +522,8 @@ defmodule EhosRelease.MergedTest do
                 [
                   "pull request 12 adds notes of shop_ui at more than one version",
                   "pull request 12 adds no notes of shop 0.5.0, the version of its branch",
+                  "pull request 12 has .changes/unreleased/shop-a.yaml removed, which is no " <>
+                    "fragment the release removes or notes it adds",
                   "pull request 12 changes packages/shop_ui/mix.exs beyond its version lines",
                   "packages/shop_ui/mix.exs holds 0.2.1, not 0.3.0"
                 ]}
@@ -540,7 +687,7 @@ defmodule EhosRelease.MergedTest do
       %{"filename" => "packages/shop_ui/CHANGELOG.md", "status" => "modified", "patch" => "+x"},
       %{"filename" => ".changes/shop/0.5.0.md", "status" => "added", "patch" => "+x"},
       %{"filename" => ".changes/shop_ui/0.2.1.md", "status" => "added", "patch" => "+x"},
-      %{"filename" => ".changes/unreleased/a.yaml", "status" => "removed", "patch" => "-x"},
+      %{"filename" => ".changes/unreleased/shop-a.yaml", "status" => "removed", "patch" => "-x"},
       version_file("shop", "0.4.0", "0.5.0"),
       version_file("shop_ui", "0.2.0", "0.2.1")
     ]
@@ -584,6 +731,17 @@ defmodule EhosRelease.MergedTest do
     end)
 
     expect(GitHubMock, :rulesets, fn @tools -> {:ok, [protecting(["ehos_platform-v"])]} end)
+  end
+
+  defp fragment_text(project) do
+    """
+    project: #{project}
+    kind: Fixed
+    body: A thing
+    custom:
+        Breaking: "No"
+        Issue: EmpoweredHouse/eh-os#7
+    """
   end
 
   defp mocks, do: [git: GitMock, github: GitHubMock]
