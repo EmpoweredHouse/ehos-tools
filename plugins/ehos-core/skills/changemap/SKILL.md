@@ -45,16 +45,18 @@ say in the map where it is, as a fact.
    quote above all. For a branch with no pull request, ask for the base if it is not `main`.
 2. Fetch the base and the change into refs of your own, from `<remote>`: for a pull request, the
    remote whose URL is the pull request's repository (`git remote -v`; usually `origin`, but
-   `upstream` where `origin` is a fork); for a branch with no pull request, the remote that holds
-   the branch (usually `origin`; `git ls-remote --heads '<remote>' 'refs/heads/<branch>'` prints
-   it there). If no remote matches, stop and tell the user: add no remote. A ref of your own
-   works for a pull request from a fork and in a checkout that fetches one branch only, which
-   makes no `<remote>/<name>` for the others; the `+` takes a ref again after a force-push. `<map>` is a name of this map's own: `pr-<n>-` for a
-   pull request or `branch-` for a branch, never the branch's name, then 8 random characters, such
-   as `pr-1550-3f9c2a7e` (the first 8 of `uuidgen | tr A-Z a-z`, or
-   `od -An -N4 -tx1 /dev/urandom | tr -d ' \n'` where there is no `uuidgen`), so that two maps of
-   one change made at the same time do not take or delete each other's refs. Run every git command
-   from the repository's root.
+   `upstream` where `origin` is a fork); for a branch that exists locally, the remote that holds
+   the base; for a branch only on a remote, the remote that holds the branch (usually `origin`):
+   `git ls-remote --exit-code --heads '<remote>' 'refs/heads/<branch>'` prints the line
+   `<commit> refs/heads/<branch>` there, and a remote counts only for that exact line. If no remote
+   matches, stop and tell the user, and add no remote; if more than one does, ask which. A ref of
+   your own works for a pull request from a fork and in a checkout that fetches one branch only,
+   which makes no `<remote>/<name>` for the others; the `+` takes a ref again after a force-push.
+   `<map>` is a name of this map's own: `pr-<n>-` for a pull request or `branch-` for a branch,
+   never the branch's name, then 8 random characters, such as `pr-1550-3f9c2a7e` (the first 8 of
+   `uuidgen | tr A-Z a-z`, or `od -An -N4 -tx1 /dev/urandom | tr -d ' \n'` where there is no
+   `uuidgen`), so that two maps of one change made at the same time do not take or delete each
+   other's refs. Run every git command from the repository's root.
    - **A pull request**, and `<head>` is `refs/changemap/<map>/pr`:
 
      ```bash
@@ -91,22 +93,24 @@ say in the map where it is, as a fact.
 
 ## 2. Read the files
 
-Check out nothing, and change no file. The pull request's author chose its file names, so never
-put a path from the change into a command. Name what to read by the repository's own parts
-instead, the directories its map names, and write each part's change into a file of your scratch
-directory: `git diff --no-renames --unified=100000 '<from>...<head>' -- ':(top)<directory of the
-part>' > <scratch>/part-<i>.diff`, where `<i>` is the part's number in the map, never its name:
-the name, like the map, can be the change's own text. A part's directory holds only letters,
-digits, `-`, `_`, `.` and `/`, for the same reason: stop on any other character. The
-large context makes each changed file whole in that diff, and `--no-renames` shows a file moved
-without an edit as removed and added, with its text. The files outside every part, such as a
-root `AGENTS.md`, are one more part of their own:
+Check out nothing, and change no file. The pull request's author chose its file names, so never put
+a path from the change into a command. Name what to read by the repository's own parts instead, the
+directories its map names, and write each part's change into a file of your scratch directory: `git
+diff --no-renames --unified=100000 '<from>...<head>' -- ':(top)<directory of the part>' >
+<scratch>/part-<i>.diff`. Number the parts 1, 2, … in the order you list them, and never put a
+part's name in the file's name: the repository's map that names the parts can be the change's own
+text. A part's directory holds only letters, digits, `-`, `_`, `.` and `/`, for the same reason:
+stop on any other character. The large context makes each changed file whole in that diff, and
+`--no-renames` shows a file moved without an edit as removed and added, with its text. The files
+outside every part, such as a root `AGENTS.md`, are one more part of their own:
 `git diff --no-renames --unified=100000 '<from>...<head>' -- ':(top)' ':(top,exclude)<directory of a
 part>' … > <scratch>/rest.diff`, with each part's directory excluded. Then compare the files the
 parts' diffs name with those `git diff --name-only --no-renames '<from>...<head>' >
 <scratch>/files` names. If one is missing, the map names it as not read; never read it again by
-its path. Count each file's lines (`wc -l`) before it is read: one over 20000 lines, such as a
-generated file, is read in pieces, by you or by a reader, and the map says so.
+its path. Count the lines of each diff in your scratch directory, never of a file by its path
+(`wc -l <scratch>/part-<i>.diff <scratch>/rest.diff`): one over 20000 lines, such as a part with
+a generated file, is read in pieces with the Read tool's offset and limit, by you or by a reader
+told so, and the map says so.
 
 - **Up to 10 changed files**: read those files yourself.
 - **More**: one subagent for each part, started as `ehos-core:reader`, a subagent of this plugin
