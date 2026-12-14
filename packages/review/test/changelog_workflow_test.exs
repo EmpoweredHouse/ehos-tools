@@ -37,12 +37,6 @@ defmodule ChangelogWorkflowTest do
 
   # What the step prints first for a change to ehos_platform's code, which asks ehosctl and
   # ehos_platform for a fragment each.
-  # What the step prints last for that change, with no reason for either package.
-  @both_errors """
-  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
-  ::error::This pull request changes what a user of ehos_platform sees. Add a fragment with 'changie new --projects ehos_platform', or say why not on a line 'No changelog (ehos_platform): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
-  """
-
   @both_missing """
   ehos_app: nothing a user sees changes.
   ehos_design: nothing a user sees changes.
@@ -50,6 +44,12 @@ defmodule ChangelogWorkflowTest do
   ehos_tunnel: nothing a user sees changes.
   ehos_bus: nothing a user sees changes.
   ehos_release: nothing a user sees changes.
+  """
+
+  # What the step prints last for that change, with no reason for either package.
+  @both_errors """
+  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+  ::error::This pull request changes what a user of ehos_platform sees. Add a fragment with 'changie new --projects ehos_platform', or say why not on a line 'No changelog (ehos_platform): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
   """
 
   setup %{tmp_dir: tmp_dir} do
@@ -236,6 +236,33 @@ defmodule ChangelogWorkflowTest do
       for fence <- ["```", "~~~"] do
         body = "#{fence}text\nNo changelog (ehosctl, ehos_platform): an example.\n#{fence}"
         assert run_with(repo, body) == {@both_missing <> @both_errors, 1}
+      end
+    end
+
+    # GitHub ends a fence only on a line of its own character, at least as long, with nothing
+    # after it.
+    test "fails a named line in a fenced block that a shorter or a longer line does not close",
+         %{repo: repo} do
+      for body <- [
+            "````\n```\nNo changelog (ehosctl, ehos_platform): an example.\n````",
+            "```\n``` text\nNo changelog (ehosctl, ehos_platform): an example.\n```"
+          ] do
+        assert run_with(repo, body) == {@both_missing <> @both_errors, 1}
+      end
+    end
+
+    # GitHub shows each of these reasons: a `<!--` in text is text, a fence ends what it holds,
+    # and backticks with a backtick after them open inline code, not a fence.
+    test "passes a named line that GitHub shows", %{repo: repo} do
+      reason = "No changelog (ehosctl, ehos_platform): only a comment changes."
+
+      for before <- ["Note the `<!--` marker.\n", "```\n<!--\n```\n", "```mix check``` passes.\n"] do
+        assert run_with(repo, before <> reason) ==
+                 {@both_missing <>
+                    """
+                    ehosctl: the description says why it has no line.
+                    ehos_platform: the description says why it has no line.
+                    """, 0}
       end
     end
 

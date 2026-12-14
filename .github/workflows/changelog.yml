@@ -235,10 +235,12 @@ jobs:
 
           # A line `No changelog (<package>, …): <why>` answers for the packages it names. A line
           # `No changelog: <why>` names none, so it answers only when one package is missing: a
-          # reason for one package must not pass another (ehos-tools#1616). A comment and a fenced
-          # block do not count, to their end or to the end of the text, as GitHub shows them.
+          # reason for one package must not pass another (ehos-tools#1616). What GitHub does not
+          # show as text does not count, read from the start as CommonMark does: a fenced block,
+          # to a bare line of its own character at least as long; a comment that starts a line, to
+          # `-->` or the end; and a closed comment in a line.
           lines=$(printf '%s\n' "$BODY" | tr -d '\r' |
-            perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^[ \t]*(```|~~~)[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\z)//gms' |
+            perl -0777 -pe 's/^ {0,3}(`{3,})[^`\n]*\n.*?(?:^ {0,3}\1`*[ \t]*$|\z)|^ {0,3}(~{3,})[^\n]*\n.*?(?:^ {0,3}\2~*[ \t]*$|\z)|^ {0,3}<!--.*?(?:-->|\z)|<!--.*?-->//gms' |
             grep -Ei '^[[:space:]]*no changelog([[:space:]]*\([^)]*\))?:[[:space:]]*[^[:space:]]' || true)
           names=$(printf '%s\n' "$lines" | sed -nE 's/^[[:space:]]*[Nn][Oo] [Cc][Hh][Aa][Nn][Gg][Ee][Ll][Oo][Gg][[:space:]]*\(([^)]*)\):.*/\1/p' |
             tr ',[:upper:]' ' [:lower:]' | tr -s '[:space:]' '\n')
