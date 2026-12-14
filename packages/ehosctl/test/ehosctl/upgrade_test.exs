@@ -1315,6 +1315,19 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == []
     end
 
+    test "refuses an uncapped address that is not IPv4 before it reads the installation",
+         %{opts: opts} do
+      runs(recorded("0.26.0"))
+
+      assert ehosctl(~w(upgrade --ingress-uncapped proxy.example), opts) ==
+               {2, "",
+                "ehosctl: \"proxy.example\" is not an IPv4 address or range. Give an address, " <>
+                  "such as 203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed\n"}
+
+      assert said() == []
+    end
+
     test "gives the uncapped addresses to the platform", %{opts: opts} do
       runs(recorded("0.26.0"))
 

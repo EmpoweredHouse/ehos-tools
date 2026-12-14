@@ -227,7 +227,7 @@ defmodule Ehosctl.Install do
          "--no-ingress-uncapped removes all uncapped addresses, so it takes no " <>
            "--ingress-uncapped. Give one of them."}
 
-      # Checked here too, before anything else runs, a GitHub App registered included.
+      # Checked before the cluster is read or a GitHub App is registered; EhosPlatform.Install checks again.
       {given, false} ->
         case EhosPlatform.IngressBounds.check(given) do
           {:ok, checked} -> {:ok, checked}

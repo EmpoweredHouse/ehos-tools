@@ -5964,7 +5964,7 @@ defmodule EhosPlatform.ServerTest do
       # loopback's.
       for {line, refused} <- [
             {"refused 0 ",
-             "none in the log Traefik keeps now, which may start after the last hour began"},
+             "none in the current log of Traefik, which can start less than 1 hour ago"},
             {"refused 2 2001:db8::1", "at least 2 in the last hour, the last from 2001:db8::1"},
             {"refused 280 127.0.0.1",
              "at least 280 in the last hour, the last when all addresses together held the most"}

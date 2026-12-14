@@ -1609,7 +1609,7 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, %{ingress_uncapped: []})
     end
 
-    # Before anything else, a GitHub App registered included.
+    # Before the cluster is read or a GitHub App is registered.
     test "are refused when one is not an IPv4 address or range", %{opts: opts} do
       assert ehosctl(~w(install --ingress-uncapped proxy.example), opts) ==
                {2, "",

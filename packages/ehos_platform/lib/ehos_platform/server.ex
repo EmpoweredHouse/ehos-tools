@@ -1402,7 +1402,7 @@ defmodule EhosPlatform.Server do
       ...> )
       {[{"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
         {"Memory", "9.8 GiB available of 11.7 GiB"},
-        {"Refused connections", "none in the log Traefik keeps now, which may start after the last hour began"}],
+        {"Refused connections", "none in the current log of Traefik, which can start less than 1 hour ago"}],
        [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME STATUS\n"}]}
   """
   @spec status_report(String.t()) :: {[{String.t(), String.t()}], [{String.t(), String.t()}]}
@@ -1448,7 +1448,7 @@ defmodule EhosPlatform.Server do
   # eh-os D-229: a refusal for 127.0.0.1 is the bound of all addresses together. "At least":
   # the kubelet rotates the log, and the lines before its current file are not read.
   defp refused(["0"]),
-    do: "none in the log Traefik keeps now, which may start after the last hour began"
+    do: "none in the current log of Traefik, which can start less than 1 hour ago"
 
   defp refused([count, "127.0.0.1"]),
     do: "at least #{count} in the last hour, the last when all addresses together held the most"
