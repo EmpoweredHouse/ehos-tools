@@ -647,7 +647,7 @@ defmodule EhosDesign.Components do
     * `all`: optionally, `{label, to}`, the last row, to the full list.
 
   The menu is a `<details>`, so it opens from the keyboard and without a script. A click outside
-  it closes it, and an update of the page keeps it open. Every item is in the page, so give it the
+  it closes it, and an update of the connected page keeps it open. Every item is in the page, so give it the
   object's nearest siblings, and the full list through `all`.
 
   The ids are `object-header`, `object-path`, `object-switcher` and `object-switcher-<item id>`,
