@@ -9,8 +9,8 @@ defmodule Ehosctl.Template do
   ehos_contract's release by the commit its tag names (T-11).
   """
 
-  @erlang "28.5.0.7"
-  @elixir "1.20.4-otp-28"
+  @erlang "28.5.0.10"
+  @elixir "1.20.5-otp-28"
   @phx_new "1.8.18"
   @igniter_new "0.5.35"
   # `igniter.new` gives the new project `{:igniter, "~> 0.6", only: [:dev, :test]}`, so its lock
