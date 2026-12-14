@@ -646,8 +646,9 @@ defmodule EhosDesign.Components do
     * `current`: the id of the item this page shows;
     * `all`: optionally, `{label, to}`, the last row, to the full list.
 
-  The menu is a `<details>`, so it opens from the keyboard and without a script, and a click
-  outside it closes it.
+  The menu is a `<details>`, so it opens from the keyboard and without a script. A click outside
+  it closes it, and an update of the connected page keeps it open. Every item is in the page, so give it the
+  object's nearest siblings, and the full list through `all`.
 
   The ids are `object-header`, `object-path`, `object-switcher` and `object-switcher-<item id>`,
   with `object-switcher-all` for the last row, so a page has one header.
@@ -693,9 +694,9 @@ defmodule EhosDesign.Components do
           <.link navigate={to} class="hover:text-fg">{label}</.link>
         <% end %>
       </nav>
-      <%!-- As tall as a button (the layer's field size, 35 px), so that the tabs under it stay in
-           place whether or not a page has actions. If the button's height changes, change this
-           too. A title too long to sit beside the actions puts them on the next line, and breaks
+      <%!-- At least 36 px, a little more than a button (the layer's field size, 35 px), so that the
+           tabs under it stay in place whether or not a page has actions. If the button grows past
+           it, change this too. A title too long to sit beside the actions puts them on the next line, and breaks
            where it must, as a long address does on a narrow screen. --%>
       <div class="flex min-h-9 flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg [overflow-wrap:anywhere]">
@@ -721,6 +722,7 @@ defmodule EhosDesign.Components do
     <details
       id="object-switcher"
       class="group relative inline-block"
+      phx-mounted={Phoenix.LiveView.JS.ignore_attributes("open")}
       phx-click-away={Phoenix.LiveView.JS.remove_attribute("open", to: "#object-switcher")}
     >
       <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
@@ -783,7 +785,8 @@ defmodule EhosDesign.Components do
 
   `tabs` is a list of maps with `:id`, `:label` and `:to`. A tab that the same LiveView shows may
   set `:patch` to `true`, so that it patches rather than mounts again. `active` is the id of the
-  tab this page shows, marked with `aria-current="page"`. Each tab's id is `object-tab-<id>`.
+  tab this page shows, marked with `aria-current="page"`. The row's id is `object-tabs`, so a page
+  has one row, and each tab's id is `object-tab-<id>`.
 
   The row's line runs under the whole row. To run it to the edges of a page with padding, give
   the row the page's padding as negative margins and as its own padding in `class`, such as
@@ -858,7 +861,7 @@ defmodule EhosDesign.Components do
   `count` is 0, and `:foot`, such as a link to the whole list.
 
   `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
-  field, `<id>-search`, beside the actions. It sends that event with the text as `query`, on each
+  form, `<id>-search`, beside the actions, whose field is named `query`. It sends that event with the text as `query`, on each
   change and on submit; `query` holds what it shows. The field stays while a query narrows the
   rows to 8 or fewer, so it is not gone under the text typed. In a card narrower than 56rem the
   field takes the last line of the head, so that the sentence keeps about 40 characters on a line
@@ -868,8 +871,8 @@ defmodule EhosDesign.Components do
   A table in the body that wraps itself in a panel (a `<div>` with a border, a radius and a
   background, as Phoenix's generated `<.table>` does) loses that panel: the card is its panel.
 
-  The ids are `id`, `<id>-title`, `<id>-explained` for the sentence, `<id>-search`, `<id>-empty`
-  and `<id>-foot`.
+  The ids are `id`, `<id>-title`, `<id>-explained` for the sentence, `<id>-search` for the search
+  form, `<id>-empty` and `<id>-foot`.
 
   ## Examples
 
@@ -916,7 +919,7 @@ defmodule EhosDesign.Components do
           </p>
         </div>
         <form
-          :if={searchable?(assigns)}
+          :if={searchable?(@search, @count, @query)}
           id={"#{@id}-search"}
           phx-change={@search}
           phx-submit={@search}
@@ -962,6 +965,7 @@ defmodule EhosDesign.Components do
     """
   end
 
-  defp searchable?(%{search: search, count: count, query: query}),
-    do: is_binary(search) and (count > 8 or query != "")
+  # The fields, not `assigns`, so LiveView tracks the call. A `nil` query is an empty one.
+  defp searchable?(search, count, query),
+    do: is_binary(search) and (count > 8 or query not in [nil, ""])
 end

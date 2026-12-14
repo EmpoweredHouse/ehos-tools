@@ -351,6 +351,14 @@ defmodule EhosDesign.ComponentsTest do
       assert count(html, "#object-switcher-harbour .eh-badge-live.eh-badge-inline") == 1
       assert text(html, "#object-switcher-all[href='/branches']") == "All branches"
     end
+
+    test "keeps its menu open while the page updates" do
+      html = header_with(%{switcher: %{sections: [], current: nil}})
+
+      [mounted] = attribute(html, "#object-switcher", "phx-mounted")
+
+      assert Jason.decode!(mounted) == [["ignore_attrs", %{"attrs" => ["open"]}]]
+    end
   end
 
   describe "object_tabs/1" do
@@ -412,6 +420,10 @@ defmodule EhosDesign.ComponentsTest do
 
       assert count(html, "#orders .eh-card-head > #orders-search + .eh-card-head-actions") == 1
       assert count(html, "#orders .eh-card-head-text #orders-search") == 0
+    end
+
+    test "reads a nil query as an empty one, with no search at 8 rows or fewer" do
+      assert count(card_with(%{count: 2, search: "search", query: nil}), "#orders-search") == 0
     end
 
     test "keeps its search while a query narrows the list to 8 rows or fewer" do
