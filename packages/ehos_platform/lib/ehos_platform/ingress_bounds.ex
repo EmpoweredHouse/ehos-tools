@@ -100,8 +100,8 @@ defmodule EhosPlatform.IngressBounds do
   end
 
   @doc """
-  The addresses of `given`, each an IPv4 address or a range of them in CIDR notation, without
-  duplicates, or `{:error, sentence}` for the first that is not.
+  The addresses of `given`, each an IPv4 address or a range of them in CIDR notation of /8 or
+  narrower, without duplicates, or `{:error, sentence}` for the first that is not.
 
       iex> EhosPlatform.IngressBounds.check(["203.0.113.7", "198.51.100.0/24", "203.0.113.7"])
       {:ok, ["203.0.113.7", "198.51.100.0/24"]}
@@ -114,20 +114,36 @@ defmodule EhosPlatform.IngressBounds do
   def check(given) do
     given = Enum.uniq(given)
 
-    case Enum.find(given, &(parse(&1) == :error)) do
-      nil ->
-        {:ok, given}
+    case Enum.find_value(given, &refused/1) do
+      nil -> {:ok, given}
+      refusal -> {:error, refusal}
+    end
+  end
 
-      wrong ->
-        {:error,
-         "#{inspect(wrong)} is not an IPv4 address or range. Give an address, such as " <>
-           "203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. Nothing was changed"}
+  # A proxy or an office has fewer addresses than a /8: a wider range takes most clients out of
+  # both bounds.
+  @widest 8
+
+  defp refused(address) do
+    case parse(address) do
+      {:ok, {_address, bits}} when bits < @widest ->
+        "#{address} holds more than a /#{@widest} of addresses, most clients of EHOS among " <>
+          "them. Give the addresses of the proxy or the office. Nothing was changed"
+
+      {:ok, _range} ->
+        nil
+
+      :error ->
+        "#{inspect(address)} is not an IPv4 address or range. Give an address, such as " <>
+          "203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. Nothing was changed"
     end
   end
 
   @doc """
   `:ok` when no address of `uncapped` is in a range of `pods`, the ranges the cluster gives its
   pods, else `{:error, sentence}` for the first that is. Every pod there would pass both bounds.
+  A cluster whose network plugin does not say the ranges, `pods` empty, refuses any address:
+  EHOS cannot check it.
 
       iex> EhosPlatform.IngressBounds.outside_pods(["203.0.113.7"], ["10.42.0.0/24"])
       :ok
@@ -138,6 +154,14 @@ defmodule EhosPlatform.IngressBounds do
       true
   """
   @spec outside_pods([String.t()], [String.t()]) :: :ok | {:error, String.t()}
+  def outside_pods([], _pods), do: :ok
+
+  def outside_pods([first | _rest], []),
+    do:
+      {:error,
+       "The cluster does not say which addresses its pods have, so EHOS cannot check that " <>
+         "#{first} holds none of them. Nothing was changed"}
+
   def outside_pods(uncapped, pods) do
     parsed_pods = for pod <- pods, {:ok, range} <- [parse(pod)], do: {pod, range}
 
@@ -170,9 +194,12 @@ defmodule EhosPlatform.IngressBounds do
 
   defp prefix_bits([]), do: {:ok, 32}
 
+  # Digits alone: Integer.parse/1 takes a sign, which Traefik's ClientIP refuses.
   defp prefix_bits([prefix]) do
-    case Integer.parse(prefix) do
-      {bits, ""} when bits in 0..32 -> {:ok, bits}
+    with true <- prefix =~ ~r/\A\d{1,2}\z/,
+         bits when bits in 0..32 <- String.to_integer(prefix) do
+      {:ok, bits}
+    else
       _wrong -> :error
     end
   end
