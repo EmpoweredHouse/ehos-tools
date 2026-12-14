@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Added
-body: '`ehosctl audit` takes `--app` or `--env` to list the decisions in one application or one environment, and `--outcome allowed` or `--outcome refused` to list one kind of decision. An installation of EHOS that does not narrow the audit record yet ignores them and lists every decision.'
+body: |-
+    `ehosctl audit` takes `--app` or `--env` to list the decisions in one application or one environment, and `--outcome allowed` or `--outcome refused` to list one kind of decision. An installation of EHOS that does not narrow the audit record yet ignores them and lists every decision.
 time: 2026-12-14T12:00:00.000000+01:00
 custom:
     Breaking: "No"
