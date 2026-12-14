@@ -172,7 +172,7 @@ You do not need Claude Code to contribute. The maintainers use it, and the revie
 1. Run `mix check` in each package that you changed.
 2. If your change is visible to a user of a package, add a changelog fragment for it with
    [changie](https://changie.dev): `changie new --projects <package>`. Otherwise, write
-   `No changelog: <why>` on a line of its own in the description.
+   `No changelog (<package>): <why>` on a line of its own in the description.
 3. Fill in each section of the pull request template.
 4. In the section `## Review`, write what you checked. CI fails the pull request while this
    section is empty. The comment in that section names two reviews that only the maintainers run:

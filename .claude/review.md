@@ -94,8 +94,9 @@ session does not know. How a machine moves to the pinned tag, and installs `ehos
   EmpoweredHouse/eh-os#371 (Stage 7, step 14)." (`CONTRIBUTING.md`, "From an issue to `main`").
 - **A changelog fragment.** A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`,
   `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see adds a changie fragment of that package.
-  Otherwise the description has a line `No changelog: <why>`, at the end of "What", which CI's
-  `changelog` check reads.
+  Otherwise the description has a line `No changelog (<package>, …): <why>`, at the end of
+  "What", which CI's `changelog` check reads. A line with no package passes only when one package
+  is missing.
 - **A change to a procedure of `ehos-core`**, or to `pre-pr-review` in a domain plugin, says in
   "How it was tested" how it was judged: the `Benchmark:` line that `mix bench run`, in
   `packages/bench`, prints, run on the branch as it is reviewed (its `README.md` says how), or that

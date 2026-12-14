@@ -148,7 +148,7 @@ ehosctl init shop
 - **Run the gate before committing:** `mix check` in each package you touched, then commit.
 - **A change a user of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, `ehos_bus` or `ehos_release` can see gets a changie fragment**
   of that package, in the same pull request (`changie new --projects <package>`, with the kind,
-  `Breaking` and the `Issue`), or the description says `No changelog: <why>`; CI's `changelog`
+  `Breaking` and the `Issue`), or the description says `No changelog (<package>): <why>`; CI's `changelog`
   check fails it otherwise. Never edit a `CHANGELOG.md` or a released file in `.changes/`: only a
   release writes them. The kinds are Keep a Changelog's six. How: the `ehos-dev:changelog` skill.
 - **Never change a version outside a release.** `main` keeps each package's last released

@@ -1,11 +1,12 @@
 # eh-os D-91 and D-205: a change a user of a released package can see adds a changie fragment for
 # that package in `.changes/unreleased/` (`changie new --projects <package>`), in its own pull
-# request, or the description says why not, on a line `No changelog: <why>`. Only a release writes
+# request, or the description says why not, on a line `No changelog (<package>, …): <why>`, or
+# `No changelog: <why>` when one package is missing (ehos-tools#1616). Only a release writes
 # the package's CHANGELOG.md, from its fragments (T-34). What a user sees is the code that ships: for `ehosctl` what goes into the
 # binary, as ci.yml's `build` filter lists it (its code, dependencies and toolchain, `ehos_platform`
 # with its `priv/`, a path dependency `mix.lock` does not name, and the parts of `ehos_design` its
 # sign-in page inlines); for `ehos_platform` too, its `lib/`, `priv/` and `mix.exs`, so a change
-# there asks for both lines or one `No changelog:`, and a release of `ehos_platform` that changes
+# there asks for both lines or one `No changelog (ehosctl, ehos_platform):`, and a release of `ehos_platform` that changes
 # nothing of `ehosctl`'s but the version line of its `mix.exs` covers both; for `ehos_app`, `ehos_design`,
 # `ehos_diagrams`, `ehos_tunnel` and `ehos_bus`, which a project takes as a dependency, their `lib/`, `priv/` and `mix.exs`; for
 # `ehos_release` also its `mix.lock` and `.tool-versions`, the root `.tool-versions` (its Erlang and Elixir), and
@@ -230,12 +231,37 @@ jobs:
 
           if [ "${#missing[@]}" -eq 0 ]; then
             exit 0
-          elif printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' | grep -Ei '^[[:space:]]*no changelog:[[:space:]]*[^[:space:]]' >/dev/null; then
-            echo "The description says why ${missing[*]} has no line in its CHANGELOG.md."
+          fi
+
+          # A line `No changelog (<package>, …): <why>` answers for the packages it names. A line
+          # `No changelog: <why>` names none, so it answers only when one package is missing: a
+          # reason for one package must not pass another (ehos-tools#1616). Comments do not count.
+          lines=$(printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' |
+            grep -Ei '^[[:space:]]*no changelog[[:space:]]*(\([^)]*\))?:[[:space:]]*[^[:space:]]' || true)
+          names=$(printf '%s\n' "$lines" | sed -nE 's/^[[:space:]]*[Nn][Oo] [Cc][Hh][Aa][Nn][Gg][Ee][Ll][Oo][Gg][[:space:]]*\(([^)]*)\):.*/\1/p' |
+            tr ',[:upper:]' ' [:lower:]' | tr -s '[:space:]' '\n')
+          if [ "${#missing[@]}" -eq 1 ] && printf '%s\n' "$lines" | grep -Ei '^[[:space:]]*no changelog:' >/dev/null; then
+            echo "The description says why ${missing[0]} has no line in its CHANGELOG.md."
             exit 0
           fi
 
+          left=()
           for package in "${missing[@]}"; do
-            echo "::error::This pull request changes what a user of $package sees. Add a fragment with 'changie new --projects $package', or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'."
+            if printf '%s\n' "$names" | grep -Fx "$package" >/dev/null; then
+              echo "$package: the description says why it has no line."
+            else
+              left+=("$package")
+            fi
+          done
+          if [ "${#left[@]}" -eq 0 ]; then
+            exit 0
+          fi
+
+          if printf '%s\n' "$lines" | grep -Ei '^[[:space:]]*no changelog:' >/dev/null; then
+            listed=$(printf '%s, ' "${missing[@]}")
+            echo "::error::A line 'No changelog: <why>' answers for one package alone, and this pull request changes what the users of ${#missing[@]} packages see: name each, as in 'No changelog (${listed%, }): <why>'."
+          fi
+          for package in "${left[@]}"; do
+            echo "::error::This pull request changes what a user of $package sees. Add a fragment with 'changie new --projects $package', or say why not on a line 'No changelog ($package): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'."
           done
           exit 1
