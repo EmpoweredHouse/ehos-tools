@@ -253,8 +253,15 @@ jobs:
             refuse "The patch renames a file, changes a mode or makes a link"
           fi
           # Paths are read NUL-separated (-z): otherwise git quotes a name with a byte outside
-          # ASCII, and it matches no file (ehos-tools#1623).
-          while IFS=$'\t' read -r -d '' added removed path; do
+          # ASCII, and it matches no file (ehos-tools#1623). A record is split by hand, since read
+          # would trim a tab at either end of the path; a control character, which a name of the
+          # release never has, is refused before the path is printed.
+          while IFS= read -r -d '' record; do
+            added=${record%%$'\t'*}
+            record=${record#*$'\t'}
+            removed=${record%%$'\t'*}
+            path=${record#*$'\t'}
+            [[ "$path" != *[[:cntrl:]]* ]] || refuse "The patch names a path with a control character"
             [[ "$path" != *..* ]] || refuse "The patch names a path with .."
             [ "$added" != "-" ] || refuse "The patch changes a binary file, $path"
             if jq -e --arg c "$COMPONENT" --arg p "$path" '.components[$c].changelogs | index($p)' "$config" > /dev/null; then

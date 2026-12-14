@@ -244,6 +244,11 @@ jobs:
             git diff -z --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- \
               '.changes/unreleased/*.yaml' '.changes/unreleased/*.yml' |
               while IFS= read -r -d '' fragment; do
+                # A control character in a name would also print a line of its own below.
+                if [[ "$fragment" == *[[:cntrl:]]* ]]; then
+                  echo "::error::The name $(printf '%q' "$fragment") has a control character, which a release cannot read. Name it as 'changie new' does."
+                  continue
+                fi
                 project=$(project_of "$fragment")
                 if [ -z "$project" ]; then
                   echo "::error::$fragment has no line 'project: <key>' that a release reads. Write it as 'changie new' does."

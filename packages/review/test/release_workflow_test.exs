@@ -579,7 +579,15 @@ defmodule ReleaseWorkflowTest do
             header_left: &write!(&1, ".changes/unreleased/ehos-release-shop.md"),
             template_changed: &File.write!(Path.join(&1, ".changes/header.tpl.md"), "x\n"),
             notes_at_another_version: &write!(&1, ".changes/shop/0.6.0.md"),
-            notes_of_another_project: &write!(&1, ".changes/shop_ui/0.5.0.md")
+            notes_of_another_project: &write!(&1, ".changes/shop_ui/0.5.0.md"),
+            # bash's read trims a tab at either end of the last field it splits on tabs.
+            tab_before_changes: &write!(&1, "\t.changes/shop/0.7.0.md"),
+            tab_after_changelog: &write!(&1, "packages/shop/CHANGELOG.md\t"),
+            newline_in_fragment:
+              &File.rename!(
+                Path.join(&1, ".changes/unreleased/shop-d.yaml"),
+                Path.join(&1, ".changes/unreleased/shop-d\n.yaml")
+              )
           ] do
         assert open_patch(dir, Atom.to_string(name), @plain_shop, released_and(change)) ==
                  :refused,

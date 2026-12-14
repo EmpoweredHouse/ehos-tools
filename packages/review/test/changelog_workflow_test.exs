@@ -313,6 +313,38 @@ defmodule ChangelogWorkflowTest do
               """, 0}
   end
 
+  # Read NUL-separated, a name keeps its control characters, which a release cannot read and an
+  # annotation must not print as they are (ehos-tools#1623).
+  test "a fragment whose name has a control character is refused, and its name is printed quoted",
+       %{repo: repo} do
+    write!(
+      repo,
+      ".changes/unreleased/ehos_platform-a\n::error::b.yaml",
+      "project: ehos_platform\n"
+    )
+
+    write!(
+      repo,
+      "packages/ehos_platform/lib/ehos_platform.ex",
+      "defmodule EhosPlatform do\nend\n"
+    )
+
+    commit!(repo, "a fragment named with a newline")
+
+    assert run(repo, [{"EHOSCTL_CODE", "false"}, {"EHOSCTL_CODE_FILES", ""}]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: a fragment has the change.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              ::error::The name $'.changes/unreleased/ehos_platform-a\\n::error::b.yaml' has a control character, which a release cannot read. Name it as 'changie new' does.
+              """, 1}
+  end
+
   # One line `No changelog:` once passed every package the check named, so a reason for one
   # package hid a missing fragment of another (ehos-tools#1616).
   describe "a change to ehos_platform's code, which ehosctl ships" do
