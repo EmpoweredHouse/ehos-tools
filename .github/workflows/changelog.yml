@@ -173,6 +173,8 @@ jobs:
           # `.changes/<project>/X.Y.Z.md`, and sets `X.Y.Z` in `packages/<project>/mix.exs`.
           # A section added without that version is no release's, and covers nothing. A fragment
           # the pull request renames is one it adds, so git finds no renames (ehos-tools#1580).
+          # Paths are read NUL-separated (-z): otherwise git quotes a name with a byte outside
+          # ASCII, and no such path exists (ehos-tools#1623).
           # The project of the fragment `$1` at HEAD: the value of its line `project:`, plain or
           # in quotes, as YAML writes a scalar.
           project_of() {
@@ -180,12 +182,12 @@ jobs:
               sed -nE "s/^project:[[:space:]]+(\"([a-z_]+)\"|'([a-z_]+)'|([a-z_]+))[[:space:]]*\$/\2\3\4/p"
           }
           projects=$(
-            git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
-              while IFS= read -r fragment; do
+            git diff -z --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
+              while IFS= read -r -d '' fragment; do
                 project_of "$fragment"
               done
-            git diff --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/*/*.md' |
-              while IFS= read -r section; do
+            git diff -z --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/*/*.md' |
+              while IFS= read -r -d '' section; do
                 if [[ "$section" =~ ^\.changes/([a-z_]+)/([0-9]+\.[0-9]+\.[0-9]+)\.md$ ]]; then
                   project=${BASH_REMATCH[1]}
                   line="  @version \"${BASH_REMATCH[2]}\""
@@ -239,9 +241,9 @@ jobs:
           # which starts with the project and a hyphen, as `changie new` writes it; a release
           # refuses a fragment named otherwise (ehos-tools#1614). No description excuses one.
           misnamed=$(
-            git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- \
+            git diff -z --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- \
               '.changes/unreleased/*.yaml' '.changes/unreleased/*.yml' |
-              while IFS= read -r fragment; do
+              while IFS= read -r -d '' fragment; do
                 project=$(project_of "$fragment")
                 if [ -z "$project" ]; then
                   echo "::error::$fragment has no line 'project: <key>' that a release reads. Write it as 'changie new' does."

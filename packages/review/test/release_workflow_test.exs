@@ -180,7 +180,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "the open job checks the patch, and the tag job checks the pull request, before the token" do
-    assert before_token("open") =~ "git apply --numstat"
+    assert before_token("open") =~ "git apply -z --numstat"
     assert before_token("open") =~ "git apply --summary"
 
     tag = before_token("tag")
@@ -537,7 +537,7 @@ defmodule ReleaseWorkflowTest do
              cd: repo,
              env: [{"BASH_ENV", nil}],
              stderr_to_stdout: true
-           ) == {".changes/shop/0.5.0.md\n", 0}
+           ) == {".changes/shop/0.5.0.md\0", 0}
   end
 
   @plain_shop %{
@@ -557,6 +557,15 @@ defmodule ReleaseWorkflowTest do
            "change under .changes/",
          %{tmp_dir: dir} do
       assert open_patch(dir, "release", @plain_shop, &release/1) == :pass
+
+      # Git quotes a name with a byte outside ASCII unless it writes names NUL-separated
+      # (ehos-tools#1623).
+      assert open_patch(
+               dir,
+               "outside_ascii",
+               @plain_shop,
+               released_and(&File.rm!(Path.join(&1, ".changes/unreleased/shop-Zürich.yaml")))
+             ) == :pass
 
       for {name, change} <- [
             released_notes_deleted: &File.rm!(Path.join(&1, ".changes/shop/0.4.0.md")),
@@ -656,6 +665,7 @@ defmodule ReleaseWorkflowTest do
       ".changes/unreleased/shop-a.yaml" => "project: shop\n",
       ".changes/unreleased/shop-c.yml" => "project: shop\n",
       ".changes/unreleased/shop-d.yaml" => "project: shop\n",
+      ".changes/unreleased/shop-Zürich.yaml" => "project: shop\n",
       ".changes/unreleased/a.yaml" => "project: shop\n",
       ".changes/unreleased/shop_ui-b.yaml" => "project: shop_ui\n",
       ".changes/unreleased/shop-ui-x.yaml" => "project: shop-ui\n"

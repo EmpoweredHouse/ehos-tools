@@ -283,6 +283,36 @@ defmodule ChangelogWorkflowTest do
               """, 1}
   end
 
+  # Git quotes a name with a byte outside ASCII unless it writes names NUL-separated, and the
+  # check then read a fragment that does not exist (ehos-tools#1623).
+  test "a fragment whose name has a letter outside ASCII covers its package", %{repo: repo} do
+    write!(
+      repo,
+      ".changes/unreleased/ehos_platform-Changed-Zürich.yaml",
+      "project: ehos_platform\nkind: Changed\nbody: The server is made in Zürich.\n"
+    )
+
+    write!(
+      repo,
+      "packages/ehos_platform/lib/ehos_platform.ex",
+      "defmodule EhosPlatform do\nend\n"
+    )
+
+    commit!(repo, "a fragment named outside ASCII")
+
+    assert run(repo, [{"EHOSCTL_CODE", "false"}, {"EHOSCTL_CODE_FILES", ""}]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: a fragment has the change.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              """, 0}
+  end
+
   # One line `No changelog:` once passed every package the check named, so a reason for one
   # package hid a missing fragment of another (ehos-tools#1616).
   describe "a change to ehos_platform's code, which ehosctl ships" do

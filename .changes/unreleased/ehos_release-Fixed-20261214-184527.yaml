@@ -1,0 +1,7 @@
+project: ehos_release
+kind: Fixed
+body: The stage `open` accepts a fragment whose file name has a character outside ASCII, such as `ü`. Before, git wrote that name in quotes, and the release refused to open.
+time: 2026-12-14T18:45:27.805419+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1623
