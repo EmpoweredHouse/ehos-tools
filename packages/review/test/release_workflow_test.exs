@@ -475,6 +475,71 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
+  # A release removes its fragments and adds its notes, which say the same: git, left to find
+  # renames, reports notes like a removed fragment as renamed, and a list of the added files leaves
+  # them out.
+  @tag :tmp_dir
+  test "the open job lists the notes it adds, also when they read like a fragment it removes",
+       %{tmp_dir: repo} do
+    command =
+      "git diff --cached" <> between(before_token("open"), "added=$(git diff --cached", " \\\n")
+
+    # changie writes a body of several lines into the notes as one item, whose later lines are
+    # indented as in the fragment.
+    body = [
+      "The installer writes the health check into a new project.",
+      "It writes the runtime configuration from the variables of the installation.",
+      "It writes the license, and a second run changes nothing in the project."
+    ]
+
+    git!(repo, ["init", "--quiet", "--initial-branch=main"])
+    fragment = Path.join(repo, ".changes/unreleased/shop-Added-1.yaml")
+    File.mkdir_p!(Path.dirname(fragment))
+
+    File.write!(
+      fragment,
+      Enum.join(
+        ["project: shop", "kind: Added", "body: |-" | Enum.map(body, &("  " <> &1))],
+        "\n"
+      )
+    )
+
+    git!(repo, ["add", "--all"])
+
+    git!(repo, [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      "a fragment"
+    ])
+
+    File.rm!(fragment)
+    notes = Path.join(repo, ".changes/shop/0.5.0.md")
+    File.mkdir_p!(Path.dirname(notes))
+
+    File.write!(
+      notes,
+      Enum.join(
+        ["## 0.5.0", "### Added", "- " <> hd(body) | Enum.map(tl(body), &("  " <> &1))],
+        "\n"
+      )
+    )
+
+    git!(repo, ["add", "--all"])
+
+    assert git!(repo, ["diff", "--cached", "-M", "--name-status"]) =~ ~r/^R\d+\t/
+
+    assert System.cmd("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command],
+             cd: repo,
+             env: [{"BASH_ENV", nil}],
+             stderr_to_stdout: true
+           ) == {".changes/shop/0.5.0.md\n", 0}
+  end
+
   @version ~s(  @version "{version}")
 
   describe "the keyed jobs' checks of version lines, run with jq (T-38)" do
@@ -506,6 +571,46 @@ defmodule ReleaseWorkflowTest do
              )
 
       refute passes.(Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop/")))
+    end
+
+    # GitHub lists notes that read like the fragment the release removes as that fragment
+    # renamed (ehos-tools#1610).
+    test "the tag job passes notes GitHub lists as a fragment renamed, and refuses any other " <>
+           "rename" do
+      renamed = fn files, from ->
+        Enum.map(files, fn
+          %{"filename" => ".changes/shop/0.5.0.md"} = notes ->
+            Map.merge(notes, %{"status" => "renamed", "previous_filename" => from})
+
+          file ->
+            file
+        end)
+      end
+
+      assert tag_check(
+               @tagged,
+               "0.5.0",
+               renamed.(tagged_files("0.2.0", "0.2.1"), ".changes/unreleased/a.yaml")
+             ) ==
+               :pass
+
+      assert tag_check(@tagged, "0.5.0", renamed.(tagged_files("0.2.0", "0.2.1"), "lib/shop.ex")) ==
+               :refused
+
+      version_file =
+        Map.merge(version_file("shop_ui", "0.2.0", "0.2.1"), %{
+          "status" => "renamed",
+          "previous_filename" => ".changes/unreleased/b.yaml"
+        })
+
+      assert tag_check(
+               @tagged,
+               "0.5.0",
+               [
+                 version_file
+                 | Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop_ui/"))
+               ]
+             ) == :refused
     end
 
     test "the tag job holds a component without a tag project to one version, moved up" do
@@ -834,6 +939,11 @@ defmodule ReleaseWorkflowTest do
     [_before, rest] = String.split(text, from, parts: 2)
     [program, _after] = String.split(rest, to, parts: 2)
     program
+  end
+
+  defp git!(repo, args) do
+    {output, 0} = System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
+    String.trim(output)
   end
 
   defp jq(args) do

@@ -271,8 +271,9 @@ jobs:
           done < <(git apply --numstat "$patch")
           git apply --index "$patch"
           # T-38: in a component with a tag project, each project's version is the one its added
-          # .changes/<project>/X.Y.Z.md names, once; the tag project's is the release's.
-          added=$(git diff --cached --name-only --diff-filter=A -- .changes \
+          # .changes/<project>/X.Y.Z.md names, once; the tag project's is the release's. Notes
+          # that read like a fragment the patch removes are added notes, not a rename of it.
+          added=$(git diff --cached --name-only --no-renames --diff-filter=A -- .changes \
             | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?]')
           jq -en --arg c "$COMPONENT" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
             $cfg[0].components[$c].tag_project as $tag
