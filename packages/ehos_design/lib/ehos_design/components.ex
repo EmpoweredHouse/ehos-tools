@@ -43,6 +43,15 @@ defmodule EhosDesign.Components do
   in force, `:neutral` for meta, `:error` for what failed. `inline` makes it fit a line of text.
   Its look is in `ehos_design.css`, which gives daisyUI's `.badge` the same one.
 
+  ## The frame of an object's page
+
+  A page that shows one object, such as one store of a shop or one order, opens with the same
+  frame: `object_header/1`, the path to it, its title and its actions, and `object_tabs/1`, the
+  one row of tabs that splits what the object holds. A list on such a page is a `table_card/1`: a
+  title, one sentence, the actions on the title's line, the table, and a sentence when it is
+  empty. They render the layer's utilities and its `.eh-card-head`, so the host's Tailwind reads
+  this package's templates (its `@source`, which the README gives).
+
   ## Using them
 
   Import the module where the host's components are available, such as `html_helpers` in
@@ -624,4 +633,335 @@ defmodule EhosDesign.Components do
     </span>
     """
   end
+
+  @doc """
+  The head of an object's page: the path to it above, its title, and its actions at the right.
+  `object_tabs/1` goes under it. It returns the rendered markup, as any function component does.
+
+  `path` is a list of `{label, to}`, from the outermost page. `switcher` makes the title a menu to
+  the object's siblings, such as the other branches of a store on the page of one branch:
+
+    * `sections`: a list of `{label, items}`; each item is a map with `:id`, `:label`, `:to`, and
+      optionally `:state` and `:variant`, shown as a `badge/1` on its row;
+    * `current`: the id of the item this page shows;
+    * `all`: optionally, `{label, to}`, the last row, to the full list.
+
+  The menu is a `<details>`, so it opens from the keyboard and without a script, and a click
+  outside it closes it.
+
+  The ids are `object-header`, `object-path`, `object-switcher` and `object-switcher-<item id>`,
+  with `object-switcher-all` for the last row, so a page has one header.
+
+  ## Examples
+
+      <.object_header title={@store.name} path={[{"Stores", ~p"/stores"}]}>
+        <:actions><.button id="close-store">Close the store</.button></:actions>
+      </.object_header>
+      <.object_tabs tabs={@tabs} active="orders" />
+
+  The page of one branch, whose siblings are the other branches of its store:
+
+      <.object_header
+        title={@branch.name}
+        path={[{"Stores", ~p"/stores"}, {@store.name, ~p"/stores/north"}]}
+        switcher={%{
+          sections: [
+            {"Open", [%{id: "harbour", label: "Harbour", to: ~p"/branches/harbour", state: "Open", variant: :live}]},
+            {"Closed", [%{id: "airport", label: "Airport", to: ~p"/branches/airport", state: "Closed"}]}
+          ],
+          current: @branch.id,
+          all: {"All branches", ~p"/branches"}
+        }}
+      />
+  """
+  attr :title, :string, required: true
+  attr :path, :list, default: [], doc: "the pages above this one, as `{label, to}`"
+
+  attr :switcher, :map,
+    default: nil,
+    doc: "the title's siblings: `%{sections: [{label, items}], current: id, all: {label, to}}`"
+
+  slot :actions, doc: "the actions of the object, at the right of the title"
+
+  @spec object_header(map()) :: Phoenix.LiveView.Rendered.t()
+  def object_header(assigns) do
+    ~H"""
+    <header id="object-header" class="space-y-1.5">
+      <nav :if={@path != []} id="object-path" aria-label="Path" class="text-[12.5px] text-fg-tertiary">
+        <%= for {{label, to}, index} <- Enum.with_index(@path) do %>
+          <span :if={index > 0} aria-hidden="true" class="px-1">›</span>
+          <.link navigate={to} class="hover:text-fg">{label}</.link>
+        <% end %>
+      </nav>
+      <%!-- As tall as a button (the layer's field size, 35 px), so that the tabs under it stay in
+           place whether or not a page has actions. If the button's height changes, change this
+           too. A title too long to sit beside the actions puts them on the next line, and breaks
+           where it must, as a long address does on a narrow screen. --%>
+      <div class="flex min-h-9 flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg [overflow-wrap:anywhere]">
+          <%= if @switcher do %>
+            <.object_switcher title={@title} switcher={@switcher} />
+          <% else %>
+            {@title}
+          <% end %>
+        </h1>
+        <div :if={@actions != []} class="ml-auto flex flex-none items-center gap-2">
+          {render_slot(@actions)}
+        </div>
+      </div>
+    </header>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :switcher, :map, required: true
+
+  defp object_switcher(assigns) do
+    ~H"""
+    <details
+      id="object-switcher"
+      class="group relative inline-block"
+      phx-click-away={Phoenix.LiveView.JS.remove_attribute("open", to: "#object-switcher")}
+    >
+      <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+        {@title}
+        <%!-- Heroicons' chevron-up-down, outline, 24 px (MIT), drawn here so the package needs no
+             icon set of its host's. --%>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+          class="size-4 text-fg-tertiary"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9"
+          />
+        </svg>
+      </summary>
+      <div class="absolute top-[calc(100%+6px)] left-0 z-40 w-72 rounded-md border border-line-soft bg-surface-2 p-1.25 text-[13px] font-normal tracking-normal">
+        <div :for={{label, items} <- @switcher.sections} data-section={label} class="py-1">
+          <div class="px-2.25 pt-1 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-tertiary">
+            {label}
+          </div>
+          <.link
+            :for={item <- items}
+            id={"object-switcher-#{item.id}"}
+            navigate={item.to}
+            aria-current={item.id == @switcher.current && "page"}
+            class={[
+              "flex items-center justify-between gap-3 rounded-sm px-2.25 py-2 text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
+              item.id == @switcher.current && "bg-surface-3 text-fg"
+            ]}
+          >
+            <span class="min-w-0 truncate">{item.label}</span>
+            <.badge :if={Map.get(item, :state)} variant={Map.get(item, :variant, :neutral)} inline>
+              {item.state}
+            </.badge>
+          </.link>
+        </div>
+        <.link
+          :if={@switcher[:all]}
+          id="object-switcher-all"
+          navigate={elem(@switcher.all, 1)}
+          class="mt-1 flex border-t border-line-faint px-2.25 pt-2.5 pb-2 text-fg-secondary hover:text-fg"
+        >
+          {elem(@switcher.all, 0)}
+        </.link>
+      </div>
+    </details>
+    """
+  end
+
+  @doc """
+  The one row of tabs of an object, under `object_header/1`; on a phone the row scrolls. It
+  returns the rendered markup, as any function component does.
+
+  `tabs` is a list of maps with `:id`, `:label` and `:to`. A tab that the same LiveView shows may
+  set `:patch` to `true`, so that it patches rather than mounts again. `active` is the id of the
+  tab this page shows, marked with `aria-current="page"`. Each tab's id is `object-tab-<id>`.
+
+  The row's line runs under the whole row. To run it to the edges of a page with padding, give
+  the row the page's padding as negative margins and as its own padding in `class`, such as
+  `-mx-6 px-6`.
+
+  ## Examples
+
+      <.object_tabs
+        tabs={[
+          %{id: "orders", label: "Orders", to: ~p"/stores/north/orders"},
+          %{id: "staff", label: "Staff", to: ~p"/stores/north/staff"}
+        ]}
+        active="orders"
+        class="-mx-6 px-6"
+      />
+  """
+  attr :tabs, :list, required: true
+  attr :active, :string, default: nil, doc: "the id of the tab this page shows"
+  attr :class, :any, default: nil, doc: "classes beside the row's own, such as a page's bleed"
+
+  @spec object_tabs(map()) :: Phoenix.LiveView.Rendered.t()
+  def object_tabs(assigns) do
+    ~H"""
+    <nav
+      id="object-tabs"
+      aria-label="Tabs"
+      class={["flex gap-1 overflow-x-auto border-b border-line-faint", @class]}
+    >
+      <%= for tab <- @tabs do %>
+        <.link
+          :if={Map.get(tab, :patch, false)}
+          id={"object-tab-#{tab.id}"}
+          patch={tab.to}
+          aria-current={tab.id == @active && "page"}
+          class={object_tab_class(tab.id == @active)}
+        >
+          {tab.label}
+        </.link>
+        <.link
+          :if={!Map.get(tab, :patch, false)}
+          id={"object-tab-#{tab.id}"}
+          navigate={tab.to}
+          aria-current={tab.id == @active && "page"}
+          class={object_tab_class(tab.id == @active)}
+        >
+          {tab.label}
+        </.link>
+      <% end %>
+    </nav>
+    """
+  end
+
+  defp object_tab_class(active?) do
+    [
+      "-mb-px shrink-0 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13.5px] transition-colors duration-200",
+      if(active?,
+        do: "border-accent-ink font-medium text-fg",
+        else: "border-transparent text-fg-secondary hover:text-fg"
+      )
+    ]
+  end
+
+  @doc """
+  A list as a card: a head with the title, one sentence, a search and the actions, then the
+  table, or a sentence when the list is empty. It returns the rendered markup, as any function
+  component does.
+
+  The head is the layer's `.eh-card-head`: the actions stay on the title's line in a card of 28rem
+  or more. Under the head come `:notice`, for what holds for the whole card, and `:form`, such as
+  the form that adds a row or the filters of the list. A `:form` whose only child is `hidden`, as
+  a form a button opens starts, hides its band too. Then the body, the table, or `:empty` when
+  `count` is 0, and `:foot`, such as a link to the whole list.
+
+  `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
+  field, `<id>-search`, beside the actions. It sends that event with the text as `query`, on each
+  change and on submit; `query` holds what it shows. The field stays while a query narrows the
+  rows to 8 or fewer, so it is not gone under the text typed. In a card narrower than 56rem the
+  field takes the last line of the head, so that the sentence keeps about 40 characters on a line
+  and the actions keep their place beside the title. In a card narrower than 28rem the actions
+  take a line of their own under the sentence too. The card's width decides, not the window's.
+
+  A table in the body that wraps itself in a panel (a `<div>` with a border, a radius and a
+  background, as Phoenix's generated `<.table>` does) loses that panel: the card is its panel.
+
+  The ids are `id`, `<id>-title`, `<id>-explained` for the sentence, `<id>-search`, `<id>-empty`
+  and `<id>-foot`.
+
+  ## Examples
+
+      <.table_card id="orders" title="Orders" count={length(@orders)} search="search" query={@query}>
+        <:description>The orders of this store, the newest first.</:description>
+        <:actions><.button id="new-order">New order</.button></:actions>
+        <:empty>No orders yet. An order shows here when a customer places one.</:empty>
+        <.table id="orders-table" rows={@orders}>...</.table>
+      </.table_card>
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :count, :integer, required: true, doc: "the number of rows the card lists"
+  attr :search, :string, default: nil, doc: "the event a search past 8 rows sends"
+  attr :query, :string, default: "", doc: "what the search field holds"
+
+  slot :description, required: true
+  slot :actions
+  slot :notice
+  slot :form
+  slot :empty, required: true
+  slot :foot
+  slot :inner_block, required: true
+
+  @spec table_card(map()) :: Phoenix.LiveView.Rendered.t()
+  def table_card(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      role="region"
+      aria-labelledby={"#{@id}-title"}
+      class="@container rounded-lg border border-line-faint bg-surface-1"
+    >
+      <%!-- Beside a field of 14rem and the actions, the sentence would get a column of a few
+           words: in a card narrower than 56rem the field takes a line of its own, and in one
+           narrower than 28rem the actions do too. --%>
+      <div class="eh-card-head @max-4xl:flex-wrap">
+        <div class="eh-card-head-text @max-4xl:basis-0">
+          <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
+            {@title}
+          </h2>
+          <p id={"#{@id}-explained"} class="mt-0.5 text-sm text-fg-secondary">
+            {render_slot(@description)}
+          </p>
+        </div>
+        <form
+          :if={searchable?(assigns)}
+          id={"#{@id}-search"}
+          phx-change={@search}
+          phx-submit={@search}
+          role="search"
+          class="@max-4xl:order-last @max-4xl:basis-full @4xl:ml-auto"
+        >
+          <input
+            type="search"
+            name="query"
+            value={@query}
+            aria-label={"Search #{String.downcase(@title)}"}
+            phx-debounce="300"
+            class="input input-sm w-full @4xl:w-56"
+          />
+        </form>
+        <div :if={@actions != []} class="eh-card-head-actions @max-md:basis-full">
+          {render_slot(@actions)}
+        </div>
+      </div>
+      <div :if={@notice != []} class="border-t border-line-faint px-4 py-3">
+        {render_slot(@notice)}
+      </div>
+      <div :if={@form != []} class="border-t border-line-faint px-4 py-3 has-[>.hidden]:hidden">
+        {render_slot(@form)}
+      </div>
+      <div
+        :if={@count > 0}
+        class="border-t border-line-faint [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent"
+      >
+        {render_slot(@inner_block)}
+      </div>
+      <p
+        :if={@count == 0}
+        id={"#{@id}-empty"}
+        class="border-t border-line-faint px-4 py-3.5 text-sm text-fg-secondary"
+      >
+        {render_slot(@empty)}
+      </p>
+      <div :if={@foot != []} id={"#{@id}-foot"} class="border-t border-line-faint px-4 py-3 text-sm">
+        {render_slot(@foot)}
+      </div>
+    </div>
+    """
+  end
+
+  defp searchable?(%{search: search, count: count, query: query}),
+    do: is_binary(search) and (count > 8 or query != "")
 end

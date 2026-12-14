@@ -25,7 +25,7 @@ why it also carries components is
 | The layer for Tailwind and daisyUI | Imports the two above, maps the tokens to utilities (`bg-surface-1`, `text-fg-secondary`, `border-line-faint`, …) and to one daisyUI theme, declares the fonts, and brings daisyUI's own components to the design's rules | `priv/css/ehos_design.css` |
 | The fonts | Albert Sans and JetBrains Mono at 400 and 500, `latin` and `latin-ext`, as WOFF2, with their licences | `priv/static/ehos_design/fonts/` |
 | The icon | The icon of EmpoweredHouse for a browser tab, a bookmark and a phone's home screen, as SVG, ICO and PNG | `priv/static/ehos_design/icons/` |
-| The components | `EhosDesign.Components`: a picker, a combobox, an outcome card and a badge, as LiveView function components rendering the components' classes, with the script their keyboard needs | `lib/ehos_design/components.ex` |
+| The components | `EhosDesign.Components`: a picker, a combobox, an outcome card, a badge, and the frame of an object's page (its header, its tabs, a list as a card), as LiveView function components rendering the components' classes, with the script their keyboard needs | `lib/ehos_design/components.ex` |
 | The mail | `EhosDesign.Mail`: a message's HTML part and plain-text part, from the same words, styled from the light theme | `lib/ehos_design/mail.ex` |
 
 The tokens and the components' look are copies of a design made elsewhere, and are never edited
@@ -190,6 +190,11 @@ copy them into your own static files. A package that commits its built assets, a
   such as in a table cell, is 22px high. Set `inline` for a badge inside a line of text: it
   is 18px high and centred on the capitals of the text. In text of 13px to 14px, it is 8px from the
   text on each side, with one space on each side of the badge, as the HEEx formatter writes it.
+- `EhosDesign.Components.object_header/1`, `object_tabs/1` and `table_card/1`, the frame of a page
+  that shows one object. The header holds the path to the object, its title, which can open a
+  menu of the object's siblings, and its actions at the right. The tabs are one row under it,
+  which scrolls on a phone. The table card is a list: a title, one sentence, a search past 8 rows,
+  the actions on the title's line, the table, and a sentence when the list is empty.
 
 The layer also has the head of a card, as classes only. `.eh-card-head` holds
 `.eh-card-head-text`, with the title and one sentence, and `.eh-card-head-actions`, with the
