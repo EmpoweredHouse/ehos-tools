@@ -540,11 +540,179 @@ defmodule ReleaseWorkflowTest do
            ) == {".changes/shop/0.5.0.md\n", 0}
   end
 
+  @plain_shop %{
+    "tag_prefix" => "v",
+    "changie_projects" => ["shop"],
+    "changelogs" => ["packages/shop/CHANGELOG.md"],
+    "version_files" => [
+      %{"path" => "packages/shop/mix.exs", "line" => ~s(  @version "{version}")}
+    ]
+  }
+
+  describe "the open job's check of the patch, run on a patch of a checkout" do
+    # ehos-tools#1614: under .changes/, a release removes the fragments of the projects it moves
+    # and adds their notes at the versions it moves them to, and nothing else.
+    @tag :tmp_dir
+    test "passes a release that removes its fragments and adds its notes, and refuses any other " <>
+           "change under .changes/",
+         %{tmp_dir: dir} do
+      assert open_patch(dir, "release", @plain_shop, &release/1) == :pass
+
+      for {name, change} <- [
+            released_notes_deleted: &File.rm!(Path.join(&1, ".changes/shop/0.4.0.md")),
+            released_notes_changed: &File.write!(Path.join(&1, ".changes/shop/0.4.0.md"), "x\n"),
+            another_fragment: &File.rm!(Path.join(&1, ".changes/unreleased/shop_ui-b.yaml")),
+            fragment_without_project: &File.rm!(Path.join(&1, ".changes/unreleased/a.yaml")),
+            yml_fragment: &File.rm!(Path.join(&1, ".changes/unreleased/shop-c.yml")),
+            fragment_changed:
+              &File.write!(Path.join(&1, ".changes/unreleased/shop-d.yaml"), "x\n"),
+            fragment_added: &write!(&1, ".changes/unreleased/shop-e.yaml"),
+            header_left: &write!(&1, ".changes/unreleased/ehos-release-shop.md"),
+            template_changed: &File.write!(Path.join(&1, ".changes/header.tpl.md"), "x\n"),
+            notes_at_another_version: &write!(&1, ".changes/shop/0.6.0.md"),
+            notes_of_another_project: &write!(&1, ".changes/shop_ui/0.5.0.md")
+          ] do
+        assert open_patch(dir, Atom.to_string(name), @plain_shop, released_and(change)) ==
+                 :refused,
+               "#{name}"
+      end
+    end
+
+    @tag :tmp_dir
+    test "reads a fragment's project by the longest project of the component its name starts " <>
+           "with, and moves only the projects whose notes a component with a tag project adds",
+         %{tmp_dir: dir} do
+      tagged = %{
+        "tag_prefix" => "v",
+        "tag_project" => "shop",
+        "changie_projects" => ["shop", "shop-ui"],
+        "changelogs" => ["packages/shop/CHANGELOG.md"],
+        "version_files" => [
+          %{
+            "path" => "packages/shop/mix.exs",
+            "line" => ~s(  @version "{version}"),
+            "project" => "shop"
+          }
+        ]
+      }
+
+      assert open_patch(dir, "own", tagged, &release/1) == :pass
+
+      assert open_patch(
+               dir,
+               "hyphen",
+               tagged,
+               released_and(&File.rm!(Path.join(&1, ".changes/unreleased/shop-ui-x.yaml")))
+             ) == :refused
+
+      assert open_patch(
+               dir,
+               "outside",
+               tagged,
+               released_and(&write!(&1, ".changes/other/1.0.0.md"))
+             ) == :refused
+    end
+  end
+
+  # A release of shop 0.5.0, as the open stage writes it: its fragments removed, its notes added,
+  # its changelog and version line written.
+  defp release(checkout) do
+    File.rm!(Path.join(checkout, ".changes/unreleased/shop-a.yaml"))
+    write!(checkout, ".changes/shop/0.5.0.md")
+    File.write!(Path.join(checkout, "packages/shop/CHANGELOG.md"), "# Changelog\n\n## 0.5.0\n")
+    File.write!(Path.join(checkout, "packages/shop/mix.exs"), ~s(  @version "0.5.0"\n))
+    true
+  end
+
+  defp released_and(change) do
+    fn checkout ->
+      release(checkout)
+      change.(checkout)
+    end
+  end
+
+  defp write!(checkout, path) do
+    file = Path.join(checkout, path)
+    File.mkdir_p!(Path.dirname(file))
+    File.write!(file, "#{path}\n")
+    true
+  end
+
+  # The open job's step that checks the patch, run as the workflow holds it, in a checkout of
+  # main with `component`: the patch is the change `change` makes to a copy of it, written as the
+  # open stage writes it (EhosRelease.GitImpl.patch/1).
+  defp open_patch(dir, name, component, change) do
+    root = Path.join(dir, name)
+    caller = Path.join(root, "caller")
+    work = Path.join(root, "work")
+    temp = Path.join(root, "runner")
+
+    files = %{
+      ".github/ehos-release.json" => JSON.encode!(%{"components" => %{"shop" => component}}),
+      "packages/shop/mix.exs" => ~s(  @version "0.4.0"\n),
+      "packages/shop/CHANGELOG.md" => "# Changelog\n",
+      ".changes/header.tpl.md" => "# Changelog\n",
+      ".changes/shop/0.4.0.md" => "## 0.4.0\n",
+      ".changes/unreleased/shop-a.yaml" => "project: shop\n",
+      ".changes/unreleased/shop-c.yml" => "project: shop\n",
+      ".changes/unreleased/shop-d.yaml" => "project: shop\n",
+      ".changes/unreleased/a.yaml" => "project: shop\n",
+      ".changes/unreleased/shop_ui-b.yaml" => "project: shop_ui\n",
+      ".changes/unreleased/shop-ui-x.yaml" => "project: shop-ui\n"
+    }
+
+    for {path, text} <- files do
+      File.mkdir_p!(Path.dirname(Path.join(caller, path)))
+      File.write!(Path.join(caller, path), text)
+    end
+
+    git!(caller, ["init", "--quiet", "--initial-branch=main"])
+    git!(caller, ["add", "--all"])
+    git!(caller, ~w(-c user.name=Test -c user.email=test@example.com commit --quiet -m main))
+    git!(root, ["clone", "--quiet", caller, work])
+    change.(work)
+    git!(work, ["add", "--all"])
+
+    patch =
+      git!(work, ~w(diff --cached --binary --no-renames --no-ext-diff --no-textconv)) <> "\n"
+
+    File.mkdir_p!(Path.join(temp, "release"))
+    File.write!(Path.join(temp, "release/release.patch"), patch)
+
+    step =
+      Enum.find(
+        release_jobs()["open"]["steps"],
+        &(&1["name"] == "The patch changes the release's files alone")
+      )
+
+    case System.cmd("bash", ["--noprofile", "--norc", "-c", step["run"]],
+           cd: caller,
+           env: [
+             {"BASH_ENV", nil},
+             {"COMPONENT", "shop"},
+             {"VERSION", "0.5.0"},
+             {"RUNNER_TEMP", temp}
+           ],
+           stderr_to_stdout: true
+         ) do
+      {_output, 0} ->
+        :pass
+
+      {output, 1} ->
+        assert output =~ "::error::", output
+        :refused
+
+      {output, status} ->
+        flunk("the step exited with #{status}: #{output}")
+    end
+  end
+
   @version ~s(  @version "{version}")
 
   describe "the keyed jobs' checks of version lines, run with jq (T-38)" do
     @tagged %{
       "tag_project" => "shop",
+      "changie_projects" => ~w(shop shop_ui shop_api),
       "changelogs" => ["packages/shop/CHANGELOG.md"],
       "version_files" =>
         for project <- ~w(shop shop_ui shop_api) do
@@ -590,7 +758,7 @@ defmodule ReleaseWorkflowTest do
       assert tag_check(
                @tagged,
                "0.5.0",
-               renamed.(tagged_files("0.2.0", "0.2.1"), ".changes/unreleased/a.yaml")
+               renamed.(tagged_files("0.2.0", "0.2.1"), ".changes/unreleased/shop-a.yaml")
              ) ==
                :pass
 
@@ -600,7 +768,7 @@ defmodule ReleaseWorkflowTest do
       version_file =
         Map.merge(version_file("shop_ui", "0.2.0", "0.2.1"), %{
           "status" => "renamed",
-          "previous_filename" => ".changes/unreleased/b.yaml"
+          "previous_filename" => ".changes/unreleased/shop_ui-b.yaml"
         })
 
       assert tag_check(
@@ -611,6 +779,74 @@ defmodule ReleaseWorkflowTest do
                  | Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop_ui/"))
                ]
              ) == :refused
+    end
+
+    # ehos-tools#1614: under .changes/, a release removes the fragments of the projects it moves
+    # and adds their notes at the versions it moves them to, and nothing else.
+    test "the tag job allows under .changes/ only the fragments the release removes and the " <>
+           "notes it adds" do
+      files =
+        tagged_files("0.2.0", "0.2.1") ++
+          [
+            change(".changes/unreleased/shop-a.yaml", "removed"),
+            change(".changes/unreleased/shop_ui-b.yaml", "removed")
+          ]
+
+      assert tag_check(@tagged, "0.5.0", files) == :pass
+
+      for {name, status} <- [
+            {".changes/shop/0.4.0.md", "removed"},
+            {".changes/shop/0.4.0.md", "modified"},
+            {".changes/unreleased/shop_api-a.yaml", "removed"},
+            {".changes/unreleased/other-a.yaml", "removed"},
+            {".changes/unreleased/a.yaml", "removed"},
+            {".changes/unreleased/shop-c.yml", "removed"},
+            {".changes/unreleased/shop-d.yaml", "modified"},
+            {".changes/unreleased/shop-d.yaml", "changed"},
+            {".changes/unreleased/shop-e.yaml", "added"},
+            {".changes/unreleased/ehos-release-shop.md", "added"},
+            {".changes/header.tpl.md", "modified"},
+            {".changes/other/1.0.0.md", "added"},
+            {".changes/shop/../1.0.0.md", "added"}
+          ] do
+        assert tag_check(@tagged, "0.5.0", files ++ [change(name, status)]) == :refused,
+               "#{name} #{status}"
+      end
+    end
+
+    test "the tag job refuses notes renamed from the fragment of a project it does not move" do
+      renamed =
+        Enum.map(tagged_files("0.2.0", "0.2.1"), fn
+          %{"filename" => ".changes/shop/0.5.0.md"} = notes ->
+            Map.merge(notes, %{
+              "status" => "renamed",
+              "previous_filename" => ".changes/unreleased/shop_api-a.yaml"
+            })
+
+          file ->
+            file
+        end)
+
+      assert tag_check(@tagged, "0.5.0", renamed) == :refused
+    end
+
+    test "the tag job reads a fragment's project by the longest project key its name starts with" do
+      component = Map.update!(@tagged, "changie_projects", &(&1 ++ ["shop-ui"]))
+      files = tagged_files("0.2.0", "0.2.1")
+
+      assert tag_check(
+               component,
+               "0.5.0",
+               files ++ [change(".changes/unreleased/shop-x.yaml", "removed")]
+             ) ==
+               :pass
+
+      assert tag_check(
+               component,
+               "0.5.0",
+               files ++ [change(".changes/unreleased/shop-ui-x.yaml", "removed")]
+             ) ==
+               :refused
     end
 
     test "the tag job holds a component without a tag project to one version, moved up" do
@@ -632,6 +868,9 @@ defmodule ReleaseWorkflowTest do
 
       assert tag_check(plain, "0.5.0", files.("0.4.0")) == :pass
       assert tag_check(plain, "0.5.0", files.("0.9.0")) == :refused
+
+      assert tag_check(plain, "0.5.0", files.("0.4.0") ++ [notes("shop_ui", "0.5.0")]) == :pass
+      assert tag_check(plain, "0.5.0", files.("0.4.0") ++ [notes("shop", "0.6.0")]) == :refused
     end
 
     test "the open job passes a version line moved up, and refuses one moved back or kept" do
@@ -804,6 +1043,8 @@ defmodule ReleaseWorkflowTest do
       version_file("shop_ui", ui_from, ui_to)
     ]
   end
+
+  defp change(name, status), do: %{"filename" => name, "status" => status, "patch" => "x"}
 
   defp notes(project, version),
     do: %{"filename" => ".changes/#{project}/#{version}.md", "status" => "added", "patch" => "+x"}

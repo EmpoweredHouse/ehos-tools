@@ -7,6 +7,8 @@ consulted: [EmpoweredHouse/eh-os#1902; EmpoweredHouse/eh-os#1900; changie's sour
 
 # T-34 · D-205's release workflow is `ehos-release.yml` and the Mix package `ehos_release`, tagged `ehos_release-vX.Y.Z`, which a repository calls before and after its own costly checks; `ehosctl`'s tag publishes the binaries `e2e` tested in that run
 
+Amended by [T-57](0057-under-changes-a-release-removes-only-the-fragments-of-the-projects-it-moves-and-adds-only-their-notes-and-finds-a-fragment-s-project-by-its-file-name.md): under `.changes/`, a release removes only the fragments of the projects it moves and adds only their notes, and each stage finds a removed fragment's project by its file name.
+
 ## Context and problem statement
 
 [eh-os D-205](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md)

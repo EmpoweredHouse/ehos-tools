@@ -137,6 +137,15 @@ administrator.
 A change to a component then adds a fragment with `changie new --projects <project>`, in the pull
 request that makes the change.
 
+The name of a fragment starts with its project and a hyphen, as `changie new` writes it:
+`ehosctl-Fixed-20261214-093000.yaml`. A release reads the project of a fragment that it removes
+from this name. If you write a fragment by hand, give it such a name and the extension `.yaml`.
+If a fragment of the component has another name, the release does not open.
+
+Under `.changes/`, a release pull request makes only two changes. It removes the fragments of the
+projects that it moves, and it adds the notes of each of these projects at its new version. Each
+stage refuses a release that changes another file there, such as the notes of an earlier release.
+
 ### A component of several packages, each at its own version
 
 By default, a release gives every changie project of a component one version, and the tag names

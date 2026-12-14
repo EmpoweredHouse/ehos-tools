@@ -16,7 +16,16 @@ defmodule EhosRelease.Merged do
   check runs before any refusal is answered. `opts` names the ways out: `:git` and `:github`.
   """
 
-  alias EhosRelease.{Config, Fragment, PinCheck, Pins, Source, VersionFile, Workflows}
+  alias EhosRelease.{
+    ChangieConfig,
+    Config,
+    Fragment,
+    PinCheck,
+    Pins,
+    Source,
+    VersionFile,
+    Workflows
+  }
 
   @typedoc "The release `merged/4` found and checked."
   @type release :: %{
@@ -56,13 +65,17 @@ defmodule EhosRelease.Merged do
       tag = component.tag_prefix <> pull.version
 
       {files, file_refusals} = pull_files(github, repository, pull, changie_config)
-      {expected, version_refusals} = expected(files, pull, component, changie_config)
+      released = released(files, pull, component, changie_config)
+      moved = Map.new(released)
+      {expected, version_refusals} = expected(released, moved, pull, component)
+      release = %{pull: pull, changie_config: changie_config, released: released, moved: moved}
 
       refusals =
         admin(github, repository, pull) ++
           file_refusals ++
           version_refusals ++
-          Enum.flat_map(files, &file(&1, pull, component, changie_config, expected)) ++
+          Enum.flat_map(files, &file(&1, release, component, expected)) ++
+          Enum.flat_map(files, &removed(&1, release, github, repository, commit)) ++
           versions(source, component, expected) ++
           fragment_refusals ++
           left(fragments, component) ++
@@ -184,30 +197,36 @@ defmodule EhosRelease.Merged do
 
   defp unrenamed(file, _changes_dir), do: [file]
 
+  # The notes of each project the release moves, with the version it moves to (T-38): in a
+  # component of one version, each of its projects at the branch's; in one with a tag project,
+  # each of its projects whose notes the pull request adds, at their version.
+  defp released(_files, pull, %{tag_project: nil} = component, _changie_config),
+    do: Enum.map(component.changie_projects, &{&1, pull.version})
+
+  defp released(files, _pull, component, changie_config) do
+    notes = notes(changie_config)
+
+    for %{"filename" => name, "status" => "added"} <- files,
+        [_, project, version] <- [Regex.run(notes, name)],
+        project in component.changie_projects,
+        do: {project, version}
+  end
+
   # The version each version line must hold, by its path and line (T-40): the branch's in a
   # component of one version; in one with a tag project, its project's, from the notes the pull
   # request adds. A line of a project the release does not move has none.
-  defp expected(_files, pull, %{tag_project: nil} = component, _changie_config),
+  defp expected(_released, _moved, pull, %{tag_project: nil} = component),
     do: {Map.new(component.version_files, &{{&1.path, &1.line}, pull.version}), []}
 
-  defp expected(files, pull, component, changie_config) do
-    notes = notes(changie_config)
-
-    added =
-      for %{"filename" => name, "status" => "added"} <- files,
-          [_, project, version] <- [Regex.run(notes, name)],
-          project in component.changie_projects,
-          do: {project, version}
-
-    twice = for {project, [_, _ | _]} <- Enum.group_by(added, &elem(&1, 0)), do: project
-    versions = Map.new(added)
+  defp expected(released, moved, pull, component) do
+    twice = for {project, [_, _ | _]} <- Enum.group_by(released, &elem(&1, 0)), do: project
 
     refusals =
       Enum.map(
         twice,
         &"pull request #{pull.number} adds notes of #{&1} at more than one version"
       ) ++
-        if versions[component.tag_project] == pull.version,
+        if moved[component.tag_project] == pull.version,
           do: [],
           else: [
             "pull request #{pull.number} adds no notes of #{component.tag_project} " <>
@@ -216,9 +235,9 @@ defmodule EhosRelease.Merged do
 
     expected =
       for %{path: path, line: line, project: project} <- component.version_files,
-          Map.has_key?(versions, project),
+          Map.has_key?(moved, project),
           into: %{},
-          do: {{path, line}, versions[project]}
+          do: {{path, line}, moved[project]}
 
     {expected, refusals}
   end
@@ -231,15 +250,11 @@ defmodule EhosRelease.Merged do
     )
   end
 
-  # A changelog is written, a fragment added or deleted under `.changes/`, and a version file
-  # changed on the version lines of the projects the release moves alone.
-  defp file(
-         %{"filename" => name, "status" => status} = file,
-         pull,
-         component,
-         changie_config,
-         expected
-       ) do
+  # A changelog is written, a version file changed on the version lines of the projects the
+  # release moves alone, and under `.changes/` the fragments of those projects removed and their
+  # notes added (ehos-tools#1614).
+  defp file(%{"filename" => name, "status" => status} = file, release, component, expected) do
+    %{pull: pull, changie_config: changie_config} = release
     lines = for %{path: ^name, line: line} <- component.version_files, do: line
 
     cond do
@@ -258,15 +273,68 @@ defmodule EhosRelease.Merged do
         []
 
       String.starts_with?(name, changie_config.changes_dir <> "/") ->
-        []
+        change(name, status, release)
 
       true ->
         ["pull request #{pull.number} changes #{name}, which is not a file of the release"]
     end
   end
 
-  defp file(_file, pull, _component, _changie_config, _expected),
+  defp file(_file, %{pull: pull}, _component, _expected),
     do: ["pull request #{pull.number} lists a file without a name or a status"]
+
+  defp change(name, status, %{pull: pull} = release) do
+    if change?(name, status, release),
+      do: [],
+      else: [
+        "pull request #{pull.number} has #{name} #{status}, which is no fragment the release " <>
+          "removes or notes it adds"
+      ]
+  end
+
+  defp change?(name, "added", %{changie_config: changie_config, released: released}) do
+    case Regex.run(notes(changie_config), name) do
+      [_, project, version] -> {project, version} in released
+      nil -> false
+    end
+  end
+
+  defp change?(name, "removed", release), do: fragment_of_moved?(name, release)
+  defp change?(_name, _status, _release), do: false
+
+  defp fragment_of_moved?(name, %{changie_config: changie_config, moved: moved}) do
+    Path.dirname(name) == ChangieConfig.unreleased(changie_config) and
+      Path.extname(name) == ".yaml" and
+      Map.has_key?(moved, Fragment.project(name, changie_config))
+  end
+
+  # A removed fragment is gone from the merge commit, and its name may lie: main held it before
+  # the merge, so the commit's first parent says whose it is (ehos-tools#1614).
+  defp removed(%{"filename" => name, "status" => "removed"}, release, github, repository, commit) do
+    if fragment_of_moved?(name, release),
+      do: removed_project(github.contents(repository, name, commit <> "^1"), name, release),
+      else: []
+  end
+
+  defp removed(_file, _release, _github, _repository, _commit), do: []
+
+  defp removed_project({:ok, text}, name, release),
+    do: removed_fragment(Fragment.parse(name, text), release)
+
+  defp removed_project({:error, reason}, _name, _release), do: [reason]
+
+  # Only a fragment whose name gives a project the release moves is read here, so a text that
+  # names the same project is one the release moves.
+  defp removed_fragment({:ok, %Fragment{file: file, project: project}}, %{pull: pull} = release) do
+    if Fragment.project(file, release.changie_config) == project,
+      do: [],
+      else: [
+        "pull request #{pull.number} removes #{file}, a fragment of #{project}, and its name " <>
+          "does not start with #{project}-"
+      ]
+  end
+
+  defp removed_fragment({:error, reason}, _release), do: [reason]
 
   defp version_file(_file, path, [], pull),
     do: [

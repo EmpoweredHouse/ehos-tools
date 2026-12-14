@@ -25,13 +25,15 @@ defmodule EhosRelease.Fragment do
 
   @doc """
   The fragments of `projects` not released yet, and a refusal for each file in the directory of
-  fragments that is not one, whatever its project. Fragments of other projects are left out.
+  fragments that is not one, whatever its project, for each fragment of `projects`, or named for
+  one of them, whose file name does not start with its project, and for each fragment of
+  `projects` that ends in `.yml`. Fragments of other projects are left out.
   """
   @spec read(Source.t(), ChangieConfig.t(), [String.t()]) :: {[t()], [String.t()]}
   def read(%Source{} = source, %ChangieConfig{} = config, projects) do
     case Source.list(source, ChangieConfig.unreleased(config), [".yaml", ".yml"]) do
       {:ok, files} ->
-        results = Enum.map(files, &read_file(source, &1))
+        results = Enum.map(files, &fragment_file(source, &1, config, projects))
 
         {for({:ok, fragment} <- results, fragment.project in projects, do: fragment),
          for({:error, reason} <- results, do: reason)}
@@ -39,6 +41,39 @@ defmodule EhosRelease.Fragment do
       {:error, reason} ->
         {[], [reason]}
     end
+  end
+
+  @doc """
+  Reads the fragment `file` from its YAML `text`.
+  """
+  @spec parse(String.t(), String.t()) :: {:ok, t()} | {:error, String.t()}
+  def parse(file, text) do
+    case YamlElixir.read_from_string(text) do
+      {:ok, %{} = fields} -> fragment(file, fields)
+      _other -> {:error, "#{file} is not a fragment changie can read"}
+    end
+  end
+
+  @doc """
+  The project the name of the fragment `file` gives, as `changie new` names it: the longest
+  project key of `config` that the name starts with, before a hyphen, or `nil`. A release reads a
+  removed fragment's project from its name, since the file is gone from its commit.
+
+      iex> config = %EhosRelease.ChangieConfig{changes_dir: ".changes",
+      ...>   unreleased_dir: "unreleased", projects: %{"shop" => "a", "shop-ui" => "b"}}
+      iex> EhosRelease.Fragment.project(".changes/unreleased/shop-ui-Fixed-1.yaml", config)
+      "shop-ui"
+      iex> EhosRelease.Fragment.project(".changes/unreleased/shopping-Fixed-1.yaml", config)
+      nil
+  """
+  @spec project(String.t(), ChangieConfig.t()) :: String.t() | nil
+  def project(file, %ChangieConfig{projects: projects}) do
+    name = Path.basename(file)
+
+    projects
+    |> Map.keys()
+    |> Enum.filter(&String.starts_with?(name, &1 <> "-"))
+    |> Enum.max_by(&String.length/1, fn -> nil end)
   end
 
   @doc """
@@ -54,13 +89,39 @@ defmodule EhosRelease.Fragment do
   end
 
   defp read_file(source, file) do
-    with {:ok, yaml} <- Source.read(source, file),
-         {:ok, %{} = fields} <- YamlElixir.read_from_string(yaml) do
-      fragment(file, fields)
-    else
+    case Source.read(source, file) do
+      {:ok, text} -> parse(file, text)
       _other -> {:error, "#{file} is not a fragment changie can read"}
     end
   end
+
+  defp fragment_file(source, file, config, projects) do
+    source |> read_file(file) |> named(config, projects) |> extension(projects)
+  end
+
+  # The stages of a release accept the removal of a fragment that ends in .yaml alone
+  # (ehos-tools#1614), so a .yml fragment of a project released would never leave the directory.
+  # Another project's is left to its own release.
+  defp extension({:ok, %__MODULE__{file: file, project: project}} = result, projects) do
+    if Path.extname(file) == ".yml" and project in projects,
+      do:
+        {:error, "#{file} ends in .yml, and a release removes only a fragment that ends in .yaml"},
+      else: result
+  end
+
+  defp extension(error, _projects), do: error
+
+  defp named({:ok, %__MODULE__{file: file, project: project} = fragment}, config, projects) do
+    named = project(file, config)
+
+    if named != project and (project in projects or named in projects),
+      do:
+        {:error,
+         "#{file} is a fragment of #{project}, and its name does not start with #{project}-"},
+      else: {:ok, fragment}
+  end
+
+  defp named(error, _config, _projects), do: error
 
   defp fragment(file, %{"project" => project, "kind" => kind, "body" => body} = fields)
        when is_binary(project) and is_binary(kind) and is_binary(body) do

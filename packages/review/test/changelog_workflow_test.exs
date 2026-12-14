@@ -178,6 +178,111 @@ defmodule ChangelogWorkflowTest do
               """, 0}
   end
 
+  test "a fragment whose project is in quotes, with Windows line ends, covers its package",
+       %{repo: repo} do
+    write!(
+      repo,
+      ".changes/unreleased/ehos_platform-Changed-1.yaml",
+      "project: \"ehos_platform\"\r\nkind: Changed\r\nbody: The server runs OpenTofu 1.11.\r\n"
+    )
+
+    write!(
+      repo,
+      "packages/ehos_platform/lib/ehos_platform.ex",
+      "defmodule EhosPlatform do\nend\n"
+    )
+
+    write!(
+      repo,
+      ".changes/unreleased/ehos_platform-Changed-2.yaml",
+      "project: 'ehos_platform'\nkind: Changed\nbody: The server runs OpenTofu 1.11.\n"
+    )
+
+    commit!(repo, "fragments as YAML allows them")
+
+    assert run(repo, [{"EHOSCTL_CODE", "false"}, {"EHOSCTL_CODE_FILES", ""}]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: a fragment has the change.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              """, 0}
+  end
+
+  test "a fragment whose quotes around its project do not pair is refused", %{repo: repo} do
+    write!(
+      repo,
+      ".changes/unreleased/ehos_platform-Changed-1.yaml",
+      "project: \"ehos_platform'\nkind: Changed\nbody: x\n"
+    )
+
+    commit!(repo, "a fragment YAML cannot read")
+
+    assert run(repo, [
+             {"EHOSCTL_CODE", "false"},
+             {"EHOSCTL_CODE_FILES", ""},
+             {"EHOS_PLATFORM_CODE", "false"}
+           ]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: nothing a user sees changes.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              ::error::.changes/unreleased/ehos_platform-Changed-1.yaml has no line 'project: <key>' that a release reads. Write it as 'changie new' does.
+              """, 1}
+  end
+
+  # A release finds a removed fragment's project by its file name (ehos-tools#1614).
+  test "a fragment whose name does not start with its project is refused, whatever the " <>
+         "description says",
+       %{repo: repo} do
+    fragment = """
+    project: ehos_platform
+    kind: Changed
+    body: The server is made with OpenTofu 1.11.
+    """
+
+    write!(repo, ".changes/unreleased/ehos_platform-Changed-1.yaml", fragment)
+    write!(repo, ".changes/unreleased/fix-login.yaml", fragment)
+    write!(repo, ".changes/unreleased/ehosctl-Changed-2.yaml", fragment)
+    write!(repo, ".changes/unreleased/ehos_platform-Changed-3.yml", fragment)
+
+    write!(
+      repo,
+      "packages/ehos_platform/lib/ehos_platform.ex",
+      "defmodule EhosPlatform do\nend\n"
+    )
+
+    commit!(repo, "three fragments a release cannot read the project of")
+
+    assert run(repo, [
+             {"EHOSCTL_CODE", "false"},
+             {"EHOSCTL_CODE_FILES", ""},
+             {"BODY", "No changelog: a test"}
+           ]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: a fragment has the change.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              ::error::.changes/unreleased/ehos_platform-Changed-3.yml ends in .yml, and a release removes only a fragment that ends in .yaml. Name it as 'changie new' does.
+              ::error::.changes/unreleased/ehosctl-Changed-2.yaml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
+              ::error::.changes/unreleased/fix-login.yaml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
+              """, 1}
+  end
+
   # One line `No changelog:` once passed every package the check named, so a reason for one
   # package hid a missing fragment of another (ehos-tools#1616).
   describe "a change to ehos_platform's code, which ehosctl ships" do

@@ -120,7 +120,10 @@ jobs:
           # lines of several projects (T-40). GitHub finds renames itself, and lists notes that read
           # like the fragment the release removes as that fragment renamed: under .changes/, a
           # rename is the removal and the addition it stands for, as the open stage reads its
-          # patch; any other rename is refused below.
+          # patch; any other rename is refused below. Under .changes/, the release removes the
+          # fragments of the projects it moves and adds their notes, and nothing else
+          # (ehos-tools#1614); merged reads each removed fragment itself, and refuses one whose
+          # project is not the one its name gives.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
             $cfg.components[$c] as $comp
             | [.[] | if .status == "renamed" and (.filename | startswith(".changes/"))
@@ -128,8 +131,19 @@ jobs:
                      then {filename: .previous_filename, status: "removed", patch: ""},
                        (del(.previous_filename) | .status = "added")
                      else . end] as $files
-            | [$files[] | select(.status == "added") | .filename
-                | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?] as $added
+            | ($comp.changie_projects // []) as $projects
+            | def notes:
+                first(capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?) // null;
+            # The project the file name of a fragment gives: the longest of
+            # the projects of the component it starts with, before a hyphen.
+            def owner:
+              (split("/") | last) as $name
+              | [$projects[] | select(. as $p | $name | startswith($p + "-"))] | max_by(length);
+            [$files[] | select(.status == "added") | .filename | notes
+              | values | select((.p as $p | $projects | index($p)) != null)] as $added
+            # The notes of each project the release moves: every project of the component at its
+            # version, or with a tag project, those whose notes it adds (ehos-tools#1614).
+            | (if $comp.tag_project == null then [$projects[] | {p: ., v: $v}] else $added end) as $released
             | def want:
                 if $comp.tag_project == null then $v
                 else .project as $project | first($added[] | select(.p == $project) | .v) // null
@@ -168,8 +182,10 @@ jobs:
                         == ([$removed[] | select(held($m))] | length))
                   elif ($comp.changelogs | index($f)) != null then
                     $s == "modified" or $s == "added"
-                  elif ($f | startswith(".changes/")) and ($f | contains("..") | not) then
-                    $s == "added" or $s == "removed" or $s == "modified"
+                  elif $s == "added" and ($f | startswith(".changes/")) then
+                    ($f | notes) as $n | $n != null and any($released[]; $n == .)
+                  elif $s == "removed" and ($f | test("^\\.changes/unreleased/[^/]+\\.yaml$")) then
+                    ($f | owner) as $o | $o != null and any($released[]; .p == $o)
                   else
                     false
                   end)' "$RUNNER_TEMP/files.json" > /dev/null \
