@@ -78,7 +78,7 @@ hold all the pins. So one release of `ehosctl` always generates the same project
 | --- | --- |
 | Erlang | 28.5.0.7 |
 | Elixir | 1.20.4-otp-28 |
-| `phx_new` | 1.8.17 |
+| `phx_new` | 1.8.18 |
 | `igniter_new` | 0.5.35 |
 | `igniter` | ~> 0.8.6, the requirement that `init` gives the project |
 | `ehos_app` | [`packages/ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/2aa8ad78a5041c3d02b7c246558a604e050a967e/packages/ehos_app) of ehos-tools at `2aa8ad7`, the commit the tag `ehos_app-v0.48.0` names |

@@ -103,7 +103,7 @@ defmodule EhosApp.MixProject do
       {:toml, "~> 0.7.0"},
       # The installer composes `phx.gen.release`, and its tests build a Phoenix project. The lock
       # holds the `phx_new` that `ehosctl` pins, and `Ehosctl.TemplateTest` checks the two agree.
-      {:phx_new, "~> 1.8.17", only: :test, runtime: false},
+      {:phx_new, "~> 1.8.18", only: :test, runtime: false},
       # The tests check the generated `ehos.yaml` against the JSON Schema EHOS defines it
       # by, as eh-os does: YAML read with yaml_elixir, draft 2020-12 checked with JSV, the
       # one library on Hex that implements it in full.
