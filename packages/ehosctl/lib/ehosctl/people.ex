@@ -18,7 +18,8 @@ defmodule Ehosctl.People do
 
   `invite` says whether the sign-in link was mailed, and never prints one: the API never gives
   one (D-80), and whatever else an answer holds is left out. `reset-password` has EHOS mail the
-  person a link that sets a new password (eh-os D-163); no command sets a password or prints a
+  person a link that sets a new password (eh-os D-163), or a new invitation link to a person
+  who has not joined, which ends none of their links; no command sets a password or prints a
   link.
 
   `invite` of a person an application invited asks first (eh-os D-207): EHOS refuses it as
@@ -168,7 +169,8 @@ defmodule Ehosctl.People do
             name: "reset-password",
             about:
               "Send a person a link that sets a new password. EHOS mails it to the person only. " <>
-                "Their password works until they set a new one.",
+                "Their password works until they set a new one. A person who has not joined " <>
+                "gets a new invitation link. Their earlier link works until it expires.",
             args: [person: person],
             flags: Output.json_flag()
           ],

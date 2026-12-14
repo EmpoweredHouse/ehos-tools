@@ -856,7 +856,9 @@ defmodule Ehosctl.PeopleTest do
                     enable                   Enable a disabled person again.
                     reset-password           Send a person a link that sets a new password. EHOS
                                              mails it to the person only. Their password works
-                                             until they set a new one.
+                                             until they set a new one. A person who has not
+                                             joined gets a new invitation link. Their earlier
+                                             link works until it expires.
                     resend-invitation        Send the invitation of an application to a person
                                              again. EHOS mails a new link to the same
                                              application. The roles of the person do not change.
