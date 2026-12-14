@@ -7,6 +7,9 @@ defmodule EhosRelease.FragmentTest do
 
   @moduletag :tmp_dir
 
+  @remake " A release reads the project of a fragment from its name. Make the fragment again " <>
+            "with changie new."
+
   @config %ChangieConfig{
     changes_dir: ".changes",
     unreleased_dir: "unreleased",
@@ -64,11 +67,11 @@ defmodule EhosRelease.FragmentTest do
              {[],
               [
                 ".changes/unreleased/a.yaml is a fragment of shop, and its name gives no " <>
-                  "project. Make it again with changie new.",
+                  "project." <> @remake,
                 ".changes/unreleased/shop-c.yaml is a fragment of shop_api, and its name gives " <>
-                  "the project shop. Make it again with changie new.",
+                  "the project shop." <> @remake,
                 ".changes/unreleased/shop_ui-b.yaml is a fragment of shop, and its name gives " <>
-                  "the project shop_ui. Make it again with changie new."
+                  "the project shop_ui." <> @remake
               ]}
   end
 
@@ -87,7 +90,7 @@ defmodule EhosRelease.FragmentTest do
                 ".changes/unreleased/shop-a.yml ends in .yml, and a release removes only a " <>
                   "fragment that ends in .yaml",
                 ".changes/unreleased/shop-c.yml is a fragment of shop_api, and its name gives " <>
-                  "the project shop. Make it again with changie new."
+                  "the project shop." <> @remake
               ]}
   end
 
@@ -123,7 +126,7 @@ defmodule EhosRelease.FragmentTest do
              {[],
               [
                 ".changes/unreleased/shop-ui-x.yaml is a fragment of shop, and its name gives " <>
-                  "the project shop-ui. Make it again with changie new."
+                  "the project shop-ui." <> @remake
               ]}
   end
 

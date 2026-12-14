@@ -26,8 +26,8 @@ defmodule EhosRelease.Fragment do
   @doc """
   The fragments of `projects` not released yet, and a refusal for each file in the directory of
   fragments that is not one, whatever its project, for each fragment of `projects`, or named for
-  one of them, whose file name gives another project, and for each fragment of `projects` that
-  ends in `.yml`. Fragments of other projects are left out.
+  one of them, whose file name gives another project or none, and for each fragment of `projects`
+  that ends in `.yml`. Fragments of other projects are left out.
   """
   @spec read(Source.t(), ChangieConfig.t(), [String.t()]) :: {[t()], [String.t()]}
   def read(%Source{} = source, %ChangieConfig{} = config, projects) do
@@ -77,6 +77,19 @@ defmodule EhosRelease.Fragment do
   end
 
   @doc """
+  The words of a refusal that say which project the name of a misnamed fragment gives: `named`,
+  from `project/2`, or none. A name can start with its text's project and still give a longer key.
+
+      iex> EhosRelease.Fragment.misnamed("shop-ui")
+      "its name gives the project shop-ui"
+      iex> EhosRelease.Fragment.misnamed(nil)
+      "its name gives no project"
+  """
+  @spec misnamed(String.t() | nil) :: String.t()
+  def misnamed(nil), do: "its name gives no project"
+  def misnamed(named), do: "its name gives the project #{named}"
+
+  @doc """
   The issue a fragment names, as its repository and number.
 
       iex> EhosRelease.Fragment.issue("EmpoweredHouse/eh-os#1914")
@@ -115,27 +128,14 @@ defmodule EhosRelease.Fragment do
     named = project(file, config)
 
     if named != project and (project in projects or named in projects),
-      do: {:error, "#{file} is a fragment of #{project}, and #{misnamed(named)}"},
+      do:
+        {:error,
+         "#{file} is a fragment of #{project}, and #{misnamed(named)}. A release reads the " <>
+           "project of a fragment from its name. Make the fragment again with changie new."},
       else: {:ok, fragment}
   end
 
   defp named(error, _config, _projects), do: error
-
-  @doc """
-  The end of a refusal for a fragment whose name gives `named`, from `project/2`, and whose text
-  names another project: the project the name gives, since a name can start with the text's
-  project and give a longer key, and what to do.
-
-      iex> EhosRelease.Fragment.misnamed("shop-ui")
-      "its name gives the project shop-ui. Make it again with changie new."
-      iex> EhosRelease.Fragment.misnamed(nil)
-      "its name gives no project. Make it again with changie new."
-  """
-  @spec misnamed(String.t() | nil) :: String.t()
-  def misnamed(named), do: "its name gives #{given(named)}. Make it again with changie new."
-
-  defp given(nil), do: "no project"
-  defp given(named), do: "the project #{named}"
 
   defp fragment(file, %{"project" => project, "kind" => kind, "body" => body} = fields)
        when is_binary(project) and is_binary(kind) and is_binary(body) do

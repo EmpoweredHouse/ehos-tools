@@ -14,6 +14,8 @@ defmodule EhosRelease.MergedTest do
   @tools "EmpoweredHouse/ehos-tools"
   @commit String.duplicate("c", 40)
   @parent @commit <> "^1"
+  @remake " A release reads the project of a fragment from its name. Make the fragment again " <>
+            "with changie new, and release again."
 
   @files [
     %{"filename" => "packages/shop/CHANGELOG.md", "status" => "modified", "patch" => "+x"},
@@ -288,16 +290,16 @@ defmodule EhosRelease.MergedTest do
              {:error,
               [
                 "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
-                  "shop_ui, and its name gives the project shop. Make it again with changie new.",
+                  "shop_ui, and its name gives the project shop." <> @remake,
                 ".changes/unreleased/shop-c.yaml is not a fragment changie can read",
                 "GitHub's x answered 404"
               ]}
   end
 
-  # The name of a fragment of shop-ui can start with shop-ui and still give shop: the refusal
-  # names the project the name gives, not a prefix the name already has.
-  test "refuses a removed fragment whose text names a longer key than its name gives, and " <>
-         "names the project the name gives",
+  # The name of a fragment of shop can start with shop- and still give shop-ui, a longer key that
+  # the release moves too: the refusal names the project the name gives.
+  test "refuses a removed fragment whose name starts with its project and gives a longer key, " <>
+         "and names that key",
        %{tmp_dir: dir} do
     changie = File.read!(Path.join(dir, ".changie.yaml"))
 
@@ -307,9 +309,20 @@ defmodule EhosRelease.MergedTest do
         changelog: packages/shop-ui/CHANGELOG.md
     """)
 
+    config = dir |> Path.join(".github/ehos-release.json") |> File.read!() |> JSON.decode!()
+
+    write(
+      dir,
+      ".github/ehos-release.json",
+      config
+      |> put_in(["components", "shop", "changie_projects"], ["shop", "shop-ui"])
+      |> update_in(["components", "shop", "changelogs"], &["packages/shop-ui/CHANGELOG.md" | &1])
+      |> JSON.encode!()
+    )
+
     expect(GitHubMock, :contents, 2, fn
       @repository, ".changes/unreleased/shop-a.yaml", @parent -> {:ok, fragment_text("shop")}
-      @repository, ".changes/unreleased/shop-b.yaml", @parent -> {:ok, fragment_text("shop-ui")}
+      @repository, ".changes/unreleased/shop-ui-x.yaml", @parent -> {:ok, fragment_text("shop")}
     end)
 
     mock_pull(pull())
@@ -319,7 +332,7 @@ defmodule EhosRelease.MergedTest do
       @files ++
         [
           %{
-            "filename" => ".changes/unreleased/shop-b.yaml",
+            "filename" => ".changes/unreleased/shop-ui-x.yaml",
             "status" => "removed",
             "patch" => "-x"
           }
@@ -331,8 +344,8 @@ defmodule EhosRelease.MergedTest do
     assert Merged.merged(dir, @repository, @commit, mocks()) ==
              {:error,
               [
-                "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
-                  "shop-ui, and its name gives the project shop. Make it again with changie new."
+                "pull request 12 removes .changes/unreleased/shop-ui-x.yaml, a fragment of " <>
+                  "shop, and its name gives the project shop-ui." <> @remake
               ]}
   end
 
@@ -442,7 +455,7 @@ defmodule EhosRelease.MergedTest do
                {:error,
                 [
                   "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
-                    "shop_ui, and its name gives the project shop. Make it again with changie new."
+                    "shop_ui, and its name gives the project shop." <> @remake
                 ]}
     end
 
