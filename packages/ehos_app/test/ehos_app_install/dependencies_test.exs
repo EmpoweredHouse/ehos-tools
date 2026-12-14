@@ -101,9 +101,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   ehos_contract's 0.23.0 accepts the domain's seed actor only in the seed run that EHOS
   marks from its release after 0.41.0, or under Mix in `:dev` or `:test` where
   `config :ehos_contract, allow_seed: true` allows it. This run adds that line to
-  config/dev.exs and config/test.exs; never move it to config/config.exs. An EHOS that does
-  not mark the seed run has its ephemeral environments refuse the seed. The seed's `records:`
-  can list an event that only an outside system sends: /ehos-app:sample-data says how.
+  config/dev.exs and config/test.exs; never move it to config/config.exs. On an EHOS that
+  does not mark the seed run, the seed fails and an ephemeral environment does not start.
+  The seed's `records:` can list an event that only an outside system sends:
+  /ehos-app:sample-data says how.
   """
 
   describe "dependencies" do
