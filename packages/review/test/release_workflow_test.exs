@@ -545,6 +545,7 @@ defmodule ReleaseWorkflowTest do
   describe "the keyed jobs' checks of version lines, run with jq (T-38)" do
     @tagged %{
       "tag_project" => "shop",
+      "changie_projects" => ~w(shop shop_ui shop_api),
       "changelogs" => ["packages/shop/CHANGELOG.md"],
       "version_files" =>
         for project <- ~w(shop shop_ui shop_api) do
@@ -590,7 +591,7 @@ defmodule ReleaseWorkflowTest do
       assert tag_check(
                @tagged,
                "0.5.0",
-               renamed.(tagged_files("0.2.0", "0.2.1"), ".changes/unreleased/a.yaml")
+               renamed.(tagged_files("0.2.0", "0.2.1"), ".changes/unreleased/shop-a.yaml")
              ) ==
                :pass
 
@@ -600,7 +601,7 @@ defmodule ReleaseWorkflowTest do
       version_file =
         Map.merge(version_file("shop_ui", "0.2.0", "0.2.1"), %{
           "status" => "renamed",
-          "previous_filename" => ".changes/unreleased/b.yaml"
+          "previous_filename" => ".changes/unreleased/shop_ui-b.yaml"
         })
 
       assert tag_check(
@@ -611,6 +612,74 @@ defmodule ReleaseWorkflowTest do
                  | Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop_ui/"))
                ]
              ) == :refused
+    end
+
+    # ehos-tools#1614: under .changes/, a release removes the fragments of the projects it moves
+    # and adds their notes at the versions it moves them to, and nothing else.
+    test "the tag job allows under .changes/ only the fragments the release removes and the " <>
+           "notes it adds" do
+      files =
+        tagged_files("0.2.0", "0.2.1") ++
+          [
+            change(".changes/unreleased/shop-a.yaml", "removed"),
+            change(".changes/unreleased/shop_ui-b.yaml", "removed")
+          ]
+
+      assert tag_check(@tagged, "0.5.0", files) == :pass
+
+      for {name, status} <- [
+            {".changes/shop/0.4.0.md", "removed"},
+            {".changes/shop/0.4.0.md", "modified"},
+            {".changes/unreleased/shop_api-a.yaml", "removed"},
+            {".changes/unreleased/other-a.yaml", "removed"},
+            {".changes/unreleased/a.yaml", "removed"},
+            {".changes/unreleased/shop-c.yml", "removed"},
+            {".changes/unreleased/shop-d.yaml", "modified"},
+            {".changes/unreleased/shop-d.yaml", "changed"},
+            {".changes/unreleased/shop-e.yaml", "added"},
+            {".changes/unreleased/ehos-release-shop.md", "added"},
+            {".changes/header.tpl.md", "modified"},
+            {".changes/other/1.0.0.md", "added"},
+            {".changes/shop/../1.0.0.md", "added"}
+          ] do
+        assert tag_check(@tagged, "0.5.0", files ++ [change(name, status)]) == :refused,
+               "#{name} #{status}"
+      end
+    end
+
+    test "the tag job refuses notes renamed from the fragment of a project it does not move" do
+      renamed =
+        Enum.map(tagged_files("0.2.0", "0.2.1"), fn
+          %{"filename" => ".changes/shop/0.5.0.md"} = notes ->
+            Map.merge(notes, %{
+              "status" => "renamed",
+              "previous_filename" => ".changes/unreleased/shop_api-a.yaml"
+            })
+
+          file ->
+            file
+        end)
+
+      assert tag_check(@tagged, "0.5.0", renamed) == :refused
+    end
+
+    test "the tag job reads a fragment's project by the longest project key its name starts with" do
+      component = Map.update!(@tagged, "changie_projects", &(&1 ++ ["shop-ui"]))
+      files = tagged_files("0.2.0", "0.2.1")
+
+      assert tag_check(
+               component,
+               "0.5.0",
+               files ++ [change(".changes/unreleased/shop-x.yaml", "removed")]
+             ) ==
+               :pass
+
+      assert tag_check(
+               component,
+               "0.5.0",
+               files ++ [change(".changes/unreleased/shop-ui-x.yaml", "removed")]
+             ) ==
+               :refused
     end
 
     test "the tag job holds a component without a tag project to one version, moved up" do
@@ -632,6 +701,9 @@ defmodule ReleaseWorkflowTest do
 
       assert tag_check(plain, "0.5.0", files.("0.4.0")) == :pass
       assert tag_check(plain, "0.5.0", files.("0.9.0")) == :refused
+
+      assert tag_check(plain, "0.5.0", files.("0.4.0") ++ [notes("shop_ui", "0.5.0")]) == :pass
+      assert tag_check(plain, "0.5.0", files.("0.4.0") ++ [notes("shop", "0.6.0")]) == :refused
     end
 
     test "the open job passes a version line moved up, and refuses one moved back or kept" do
@@ -804,6 +876,8 @@ defmodule ReleaseWorkflowTest do
       version_file("shop_ui", ui_from, ui_to)
     ]
   end
+
+  defp change(name, status), do: %{"filename" => name, "status" => status, "patch" => "x"}
 
   defp notes(project, version),
     do: %{"filename" => ".changes/#{project}/#{version}.md", "status" => "added", "patch" => "+x"}
