@@ -178,6 +178,47 @@ defmodule ChangelogWorkflowTest do
               """, 0}
   end
 
+  # A release finds a removed fragment's project by its file name (ehos-tools#1614).
+  test "a fragment whose name does not start with its project is refused, whatever the " <>
+         "description says",
+       %{repo: repo} do
+    fragment = """
+    project: ehos_platform
+    kind: Changed
+    body: The server is made with OpenTofu 1.11.
+    """
+
+    write!(repo, ".changes/unreleased/ehos_platform-Changed-1.yaml", fragment)
+    write!(repo, ".changes/unreleased/fix-login.yaml", fragment)
+    write!(repo, ".changes/unreleased/ehosctl-Changed-2.yml", fragment)
+
+    write!(
+      repo,
+      "packages/ehos_platform/lib/ehos_platform.ex",
+      "defmodule EhosPlatform do\nend\n"
+    )
+
+    commit!(repo, "two fragments named for another project")
+
+    assert run(repo, [
+             {"EHOSCTL_CODE", "false"},
+             {"EHOSCTL_CODE_FILES", ""},
+             {"BODY", "No changelog: a test"}
+           ]) ==
+             {"""
+              ehosctl: nothing a user sees changes.
+              ehos_app: nothing a user sees changes.
+              ehos_design: nothing a user sees changes.
+              ehos_diagrams: nothing a user sees changes.
+              ehos_platform: a fragment has the change.
+              ehos_tunnel: nothing a user sees changes.
+              ehos_bus: nothing a user sees changes.
+              ehos_release: nothing a user sees changes.
+              ::error::.changes/unreleased/ehosctl-Changed-2.yml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
+              ::error::.changes/unreleased/fix-login.yaml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
+              """, 1}
+  end
+
   # One line `No changelog:` once passed every package the check named, so a reason for one
   # package hid a missing fragment of another (ehos-tools#1616).
   describe "a change to ehos_platform's code, which ehosctl ships" do

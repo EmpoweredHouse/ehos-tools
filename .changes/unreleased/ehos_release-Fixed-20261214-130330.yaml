@@ -1,0 +1,7 @@
+project: ehos_release
+kind: Fixed
+body: 'A release pull request that changes a file under `.changes/` other than the fragments of the projects it moves, which it removes, and their notes, which it adds, is refused at each stage. Before, a release could delete the notes of an earlier release of another package. A fragment whose file name does not start with its project and a hyphen, as `changie new` writes it, is now refused too: rename it.'
+time: 2026-12-14T13:03:30.332193+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1614

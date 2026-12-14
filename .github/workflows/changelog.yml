@@ -229,6 +229,25 @@ jobs:
           check ehos_bus "$EHOS_BUS_CODE"
           check ehos_release "$EHOS_RELEASE_CODE"
 
+          # A release finds the project of a fragment it removes by the fragment's file name,
+          # which starts with the project and a hyphen, as `changie new` writes it; a release
+          # refuses a fragment named otherwise (ehos-tools#1614). No description excuses one.
+          misnamed=$(
+            git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- \
+              '.changes/unreleased/*.yaml' '.changes/unreleased/*.yml' |
+              while IFS= read -r fragment; do
+                project=$(git show "HEAD:$fragment" | sed -n 's/^project: \([a-z_]*\)$/\1/p')
+                case "${fragment##*/}" in
+                  "$project"-*) ;;
+                  *) echo "::error::$fragment is a fragment of ${project:-no project}, and its name does not start with $project-, from which a release reads its project. Name it as 'changie new' does." ;;
+                esac
+              done
+          )
+          if [ -n "$misnamed" ]; then
+            printf '%s\n' "$misnamed"
+            exit 1
+          fi
+
           if [ "${#missing[@]}" -eq 0 ]; then
             exit 0
           fi

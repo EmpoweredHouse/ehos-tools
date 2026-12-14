@@ -230,8 +230,9 @@ jobs:
 
       # T-34: the component's changelogs, files under .changes/, and its version files, as
       # .github/ehos-release.json names them; no rename, mode change or link; a changelog never
-      # deleted; a version file changed on the version lines of the projects it moves alone, each
-      # with its project's new version.
+      # deleted; under .changes/, the fragments of the projects it moves removed and their notes
+      # added alone; a version file changed on the version lines of the projects it moves alone,
+      # each with its project's new version.
       - name: The patch changes the release's files alone
         working-directory: caller
         run: |
@@ -259,6 +260,7 @@ jobs:
                 refuse "The patch deletes $path"
               fi
             elif [[ "$path" == .changes/* ]]; then
+              # Checked once the patch is applied, when the projects it moves are known.
               :
             else
               lines=$(jq -er --arg c "$COMPONENT" --arg p "$path" '[.components[$c].version_files[] | select(.path == $p)] | length' "$config")
@@ -273,8 +275,35 @@ jobs:
           # T-38: in a component with a tag project, each project's version is the one its added
           # .changes/<project>/X.Y.Z.md names, once; the tag project's is the release's. Notes
           # that read like a fragment the patch removes are added notes, not a rename of it.
+          # Notes of a project outside the component move no project.
           added=$(git diff --cached --name-only --no-renames --diff-filter=A -- .changes \
-            | jq -Rn '[inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?]')
+            | jq -Rn --arg c "$COMPONENT" --slurpfile cfg "$config" '
+              ($cfg[0].components[$c].changie_projects // []) as $projects
+              | [inputs | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?
+                  | select((.p as $p | $projects | index($p)) != null)]')
+          # ehos-tools#1614: under .changes/, the patch removes the fragments of the projects the
+          # release moves and adds their notes at the versions it moves them to, and nothing else.
+          # The project a fragment belongs to is the one its file name gives: the longest project
+          # of the component it starts with, before a hyphen.
+          git diff --cached --name-status --no-renames -- .changes \
+            | jq -eRn --arg c "$COMPONENT" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
+              $cfg[0].components[$c] as $comp
+              | ($comp.changie_projects // []) as $projects
+              | (if $comp.tag_project == null then [$projects[] | {p: ., v: $v}] else $added end) as $released
+              | def owner:
+                  (split("/") | last) as $name
+                  | [$projects[] | select(. as $p | $name | startswith($p + "-"))] | max_by(length);
+              all(inputs | split("\t");
+                .[1] as $f
+                | if .[0] == "A" then
+                    (first($f | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?) // null) as $n
+                    | $n != null and any($released[]; $n == .)
+                  elif .[0] == "D" and ($f | test("^\\.changes/unreleased/[^/]+\\.yaml$")) then
+                    ($f | owner) as $o | $o != null and any($released[]; .p == $o)
+                  else
+                    false
+                  end)' > /dev/null \
+            || refuse "The patch changes a file under .changes/ that is no fragment the release removes or notes it adds"
           jq -en --arg c "$COMPONENT" --arg v "$VERSION" --argjson added "$added" --slurpfile cfg "$config" '
             $cfg[0].components[$c].tag_project as $tag
             | $tag == null
