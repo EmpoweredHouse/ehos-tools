@@ -288,6 +288,11 @@ defmodule EhosPlatform.Install do
       entry (eh-os D-155), written into the chart's `environments.domains.allowed`, each checked
       by `EhosPlatform.AllowedDomains.check/2`, and refused, before anything changes, on an
       installation without public certificates. None leaves it to the chart, which allows none.
+    * `:ingress_uncapped` — the IPv4 addresses or ranges, of /8 or narrower, outside the bounds
+      of Traefik's connections (eh-os D-229), such as a proxy in front of EHOS. Refused, before
+      anything changes, for an address that is not IPv4 or a range that holds a pod's address,
+      and on a cluster that does not say its pods' ranges. None keeps those Traefik's release
+      passes; `[]` removes them.
     * `:external_databases` and `:external_under_development` — the databases outside the
       installation (eh-os D-170, T-29) and whether the chart takes them, written into the chart's
       `dataResources.external` and `dataResources.externalUnderDevelopment`, as `installed/1`
@@ -3397,7 +3402,8 @@ defmodule EhosPlatform.Install do
           # eh-os D-117: it reads only its own namespace and `ehos-addresses`, by Roles there, never
           # the cluster's secrets (eh-os#846). Namespaced, it reads no IngressClass, so none is
           # made: the addresses name Traefik by the `kubernetes.io/ingress.class` annotation. Its
-          # entrypoints are k3s's Traefik's, `web` and `websecure`, on 8443 in the pod.
+          # routes stay on `web` and `websecure`, k3s's Traefik's names, now on the pod's loopback
+          # behind the bounds below.
           "rbac" => %{"namespaced" => true},
           "ingressClass" => %{"enabled" => false},
           # An application's address is an Ingress in `ehos-addresses` to an `ExternalName`

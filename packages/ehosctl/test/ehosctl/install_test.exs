@@ -1589,8 +1589,6 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
-  # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
-  # from the running EHOS, since Helm would otherwise empty the list.
   # eh-os D-229: the installer keeps the list Traefik's release has when none is given.
   describe "install's uncapped addresses" do
     test "are given to the platform, left to it when none are given, and emptied when asked", %{
@@ -1621,6 +1619,8 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
+  # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
     setup %{github: github} do
       FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.27.0"), release("0.26.0")])

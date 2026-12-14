@@ -316,7 +316,8 @@ defmodule Ehosctl.Install do
   @doc """
   The settings to install `version` with: those `parsed` gives over those the running EHOS keeps,
   as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,
-  `four_eyes/3`, `mail/2`, `allowed_domains/3` and `external_databases/2` decide it. Helm does not
+  `four_eyes/3`, `mail/2`, `allowed_domains/3`, `external_databases/2` and `ingress_uncapped/1`
+  decide it. Helm does not
   reuse a release's values, so a setting not given again would be lost. `install`, `upgrade` and
   `resources add-database` install with them; a command with none of their options keeps each.
   """
@@ -1434,7 +1435,9 @@ defmodule Ehosctl.Install do
   `:external_databases` and `:external_under_development`, what `external_databases/2` gave, or
   none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
-  `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none.
+  `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
+  and `:ingress_uncapped`, what `ingress_uncapped/1` gave (eh-os D-229), or none to keep the
+  list Traefik's release has.
   """
   @spec install(String.t(), %{String.t() => String.t()}, String.t() | nil, keyword()) ::
           Ehosctl.Command.result()

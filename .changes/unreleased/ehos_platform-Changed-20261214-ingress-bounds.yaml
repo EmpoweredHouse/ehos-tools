@@ -1,6 +1,15 @@
 project: ehos_platform
 kind: Changed
-body: '`EhosPlatform.Install` gives EHOS''s Traefik bounds on the connections it holds (eh-os D-229): at most 64 from one client address and 280 from all addresses on port 443, and 16 and 64 on port 80, with 8 HTTP/2 streams on a connection. A client reaches new public entrypoints, `edge` and `edge-web`, on the same container ports as before; `websecure` and `web`, which hold every route, move to the pod''s loopback and read a PROXY header from there alone. `server/1` takes `:ingress_uncapped`, IPv4 addresses or ranges outside both bounds; without it, it keeps those Traefik''s release has. It refuses an address that is not IPv4, and a range that holds a pod''s address. `prerequisite_releases/1` takes the list, and Helm gets a list of maps with `--set-json`.'
+body: |-
+    `EhosPlatform.Install` gives EHOS's Traefik bounds on the connections it holds (eh-os
+    D-229): at most 64 from one client address and 280 from all addresses on port 443, 16 and
+    64 on port 80, and 8 HTTP/2 streams on a connection. Clients reach the new entrypoints
+    `edge` and `edge-web` on the container ports that `websecure` and `web` had; those two
+    keep every route and move to the pod's loopback. `server/1` takes `:ingress_uncapped`, the
+    IPv4 addresses or ranges outside both bounds, and keeps those Traefik's release has when
+    it is not given. It refuses an address that is not IPv4, a range wider than /8, a range
+    that holds a pod's address, and any address on a cluster that does not say its pods'
+    ranges. `Server.status/1` reports the connections Traefik refused in the last hour.
 time: 2026-12-14T21:30:00.000000+01:00
 custom:
     Breaking: "No"

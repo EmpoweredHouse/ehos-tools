@@ -1361,9 +1361,9 @@ defmodule EhosPlatform.Server do
 
   @doc """
   The server's address, its CPUs, memory and load, the connections Traefik refused in the last
-  hour, how its first boot ended, and its Kubernetes node, read over SSH. The node's resources come from `/proc`, before Kubernetes is asked, so
-  they are reported when k3s or EHOS is stopped (D-87); a Kubernetes that does not answer is said
-  so. Same options as `up/1`.
+  hour, how its first boot ended, and its Kubernetes node, read over SSH. The node's resources
+  come from `/proc`, before Kubernetes is asked, so they are reported when k3s or EHOS is stopped
+  (D-87); a Kubernetes that does not answer is said so. Same options as `up/1`.
   """
   @spec status(keyword()) :: result()
   def status(opts \\ []) do
