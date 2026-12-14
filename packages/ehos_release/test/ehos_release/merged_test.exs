@@ -42,6 +42,61 @@ defmodule EhosRelease.MergedTest do
              {:ok, %{component: "shop", version: "0.5.0", tag: "v0.5.0", pull_request: 12}}
   end
 
+  # GitHub finds renames itself: notes that read like the fragment the release removes come as
+  # that fragment renamed.
+  test "passes a release whose notes GitHub lists as a fragment renamed", %{tmp_dir: dir} do
+    mock_pull(pull())
+    mock_role("admin")
+
+    mock_files([
+      Enum.at(@files, 0),
+      %{
+        "filename" => ".changes/shop/0.5.0.md",
+        "previous_filename" => ".changes/unreleased/a.yaml",
+        "status" => "renamed",
+        "patch" => "-x\n+x"
+      },
+      Enum.at(@files, 3)
+    ])
+
+    mock_pins_and_tags()
+
+    assert Merged.merged(dir, @repository, @commit, mocks()) ==
+             {:ok, %{component: "shop", version: "0.5.0", tag: "v0.5.0", pull_request: 12}}
+  end
+
+  test "refuses a rename that leaves the changes directory or comes into it", %{tmp_dir: dir} do
+    mock_pull(pull())
+    mock_role("admin")
+
+    mock_files(
+      @files ++
+        [
+          %{
+            "filename" => ".changes/unreleased/b.yaml",
+            "previous_filename" => "lib/shop.ex",
+            "status" => "renamed",
+            "patch" => ""
+          },
+          %{
+            "filename" => "lib/shop.ex",
+            "previous_filename" => ".changes/unreleased/c.yaml",
+            "status" => "renamed",
+            "patch" => ""
+          }
+        ]
+    )
+
+    mock_pins_and_tags()
+
+    assert Merged.merged(dir, @repository, @commit, mocks()) ==
+             {:error,
+              [
+                "pull request 12 has .changes/unreleased/b.yaml renamed, which a release never does",
+                "pull request 12 has lib/shop.ex renamed, which a release never does"
+              ]}
+  end
+
   test "refuses a release merged by anyone but an administrator, or whose role it cannot read",
        %{tmp_dir: dir} do
     mock_pull(pull())

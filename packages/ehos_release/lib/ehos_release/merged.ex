@@ -55,7 +55,7 @@ defmodule EhosRelease.Merged do
       {pins, pin_refusals} = Pins.read(source, component.pins)
       tag = component.tag_prefix <> pull.version
 
-      {files, file_refusals} = pull_files(github, repository, pull)
+      {files, file_refusals} = pull_files(github, repository, pull, changie_config)
       {expected, version_refusals} = expected(files, pull, component, changie_config)
 
       refusals =
@@ -159,12 +159,30 @@ defmodule EhosRelease.Merged do
     end
   end
 
-  defp pull_files(github, repository, pull) do
+  defp pull_files(github, repository, pull, changie_config) do
     case github.pull_files(repository, pull.number) do
-      {:ok, files} -> {files, []}
+      {:ok, files} -> {Enum.flat_map(files, &unrenamed(&1, changie_config.changes_dir)), []}
       {:error, reason} -> {[], [reason]}
     end
   end
+
+  # GitHub finds renames itself, and lists notes that read like the fragment the release removes
+  # as that fragment renamed. Under the changes directory, a rename is the removal and the addition
+  # it stands for, as the open stage reads its patch; any other rename is left to be refused.
+  defp unrenamed(
+         %{"status" => "renamed", "filename" => name, "previous_filename" => previous} = file,
+         changes_dir
+       )
+       when is_binary(name) and is_binary(previous) do
+    if Enum.all?([name, previous], &String.starts_with?(&1, changes_dir <> "/")),
+      do: [
+        %{"filename" => previous, "status" => "removed", "patch" => ""},
+        %{file | "status" => "added"} |> Map.delete("previous_filename")
+      ],
+      else: [file]
+  end
+
+  defp unrenamed(file, _changes_dir), do: [file]
 
   # The version each version line must hold, by its path and line (T-40): the branch's in a
   # component of one version; in one with a tag project, its project's, from the notes the pull
