@@ -124,16 +124,22 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
                  """
                  ehos_contract was on a source or a commit of ehos_contract that this version of ehos_app
                  does not know, so it was left as it is. This ehos_app is written for ehos_contract's
-                 release v0.22.0 (18bcf1f5897f4f4ec592b31ff8793edf5969b5b9); signing people in through
+                 release v0.23.0 (09b544f9300905e4307793fe61fafc7ae3a212e8); signing people in through
                  EHOS needs da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb or a later commit.
                  The engine's migrations go to version 8 of its tables, which needs
                  ehos_contract v0.22.0 or a later commit: an earlier engine refuses it.
                  Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
                  gives in production, and the bus in memory in development and the tests. Run the
                  installer again once the project is on ehos_contract's release.
+                 The seed was not allowed in development and the tests: from ehos_contract's release
+                 v0.23.0, the engine refuses it there without `config :ehos_contract, allow_seed: true` in
+                 config/dev.exs and config/test.exs. Add the line once the project is on that release, or
+                 run the installer again then.
                  """
                ]
 
+      refute content(upgraded, "config/dev.exs") =~ "allow_seed"
+      refute content(upgraded, "config/test.exs") =~ "allow_seed"
       refute dep(upgraded, :ehos_bus)
       refute content(upgraded, "lib/test/application.ex") =~ "Test.InMemoryBus"
       refute content(upgraded, "config/dev.exs") =~ "bus:"
@@ -367,10 +373,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
       assert dep(igniter, :ehos_contract_auth) == verifier_on_unknown_commit()
 
       assert dep(igniter, :ehos_contract) ==
-               {:ehos_contract, "~> 0.22.0",
+               {:ehos_contract, "~> 0.23.0",
                 github: "EmpoweredHouse/ehos_contract",
                 sparse: "packages/ehos_contract",
-                ref: "18bcf1f5897f4f4ec592b31ff8793edf5969b5b9",
+                ref: "09b544f9300905e4307793fe61fafc7ae3a212e8",
                 override: true}
 
       assert igniter.issues == []
@@ -406,7 +412,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
       assert igniter.warnings == [
                """
                lib/test/contracts/old.ex declares a `process` of its own or an event
-               `terminal:`, which ehos_contract v0.22.0 refuses to compile. Remove
+               `terminal:`, which ehos_contract v0.23.0 refuses to compile. Remove
                them, and write the run as a module of its own, `use EhosContract.Process`, as
                deps/ehos_contract/packages/ehos_contract/docs/process.md says.
                """

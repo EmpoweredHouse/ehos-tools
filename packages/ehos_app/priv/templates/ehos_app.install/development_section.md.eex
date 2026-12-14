@@ -217,6 +217,10 @@ chooses through the contracts' commands, as `:sample_data`, each once, never in 
 environment: `/ehos-app:sample-data` writes its steps, and moves a seed an earlier version wrote.
 A row the application owns the script adds once (an upsert), never into the engine's tables. The
 seed ships in every image, so it holds no real data, credentials or secrets.
+The engine refuses the seed in each other process of EHOS. Outside EHOS, it accepts the seed under
+Mix in `:dev` or `:test`, where `config/dev.exs` and `config/test.exs` allow it
+(`config :ehos_contract, allow_seed: true`). Never put that line in `config/config.exs`, which
+production imports.
 
 ## Deploying
 

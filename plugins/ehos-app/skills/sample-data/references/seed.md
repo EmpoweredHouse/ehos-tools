@@ -84,6 +84,37 @@ The engine labels the seed actor `system:sample_data` in the log, as it labels t
 actor. So in an environment that the earlier seed filled, each step replays as a duplicate, and
 the seed adds nothing again. Each contract that named the seed in a `by:` gets a new version.
 
+## Allow the seed in development and the tests
+
+From ehos_contract 0.23.0, the engine accepts the seed in the seed run that EHOS starts. Outside
+EHOS, it accepts the seed under Mix in `:dev` or `:test`, where the configuration allows it. An application made before ehos_app takes
+that version has no such line, so its seed's test and `mix ecto.setup` fail with
+`:outside_seed_run`. `mix ehos_app.install` adds the line when you upgrade, unless the project
+keeps ehos_contract on a commit of its own, which it says. If you write it by
+hand, add it to `config/dev.exs` and `config/test.exs`, never to `config/config.exs`:
+
+```elixir
+config :ehos_contract, allow_seed: true
+```
+
+## Move a `:system` sample actor to `records:`
+
+An application can have a `:system` actor that only its seed uses, in the `recorded_by:` of an
+event from an outside system. Each such event shows on the graph with that actor. With
+ehos_contract 0.23.0 and later, move it:
+
+1. **List each event in the seed's `records:`**, with why, and remove the `:system` actor from
+   its `recorded_by:`.
+2. **Remove that actor from the domain**, and record the event as the seed, in a step
+   `{key, contract, {:record, event}}`. If the `step/2` of your seed has no clause for it, take
+   `step/2` and the functions it calls from the template's `seed.ex`.
+3. **Run `mix ehos_contract.check`.** It refuses a listed event that no `:inbound` external system
+   sends (`seed-records-unfit`).
+
+If the `:system` actor has the seed's name, `:sample_data`, each moved step replays as a duplicate.
+If it has another name, the engine records the moved events once more in each environment that
+the seed filled.
+
 ## A step
 
 ```elixir
@@ -96,7 +127,9 @@ defp steps("small") do
     {"company-1", Companies, %AddCompany{name: "Example Foundry"}},
     {"invoice-1", Invoices, fn %{"company-1" => company} ->
        %IssueInvoice{company_id: company.identity.company_id, amount: 300}
-     end}
+     end},
+    # An event the seed's `records:` lists, which only an outside system sends.
+    {"bill-1", Bills, {:record, %BillReceived{bill_id: @bill, amount: 80}}}
   ]
 end
 ```

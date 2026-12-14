@@ -31,10 +31,12 @@ the seed cannot issue it, and the list does not name it. So in the same change a
    entry it flags). Or list it in the domain's `not_seeded:`, with why. Do not add the seed to its
    `by:`. A command whose event holds a personal field is always listed there, for now: see
    "Personal data". A domain with no seed actor gets one with the first step: see "The actor".
-2. **A new or changed field:** give it a value in every step that builds the command. The steps are
+2. **A new event that only an outside system sends:** list it in the seed's `records:`, with why,
+   and add a step that records it. See "A fact that only an outside system sends".
+3. **A new or changed field:** give it a value in every step that builds the command. The steps are
    struct literals, so a removed or renamed field fails compilation; a new one does not, so look.
-3. **A new invariant:** check that no step breaks it; the seed's test fails if one does.
-4. **A changed step** keeps its key while its command's type stays: a new environment gets the new
+4. **A new invariant:** check that no step breaks it; the seed's test fails if one does.
+5. **A changed step** keeps its key while its command's type stays: a new environment gets the new
    values, and one already seeded keeps the old fact until it is made again, since a replay
    compares the contract and the command's type, not its values. Never re-key a step to reach an
    environment already seeded: that issues the command again, onto a unit already there. A step
@@ -84,8 +86,7 @@ actor :sample_data, :seed, "Sample data",
 ```
 
 The seed dispatches with `EhosContract.Actor.seed(:sample_data)`. Build this actor in the seed
-module only, never in a page, a controller, a context, a job or a task: the engine permits it in
-production too, and the guard against production is in the seed. The engine then permits each
+module only, never in a page, a controller, a context, a job or a task. The engine permits each
 command, and each recorded event, that a `:human` actor of the domain may use, in every scope.
 It refuses the seed with `:not_declared` in these cases, and writes nothing:
 
@@ -96,11 +97,52 @@ It refuses the seed with `:not_declared` in these cases, and writes nothing:
 - The call is a query.
 
 No `by:` and no `recorded_by:` names the seed: `mix ehos_contract.check` refuses that
-(`seed-actor-in-by`). A domain has one seed actor. A step that records an event from outside
-uses `EhosContract.record/3`, which takes the same options as `dispatch/3`: give the seed's
-`step/2`, which only dispatches, a clause for it. The seed's test reads commands only, so keep
-those steps in step by hand. The template writes no domain without its example, so a project
-made that way has no seed actor until you declare it in its domain with the first step.
+(`seed-actor-in-by`). A domain has one seed actor. The template writes no domain without its
+example, so a project made that way has no seed actor until you declare it in its domain with the
+first step.
+
+### Where may the seed act?
+
+The engine refuses the seed with `:outside_seed_run`, and writes nothing, in each process but
+these two:
+
+- **The seed run that EHOS starts** in an ephemeral environment. EHOS marks it with
+  `EHOS_SEED_RUN=true`, and gives every other container `false`. Never set that variable
+  yourself.
+- **A process outside EHOS under Mix in `:dev` or `:test`**, where the configuration allows the
+  seed: `mix ecto.setup`, the seed's test and a run by hand. The template writes this line in
+  `config/dev.exs` and `config/test.exs`:
+
+  ```elixir
+  config :ehos_contract, allow_seed: true
+  ```
+
+Never move that line to `config/config.exs`, which production imports. A release outside EHOS,
+and `MIX_ENV=prod`, refuse the seed whatever the configuration says. So code that acts as the seed
+by mistake writes nothing in production.
+
+### A fact that only an outside system sends
+
+Some events come only from an outside system: an invoice that a supplier's feed sends, which only
+a `:system` actor records. A preview reaches no such system, so the seed records the event in its
+place. List each such event in the seed's `records:`, with why:
+
+```elixir
+actor :sample_data, :seed, "Sample data",
+  not_seeded: [approve_payment: "a payment needs the authority of a person"],
+  records: [invoice_received: "A preview reaches no supplier's feed"]
+```
+
+- The event must rest on an `:inbound` external system (`depends_on:`), and no person may record
+  it. `mix ehos_contract.check` refuses any other name (`seed-records-unfit`).
+- Never list the outcome of an effect, such as a mail sent: the effect never ran, so the fact
+  would be false.
+- A step records it with `{key, contract, {:record, event}}`. The seed's `add/2` calls
+  `EhosContract.record/3` for it, with the same key and outcomes as a command.
+- The seed's test fails while a listed event has no step in `small`.
+- A reaction to a recorded event runs as it does for a real one, in the preview's own processes.
+  List an event whose reaction calls an outside system only where the preview's client for that
+  system is a fake or a sandbox.
 
 The seed actor and its `not_seeded:` are a change to the domain, which its pages and graph show and
 its process owner agrees to. No credential can carry the seed actor, so only the application's own
@@ -126,7 +168,8 @@ An application whose seed is a `:system` actor that each `by:` names moves to th
   effect in the event's transaction, through `Oban.config/0`, which raises where no Oban runs.
   Oban stops before the repo does.
 - **`add/2`**, which the script calls, loads the contracts (`EhosContract.Registry.load!/0`) and
-  issues a profile's steps in order, with `EhosContract.dispatch/3` and the idempotency key
+  issues a profile's steps in order, with `EhosContract.dispatch/3`, or `EhosContract.record/3`
+  for a step of `records:`, and the idempotency key
   `"sample:<step>"`, each step given the receipts of the ones before it. The key names the step,
   not the profile, so a step shared by two profiles is one fact. Its second argument is the
   seed's configuration, which a test gives in place of the application's.
@@ -159,7 +202,8 @@ An unknown profile raises, naming the ones the seed knows.
 ## Never in production
 
 EHOS puts the seed into a deployment only in an ephemeral environment, and its operator refuses one
-anywhere else: that is the boundary. The module still ships in production's image, where EHOS
+anywhere else: that is the boundary. The engine refuses the seed in each other process of EHOS,
+as "Where may the seed act?" says. The module still ships in production's image, where EHOS
 names the environment in `EHOS_ENVIRONMENT` for every container, so the seed also guards against
 an accident there:
 
@@ -177,9 +221,13 @@ an accident there:
 
 - The seed's test (`test/<app>/seed_test.exs`): `small` on an empty database answers each of its
   steps `:added`, each profile run a second time answers every step `:already`, every command a
-  person may issue is seeded, named in the domain's `not_seeded:` or has `actor_is:`, and both
-  refusals hold. The template
+  person may issue is seeded, named in the domain's `not_seeded:` or has `actor_is:`, every event
+  in `records:` is recorded, and both refusals hold. The template
   writes it with an empty `small`: change its first test's answer with the first step.
 - `mix ehos_contract.check` with no new finding, and `mix precommit`.
 - Once by hand, cold, as EHOS runs it, against a development database whose schema is migrated:
-  `EHOS_ENVIRONMENT=dev mix run --no-start -e "<App>.Seed.run()"`, twice.
+  `EHOS_ENVIRONMENT=dev mix run --no-start -e "<App>.Seed.run()"`, twice. It runs under
+  `config/dev.exs`, which allows the seed, and sets no `EHOS_SEED_RUN`. If it fails with
+  `outside_seed_run`, add the line of "Where may the seed act?" to `config/dev.exs`. If the line
+  is there, unset `EHOS_ISSUER`, `EHOS_AUDIENCE`, `RELEASE_NAME` and `RELEASE_ROOT` in the shell,
+  and run it with `mix run`, not from a release: the engine refuses the seed where one is set.

@@ -1,0 +1,7 @@
+project: ehos_app
+kind: Changed
+body: 'An application takes ehos_contract 0.23.0, whose engine accepts the domain''s seed only in the seed run EHOS starts, or under Mix in `:dev` or `:test` where the configuration allows it. Only an EHOS release after 0.41.0 marks the seed run: on an earlier EHOS, the seed of an ephemeral environment fails, and the environment does not start. `mix ehos_app.install` writes `config :ehos_contract, allow_seed: true` in `config/dev.exs` and `config/test.exs`, also beside a seed the application already has. A seed step can record an event the seed''s `records:` lists, as `{key, contract, {:record, event}}`, and the seed''s test checks that `small` records each listed event. A seed written by an earlier version has no clause for such a step: the sample-data skill says how to add it.'
+time: 2026-12-14T12:06:28.480302+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1620

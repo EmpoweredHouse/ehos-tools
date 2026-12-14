@@ -111,10 +111,10 @@ if Code.ensure_loaded?(Igniter) do
     # (https://github.com/EmpoweredHouse/ehos_contract/issues/78), under the old name: what a
     # project on a commit of its own needs at least.
     @ehos_contract_minimum "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
-    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.21.0, which 0.43.0
-    # to 0.45.0 pinned; its release 0.20.0, which `main` pinned before 0.43.0's release; its
-    # release 0.19.0, which 0.42.0 pinned; its release 0.18.0,
-    # which 0.40.0 and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0,
+    # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.22.0, which 0.46.0
+    # to 0.48.0 pinned; its release 0.21.0, which 0.43.0 to 0.45.0 pinned; its release 0.20.0,
+    # which `main` pinned before 0.43.0's release; its release 0.19.0, which 0.42.0 pinned; its
+    # release 0.18.0, which 0.40.0 and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0,
     # which 0.38.0 pinned; and, of `eh_os_contract`, the old name, its release 0.15.1, which 0.37.1
     # pinned; its release 0.15.0, which 0.37.0 pinned; its release 0.14.3, which 0.35.0 and 0.36.0
     # pinned; its release 0.14.2, which 0.34.0 pinned; its release 0.14.1, which 0.34.0-dev pinned
@@ -127,6 +127,7 @@ if Code.ensure_loaded?(Igniter) do
     # (T-05), is moved to the release; a project on any other commit or branch chose it, and keeps
     # it.
     @earlier_ehos_contract_refs [
+      "18bcf1f5897f4f4ec592b31ff8793edf5969b5b9",
       "49fc60a048cbb48779c08ce61452a46178d03161",
       "cb7d90d9cac62209848a1c4b98166e789e415a17",
       "3b6bf859106c456a737840b2a5e1cb02b868e2ae",
@@ -496,6 +497,7 @@ if Code.ensure_loaded?(Igniter) do
       |> Igniter.Project.Config.configure_new("test.exs", app, [health, :server], false)
       |> runtime_config(app, repo, pins)
       |> bus(pins)
+      |> allow_seed(pins)
       |> telemetry(app, repo)
       |> log_redaction()
       |> migrations(repo, upgrade?, engine_behind?)
@@ -1149,6 +1151,19 @@ if Code.ensure_loaded?(Igniter) do
         [:bus],
         {EhosContract.Bus.Local, []}
       )
+    end
+
+    # ehos_contract accepts the domain's seed actor only in the seed run EHOS starts, or where the
+    # configuration allows it under Mix in :dev or :test (eh-os D-221): `mix ecto.setup`, the
+    # seed's test and a run by hand. Never in config/config.exs, which production imports. Not
+    # for a project kept on a commit of its own, which may be older than the key: an unknown key
+    # stops the engine.
+    defp allow_seed(igniter, %{ehos_contract: :other}), do: igniter
+
+    defp allow_seed(igniter, _pins) do
+      igniter
+      |> Igniter.Project.Config.configure_new("dev.exs", :ehos_contract, [:allow_seed], true)
+      |> Igniter.Project.Config.configure_new("test.exs", :ehos_contract, [:allow_seed], true)
     end
 
     # The child that starts the bus in memory where the configuration names it, and nothing in
@@ -4021,7 +4036,8 @@ if Code.ensure_loaded?(Igniter) do
           engine_left(kept),
           verifier_left(kept),
           development_left(igniter, kept),
-          bus_left(igniter, kept)
+          bus_left(igniter, kept),
+          seed_left(igniter, kept)
         ])
 
       Igniter.add_warning(igniter, """
@@ -4065,6 +4081,26 @@ if Code.ensure_loaded?(Igniter) do
         Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
         gives in production, and the bus in memory in development and the tests. Run the
         installer again once the project is on ehos_contract's release.\
+        """
+      end
+    end
+
+    # An engine from 0.23.0 refuses the seed under Mix without the line, and one before it stops
+    # on the unknown key, so the run cannot tell which a commit of the project's own needs.
+    defp seed_left(igniter, kept) do
+      if List.keymember?(kept, :ehos_contract, 0) and
+           not Igniter.Project.Config.configures_key?(
+             igniter,
+             "dev.exs",
+             :ehos_contract,
+             :allow_seed
+           ) do
+        """
+
+        The seed was not allowed in development and the tests: from ehos_contract's release
+        v0.23.0, the engine refuses it there without `config :ehos_contract, allow_seed: true` in
+        config/dev.exs and config/test.exs. Add the line once the project is on that release, or
+        run the installer again then.\
         """
       end
     end
@@ -4156,6 +4192,14 @@ if Code.ensure_loaded?(Igniter) do
       not start on version #{@engine_version} either. `EhosContract.Actor.credential/4` raises on a subject that
       is not UTF-8, holds a NUL or is longer than 255 bytes, and `EhosContract.Auth.verify/2`
       refuses such a credential.
+
+      ehos_contract's 0.23.0 accepts the domain's seed actor only in the seed run that EHOS
+      marks from its release after 0.41.0, or under Mix in `:dev` or `:test` where
+      `config :ehos_contract, allow_seed: true` allows it. This run adds that line to
+      config/dev.exs and config/test.exs; never move it to config/config.exs. On an EHOS that
+      does not mark the seed run, the seed fails and an ephemeral environment does not start.
+      The seed's `records:` can list an event that only an outside system sends:
+      /ehos-app:sample-data says how.
       """)
       |> contracts_before_processes()
       |> self_named_publications()

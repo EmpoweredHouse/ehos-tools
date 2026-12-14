@@ -46,6 +46,20 @@ defmodule <%= inspect(@module) %>Test do
       assert MapSet.difference(issued_by_people, seeded) == MapSet.new()
     end
 
+    test "records every event the domain's seed lists in its records:" do
+      recorded = for {_key, module, _outcome} <- Seed.add("small"), into: MapSet.new(), do: module
+
+      listed =
+        for contract <- Registry.contracts(),
+            %{domain: domain, events: events} = Model.fetch(contract),
+            %{name: name, recorded_by: [_ | _]} <- events,
+            name in seed_records(domain),
+            into: MapSet.new(),
+            do: Model.module_for(contract, :event, name)
+
+      assert MapSet.difference(listed, recorded) == MapSet.new()
+    end
+
     test "raises on an unknown profile, naming the ones it knows" do
       known = Enum.join(Seed.profiles(), ", ")
 
@@ -80,6 +94,13 @@ defmodule <%= inspect(@module) %>Test do
     |> Map.fetch!(:actors)
     |> Enum.find_value([], &(&1.kind == :seed and Keyword.keys(&1.not_seeded)))
   end
+
+  # The events the domain's seed actor records in place of an outside system, with why, in its
+  # `records:`.
+  defp seed_records(domain), do: domain |> seed_actor() |> Map.get(:records, []) |> Keyword.keys()
+
+  defp seed_actor(domain),
+    do: domain |> Model.fetch() |> Map.fetch!(:actors) |> Enum.find(%{}, &(&1.kind == :seed))
 
   # A command with `actor_is:` is kept for the person its unit names, which the seed is not:
   # dispatch refuses it the seed, with no entry in `not_seeded:`.
