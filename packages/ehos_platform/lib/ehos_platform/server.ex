@@ -1352,7 +1352,7 @@ defmodule EhosPlatform.Server do
                    "{ sudo k3s kubectl logs --request-timeout=30s -n ehos-ingress " <>
                    "-l app.kubernetes.io/name=traefik --since=1h --tail=-1 2>/dev/null || " <>
                    "echo unread; } | awk 'match($0, /max number of connections reached for " <>
-                   "[0-9.]+/) {n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ " <>
+                   "[0-9a-fA-F.:]+/) {n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ " <>
                    "{unread=1} END {if (unread) print \"refused unread\"; " <>
                    "else print \"refused\", n+0, last}'; echo ---; " <>
                    "cloud-init status; echo ---; " <>
@@ -1445,13 +1445,16 @@ defmodule EhosPlatform.Server do
     [{"CPU", cpu}, {"Memory", memory}, {"Refused connections", refused(read["refused"])}]
   end
 
-  # eh-os D-229: a refusal for 127.0.0.1 is the bound of all addresses together.
+  # eh-os D-229: a refusal for 127.0.0.1 is the bound of all addresses together. "At least":
+  # the kubelet rotates the log, and the lines before its current file are not read.
   defp refused(["0"]), do: "none in the last hour"
 
   defp refused([count, "127.0.0.1"]),
-    do: "#{count} in the last hour, the last when all addresses together held the most"
+    do: "at least #{count} in the last hour, the last when all addresses together held the most"
 
-  defp refused([count, address]), do: "#{count} in the last hour, the last from #{address}"
+  defp refused([count, address]),
+    do: "at least #{count} in the last hour, the last from #{address}"
+
   defp refused(_unread), do: "not read"
 
   # /proc/meminfo counts in kB, which are KiB.

@@ -5890,7 +5890,8 @@ defmodule EhosPlatform.ServerTest do
                     {"Address", @address},
                     {"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
                     {"Memory", "9.8 GiB available of 11.7 GiB"},
-                    {"Refused connections", "3 in the last hour, the last from 203.0.113.7"}
+                    {"Refused connections",
+                     "at least 3 in the last hour, the last from 203.0.113.7"}
                   ],
                   tool_output: [
                     {"cloud-init status", "status: done\n"},
@@ -5904,7 +5905,7 @@ defmodule EhosPlatform.ServerTest do
           ~S[printf 'load %s\n' "$(cut -d' ' -f1-3 /proc/loadavg)"; ] <>
           ~S[{ sudo k3s kubectl logs --request-timeout=30s -n ehos-ingress ] <>
           ~S[-l app.kubernetes.io/name=traefik --since=1h --tail=-1 2>/dev/null || echo unread; } | ] <>
-          ~S<awk 'match($0, /max number of connections reached for [0-9.]+/) > <>
+          ~S<awk 'match($0, /max number of connections reached for [0-9a-fA-F.:]+/) > <>
           ~S|{n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ {unread=1} | <>
           ~S|END {if (unread) print "refused unread"; else print "refused", n+0, last}'; echo ---; | <>
           ~S[cloud-init status; echo ---; ] <>
@@ -5963,8 +5964,9 @@ defmodule EhosPlatform.ServerTest do
       # loopback's.
       for {line, refused} <- [
             {"refused 0 ", "none in the last hour"},
+            {"refused 2 2001:db8::1", "at least 2 in the last hour, the last from 2001:db8::1"},
             {"refused 280 127.0.0.1",
-             "280 in the last hour, the last when all addresses together held the most"}
+             "at least 280 in the last hour, the last when all addresses together held the most"}
           ] do
         assert {[_cpu, _memory, {"Refused connections", ^refused}], _tool_output} =
                  Server.status_report(line <> "\n---\nstatus: done\n---\nNAME\n")
