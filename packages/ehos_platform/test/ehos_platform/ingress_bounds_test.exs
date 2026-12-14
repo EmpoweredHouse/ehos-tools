@@ -63,10 +63,43 @@ defmodule EhosPlatform.IngressBoundsTest do
 
   describe "routers/1" do
     test "passes the addresses by both bounds, above the routers that hold them" do
-      %{"tcp" => %{"routers" => routers}} = IngressBounds.routers(["203.0.113.7"])
+      %{"tcp" => %{"routers" => routers, "services" => services}} =
+        IngressBounds.routers(["203.0.113.7", "198.51.100.0/24"])
 
-      assert routers["edge-uncapped"]["priority"] > String.length(routers["edge"]["rule"])
-      assert routers["edge-web-uncapped"]["service"] == "web-uncapped"
+      rule = "HostSNI(`*`) && (ClientIP(`203.0.113.7`) || ClientIP(`198.51.100.0/24`))"
+
+      assert Map.take(routers, ["edge-uncapped", "edge-web-uncapped"]) == %{
+               "edge-uncapped" => %{
+                 "entryPoints" => ["edge"],
+                 "rule" => rule,
+                 "priority" => 100,
+                 "service" => "websecure-uncapped"
+               },
+               "edge-web-uncapped" => %{
+                 "entryPoints" => ["edge-web"],
+                 "rule" => rule,
+                 "priority" => 100,
+                 "service" => "web-uncapped"
+               }
+             }
+
+      # Traefik's default priority is a rule's length: the bounds' is 12.
+      assert routers["edge"]["priority"] == nil
+
+      assert Map.take(services, ["websecure-uncapped", "web-uncapped"]) == %{
+               "websecure-uncapped" => %{
+                 "loadBalancer" => %{
+                   "servers" => [%{"address" => "127.0.0.1:8444"}],
+                   "proxyProtocol" => %{"version" => 2}
+                 }
+               },
+               "web-uncapped" => %{
+                 "loadBalancer" => %{
+                   "servers" => [%{"address" => "127.0.0.1:8001"}],
+                   "proxyProtocol" => %{"version" => 2}
+                 }
+               }
+             }
     end
 
     test "adds nothing for no address" do
