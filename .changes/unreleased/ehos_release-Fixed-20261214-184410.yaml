@@ -1,0 +1,10 @@
+project: ehos_release
+kind: Fixed
+body: |-
+    A release that refuses a fragment whose name gives another project now names the project that
+    the name gives, and says to make the fragment again with `changie new`. Before, it could tell a
+    maintainer to start the name with a project that the name already started with.
+time: 2026-12-14T18:44:10.153819+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1624

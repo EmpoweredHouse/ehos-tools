@@ -288,9 +288,51 @@ defmodule EhosRelease.MergedTest do
              {:error,
               [
                 "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
-                  "shop_ui, and its name does not start with shop_ui-",
+                  "shop_ui, and its name gives the project shop. Make it again with changie new.",
                 ".changes/unreleased/shop-c.yaml is not a fragment changie can read",
                 "GitHub's x answered 404"
+              ]}
+  end
+
+  # The name of a fragment of shop-ui can start with shop-ui and still give shop: the refusal
+  # names the project the name gives, not a prefix the name already has.
+  test "refuses a removed fragment whose text names a longer key than its name gives, and " <>
+         "names the project the name gives",
+       %{tmp_dir: dir} do
+    changie = File.read!(Path.join(dir, ".changie.yaml"))
+
+    write(dir, ".changie.yaml", """
+    #{changie}  - label: shop-ui
+        key: shop-ui
+        changelog: packages/shop-ui/CHANGELOG.md
+    """)
+
+    expect(GitHubMock, :contents, 2, fn
+      @repository, ".changes/unreleased/shop-a.yaml", @parent -> {:ok, fragment_text("shop")}
+      @repository, ".changes/unreleased/shop-b.yaml", @parent -> {:ok, fragment_text("shop-ui")}
+    end)
+
+    mock_pull(pull())
+    mock_role("admin")
+
+    mock_files(
+      @files ++
+        [
+          %{
+            "filename" => ".changes/unreleased/shop-b.yaml",
+            "status" => "removed",
+            "patch" => "-x"
+          }
+        ]
+    )
+
+    mock_pins_and_tags()
+
+    assert Merged.merged(dir, @repository, @commit, mocks()) ==
+             {:error,
+              [
+                "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
+                  "shop-ui, and its name gives the project shop. Make it again with changie new."
               ]}
   end
 
@@ -400,7 +442,7 @@ defmodule EhosRelease.MergedTest do
                {:error,
                 [
                   "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
-                    "shop_ui, and its name does not start with shop_ui-"
+                    "shop_ui, and its name gives the project shop. Make it again with changie new."
                 ]}
     end
 

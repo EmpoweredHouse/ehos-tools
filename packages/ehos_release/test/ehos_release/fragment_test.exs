@@ -63,12 +63,12 @@ defmodule EhosRelease.FragmentTest do
     assert Fragment.read(Source.checkout(dir), @config, ["shop"]) ==
              {[],
               [
-                ".changes/unreleased/a.yaml is a fragment of shop, and its name does not start " <>
-                  "with shop-",
-                ".changes/unreleased/shop-c.yaml is a fragment of shop_api, and its name does " <>
-                  "not start with shop_api-",
-                ".changes/unreleased/shop_ui-b.yaml is a fragment of shop, and its name does " <>
-                  "not start with shop-"
+                ".changes/unreleased/a.yaml is a fragment of shop, and its name gives no " <>
+                  "project. Make it again with changie new.",
+                ".changes/unreleased/shop-c.yaml is a fragment of shop_api, and its name gives " <>
+                  "the project shop. Make it again with changie new.",
+                ".changes/unreleased/shop_ui-b.yaml is a fragment of shop, and its name gives " <>
+                  "the project shop_ui. Make it again with changie new."
               ]}
   end
 
@@ -86,8 +86,8 @@ defmodule EhosRelease.FragmentTest do
               [
                 ".changes/unreleased/shop-a.yml ends in .yml, and a release removes only a " <>
                   "fragment that ends in .yaml",
-                ".changes/unreleased/shop-c.yml is a fragment of shop_api, and its name does " <>
-                  "not start with shop_api-"
+                ".changes/unreleased/shop-c.yml is a fragment of shop_api, and its name gives " <>
+                  "the project shop. Make it again with changie new."
               ]}
   end
 
@@ -112,6 +112,19 @@ defmodule EhosRelease.FragmentTest do
     assert Fragment.project(".changes/unreleased/shop-ui-a.yaml", @config) == "shop-ui"
     assert Fragment.project(".changes/unreleased/shop_ui-a.yaml", @config) == "shop_ui"
     assert Fragment.project(".changes/unreleased/shopping-a.yaml", @config) == nil
+  end
+
+  # The name of a fragment of shop can start with shop- and still give shop-ui, the longer key.
+  test "refuses a fragment whose name gives a longer key than its project, and names that key",
+       %{tmp_dir: dir} do
+    fragment!(dir, "shop-ui-x.yaml", "Fixed", "shop")
+
+    assert Fragment.read(Source.checkout(dir), @config, ["shop"]) ==
+             {[],
+              [
+                ".changes/unreleased/shop-ui-x.yaml is a fragment of shop, and its name gives " <>
+                  "the project shop-ui. Make it again with changie new."
+              ]}
   end
 
   defp fragment(kind, breaking, issue) do
