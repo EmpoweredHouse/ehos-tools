@@ -288,7 +288,7 @@ defmodule EhosRelease.MergedTest do
              {:error,
               [
                 "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
-                  "shop_ui, which it does not release",
+                  "shop_ui, and its name does not start with shop_ui-",
                 ".changes/unreleased/shop-c.yaml is not a fragment changie can read",
                 "GitHub's x answered 404"
               ]}
