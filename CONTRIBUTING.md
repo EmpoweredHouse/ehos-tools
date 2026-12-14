@@ -491,7 +491,8 @@ describes. The `ehos-dev:release` skill says how to apply it.
   one package needs a fragment.
   A user of `ehosctl` sees what goes into its binary, the files CI's `build` filter lists, and one
   of the other packages its `lib/`, `priv/` and `mix.exs`; tests, docs and CI are not seen. The
-  `ehos-dev:changelog` skill says how to write the line.
+  `ehos-dev:changelog` skill says how to write the line, in the form for one package; a line that
+  answers for 2 or more names them.
 - **The changelog** is written by a release alone, from the fragments: `changie batch` writes
   `.changes/<package>/X.Y.Z.md`, and `changie merge` writes `CHANGELOG.md` from those files and
   `.changes/header.tpl.md`. Never edit either by hand: the `changelog` check fails a change to a

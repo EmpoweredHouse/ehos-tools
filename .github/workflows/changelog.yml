@@ -235,9 +235,11 @@ jobs:
 
           # A line `No changelog (<package>, …): <why>` answers for the packages it names. A line
           # `No changelog: <why>` names none, so it answers only when one package is missing: a
-          # reason for one package must not pass another (ehos-tools#1616). Comments do not count.
-          lines=$(printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' |
-            grep -Ei '^[[:space:]]*no changelog[[:space:]]*(\([^)]*\))?:[[:space:]]*[^[:space:]]' || true)
+          # reason for one package must not pass another (ehos-tools#1616). A comment and a fenced
+          # block do not count, to their end or to the end of the text, as GitHub shows them.
+          lines=$(printf '%s\n' "$BODY" | tr -d '\r' |
+            perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^[ \t]*(```|~~~)[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\z)//gms' |
+            grep -Ei '^[[:space:]]*no changelog([[:space:]]*\([^)]*\))?:[[:space:]]*[^[:space:]]' || true)
           names=$(printf '%s\n' "$lines" | sed -nE 's/^[[:space:]]*[Nn][Oo] [Cc][Hh][Aa][Nn][Gg][Ee][Ll][Oo][Gg][[:space:]]*\(([^)]*)\):.*/\1/p' |
             tr ',[:upper:]' ' [:lower:]' | tr -s '[:space:]' '\n')
           if [ "${#missing[@]}" -eq 1 ] && printf '%s\n' "$lines" | grep -Ei '^[[:space:]]*no changelog:' >/dev/null; then
@@ -258,7 +260,7 @@ jobs:
           fi
 
           if printf '%s\n' "$lines" | grep -Ei '^[[:space:]]*no changelog:' >/dev/null; then
-            listed=$(printf '%s, ' "${missing[@]}")
+            listed=$(printf '%s, ' "${left[@]}")
             echo "::error::A line 'No changelog: <why>' answers for one package alone, and this pull request changes what the users of ${#missing[@]} packages see: name each, as in 'No changelog (${listed%, }): <why>'."
           fi
           for package in "${left[@]}"; do

@@ -37,6 +37,12 @@ defmodule ChangelogWorkflowTest do
 
   # What the step prints first for a change to ehos_platform's code, which asks ehosctl and
   # ehos_platform for a fragment each.
+  # What the step prints last for that change, with no reason for either package.
+  @both_errors """
+  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+  ::error::This pull request changes what a user of ehos_platform sees. Add a fragment with 'changie new --projects ehos_platform', or say why not on a line 'No changelog (ehos_platform): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+  """
+
   @both_missing """
   ehos_app: nothing a user sees changes.
   ehos_design: nothing a user sees changes.
@@ -215,10 +221,35 @@ defmodule ChangelogWorkflowTest do
     end
 
     test "fails a named line in an HTML comment", %{repo: repo} do
-      {output, 1} =
-        run_with(repo, "<!--\nNo changelog (ehosctl, ehos_platform): a comment.\n-->")
+      assert run_with(repo, "<!--\nNo changelog (ehosctl, ehos_platform): a comment.\n-->") ==
+               {@both_missing <> @both_errors, 1}
+    end
 
-      refute output =~ "the description says why"
+    # GitHub shows nothing after a comment that is never closed.
+    test "fails a named line after an HTML comment that is never closed", %{repo: repo} do
+      assert run_with(repo, "<!--\nNo changelog (ehosctl, ehos_platform): a comment.") ==
+               {@both_missing <> @both_errors, 1}
+    end
+
+    # An example of the line in a fenced block, such as one in "How it was tested", is no reason.
+    test "fails a named line in a fenced code block", %{repo: repo} do
+      for fence <- ["```", "~~~"] do
+        body = "#{fence}text\nNo changelog (ehosctl, ehos_platform): an example.\n#{fence}"
+        assert run_with(repo, body) == {@both_missing <> @both_errors, 1}
+      end
+    end
+
+    test "names in its error only the packages that a line with no name leaves", %{repo: repo} do
+      assert run_with(
+               repo,
+               "No changelog (ehos_platform): only a comment changes.\nNo changelog: no."
+             ) ==
+               {@both_missing <>
+                  """
+                  ehos_platform: the description says why it has no line.
+                  ::error::A line 'No changelog: <why>' answers for one package alone, and this pull request changes what the users of 2 packages see: name each, as in 'No changelog (ehosctl): <why>'.
+                  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+                  """, 1}
     end
 
     test "passes a line that names neither, with a fragment of the other package", %{repo: repo} do
