@@ -87,8 +87,9 @@ each run mails another one. Ask the person first.
 
 `reset-password` makes EHOS mail the person a link that sets a new password. The link works once,
 for 1 hour. The password of the person works until they set a new one. A person who has not joined
-gets a new invitation link instead, as the button "Send invitation again" on their page in the
-console sends. The invitation link that they have still works until it expires.
+gets a new invitation link instead. The new link names no application and works for 7 days. An
+earlier invitation link of the person works until it expires. For a person whom an application
+invited, `resend-invitation` sends the link of that application again.
 
 - EHOS sends the link only to the person. `ehosctl` never shows it.
 - If the installation does not send mail, EHOS refuses the reset.
