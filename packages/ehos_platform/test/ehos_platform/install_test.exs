@@ -3624,8 +3624,13 @@ defmodule EhosPlatform.InstallTest do
         {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}}
       ])
 
-      assert {:error, message} = Install.server(opts)
-      assert message =~ ~s("2001:db8::/32" is not an IPv4 address or range)
+      assert Install.server(opts) ==
+               {:error,
+                "The installation passes these addresses by the bounds of the connections to " <>
+                  "Traefik, and they are refused now. Give a new list, or none. " <>
+                  ~s("2001:db8::/32" is not an IPv4 address or range. Give an address, such as ) <>
+                  "203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed"}
     end
 
     # The person gave no address: the refusal names the list as the installation's, and both ways
@@ -3651,6 +3656,26 @@ defmodule EhosPlatform.InstallTest do
                   "10.42.0.0/16 holds addresses of the cluster's pods (10.42.0.0/24): every pod " <>
                   "would pass the bounds of the connections to Traefik. Give the address of the " <>
                   "proxy or the office alone. Nothing was changed"}
+    end
+
+    # helm writes its warnings to stderr, which the runner gives with its answer.
+    test "reads Traefik's release past a warning of helm's", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      warning = "WARNING: Kubernetes configuration file is group-readable.\n"
+
+      calls =
+        record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {warning <> ~s([{"name": "traefik"}]), 0}},
+          {{:helm, ["get", "values", "traefik"]}, {warning <> Jason.encode!(running), 0}},
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} = Install.server(opts)
+      assert traefik_file_provider(calls.())["tcp"]["routers"]["edge-uncapped"]
     end
 
     test "removes them for an empty list", %{opts: opts} do
@@ -7599,7 +7624,16 @@ defmodule EhosPlatform.InstallTest do
   defp uncapped_step,
     do:
       {:helm,
-       ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$", "--output", "json"]}
+       [
+         "list",
+         "--namespace",
+         "ehos-ingress",
+         "--filter",
+         "^traefik$",
+         "--all",
+         "--output",
+         "json"
+       ]}
 
   # The API server's own version, asked so an older Kubernetes is warned about (eh-os D-148).
   defp version_step, do: {:kubectl, ["get", "--raw", "/version", "--request-timeout=10s"]}

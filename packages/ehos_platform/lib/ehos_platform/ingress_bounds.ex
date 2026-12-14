@@ -142,8 +142,8 @@ defmodule EhosPlatform.IngressBounds do
   @doc """
   `:ok` when no address of `uncapped` is in a range of `pods`, the ranges the cluster gives its
   pods, else `{:error, sentence}` for the first that is. Every pod there would pass both bounds.
-  A cluster whose network plugin does not say the ranges, `pods` empty, refuses any address:
-  EHOS cannot check it.
+  A cluster whose network plugin does not say an IPv4 range of them refuses any address: EHOS
+  cannot check it.
 
       iex> EhosPlatform.IngressBounds.outside_pods(["203.0.113.7"], ["10.42.0.0/24"])
       :ok
@@ -156,15 +156,20 @@ defmodule EhosPlatform.IngressBounds do
   @spec outside_pods([String.t()], [String.t()]) :: :ok | {:error, String.t()}
   def outside_pods([], _pods), do: :ok
 
-  def outside_pods([first | _rest], []),
+  def outside_pods([first | _rest] = uncapped, pods) do
+    case for(pod <- pods, {:ok, range} <- [parse(pod)], do: {pod, range}) do
+      [] -> unknown_pods(first)
+      parsed_pods -> outside(uncapped, parsed_pods)
+    end
+  end
+
+  defp unknown_pods(first),
     do:
       {:error,
        "The cluster does not say which addresses its pods have, so EHOS cannot check that " <>
          "#{first} holds none of them. Nothing was changed"}
 
-  def outside_pods(uncapped, pods) do
-    parsed_pods = for pod <- pods, {:ok, range} <- [parse(pod)], do: {pod, range}
-
+  defp outside(uncapped, parsed_pods) do
     Enum.find_value(uncapped, :ok, fn address ->
       {:ok, range} = parse(address)
       parsed_pods |> Enum.find(&overlap?(range, elem(&1, 1))) |> holds_pods(address)

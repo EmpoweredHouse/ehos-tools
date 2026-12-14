@@ -57,6 +57,10 @@ defmodule EhosPlatform.IngressBoundsTest do
                 "The cluster does not say which addresses its pods have, so EHOS cannot check " <>
                   "that 203.0.113.7 holds none of them. Nothing was changed"}
 
+      # Nor when what it says holds no IPv4 range.
+      assert IngressBounds.outside_pods(["203.0.113.7"], ["fd00:42::/56"]) ==
+               IngressBounds.outside_pods(["203.0.113.7"], [])
+
       assert IngressBounds.outside_pods([], []) == :ok
     end
   end

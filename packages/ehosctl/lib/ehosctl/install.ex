@@ -317,9 +317,9 @@ defmodule Ehosctl.Install do
   The settings to install `version` with: those `parsed` gives over those the running EHOS keeps,
   as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,
   `four_eyes/3`, `mail/2`, `allowed_domains/3`, `external_databases/2` and `ingress_uncapped/1`
-  decide it. Helm does not
-  reuse a release's values, so a setting not given again would be lost. `install`, `upgrade` and
-  `resources add-database` install with them; a command with none of their options keeps each.
+  decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
+  `install`, `upgrade` and `resources add-database` install with them; a command with none of
+  their options keeps each.
   """
   @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
           {:ok, keyword()} | {:error, :invalid, String.t()}

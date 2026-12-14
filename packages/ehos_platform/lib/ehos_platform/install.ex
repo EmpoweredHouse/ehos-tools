@@ -3484,7 +3484,8 @@ defmodule EhosPlatform.Install do
 
   defp kept_refused(result, _given), do: result
 
-  # No release is a first install, with no list; a release whose values cannot be read refuses,
+  # No release in any state (`--all`: a pending one too) is a first install, with no list; a
+  # release whose values cannot be read refuses,
   # rather than install Traefik without its list. A list read back is checked as one given.
   defp running_or_given(target, nil) do
     with {:ok, listed} <-
@@ -3494,11 +3495,12 @@ defmodule EhosPlatform.Install do
              @ingress_namespace,
              "--filter",
              "^traefik$",
+             "--all",
              "--output",
              "json"
            ]),
          {:ok, values} <- traefik_values(target, listed),
-         do: values |> IngressBounds.running() |> IngressBounds.check()
+         do: values |> IngressBounds.running() |> IngressBounds.check() |> kept_refused(nil)
   end
 
   defp running_or_given(_target, given), do: {:ok, given}
@@ -3517,15 +3519,16 @@ defmodule EhosPlatform.Install do
         "json"
       ])
 
+  # Not helm_json/2, whose callers take any failure for "not installed": here a failure refuses.
   defp traefik_read(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
     with {output, 0} <-
            target.runner.run("helm", args ++ ["--kube-context", target.context | kubeconfig]),
-         {:ok, read} <- Jason.decode(output) do
+         {:ok, read} <- last_json(output) do
       {:ok, read}
     else
-      {:error, %Jason.DecodeError{}} ->
+      :error ->
         {:error, "Helm's answer about Traefik's release is not JSON. Nothing was changed"}
 
       result ->
