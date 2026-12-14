@@ -26,14 +26,15 @@ defmodule EhosRelease.Fragment do
   @doc """
   The fragments of `projects` not released yet, and a refusal for each file in the directory of
   fragments that is not one, whatever its project, and for each fragment of `projects`, or named
-  for one of them, whose file name does not start with its project. Fragments of other projects
+  for one of them, whose file name does not start with its project, and for each file that ends
+  in `.yml`. Fragments of other projects
   are left out.
   """
   @spec read(Source.t(), ChangieConfig.t(), [String.t()]) :: {[t()], [String.t()]}
   def read(%Source{} = source, %ChangieConfig{} = config, projects) do
     case Source.list(source, ChangieConfig.unreleased(config), [".yaml", ".yml"]) do
       {:ok, files} ->
-        results = Enum.map(files, &(source |> read_file(&1) |> named(config, projects)))
+        results = Enum.map(files, &fragment_file(source, &1, config, projects))
 
         {for({:ok, fragment} <- results, fragment.project in projects, do: fragment),
          for({:error, reason} <- results, do: reason)}
@@ -93,6 +94,15 @@ defmodule EhosRelease.Fragment do
       {:ok, text} -> parse(file, text)
       _other -> {:error, "#{file} is not a fragment changie can read"}
     end
+  end
+
+  # The stages of a release accept the removal of a fragment that ends in .yaml alone
+  # (ehos-tools#1614), so a .yml fragment would never leave the directory.
+  defp fragment_file(source, file, config, projects) do
+    if Path.extname(file) == ".yml",
+      do:
+        {:error, "#{file} ends in .yml, and a release removes only a fragment that ends in .yaml"},
+      else: source |> read_file(file) |> named(config, projects)
   end
 
   defp named({:ok, %__MODULE__{file: file, project: project} = fragment}, config, projects) do

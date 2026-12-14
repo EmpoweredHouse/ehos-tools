@@ -72,6 +72,21 @@ defmodule EhosRelease.FragmentTest do
               ]}
   end
 
+  # The stages of a release accept the removal of a fragment that ends in .yaml alone.
+  test "refuses a fragment that ends in .yml, whatever its project", %{tmp_dir: dir} do
+    fragment!(dir, "shop-a.yml")
+    fragment!(dir, "shop_api-b.yml", "Fixed", "shop_api")
+
+    assert Fragment.read(Source.checkout(dir), @config, ["shop"]) ==
+             {[],
+              [
+                ".changes/unreleased/shop-a.yml ends in .yml, and a release removes only a " <>
+                  "fragment that ends in .yaml",
+                ".changes/unreleased/shop_api-b.yml ends in .yml, and a release removes only a " <>
+                  "fragment that ends in .yaml"
+              ]}
+  end
+
   test "reads a fragment's project from its name by the longest key it starts with",
        %{tmp_dir: dir} do
     fragment!(dir, "shop-ui-a.yaml", "Fixed", "shop-ui")
