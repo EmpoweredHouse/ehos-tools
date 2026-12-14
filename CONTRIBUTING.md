@@ -410,6 +410,17 @@ change to the managers made these errors:
 - The template's pins left the table of `docs/commands/init.md` behind, which
   `Ehosctl.TemplateTest` holds equal.
 
+One copy of a pin is a lock that Renovate cannot move. `ehos_app`'s tests build their projects
+with the `phx_new` that `packages/ehos_app/mix.lock` holds, and `Ehosctl.TemplateTest` holds that
+version equal to `@phx_new` in `Ehosctl.Template`. A lock's checksums need `mix`, so the pull
+request that moves `phx_new` says how to move the lock:
+
+1. In `packages/ehos_app/mix.exs`, require `== <version>` for `phx_new`.
+2. Run `mix deps.update phx_new` in `packages/ehos_app`.
+3. Require `~> <version>` again.
+4. If the welcome page of the new `phx_new` changed, add its hash to `@phoenix_home_pages` in
+   `ehos_app.install.ex`.
+
 ## Commits and pull requests
 
 - A commit message is a short imperative sentence that says what changes for a reader, with a body
@@ -691,5 +702,6 @@ describes. The `ehos-dev:release` skill says how to apply it.
   `ehos_design` and the review gate, and `packages/ehosctl/.tool-versions` for building the
   binary. The root one is a copy of the pins in `lib/ehosctl/template.ex`, and a test in `ehosctl`
   fails when the two differ, as another does when the table in `docs/commands/init.md` differs
-  from them.
+  from them. The `phx_new` in `packages/ehos_app/mix.lock` is a copy of the `phx_new` pin, held
+  equal the same way ("CI", above).
   Dependencies are locked in each package's `mix.lock`.

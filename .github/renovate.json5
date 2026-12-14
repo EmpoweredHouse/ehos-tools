@@ -254,6 +254,13 @@
       prHeader: "No issue: a dependency update by Renovate (T-41).\n\nBefore merging, check that Burrito's CDN has the ERTS of this OTP version (packages/ehosctl/.tool-versions), and add a fragment with `changie new --projects ehosctl`.",
     },
     {
+      // `ehos_app`'s tests build their projects with the `phx_new` its mix.lock holds, which
+      // `Ehosctl.TemplateTest` holds equal to the pin. Renovate cannot move that lock: its Mix
+      // manager is off, and a lock's checksums need `mix` (T-41). So the pull request says how.
+      matchDepNames: ["phx_new"],
+      prHeader: "No issue: a dependency update by Renovate (T-41).\n\nThis moves the pin alone. Before merging, move `ehos_app`'s test dependency to the same version, or `Ehosctl.TemplateTest` fails. In `packages/ehos_app/mix.exs`, require `== <version>` for `phx_new`, run `mix deps.update phx_new` there, and then require `~> <version>`. If the welcome page of the new `phx_new` changed, add its hash to `@phoenix_home_pages` in `ehos_app.install.ex`.\n\nIf the `changelog` check fails, this update reaches the user of each package it names: before merging, add a fragment for each with `changie new --projects <package>`.",
+    },
+    {
       // `Ehosctl.TemplateTest` holds `@ehos_contract_version` and the `ehos_app` and
       // `ehos_contract` rows of init's reference page to the pinned `ehos_app`, which this pull
       // request cannot read.
