@@ -26,8 +26,8 @@ defmodule EhosRelease.Fragment do
   @doc """
   The fragments of `projects` not released yet, and a refusal for each file in the directory of
   fragments that is not one, whatever its project, and for each fragment of `projects`, or named
-  for one of them, whose file name does not start with its project, and for each file that ends
-  in `.yml`. Fragments of other projects
+  for one of them, whose file name does not start with its project, and for each fragment of `projects` that
+  ends in `.yml`. Fragments of other projects
   are left out.
   """
   @spec read(Source.t(), ChangieConfig.t(), [String.t()]) :: {[t()], [String.t()]}
@@ -96,14 +96,21 @@ defmodule EhosRelease.Fragment do
     end
   end
 
-  # The stages of a release accept the removal of a fragment that ends in .yaml alone
-  # (ehos-tools#1614), so a .yml fragment would never leave the directory.
   defp fragment_file(source, file, config, projects) do
-    if Path.extname(file) == ".yml",
+    source |> read_file(file) |> named(config, projects) |> extension(projects)
+  end
+
+  # The stages of a release accept the removal of a fragment that ends in .yaml alone
+  # (ehos-tools#1614), so a .yml fragment of a project released would never leave the directory.
+  # Another project's is left to its own release.
+  defp extension({:ok, %__MODULE__{file: file, project: project}} = result, projects) do
+    if Path.extname(file) == ".yml" and project in projects,
       do:
         {:error, "#{file} ends in .yml, and a release removes only a fragment that ends in .yaml"},
-      else: source |> read_file(file) |> named(config, projects)
+      else: result
   end
+
+  defp extension(error, _projects), do: error
 
   defp named({:ok, %__MODULE__{file: file, project: project} = fragment}, config, projects) do
     named = project(file, config)

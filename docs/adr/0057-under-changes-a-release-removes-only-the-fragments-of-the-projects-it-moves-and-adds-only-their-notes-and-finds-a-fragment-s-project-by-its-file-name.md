@@ -62,7 +62,7 @@ the release's version, and in a component with a tag project (T-38), each of its
 longest project key it starts with, before a hyphen: in `merged` and `Fragment.read/3`, of every
 key in `.changie.yaml`; in `open` and `tag`, which read `.github/ehos-release.json` alone, of the
 component's projects. `Fragment.read/3` refuses a fragment of the projects it is asked for whose
-name does not start with its project, and every fragment that ends in `.yml`, which no stage lets a release remove, so `open` stops
+name does not start with its project, and every fragment of those projects that ends in `.yml`, which no stage lets a release remove, so `open` stops
 such a release before its pull request exists, and `changelog.yml` refuses one on an ordinary pull request of ehos-tools.
 
 ### Consequences
