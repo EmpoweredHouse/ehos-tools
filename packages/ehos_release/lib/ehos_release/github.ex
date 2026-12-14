@@ -124,16 +124,28 @@ defmodule EhosRelease.GitHubImpl do
 
   @impl true
   def contents(repository, path, ref) do
-    query = URI.encode_query(%{"ref" => ref})
-
-    case get(
-           "/repos/#{repository}/contents/#{URI.encode(path)}?#{query}",
-           "application/vnd.github.raw"
-         ) do
+    case get(contents_path(repository, path, ref), "application/vnd.github.raw") do
       {:ok, text} when is_binary(text) -> {:ok, text}
       {:ok, _body} -> {:error, "GitHub's #{path} at #{ref} is not a file"}
       {:error, reason} -> {:error, "GitHub's #{path} at #{ref} #{reason}"}
     end
+  end
+
+  @doc """
+  The path of GitHub's contents API for a file at a ref. Each segment of the file's path is
+  escaped whole, so a `?` or a `#` in a name stays in the name.
+
+      iex> EhosRelease.GitHubImpl.contents_path("o/r", ".changes/unreleased/a-x?ref=b#1.yaml", "c^1")
+      "/repos/o/r/contents/.changes/unreleased/a-x%3Fref%3Db%231.yaml?ref=c%5E1"
+  """
+  @spec contents_path(String.t(), String.t(), String.t()) :: String.t()
+  def contents_path(repository, path, ref) do
+    segments =
+      path
+      |> String.split("/")
+      |> Enum.map_join("/", fn segment -> URI.encode(segment, &URI.char_unreserved?/1) end)
+
+    "/repos/#{repository}/contents/#{segments}?#{URI.encode_query(%{"ref" => ref})}"
   end
 
   # GitHub lists at most 3000 files of a pull request, 30 pages of 100; a release changes a few.

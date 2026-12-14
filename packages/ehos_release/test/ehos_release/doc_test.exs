@@ -7,6 +7,7 @@ defmodule EhosRelease.DocTest do
   doctest EhosRelease.MixLock
   doctest EhosRelease.Config
   doctest EhosRelease.GitImpl
+  doctest EhosRelease.GitHubImpl
   doctest EhosRelease.PinCheck
   doctest EhosRelease.Pins
   doctest EhosRelease.ChangieConfig
