@@ -326,11 +326,15 @@ defmodule EhosRelease.Merged do
   # Only a fragment whose name gives a project the release moves is read here, so a text that
   # names the same project is one the release moves.
   defp removed_fragment({:ok, %Fragment{file: file, project: project}}, %{pull: pull} = release) do
-    if Fragment.project(file, release.changie_config) == project,
+    named = Fragment.project(file, release.changie_config)
+
+    if named == project,
       do: [],
       else: [
-        "pull request #{pull.number} removes #{file}, a fragment of #{project}, and its name " <>
-          "does not start with #{project}-"
+        "pull request #{pull.number} removes #{file}, a fragment of #{project}, and " <>
+          "#{Fragment.misnamed(named)}. A release reads the project of a fragment from its " <>
+          "name. Revert the release pull request. Make the fragment again with changie new, " <>
+          "then start a new release."
       ]
   end
 
