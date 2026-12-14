@@ -52,7 +52,7 @@ defmodule <%= inspect(@module) %>Test do
       listed =
         for contract <- Registry.contracts(),
             %{domain: domain, events: events} = Model.fetch(contract),
-            %{name: name} <- events,
+            %{name: name, recorded_by: [_ | _]} <- events,
             name in seed_records(domain),
             into: MapSet.new(),
             do: Model.module_for(contract, :event, name)

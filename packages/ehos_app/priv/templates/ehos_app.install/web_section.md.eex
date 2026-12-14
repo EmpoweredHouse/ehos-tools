@@ -30,8 +30,8 @@ rewrites it. Write this application's own rules below it.
   seed actor `:sample_data`, or, in a project whose seed `/ehos-app:sample-data` has not moved
   yet, as a `:system` actor of that name. No code in `lib/` but the seed acts as `:sample_data`:
   the seed actor may issue each person's command that the domain does not leave out, in every
-  scope, with no `Authorizer`, and the guard against production is in the seed alone. The one
-  exception is a background job a person starts there, such as an upload an Oban job processes after
+  scope, with no `Authorizer`, and the engine accepts it only in the seed run EHOS starts and in
+  development and the tests, where the configuration allows it. The one exception is a background job a person starts there, such as an upload an Oban job processes after
   their credential has expired. The request that starts it goes through `call/3` like any other: it
   sends a command as the person, such as one that records the upload, and enqueues the job only once
   that command is accepted, so the `Authorizer` and the person's scopes are asked first. A request

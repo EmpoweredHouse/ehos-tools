@@ -140,6 +140,9 @@ actor :sample_data, :seed, "Sample data",
 - A step records it with `{key, contract, {:record, event}}`. The seed's `add/2` calls
   `EhosContract.record/3` for it, with the same key and outcomes as a command.
 - The seed's test fails while a listed event has no step in `small`.
+- A reaction to a recorded event runs as it does for a real one, in the preview's own processes.
+  List an event whose reaction calls an outside system only where the preview's client for that
+  system is a fake or a sandbox.
 
 The seed actor and its `not_seeded:` are a change to the domain, which its pages and graph show and
 its process owner agrees to. No credential can carry the seed actor, so only the application's own
@@ -225,4 +228,6 @@ an accident there:
 - Once by hand, cold, as EHOS runs it, against a development database whose schema is migrated:
   `EHOS_ENVIRONMENT=dev mix run --no-start -e "<App>.Seed.run()"`, twice. It runs under
   `config/dev.exs`, which allows the seed, and sets no `EHOS_SEED_RUN`. If it fails with
-  `outside_seed_run`, add the line of "Where may the seed act?" to `config/dev.exs`.
+  `outside_seed_run`, add the line of "Where may the seed act?" to `config/dev.exs`. If the line
+  is there, unset `EHOS_ISSUER`, `EHOS_AUDIENCE`, `RELEASE_NAME` and `RELEASE_ROOT` in the shell,
+  and run it with `mix run`, not from a release: the engine refuses the seed where one is set.

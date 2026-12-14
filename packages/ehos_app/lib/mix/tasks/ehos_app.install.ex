@@ -4036,7 +4036,8 @@ if Code.ensure_loaded?(Igniter) do
           engine_left(kept),
           verifier_left(kept),
           development_left(igniter, kept),
-          bus_left(igniter, kept)
+          bus_left(igniter, kept),
+          seed_left(igniter, kept)
         ])
 
       Igniter.add_warning(igniter, """
@@ -4080,6 +4081,26 @@ if Code.ensure_loaded?(Igniter) do
         Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
         gives in production, and the bus in memory in development and the tests. Run the
         installer again once the project is on ehos_contract's release.\
+        """
+      end
+    end
+
+    # An engine from 0.23.0 refuses the seed under Mix without the line, and one before it stops
+    # on the unknown key, so the run cannot tell which a commit of the project's own needs.
+    defp seed_left(igniter, kept) do
+      if List.keymember?(kept, :ehos_contract, 0) and
+           not Igniter.Project.Config.configures_key?(
+             igniter,
+             "dev.exs",
+             :ehos_contract,
+             :allow_seed
+           ) do
+        """
+
+        The seed was not allowed in development and the tests: from ehos_contract's release
+        v0.23.0, the engine refuses it there without `config :ehos_contract, allow_seed: true` in
+        config/dev.exs and config/test.exs. Add the line once the project is on that release, or
+        run the installer again then.\
         """
       end
     end

@@ -131,9 +131,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Migrations do
                  Events between applications were not set up: ehos_bus, the adapter to the bus proxy EHOS
                  gives in production, and the bus in memory in development and the tests. Run the
                  installer again once the project is on ehos_contract's release.
+                 The seed was not allowed in development and the tests: from ehos_contract's release
+                 v0.23.0, the engine refuses it there without `config :ehos_contract, allow_seed: true` in
+                 config/dev.exs and config/test.exs. Add the line once the project is on that release, or
+                 run the installer again then.
                  """
                ]
 
+      refute content(upgraded, "config/dev.exs") =~ "allow_seed"
+      refute content(upgraded, "config/test.exs") =~ "allow_seed"
       refute dep(upgraded, :ehos_bus)
       refute content(upgraded, "lib/test/application.ex") =~ "Test.InMemoryBus"
       refute content(upgraded, "config/dev.exs") =~ "bus:"

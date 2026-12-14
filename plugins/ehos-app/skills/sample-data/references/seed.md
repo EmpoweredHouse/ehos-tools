@@ -89,7 +89,8 @@ the seed adds nothing again. Each contract that named the seed in a `by:` gets a
 From ehos_contract 0.23.0, the engine accepts the seed in the seed run that EHOS starts. Outside
 EHOS, it accepts the seed under Mix in `:dev` or `:test`, where the configuration allows it. An application made before ehos_app takes
 that version has no such line, so its seed's test and `mix ecto.setup` fail with
-`:outside_seed_run`. `mix ehos_app.install` adds the line when you upgrade. If you write it by
+`:outside_seed_run`. `mix ehos_app.install` adds the line when you upgrade, unless the project
+keeps ehos_contract on a commit of its own, which it says. If you write it by
 hand, add it to `config/dev.exs` and `config/test.exs`, never to `config/config.exs`:
 
 ```elixir
