@@ -78,8 +78,17 @@ defmodule EhosRelease.FragmentTest do
 
     assert Fragment.read(Source.checkout(dir), @config, ["shop"]) == {[], []}
 
-    assert {[%Fragment{project: "shop-ui"}], []} =
-             Fragment.read(Source.checkout(dir), @config, ["shop-ui"])
+    assert Fragment.read(Source.checkout(dir), @config, ["shop-ui"]) ==
+             {[
+                %Fragment{
+                  file: ".changes/unreleased/shop-ui-a.yaml",
+                  project: "shop-ui",
+                  kind: "Fixed",
+                  body: "A thing",
+                  breaking: false,
+                  issue: "EmpoweredHouse/eh-os#7"
+                }
+              ], []}
 
     assert Fragment.project(".changes/unreleased/shop-ui-a.yaml", @config) == "shop-ui"
     assert Fragment.project(".changes/unreleased/shop_ui-a.yaml", @config) == "shop_ui"
