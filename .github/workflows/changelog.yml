@@ -177,7 +177,7 @@ jobs:
           # in quotes, as YAML writes a scalar.
           project_of() {
             git show "HEAD:$1" | tr -d '\r' |
-              sed -nE "s/^project:[[:space:]]*[\"']?([a-z_]+)[\"']?[[:space:]]*\$/\1/p"
+              sed -nE "s/^project:[[:space:]]+(\"([a-z_]+)\"|'([a-z_]+)'|([a-z_]+))[[:space:]]*\$/\2\3\4/p"
           }
           projects=$(
             git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
@@ -243,10 +243,14 @@ jobs:
               '.changes/unreleased/*.yaml' '.changes/unreleased/*.yml' |
               while IFS= read -r fragment; do
                 project=$(project_of "$fragment")
+                if [ -z "$project" ]; then
+                  echo "::error::$fragment has no line 'project: <key>' that a release reads. Write it as 'changie new' does."
+                  continue
+                fi
                 case "${fragment##*/}" in
                   *.yml) echo "::error::$fragment ends in .yml, and a release removes only a fragment that ends in .yaml. Name it as 'changie new' does." ;;
                   "$project"-*) ;;
-                  *) echo "::error::$fragment is a fragment of ${project:-no project}, and its name does not start with $project-, from which a release reads its project. Name it as 'changie new' does." ;;
+                  *) echo "::error::$fragment is a fragment of $project, and its name does not start with $project-, from which a release reads its project. Name it as 'changie new' does." ;;
                 esac
               done
           )

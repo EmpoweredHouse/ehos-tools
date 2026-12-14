@@ -25,10 +25,9 @@ defmodule EhosRelease.Fragment do
 
   @doc """
   The fragments of `projects` not released yet, and a refusal for each file in the directory of
-  fragments that is not one, whatever its project, and for each fragment of `projects`, or named
-  for one of them, whose file name does not start with its project, and for each fragment of `projects` that
-  ends in `.yml`. Fragments of other projects
-  are left out.
+  fragments that is not one, whatever its project, for each fragment of `projects`, or named for
+  one of them, whose file name does not start with its project, and for each fragment of
+  `projects` that ends in `.yml`. Fragments of other projects are left out.
   """
   @spec read(Source.t(), ChangieConfig.t(), [String.t()]) :: {[t()], [String.t()]}
   def read(%Source{} = source, %ChangieConfig{} = config, projects) do

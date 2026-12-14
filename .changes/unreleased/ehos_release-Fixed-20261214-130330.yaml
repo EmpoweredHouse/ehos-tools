@@ -3,9 +3,10 @@ kind: Fixed
 body: |-
     A release pull request that changes a file under `.changes/` other than the fragments of the
     projects it moves, which it removes, and their notes, which it adds, is refused at each stage.
-    Before, a release could delete the notes of an earlier release of another package. A fragment
-    whose file name does not start with its project and a hyphen, as `changie new` writes it, is now
-    refused when the release opens, and so is a fragment that ends in `.yml`: rename it.
+    Before, a release could delete the notes of an earlier release of another package. A fragment of
+    a package that the release moves, whose file name does not start with its project and a hyphen
+    as `changie new` writes it, or that ends in `.yml`, now stops the release when it opens: rename
+    it.
 time: 2026-12-14T13:03:30.332193+01:00
 custom:
     Breaking: "No"
