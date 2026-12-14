@@ -91,7 +91,8 @@ defmodule Ehosctl.Upgrade do
           Install.sign_in_options() ++
           Install.mail_options() ++
           Install.switch_options() ++
-          Install.allowed_domains_options() ++ Install.github_app_options(),
+          Install.allowed_domains_options() ++
+          Install.github_app_options() ++ Install.ingress_options(),
       flags:
         [
           allow_downgrade: [
@@ -110,7 +111,8 @@ defmodule Ehosctl.Upgrade do
         ] ++
           Install.four_eyes_flags() ++
           Install.mail_flags() ++
-          Install.switch_flags() ++ Install.allowed_domains_flags() ++ Install.github_app_flags()
+          Install.switch_flags() ++
+          Install.allowed_domains_flags() ++ Install.github_app_flags() ++ Install.ingress_flags()
     ]
   end
 
@@ -181,6 +183,7 @@ defmodule Ehosctl.Upgrade do
 
     domains = domain_arguments(parsed)
     github_app = github_app_arguments(parsed)
+    uncapped = uncapped_arguments(parsed)
 
     not_applied =
       for {given, what} <- [
@@ -188,7 +191,8 @@ defmodule Ehosctl.Upgrade do
             {four_eyes, "the four-eyes setting"},
             {mail, "the mail settings"},
             {domains, "the allowed domains"},
-            {github_app, "the GitHub App"}
+            {github_app, "the GitHub App"},
+            {uncapped, "the uncapped addresses"}
           ],
           given != "",
           do: what
@@ -198,7 +202,7 @@ defmodule Ehosctl.Upgrade do
         do: " --host #{EhosPlatform.Shell.word(parsed.options[:host])}",
         else: ""
 
-    options = host <> limits <> four_eyes <> mail <> domains <> github_app
+    options = host <> limits <> four_eyes <> mail <> domains <> github_app <> uncapped
     again = "ehosctl install --installation #{name} --version #{from.version}#{options}"
 
     if not_applied != [],
@@ -504,6 +508,16 @@ defmodule Ehosctl.Upgrade do
       )
 
     given <> no_domains(parsed.flags[:no_allowed_domains])
+  end
+
+  defp uncapped_arguments(parsed) do
+    given =
+      Enum.map_join(
+        parsed.options[:ingress_uncapped] || [],
+        &" --ingress-uncapped #{EhosPlatform.Shell.word(&1)}"
+      )
+
+    if parsed.flags[:no_ingress_uncapped], do: given <> " --no-ingress-uncapped", else: given
   end
 
   defp no_domains(true), do: " --no-allowed-domains"

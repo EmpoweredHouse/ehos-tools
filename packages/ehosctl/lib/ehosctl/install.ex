@@ -47,6 +47,12 @@ defmodule Ehosctl.Install do
   list not given again would be emptied. `EhosPlatform.Install` refuses a domain on the Public
   Suffix List, the console's host, and allowed domains without public certificates.
 
+  EHOS limits the connections that one client address holds open, and those of all addresses
+  together (eh-os D-229). `--ingress-uncapped`, given once for each, names addresses outside both
+  limits, such as a proxy in front of EHOS, and replaces the list; `--no-ingress-uncapped` empties
+  it. With neither, the list that Traefik's release has is kept. `EhosPlatform.Install` refuses an
+  address that is not IPv4, and a range that holds the addresses of the cluster's pods.
+
   The installation's GitHub App, through which each person links a GitHub account by signing in
   with GitHub (eh-os D-222), is registered on GitHub by `--github-app`, under the GitHub account
   of the person who runs it or the organization `--github-app-owner` names, and kept by every
@@ -112,13 +118,15 @@ defmodule Ehosctl.Install do
         ] ++
           sign_in_options() ++
           mail_options() ++
-          switch_options() ++ allowed_domains_options() ++ github_app_options(),
+          switch_options() ++
+          allowed_domains_options() ++ github_app_options() ++ ingress_options(),
       flags:
         four_eyes_flags() ++
           mail_flags() ++
           switch_flags() ++
           public_certificates_flags() ++
           allowed_domains_flags() ++
+          ingress_flags() ++
           github_app_flags() ++
           [
             yes: [
@@ -163,6 +171,64 @@ defmodule Ehosctl.Install do
             "for a domain that is not allowed."
       ]
     ]
+  end
+
+  @doc """
+  The option that names the client addresses that Traefik holds outside its bounds of connections
+  (eh-os D-229), `install`'s and `upgrade`'s.
+  """
+  @spec ingress_options() :: keyword()
+  def ingress_options do
+    [
+      ingress_uncapped: [
+        long: "--ingress-uncapped",
+        value_name: "ADDRESS",
+        multiple: true,
+        help:
+          "A client address that EHOS does not limit to 64 open connections, such as a proxy " <>
+            "in front of EHOS or an office behind one address. Give it once for each address; " <>
+            "the list replaces the list that EHOS has. By default EHOS keeps its list. " <>
+            "Format: an IPv4 address, or a range such as 198.51.100.0/24."
+      ]
+    ]
+  end
+
+  @doc "The flag that empties the uncapped addresses (eh-os D-229), `install`'s and `upgrade`'s."
+  @spec ingress_flags() :: keyword()
+  def ingress_flags do
+    [
+      no_ingress_uncapped: [
+        long: "--no-ingress-uncapped",
+        help: "Limit the connections of each client address again, of the addresses listed too."
+      ]
+    ]
+  end
+
+  @doc """
+  The client addresses to hold outside Traefik's bounds (eh-os D-229): those `--ingress-uncapped`
+  in `parsed` gives, `[]` for `--no-ingress-uncapped`, else `nil`, which keeps those Traefik's
+  release passes now.
+  """
+  @spec ingress_uncapped(Optimus.ParseResult.t()) ::
+          {:ok, [String.t()] | nil} | {:error, :invalid, Ehosctl.Failure.message()}
+  def ingress_uncapped(parsed) do
+    given = parsed.options[:ingress_uncapped] || []
+
+    case {given, parsed.flags[:no_ingress_uncapped] == true} do
+      {[], false} ->
+        {:ok, nil}
+
+      {[], true} ->
+        {:ok, []}
+
+      {_given, true} ->
+        {:error, :invalid,
+         "--no-ingress-uncapped removes all uncapped addresses, so it takes no " <>
+           "--ingress-uncapped. Give one of them."}
+
+      {given, false} ->
+        {:ok, given}
+    end
   end
 
   # eh-os D-155: the first EHOS whose chart takes `environments.domains.allowed`.
@@ -266,14 +332,17 @@ defmodule Ehosctl.Install do
          # eh-os D-170, T-29: kept, as Helm would otherwise drop the list.
          {:ok, external} <- external_databases(installed, version),
          # eh-os D-222: kept, as Helm would otherwise drop the app's client id.
-         {:ok, github_app} <- github_app(parsed, installed.github_app, version) do
+         {:ok, github_app} <- github_app(parsed, installed.github_app, version),
+         # eh-os D-229: nil, which the installer reads as the list Traefik's release has.
+         {:ok, ingress_uncapped} <- ingress_uncapped(parsed) do
       {:ok,
        [
          sign_in: sign_in,
          four_eyes: four_eyes,
          mail: mail,
          allowed_domains: allowed_domains,
-         github_app: github_app
+         github_app: github_app,
+         ingress_uncapped: ingress_uncapped
        ] ++ external}
     end
   end
@@ -1386,6 +1455,7 @@ defmodule Ehosctl.Install do
                    four_eyes: Keyword.get(opts, :four_eyes),
                    mail: Keyword.get(opts, :mail),
                    allowed_domains: Keyword.get(opts, :allowed_domains),
+                   ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
                    external_databases: Keyword.get(opts, :external_databases),
                    external_under_development: Keyword.get(opts, :external_under_development),
                    smtp_password: smtp_password(opts, env),

@@ -10,6 +10,7 @@ defmodule EhosPlatform.InstallTest do
   alias EhosPlatform.DnsMock
   alias EhosPlatform.EnvMock
   alias EhosPlatform.ExternalDatabases
+  alias EhosPlatform.IngressBounds
   alias EhosPlatform.Install
   alias EhosPlatform.PublicCertificates
   alias EhosPlatform.Report
@@ -3504,6 +3505,128 @@ defmodule EhosPlatform.InstallTest do
     end
   end
 
+  describe "server/1, with addresses outside Traefik's bounds" do
+    setup %{tmp_dir: tmp_dir} do
+      home = Path.join(tmp_dir, "ehos")
+      dir = Path.join(home, "trial")
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "kubeconfig"), "{}")
+      File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"152.70.8.238","port":16443}))
+
+      opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
+        runner: CommandRunnerMock,
+        source: @source,
+        home: home,
+        digest: @digest,
+        token: @token,
+        username: "octocat",
+        env: EnvMock,
+        clock: ClockMock
+      ]
+
+      stub(EnvMock, :get, fn _name -> nil end)
+      stub(EnvMock, :user_home, fn -> @system_home end)
+      stub(ClockMock, :sleep, fn _ms -> :ok end)
+      stub_now()
+
+      %{opts: opts, dir: dir}
+    end
+
+    # eh-os D-229: a proxy in front of EHOS, or an office behind one address, goes from the public
+    # entrypoints straight to the inner ones, behind a header of its own.
+    test "gives Traefik routers that pass the addresses given by both bounds", %{opts: opts} do
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} =
+               Install.server(
+                 Keyword.put(opts, :ingress_uncapped, ["203.0.113.7", "198.51.100.0/24"])
+               )
+
+      rule = "HostSNI(`*`) && (ClientIP(`203.0.113.7`) || ClientIP(`198.51.100.0/24`))"
+      tcp = traefik_file_provider(calls.())["tcp"]
+
+      assert Map.take(tcp["routers"], ["edge-uncapped", "edge-web-uncapped"]) == %{
+               "edge-uncapped" => uncapped_router("edge", rule, "websecure-uncapped"),
+               "edge-web-uncapped" => uncapped_router("edge-web", rule, "web-uncapped")
+             }
+
+      assert Map.take(tcp["services"], ["websecure-uncapped", "web-uncapped"]) == %{
+               "websecure-uncapped" => loopback("127.0.0.1:8444", 2),
+               "web-uncapped" => loopback("127.0.0.1:8001", 2)
+             }
+    end
+
+    test "keeps the addresses Traefik's routers pass when none are given", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      calls =
+        record_calls([
+          {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}},
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} = Install.server(opts)
+
+      assert traefik_file_provider(calls.())["tcp"]["routers"]["edge-uncapped"] ==
+               uncapped_router(
+                 "edge",
+                 "HostSNI(`*`) && (ClientIP(`203.0.113.7`))",
+                 "websecure-uncapped"
+               )
+    end
+
+    test "removes them for an empty list", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      calls = record_calls([{{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}}])
+
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :ingress_uncapped, []))
+
+      refute Map.has_key?(traefik_file_provider(calls.())["tcp"]["routers"], "edge-uncapped")
+    end
+
+    test "refuses an address that is not IPv4, before it asks the cluster anything", %{
+      opts: opts,
+      dir: dir
+    } do
+      calls = record_calls()
+
+      assert Install.server(Keyword.put(opts, :ingress_uncapped, ["203.0.113.7", "2001:db8::1"])) ==
+               {:error,
+                ~s("2001:db8::1" is not an IPv4 address or range. Give an address, such as ) <>
+                  "203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed"}
+
+      assert calls.() == server_calls(dir, [])
+    end
+
+    # Every pod in the range would pass both bounds: refused before anything changes.
+    test "refuses a range that holds addresses of the cluster's pods", %{opts: opts} do
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert Install.server(Keyword.put(opts, :ingress_uncapped, ["10.0.0.0/8"])) ==
+               {:error,
+                "10.0.0.0/8 holds addresses of the cluster's pods (10.42.0.0/24): every pod " <>
+                  "would pass the bounds of the connections to Traefik. Give the address of " <>
+                  "the proxy or the office alone. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+      refute Enum.any?(calls.(), &match?({"kubectl", ["apply" | _]}, &1))
+    end
+  end
+
   # The cluster as the public certificates' steps find it: the console's Certificate with `issuer`
   # ("" for none), and, `held`, acme-dns's account, both keys and both issuers there already.
   @public_account %{"fulldomain" => @challenge, "username" => "u", "password" => "p"}
@@ -6791,6 +6914,14 @@ defmodule EhosPlatform.InstallTest do
 
   defp json_value([path, json]), do: {path, Jason.decode!(json)}
 
+  defp uncapped_router(entry_point, rule, service),
+    do: %{
+      "entryPoints" => "{#{entry_point}}",
+      "rule" => rule,
+      "priority" => "100",
+      "service" => service
+    }
+
   defp tcp_router(entry_point, middleware, service),
     do: %{
       "entryPoints" => "{#{entry_point}}",
@@ -7384,9 +7515,14 @@ defmodule EhosPlatform.InstallTest do
   defp checked_steps(k3s? \\ false),
     do: [
       {:kubectl, ["get", "nodes", "-o", "jsonpath={.items[*].status.allocatable.cpu}"]},
-      version_step()
+      version_step(),
+      uncapped_step()
       | bundled_traefik_steps(k3s?)
     ]
+
+  # Traefik's values, read for the addresses its routers pass by its bounds (eh-os D-229).
+  defp uncapped_step,
+    do: {:helm, ["get", "values", "traefik", "--namespace", "ehos-ingress", "--output", "json"]}
 
   # The API server's own version, asked so an older Kubernetes is warned about (eh-os D-148).
   defp version_step, do: {:kubectl, ["get", "--raw", "/version", "--request-timeout=10s"]}

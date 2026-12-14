@@ -34,6 +34,7 @@ defmodule EhosPlatform.Install do
   alias EhosPlatform.Env
   alias EhosPlatform.ExternalDatabases
   alias EhosPlatform.Failure
+  alias EhosPlatform.IngressBounds
   alias EhosPlatform.Move
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicCertificates
@@ -99,62 +100,6 @@ defmodule EhosPlatform.Install do
   @traefik_version "42.0.0"
   @traefik_chart "oci://ghcr.io/traefik/helm/traefik@sha256:779f04f7aa930daddba2aacf0f4a75c8d83cac477c00996372680b61fdf423aa"
   @traefik_image "v3.7.15@sha256:0f6150202bc1fed72a7bd2107460eaa510e5b8a905f3fdb5b84f2c8619c33368"
-  # eh-os D-229: the connections Traefik holds, at most 64 from one address and 280 from all on
-  # 443, 16 and 64 on 80. A full connection costs about 1 MiB: 280 and 64 fill the 345 MiB its
-  # 512Mi leaves once idle and the MCP server's route are counted, and one address takes a fifth.
-  @traefik_bounds %{
-    "tcp" => %{
-      "routers" => %{
-        "edge" => %{
-          "entryPoints" => ["edge"],
-          "rule" => "HostSNI(`*`)",
-          "middlewares" => ["edge-address"],
-          "service" => "mid"
-        },
-        "edge-web" => %{
-          "entryPoints" => ["edge-web"],
-          "rule" => "HostSNI(`*`)",
-          "middlewares" => ["edge-web-address"],
-          "service" => "mid-web"
-        },
-        "mid" => %{
-          "entryPoints" => ["mid"],
-          "rule" => "HostSNI(`*`)",
-          "middlewares" => ["mid-total"],
-          "service" => "websecure"
-        },
-        "mid-web" => %{
-          "entryPoints" => ["mid-web"],
-          "rule" => "HostSNI(`*`)",
-          "middlewares" => ["mid-web-total"],
-          "service" => "web"
-        }
-      },
-      "middlewares" => %{
-        "edge-address" => %{"inFlightConn" => %{"amount" => 64}},
-        "edge-web-address" => %{"inFlightConn" => %{"amount" => 16}},
-        "mid-total" => %{"inFlightConn" => %{"amount" => 280}},
-        "mid-web-total" => %{"inFlightConn" => %{"amount" => 64}}
-      },
-      # The middle services add the header naming the client; the inner ones pass it on.
-      "services" => %{
-        "mid" => %{
-          "loadBalancer" => %{
-            "proxyProtocol" => %{"version" => 2},
-            "servers" => [%{"address" => "127.0.0.1:8445"}]
-          }
-        },
-        "mid-web" => %{
-          "loadBalancer" => %{
-            "proxyProtocol" => %{"version" => 2},
-            "servers" => [%{"address" => "127.0.0.1:8002"}]
-          }
-        },
-        "websecure" => %{"loadBalancer" => %{"servers" => [%{"address" => "127.0.0.1:8444"}]}},
-        "web" => %{"loadBalancer" => %{"servers" => [%{"address" => "127.0.0.1:8001"}]}}
-      }
-    }
-  }
   @ingress_namespace "ehos-ingress"
   # eh-os D-117: where EHOS keeps applications' addresses, which Traefik reads beside its own.
   @addresses_namespace "ehos-addresses"
@@ -198,10 +143,14 @@ defmodule EhosPlatform.Install do
                 kubeconfig: nil,
                 runner: CommandRunnerImpl,
                 progress: &__MODULE__.quiet/1,
-                clock: ClockImpl
+                clock: ClockImpl,
+                ingress_uncapped: []
               ]
 
-  @typedoc "The cluster EHOS is installed into, and the console's host there."
+  @typedoc """
+  The cluster EHOS is installed into, the console's host there, and the client addresses Traefik
+  holds outside its bounds of connections (eh-os D-229).
+  """
   @type t :: %__MODULE__{
           context: String.t(),
           host: String.t(),
@@ -210,7 +159,8 @@ defmodule EhosPlatform.Install do
           runner: module(),
           progress: (Report.event() -> any()),
           clock: module(),
-          server_command: String.t()
+          server_command: String.t(),
+          ingress_uncapped: [String.t()]
         }
 
   @doc false
@@ -380,6 +330,7 @@ defmodule EhosPlatform.Install do
     with {:ok, digest} <- digest(Keyword.get(opts, :digest)),
          # Refused before anything changes, not when the chart is pulled after the prerequisites.
          :ok <- ehos_chart(Keyword.fetch!(opts, :source)),
+         {:ok, uncapped_given} <- uncapped_given(Keyword.get(opts, :ingress_uncapped)),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
          {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
          {:ok, host} <- host(opts, dir, tunnel),
@@ -395,6 +346,8 @@ defmodule EhosPlatform.Install do
            server_command: server_command
          },
          :ok <- reachable(target, tunnel),
+         {:ok, uncapped} <- ingress_uncapped(target, uncapped_given),
+         target = %{target | ingress_uncapped: uncapped},
          # eh-os#823: what refuses is decided before k3s's Traefik is switched out, which takes
          # the console down until the chart is installed again.
          {:ok, switch} <- traefik_switch(target, dir, opts),
@@ -3009,7 +2962,7 @@ defmodule EhosPlatform.Install do
          {:ok, _rendered} <- apply_for_host(target, @addresses_namespace_manifest),
          :ok <-
            Enum.reduce_while(
-             prerequisite_releases(),
+             prerequisite_releases(target.ingress_uncapped),
              :ok,
              &prerequisite_installed(target, &1, &2)
            ),
@@ -3345,7 +3298,8 @@ defmodule EhosPlatform.Install do
 
   @doc false
   # Each prerequisite as Helm knows it: its release, namespace, chart and version, and the values
-  # it is installed with, which `helm get values` gives back as they are written here.
+  # it is installed with, which `helm get values` gives back as they are written here; Traefik's
+  # with the routers that pass `uncapped` by its bounds (eh-os D-229).
   #
   # ehos-tools#576: each long-running pod requests half again the most memory it used, idle beside
   # one EHOS installation or issuing and renewing 300 certificates on k3d, rounded up to 16 MiB, and
@@ -3355,7 +3309,7 @@ defmodule EhosPlatform.Install do
   # request, moves the OOM killer's choice much (-997); a request alone takes a pod from
   # BestEffort's 1000 to Burstable's 987 to 995 on an 8 GiB node. The requests come out of what an
   # installation has for EHOS (eh-os D-142).
-  def prerequisite_releases do
+  def prerequisite_releases(uncapped \\ []) do
     [
       %{
         title: "CloudNativePG",
@@ -3464,7 +3418,7 @@ defmodule EhosPlatform.Install do
               "allowExternalNameServices" => true,
               "crossProviderNamespaces" => [@ingress_namespace]
             },
-            "file" => %{"enabled" => true, "content" => @traefik_bounds}
+            "file" => %{"enabled" => true, "content" => IngressBounds.routers(uncapped)}
           },
           # EmpoweredHouse/eh-os#2470: a client reaches `edge` (443) or `edge-web` (80), whose TCP
           # router holds at most so many connections from its address and passes each, behind a
@@ -3473,16 +3427,9 @@ defmodule EhosPlatform.Install do
           # them all, and passes the bytes, header included, to `websecure` or `web`. These keep
           # every route, the console's passthrough with them, and read the header from loopback
           # alone; no other entrypoint reads one, so no client names another address. The routers
-          # are `@traefik_bounds`, from the file provider. Routers that name no entrypoint stay on
-          # `websecure` and `web`.
-          "ports" => %{
-            "edge" => public_port(8443, 443),
-            "edge-web" => public_port(8000, 80),
-            "mid" => loopback_port(8445),
-            "mid-web" => loopback_port(8002),
-            "websecure" => inner_port(8444),
-            "web" => inner_port(8001)
-          },
+          # are `EhosPlatform.IngressBounds`', from the file provider, with the target's uncapped
+          # addresses. Routers that name no entrypoint stay on `websecure` and `web`.
+          "ports" => IngressBounds.ports(),
           # A full HTTP/2 connection, each stream an answer the client does not read, costs Traefik
           # about 1 MiB with 8 streams, and 2 to 3.5 MiB with 32: 8 lets 280 fit its memory.
           "additionalArguments" => [
@@ -3510,21 +3457,49 @@ defmodule EhosPlatform.Install do
     ]
   end
 
-  # A port of Traefik's Service, open to every client.
-  defp public_port(port, exposed),
-    do: %{"port" => port, "expose" => %{"default" => true}, "exposedPort" => exposed}
+  defp uncapped_given(nil), do: {:ok, nil}
+  defp uncapped_given(given), do: IngressBounds.check(given)
 
-  # A port on the pod's loopback alone, outside the Service.
-  defp loopback_port(port),
-    do: %{"port" => port, "hostIP" => "127.0.0.1", "expose" => %{"default" => false}}
+  # eh-os D-229: the addresses given, or those Traefik's release passes by when none are; either
+  # refused, before anything changes, where they hold a pod's address.
+  defp ingress_uncapped(target, given) do
+    with {:ok, uncapped} <- running_or_given(target, given),
+         {:ok, pods} <- pod_ranges(target, uncapped),
+         :ok <- IngressBounds.outside_pods(uncapped, pods),
+         do: {:ok, uncapped}
+  end
 
-  # One of the entrypoints that hold every route: on loopback, reading the PROXY header only from
-  # it, and the entrypoints of a route that names none.
-  defp inner_port(port),
-    do:
-      port
-      |> loopback_port()
-      |> Map.merge(%{"asDefault" => true, "proxyProtocol" => %{"trustedIPs" => ["127.0.0.1/32"]}})
+  defp running_or_given(target, nil) do
+    case helm_json(target, [
+           "get",
+           "values",
+           "traefik",
+           "--namespace",
+           @ingress_namespace,
+           "--output",
+           "json"
+         ]) do
+      {:ok, values} -> {:ok, IngressBounds.running(values)}
+      _none -> {:ok, []}
+    end
+  end
+
+  defp running_or_given(_target, given), do: {:ok, given}
+
+  # The ranges the cluster gives its nodes' pods; none where its network plugin does not say them.
+  defp pod_ranges(_target, []), do: {:ok, []}
+
+  defp pod_ranges(target, _uncapped) do
+    with {:ok, ranges} <-
+           read_value(target, [
+             "get",
+             "nodes",
+             "--request-timeout=10s",
+             "-o",
+             "jsonpath={.items[*].spec.podCIDRs[*]}"
+           ]),
+         do: {:ok, String.split(ranges)}
+  end
 
   defp prerequisite(target, release) do
     if installed?(target, release) do
