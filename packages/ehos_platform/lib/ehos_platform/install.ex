@@ -99,6 +99,62 @@ defmodule EhosPlatform.Install do
   @traefik_version "42.0.0"
   @traefik_chart "oci://ghcr.io/traefik/helm/traefik@sha256:779f04f7aa930daddba2aacf0f4a75c8d83cac477c00996372680b61fdf423aa"
   @traefik_image "v3.7.15@sha256:0f6150202bc1fed72a7bd2107460eaa510e5b8a905f3fdb5b84f2c8619c33368"
+  # eh-os D-229: the connections Traefik holds, at most 64 from one address and 280 from all on
+  # 443, 16 and 64 on 80. A full connection costs about 1 MiB: 280 and 64 fill the 345 MiB its
+  # 512Mi leaves once idle and the MCP server's route are counted, and one address takes a fifth.
+  @traefik_bounds %{
+    "tcp" => %{
+      "routers" => %{
+        "edge" => %{
+          "entryPoints" => ["edge"],
+          "rule" => "HostSNI(`*`)",
+          "middlewares" => ["edge-address"],
+          "service" => "mid"
+        },
+        "edge-web" => %{
+          "entryPoints" => ["edge-web"],
+          "rule" => "HostSNI(`*`)",
+          "middlewares" => ["edge-web-address"],
+          "service" => "mid-web"
+        },
+        "mid" => %{
+          "entryPoints" => ["mid"],
+          "rule" => "HostSNI(`*`)",
+          "middlewares" => ["mid-total"],
+          "service" => "websecure"
+        },
+        "mid-web" => %{
+          "entryPoints" => ["mid-web"],
+          "rule" => "HostSNI(`*`)",
+          "middlewares" => ["mid-web-total"],
+          "service" => "web"
+        }
+      },
+      "middlewares" => %{
+        "edge-address" => %{"inFlightConn" => %{"amount" => 64}},
+        "edge-web-address" => %{"inFlightConn" => %{"amount" => 16}},
+        "mid-total" => %{"inFlightConn" => %{"amount" => 280}},
+        "mid-web-total" => %{"inFlightConn" => %{"amount" => 64}}
+      },
+      # The middle services add the header naming the client; the inner ones pass it on.
+      "services" => %{
+        "mid" => %{
+          "loadBalancer" => %{
+            "proxyProtocol" => %{"version" => 2},
+            "servers" => [%{"address" => "127.0.0.1:8445"}]
+          }
+        },
+        "mid-web" => %{
+          "loadBalancer" => %{
+            "proxyProtocol" => %{"version" => 2},
+            "servers" => [%{"address" => "127.0.0.1:8002"}]
+          }
+        },
+        "websecure" => %{"loadBalancer" => %{"servers" => [%{"address" => "127.0.0.1:8444"}]}},
+        "web" => %{"loadBalancer" => %{"servers" => [%{"address" => "127.0.0.1:8001"}]}}
+      }
+    }
+  }
   @ingress_namespace "ehos-ingress"
   # eh-os D-117: where EHOS keeps applications' addresses, which Traefik reads beside its own.
   @addresses_namespace "ehos-addresses"
@@ -3407,8 +3463,32 @@ defmodule EhosPlatform.Install do
             "kubernetesCRD" => %{
               "allowExternalNameServices" => true,
               "crossProviderNamespaces" => [@ingress_namespace]
-            }
+            },
+            "file" => %{"enabled" => true, "content" => @traefik_bounds}
           },
+          # EmpoweredHouse/eh-os#2470: a client reaches `edge` (443) or `edge-web` (80), whose TCP
+          # router holds at most so many connections from its address and passes each, behind a
+          # PROXY v2 header naming it, to a middle entrypoint on the pod's loopback. Every
+          # connection reaches that one from 127.0.0.1, so its router holds at most so many of
+          # them all, and passes the bytes, header included, to `websecure` or `web`. These keep
+          # every route, the console's passthrough with them, and read the header from loopback
+          # alone; no other entrypoint reads one, so no client names another address. The routers
+          # are `@traefik_bounds`, from the file provider. Routers that name no entrypoint stay on
+          # `websecure` and `web`.
+          "ports" => %{
+            "edge" => public_port(8443, 443),
+            "edge-web" => public_port(8000, 80),
+            "mid" => loopback_port(8445),
+            "mid-web" => loopback_port(8002),
+            "websecure" => inner_port(8444),
+            "web" => inner_port(8001)
+          },
+          # A full HTTP/2 connection, each stream an answer the client does not read, costs Traefik
+          # about 1 MiB with 8 streams, and 2 to 3.5 MiB with 32: 8 lets 280 fit its memory.
+          "additionalArguments" => [
+            "--entryPoints.web.http2.maxConcurrentStreams=8",
+            "--entryPoints.websecure.http2.maxConcurrentStreams=8"
+          ],
           # Each client's own address, which the PROXY protocol header names to the governance
           # plane, so it holds each client to its share of the console's connections; behind
           # ServiceLB, a client entering through a node with no Traefik pod is that node's.
@@ -3429,6 +3509,22 @@ defmodule EhosPlatform.Install do
       }
     ]
   end
+
+  # A port of Traefik's Service, open to every client.
+  defp public_port(port, exposed),
+    do: %{"port" => port, "expose" => %{"default" => true}, "exposedPort" => exposed}
+
+  # A port on the pod's loopback alone, outside the Service.
+  defp loopback_port(port),
+    do: %{"port" => port, "hostIP" => "127.0.0.1", "expose" => %{"default" => false}}
+
+  # One of the entrypoints that hold every route: on loopback, reading the PROXY header only from
+  # it, and the entrypoints of a route that names none.
+  defp inner_port(port),
+    do:
+      port
+      |> loopback_port()
+      |> Map.merge(%{"asDefault" => true, "proxyProtocol" => %{"trustedIPs" => ["127.0.0.1/32"]}})
 
   defp prerequisite(target, release) do
     if installed?(target, release) do
@@ -3470,7 +3566,7 @@ defmodule EhosPlatform.Install do
       ["upgrade", "--install", release.release, chart] ++
         ["--namespace", release.namespace, "--create-namespace"] ++
         ["--server-side=true", "--force-conflicts"] ++
-        Enum.flat_map(set_values(release.values), &["--set", &1]) ++ args ++ ["--wait"]
+        set_flags(release.values) ++ args ++ ["--wait"]
     )
   end
 
@@ -3541,20 +3637,24 @@ defmodule EhosPlatform.Install do
   end
 
   @doc false
-  # `--set` arguments for nested values, keys sorted so the arguments do not depend on a map's
-  # order. A list is Helm's `{a,b}`, of names, which hold no comma.
-  def set_values(values, prefix \\ []) do
+  # Helm's arguments for nested values, keys sorted so the arguments do not depend on a map's
+  # order: `--set` for each, a list as Helm's `{a,b}`, of names, which hold no comma; `--set-json`
+  # for a list of maps, which `--set` cannot write.
+  def set_flags(values, prefix \\ []) do
     values
     |> Enum.sort()
     |> Enum.flat_map(fn
       {key, nested} when is_map(nested) ->
-        set_values(nested, prefix ++ [key])
+        set_flags(nested, prefix ++ [key])
+
+      {key, [%{} | _] = maps} ->
+        ["--set-json", "#{Enum.join(prefix ++ [key], ".")}=#{Jason.encode!(maps)}"]
 
       {key, list} when is_list(list) ->
-        ["#{Enum.join(prefix ++ [key], ".")}={#{Enum.join(list, ",")}}"]
+        ["--set", "#{Enum.join(prefix ++ [key], ".")}={#{Enum.join(list, ",")}}"]
 
       {key, value} ->
-        ["#{Enum.join(prefix ++ [key], ".")}=#{value}"]
+        ["--set", "#{Enum.join(prefix ++ [key], ".")}=#{value}"]
     end)
   end
 

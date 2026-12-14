@@ -3972,6 +3972,70 @@ defmodule EhosPlatform.InstallTest do
              }
     end
 
+    # EmpoweredHouse/eh-os#2470: a client reaches Traefik at `edge` (443) or `edge-web` (80), whose
+    # TCP router bounds the connections of its address and passes each, behind a PROXY v2 header
+    # naming it, to a middle entrypoint on the pod's loopback. There every connection comes from
+    # 127.0.0.1, so a second bound counts them all; the bytes, header included, go on to
+    # `websecure` or `web`, which keep every route and read the header from loopback alone.
+    test "bounds Traefik's connections per client address and in total", %{target: target} do
+      calls = record_calls()
+
+      assert Install.prerequisites(target) == :ok
+
+      assert sets_matching(calls.(), "ports.")["traefik"] == [
+               "ports.edge.expose.default=true",
+               "ports.edge.exposedPort=443",
+               "ports.edge.port=8443",
+               "ports.edge-web.expose.default=true",
+               "ports.edge-web.exposedPort=80",
+               "ports.edge-web.port=8000",
+               "ports.mid.expose.default=false",
+               "ports.mid.hostIP=127.0.0.1",
+               "ports.mid.port=8445",
+               "ports.mid-web.expose.default=false",
+               "ports.mid-web.hostIP=127.0.0.1",
+               "ports.mid-web.port=8002",
+               "ports.web.asDefault=true",
+               "ports.web.expose.default=false",
+               "ports.web.hostIP=127.0.0.1",
+               "ports.web.port=8001",
+               "ports.web.proxyProtocol.trustedIPs={127.0.0.1/32}",
+               "ports.websecure.asDefault=true",
+               "ports.websecure.expose.default=false",
+               "ports.websecure.hostIP=127.0.0.1",
+               "ports.websecure.port=8444",
+               "ports.websecure.proxyProtocol.trustedIPs={127.0.0.1/32}"
+             ]
+
+      assert sets_matching(calls.(), "additionalArguments")["traefik"] == [
+               "additionalArguments={--entryPoints.web.http2.maxConcurrentStreams=8," <>
+                 "--entryPoints.websecure.http2.maxConcurrentStreams=8}"
+             ]
+
+      assert traefik_file_provider(calls.()) == %{
+               "tcp" => %{
+                 "routers" => %{
+                   "edge" => tcp_router("edge", "edge-address", "mid"),
+                   "edge-web" => tcp_router("edge-web", "edge-web-address", "mid-web"),
+                   "mid" => tcp_router("mid", "mid-total", "websecure"),
+                   "mid-web" => tcp_router("mid-web", "mid-web-total", "web")
+                 },
+                 "middlewares" => %{
+                   "edge-address" => %{"inFlightConn" => %{"amount" => "64"}},
+                   "edge-web-address" => %{"inFlightConn" => %{"amount" => "16"}},
+                   "mid-total" => %{"inFlightConn" => %{"amount" => "280"}},
+                   "mid-web-total" => %{"inFlightConn" => %{"amount" => "64"}}
+                 },
+                 "services" => %{
+                   "mid" => loopback("127.0.0.1:8445", 2),
+                   "mid-web" => loopback("127.0.0.1:8002", 2),
+                   "websecure" => loopback("127.0.0.1:8444", nil),
+                   "web" => loopback("127.0.0.1:8001", nil)
+                 }
+               }
+             }
+    end
+
     # ehos-tools#805: a tag can move, so each image that cert-manager's and trust-manager's pinned
     # charts render is set by the digest of its index. Traefik's names its digest in its tag
     # instead; CloudNativePG's operator still runs by tag.
@@ -6703,6 +6767,48 @@ defmodule EhosPlatform.InstallTest do
     end
   end
 
+  # The file provider's configuration Traefik's release was given, from its `--set` and
+  # `--set-json` arguments, as Helm merges them.
+  defp traefik_file_provider(calls) do
+    [rest] =
+      for {"helm", args} <- calls,
+          ["upgrade", "--install", "traefik" | rest] <- [step(args)],
+          do: rest
+
+    prefix = "providers.file.content."
+
+    rest
+    |> Enum.zip(tl(rest))
+    |> Enum.flat_map(fn
+      {"--set", ^prefix <> set} -> [set |> String.split("=", parts: 2) |> List.to_tuple()]
+      {"--set-json", ^prefix <> set} -> [set |> String.split("=", parts: 2) |> json_value()]
+      _other -> []
+    end)
+    |> Enum.reduce(%{}, fn {path, value}, acc ->
+      put_in(acc, path |> String.split(".") |> Enum.map(&Access.key(&1, %{})), value)
+    end)
+  end
+
+  defp json_value([path, json]), do: {path, Jason.decode!(json)}
+
+  defp tcp_router(entry_point, middleware, service),
+    do: %{
+      "entryPoints" => "{#{entry_point}}",
+      "middlewares" => "{#{middleware}}",
+      "rule" => "HostSNI(`*`)",
+      "service" => service
+    }
+
+  defp loopback(address, nil), do: %{"loadBalancer" => %{"servers" => [%{"address" => address}]}}
+
+  defp loopback(address, version),
+    do: %{
+      "loadBalancer" => %{
+        "proxyProtocol" => %{"version" => "#{version}"},
+        "servers" => [%{"address" => address}]
+      }
+    }
+
   # Traefik's release still holding its ClusterRole and ClusterRoleBinding, every prerequisite
   # deployed or none.
   defp mock_traefik_cluster_rights(installed?) do
@@ -7770,6 +7876,9 @@ defmodule EhosPlatform.InstallTest do
 
   defp traefik_values do
     [
+      # eh-os D-229: 8 HTTP/2 streams on the entrypoints that hold the routes.
+      "--set",
+      "additionalArguments={--entryPoints.web.http2.maxConcurrentStreams=8,--entryPoints.websecure.http2.maxConcurrentStreams=8}",
       "--set",
       "api.dashboard=false",
       "--set",
@@ -7783,9 +7892,109 @@ defmodule EhosPlatform.InstallTest do
       # eh-os#846: Roles in its two namespaces, never a ClusterRole, and no IngressClass.
       "--set",
       "ingressClass.enabled=false",
+      # eh-os D-229: the public entrypoints, and the ones on loopback behind them.
+      "--set",
+      "ports.edge.expose.default=true",
+      "--set",
+      "ports.edge.exposedPort=443",
+      "--set",
+      "ports.edge.port=8443",
+      "--set",
+      "ports.edge-web.expose.default=true",
+      "--set",
+      "ports.edge-web.exposedPort=80",
+      "--set",
+      "ports.edge-web.port=8000",
+      "--set",
+      "ports.mid.expose.default=false",
+      "--set",
+      "ports.mid.hostIP=127.0.0.1",
+      "--set",
+      "ports.mid.port=8445",
+      "--set",
+      "ports.mid-web.expose.default=false",
+      "--set",
+      "ports.mid-web.hostIP=127.0.0.1",
+      "--set",
+      "ports.mid-web.port=8002",
+      "--set",
+      "ports.web.asDefault=true",
+      "--set",
+      "ports.web.expose.default=false",
+      "--set",
+      "ports.web.hostIP=127.0.0.1",
+      "--set",
+      "ports.web.port=8001",
+      "--set",
+      "ports.web.proxyProtocol.trustedIPs={127.0.0.1/32}",
+      "--set",
+      "ports.websecure.asDefault=true",
+      "--set",
+      "ports.websecure.expose.default=false",
+      "--set",
+      "ports.websecure.hostIP=127.0.0.1",
+      "--set",
+      "ports.websecure.port=8444",
+      "--set",
+      "ports.websecure.proxyProtocol.trustedIPs={127.0.0.1/32}",
       "--set",
       "priorityClassName=system-cluster-critical",
       # A route names only a Service of its own namespace, the console's `ExternalName` too.
+      # eh-os D-229: the routers that bound the connections, per address and in total.
+      "--set",
+      "providers.file.content.tcp.middlewares.edge-address.inFlightConn.amount=64",
+      "--set",
+      "providers.file.content.tcp.middlewares.edge-web-address.inFlightConn.amount=16",
+      "--set",
+      "providers.file.content.tcp.middlewares.mid-total.inFlightConn.amount=280",
+      "--set",
+      "providers.file.content.tcp.middlewares.mid-web-total.inFlightConn.amount=64",
+      "--set",
+      "providers.file.content.tcp.routers.edge.entryPoints={edge}",
+      "--set",
+      "providers.file.content.tcp.routers.edge.middlewares={edge-address}",
+      "--set",
+      "providers.file.content.tcp.routers.edge.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.edge.service=mid",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.entryPoints={edge-web}",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.middlewares={edge-web-address}",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.service=mid-web",
+      "--set",
+      "providers.file.content.tcp.routers.mid.entryPoints={mid}",
+      "--set",
+      "providers.file.content.tcp.routers.mid.middlewares={mid-total}",
+      "--set",
+      "providers.file.content.tcp.routers.mid.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.mid.service=websecure",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.entryPoints={mid-web}",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.middlewares={mid-web-total}",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.service=web",
+      "--set",
+      "providers.file.content.tcp.services.mid.loadBalancer.proxyProtocol.version=2",
+      "--set-json",
+      ~s|providers.file.content.tcp.services.mid.loadBalancer.servers=[{"address":"127.0.0.1:8445"}]|,
+      "--set",
+      "providers.file.content.tcp.services.mid-web.loadBalancer.proxyProtocol.version=2",
+      "--set-json",
+      ~s|providers.file.content.tcp.services.mid-web.loadBalancer.servers=[{"address":"127.0.0.1:8002"}]|,
+      "--set-json",
+      ~s|providers.file.content.tcp.services.web.loadBalancer.servers=[{"address":"127.0.0.1:8001"}]|,
+      "--set-json",
+      ~s|providers.file.content.tcp.services.websecure.loadBalancer.servers=[{"address":"127.0.0.1:8444"}]|,
+      "--set",
+      "providers.file.enabled=true",
       "--set",
       "providers.kubernetesCRD.allowExternalNameServices=true",
       "--set",
