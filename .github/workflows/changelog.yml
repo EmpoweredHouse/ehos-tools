@@ -238,7 +238,11 @@ jobs:
           # reason for one package must not pass another (ehos-tools#1616). What GitHub does not
           # show as text does not count, read from the start as CommonMark does: a fenced block,
           # to a bare line of its own character at least as long; a comment that starts a line, to
-          # `-->` or the end; and a closed comment in a line.
+          # `-->` or the end; and a closed comment in a line. Only a fence indented by 3 spaces or
+          # fewer is one: a fence on a list marker's line or indented by 4 or more, and indented
+          # code, are read as text, and the closing line of such a fence opens one. A line in a
+          # quote never counts. The check makes a missing line deliberate; it does not parse all
+          # of Markdown.
           lines=$(printf '%s\n' "$BODY" | tr -d '\r' |
             perl -0777 -pe 's/^ {0,3}(`{3,})[^`\n]*\n.*?(?:^ {0,3}\1`*[ \t]*$|\z)|^ {0,3}(~{3,})[^\n]*\n.*?(?:^ {0,3}\2~*[ \t]*$|\z)|^ {0,3}<!--.*?(?:-->|\z)|<!--.*?-->//gms' |
             grep -Ei '^[[:space:]]*no changelog([[:space:]]*\([^)]*\))?:[[:space:]]*[^[:space:]]' || true)
