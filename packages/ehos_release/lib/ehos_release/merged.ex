@@ -333,7 +333,8 @@ defmodule EhosRelease.Merged do
       else: [
         "pull request #{pull.number} removes #{file}, a fragment of #{project}, and " <>
           "#{Fragment.misnamed(named)}. A release reads the project of a fragment from its " <>
-          "name. Make the fragment again with changie new, and release again."
+          "name. Revert the release pull request. Make the fragment again with changie new, " <>
+          "then start a new release."
       ]
   end
 

@@ -1,9 +1,8 @@
 project: ehos_release
 kind: Fixed
 body: |-
-    When a release refuses a fragment because its file name gives another project, the refusal
-    names the project that the name gives, or says that it gives none. It also says to make the
-    fragment again with `changie new`.
+    When a release refuses a fragment because its file name gives the wrong project, the refusal
+    names that project, or says that the name gives none. It also says what to do.
 time: 2026-12-14T18:44:10.153819+01:00
 custom:
     Breaking: "No"

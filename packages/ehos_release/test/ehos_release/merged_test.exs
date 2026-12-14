@@ -14,8 +14,8 @@ defmodule EhosRelease.MergedTest do
   @tools "EmpoweredHouse/ehos-tools"
   @commit String.duplicate("c", 40)
   @parent @commit <> "^1"
-  @remake " A release reads the project of a fragment from its name. Make the fragment again " <>
-            "with changie new, and release again."
+  @remake " A release reads the project of a fragment from its name. Revert the release pull " <>
+            "request. Make the fragment again with changie new, then start a new release."
 
   @files [
     %{"filename" => "packages/shop/CHANGELOG.md", "status" => "modified", "patch" => "+x"},
