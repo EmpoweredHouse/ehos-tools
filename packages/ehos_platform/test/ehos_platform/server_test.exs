@@ -5963,7 +5963,8 @@ defmodule EhosPlatform.ServerTest do
       # eh-os D-229: none, and the bound of all addresses together, which Traefik logs as
       # loopback's.
       for {line, refused} <- [
-            {"refused 0 ", "none in the last hour"},
+            {"refused 0 ",
+             "none in the log Traefik keeps now, which may start after the last hour began"},
             {"refused 2 2001:db8::1", "at least 2 in the last hour, the last from 2001:db8::1"},
             {"refused 280 127.0.0.1",
              "at least 280 in the last hour, the last when all addresses together held the most"}
