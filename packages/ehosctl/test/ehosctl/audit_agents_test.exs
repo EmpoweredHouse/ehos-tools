@@ -154,6 +154,29 @@ defmodule Ehosctl.AuditAgentsTest do
              ]
     end
 
+    test "an installation that answers rows outside the filter is said not to narrow, and exits 1",
+         %{provider: provider, opts: opts} do
+      serve(provider, "/api/v1/audit", [@row])
+
+      for args <- [["--outcome", "allowed"], ["--app", "billing"], ["--env", "production"]] do
+        assert ehosctl(["audit" | args], opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} does not narrow the audit record yet, so ehosctl " <>
+                    "shows no rows. Leave out --app, --env and --outcome to list every decision.\n"}
+      end
+    end
+
+    test "an empty --app or --env is refused before anything is sent",
+         %{provider: provider, opts: opts} do
+      assert ehosctl(["audit", "--app", ""], opts) ==
+               {2, "", "ehosctl: --app needs the name of an application.\n"}
+
+      assert ehosctl(["audit", "--env", ""], opts) ==
+               {2, "", "ehosctl: --env needs the name of an environment.\n"}
+
+      assert FakeProvider.requests(provider, "GET /api/v1/audit") == []
+    end
+
     test "a refused read exits 3, and a row EHOS would not give is not printed",
          %{provider: provider, opts: opts} do
       FakeProvider.stub_api(provider, "GET", "/api/v1/audit", fn _ ->

@@ -84,27 +84,32 @@ defmodule Ehosctl.Audit do
   defp narrowed(%{app: app, env: env}) when is_binary(app) and is_binary(env),
     do: {:error, :invalid, "Give --app or --env, not both."}
 
+  defp narrowed(%{app: ""}), do: {:error, :invalid, "--app needs the name of an application."}
+  defp narrowed(%{env: ""}), do: {:error, :invalid, "--env needs the name of an environment."}
+
   defp narrowed(%{outcome: outcome}) when outcome not in [nil, "allowed", "refused"],
     do: {:error, :invalid, "--outcome is allowed or refused."}
 
   defp narrowed(options) do
-    where =
-      cond do
-        is_binary(options.app) -> "application:" <> options.app
-        is_binary(options.env) -> "environment:" <> options.env
-        true -> nil
-      end
-
-    {:ok, Enum.reject([where: where, outcome: options.outcome], &is_nil(elem(&1, 1)))}
+    {:ok,
+     %{}
+     |> maybe_put("where", options.app && "application:" <> options.app)
+     |> maybe_put("where", options.env && "environment:" <> options.env)
+     |> maybe_put("outcome", options.outcome)}
   end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   @doc """
   The rows of the list at `path`, `/api/v1/audit` or `/api/v1/me/activity`, at most `limit` of them
   (#{@default_limit} when nil), as a command's result. `query` narrows them, as the list at `path`
-  takes it.
+  takes it; an installation that answers a row outside it does not narrow the list yet, and the
+  result says so rather than show the rows as narrowed.
   """
-  @spec listed(String.t(), integer() | nil, keyword(), keyword()) :: Ehosctl.Command.result()
-  def listed(path, limit, opts, query \\ []) do
+  @spec listed(String.t(), integer() | nil, keyword(), %{String.t() => String.t()}) ::
+          Ehosctl.Command.result()
+  def listed(path, limit, opts, query \\ %{}) do
     limit = limit || @default_limit
 
     # Every row is held before it is printed, so a limit is one a terminal can show.
@@ -112,25 +117,46 @@ defmodule Ehosctl.Audit do
       {:error, :invalid,
        "--limit is outside the range. Give a whole number from 1 to #{@max_limit}."}
     else
-      with {:ok, rows, more?} <- rows(path, limit, opts, query) do
+      with {:ok, rows, more?} <- rows(path, limit, opts, query),
+           :ok <- narrowed_by_ehos(rows, query, opts) do
         {:ok, %{text: shown(rows, query, more? and limit), json: %{events: rows, more: more?}}}
       end
     end
   end
 
-  defp shown([], [_narrowed | _rest], _more), do: @none_match
+  defp shown([], query, _more) when map_size(query) > 0, do: @none_match
   defp shown(rows, _query, more), do: table(rows, more)
+
+  defp narrowed_by_ehos(rows, query, opts) do
+    if Enum.all?(rows, &inside?(&1, query)) do
+      :ok
+    else
+      {_name, installation} = Keyword.fetch!(opts, :installation)
+
+      {:error, :failed,
+       "#{installation["url"]} does not narrow the audit record yet, so ehosctl shows no rows. " <>
+         "Leave out --app, --env and --outcome to list every decision."}
+    end
+  end
+
+  defp inside?(row, query) do
+    Enum.all?(query, fn
+      {"where", "application:" <> name} -> row["application"] == name
+      {"where", "environment:" <> name} -> row["environment"] == name
+      {"outcome", outcome} -> row["outcome"] == outcome
+    end)
+  end
 
   @doc """
   The rows of the list at `path`, narrowed by `query`, at most `limit`, following its pages, and
   whether more remain.
   """
-  @spec rows(String.t(), pos_integer(), keyword(), keyword()) ::
+  @spec rows(String.t(), pos_integer(), keyword(), %{String.t() => String.t()}) ::
           {:ok, [map()], boolean()} | {:error, Output.kind(), Ehosctl.Failure.message()}
-  def rows(path, limit, opts, query \\ []) do
+  def rows(path, limit, opts, query \\ %{}) do
     installation = Keyword.fetch!(opts, :installation)
     # One row more than asked tells whether more remain, without asking for the page after.
-    query = URI.encode_query([limit: min(limit + 1, @page)] ++ query)
+    query = URI.encode_query([{"limit", min(limit + 1, @page)} | Map.to_list(query)])
 
     Pages.read(
       installation,

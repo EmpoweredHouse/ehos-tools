@@ -27,7 +27,8 @@ Give `--app` to list the decisions in one application, or `--env` to list the de
 environment, in each application. Give `--outcome refused` to list only the refusals, or
 `--outcome allowed` to list only the decisions that EHOS allowed. The console's Audit page has
 the same filters. EHOS counts `--limit` in the rows that match, so `ehosctl` shows the newest of
-them. If no decision matches, `ehosctl` says so.
+them. If no decision matches, `ehosctl` says so. An installation of EHOS that does not narrow the
+audit record yet answers every decision: `ehosctl` then shows no rows, says so, and exits with 1.
 
 ## Read your own activity
 
