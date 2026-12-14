@@ -8,6 +8,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Seed do
   # The script `phx.new` writes, comments alone, as the test project has it.
   defp phoenix_seeds, do: content(phx_test_project(), @path)
 
+  # One line of ehos_contract's configuration, beside its other keys, sets `allow_seed: true`.
+  defp allows_seed?(config),
+    do:
+      match?([_], lines_with(config, "allow_seed")) and
+        config =~ ~r/^config :ehos_contract,.*\ballow_seed: true\b/m
+
   defp with_seeds(content), do: phx_test_project() |> replace_file(@path, content)
 
   describe "the seed (ehos-tools#476)" do
@@ -18,6 +24,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Seed do
                ~s|    test "adds the small profile's facts to a database with none" do|,
                ~s|    test "adds nothing the second time, in every profile" do|,
                ~s|    test "issues every command a person may issue, but those the domain's seed leaves out" do|,
+               ~s|    test "records every event the domain's seed lists in its records:" do|,
                ~s|    test "raises on an unknown profile, naming the ones it knows" do|,
                ~s|    test "refuses a production environment, whatever calls it" do|,
                ~s|    test "refuses where EHOS names no environment, before it starts anything" do|,
@@ -43,6 +50,28 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Seed do
                  profile: System.get_env("EHOS_SEED_PROFILE"),
                  environment: System.get_env("EHOS_ENVIRONMENT")
                """
+    end
+
+    test "allows the seed in the development and test configuration, and nowhere production reads" do
+      igniter = installed()
+
+      for file <- ["config/dev.exs", "config/test.exs"] do
+        assert allows_seed?(content(igniter, file)), file
+      end
+
+      for file <- ["config/config.exs", "config/prod.exs", "config/runtime.exs"] do
+        assert lines_with(content(igniter, file), "allow_seed") == [], file
+      end
+    end
+
+    test "allows the seed beside a seed the project already has" do
+      igniter =
+        phx_test_project()
+        |> with_file("lib/test/seed.ex", "defmodule Test.Seed do\nend\n")
+        |> Igniter.compose_task("ehos_app.install", [])
+        |> apply_igniter!()
+
+      assert allows_seed?(content(igniter, "config/test.exs"))
     end
 
     test "adds the call under the comments of phx.new's seeds.exs" do

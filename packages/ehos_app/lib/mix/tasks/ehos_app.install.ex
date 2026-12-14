@@ -496,6 +496,7 @@ if Code.ensure_loaded?(Igniter) do
       |> Igniter.Project.Config.configure_new("test.exs", app, [health, :server], false)
       |> runtime_config(app, repo, pins)
       |> bus(pins)
+      |> allow_seed(pins)
       |> telemetry(app, repo)
       |> log_redaction()
       |> migrations(repo, upgrade?, engine_behind?)
@@ -1149,6 +1150,19 @@ if Code.ensure_loaded?(Igniter) do
         [:bus],
         {EhosContract.Bus.Local, []}
       )
+    end
+
+    # ehos_contract accepts the domain's seed actor only in the seed run EHOS starts, or where the
+    # configuration allows it under Mix in :dev or :test (eh-os D-221): `mix ecto.setup`, the
+    # seed's test and a run by hand. Never in config/config.exs, which production imports. Not
+    # for a project kept on a commit of its own, which may be older than the key: an unknown key
+    # stops the engine.
+    defp allow_seed(igniter, %{ehos_contract: :other}), do: igniter
+
+    defp allow_seed(igniter, _pins) do
+      igniter
+      |> Igniter.Project.Config.configure_new("dev.exs", :ehos_contract, [:allow_seed], true)
+      |> Igniter.Project.Config.configure_new("test.exs", :ehos_contract, [:allow_seed], true)
     end
 
     # The child that starts the bus in memory where the configuration names it, and nothing in
