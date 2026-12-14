@@ -134,9 +134,9 @@ ehosctl init shop
   that `ehosctl` installs is in `packages/ehosctl/priv/pins.json`, and the commits `ehos_app`
   gives an application are in `packages/ehos_app/priv/pins.json`: the release reads both as data,
   and refuses a commit that no protected tag names (T-34). The template reads the toolchain from
-  the runtime it runs under, so it never pins a second copy. The one copy, the root
-  `.tool-versions` the template is developed under, is kept equal to `template.ex`'s toolchain by
-  `Ehosctl.TemplateTest`.
+  the runtime it runs under, so it never pins a second copy. `Ehosctl.TemplateTest` keeps the
+  copies equal to `template.ex`, among them the root `.tool-versions` the template is developed
+  under and the `phx_new` that `packages/ehos_app/mix.lock` holds for the installer's tests.
 - **The installer is idempotent.** A second `mix ehos_app.install` changes nothing, and a test pins
   that. Every new change it makes must keep the test green.
 - **Compose, don't copy.** When a dependency ships an Igniter installer (as Oban does), compose it

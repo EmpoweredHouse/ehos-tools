@@ -170,9 +170,10 @@ jobs:
           # base it merges onto, HEAD^1, one per line (changie writes `project: <key>`), and of a
           # release: a release's pull request removes its fragments, adds its section
           # `.changes/<project>/X.Y.Z.md`, and sets `X.Y.Z` in `packages/<project>/mix.exs`.
-          # A section added without that version is no release's, and covers nothing.
+          # A section added without that version is no release's, and covers nothing. A fragment
+          # the pull request renames is one it adds, so git finds no renames (ehos-tools#1580).
           projects=$(
-            git diff --name-only --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
+            git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
               while IFS= read -r fragment; do
                 git show "HEAD:$fragment" | sed -n 's/^project: \([a-z_]*\)$/\1/p'
               done
