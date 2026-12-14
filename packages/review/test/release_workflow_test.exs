@@ -508,6 +508,46 @@ defmodule ReleaseWorkflowTest do
       refute passes.(Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop/")))
     end
 
+    # GitHub lists notes that read like the fragment the release removes as that fragment
+    # renamed (ehos-tools#1610).
+    test "the tag job passes notes GitHub lists as a fragment renamed, and refuses any other " <>
+           "rename" do
+      renamed = fn files, from ->
+        Enum.map(files, fn
+          %{"filename" => ".changes/shop/0.5.0.md"} = notes ->
+            Map.merge(notes, %{"status" => "renamed", "previous_filename" => from})
+
+          file ->
+            file
+        end)
+      end
+
+      assert tag_check(
+               @tagged,
+               "0.5.0",
+               renamed.(tagged_files("0.2.0", "0.2.1"), ".changes/unreleased/a.yaml")
+             ) ==
+               :pass
+
+      assert tag_check(@tagged, "0.5.0", renamed.(tagged_files("0.2.0", "0.2.1"), "lib/shop.ex")) ==
+               :refused
+
+      version_file =
+        Map.merge(version_file("shop_ui", "0.2.0", "0.2.1"), %{
+          "status" => "renamed",
+          "previous_filename" => ".changes/unreleased/b.yaml"
+        })
+
+      assert tag_check(
+               @tagged,
+               "0.5.0",
+               [
+                 version_file
+                 | Enum.reject(tagged_files("0.2.0", "0.2.1"), &(&1["filename"] =~ "shop_ui/"))
+               ]
+             ) == :refused
+    end
+
     test "the tag job holds a component without a tag project to one version, moved up" do
       plain = %{
         @tagged

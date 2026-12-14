@@ -117,10 +117,17 @@ jobs:
           # component with a tag project (T-38), a project's version is the one its added
           # .changes/<project>/X.Y.Z.md names, once, the tag project's is the release's, and the
           # lines of a project with none are left as they were, also in a file that holds the
-          # lines of several projects (T-40).
+          # lines of several projects (T-40). GitHub finds renames itself, and lists notes that read
+          # like the fragment the release removes as that fragment renamed: under .changes/, a
+          # rename is the removal and the addition it stands for, as the open stage reads its
+          # patch; any other rename is refused below.
           jq -e --arg c "$COMPONENT" --arg v "$VERSION" --argjson cfg "$config" '
             $cfg.components[$c] as $comp
-            | . as $files
+            | [.[] | if .status == "renamed" and (.filename | startswith(".changes/"))
+                       and ((.previous_filename // "") | startswith(".changes/"))
+                     then {filename: .previous_filename, status: "removed", patch: ""},
+                       (del(.previous_filename) | .status = "added")
+                     else . end] as $files
             | [$files[] | select(.status == "added") | .filename
                 | capture("^\\.changes/(?<p>[^/]+)/(?<v>(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\.md$")?] as $added
             | def want:
@@ -143,7 +150,7 @@ jobs:
               or (($added | group_by(.p) | all(length == 1))
                 and any($added[]; .p == $comp.tag_project and .v == $v)))
             and all($comp.version_files[]; .path as $p | want == null or any($files[]; .filename == $p))
-            and all(.[];
+            and all($files[];
                 .filename as $f | .status as $s
                 | [$comp.version_files[] | select(.path == $f)] as $entries
                 | [$entries[] | {line, v: want} | select(.v != null)] as $moved
