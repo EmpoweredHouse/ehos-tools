@@ -180,7 +180,7 @@ defmodule ReleaseWorkflowTest do
   end
 
   test "the open job checks the patch, and the tag job checks the pull request, before the token" do
-    assert before_token("open") =~ "git apply --numstat"
+    assert before_token("open") =~ "git apply -z --numstat"
     assert before_token("open") =~ "git apply --summary"
 
     tag = before_token("tag")
@@ -537,7 +537,7 @@ defmodule ReleaseWorkflowTest do
              cd: repo,
              env: [{"BASH_ENV", nil}],
              stderr_to_stdout: true
-           ) == {".changes/shop/0.5.0.md\n", 0}
+           ) == {".changes/shop/0.5.0.md\0", 0}
   end
 
   @plain_shop %{
@@ -558,6 +558,15 @@ defmodule ReleaseWorkflowTest do
          %{tmp_dir: dir} do
       assert open_patch(dir, "release", @plain_shop, &release/1) == :pass
 
+      # Git quotes a name with a byte outside ASCII unless it writes names NUL-separated
+      # (ehos-tools#1623).
+      assert open_patch(
+               dir,
+               "outside_ascii",
+               @plain_shop,
+               released_and(&File.rm!(Path.join(&1, ".changes/unreleased/shop-Zürich.yaml")))
+             ) == :pass
+
       for {name, change} <- [
             released_notes_deleted: &File.rm!(Path.join(&1, ".changes/shop/0.4.0.md")),
             released_notes_changed: &File.write!(Path.join(&1, ".changes/shop/0.4.0.md"), "x\n"),
@@ -570,7 +579,15 @@ defmodule ReleaseWorkflowTest do
             header_left: &write!(&1, ".changes/unreleased/ehos-release-shop.md"),
             template_changed: &File.write!(Path.join(&1, ".changes/header.tpl.md"), "x\n"),
             notes_at_another_version: &write!(&1, ".changes/shop/0.6.0.md"),
-            notes_of_another_project: &write!(&1, ".changes/shop_ui/0.5.0.md")
+            notes_of_another_project: &write!(&1, ".changes/shop_ui/0.5.0.md"),
+            # bash's read trims a tab at either end of the last field it splits on tabs.
+            tab_before_changes: &write!(&1, "\t.changes/shop/0.7.0.md"),
+            tab_after_changelog: &write!(&1, "packages/shop/CHANGELOG.md\t"),
+            newline_in_fragment:
+              &File.rename!(
+                Path.join(&1, ".changes/unreleased/shop-d.yaml"),
+                Path.join(&1, ".changes/unreleased/shop-d\n.yaml")
+              )
           ] do
         assert open_patch(dir, Atom.to_string(name), @plain_shop, released_and(change)) ==
                  :refused,
@@ -656,6 +673,7 @@ defmodule ReleaseWorkflowTest do
       ".changes/unreleased/shop-a.yaml" => "project: shop\n",
       ".changes/unreleased/shop-c.yml" => "project: shop\n",
       ".changes/unreleased/shop-d.yaml" => "project: shop\n",
+      ".changes/unreleased/shop-Zürich.yaml" => "project: shop\n",
       ".changes/unreleased/a.yaml" => "project: shop\n",
       ".changes/unreleased/shop_ui-b.yaml" => "project: shop_ui\n",
       ".changes/unreleased/shop-ui-x.yaml" => "project: shop-ui\n"
