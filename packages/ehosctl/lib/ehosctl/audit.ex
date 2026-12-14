@@ -1,10 +1,12 @@
 defmodule Ehosctl.Audit do
   @moduledoc """
-  `ehosctl audit [--limit N]`: the audit record, every decision EHOS made, allowed and refused,
-  inside the scopes where the person holds `ehos.audit.read`, newest first, as the console's Audit
-  page shows it (eh-os
+  `ehosctl audit [--limit N] [--app NAME | --env NAME] [--outcome allowed|refused]`: the audit
+  record, every decision EHOS made, allowed and refused, inside the scopes where the person holds
+  `ehos.audit.read`, newest first, as the console's Audit page shows it (eh-os
   [`docs/audit-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/audit-api.md),
   D-39). It follows the record's pages up to `--limit` rows. A refused read is recorded by EHOS.
+  `--app` or `--env` narrows the rows to one place, and `--outcome` to one decision, as the page's
+  selects do; EHOS counts the limit in the rows that match.
 
   `rows/3` and `table/2` read and print the rows for `ehosctl activity` too, which reads the same
   rows of the person's own.
@@ -19,6 +21,7 @@ defmodule Ehosctl.Audit do
   @default_limit 100
   @max_limit 10_000
   @page 500
+  @none_match "No decisions match. Give another --app, --env or --outcome to see more."
 
   @impl Ehosctl.Command
   def name, do: :audit
@@ -38,7 +41,24 @@ defmodule Ehosctl.Audit do
       about:
         "List the newest decisions in the audit record, allowed and refused, in each place " <>
           "where you can read it.",
-      options: [limit: limit_option()],
+      options: [
+        limit: limit_option(),
+        app: [
+          long: "--app",
+          value_name: "APPLICATION",
+          help: "List only the decisions in this application."
+        ],
+        env: [
+          long: "--env",
+          value_name: "ENVIRONMENT",
+          help: "List only the decisions in this environment, in each application."
+        ],
+        outcome: [
+          long: "--outcome",
+          value_name: "OUTCOME",
+          help: "List only the decisions with this outcome: allowed or refused."
+        ]
+      ],
       flags: Output.json_flag()
     ]
 
@@ -56,14 +76,35 @@ defmodule Ehosctl.Audit do
 
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
-  def call([], parsed, opts), do: listed("/api/v1/audit", parsed.options.limit, opts)
+  def call([], parsed, opts) do
+    with {:ok, query} <- narrowed(parsed.options),
+         do: listed("/api/v1/audit", parsed.options.limit, opts, query)
+  end
+
+  defp narrowed(%{app: app, env: env}) when is_binary(app) and is_binary(env),
+    do: {:error, :invalid, "Give --app or --env, not both."}
+
+  defp narrowed(%{outcome: outcome}) when outcome not in [nil, "allowed", "refused"],
+    do: {:error, :invalid, "--outcome is allowed or refused."}
+
+  defp narrowed(options) do
+    where =
+      cond do
+        is_binary(options.app) -> "application:" <> options.app
+        is_binary(options.env) -> "environment:" <> options.env
+        true -> nil
+      end
+
+    {:ok, Enum.reject([where: where, outcome: options.outcome], &is_nil(elem(&1, 1)))}
+  end
 
   @doc """
   The rows of the list at `path`, `/api/v1/audit` or `/api/v1/me/activity`, at most `limit` of them
-  (#{@default_limit} when nil), as a command's result.
+  (#{@default_limit} when nil), as a command's result. `query` narrows them, as the list at `path`
+  takes it.
   """
-  @spec listed(String.t(), integer() | nil, keyword()) :: Ehosctl.Command.result()
-  def listed(path, limit, opts) do
+  @spec listed(String.t(), integer() | nil, keyword(), keyword()) :: Ehosctl.Command.result()
+  def listed(path, limit, opts, query \\ []) do
     limit = limit || @default_limit
 
     # Every row is held before it is printed, so a limit is one a terminal can show.
@@ -71,21 +112,25 @@ defmodule Ehosctl.Audit do
       {:error, :invalid,
        "--limit is outside the range. Give a whole number from 1 to #{@max_limit}."}
     else
-      with {:ok, rows, more?} <- rows(path, limit, opts) do
-        {:ok, %{text: table(rows, more? and limit), json: %{events: rows, more: more?}}}
+      with {:ok, rows, more?} <- rows(path, limit, opts, query) do
+        {:ok, %{text: shown(rows, query, more? and limit), json: %{events: rows, more: more?}}}
       end
     end
   end
 
+  defp shown([], [_narrowed | _rest], _more), do: @none_match
+  defp shown(rows, _query, more), do: table(rows, more)
+
   @doc """
-  The rows of the list at `path`, at most `limit`, following its pages, and whether more remain.
+  The rows of the list at `path`, narrowed by `query`, at most `limit`, following its pages, and
+  whether more remain.
   """
-  @spec rows(String.t(), pos_integer(), keyword()) ::
+  @spec rows(String.t(), pos_integer(), keyword(), keyword()) ::
           {:ok, [map()], boolean()} | {:error, Output.kind(), Ehosctl.Failure.message()}
-  def rows(path, limit, opts) do
+  def rows(path, limit, opts, query \\ []) do
     installation = Keyword.fetch!(opts, :installation)
     # One row more than asked tells whether more remain, without asking for the page after.
-    query = URI.encode_query(limit: min(limit + 1, @page))
+    query = URI.encode_query([limit: min(limit + 1, @page)] ++ query)
 
     Pages.read(
       installation,

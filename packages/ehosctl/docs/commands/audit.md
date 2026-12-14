@@ -9,6 +9,7 @@ describes the API that they use.
 
 ```sh
 ehosctl audit --limit 500
+ehosctl audit --app billing --outcome refused
 ehosctl activity
 ehosctl agents create month-closer
 ehosctl agents list
@@ -19,6 +20,14 @@ ehosctl agents list
 `audit` lists the decisions of EHOS, allowed and refused, in each place where you hold
 `ehos.audit.read`. At the whole platform, that is each decision. For an application, that is the
 decisions about that application. EHOS records a refused reading too.
+
+## Narrow the audit record
+
+Give `--app` to list the decisions in one application, or `--env` to list the decisions in one
+environment, in each application. Give `--outcome refused` to list only the refusals, or
+`--outcome allowed` to list only the decisions that EHOS allowed. The console's Audit page has
+the same filters. EHOS counts `--limit` in the rows that match, so `ehosctl` shows the newest of
+them. If no decision matches, `ehosctl` says so.
 
 ## Read your own activity
 
