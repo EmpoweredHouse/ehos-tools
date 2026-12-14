@@ -34,6 +34,7 @@ defmodule EhosPlatform.Install do
   alias EhosPlatform.Env
   alias EhosPlatform.ExternalDatabases
   alias EhosPlatform.Failure
+  alias EhosPlatform.IngressBounds
   alias EhosPlatform.Move
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicCertificates
@@ -142,10 +143,14 @@ defmodule EhosPlatform.Install do
                 kubeconfig: nil,
                 runner: CommandRunnerImpl,
                 progress: &__MODULE__.quiet/1,
-                clock: ClockImpl
+                clock: ClockImpl,
+                ingress_uncapped: []
               ]
 
-  @typedoc "The cluster EHOS is installed into, and the console's host there."
+  @typedoc """
+  The cluster EHOS is installed into, the console's host there, and the client addresses Traefik
+  holds outside its bounds of connections (eh-os D-229).
+  """
   @type t :: %__MODULE__{
           context: String.t(),
           host: String.t(),
@@ -154,7 +159,8 @@ defmodule EhosPlatform.Install do
           runner: module(),
           progress: (Report.event() -> any()),
           clock: module(),
-          server_command: String.t()
+          server_command: String.t(),
+          ingress_uncapped: [String.t()]
         }
 
   @doc false
@@ -282,6 +288,11 @@ defmodule EhosPlatform.Install do
       entry (eh-os D-155), written into the chart's `environments.domains.allowed`, each checked
       by `EhosPlatform.AllowedDomains.check/2`, and refused, before anything changes, on an
       installation without public certificates. None leaves it to the chart, which allows none.
+    * `:ingress_uncapped` — the IPv4 addresses or ranges, of /8 or narrower, outside the bounds
+      of Traefik's connections (eh-os D-229), such as a proxy in front of EHOS. Refused, before
+      anything changes, for an address that is not IPv4 or a range that holds a pod's address,
+      and on a cluster that does not say its pods' ranges. None keeps those Traefik's release
+      passes; `[]` removes them.
     * `:external_databases` and `:external_under_development` — the databases outside the
       installation (eh-os D-170, T-29) and whether the chart takes them, written into the chart's
       `dataResources.external` and `dataResources.externalUnderDevelopment`, as `installed/1`
@@ -324,6 +335,7 @@ defmodule EhosPlatform.Install do
     with {:ok, digest} <- digest(Keyword.get(opts, :digest)),
          # Refused before anything changes, not when the chart is pulled after the prerequisites.
          :ok <- ehos_chart(Keyword.fetch!(opts, :source)),
+         {:ok, uncapped_given} <- uncapped_given(Keyword.get(opts, :ingress_uncapped)),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
          {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
          {:ok, host} <- host(opts, dir, tunnel),
@@ -339,6 +351,8 @@ defmodule EhosPlatform.Install do
            server_command: server_command
          },
          :ok <- reachable(target, tunnel),
+         {:ok, uncapped} <- ingress_uncapped(target, uncapped_given),
+         target = %{target | ingress_uncapped: uncapped},
          # eh-os#823: what refuses is decided before k3s's Traefik is switched out, which takes
          # the console down until the chart is installed again.
          {:ok, switch} <- traefik_switch(target, dir, opts),
@@ -2953,7 +2967,7 @@ defmodule EhosPlatform.Install do
          {:ok, _rendered} <- apply_for_host(target, @addresses_namespace_manifest),
          :ok <-
            Enum.reduce_while(
-             prerequisite_releases(),
+             prerequisite_releases(target.ingress_uncapped),
              :ok,
              &prerequisite_installed(target, &1, &2)
            ),
@@ -3289,7 +3303,8 @@ defmodule EhosPlatform.Install do
 
   @doc false
   # Each prerequisite as Helm knows it: its release, namespace, chart and version, and the values
-  # it is installed with, which `helm get values` gives back as they are written here.
+  # it is installed with, which `helm get values` gives back as they are written here; Traefik's
+  # with the routers that pass `uncapped` by its bounds (eh-os D-229).
   #
   # ehos-tools#576: each long-running pod requests half again the most memory it used, idle beside
   # one EHOS installation or issuing and renewing 300 certificates on k3d, rounded up to 16 MiB, and
@@ -3299,7 +3314,7 @@ defmodule EhosPlatform.Install do
   # request, moves the OOM killer's choice much (-997); a request alone takes a pod from
   # BestEffort's 1000 to Burstable's 987 to 995 on an 8 GiB node. The requests come out of what an
   # installation has for EHOS (eh-os D-142).
-  def prerequisite_releases do
+  def prerequisite_releases(uncapped \\ []) do
     [
       %{
         title: "CloudNativePG",
@@ -3387,7 +3402,8 @@ defmodule EhosPlatform.Install do
           # eh-os D-117: it reads only its own namespace and `ehos-addresses`, by Roles there, never
           # the cluster's secrets (eh-os#846). Namespaced, it reads no IngressClass, so none is
           # made: the addresses name Traefik by the `kubernetes.io/ingress.class` annotation. Its
-          # entrypoints are k3s's Traefik's, `web` and `websecure`, on 8443 in the pod.
+          # routes stay on `web` and `websecure`, k3s's Traefik's names, now on the pod's loopback
+          # behind the bounds below.
           "rbac" => %{"namespaced" => true},
           "ingressClass" => %{"enabled" => false},
           # An application's address is an Ingress in `ehos-addresses` to an `ExternalName`
@@ -3407,8 +3423,25 @@ defmodule EhosPlatform.Install do
             "kubernetesCRD" => %{
               "allowExternalNameServices" => true,
               "crossProviderNamespaces" => [@ingress_namespace]
-            }
+            },
+            "file" => %{"enabled" => true, "content" => IngressBounds.routers(uncapped)}
           },
+          # EmpoweredHouse/eh-os#2470: a client reaches `edge` (443) or `edge-web` (80), whose TCP
+          # router holds at most so many connections from its address and passes each, behind a
+          # PROXY v2 header naming it, to a middle entrypoint on the pod's loopback. Every
+          # connection reaches that one from 127.0.0.1, so its router holds at most so many of
+          # them all, and passes the bytes, header included, to `websecure` or `web`. These keep
+          # every route, the console's passthrough with them, and read the header from loopback
+          # alone; no other entrypoint reads one, so no client names another address. The routers
+          # are `EhosPlatform.IngressBounds`', from the file provider, with the target's uncapped
+          # addresses. Routers that name no entrypoint stay on `websecure` and `web`.
+          "ports" => IngressBounds.ports(),
+          # A full HTTP/2 connection, each stream an answer the client does not read, costs Traefik
+          # about 1 MiB with 8 streams, and 2 to 3.5 MiB with 32: 8 lets 280 fit its memory.
+          "additionalArguments" => [
+            "--entryPoints.web.http2.maxConcurrentStreams=8",
+            "--entryPoints.websecure.http2.maxConcurrentStreams=8"
+          ],
           # Each client's own address, which the PROXY protocol header names to the governance
           # plane, so it holds each client to its share of the console's connections; behind
           # ServiceLB, a client entering through a node with no Traefik pod is that node's.
@@ -3428,6 +3461,94 @@ defmodule EhosPlatform.Install do
         }
       }
     ]
+  end
+
+  defp uncapped_given(nil), do: {:ok, nil}
+  defp uncapped_given(given), do: IngressBounds.check(given)
+
+  # eh-os D-229: the addresses given, or those Traefik's release passes by when none are; either
+  # refused, before anything changes, where they hold a pod's address.
+  defp ingress_uncapped(target, given) do
+    with {:ok, uncapped} <- running_or_given(target, given),
+         {:ok, pods} <- pod_ranges(target, uncapped),
+         :ok <- uncapped |> IngressBounds.outside_pods(pods) |> kept_refused(given),
+         do: {:ok, uncapped}
+  end
+
+  # A list nobody gave this run is the installation's: the refusal says so, and the ways out.
+  defp kept_refused({:error, refusal}, nil) when is_binary(refusal),
+    do:
+      {:error,
+       "The installation passes these addresses by the bounds of the connections to Traefik, " <>
+         "and they are refused now. Give a new list, or none. " <> refusal}
+
+  defp kept_refused(result, _given), do: result
+
+  # No release in any state (`--all`: a pending one too) is a first install, with no list; a
+  # release whose values cannot be read refuses,
+  # rather than install Traefik without its list. A list read back is checked as one given.
+  defp running_or_given(target, nil) do
+    with {:ok, listed} <-
+           traefik_read(target, [
+             "list",
+             "--namespace",
+             @ingress_namespace,
+             "--filter",
+             "^traefik$",
+             "--all",
+             "--output",
+             "json"
+           ]),
+         {:ok, values} <- traefik_values(target, listed),
+         do: values |> IngressBounds.running() |> IngressBounds.check() |> kept_refused(nil)
+  end
+
+  defp running_or_given(_target, given), do: {:ok, given}
+
+  defp traefik_values(_target, []), do: {:ok, %{}}
+
+  defp traefik_values(target, _listed),
+    do:
+      traefik_read(target, [
+        "get",
+        "values",
+        "traefik",
+        "--namespace",
+        @ingress_namespace,
+        "--output",
+        "json"
+      ])
+
+  # Not helm_json/2, whose callers take any failure for "not installed": here a failure refuses.
+  defp traefik_read(target, args) do
+    kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
+
+    with {output, 0} <-
+           target.runner.run("helm", args ++ ["--kube-context", target.context | kubeconfig]),
+         {:ok, read} <- last_json(output) do
+      {:ok, read}
+    else
+      :error ->
+        {:error, "Helm's answer about Traefik's release is not JSON. Nothing was changed"}
+
+      result ->
+        failure("helm", result)
+    end
+  end
+
+  # The ranges the cluster gives its nodes' pods; none where its network plugin does not say them.
+  defp pod_ranges(_target, []), do: {:ok, []}
+
+  defp pod_ranges(target, _uncapped) do
+    with {:ok, ranges} <-
+           read_value(target, [
+             "get",
+             "nodes",
+             "--request-timeout=10s",
+             "-o",
+             "jsonpath={.items[*].spec.podCIDRs[*]}"
+           ]),
+         do: {:ok, String.split(ranges)}
   end
 
   defp prerequisite(target, release) do
@@ -3470,7 +3591,7 @@ defmodule EhosPlatform.Install do
       ["upgrade", "--install", release.release, chart] ++
         ["--namespace", release.namespace, "--create-namespace"] ++
         ["--server-side=true", "--force-conflicts"] ++
-        Enum.flat_map(set_values(release.values), &["--set", &1]) ++ args ++ ["--wait"]
+        set_flags(release.values) ++ args ++ ["--wait"]
     )
   end
 
@@ -3541,20 +3662,24 @@ defmodule EhosPlatform.Install do
   end
 
   @doc false
-  # `--set` arguments for nested values, keys sorted so the arguments do not depend on a map's
-  # order. A list is Helm's `{a,b}`, of names, which hold no comma.
-  def set_values(values, prefix \\ []) do
+  # Helm's arguments for nested values, keys sorted so the arguments do not depend on a map's
+  # order: `--set` for each, a list as Helm's `{a,b}`, of names, which hold no comma; `--set-json`
+  # for a list of maps, which `--set` cannot write.
+  def set_flags(values, prefix \\ []) do
     values
     |> Enum.sort()
     |> Enum.flat_map(fn
       {key, nested} when is_map(nested) ->
-        set_values(nested, prefix ++ [key])
+        set_flags(nested, prefix ++ [key])
+
+      {key, [%{} | _] = maps} ->
+        ["--set-json", "#{Enum.join(prefix ++ [key], ".")}=#{Jason.encode!(maps)}"]
 
       {key, list} when is_list(list) ->
-        ["#{Enum.join(prefix ++ [key], ".")}={#{Enum.join(list, ",")}}"]
+        ["--set", "#{Enum.join(prefix ++ [key], ".")}={#{Enum.join(list, ",")}}"]
 
       {key, value} ->
-        ["#{Enum.join(prefix ++ [key], ".")}=#{value}"]
+        ["--set", "#{Enum.join(prefix ++ [key], ".")}=#{value}"]
     end)
   end
 

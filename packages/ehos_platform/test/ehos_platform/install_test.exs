@@ -10,6 +10,7 @@ defmodule EhosPlatform.InstallTest do
   alias EhosPlatform.DnsMock
   alias EhosPlatform.EnvMock
   alias EhosPlatform.ExternalDatabases
+  alias EhosPlatform.IngressBounds
   alias EhosPlatform.Install
   alias EhosPlatform.PublicCertificates
   alias EhosPlatform.Report
@@ -3504,6 +3505,224 @@ defmodule EhosPlatform.InstallTest do
     end
   end
 
+  describe "server/1, with addresses outside Traefik's bounds" do
+    setup %{tmp_dir: tmp_dir} do
+      home = Path.join(tmp_dir, "ehos")
+      dir = Path.join(home, "trial")
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "kubeconfig"), "{}")
+      File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"152.70.8.238","port":16443}))
+
+      opts = [
+        server_command: "ehosctl server",
+        name_option: "--name",
+        runner: CommandRunnerMock,
+        source: @source,
+        home: home,
+        digest: @digest,
+        token: @token,
+        username: "octocat",
+        env: EnvMock,
+        clock: ClockMock
+      ]
+
+      stub(EnvMock, :get, fn _name -> nil end)
+      stub(EnvMock, :user_home, fn -> @system_home end)
+      stub(ClockMock, :sleep, fn _ms -> :ok end)
+      stub_now()
+
+      %{opts: opts, dir: dir}
+    end
+
+    # eh-os D-229: a proxy in front of EHOS, or an office behind one address, goes from the public
+    # entrypoints straight to the inner ones, behind a header of its own.
+    test "gives Traefik routers that pass the addresses given by both bounds", %{opts: opts} do
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} =
+               Install.server(
+                 Keyword.put(opts, :ingress_uncapped, ["203.0.113.7", "198.51.100.0/24"])
+               )
+
+      rule = "HostSNI(`*`) && (ClientIP(`203.0.113.7`) || ClientIP(`198.51.100.0/24`))"
+      tcp = traefik_file_provider(calls.())["tcp"]
+
+      assert Map.take(tcp["routers"], ["edge-uncapped", "edge-web-uncapped"]) == %{
+               "edge-uncapped" => uncapped_router("edge", rule, "websecure-uncapped"),
+               "edge-web-uncapped" => uncapped_router("edge-web", rule, "web-uncapped")
+             }
+
+      assert Map.take(tcp["services"], ["websecure-uncapped", "web-uncapped"]) == %{
+               "websecure-uncapped" => loopback("127.0.0.1:8444", 2),
+               "web-uncapped" => loopback("127.0.0.1:8001", 2)
+             }
+    end
+
+    test "keeps the addresses Traefik's routers pass when none are given", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      calls =
+        record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {~s([{"name": "traefik"}]), 0}},
+          {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}},
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} = Install.server(opts)
+
+      assert traefik_file_provider(calls.())["tcp"]["routers"]["edge-uncapped"] ==
+               uncapped_router(
+                 "edge",
+                 "HostSNI(`*`) && (ClientIP(`203.0.113.7`))",
+                 "websecure-uncapped"
+               )
+    end
+
+    # A list that cannot be read is not an empty list: installed without it, Traefik would hold
+    # the clients behind a listed proxy to one address's bound.
+    test "refuses when Traefik's release is there and its values cannot be read", %{opts: opts} do
+      calls =
+        record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {~s([{"name": "traefik"}]), 0}},
+          {{:helm, ["get", "values", "traefik"]}, {"Error: the server timed out", 1}}
+        ])
+
+      assert Install.server(opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said: "`helm` failed with exit status 1.",
+                  tool_output: [{"helm", "Error: the server timed out"}],
+                  applied: false
+                }}
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "refuses a list read back from Traefik's release that is not IPv4", %{opts: opts} do
+      running = %{
+        "providers" => %{
+          "file" => %{
+            "content" => %{
+              "tcp" => %{
+                "routers" => %{"edge-uncapped" => %{"rule" => "ClientIP(`2001:db8::/32`)"}}
+              }
+            }
+          }
+        }
+      }
+
+      record_calls([
+        {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+         {~s([{"name": "traefik"}]), 0}},
+        {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}}
+      ])
+
+      assert Install.server(opts) ==
+               {:error,
+                "The installation passes these addresses by the bounds of the connections to " <>
+                  "Traefik, and they are refused now. Give a new list, or none. " <>
+                  ~s("2001:db8::/32" is not an IPv4 address or range. Give an address, such as ) <>
+                  "203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed"}
+    end
+
+    # The person gave no address: the refusal names the list as the installation's, and both ways
+    # out.
+    test "says a refused list is the one Traefik's release has, when none was given", %{
+      opts: opts
+    } do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["10.42.0.0/16"])}}
+      }
+
+      record_calls([
+        {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+         {~s([{"name": "traefik"}]), 0}},
+        {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}},
+        {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+      ])
+
+      assert Install.server(opts) ==
+               {:error,
+                "The installation passes these addresses by the bounds of the connections to " <>
+                  "Traefik, and they are refused now. Give a new list, or none. " <>
+                  "10.42.0.0/16 holds addresses of the cluster's pods (10.42.0.0/24): every pod " <>
+                  "would pass the bounds of the connections to Traefik. Give the address of the " <>
+                  "proxy or the office alone. Nothing was changed"}
+    end
+
+    # helm writes its warnings to stderr, which the runner gives with its answer.
+    test "reads Traefik's release past a warning of helm's", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      warning = "WARNING: Kubernetes configuration file is group-readable.\n"
+
+      calls =
+        record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {warning <> ~s([{"name": "traefik"}]), 0}},
+          {{:helm, ["get", "values", "traefik"]}, {warning <> Jason.encode!(running), 0}},
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} = Install.server(opts)
+      assert traefik_file_provider(calls.())["tcp"]["routers"]["edge-uncapped"]
+    end
+
+    test "removes them for an empty list", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      calls = record_calls([{{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}}])
+
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :ingress_uncapped, []))
+
+      refute Map.has_key?(traefik_file_provider(calls.())["tcp"]["routers"], "edge-uncapped")
+    end
+
+    test "refuses an address that is not IPv4, before it asks the cluster anything", %{
+      opts: opts,
+      dir: dir
+    } do
+      calls = record_calls()
+
+      assert Install.server(Keyword.put(opts, :ingress_uncapped, ["203.0.113.7", "2001:db8::1"])) ==
+               {:error,
+                ~s("2001:db8::1" is not an IPv4 address or range. Give an address, such as ) <>
+                  "203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed"}
+
+      assert calls.() == server_calls(dir, [])
+    end
+
+    # Every pod in the range would pass both bounds: refused before anything changes.
+    test "refuses a range that holds addresses of the cluster's pods", %{opts: opts} do
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert Install.server(Keyword.put(opts, :ingress_uncapped, ["10.0.0.0/8"])) ==
+               {:error,
+                "10.0.0.0/8 holds addresses of the cluster's pods (10.42.0.0/24): every pod " <>
+                  "would pass the bounds of the connections to Traefik. Give the address of " <>
+                  "the proxy or the office alone. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+      refute Enum.any?(calls.(), &match?({"kubectl", ["apply" | _]}, &1))
+    end
+  end
+
   # The cluster as the public certificates' steps find it: the console's Certificate with `issuer`
   # ("" for none), and, `held`, acme-dns's account, both keys and both issuers there already.
   @public_account %{"fulldomain" => @challenge, "username" => "u", "password" => "p"}
@@ -3969,6 +4188,70 @@ defmodule EhosPlatform.InstallTest do
                  "resources.requests.cpu=100m",
                  "resources.requests.memory=128Mi"
                ]
+             }
+    end
+
+    # EmpoweredHouse/eh-os#2470: a client reaches Traefik at `edge` (443) or `edge-web` (80), whose
+    # TCP router bounds the connections of its address and passes each, behind a PROXY v2 header
+    # naming it, to a middle entrypoint on the pod's loopback. There every connection comes from
+    # 127.0.0.1, so a second bound counts them all; the bytes, header included, go on to
+    # `websecure` or `web`, which keep every route and read the header from loopback alone.
+    test "bounds Traefik's connections per client address and in total", %{target: target} do
+      calls = record_calls()
+
+      assert Install.prerequisites(target) == :ok
+
+      assert sets_matching(calls.(), "ports.")["traefik"] == [
+               "ports.edge.expose.default=true",
+               "ports.edge.exposedPort=443",
+               "ports.edge.port=8443",
+               "ports.edge-web.expose.default=true",
+               "ports.edge-web.exposedPort=80",
+               "ports.edge-web.port=8000",
+               "ports.mid.expose.default=false",
+               "ports.mid.hostIP=127.0.0.1",
+               "ports.mid.port=8445",
+               "ports.mid-web.expose.default=false",
+               "ports.mid-web.hostIP=127.0.0.1",
+               "ports.mid-web.port=8002",
+               "ports.web.asDefault=true",
+               "ports.web.expose.default=false",
+               "ports.web.hostIP=127.0.0.1",
+               "ports.web.port=8001",
+               "ports.web.proxyProtocol.trustedIPs={127.0.0.1/32}",
+               "ports.websecure.asDefault=true",
+               "ports.websecure.expose.default=false",
+               "ports.websecure.hostIP=127.0.0.1",
+               "ports.websecure.port=8444",
+               "ports.websecure.proxyProtocol.trustedIPs={127.0.0.1/32}"
+             ]
+
+      assert sets_matching(calls.(), "additionalArguments")["traefik"] == [
+               "additionalArguments={--entryPoints.web.http2.maxConcurrentStreams=8," <>
+                 "--entryPoints.websecure.http2.maxConcurrentStreams=8}"
+             ]
+
+      assert traefik_file_provider(calls.()) == %{
+               "tcp" => %{
+                 "routers" => %{
+                   "edge" => tcp_router("edge", "edge-address", "mid"),
+                   "edge-web" => tcp_router("edge-web", "edge-web-address", "mid-web"),
+                   "mid" => tcp_router("mid", "mid-total", "websecure"),
+                   "mid-web" => tcp_router("mid-web", "mid-web-total", "web")
+                 },
+                 "middlewares" => %{
+                   "edge-address" => %{"inFlightConn" => %{"amount" => "64"}},
+                   "edge-web-address" => %{"inFlightConn" => %{"amount" => "16"}},
+                   "mid-total" => %{"inFlightConn" => %{"amount" => "280"}},
+                   "mid-web-total" => %{"inFlightConn" => %{"amount" => "64"}}
+                 },
+                 "services" => %{
+                   "mid" => loopback("127.0.0.1:8445", 2),
+                   "mid-web" => loopback("127.0.0.1:8002", 2),
+                   "websecure" => loopback("127.0.0.1:8444", nil),
+                   "web" => loopback("127.0.0.1:8001", nil)
+                 }
+               }
              }
     end
 
@@ -6447,6 +6730,9 @@ defmodule EhosPlatform.InstallTest do
     {"Pulled: ghcr.io/traefik/helm/traefik\n", 0}
   end
 
+  # Helm lists no release, as `--output json` says it: `[]`.
+  defp answer("helm", ["list" | _]), do: {"[]", 0}
+
   defp answer(_program, _args), do: {"", 0}
 
   # A directory TmpDir makes ends in random characters, the one part of a call a test cannot
@@ -6702,6 +6988,56 @@ defmodule EhosPlatform.InstallTest do
       {release, Enum.filter(set, &String.contains?(&1, part))}
     end
   end
+
+  # The file provider's configuration Traefik's release was given, from its `--set` and
+  # `--set-json` arguments, as Helm merges them.
+  defp traefik_file_provider(calls) do
+    [rest] =
+      for {"helm", args} <- calls,
+          ["upgrade", "--install", "traefik" | rest] <- [step(args)],
+          do: rest
+
+    prefix = "providers.file.content."
+
+    rest
+    |> Enum.zip(tl(rest))
+    |> Enum.flat_map(fn
+      {"--set", ^prefix <> set} -> [set |> String.split("=", parts: 2) |> List.to_tuple()]
+      {"--set-json", ^prefix <> set} -> [set |> String.split("=", parts: 2) |> json_value()]
+      _other -> []
+    end)
+    |> Enum.reduce(%{}, fn {path, value}, acc ->
+      put_in(acc, path |> String.split(".") |> Enum.map(&Access.key(&1, %{})), value)
+    end)
+  end
+
+  defp json_value([path, json]), do: {path, Jason.decode!(json)}
+
+  defp uncapped_router(entry_point, rule, service),
+    do: %{
+      "entryPoints" => "{#{entry_point}}",
+      "rule" => rule,
+      "priority" => "100",
+      "service" => service
+    }
+
+  defp tcp_router(entry_point, middleware, service),
+    do: %{
+      "entryPoints" => "{#{entry_point}}",
+      "middlewares" => "{#{middleware}}",
+      "rule" => "HostSNI(`*`)",
+      "service" => service
+    }
+
+  defp loopback(address, nil), do: %{"loadBalancer" => %{"servers" => [%{"address" => address}]}}
+
+  defp loopback(address, version),
+    do: %{
+      "loadBalancer" => %{
+        "proxyProtocol" => %{"version" => "#{version}"},
+        "servers" => [%{"address" => address}]
+      }
+    }
 
   # Traefik's release still holding its ClusterRole and ClusterRoleBinding, every prerequisite
   # deployed or none.
@@ -7278,9 +7614,26 @@ defmodule EhosPlatform.InstallTest do
   defp checked_steps(k3s? \\ false),
     do: [
       {:kubectl, ["get", "nodes", "-o", "jsonpath={.items[*].status.allocatable.cpu}"]},
-      version_step()
+      version_step(),
+      uncapped_step()
       | bundled_traefik_steps(k3s?)
     ]
+
+  # Traefik's release, listed for the addresses its routers pass by its bounds (eh-os D-229); the
+  # default answer lists none, so its values are not read.
+  defp uncapped_step,
+    do:
+      {:helm,
+       [
+         "list",
+         "--namespace",
+         "ehos-ingress",
+         "--filter",
+         "^traefik$",
+         "--all",
+         "--output",
+         "json"
+       ]}
 
   # The API server's own version, asked so an older Kubernetes is warned about (eh-os D-148).
   defp version_step, do: {:kubectl, ["get", "--raw", "/version", "--request-timeout=10s"]}
@@ -7770,6 +8123,9 @@ defmodule EhosPlatform.InstallTest do
 
   defp traefik_values do
     [
+      # eh-os D-229: 8 HTTP/2 streams on the entrypoints that hold the routes.
+      "--set",
+      "additionalArguments={--entryPoints.web.http2.maxConcurrentStreams=8,--entryPoints.websecure.http2.maxConcurrentStreams=8}",
       "--set",
       "api.dashboard=false",
       "--set",
@@ -7783,9 +8139,109 @@ defmodule EhosPlatform.InstallTest do
       # eh-os#846: Roles in its two namespaces, never a ClusterRole, and no IngressClass.
       "--set",
       "ingressClass.enabled=false",
+      # eh-os D-229: the public entrypoints, and the ones on loopback behind them.
+      "--set",
+      "ports.edge.expose.default=true",
+      "--set",
+      "ports.edge.exposedPort=443",
+      "--set",
+      "ports.edge.port=8443",
+      "--set",
+      "ports.edge-web.expose.default=true",
+      "--set",
+      "ports.edge-web.exposedPort=80",
+      "--set",
+      "ports.edge-web.port=8000",
+      "--set",
+      "ports.mid.expose.default=false",
+      "--set",
+      "ports.mid.hostIP=127.0.0.1",
+      "--set",
+      "ports.mid.port=8445",
+      "--set",
+      "ports.mid-web.expose.default=false",
+      "--set",
+      "ports.mid-web.hostIP=127.0.0.1",
+      "--set",
+      "ports.mid-web.port=8002",
+      "--set",
+      "ports.web.asDefault=true",
+      "--set",
+      "ports.web.expose.default=false",
+      "--set",
+      "ports.web.hostIP=127.0.0.1",
+      "--set",
+      "ports.web.port=8001",
+      "--set",
+      "ports.web.proxyProtocol.trustedIPs={127.0.0.1/32}",
+      "--set",
+      "ports.websecure.asDefault=true",
+      "--set",
+      "ports.websecure.expose.default=false",
+      "--set",
+      "ports.websecure.hostIP=127.0.0.1",
+      "--set",
+      "ports.websecure.port=8444",
+      "--set",
+      "ports.websecure.proxyProtocol.trustedIPs={127.0.0.1/32}",
       "--set",
       "priorityClassName=system-cluster-critical",
       # A route names only a Service of its own namespace, the console's `ExternalName` too.
+      # eh-os D-229: the routers that bound the connections, per address and in total.
+      "--set",
+      "providers.file.content.tcp.middlewares.edge-address.inFlightConn.amount=64",
+      "--set",
+      "providers.file.content.tcp.middlewares.edge-web-address.inFlightConn.amount=16",
+      "--set",
+      "providers.file.content.tcp.middlewares.mid-total.inFlightConn.amount=280",
+      "--set",
+      "providers.file.content.tcp.middlewares.mid-web-total.inFlightConn.amount=64",
+      "--set",
+      "providers.file.content.tcp.routers.edge.entryPoints={edge}",
+      "--set",
+      "providers.file.content.tcp.routers.edge.middlewares={edge-address}",
+      "--set",
+      "providers.file.content.tcp.routers.edge.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.edge.service=mid",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.entryPoints={edge-web}",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.middlewares={edge-web-address}",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.edge-web.service=mid-web",
+      "--set",
+      "providers.file.content.tcp.routers.mid.entryPoints={mid}",
+      "--set",
+      "providers.file.content.tcp.routers.mid.middlewares={mid-total}",
+      "--set",
+      "providers.file.content.tcp.routers.mid.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.mid.service=websecure",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.entryPoints={mid-web}",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.middlewares={mid-web-total}",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.rule=HostSNI(`*`)",
+      "--set",
+      "providers.file.content.tcp.routers.mid-web.service=web",
+      "--set",
+      "providers.file.content.tcp.services.mid.loadBalancer.proxyProtocol.version=2",
+      "--set-json",
+      ~s|providers.file.content.tcp.services.mid.loadBalancer.servers=[{"address":"127.0.0.1:8445"}]|,
+      "--set",
+      "providers.file.content.tcp.services.mid-web.loadBalancer.proxyProtocol.version=2",
+      "--set-json",
+      ~s|providers.file.content.tcp.services.mid-web.loadBalancer.servers=[{"address":"127.0.0.1:8002"}]|,
+      "--set-json",
+      ~s|providers.file.content.tcp.services.web.loadBalancer.servers=[{"address":"127.0.0.1:8001"}]|,
+      "--set-json",
+      ~s|providers.file.content.tcp.services.websecure.loadBalancer.servers=[{"address":"127.0.0.1:8444"}]|,
+      "--set",
+      "providers.file.enabled=true",
       "--set",
       "providers.kubernetesCRD.allowExternalNameServices=true",
       "--set",

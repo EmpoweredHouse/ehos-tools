@@ -640,40 +640,42 @@ defmodule Ehosctl.UpgradeTest do
                 Move EHOS on the server of an installation to another release, through the tunnel to the server. ehosctl shows the release notes first. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
 
                 USAGE:
-                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--github-app] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG]
+                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--github-app] [--no-ingress-uncapped] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
                 FLAGS:
 
-                    --allow-downgrade           Also move to a lower version. Migrations do not
-                                                run backwards: the older code meets the database
-                                                that the newer code left.
-                    --allow-unrecorded          Move an EHOS whose version nobody recorded and
-                                                whose image matches no release, as `mix
-                                                ehos.install` can leave it.
-                    --yes                       Do not ask for confirmation.
-                    --four-eyes                 Turn on four eyes: a second person approves each
-                                                promotion to production, not the person who
-                                                deployed the candidate or asked. A new EHOS
-                                                0.14.0 or later starts without four eyes.
-                    --no-four-eyes              Let the person who deployed or asked approve
-                                                their own promotion. EHOS records it as a
-                                                self-approval. For an installation of one
-                                                person. Later upgrades keep it.
-                    --no-mail                   Stop the mail of EHOS: EHOS forgets its SMTP
-                                                server. The password stays in the cluster.
-                    --switch-traefik            Replace the Traefik of k3s with the Traefik of
-                                                EHOS, on a server made before EHOS 0.15.0. k3s
-                                                restarts, and the console and its applications
-                                                stop for a few minutes. Without this flag,
-                                                ehosctl refuses such a server. Needs
-                                                EHOS_STATE_PASSPHRASE.
-                    --no-allowed-domains        Remove all allowed domains. Remove each mapped
-                                                domain first: EHOS refuses a route for a domain
-                                                that is not allowed.
-                    --github-app                Register a GitHub App on GitHub for this
-                                                installation, in the browser. Each person then
-                                                links a GitHub account by signing in with
-                                                GitHub. Needs EHOS 0.40.0 or later.
+                    --allow-downgrade            Also move to a lower version. Migrations do not
+                                                 run backwards: the older code meets the
+                                                 database that the newer code left.
+                    --allow-unrecorded           Move an EHOS whose version nobody recorded and
+                                                 whose image matches no release, as `mix
+                                                 ehos.install` can leave it.
+                    --yes                        Do not ask for confirmation.
+                    --four-eyes                  Turn on four eyes: a second person approves
+                                                 each promotion to production, not the person
+                                                 who deployed the candidate or asked. A new EHOS
+                                                 0.14.0 or later starts without four eyes.
+                    --no-four-eyes               Let the person who deployed or asked approve
+                                                 their own promotion. EHOS records it as a
+                                                 self-approval. For an installation of one
+                                                 person. Later upgrades keep it.
+                    --no-mail                    Stop the mail of EHOS: EHOS forgets its SMTP
+                                                 server. The password stays in the cluster.
+                    --switch-traefik             Replace the Traefik of k3s with the Traefik of
+                                                 EHOS, on a server made before EHOS 0.15.0. k3s
+                                                 restarts, and the console and its applications
+                                                 stop for a few minutes. Without this flag,
+                                                 ehosctl refuses such a server. Needs
+                                                 EHOS_STATE_PASSPHRASE.
+                    --no-allowed-domains         Remove all allowed domains. Remove each mapped
+                                                 domain first: EHOS refuses a route for a domain
+                                                 that is not allowed.
+                    --github-app                 Register a GitHub App on GitHub for this
+                                                 installation, in the browser. Each person then
+                                                 links a GitHub account by signing in with
+                                                 GitHub. Needs EHOS 0.40.0 or later.
+                    --no-ingress-uncapped        Limit the connections of each client address
+                                                 again, of the addresses listed too.
 
                 OPTIONS:
 
@@ -718,6 +720,13 @@ defmodule Ehosctl.UpgradeTest do
                     --github-app-owner        The GitHub organization that owns the GitHub App
                                               that --github-app registers. By default the GitHub
                                               account that you are signed in to GitHub with.
+                    --ingress-uncapped        A client address that EHOS does not limit to 64
+                                              open connections, such as a proxy in front of EHOS
+                                              or an office behind one address. Give it once for
+                                              each address; the list replaces the list that
+                                              EHOS has. By default EHOS keeps its list. Format:
+                                              an IPv4 address, or a range such as
+                                              198.51.100.0/24.
 
                 Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -1289,6 +1298,45 @@ defmodule Ehosctl.UpgradeTest do
       assert {0, text, _not_applied} = ehosctl(["upgrade", "--allowed-domain", "a b"], opts)
       assert text =~ "--allowed-domain 'a b'\n"
     end
+
+    # eh-os D-229: the uncapped addresses, as the allowed domains.
+    test "given the uncapped addresses on the version that runs, names them in the command that installs them",
+         %{opts: opts} do
+      runs(recorded("0.27.0"))
+
+      assert ehosctl(~w(upgrade --ingress-uncapped 203.0.113.7), opts) ==
+               {0, already("0.27.0", " --ingress-uncapped 203.0.113.7"),
+                not_applied("the uncapped addresses")}
+
+      assert ehosctl(~w(upgrade --no-ingress-uncapped), opts) ==
+               {0, already("0.27.0", " --no-ingress-uncapped"),
+                not_applied("the uncapped addresses")}
+
+      assert said() == []
+    end
+
+    test "refuses an uncapped address that is not IPv4 before it reads the installation",
+         %{opts: opts} do
+      runs(recorded("0.26.0"))
+
+      assert ehosctl(~w(upgrade --ingress-uncapped proxy.example), opts) ==
+               {2, "",
+                "ehosctl: \"proxy.example\" is not an IPv4 address or range. Give an address, " <>
+                  "such as 203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed\n"}
+
+      assert said() == []
+    end
+
+    test "gives the uncapped addresses to the platform", %{opts: opts} do
+      runs(recorded("0.26.0"))
+
+      assert {0, _moved, ""} = ehosctl(~w(upgrade --ingress-uncapped 203.0.113.7), opts)
+
+      assert said() == [
+               {:server, install(opts, "trial", "0.27.0", ingress_uncapped: ["203.0.113.7"])}
+             ]
+    end
   end
 
   # eh-os D-170, T-29: Helm would otherwise drop the list on the upgrade.
@@ -1517,6 +1565,7 @@ defmodule Ehosctl.UpgradeTest do
         four_eyes: nil,
         mail: nil,
         allowed_domains: nil,
+        ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
         smtp_password: nil,

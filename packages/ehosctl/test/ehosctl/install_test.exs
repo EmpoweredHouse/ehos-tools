@@ -578,7 +578,7 @@ defmodule Ehosctl.InstallTest do
              Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
-                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG]
+                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
              FLAGS:
 
@@ -617,6 +617,8 @@ defmodule Ehosctl.InstallTest do
                  --no-allowed-domains         Remove all allowed domains. Remove each mapped
                                               domain first: EHOS refuses a route for a domain
                                               that is not allowed.
+                 --no-ingress-uncapped        Limit the connections of each client address
+                                              again, of the addresses listed too.
                  --github-app                 Register a GitHub App on GitHub for this
                                               installation, in the browser. Each person then
                                               links a GitHub account by signing in with
@@ -669,6 +671,13 @@ defmodule Ehosctl.InstallTest do
                  --github-app-owner        The GitHub organization that owns the GitHub App
                                            that --github-app registers. By default the GitHub
                                            account that you are signed in to GitHub with.
+                 --ingress-uncapped        A client address that EHOS does not limit to 64
+                                           open connections, such as a proxy in front of EHOS
+                                           or an office behind one address. Give it once for
+                                           each address; the list replaces the list that
+                                           EHOS has. By default EHOS keeps its list. Format:
+                                           an IPv4 address, or a range such as
+                                           198.51.100.0/24.
 
              Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -1580,6 +1589,48 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # eh-os D-229: the installer keeps the list Traefik's release has when none is given.
+  describe "install's uncapped addresses" do
+    test "are given to the platform, left to it when none are given, and emptied when asked", %{
+      opts: opts
+    } do
+      {0, _stdout, ""} =
+        ehosctl(
+          ~w(install --ingress-uncapped 203.0.113.7 --ingress-uncapped 198.51.100.0/24),
+          opts
+        )
+
+      assert_server(opts, %{ingress_uncapped: ["203.0.113.7", "198.51.100.0/24"]})
+
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, %{ingress_uncapped: nil})
+
+      {0, _stdout, ""} = ehosctl(~w(install --no-ingress-uncapped), opts)
+      assert_server(opts, %{ingress_uncapped: []})
+    end
+
+    # Before the cluster is read or a GitHub App is registered.
+    test "are refused when one is not an IPv4 address or range", %{opts: opts} do
+      assert ehosctl(~w(install --ingress-uncapped proxy.example), opts) ==
+               {2, "",
+                "ehosctl: \"proxy.example\" is not an IPv4 address or range. Give an address, " <>
+                  "such as 203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed\n"}
+
+      refute_received {:installed, _opts}
+      refute_received {:server, _server}
+    end
+
+    test "are refused with --no-ingress-uncapped at once", %{opts: opts} do
+      assert ehosctl(~w(install --ingress-uncapped 203.0.113.7 --no-ingress-uncapped), opts) ==
+               {2, "",
+                "ehosctl: --no-ingress-uncapped removes all uncapped addresses, so it takes no " <>
+                  "--ingress-uncapped. Give one of them.\n"}
+
+      refute_received {:server, _server}
+    end
+  end
+
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
   # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
@@ -1777,6 +1828,7 @@ defmodule Ehosctl.InstallTest do
         four_eyes: nil,
         mail: nil,
         allowed_domains: nil,
+        ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
         smtp_password: nil,

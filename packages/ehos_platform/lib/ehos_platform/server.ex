@@ -1342,21 +1342,28 @@ defmodule EhosPlatform.Server do
     end
   end
 
-  # The node's resources first, each on a line of its own, then a line `---`, then what the
-  # first boot says, another `---`, and what Kubernetes says; the script ends 0 whatever
-  # Kubernetes did.
+  # The node's resources first, each on a line of its own, and the connections Traefik refused in
+  # the last hour (eh-os D-229), then a line `---`, then what the first boot says, another `---`,
+  # and what Kubernetes says; the script ends 0 whatever Kubernetes did. Traefik has no metric of
+  # refusals: each is a line of its log, naming the address, 127.0.0.1 for the bound of all.
   @status_script "printf 'cpus %s\\n' \"$(nproc)\"; " <>
                    "awk '/^(MemTotal|MemAvailable):/ {print $1, $2}' /proc/meminfo; " <>
-                   "printf 'load %s\\n' \"$(cut -d' ' -f1-3 /proc/loadavg)\"; echo ---; " <>
+                   "printf 'load %s\\n' \"$(cut -d' ' -f1-3 /proc/loadavg)\"; " <>
+                   "{ sudo k3s kubectl logs --request-timeout=30s -n ehos-ingress " <>
+                   "-l app.kubernetes.io/name=traefik --since=1h --tail=-1 2>/dev/null || " <>
+                   "echo unread; } | awk 'match($0, /max number of connections reached for " <>
+                   "[0-9a-fA-F.:]+/) {n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ " <>
+                   "{unread=1} END {if (unread) print \"refused unread\"; " <>
+                   "else print \"refused\", n+0, last}'; echo ---; " <>
                    "cloud-init status; echo ---; " <>
                    "sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || " <>
                    "echo 'Kubernetes did not answer.'"
 
   @doc """
-  The server's address, its CPUs, memory and load, how its first boot ended, and its Kubernetes
-  node, read over SSH. The node's resources come from `/proc`, before Kubernetes is asked, so
-  they are reported when k3s or EHOS is stopped (D-87); a Kubernetes that does not answer is said
-  so. Same options as `up/1`.
+  The server's address, its CPUs, memory and load, the connections Traefik refused in the last
+  hour, how its first boot ended, and its Kubernetes node, read over SSH. The node's resources
+  come from `/proc`, before Kubernetes is asked, so they are reported when k3s or EHOS is stopped
+  (D-87); a Kubernetes that does not answer is said so. Same options as `up/1`.
   """
   @spec status(keyword()) :: result()
   def status(opts \\ []) do
@@ -1390,11 +1397,12 @@ defmodule EhosPlatform.Server do
   returned whole, as the script's.
 
       iex> EhosPlatform.Server.status_report(
-      ...>   "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n---\n" <>
-      ...>     "status: done\n---\nNAME STATUS\n"
+      ...>   "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n" <>
+      ...>     "refused 0 \n---\nstatus: done\n---\nNAME STATUS\n"
       ...> )
       {[{"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
-        {"Memory", "9.8 GiB available of 11.7 GiB"}],
+        {"Memory", "9.8 GiB available of 11.7 GiB"},
+        {"Refused connections", "none in the current log of Traefik, which can start less than 1 hour ago"}],
        [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME STATUS\n"}]}
   """
   @spec status_report(String.t()) :: {[{String.t(), String.t()}], [{String.t(), String.t()}]}
@@ -1434,8 +1442,21 @@ defmodule EhosPlatform.Server do
         _unread -> "not read"
       end
 
-    [{"CPU", cpu}, {"Memory", memory}]
+    [{"CPU", cpu}, {"Memory", memory}, {"Refused connections", refused(read["refused"])}]
   end
+
+  # eh-os D-229: a refusal for 127.0.0.1 is the bound of all addresses together. "At least":
+  # the kubelet rotates the log, and the lines before its current file are not read.
+  defp refused(["0"]),
+    do: "none in the current log of Traefik, which can start less than 1 hour ago"
+
+  defp refused([count, "127.0.0.1"]),
+    do: "at least #{count} in the last hour, the last when all addresses together held the most"
+
+  defp refused([count, address]),
+    do: "at least #{count} in the last hour, the last from #{address}"
+
+  defp refused(_unread), do: "not read"
 
   # /proc/meminfo counts in kB, which are KiB.
   defp gib(kib), do: :erlang.float_to_binary(kib / 1_048_576, decimals: 1)
