@@ -55,6 +55,23 @@ defmodule Ehosctl.TemplateTest do
            ]
   end
 
+  # `ehos_app`'s tests build their Phoenix projects with the `phx_new` its lock holds, so they
+  # test the projects `ehosctl init` makes only while that is the pinned one (ehos-tools#1604).
+  test "ehos_app's tests make their projects with the pinned phx_new" do
+    lock = File.read!(Path.expand("../../../ehos_app/mix.lock", __DIR__))
+
+    locked =
+      Regex.run(~r/^  "phx_new": \{:hex, :phx_new, "([^"]+)"/m, lock, capture: :all_but_first)
+
+    assert locked == [Template.phx_new()], """
+    ehos_app's mix.lock holds phx_new #{inspect(locked)}, and ehosctl pins \
+    #{Template.phx_new()}: move the two together. To move the lock, require \
+    "== <pin>" in packages/ehos_app/mix.exs, run `mix deps.update phx_new` there, and \
+    put back "~> <pin>". If the pinned welcome page changed, add its hash to \
+    @phoenix_home_pages in ehos_app.install.ex.
+    """
+  end
+
   # Tags whose release job published nothing, so no binary or SHA256SUMS exists to pin. A
   # repository rule keeps every pushed tag: v0.45.0 names c989f96a, whose CI failed
   # ehos_design's audit and an e2e job, and its changes were released as 0.46.0.

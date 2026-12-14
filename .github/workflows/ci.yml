@@ -50,7 +50,8 @@ concurrency:
 jobs:
   # The packages a pull request touches, as a JSON list for `check`'s matrix. Anything else
   # checks them all. A package also depends on what its tests read outside it: the root
-  # `.tool-versions` and the template's `ci.yml.eex` (`Ehosctl.TemplateTest`), `packaging/homebrew/`
+  # `.tool-versions`, the template's `ci.yml.eex` and `ehos_app`'s `mix.lock`
+  # (`Ehosctl.TemplateTest`), `packaging/homebrew/`
   # (`Ehosctl.TargetsTest`), `changelog.yml` (`Ehosctl.BuildPathsTest`), `.gitattributes`
   # (`EhosDesignTest`), `ehos_design`'s fonts
   # (`EhosApp.InstallTest`), `ehos_design`'s `priv/`, whose tokens, outcome, layer and fonts
@@ -89,6 +90,8 @@ jobs:
               - packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex
               # Its `hex_audit/1`, whose Hex minimum Ehosctl.VerifyTest holds `verify` to.
               - packages/ehos_app/lib/mix/tasks/ehos_app.install.ex
+              # Its phx_new, which Ehosctl.TemplateTest holds to the pinned one.
+              - packages/ehos_app/mix.lock
               # Its `ehosctl_code`, which Ehosctl.BuildPathsTest holds to ci.yml's `build`.
               - .github/workflows/changelog.yml
               - packaging/homebrew/**
