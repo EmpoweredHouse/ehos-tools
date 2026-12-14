@@ -475,6 +475,71 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
+  # A release removes its fragments and adds its notes, which say the same: git, left to find
+  # renames, reports notes like a removed fragment as renamed, and a list of the added files leaves
+  # them out.
+  @tag :tmp_dir
+  test "the open job lists the notes it adds, also when they read like a fragment it removes",
+       %{tmp_dir: repo} do
+    command =
+      "git diff --cached" <> between(before_token("open"), "added=$(git diff --cached", " \\\n")
+
+    # changie writes a body of several lines into the notes as one item, whose later lines are
+    # indented as in the fragment.
+    body = [
+      "The installer writes the health check into a new project.",
+      "It writes the runtime configuration from the variables of the installation.",
+      "It writes the license, and a second run changes nothing in the project."
+    ]
+
+    git!(repo, ["init", "--quiet", "--initial-branch=main"])
+    fragment = Path.join(repo, ".changes/unreleased/shop-Added-1.yaml")
+    File.mkdir_p!(Path.dirname(fragment))
+
+    File.write!(
+      fragment,
+      Enum.join(
+        ["project: shop", "kind: Added", "body: |-" | Enum.map(body, &("  " <> &1))],
+        "\n"
+      )
+    )
+
+    git!(repo, ["add", "--all"])
+
+    git!(repo, [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      "a fragment"
+    ])
+
+    File.rm!(fragment)
+    notes = Path.join(repo, ".changes/shop/0.5.0.md")
+    File.mkdir_p!(Path.dirname(notes))
+
+    File.write!(
+      notes,
+      Enum.join(
+        ["## 0.5.0", "### Added", "- " <> hd(body) | Enum.map(tl(body), &("  " <> &1))],
+        "\n"
+      )
+    )
+
+    git!(repo, ["add", "--all"])
+
+    assert git!(repo, ["diff", "--cached", "-M", "--name-status"]) =~ ~r/^R\d+\t/
+
+    assert System.cmd("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command],
+             cd: repo,
+             env: [{"BASH_ENV", nil}],
+             stderr_to_stdout: true
+           ) == {".changes/shop/0.5.0.md\n", 0}
+  end
+
   @version ~s(  @version "{version}")
 
   describe "the keyed jobs' checks of version lines, run with jq (T-38)" do
@@ -874,6 +939,11 @@ defmodule ReleaseWorkflowTest do
     [_before, rest] = String.split(text, from, parts: 2)
     [program, _after] = String.split(rest, to, parts: 2)
     program
+  end
+
+  defp git!(repo, args) do
+    {output, 0} = System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
+    String.trim(output)
   end
 
   defp jq(args) do
