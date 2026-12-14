@@ -143,19 +143,18 @@ defmodule EhosPlatform.IngressBounds do
 
     Enum.find_value(uncapped, :ok, fn address ->
       {:ok, range} = parse(address)
-
-      case Enum.find(parsed_pods, fn {_pod, pod_range} -> overlap?(range, pod_range) end) do
-        nil ->
-          nil
-
-        {pod, _range} ->
-          {:error,
-           "#{address} holds addresses of the cluster's pods (#{pod}): every pod would pass " <>
-             "the bounds of the connections to Traefik. Give the address of the proxy or " <>
-             "the office alone. Nothing was changed"}
-      end
+      parsed_pods |> Enum.find(&overlap?(range, elem(&1, 1))) |> holds_pods(address)
     end)
   end
+
+  defp holds_pods(nil, _address), do: nil
+
+  defp holds_pods({pod, _range}, address),
+    do:
+      {:error,
+       "#{address} holds addresses of the cluster's pods (#{pod}): every pod would pass the " <>
+         "bounds of the connections to Traefik. Give the address of the proxy or the office " <>
+         "alone. Nothing was changed"}
 
   defp parse(address) when is_binary(address) do
     with [ip | prefix] <- String.split(address, "/", parts: 2),

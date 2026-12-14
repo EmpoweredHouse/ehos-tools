@@ -5877,8 +5877,8 @@ defmodule EhosPlatform.ServerTest do
       mock_tofu()
 
       mock_ssh_once(
-        "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n---\n" <>
-          "status: done\n---\nNAME   STATUS\nehos   Ready\n",
+        "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n" <>
+          "refused 3 203.0.113.7\n---\nstatus: done\n---\nNAME   STATUS\nehos   Ready\n",
         0
       )
 
@@ -5889,7 +5889,8 @@ defmodule EhosPlatform.ServerTest do
                   values: [
                     {"Address", @address},
                     {"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
-                    {"Memory", "9.8 GiB available of 11.7 GiB"}
+                    {"Memory", "9.8 GiB available of 11.7 GiB"},
+                    {"Refused connections", "3 in the last hour, the last from 203.0.113.7"}
                   ],
                   tool_output: [
                     {"cloud-init status", "status: done\n"},
@@ -5900,7 +5901,12 @@ defmodule EhosPlatform.ServerTest do
       script =
         ~S[printf 'cpus %s\n' "$(nproc)"; ] <>
           ~S[awk '/^(MemTotal|MemAvailable):/ {print $1, $2}' /proc/meminfo; ] <>
-          ~S[printf 'load %s\n' "$(cut -d' ' -f1-3 /proc/loadavg)"; echo ---; ] <>
+          ~S[printf 'load %s\n' "$(cut -d' ' -f1-3 /proc/loadavg)"; ] <>
+          ~S[{ sudo k3s kubectl logs --request-timeout=30s -n ehos-ingress ] <>
+          ~S[-l app.kubernetes.io/name=traefik --since=1h --tail=-1 2>/dev/null || echo unread; } | ] <>
+          ~S<awk 'match($0, /max number of connections reached for [0-9.]+/) > <>
+          ~S|{n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ {unread=1} | <>
+          ~S|END {if (unread) print "refused unread"; else print "refused", n+0, last}'; echo ---; | <>
           ~S[cloud-init status; echo ---; ] <>
           ~S[sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || echo 'Kubernetes did not answer.']
 
@@ -5911,7 +5917,8 @@ defmodule EhosPlatform.ServerTest do
       mock_tofu()
 
       mock_ssh_once(
-        "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.01 0.02 0.03\n---\n" <>
+        "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.01 0.02 0.03\n" <>
+          "refused unread\n---\n" <>
           "status: done\n---\nThe connection to the server 127.0.0.1:6443 was refused\n" <>
           "Kubernetes did not answer.\n",
         0
@@ -5924,7 +5931,8 @@ defmodule EhosPlatform.ServerTest do
                   values: [
                     {"Address", @address},
                     {"CPU", "2, load 0.01 0.02 0.03 (1, 5 and 15 minutes)"},
-                    {"Memory", "9.8 GiB available of 11.7 GiB"}
+                    {"Memory", "9.8 GiB available of 11.7 GiB"},
+                    {"Refused connections", "not read"}
                   ],
                   tool_output: [
                     {"cloud-init status", "status: done\n"},
@@ -5937,13 +5945,30 @@ defmodule EhosPlatform.ServerTest do
 
     test "says what it could not read of the node's resources, whatever else was printed" do
       assert Server.status_report("cpus x\n---\nstatus: done\n---\nNAME\n") ==
-               {[{"CPU", "not read"}, {"Memory", "not read"}],
-                [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME\n"}]}
+               {[
+                  {"CPU", "not read"},
+                  {"Memory", "not read"},
+                  {"Refused connections", "not read"}
+                ], [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME\n"}]}
 
       # A shell's startup file can print a line of its own, or a carriage return.
       assert Server.status_report("cpus 2\n  \r\nload 1 2 3\n---\nstatus: done\n---\nNAME\n") ==
-               {[{"CPU", "2, load 1 2 3 (1, 5 and 15 minutes)"}, {"Memory", "not read"}],
-                [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME\n"}]}
+               {[
+                  {"CPU", "2, load 1 2 3 (1, 5 and 15 minutes)"},
+                  {"Memory", "not read"},
+                  {"Refused connections", "not read"}
+                ], [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME\n"}]}
+
+      # eh-os D-229: none, and the bound of all addresses together, which Traefik logs as
+      # loopback's.
+      for {line, refused} <- [
+            {"refused 0 ", "none in the last hour"},
+            {"refused 280 127.0.0.1",
+             "280 in the last hour, the last when all addresses together held the most"}
+          ] do
+        assert {[_cpu, _memory, {"Refused connections", ^refused}], _tool_output} =
+                 Server.status_report(line <> "\n---\nstatus: done\n---\nNAME\n")
+      end
 
       # Output in another form, as from a shell that printed before the script, is kept whole.
       assert Server.status_report("Welcome\n") == {[], [{"the status script", "Welcome\n"}]}
