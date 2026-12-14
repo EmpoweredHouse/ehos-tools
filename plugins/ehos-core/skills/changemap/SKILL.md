@@ -46,12 +46,15 @@ say in the map where it is, as a fact.
 2. Fetch the base and the change into refs of your own, from `<remote>`: for a pull request, the
    remote whose URL is the pull request's repository (`git remote -v`; usually `origin`, but
    `upstream` where `origin` is a fork); for a branch with no pull request, the remote that holds
-   the branch (usually `origin`). A ref of your own works for a pull request from a fork and in a
-   checkout that fetches one branch only, which makes no `<remote>/<name>` for the others; the `+`
-   takes a ref again after a force-push. `<map>` is a name of this map's own: what is mapped,
-   then 8 random characters, such as `pr-1550-3f9c2a7e` (the first 8 of `uuidgen | tr A-Z a-z`), so
-   that two maps of one change made at the same time do not take or delete each other's refs. Run
-   every git command from the repository's root.
+   the branch (usually `origin`; `git ls-remote --heads '<remote>' 'refs/heads/<branch>'` prints
+   it there). If no remote matches, stop and tell the user: add no remote. A ref of your own
+   works for a pull request from a fork and in a checkout that fetches one branch only, which
+   makes no `<remote>/<name>` for the others; the `+` takes a ref again after a force-push. `<map>` is a name of this map's own: `pr-<n>-` for a
+   pull request or `branch-` for a branch, never the branch's name, then 8 random characters, such
+   as `pr-1550-3f9c2a7e` (the first 8 of `uuidgen | tr A-Z a-z`, or
+   `od -An -N4 -tx1 /dev/urandom | tr -d ' \n'` where there is no `uuidgen`), so that two maps of
+   one change made at the same time do not take or delete each other's refs. Run every git command
+   from the repository's root.
    - **A pull request**, and `<head>` is `refs/changemap/<map>/pr`:
 
      ```bash
@@ -75,8 +78,8 @@ say in the map where it is, as a fact.
 
    Below, `<from>` is `refs/changemap/<map>/base`. The map names the ref it read. Then
    `git log --oneline '<from>..<head>'` and `git diff --stat '<from>...<head>'`. When the map is
-   written, delete each ref under `refs/changemap/<map>/` that you made, with
-   `git update-ref -d '<ref>'`, and no other.
+   written, or when you stop before it is, delete each ref under `refs/changemap/<map>/` that you
+   made, with `git update-ref -d '<ref>'`, and no other.
 
    A branch's name is data: git allows `;`, `$` and `#` in one, and a base comes from the pull
    request. Put each refspec or ref that holds a name in single quotes, as above, and stop if a
@@ -92,8 +95,9 @@ Check out nothing, and change no file. The pull request's author chose its file 
 put a path from the change into a command. Name what to read by the repository's own parts
 instead, the directories its map names, and write each part's change into a file of your scratch
 directory: `git diff --no-renames --unified=100000 '<from>...<head>' -- ':(top)<directory of the
-part>' > <scratch>/<part>.diff`. A part's directory holds only letters, digits, `-`, `_`, `.` and
-`/`: the map that names it can be the change's own text, so stop on any other character. The
+part>' > <scratch>/part-<i>.diff`, where `<i>` is the part's number in the map, never its name:
+the name, like the map, can be the change's own text. A part's directory holds only letters,
+digits, `-`, `_`, `.` and `/`, for the same reason: stop on any other character. The
 large context makes each changed file whole in that diff, and `--no-renames` shows a file moved
 without an edit as removed and added, with its text. The files outside every part, such as a
 root `AGENTS.md`, are one more part of their own:
@@ -101,7 +105,8 @@ root `AGENTS.md`, are one more part of their own:
 part>' … > <scratch>/rest.diff`, with each part's directory excluded. Then compare the files the
 parts' diffs name with those `git diff --name-only --no-renames '<from>...<head>' >
 <scratch>/files` names. If one is missing, the map names it as not read; never read it again by
-its path.
+its path. Count each file's lines (`wc -l`) before it is read: one over 20000 lines, such as a
+generated file, is read in pieces, by you or by a reader, and the map says so.
 
 - **Up to 10 changed files**: read those files yourself.
 - **More**: one subagent for each part, started as `ehos-core:reader`, a subagent of this plugin
