@@ -319,6 +319,124 @@ defmodule EhosDesign.ComponentsTest do
     end
   end
 
+  describe "object_header/1" do
+    test "draws the path above the title, and the actions beside it" do
+      html = header_with(%{switcher: nil})
+
+      assert text(html, "#object-path a[href='/stores']") == "Stores"
+      assert text(html, "#object-header h1") == "North"
+      assert count(html, "#object-header #close-store") == 1
+      assert count(html, "#object-switcher") == 0
+    end
+
+    test "makes the title a menu of its siblings, in sections, with a row to the full list" do
+      switcher = %{
+        sections: [
+          {"Open", [%{id: "harbour", label: "Harbour", to: "/h", state: "Open", variant: :live}]},
+          {"Closed",
+           [%{id: "airport", label: "Airport", to: "/a", state: "Failed", variant: :error}]}
+        ],
+        current: "airport",
+        all: {"All branches", "/branches"}
+      }
+
+      html = header_with(%{switcher: switcher})
+
+      assert attribute(html, "#object-switcher [data-section]", "data-section") ==
+               ["Open", "Closed"]
+
+      assert text(html, "#object-switcher-airport .eh-badge-error") == "Failed"
+      assert count(html, "#object-switcher-airport[aria-current=page]") == 1
+      assert count(html, "#object-switcher-harbour[aria-current]") == 0
+      assert count(html, "#object-switcher-harbour .eh-badge-live.eh-badge-inline") == 1
+      assert text(html, "#object-switcher-all[href='/branches']") == "All branches"
+    end
+  end
+
+  describe "object_tabs/1" do
+    test "draws one row of tabs and marks the one open" do
+      html = tabs_with(%{active: "staff", class: nil})
+
+      assert attribute(html, "#object-tabs a", "id") == ["object-tab-orders", "object-tab-staff"]
+      assert count(html, "#object-tab-staff[aria-current=page]") == 1
+      assert count(html, "#object-tab-orders[aria-current]") == 0
+    end
+
+    test "patches to a tab that sets patch, and navigates to the others" do
+      html = tabs_with(%{active: "orders", class: nil})
+
+      assert attribute(html, "#object-tab-orders", "data-phx-link") == ["redirect"]
+      assert attribute(html, "#object-tab-staff", "data-phx-link") == ["patch"]
+    end
+
+    test "keeps the classes a host adds, beside its own" do
+      [class] = attribute(tabs_with(%{active: nil, class: "-mx-6 px-6"}), "#object-tabs", "class")
+
+      assert String.ends_with?(class, " -mx-6 px-6")
+    end
+  end
+
+  describe "table_card/1" do
+    test "has a head with the title, its sentence and its actions, and the table under it" do
+      html = card_with(%{})
+
+      assert text(html, "#orders .eh-card-head .eh-card-head-text h2#orders-title") == "Orders"
+      assert attribute(html, "#orders", "aria-labelledby") == ["orders-title"]
+      assert text(html, "#orders-explained") == "The orders of this store."
+      assert count(html, "#orders .eh-card-head-actions #new-order") == 1
+      assert count(html, "#orders #orders-table") == 1
+      assert count(html, "#orders-empty") == 0
+      assert count(html, "#orders-foot") == 0
+    end
+
+    test "says why it is empty in place of the table" do
+      html = card_with(%{count: 0})
+
+      assert text(html, "#orders-empty") == "No orders yet."
+      assert count(html, "#orders-table") == 0
+    end
+
+    test "has a search only past 8 rows, and only when it names an event" do
+      assert count(card_with(%{count: 8, search: "search"}), "#orders-search") == 0
+      assert count(card_with(%{count: 9}), "#orders-search") == 0
+
+      html = card_with(%{count: 9, search: "search"})
+
+      assert count(html, "#orders-search[phx-change=search][phx-submit=search]") == 1
+      assert attribute(html, "#orders-search input", "name") == ["query"]
+      assert attribute(html, "#orders-search input", "aria-label") == ["Search orders"]
+    end
+
+    test "puts its search in the head, beside the actions and not in the sentence" do
+      html = card_with(%{count: 9, search: "search"})
+
+      assert count(html, "#orders .eh-card-head > #orders-search + .eh-card-head-actions") == 1
+      assert count(html, "#orders .eh-card-head-text #orders-search") == 0
+    end
+
+    test "keeps its search while a query narrows the list to 8 rows or fewer" do
+      html = card_with(%{count: 2, search: "search", query: "paid"})
+
+      assert attribute(html, "#orders-search input", "value") == ["paid"]
+    end
+
+    test "puts its notice and its form under the head, and its foot under the table" do
+      html = card_with(%{count: 12, extras?: true})
+
+      assert text(html, "#orders > div > #orders-notice") == "Paused."
+      assert count(html, "#orders > div > #new-order-form") == 1
+      assert text(html, "#orders-foot a") == "Show all (12)"
+    end
+
+    test "every card-head class it renders is one the layer defines" do
+      css = File.read!(@layer)
+
+      for class <- ~w(eh-card-head eh-card-head-text eh-card-head-actions) do
+        assert css =~ ~r/\.#{class}[\s,{]/, class
+      end
+    end
+  end
+
   defp picker_with(assigns) do
     assigns = Map.merge(%{options: @roles, value: nil}, assigns)
 
@@ -345,6 +463,47 @@ defmodule EhosDesign.ComponentsTest do
     """)
   end
 
+  defp header_with(assigns) do
+    render(~H"""
+    <.object_header title="North" path={[{"Stores", "/stores"}]} switcher={@switcher}>
+      <:actions><button id="close-store">Close the store</button></:actions>
+    </.object_header>
+    """)
+  end
+
+  defp tabs_with(assigns) do
+    render(~H"""
+    <.object_tabs
+      tabs={[
+        %{id: "orders", label: "Orders", to: "/stores/north/orders"},
+        %{id: "staff", label: "Staff", to: "/stores/north/staff", patch: true}
+      ]}
+      active={@active}
+      class={@class}
+    />
+    """)
+  end
+
+  defp card_with(assigns) do
+    assigns = Map.merge(%{count: 1, search: nil, query: "", extras?: false}, assigns)
+
+    render(~H"""
+    <.table_card id="orders" title="Orders" count={@count} search={@search} query={@query}>
+      <:description>The orders of this store.</:description>
+      <:actions><button id="new-order">New order</button></:actions>
+      <:notice :if={@extras?}>
+        <p id="orders-notice">Paused.</p>
+      </:notice>
+      <:form :if={@extras?}>
+        <form id="new-order-form"></form>
+      </:form>
+      <:empty>No orders yet.</:empty>
+      <:foot :if={@extras?}><a href="/orders">Show all ({@count})</a></:foot>
+      <table id="orders-table"></table>
+    </.table_card>
+    """)
+  end
+
   defp render(template), do: template |> rendered_to_string() |> LazyHTML.from_fragment()
 
   defp attribute(html, selector, name),
@@ -352,4 +511,6 @@ defmodule EhosDesign.ComponentsTest do
 
   defp text(html, selector),
     do: html |> LazyHTML.query(selector) |> LazyHTML.text() |> String.trim()
+
+  defp count(html, selector), do: html |> LazyHTML.query(selector) |> Enum.count()
 end

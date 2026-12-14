@@ -1,0 +1,12 @@
+project: ehos_design
+kind: Added
+body: |-
+    `EhosDesign.Components` has the frame of a page that shows one object. `object_header/1`
+    draws the path to the object, its title and its actions. The title can open a menu of the
+    siblings of the object. `object_tabs/1` draws one row of tabs under the header.
+    `table_card/1` draws a list as a card: a title, one sentence, the actions on the line of the
+    title, a search past 8 rows, the table, and a sentence when the list is empty.
+time: 2026-12-14T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2322
