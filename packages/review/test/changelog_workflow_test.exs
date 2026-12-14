@@ -190,7 +190,8 @@ defmodule ChangelogWorkflowTest do
 
     write!(repo, ".changes/unreleased/ehos_platform-Changed-1.yaml", fragment)
     write!(repo, ".changes/unreleased/fix-login.yaml", fragment)
-    write!(repo, ".changes/unreleased/ehosctl-Changed-2.yml", fragment)
+    write!(repo, ".changes/unreleased/ehosctl-Changed-2.yaml", fragment)
+    write!(repo, ".changes/unreleased/ehos_platform-Changed-3.yml", fragment)
 
     write!(
       repo,
@@ -198,7 +199,7 @@ defmodule ChangelogWorkflowTest do
       "defmodule EhosPlatform do\nend\n"
     )
 
-    commit!(repo, "two fragments named for another project")
+    commit!(repo, "three fragments a release cannot read the project of")
 
     assert run(repo, [
              {"EHOSCTL_CODE", "false"},
@@ -214,7 +215,8 @@ defmodule ChangelogWorkflowTest do
               ehos_tunnel: nothing a user sees changes.
               ehos_bus: nothing a user sees changes.
               ehos_release: nothing a user sees changes.
-              ::error::.changes/unreleased/ehosctl-Changed-2.yml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
+              ::error::.changes/unreleased/ehos_platform-Changed-3.yml ends in .yml, and a release removes only a fragment that ends in .yaml. Name it as 'changie new' does.
+              ::error::.changes/unreleased/ehosctl-Changed-2.yaml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
               ::error::.changes/unreleased/fix-login.yaml is a fragment of ehos_platform, and its name does not start with ehos_platform-, from which a release reads its project. Name it as 'changie new' does.
               """, 1}
   end

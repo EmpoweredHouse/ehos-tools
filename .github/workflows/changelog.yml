@@ -238,6 +238,7 @@ jobs:
               while IFS= read -r fragment; do
                 project=$(git show "HEAD:$fragment" | sed -n 's/^project: \([a-z_]*\)$/\1/p')
                 case "${fragment##*/}" in
+                  *.yml) echo "::error::$fragment ends in .yml, and a release removes only a fragment that ends in .yaml. Name it as 'changie new' does." ;;
                   "$project"-*) ;;
                   *) echo "::error::$fragment is a fragment of ${project:-no project}, and its name does not start with $project-, from which a release reads its project. Name it as 'changie new' does." ;;
                 esac
