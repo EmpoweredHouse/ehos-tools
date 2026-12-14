@@ -112,9 +112,9 @@ if Code.ensure_loaded?(Igniter) do
     # project on a commit of its own needs at least.
     @ehos_contract_minimum "da9f56f3da4f1d5737bf0b5fc917254b7b2a6dfb"
     # The commits earlier versions of ehos_app pinned: ehos_contract's release 0.22.0, which 0.46.0
-    # to 0.48.0 pinned; its release 0.21.0, which 0.43.0 to 0.45.0 pinned; its release 0.20.0, which `main` pinned before 0.43.0's release; its
-    # release 0.19.0, which 0.42.0 pinned; its release 0.18.0,
-    # which 0.40.0 and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0,
+    # to 0.48.0 pinned; its release 0.21.0, which 0.43.0 to 0.45.0 pinned; its release 0.20.0,
+    # which `main` pinned before 0.43.0's release; its release 0.19.0, which 0.42.0 pinned; its
+    # release 0.18.0, which 0.40.0 and 0.41.0 pinned; its release 0.17.0, which 0.39.0 pinned; its release 0.16.0,
     # which 0.38.0 pinned; and, of `eh_os_contract`, the old name, its release 0.15.1, which 0.37.1
     # pinned; its release 0.15.0, which 0.37.0 pinned; its release 0.14.3, which 0.35.0 and 0.36.0
     # pinned; its release 0.14.2, which 0.34.0 pinned; its release 0.14.1, which 0.34.0-dev pinned
