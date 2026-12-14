@@ -254,6 +254,16 @@
       prHeader: "No issue: a dependency update by Renovate (T-41).\n\nBefore merging, check that Burrito's CDN has the ERTS of this OTP version (packages/ehosctl/.tool-versions), and add a fragment with `changie new --projects ehosctl`.",
     },
     {
+      // `ehos_app`'s tests build their projects with the `phx_new` its mix.lock holds, which
+      // `Ehosctl.TemplateTest` holds equal to the pin. Renovate cannot move that lock: its Mix
+      // manager is off, and a lock's checksums need `mix` (T-41). So the pull request says how.
+      // The changelog check then names `ehos_app` too, for a test dependency its users never get:
+      // `No changelog:` answers that, and the `ehosctl` fragment stays asked for by name, since
+      // that line passes every package the check names.
+      matchDepNames: ["phx_new"],
+      prHeader: "No issue: a dependency update by Renovate (T-41).\n\nThis moves the pin alone. Before merging, move `ehos_app`'s test dependency to the same version, or `Ehosctl.TemplateTest` fails:\n\n1. In `packages/ehos_app/mix.exs`, require `== <version>` for `phx_new`.\n2. Run `mix deps.update phx_new` in `packages/ehos_app`.\n3. Require `~> <version>` again.\n4. Compare the `home.html.heex` of the old and the new `phx_new` from Hex. If the page is the same, set the last version of the range to `<version>` in the comment above `@phoenix_home_pages` in `ehos_app.install.ex`. Do the same in the welcome page's row of `packages/ehos_app/README.md`. If the page changed, add its hash to `@phoenix_home_pages`. Then say in that comment and that row which versions write each page.\n\nFirst add a fragment with `changie new --projects ehosctl`: the `No changelog:` line below also passes the check for `ehosctl`. If you added a hash, add a fragment with `changie new --projects ehos_app` too. If you did not, add the line `No changelog: for ehos_app, this moves a test dependency and a comment.` to this description.",
+    },
+    {
       // `Ehosctl.TemplateTest` holds `@ehos_contract_version` and the `ehos_app` and
       // `ehos_contract` rows of init's reference page to the pinned `ehos_app`, which this pull
       // request cannot read.
