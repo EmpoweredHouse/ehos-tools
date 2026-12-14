@@ -170,9 +170,12 @@ You do not need Claude Code to contribute. The maintainers use it, and the revie
 `.claude/settings.json` applies only inside Claude Code. For a pull request from outside:
 
 1. Run `mix check` in each package that you changed.
-2. If your change is visible to a user of a package, add a changelog fragment for it with
-   [changie](https://changie.dev): `changie new --projects <package>`. Otherwise, write
-   `No changelog: <why>` on a line of its own in the description.
+2. CI's `changelog` check names each package whose shipped code you changed. A change to
+   `ehos_platform`'s code is `ehosctl`'s too. For each package it names, do one of these:
+   - If its users see the change, add a changelog fragment with
+     [changie](https://changie.dev): `changie new --projects <package>`.
+   - Otherwise, write `No changelog (<package>, …): <why>` on a line of its own in the
+     description.
 3. Fill in each section of the pull request template.
 4. In the section `## Review`, write what you checked. CI fails the pull request while this
    section is empty. The comment in that section names two reviews that only the maintainers run:

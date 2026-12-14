@@ -32,7 +32,24 @@ defmodule ChangelogWorkflowTest do
   ehos_tunnel: nothing a user sees changes.
   ehos_bus: nothing a user sees changes.
   ehos_release: nothing a user sees changes.
-  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+  """
+
+  # What the step prints first for a change to ehos_platform's code, which asks ehosctl and
+  # ehos_platform for a fragment each.
+  @both_missing """
+  ehos_app: nothing a user sees changes.
+  ehos_design: nothing a user sees changes.
+  ehos_diagrams: nothing a user sees changes.
+  ehos_tunnel: nothing a user sees changes.
+  ehos_bus: nothing a user sees changes.
+  ehos_release: nothing a user sees changes.
+  """
+
+  # What the step prints last for that change, with no reason for either package.
+  @both_errors """
+  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+  ::error::This pull request changes what a user of ehos_platform sees. Add a fragment with 'changie new --projects ehos_platform', or say why not on a line 'No changelog (ehos_platform): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
   """
 
   setup %{tmp_dir: tmp_dir} do
@@ -159,6 +176,125 @@ defmodule ChangelogWorkflowTest do
               ehos_bus: nothing a user sees changes.
               ehos_release: nothing a user sees changes.
               """, 0}
+  end
+
+  # One line `No changelog:` once passed every package the check named, so a reason for one
+  # package hid a missing fragment of another (ehos-tools#1616).
+  describe "a change to ehos_platform's code, which ehosctl ships" do
+    setup %{repo: repo} do
+      write!(
+        repo,
+        "packages/ehos_platform/lib/ehos_platform.ex",
+        "defmodule EhosPlatform do\nend\n"
+      )
+
+      commit!(repo, "change ehos_platform")
+      :ok
+    end
+
+    test "passes with a line that names both packages", %{repo: repo} do
+      assert run_with(repo, "No changelog (ehosctl, ehos_platform): only a comment changes.") ==
+               {@both_missing <>
+                  """
+                  ehosctl: the description says why it has no line.
+                  ehos_platform: the description says why it has no line.
+                  """, 0}
+    end
+
+    test "fails the package that a named line leaves out", %{repo: repo} do
+      assert run_with(repo, "No changelog (ehos_platform): only a comment changes.") ==
+               {@both_missing <>
+                  """
+                  ehos_platform: the description says why it has no line.
+                  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+                  """, 1}
+    end
+
+    test "fails both packages for a line that names neither", %{repo: repo} do
+      assert run_with(repo, "No changelog: only a comment changes.") ==
+               {@both_missing <>
+                  """
+                  ::error::A line 'No changelog: <why>' answers for one package alone, and this pull request changes what the users of 2 packages see: name each, as in 'No changelog (ehosctl, ehos_platform): <why>'.
+                  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+                  ::error::This pull request changes what a user of ehos_platform sees. Add a fragment with 'changie new --projects ehos_platform', or say why not on a line 'No changelog (ehos_platform): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+                  """, 1}
+    end
+
+    test "fails a named line in an HTML comment", %{repo: repo} do
+      assert run_with(repo, "<!--\nNo changelog (ehosctl, ehos_platform): a comment.\n-->") ==
+               {@both_missing <> @both_errors, 1}
+    end
+
+    # GitHub shows nothing after a comment that is never closed.
+    test "fails a named line after an HTML comment that is never closed", %{repo: repo} do
+      assert run_with(repo, "<!--\nNo changelog (ehosctl, ehos_platform): a comment.") ==
+               {@both_missing <> @both_errors, 1}
+    end
+
+    # An example of the line in a fenced block, such as one in "How it was tested", is no reason.
+    test "fails a named line in a fenced code block", %{repo: repo} do
+      for fence <- ["```", "~~~"] do
+        body = "#{fence}text\nNo changelog (ehosctl, ehos_platform): an example.\n#{fence}"
+        assert run_with(repo, body) == {@both_missing <> @both_errors, 1}
+      end
+    end
+
+    # GitHub ends a fence only on a line of its own character, at least as long, with nothing
+    # after it.
+    test "fails a named line in a fenced block that a shorter or a longer line does not close",
+         %{repo: repo} do
+      for body <- [
+            "````\n```\nNo changelog (ehosctl, ehos_platform): an example.\n````",
+            "```\n``` text\nNo changelog (ehosctl, ehos_platform): an example.\n```"
+          ] do
+        assert run_with(repo, body) == {@both_missing <> @both_errors, 1}
+      end
+    end
+
+    # GitHub shows each of these reasons: a `<!--` in text is text, a fence ends what it holds,
+    # and backticks with a backtick after them open inline code, not a fence.
+    test "passes a named line that GitHub shows", %{repo: repo} do
+      reason = "No changelog (ehosctl, ehos_platform): only a comment changes."
+
+      for before <- ["Note the `<!--` marker.\n", "```\n<!--\n```\n", "```mix check``` passes.\n"] do
+        assert run_with(repo, before <> reason) ==
+                 {@both_missing <>
+                    """
+                    ehosctl: the description says why it has no line.
+                    ehos_platform: the description says why it has no line.
+                    """, 0}
+      end
+    end
+
+    test "names in its error only the packages that a line with no name leaves", %{repo: repo} do
+      assert run_with(
+               repo,
+               "No changelog (ehos_platform): only a comment changes.\nNo changelog: no."
+             ) ==
+               {@both_missing <>
+                  """
+                  ehos_platform: the description says why it has no line.
+                  ::error::A line 'No changelog: <why>' answers for one package alone, and this pull request changes what the users of 2 packages see: name each, as in 'No changelog (ehosctl): <why>'.
+                  ::error::This pull request changes what a user of ehosctl sees. Add a fragment with 'changie new --projects ehosctl', or say why not on a line 'No changelog (ehosctl): <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'.
+                  """, 1}
+    end
+
+    test "passes a line that names neither, with a fragment of the other package", %{repo: repo} do
+      write!(repo, ".changes/unreleased/ehosctl-01.yaml", "project: ehosctl\n")
+      commit!(repo, "a fragment of ehosctl")
+
+      assert run_with(repo, "No changelog: only a comment changes.") ==
+               {"ehosctl: a fragment has the change.\n" <>
+                  @both_missing <>
+                  "The description says why ehos_platform has no line in its CHANGELOG.md.\n", 0}
+    end
+  end
+
+  defp run_with(repo, body) do
+    run(repo, [
+      {"EHOSCTL_CODE_FILES", "packages/ehos_platform/lib/ehos_platform.ex"},
+      {"BODY", body}
+    ])
   end
 
   # A release's pull request sets the version in mix.exs, given here with any other change, and
