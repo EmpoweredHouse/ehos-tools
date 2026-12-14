@@ -3469,22 +3469,54 @@ defmodule EhosPlatform.Install do
          do: {:ok, uncapped}
   end
 
+  # No release is a first install, with no list; a release whose values cannot be read refuses,
+  # rather than install Traefik without its list. A list read back is checked as one given.
   defp running_or_given(target, nil) do
-    case helm_json(target, [
-           "get",
-           "values",
-           "traefik",
-           "--namespace",
-           @ingress_namespace,
-           "--output",
-           "json"
-         ]) do
-      {:ok, values} -> {:ok, IngressBounds.running(values)}
-      _none -> {:ok, []}
-    end
+    with {:ok, listed} <-
+           traefik_read(target, [
+             "list",
+             "--namespace",
+             @ingress_namespace,
+             "--filter",
+             "^traefik$",
+             "--output",
+             "json"
+           ]),
+         {:ok, values} <- traefik_values(target, listed),
+         do: values |> IngressBounds.running() |> IngressBounds.check()
   end
 
   defp running_or_given(_target, given), do: {:ok, given}
+
+  defp traefik_values(_target, []), do: {:ok, %{}}
+
+  defp traefik_values(target, _listed),
+    do:
+      traefik_read(target, [
+        "get",
+        "values",
+        "traefik",
+        "--namespace",
+        @ingress_namespace,
+        "--output",
+        "json"
+      ])
+
+  defp traefik_read(target, args) do
+    kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
+
+    with {output, 0} <-
+           target.runner.run("helm", args ++ ["--kube-context", target.context | kubeconfig]),
+         {:ok, read} <- Jason.decode(output) do
+      {:ok, read}
+    else
+      {:error, %Jason.DecodeError{}} ->
+        {:error, "Helm's answer about Traefik's release is not JSON. Nothing was changed"}
+
+      result ->
+        failure("helm", result)
+    end
+  end
 
   # The ranges the cluster gives its nodes' pods; none where its network plugin does not say them.
   defp pod_ranges(_target, []), do: {:ok, []}

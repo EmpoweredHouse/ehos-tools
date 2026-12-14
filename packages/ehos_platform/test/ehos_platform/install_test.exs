@@ -3568,6 +3568,8 @@ defmodule EhosPlatform.InstallTest do
 
       calls =
         record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {~s([{"name": "traefik"}]), 0}},
           {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}},
           {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
         ])
@@ -3580,6 +3582,50 @@ defmodule EhosPlatform.InstallTest do
                  "HostSNI(`*`) && (ClientIP(`203.0.113.7`))",
                  "websecure-uncapped"
                )
+    end
+
+    # A list that cannot be read is not an empty list: installed without it, Traefik would hold
+    # the clients behind a listed proxy to one address's bound.
+    test "refuses when Traefik's release is there and its values cannot be read", %{opts: opts} do
+      calls =
+        record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {~s([{"name": "traefik"}]), 0}},
+          {{:helm, ["get", "values", "traefik"]}, {"Error: the server timed out", 1}}
+        ])
+
+      assert Install.server(opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said: "`helm` failed with exit status 1.",
+                  tool_output: [{"helm", "Error: the server timed out"}],
+                  applied: false
+                }}
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "refuses a list read back from Traefik's release that is not IPv4", %{opts: opts} do
+      running = %{
+        "providers" => %{
+          "file" => %{
+            "content" => %{
+              "tcp" => %{
+                "routers" => %{"edge-uncapped" => %{"rule" => "ClientIP(`2001:db8::/32`)"}}
+              }
+            }
+          }
+        }
+      }
+
+      record_calls([
+        {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+         {~s([{"name": "traefik"}]), 0}},
+        {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}}
+      ])
+
+      assert {:error, message} = Install.server(opts)
+      assert message =~ ~s("2001:db8::/32" is not an IPv4 address or range)
     end
 
     test "removes them for an empty list", %{opts: opts} do
@@ -6634,6 +6680,9 @@ defmodule EhosPlatform.InstallTest do
     {"Pulled: ghcr.io/traefik/helm/traefik\n", 0}
   end
 
+  # Helm lists no release, as `--output json` says it: `[]`.
+  defp answer("helm", ["list" | _]), do: {"[]", 0}
+
   defp answer(_program, _args), do: {"", 0}
 
   # A directory TmpDir makes ends in random characters, the one part of a call a test cannot
@@ -7520,9 +7569,12 @@ defmodule EhosPlatform.InstallTest do
       | bundled_traefik_steps(k3s?)
     ]
 
-  # Traefik's values, read for the addresses its routers pass by its bounds (eh-os D-229).
+  # Traefik's release, listed for the addresses its routers pass by its bounds (eh-os D-229); the
+  # default answer lists none, so its values are not read.
   defp uncapped_step,
-    do: {:helm, ["get", "values", "traefik", "--namespace", "ehos-ingress", "--output", "json"]}
+    do:
+      {:helm,
+       ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$", "--output", "json"]}
 
   # The API server's own version, asked so an older Kubernetes is warned about (eh-os D-148).
   defp version_step, do: {:kubectl, ["get", "--raw", "/version", "--request-timeout=10s"]}
