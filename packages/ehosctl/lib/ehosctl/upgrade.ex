@@ -122,7 +122,8 @@ defmodule Ehosctl.Upgrade do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
-    with {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
+    with {:ok, _uncapped} <- Install.ingress_uncapped(parsed),
+         {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, installed} <- Install.installed(name, opts),
          :ok <- Install.settled(installed, name, opts),
          :ok <- something_runs(installed, name),

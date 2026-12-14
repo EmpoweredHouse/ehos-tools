@@ -1609,6 +1609,18 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, %{ingress_uncapped: []})
     end
 
+    # Before anything else, a GitHub App registered included.
+    test "are refused when one is not an IPv4 address or range", %{opts: opts} do
+      assert ehosctl(~w(install --ingress-uncapped proxy.example), opts) ==
+               {2, "",
+                "ehosctl: \"proxy.example\" is not an IPv4 address or range. Give an address, " <>
+                  "such as 203.0.113.7, or a range in CIDR notation, such as 198.51.100.0/24. " <>
+                  "Nothing was changed\n"}
+
+      refute_received {:installed, _opts}
+      refute_received {:server, _server}
+    end
+
     test "are refused with --no-ingress-uncapped at once", %{opts: opts} do
       assert ehosctl(~w(install --ingress-uncapped 203.0.113.7 --no-ingress-uncapped), opts) ==
                {2, "",

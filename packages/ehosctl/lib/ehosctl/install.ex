@@ -207,7 +207,8 @@ defmodule Ehosctl.Install do
   @doc """
   The client addresses to hold outside Traefik's bounds (eh-os D-229): those `--ingress-uncapped`
   in `parsed` gives, `[]` for `--no-ingress-uncapped`, else `nil`, which keeps those Traefik's
-  release passes now.
+  release passes now. Each address given is checked as `EhosPlatform.IngressBounds.check/1` checks
+  it, so `install` and `upgrade` refuse a wrong one before they read or register anything.
   """
   @spec ingress_uncapped(Optimus.ParseResult.t()) ::
           {:ok, [String.t()] | nil} | {:error, :invalid, Ehosctl.Failure.message()}
@@ -226,8 +227,12 @@ defmodule Ehosctl.Install do
          "--no-ingress-uncapped removes all uncapped addresses, so it takes no " <>
            "--ingress-uncapped. Give one of them."}
 
+      # Checked here too, before anything else runs, a GitHub App registered included.
       {given, false} ->
-        {:ok, given}
+        case EhosPlatform.IngressBounds.check(given) do
+          {:ok, checked} -> {:ok, checked}
+          {:error, refusal} -> {:error, :invalid, refusal}
+        end
     end
   end
 
@@ -1189,7 +1194,8 @@ defmodule Ehosctl.Install do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
-    with {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
+    with {:ok, _uncapped} <- ingress_uncapped(parsed),
+         {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, installed} <- installed(name, opts),
          :ok <- settled(installed, name, opts),
          {:ok, release, described} <- EhosRelease.find(parsed.options[:version], opts),
