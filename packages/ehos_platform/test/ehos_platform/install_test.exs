@@ -3628,6 +3628,31 @@ defmodule EhosPlatform.InstallTest do
       assert message =~ ~s("2001:db8::/32" is not an IPv4 address or range)
     end
 
+    # The person gave no address: the refusal names the list as the installation's, and both ways
+    # out.
+    test "says a refused list is the one Traefik's release has, when none was given", %{
+      opts: opts
+    } do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["10.42.0.0/16"])}}
+      }
+
+      record_calls([
+        {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+         {~s([{"name": "traefik"}]), 0}},
+        {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}},
+        {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+      ])
+
+      assert Install.server(opts) ==
+               {:error,
+                "The installation passes these addresses by the bounds of the connections to " <>
+                  "Traefik, and they are refused now. Give a new list, or none. " <>
+                  "10.42.0.0/16 holds addresses of the cluster's pods (10.42.0.0/24): every pod " <>
+                  "would pass the bounds of the connections to Traefik. Give the address of the " <>
+                  "proxy or the office alone. Nothing was changed"}
+    end
+
     test "removes them for an empty list", %{opts: opts} do
       running = %{
         "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}

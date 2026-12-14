@@ -3471,9 +3471,18 @@ defmodule EhosPlatform.Install do
   defp ingress_uncapped(target, given) do
     with {:ok, uncapped} <- running_or_given(target, given),
          {:ok, pods} <- pod_ranges(target, uncapped),
-         :ok <- IngressBounds.outside_pods(uncapped, pods),
+         :ok <- uncapped |> IngressBounds.outside_pods(pods) |> kept_refused(given),
          do: {:ok, uncapped}
   end
+
+  # A list nobody gave this run is the installation's: the refusal says so, and the ways out.
+  defp kept_refused({:error, refusal}, nil) when is_binary(refusal),
+    do:
+      {:error,
+       "The installation passes these addresses by the bounds of the connections to Traefik, " <>
+         "and they are refused now. Give a new list, or none. " <> refusal}
+
+  defp kept_refused(result, _given), do: result
 
   # No release is a first install, with no list; a release whose values cannot be read refuses,
   # rather than install Traefik without its list. A list read back is checked as one given.
