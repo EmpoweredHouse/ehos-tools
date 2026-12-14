@@ -37,9 +37,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.EhosYaml do
     - **A business fact**, an event a contract declares, is recorded through the contract's
       command: `add/2` issues each step of a profile as the domain's seed actor `:sample_data`,
       which no `by:` names. It may issue each command a person may, except what the domain's
-      `not_seeded:` lists, with why. No other module builds that actor: the engine permits it in
-      production too. `/ehos-app:sample-data` drafts the steps and keeps them in step with every
-      change to a contract.
+      `not_seeded:` lists, with why. A step also records an event the seed's `records:` lists,
+      which only an outside system sends and a preview never receives. No other module builds
+      that actor. The engine accepts it only in the seed run EHOS starts, and on a developer's
+      machine and in the tests, where `config/dev.exs` and `config/test.exs` allow it.
+      `/ehos-app:sample-data` drafts the steps and keeps them in step with every change to a
+      contract.
     - **A row the application owns itself** is written by the script, with an upsert or
       `on_conflict: :nothing`, never into the engine's tables.
     - **It runs at every start of the workload**, so each step is keyed `sample:<step>` and a
@@ -114,8 +117,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.EhosYaml do
     def profiles, do: @profiles
 
     @doc """
-    Issues the profile's steps in order, and answers each step's key, its command and whether it
-    was `:added` now or there `:already`. Raises where `:environment` is one of
+    Issues the profile's steps in order, and answers each step's key, its command or event, and
+    whether it was `:added` now or there `:already`. Raises where `:environment` is one of
     `:production_environments`, whatever calls it, on an unknown profile, and on a step refused for
     any reason but its fact being there already.
     """
@@ -128,29 +131,39 @@ defmodule Mix.Tasks.EhosApp.InstallTest.EhosYaml do
       added
     end
 
-    # A step is `{key, contract, command}`. Its command is a struct, or a function of the receipts
-    # of the steps before it, keyed by step, for an identity the engine generated:
+    # A step is `{key, contract, command}`, or `{key, contract, {:record, event}}` for an event the
+    # seed's `records:` lists. Its command or event is a struct, or a function of the receipts of
+    # the steps before it, keyed by step, for an identity the engine generated:
     # `fn %{"company" => r} -> ... end`.
     defp steps("empty"), do: []
 
     defp steps("small"), do: []
 
-    defp step({key, contract, build}, receipts) do
-      command = command(build, receipts)
+    defp step({key, contract, {:record, build}}, receipts) do
+      event = built(build, receipts)
 
-      {outcome, receipt} =
-        contract
-        |> EhosContract.dispatch(command,
-          actor: Actor.seed(:sample_data),
-          idempotency_key: "sample:#{key}"
-        )
-        |> outcome(key)
-
-      {{key, command.__struct__, outcome}, Map.put(receipts, key, receipt)}
+      contract
+      |> EhosContract.record(event, step_options(key))
+      |> stepped(key, event, receipts)
     end
 
-    defp command(build, receipts) when is_function(build, 1), do: build.(receipts)
-    defp command(command, _receipts), do: command
+    defp step({key, contract, build}, receipts) do
+      command = built(build, receipts)
+
+      contract
+      |> EhosContract.dispatch(command, step_options(key))
+      |> stepped(key, command, receipts)
+    end
+
+    defp step_options(key), do: [actor: Actor.seed(:sample_data), idempotency_key: "sample:#{key}"]
+
+    defp stepped(result, key, struct, receipts) do
+      {outcome, receipt} = outcome(result, key)
+      {{key, struct.__struct__, outcome}, Map.put(receipts, key, receipt)}
+    end
+
+    defp built(build, receipts) when is_function(build, 1), do: build.(receipts)
+    defp built(struct, _receipts), do: struct
 
     defp outcome({:ok, %Receipt{duplicate: false} = receipt}, _key), do: {:added, receipt}
     defp outcome({:ok, %Receipt{duplicate: true} = receipt}, _key), do: {:already, receipt}
