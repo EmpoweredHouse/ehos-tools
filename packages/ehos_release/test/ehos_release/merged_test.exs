@@ -258,8 +258,8 @@ defmodule EhosRelease.MergedTest do
 
   # The name alone does not say whose a fragment is: main held it before the merge, so its
   # first parent says.
-  test "refuses a removed fragment whose text names a project it does not release, or that " <>
-         "main did not hold as a fragment",
+  test "refuses a removed fragment whose text names another project than its name gives, or " <>
+         "that main did not hold as a fragment",
        %{tmp_dir: dir} do
     removed = fn name ->
       %{"filename" => ".changes/unreleased/#{name}", "status" => "removed", "patch" => "-x"}
@@ -370,6 +370,38 @@ defmodule EhosRelease.MergedTest do
 
       assert Merged.merged(dir, @repository, @commit, mocks()) ==
                {:ok, %{component: "shop", version: "0.5.0", tag: "v0.5.0", pull_request: 12}}
+    end
+
+    # Both projects move here, so only the name tells the text's project is not the file's.
+    test "refuses a removed fragment of one project it releases whose text names another",
+         %{tmp_dir: dir} do
+      expect(GitHubMock, :contents, 2, fn
+        @repository, ".changes/unreleased/shop-a.yaml", @parent -> {:ok, fragment_text("shop")}
+        @repository, ".changes/unreleased/shop-b.yaml", @parent -> {:ok, fragment_text("shop_ui")}
+      end)
+
+      mock_pull(pull())
+      mock_role("admin")
+
+      mock_files(
+        tagged_files() ++
+          [
+            %{
+              "filename" => ".changes/unreleased/shop-b.yaml",
+              "status" => "removed",
+              "patch" => "-x"
+            }
+          ]
+      )
+
+      mock_pins_and_tags()
+
+      assert Merged.merged(dir, @repository, @commit, mocks()) ==
+               {:error,
+                [
+                  "pull request 12 removes .changes/unreleased/shop-b.yaml, a fragment of " <>
+                    "shop_ui, and its name does not start with shop_ui-"
+                ]}
     end
 
     test "refuses a changed version file of a project it does not release, and one that holds " <>
