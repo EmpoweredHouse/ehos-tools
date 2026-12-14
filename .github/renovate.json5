@@ -257,8 +257,11 @@
       // `ehos_app`'s tests build their projects with the `phx_new` its mix.lock holds, which
       // `Ehosctl.TemplateTest` holds equal to the pin. Renovate cannot move that lock: its Mix
       // manager is off, and a lock's checksums need `mix` (T-41). So the pull request says how.
+      // The changelog check then names `ehos_app` too, for a test dependency its users never get:
+      // `No changelog:` answers that, and the `ehosctl` fragment stays asked for by name, since
+      // that line passes every package the check names.
       matchDepNames: ["phx_new"],
-      prHeader: "No issue: a dependency update by Renovate (T-41).\n\nThis moves the pin alone. Before merging, move `ehos_app`'s test dependency to the same version, or `Ehosctl.TemplateTest` fails. In `packages/ehos_app/mix.exs`, require `== <version>` for `phx_new`, run `mix deps.update phx_new` there, and then require `~> <version>`. If the welcome page of the new `phx_new` changed, add its hash to `@phoenix_home_pages` in `ehos_app.install.ex`.\n\nIf the `changelog` check fails, this update reaches the user of each package it names: before merging, add a fragment for each with `changie new --projects <package>`.",
+      prHeader: "No issue: a dependency update by Renovate (T-41).\n\nThis moves the pin alone. Before merging, move `ehos_app`'s test dependency to the same version, or `Ehosctl.TemplateTest` fails:\n\n1. In `packages/ehos_app/mix.exs`, require `== <version>` for `phx_new`.\n2. Run `mix deps.update phx_new` in `packages/ehos_app`.\n3. Require `~> <version>` again.\n4. Compare the `home.html.heex` of the old and the new `phx_new` from Hex. If the page is the same, change the last version of the range in the comment above `@phoenix_home_pages` in `ehos_app.install.ex` and in the welcome page's row of `packages/ehos_app/README.md`. If the page changed, also add its hash to `@phoenix_home_pages`.\n\nAdd a fragment with `changie new --projects ehosctl`. If you added a hash, add a fragment with `changie new --projects ehos_app` too. If you did not, add the line `No changelog: for ehos_app, this moves a test dependency and a comment.` to this description.",
     },
     {
       // `Ehosctl.TemplateTest` holds `@ehos_contract_version` and the `ehos_app` and

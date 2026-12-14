@@ -418,8 +418,13 @@ request that moves `phx_new` says how to move the lock:
 1. In `packages/ehos_app/mix.exs`, require `== <version>` for `phx_new`.
 2. Run `mix deps.update phx_new` in `packages/ehos_app`.
 3. Require `~> <version>` again.
-4. If the welcome page of the new `phx_new` changed, add its hash to `@phoenix_home_pages` in
-   `ehos_app.install.ex`.
+4. Compare the `home.html.heex` of the old and the new `phx_new` from Hex. If the page is the
+   same, change the last version of the range in the comment above `@phoenix_home_pages` in
+   `ehos_app.install.ex` and in the welcome page's row of `packages/ehos_app/README.md`. If the
+   page changed, also add its hash to `@phoenix_home_pages`.
+
+The pull request needs a fragment of `ehosctl`. It needs one of `ehos_app` only when a hash was
+added. Otherwise its description says `No changelog:` for `ehos_app`.
 
 ## Commits and pull requests
 
