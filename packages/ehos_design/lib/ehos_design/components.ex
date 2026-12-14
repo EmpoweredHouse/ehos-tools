@@ -916,7 +916,7 @@ defmodule EhosDesign.Components do
           </p>
         </div>
         <form
-          :if={searchable?(assigns)}
+          :if={searchable?(@search, @count, @query)}
           id={"#{@id}-search"}
           phx-change={@search}
           phx-submit={@search}
@@ -962,6 +962,7 @@ defmodule EhosDesign.Components do
     """
   end
 
-  defp searchable?(%{search: search, count: count, query: query}),
-    do: is_binary(search) and (count > 8 or query != "")
+  # The fields, not `assigns`, so LiveView tracks the call. A `nil` query is an empty one.
+  defp searchable?(search, count, query),
+    do: is_binary(search) and (count > 8 or query not in [nil, ""])
 end

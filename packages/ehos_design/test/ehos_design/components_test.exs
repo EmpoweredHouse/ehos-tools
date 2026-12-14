@@ -414,6 +414,10 @@ defmodule EhosDesign.ComponentsTest do
       assert count(html, "#orders .eh-card-head-text #orders-search") == 0
     end
 
+    test "reads a nil query as an empty one, with no search at 8 rows or fewer" do
+      assert count(card_with(%{count: 2, search: "search", query: nil}), "#orders-search") == 0
+    end
+
     test "keeps its search while a query narrows the list to 8 rows or fewer" do
       html = card_with(%{count: 2, search: "search", query: "paid"})
 
