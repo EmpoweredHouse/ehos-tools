@@ -1,7 +1,13 @@
 project: ehosctl
 kind: Security
-body: An application that `ehosctl init` makes, and its CI and image, run on Erlang/OTP 28.5.0.10 and Elixir 1.20.5, not 28.5.0.7 and 1.20.4. These patch releases fix security advisories in Erlang/OTP ([28.5.0.8](https://github.com/erlang/otp/releases/tag/OTP-28.5.0.8), [28.5.0.9](https://github.com/erlang/otp/releases/tag/OTP-28.5.0.9), [28.5.0.10](https://github.com/erlang/otp/releases/tag/OTP-28.5.0.10)) and in [Elixir 1.20.5](https://github.com/elixir-lang/elixir/releases/tag/v1.20.5).
-time: 2026-12-14T09:20:53.582251+01:00
+body: |-
+    An application that `ehosctl init` makes, and its CI and image, run on Erlang/OTP 28.5.0.10
+      and Elixir 1.20.5, not 28.5.0.7 and 1.20.4. These patch releases fix security advisories in
+      Erlang/OTP ([28.5.0.8](https://github.com/erlang/otp/releases/tag/OTP-28.5.0.8),
+      [28.5.0.9](https://github.com/erlang/otp/releases/tag/OTP-28.5.0.9),
+      [28.5.0.10](https://github.com/erlang/otp/releases/download/OTP-28.5.0.10/OTP-28.5.0.10.README.md))
+      and in [Elixir 1.20.5](https://github.com/elixir-lang/elixir/releases/tag/v1.20.5).
+time: 2026-12-14T09:20:53.000000+01:00
 custom:
     Breaking: "No"
     Issue: EmpoweredHouse/ehos-tools#1606
