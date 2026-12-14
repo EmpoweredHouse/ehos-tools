@@ -351,6 +351,14 @@ defmodule EhosDesign.ComponentsTest do
       assert count(html, "#object-switcher-harbour .eh-badge-live.eh-badge-inline") == 1
       assert text(html, "#object-switcher-all[href='/branches']") == "All branches"
     end
+
+    test "keeps its menu open while the page updates" do
+      html = header_with(%{switcher: %{sections: [], current: nil}})
+
+      [mounted] = attribute(html, "#object-switcher", "phx-mounted")
+
+      assert Jason.decode!(mounted) == [["ignore_attrs", %{"attrs" => ["open"]}]]
+    end
   end
 
   describe "object_tabs/1" do

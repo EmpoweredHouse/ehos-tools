@@ -721,6 +721,7 @@ defmodule EhosDesign.Components do
     <details
       id="object-switcher"
       class="group relative inline-block"
+      phx-mounted={Phoenix.LiveView.JS.ignore_attributes("open")}
       phx-click-away={Phoenix.LiveView.JS.remove_attribute("open", to: "#object-switcher")}
     >
       <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
