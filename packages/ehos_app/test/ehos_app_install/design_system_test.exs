@@ -7,16 +7,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
   @kept_earlier """
   ehos_design is on the commit an earlier ehos_app pinned, with a requirement or an option of
   the project's own, so it was left as it is. This ehos_app is written for its release
-  0.6.0, commit 517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc: move the `ref:` and the requirement
+  0.8.1, commit e40613205de0d6b7a785f50dc60718eb8afd6c3d: move the `ref:` and the requirement
   by hand, keeping the rest.
   """
 
-  # `ehos_design-v0.6.0`'s commit, as this version pins it.
-  @current_ehos_design {:ehos_design, "~> 0.6.0",
+  # `ehos_design-v0.8.1`'s commit, as this version pins it.
+  @current_ehos_design {:ehos_design, "~> 0.8.1",
                         [
                           github: "EmpoweredHouse/ehos-tools",
                           sparse: "packages/ehos_design",
-                          ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"
+                          ref: "e40613205de0d6b7a785f50dc60718eb8afd6c3d"
                         ]}
 
   # The end of `assets/css/app.css`, where the application's own styles go.
@@ -651,9 +651,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
                 ]}
     end
 
-    # `ehos_design-v0.5.0`'s commit, which 0.24.0 to 0.30.0 pinned, `ehos_design-v0.2.0`'s, which
-    # 0.6.0 to 0.23.0 pinned, and `ehos_design-v0.1.0`'s, which 0.3.0 to 0.5.0 pinned.
+    # `ehos_design-v0.6.0`'s commit, which 0.31.0 to 0.48.0 pinned, `ehos_design-v0.5.0`'s, which
+    # 0.24.0 to 0.30.0 pinned, `ehos_design-v0.2.0`'s, which 0.6.0 to 0.23.0 pinned, and
+    # `ehos_design-v0.1.0`'s, which 0.3.0 to 0.5.0 pinned.
     for {release, ref} <- [
+          {"0.6.0", "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
           {"0.5.0", "8b2de14f3c6f7768c5ddb9f74f0595ec44acddd0"},
           {"0.2.0", "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6"},
           {"0.1.0", "a65b9c86d920b5566f1c085b2286a44da77505c9"}
@@ -666,7 +668,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
         assert notices_about(install, "ehos_design moved") == [
                  """
                  ehos_design moved from the commit an earlier ehos_app pinned to its release
-                 0.6.0, commit 517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc. The next `mix deps.get` takes it into
+                 0.8.1, commit e40613205de0d6b7a785f50dc60718eb8afd6c3d. The next `mix deps.get` takes it into
                  mix.lock with premailex and Floki, which it depends on from 0.4.0: commit mix.lock with it,
                  and drop `only: :test` from a Floki of the project's own. From 0.3.0, a module that imports
                  EhosDesign.Components beside a `badge/1` of its own no longer compiles where it calls
@@ -675,7 +677,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
                  every other colour and size the neutral one. From 0.6.0, ehos_design serves the
                  EmpoweredHouse icon. While the project has Phoenix's favicon.ico, the installer links the
                  icon in the root layout and removes that file; the notices of this run say if it could
-                 not. The package's CHANGELOG.md, in deps/ehos_design/packages/ehos_design/, says what else changed.
+                 not. From 0.8.0, a module that imports EhosDesign.Components and defines or imports
+                 another `object_header/1`, `object_tabs/1` or `table_card/1` no longer compiles where it
+                 calls it: remove one of the two, or import the components with `except:`, such as
+                 `except: [table_card: 1]`. The package's CHANGELOG.md, in deps/ehos_design/packages/ehos_design/, says what else changed.
                  """
                ]
       end
@@ -763,7 +768,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
                """
                ehos_design is on the commit an earlier ehos_app pinned, with a requirement or an option of
                the project's own, so it was left as it is. This ehos_app is written for its release
-               0.6.0, commit 517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc: move the `ref:` and the requirement
+               0.8.1, commit e40613205de0d6b7a785f50dc60718eb8afd6c3d: move the `ref:` and the requirement
                by hand, keeping the rest. 0.1.0's projects were not given the components' templates as a source for Tailwind or their hooks: add `@source "../../deps/ehos_design/packages/ehos_design/lib";` after Phoenix's own in assets/css/app.css, and `import {hooks as designHooks} from "phoenix-colocated/ehos_design"` with `...designHooks` in the LiveSocket's `hooks:` in assets/js/app.js.
                """
              ]
@@ -1086,7 +1091,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
     test "gives the icon to a project whose pin the developer moved by hand" do
       by_hand =
         earlier_project()
-        |> on_ehos_design("0.6.0", "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc")
+        |> on_ehos_design("0.8.1", "e40613205de0d6b7a785f50dc60718eb8afd6c3d")
         |> install_again()
 
       assert dep(by_hand, :ehos_design) == @current_ehos_design

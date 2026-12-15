@@ -4,7 +4,11 @@ defmodule <%= inspect(@module) %> do
   here, and which of the application's capabilities their sign-in grants.
   """
   use <%= inspect(@web) %>, :html
-
+<%= if @frame do %>
+  # The frame of a page that shows one thing, as EHOS's console draws it. Imported by name, and
+  # here alone, so that a function of the same name elsewhere in the application does not clash.
+  import EhosDesign.Components, only: [object_header: 1, table_card: 1]
+<% end %>
   @doc "The page, from `<%= @name %>.Access.of/1`'s answer, the subject and the sign-in's time."
   attr :flash, :map, required: true
   attr :subject, :string, required: true
@@ -18,13 +22,17 @@ defmodule <%= inspect(@module) %> do
     <Layouts.flash_group flash={@flash} />
     <main id="access" class="px-4 py-20 sm:px-6 lg:px-8">
       <div class="mx-auto max-w-2xl space-y-8">
-        <.header>
+<%= if @frame do %>        <.object_header title="Your access" path={[{"Home", ~p"/"}]} />
+        <p class="eh-body text-fg-secondary">
+          What EHOS lets you do in <%= @name %>, by the roles bound to you there.
+        </p>
+<% else %>        <.header>
           Your access
           <:subtitle>
             What EHOS lets you do in <%= @name %>, by the roles bound to you there.
           </:subtitle>
         </.header>
-
+<% end %>
         <.list>
           <:item title="Signed in as">
             <span id="access-subject" class="eh-record">{@subject}</span>
@@ -42,28 +50,49 @@ defmodule <%= inspect(@module) %> do
               <span class="eh-record">{Enum.join(@roles, ", ")}</span></span>.
           </p>
         </section>
-
+<%= if @frame do %>
+        <.table_card
+          id="access-capabilities"
+          title="What people may do here"
+          count={length(@capabilities)}
+        >
+          <:description>
+            Each capability of <%= @name %>, the roles that grant it, and whether yours do.
+          </:description>
+          <:empty><%= @name %> declares no capabilities yet.</:empty>
+          <.capabilities capabilities={@capabilities} />
+        </.table_card>
+      </div>
+<% else %>
         <section :if={@capabilities != []} id="access-capabilities" class="space-y-4">
           <h2 class="eh-h3">What people may do here</h2>
-          <.table id="access-table" rows={@capabilities} row_id={&"capability-#{&1.name}"}>
-            <:col :let={capability} label="Capability">
-              <span class="eh-record">{capability.name}</span>
-            </:col>
-            <:col :let={capability} label="Kind">{capability.kind}</:col>
-            <:col :let={capability} label="Granted by">
-              <span class="eh-record">{Enum.join(capability.roles, ", ")}</span>
-            </:col>
-            <:col :let={capability} label="Yours">
-              <span class={if(capability.held?, do: "text-accent-ink", else: "text-fg-tertiary")}>
-                {if(capability.held?, do: "Yes", else: "No")}
-              </span>
-            </:col>
-          </.table>
+          <.capabilities capabilities={@capabilities} />
         </section>
 
         <.button id="access-home" href={~p"/"}>Home</.button>
       </div>
-    </main>
+<% end %>    </main>
+    """
+  end
+
+  attr :capabilities, :list, required: true
+
+  defp capabilities(assigns) do
+    ~H"""
+    <.table id="access-table" rows={@capabilities} row_id={&"capability-#{&1.name}"}>
+      <:col :let={capability} label="Capability">
+        <span class="eh-record">{capability.name}</span>
+      </:col>
+      <:col :let={capability} label="Kind">{capability.kind}</:col>
+      <:col :let={capability} label="Granted by">
+        <span class="eh-record">{Enum.join(capability.roles, ", ")}</span>
+      </:col>
+      <:col :let={capability} label="Yours">
+        <span class={if(capability.held?, do: "text-accent-ink", else: "text-fg-tertiary")}>
+          {if(capability.held?, do: "Yes", else: "No")}
+        </span>
+      </:col>
+    </.table>
     """
   end
 end
