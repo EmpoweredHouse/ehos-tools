@@ -8,8 +8,8 @@
   "ehos_design": {
     "repository": "EmpoweredHouse/ehos-tools",
     "path": "packages/ehos_design",
-    "ref": "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc",
-    "version": "0.6.0"
+    "ref": "e40613205de0d6b7a785f50dc60718eb8afd6c3d",
+    "version": "0.8.1"
   },
   "ehos_bus": {
     "repository": "EmpoweredHouse/ehos-tools",

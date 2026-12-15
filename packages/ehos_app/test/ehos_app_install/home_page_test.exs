@@ -104,8 +104,19 @@ defmodule Mix.Tasks.EhosApp.InstallTest.HomePage do
       assert lines_with(html, "def show(") == ["  def show(assigns) do"]
 
       assert lines_with(html, "What EHOS lets you do") == [
-               "            What EHOS lets you do in Test, by the roles bound to you there."
+               "          What EHOS lets you do in Test, by the roles bound to you there."
              ]
+
+      # The frame of a page that shows one thing, from ehos_design, imported by name.
+      assert lines_with(html, "EhosDesign.Components") == [
+               "  import EhosDesign.Components, only: [object_header: 1, table_card: 1]"
+             ]
+
+      assert lines_with(html, "<.object_header") == [
+               ~s|        <.object_header title="Your access" path={[{"Home", ~p"/"}]} />|
+             ]
+
+      refute html =~ "<.header>"
 
       refute html =~ "embed_templates"
 
@@ -170,6 +181,46 @@ defmodule Mix.Tasks.EhosApp.InstallTest.HomePage do
       assert content(igniter, "lib/test/access.ex") == "defmodule Test.Access do\nend\n"
       refute Igniter.exists?(igniter, "lib/test_web/controllers/access_controller.ex")
       refute content(igniter, "test/support/mocks.ex") =~ "AccessMock"
+    end
+
+    test "gives the access page Phoenix's header in a project that declined the design system" do
+      igniter =
+        phx_test_project()
+        |> edit_file("assets/css/app.css", &(&1 <> "/* ehos_app:own-styles: our own look. */\n"))
+        |> install_on()
+        |> apply_igniter!()
+
+      html = content(igniter, "lib/test_web/controllers/access_html.ex")
+
+      assert lines_with(html, "<.header>") == ["        <.header>"]
+      assert lines_with(html, ~s|<.button id="access-home"|) != []
+      refute html =~ "EhosDesign"
+    end
+
+    # The frame is ehos_design's from 0.8.0: a project on an earlier commit, which the run moves
+    # later, as here with --yes, or on a source of its own, may not have it when the page is written.
+    for {how, ref} <- [
+          {"an earlier version's commit", "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6"},
+          {"a commit of its own", "1111111111111111111111111111111111111111"}
+        ] do
+      test "gives the access page Phoenix's header in a project on #{how} of ehos_design" do
+        igniter =
+          phx_test_project()
+          |> Igniter.Project.Deps.add_dep(
+            {:ehos_design, "~> 0.2.0",
+             github: "EmpoweredHouse/ehos-tools",
+             sparse: "packages/ehos_design",
+             ref: unquote(ref)},
+            yes?: true
+          )
+          |> install_on(["--yes"])
+          |> apply_igniter!()
+
+        html = content(igniter, "lib/test_web/controllers/access_html.ex")
+
+        assert lines_with(html, "<.header>") == ["        <.header>"]
+        refute html =~ "EhosDesign"
+      end
     end
 
     test "replaces Phoenix's test of its welcome page with one of the application's page" do

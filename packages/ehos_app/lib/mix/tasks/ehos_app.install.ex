@@ -242,12 +242,14 @@ if Code.ensure_loaded?(Igniter) do
                   sparse: "packages/ehos_design",
                   ref: @ehos_design_ref}
     # The commits earlier versions of ehos_app pinned, each with the requirement written beside
-    # it: `ehos_design-v0.5.0`'s, which 0.24.0 to 0.30.0 pinned, `ehos_design-v0.2.0`'s, which
-    # 0.6.0 to 0.23.0 pinned, and `ehos_design-v0.1.0`'s, which 0.3.0 to 0.5.0 pinned. A project
+    # it: `ehos_design-v0.6.0`'s, which 0.31.0 to 0.48.0 pinned, `ehos_design-v0.5.0`'s, which
+    # 0.24.0 to 0.30.0 pinned, `ehos_design-v0.2.0`'s, which 0.6.0 to 0.23.0 pinned, and
+    # `ehos_design-v0.1.0`'s, which 0.3.0 to 0.5.0 pinned. A project
     # on one of them, written as they wrote it, is moved to this version's; one on any other
     # source chose it, and keeps it. A version that moves `@ehos_design_ref` adds the one it
     # replaces here.
     @earlier_ehos_design %{
+      "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc" => "~> 0.6.0",
       "8b2de14f3c6f7768c5ddb9f74f0595ec44acddd0" => "~> 0.5.0",
       "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6" => "~> 0.2.0",
       "a65b9c86d920b5566f1c085b2286a44da77505c9" => "~> 0.1.0"
@@ -5091,7 +5093,7 @@ if Code.ensure_loaded?(Igniter) do
           |> create_module(
             access_html,
             "access_html.ex",
-            Keyword.put(assigns, :module, access_html)
+            Keyword.merge(assigns, module: access_html, frame: access_frame?(igniter))
           )
           |> create_test(
             access,
@@ -5795,6 +5797,17 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
+    # Whether the page of `/access` takes ehos_design's frame of a page that shows one thing,
+    # which its release 0.8.0 added. It is written before `design_system/3` runs, so it reads
+    # the project as the run found it: the design system kept, and on this version's commit or
+    # added by this run. A project that declined it may have removed the dependency, and one on a
+    # source of its own may have no frame. One on an earlier commit is moved only later in the
+    # run, if the developer accepts: its page keeps Phoenix's `<.header>` too.
+    defp access_frame?(igniter) do
+      {igniter, state, _content} = design_system_state(igniter)
+      state != :declined and design_system_pin(igniter) in [:none, :current]
+    end
+
     # What became of an earlier version's commit: moved from it, the move declined, or kept as
     # the project's own; `nil` for any other pin.
     defp design_system_move(igniter, :earlier, from) do
@@ -5875,7 +5888,10 @@ if Code.ensure_loaded?(Igniter) do
       every other colour and size the neutral one. From 0.6.0, ehos_design serves the
       EmpoweredHouse icon. While the project has Phoenix's favicon.ico, the installer links the
       icon in the root layout and removes that file; the notices of this run say if it could
-      not. The package's CHANGELOG.md, in #{@design_system}/, says what else changed.
+      not. From 0.8.0, a module that imports EhosDesign.Components and defines or imports
+      another `object_header/1`, `object_tabs/1` or `table_card/1` no longer compiles where it
+      calls it: remove one of the two, or import the components with `except:`, such as
+      `except: [table_card: 1]`. The package's CHANGELOG.md, in #{@design_system}/, says what else changed.
       """)
     end
 

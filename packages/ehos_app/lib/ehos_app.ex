@@ -37,7 +37,7 @@ defmodule EhosApp do
     %{
       "ehos_contract" => "~> 0.23.0",
       "ehos_contract_auth" => "~> 0.23.0",
-      "ehos_design" => "~> 0.6.0",
+      "ehos_design" => "~> 0.8.1",
       "ehos_bus" => "~> 0.1.0"
     }
   end
