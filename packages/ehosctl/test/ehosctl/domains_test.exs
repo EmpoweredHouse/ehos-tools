@@ -206,15 +206,17 @@ defmodule Ehosctl.DomainsTest do
       {0, json, ""} = ehosctl(~w(domains --app shop --json), opts)
       assert JSON.decode!(json) == %{"domains" => [@active]}
 
-      assert ehosctl(["domains", "--app", ""], opts) ==
-               {2, "", "ehosctl: The name of the application is empty. Give a name to --app.\n"}
+      for blank <- ["", "  "] do
+        assert ehosctl(["domains", "--app", blank], opts) ==
+                 {2, "", "ehosctl: The name of the application is empty. Give a name to --app.\n"}
+      end
 
       assert ehosctl(~w(domains --app books), opts) ==
                {0,
                 "No domain is mapped to books. A domain shows here when a person maps it with " <>
                   "`ehosctl domains map` or on the Domains tab of the application in the " <>
                   "console. If the name is not an application of the installation, `ehosctl " <>
-                  "apps` lists them.\n", ""}
+                  "apps --installation local` lists the applications.\n", ""}
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read", %{

@@ -22,6 +22,7 @@ defmodule Ehosctl.Domains do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Output
   alias Ehosctl.Refusal
   alias Ehosctl.Terminal
@@ -64,7 +65,8 @@ defmodule Ehosctl.Domains do
     [
       about:
         "List the domains of your company that show a production application, with their " <>
-          "state. Map, show and remove a domain. Exits 1 while a domain is not active.",
+          "state. Map, show and remove a domain. Exits 1 while a domain that it lists is not " <>
+          "active.",
       options: [
         app: [
           long: "--app",
@@ -216,10 +218,13 @@ defmodule Ehosctl.Domains do
   defp path(domain), do: {:ok, "/api/v1/domains/" <> Api.segment(domain)}
 
   # An empty name would ask EHOS for every domain, and then keep none of them.
-  defp app_named(""),
-    do: {:error, :invalid, "The name of the application is empty. Give a name to --app."}
+  defp app_named(nil), do: :ok
 
-  defp app_named(_app), do: :ok
+  defp app_named(app) do
+    if String.trim(app) == "",
+      do: {:error, :invalid, "The name of the application is empty. Give a name to --app."},
+      else: :ok
+  end
 
   # EHOS lists one application's domains through `?application=` (EmpoweredHouse/eh-os#2577).
   defp list_path(nil), do: "/api/v1/domains"
@@ -235,11 +240,15 @@ defmodule Ehosctl.Domains do
       "No domain is mapped. A domain shows here when a person maps it with `ehosctl domains " <>
         "map` or on the Domains page of the console."
 
-  defp listed([], app, _installation),
+  defp listed([], app, installation),
     do:
       "No domain is mapped to #{Refusal.shown(app)}. A domain shows here when a person maps it " <>
-        "with `ehosctl domains map` or on the Domains tab of the application in the console. " <>
-        "If the name is not an application of the installation, `ehosctl apps` lists them."
+        "with `ehosctl domains map` or on the Domains tab of the application in the console." <>
+        Output.offered([
+          " If the name is not an application of the installation, ",
+          {:command, Config.command("ehosctl apps", installation)},
+          " lists the applications."
+        ])
 
   defp listed(domains, _app, installation), do: listed(domains, installation)
 
