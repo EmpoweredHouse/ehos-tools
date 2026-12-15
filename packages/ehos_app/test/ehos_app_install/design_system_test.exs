@@ -58,8 +58,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DesignSystem do
                 @source of its templates below, the import of its hooks and ...designHooks in
                 assets/js/app.js, and the dependency, and delete the page at /design-system, if there is one,
                 which shows the design system. In the page at /access, if it uses the design system's frame,
-                replace <.object_header> and <.table_card> with Phoenix's <.header> and a section, and remove
-                the import of EhosDesign.Components. */
+                replace <.object_header> with Phoenix's <.header> and a Home <.button>, and <.table_card> with
+                a section, and remove the import of EhosDesign.Components. */
              @import "../../deps/ehos_design/packages/ehos_design/priv/css/ehos_design.css";
              """
 
