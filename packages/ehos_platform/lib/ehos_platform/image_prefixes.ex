@@ -10,15 +10,17 @@ defmodule EhosPlatform.ImagePrefixes do
 
   The chart builds an RE2 pattern from the prefixes, which the policy `ehos-environment-images`
   matches each image against, and refuses a prefix that is not of its form. The form here is the
-  chart's, so a wrong prefix is refused before anything changes, not when Helm renders the chart.
+  chart's, with a path required, so a wrong prefix is refused before anything changes, not when
+  Helm renders the chart.
   """
 
   # EHOS's own registry path, where its images are published.
   @ehos "ghcr.io/empoweredhouse/"
 
   # The chart's own form (eh-os `_helpers.tpl`, `ehos.allowedImagesPattern`): a registry, an
-  # optional port and path, ending in a slash.
-  @form ~r/\A[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(\/[a-z0-9._-]+)*\/\z/
+  # optional port, a path, ending in a slash. The chart takes no path too, but a registry alone,
+  # such as `ghcr.io/`, would admit the image of every account on it.
+  @form ~r/\A[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(\/[a-z0-9._-]+)+\/\z/
   @longest 200
 
   @doc """
@@ -67,14 +69,18 @@ defmodule EhosPlatform.ImagePrefixes do
 
   @doc """
   `:ok` when every prefix of `prefixes` may be allowed, else `{:error, sentence}` for the first
-  that may not: one that is not a registry host, with a dot or a port or `localhost`, an optional
-  path, and a slash at the end, in lowercase and at most #{@longest} characters.
+  that may not: one that is not a registry host, with a dot or a port or `localhost`, a path of
+  at least one name, and a slash at the end, in lowercase and at most #{@longest} characters.
 
-      iex> EhosPlatform.ImagePrefixes.check(["ghcr.io/demo-org/", "registry.example:5000/"])
+      iex> EhosPlatform.ImagePrefixes.check(["ghcr.io/demo-org/", "registry.example:5000/team/"])
       :ok
 
       iex> {:error, message} = EhosPlatform.ImagePrefixes.check(["ghcr.io/demo-org"])
       iex> message =~ ~s("ghcr.io/demo-org" is not an image prefix)
+      true
+
+      iex> {:error, message} = EhosPlatform.ImagePrefixes.check(["ghcr.io/"])
+      iex> message =~ ~s("ghcr.io/" is not an image prefix)
       true
   """
   @spec check([String.t()]) :: :ok | {:error, String.t()}

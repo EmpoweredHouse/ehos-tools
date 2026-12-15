@@ -679,6 +679,8 @@ defmodule EhosPlatform.InstallTest do
          %{opts: opts} do
       for prefix <- [
             "ghcr.io/demo-org",
+            "ghcr.io/",
+            "registry.example:5000/",
             "ghcr.io/*/",
             "GHCR.io/demo-org/",
             "demo-org/",
