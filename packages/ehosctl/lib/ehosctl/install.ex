@@ -47,6 +47,13 @@ defmodule Ehosctl.Install do
   list not given again would be emptied. `EhosPlatform.Install` refuses a domain on the Public
   Suffix List, the console's host, and allowed domains without public certificates.
 
+  A pod in an environment runs only images pinned by digest from the installation's image
+  prefixes (eh-os D-55): EHOS's own, `ghcr.io/empoweredhouse/`, always, and those
+  `--allowed-image-prefix` gives, once for each, such as the GitHub organization the company's
+  applications publish to. The option replaces the list, `--no-allowed-image-prefixes` leaves
+  EHOS's own alone, and with neither the list of the running EHOS is kept, as the allowed domains
+  are. `EhosPlatform.ImagePrefixes` refuses a prefix of another form than the chart's.
+
   EHOS limits the connections that one client address holds open, and those of all addresses
   together (eh-os D-229). `--ingress-uncapped`, given once for each, names addresses outside both
   limits, such as a proxy in front of EHOS, and replaces the list; `--no-ingress-uncapped` empties
@@ -119,13 +126,15 @@ defmodule Ehosctl.Install do
           sign_in_options() ++
           mail_options() ++
           switch_options() ++
-          allowed_domains_options() ++ github_app_options() ++ ingress_options(),
+          allowed_domains_options() ++
+          image_prefix_options() ++ github_app_options() ++ ingress_options(),
       flags:
         four_eyes_flags() ++
           mail_flags() ++
           switch_flags() ++
           public_certificates_flags() ++
           allowed_domains_flags() ++
+          image_prefix_flags() ++
           ingress_flags() ++
           github_app_flags() ++
           [
@@ -172,6 +181,72 @@ defmodule Ehosctl.Install do
       ]
     ]
   end
+
+  @doc """
+  The option that names the registries a pod in an environment may pull its image from, besides
+  EHOS's own (eh-os D-55), `install`'s and `upgrade`'s.
+  """
+  @spec image_prefix_options() :: keyword()
+  def image_prefix_options do
+    [
+      allowed_image_prefix: [
+        long: "--allowed-image-prefix",
+        value_name: "PREFIX",
+        multiple: true,
+        help:
+          "A registry and path that an application's image may come from, such as " <>
+            "ghcr.io/client-org/. EHOS's own, ghcr.io/empoweredhouse/, is always allowed. Give " <>
+            "it once for each prefix; the list replaces the list that EHOS has. By default EHOS " <>
+            "keeps its list. Format: lowercase, a host with a dot or a port, a path, and a " <>
+            "slash at the end."
+      ]
+    ]
+  end
+
+  @doc "The flag that allows EHOS's own image prefix alone (eh-os D-55), `install`'s and `upgrade`'s."
+  @spec image_prefix_flags() :: keyword()
+  def image_prefix_flags do
+    [
+      no_allowed_image_prefixes: [
+        long: "--no-allowed-image-prefixes",
+        help:
+          "Allow images from ghcr.io/empoweredhouse/ alone. An application whose image comes " <>
+            "from another prefix then cannot start."
+      ]
+    ]
+  end
+
+  @doc """
+  The image prefixes to allow besides EHOS's own (eh-os D-55): those `--allowed-image-prefix` in
+  `parsed` gives, each once, `nil` for `--no-allowed-image-prefixes`, else those the running EHOS
+  allows, `running`. Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks
+  it, so `install` and `upgrade` refuse a wrong one before they read or register anything.
+  """
+  @spec allowed_image_prefixes(Optimus.ParseResult.t(), [String.t()] | nil) ::
+          {:ok, [String.t()] | nil} | {:error, :invalid, Ehosctl.Failure.message()}
+  def allowed_image_prefixes(parsed, running) do
+    given = parsed.options[:allowed_image_prefix] || []
+
+    case {given, parsed.flags[:no_allowed_image_prefixes] == true} do
+      {[], false} ->
+        {:ok, running}
+
+      {[], true} ->
+        {:ok, nil}
+
+      {_given, true} ->
+        {:error, :invalid,
+         "--no-allowed-image-prefixes allows EHOS's own images alone, so it takes no " <>
+           "--allowed-image-prefix. Give one of them."}
+
+      # Checked before the cluster is read or a GitHub App is registered; EhosPlatform.Install checks again.
+      {given, false} ->
+        checked_prefixes(given, EhosPlatform.ImagePrefixes.check(given))
+    end
+  end
+
+  defp checked_prefixes(given, :ok), do: {:ok, EhosPlatform.ImagePrefixes.extra(given)}
+  defp checked_prefixes(_given, {:error, refusal}), do: {:error, :invalid, refusal}
 
   @doc """
   The option that names the client addresses that Traefik holds outside its bounds of connections
@@ -321,8 +396,8 @@ defmodule Ehosctl.Install do
   @doc """
   The settings to install `version` with: those `parsed` gives over those the running EHOS keeps,
   as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,
-  `four_eyes/3`, `mail/2`, `allowed_domains/3`, `external_databases/2` and `ingress_uncapped/1`
-  decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
+  `four_eyes/3`, `mail/2`, `allowed_domains/3`, `allowed_image_prefixes/2`,
+  `external_databases/2` and `ingress_uncapped/1` decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
   their options keeps each.
   """
@@ -335,6 +410,9 @@ defmodule Ehosctl.Install do
          # eh-os D-155: kept, as Helm would otherwise empty the list, unless the options give
          # another (ehos-tools#902).
          {:ok, allowed_domains} <- allowed_domains(parsed, installed.allowed_domains, version),
+         # eh-os D-55: kept, as Helm would otherwise leave EHOS's own prefix alone (ehos-tools#1646).
+         {:ok, image_prefixes} <-
+           allowed_image_prefixes(parsed, installed.allowed_image_prefixes),
          # eh-os D-170, T-29: kept, as Helm would otherwise drop the list.
          {:ok, external} <- external_databases(installed, version),
          # eh-os D-222: kept, as Helm would otherwise drop the app's client id.
@@ -347,6 +425,7 @@ defmodule Ehosctl.Install do
          four_eyes: four_eyes,
          mail: mail,
          allowed_domains: allowed_domains,
+         allowed_image_prefixes: image_prefixes,
          github_app: github_app,
          ingress_uncapped: ingress_uncapped
        ] ++ external}
@@ -1195,6 +1274,7 @@ defmodule Ehosctl.Install do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
     with {:ok, _uncapped} <- ingress_uncapped(parsed),
+         {:ok, _prefixes} <- allowed_image_prefixes(parsed, nil),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, installed} <- installed(name, opts),
          :ok <- settled(installed, name, opts),
@@ -1442,6 +1522,8 @@ defmodule Ehosctl.Install do
   none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
+  `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
+  EHOS's own alone,
   and `:ingress_uncapped`, what `ingress_uncapped/1` gave (eh-os D-229), or none to keep the
   list Traefik's release has.
   """
@@ -1464,6 +1546,7 @@ defmodule Ehosctl.Install do
                    four_eyes: Keyword.get(opts, :four_eyes),
                    mail: Keyword.get(opts, :mail),
                    allowed_domains: Keyword.get(opts, :allowed_domains),
+                   allowed_image_prefixes: Keyword.get(opts, :allowed_image_prefixes),
                    ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
                    external_databases: Keyword.get(opts, :external_databases),
                    external_under_development: Keyword.get(opts, :external_under_development),

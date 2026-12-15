@@ -149,6 +149,28 @@ ehosctl install --allowed-domain client.example --allowed-domain client.co.uk
 
 [Domains of your company](domains.md) says how to map a domain.
 
+## Allow the images of your applications
+
+An environment runs an application only from an image that the installation allows. EHOS allows
+its own images, from `ghcr.io/empoweredhouse/`, always. If your applications publish their images
+to another registry or GitHub organization, allow its prefix. If you do not, EHOS accepts the
+deployment, but the application does not start. After 10 minutes the deployment fails.
+
+```sh
+ehosctl install --allowed-image-prefix ghcr.io/client-org/
+```
+
+- Give `--allowed-image-prefix` once for each prefix. The list replaces the list that EHOS has.
+- `--no-allowed-image-prefixes` allows the images of EHOS alone. An application from another
+  prefix then cannot start.
+- `install` and `upgrade` keep the list that EHOS has unless you give another. Both take
+  `--allowed-image-prefix` and `--no-allowed-image-prefixes`.
+
+A prefix is a registry host, a path and a slash at the end, in lowercase, such as
+`ghcr.io/client-org/` or `registry.client.example:5000/team/`. The host has a dot or a port, or is
+`localhost`. `install` refuses another prefix before it changes anything. EHOS accepts an image
+only when the deployment pins it by its digest.
+
 ## Set how long a sign-in lasts
 
 `--sign-in-absolute` sets how long a sign-in of a person to an application lasts after the person

@@ -34,6 +34,7 @@ defmodule EhosPlatform.Install do
   alias EhosPlatform.Env
   alias EhosPlatform.ExternalDatabases
   alias EhosPlatform.Failure
+  alias EhosPlatform.ImagePrefixes
   alias EhosPlatform.IngressBounds
   alias EhosPlatform.Move
   alias EhosPlatform.PrivateFile
@@ -288,6 +289,11 @@ defmodule EhosPlatform.Install do
       entry (eh-os D-155), written into the chart's `environments.domains.allowed`, each checked
       by `EhosPlatform.AllowedDomains.check/2`, and refused, before anything changes, on an
       installation without public certificates. None leaves it to the chart, which allows none.
+    * `:allowed_image_prefixes` — the prefixes of the company's own registries a pod in an
+      environment may also pull its image from (eh-os D-55), such as `ghcr.io/client-org/`, each
+      checked by `EhosPlatform.ImagePrefixes.check/1` before anything changes. The chart's
+      `environments.allowedImagePrefixes` is EHOS's own, `EhosPlatform.ImagePrefixes.ehos/0`,
+      then these. None allows EHOS's own alone.
     * `:ingress_uncapped` — the IPv4 addresses or ranges, of /8 or narrower, outside the bounds
       of Traefik's connections (eh-os D-229), such as a proxy in front of EHOS. Refused, before
       anything changes, for an address that is not IPv4 or a range that holds a pod's address,
@@ -336,6 +342,7 @@ defmodule EhosPlatform.Install do
          # Refused before anything changes, not when the chart is pulled after the prerequisites.
          :ok <- ehos_chart(Keyword.fetch!(opts, :source)),
          {:ok, uncapped_given} <- uncapped_given(Keyword.get(opts, :ingress_uncapped)),
+         :ok <- ImagePrefixes.check(Keyword.get(opts, :allowed_image_prefixes) || []),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
          {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
          {:ok, host} <- host(opts, dir, tunnel),
@@ -378,7 +385,8 @@ defmodule EhosPlatform.Install do
            # With public certificates, the roots the chart gives workloads are the package's own:
            # a move writes the operator's ca.crt only when it switches (eh-os#1301).
            ca_file: if(public, do: PublicCertificates.roots(), else: ca_file),
-           allowed_image_prefixes: ["ghcr.io/empoweredhouse/"],
+           allowed_image_prefixes:
+             ImagePrefixes.with_ehos(Keyword.get(opts, :allowed_image_prefixes)),
            pull_credential?: true,
            own_pull_credential?: true,
            installation: installation,
@@ -1246,6 +1254,9 @@ defmodule EhosPlatform.Install do
       `server/1` writes. Its client secret stays in its Secret.
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
+    * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
+      (eh-os D-55) besides EHOS's own, from its `environments.allowedImagePrefixes`, as
+      `EhosPlatform.ImagePrefixes.extra/1` reads them; `nil` when it allows EHOS's own alone;
     * `:external_databases` — the databases outside the installation that revision lists (eh-os
       D-170, T-29), its `dataResources.external`, as `EhosPlatform.ExternalDatabases.read_back/1`
       keeps them: the chart's fields alone, each of its type, and only an entry whose managing
@@ -1273,6 +1284,7 @@ defmodule EhosPlatform.Install do
           mail: mail() | :unreadable | nil,
           github_app: String.t() | :unreadable | nil,
           allowed_domains: [String.t()] | nil,
+          allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
@@ -1525,6 +1537,7 @@ defmodule EhosPlatform.Install do
       mail: nil,
       github_app: nil,
       allowed_domains: nil,
+      allowed_image_prefixes: nil,
       external_databases: nil,
       external_under_development: nil,
       warnings: [],
@@ -1656,6 +1669,8 @@ defmodule EhosPlatform.Install do
       mail: mail(values),
       github_app: github_app_read(at(values, ["governance", "github", "app", "clientId"])),
       allowed_domains: allowed_domains(values),
+      allowed_image_prefixes:
+        ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
       external_databases: external,
       external_under_development:
         under_development(at(values, ["dataResources", "externalUnderDevelopment"])),
@@ -4856,7 +4871,7 @@ defmodule EhosPlatform.Install do
     repository = required!(opts, :repository)
     digest = required!(opts, :digest)
     ca_file = required!(opts, :ca_file)
-    prefixes = Keyword.get(opts, :allowed_image_prefixes, ["ghcr.io/empoweredhouse/"])
+    prefixes = Keyword.get(opts, :allowed_image_prefixes, [ImagePrefixes.ehos()])
     pull? = Keyword.get(opts, :pull_credential?, false)
 
     # D-90: what the installation is, for its page. JSON, since a size such as `4 OCPUs, 24 GB`

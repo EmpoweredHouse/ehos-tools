@@ -556,6 +556,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              four_eyes_runs: nil,
              mail: nil,
              allowed_domains: nil,
+             allowed_image_prefixes: nil,
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,

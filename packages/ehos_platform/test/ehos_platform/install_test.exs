@@ -651,6 +651,55 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # eh-os D-55, ehos-tools#1646: EHOS's own prefix first, whatever is given, then the company's.
+    test "gives the chart EHOS's own image prefix and the prefixes given", %{opts: opts} do
+      for {given, expected} <- [
+            {["ghcr.io/demo-org/", "registry.example:5000/team/"],
+             "environments.allowedImagePrefixes=" <>
+               "{ghcr.io/empoweredhouse/,ghcr.io/demo-org/,registry.example:5000/team/}"},
+            {["ghcr.io/demo-org/", "ghcr.io/empoweredhouse/"],
+             "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/,ghcr.io/demo-org/}"},
+            {[], "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/}"},
+            {nil, "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/}"}
+          ] do
+        calls = record_calls()
+
+        assert {:ok, _report} =
+                 Install.server(Keyword.put(opts, :allowed_image_prefixes, given))
+
+        {"helm", upgrade} =
+          Enum.find(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+        assert expected in upgrade
+      end
+    end
+
+    # eh-os D-55: the chart's own form, so Helm never renders a pattern it refuses.
+    test "refuses an image prefix that is not a registry and a path ending in a slash, before it changes anything",
+         %{opts: opts} do
+      for prefix <- [
+            "ghcr.io/demo-org",
+            "ghcr.io/*/",
+            "GHCR.io/demo-org/",
+            "demo-org/",
+            "https://ghcr.io/demo-org/",
+            "ghcr.io/demo,org/"
+          ] do
+        calls = record_calls()
+
+        assert Install.server(
+                 Keyword.put(opts, :allowed_image_prefixes, ["ghcr.io/demo-org/", prefix])
+               ) ==
+                 {:error,
+                  "#{inspect(prefix)} is not an image prefix that can be allowed. Give a " <>
+                    "registry host and a path, in lowercase, ending in a slash, such as " <>
+                    "ghcr.io/client-org/. The host has a dot or a port, or is localhost. A " <>
+                    "prefix has no wildcard and at most 200 characters. Nothing was changed"}
+
+        assert calls.() == []
+      end
+    end
+
     # T-29: Helm does not reuse a release's values, so an upgrade that did not give the list again
     # would drop every database outside the installation.
     test "an upgrade of a release that lists databases outside the installation writes the same list again",
@@ -5765,6 +5814,29 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # eh-os D-55: the prefixes besides EHOS's own, which the next install keeps.
+    test "reads the image prefixes the deployed revision allows besides EHOS's own", %{opts: opts} do
+      for {allowed, expected} <- [
+            {["ghcr.io/empoweredhouse/", "ghcr.io/demo-org/"], ["ghcr.io/demo-org/"]},
+            {["ghcr.io/empoweredhouse/"], nil},
+            {["ghcr.io/empoweredhouse/", 1], nil},
+            {"ghcr.io/demo-org/", nil},
+            {nil, nil}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{
+             "installed" => @installed,
+             "environments" => %{"allowedImagePrefixes" => allowed}
+           }), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | allowed_image_prefixes: expected}}
+      end
+    end
+
     # eh-os D-105: as the chart reads it, so a value set by hand with `helm --set` is kept too.
     test "reads whether the deployed revision's promotions need a second person", %{opts: opts} do
       for {promotion, expected} <- [
@@ -7268,6 +7340,7 @@ defmodule EhosPlatform.InstallTest do
       mail: nil,
       github_app: nil,
       allowed_domains: nil,
+      allowed_image_prefixes: nil,
       external_databases: nil,
       external_under_development: nil,
       warnings: [],

@@ -219,6 +219,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
            four_eyes_runs: nil,
            mail: nil,
            allowed_domains: nil,
+           allowed_image_prefixes: nil,
            external_databases: external,
            external_under_development: true,
            github_app: nil,

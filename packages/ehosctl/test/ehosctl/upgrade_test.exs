@@ -640,93 +640,118 @@ defmodule Ehosctl.UpgradeTest do
                 Move EHOS on the server of an installation to another release, through the tunnel to the server. ehosctl shows the release notes first. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
 
                 USAGE:
-                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--github-app] [--no-ingress-uncapped] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
+                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--no-allowed-image-prefixes] [--github-app] [--no-ingress-uncapped] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
                 FLAGS:
 
-                    --allow-downgrade            Also move to a lower version. Migrations do not
-                                                 run backwards: the older code meets the
-                                                 database that the newer code left.
-                    --allow-unrecorded           Move an EHOS whose version nobody recorded and
-                                                 whose image matches no release, as `mix
-                                                 ehos.install` can leave it.
-                    --yes                        Do not ask for confirmation.
-                    --four-eyes                  Turn on four eyes: a second person approves
-                                                 each promotion to production, not the person
-                                                 who deployed the candidate or asked. A new EHOS
-                                                 0.14.0 or later starts without four eyes.
-                    --no-four-eyes               Let the person who deployed or asked approve
-                                                 their own promotion. EHOS records it as a
-                                                 self-approval. For an installation of one
-                                                 person. Later upgrades keep it.
-                    --no-mail                    Stop the mail of EHOS: EHOS forgets its SMTP
-                                                 server. The password stays in the cluster.
-                    --switch-traefik             Replace the Traefik of k3s with the Traefik of
-                                                 EHOS, on a server made before EHOS 0.15.0. k3s
-                                                 restarts, and the console and its applications
-                                                 stop for a few minutes. Without this flag,
-                                                 ehosctl refuses such a server. Needs
-                                                 EHOS_STATE_PASSPHRASE.
-                    --no-allowed-domains         Remove all allowed domains. Remove each mapped
-                                                 domain first: EHOS refuses a route for a domain
-                                                 that is not allowed.
-                    --github-app                 Register a GitHub App on GitHub for this
-                                                 installation, in the browser. Each person then
-                                                 links a GitHub account by signing in with
-                                                 GitHub. Needs EHOS 0.40.0 or later.
-                    --no-ingress-uncapped        Limit the connections of each client address
-                                                 again, of the addresses listed too.
+                    --allow-downgrade                  Also move to a lower version. Migrations
+                                                       do not run backwards: the older code
+                                                       meets the database that the newer code
+                                                       left.
+                    --allow-unrecorded                 Move an EHOS whose version nobody
+                                                       recorded and whose image matches no
+                                                       release, as `mix ehos.install` can leave
+                                                       it.
+                    --yes                              Do not ask for confirmation.
+                    --four-eyes                        Turn on four eyes: a second person
+                                                       approves each promotion to production,
+                                                       not the person who deployed the candidate
+                                                       or asked. A new EHOS 0.14.0 or later
+                                                       starts without four eyes.
+                    --no-four-eyes                     Let the person who deployed or asked
+                                                       approve their own promotion. EHOS records
+                                                       it as a self-approval. For an
+                                                       installation of one person. Later
+                                                       upgrades keep it.
+                    --no-mail                          Stop the mail of EHOS: EHOS forgets its
+                                                       SMTP server. The password stays in the
+                                                       cluster.
+                    --switch-traefik                   Replace the Traefik of k3s with the
+                                                       Traefik of EHOS, on a server made before
+                                                       EHOS 0.15.0. k3s restarts, and the
+                                                       console and its applications stop for a
+                                                       few minutes. Without this flag, ehosctl
+                                                       refuses such a server. Needs
+                                                       EHOS_STATE_PASSPHRASE.
+                    --no-allowed-domains               Remove all allowed domains. Remove each
+                                                       mapped domain first: EHOS refuses a route
+                                                       for a domain that is not allowed.
+                    --no-allowed-image-prefixes        Allow images from ghcr.io/empoweredhouse/
+                                                       alone. An application whose image comes
+                                                       from another prefix then cannot start.
+                    --github-app                       Register a GitHub App on GitHub for this
+                                                       installation, in the browser. Each person
+                                                       then links a GitHub account by signing
+                                                       in with GitHub. Needs EHOS 0.40.0 or
+                                                       later.
+                    --no-ingress-uncapped              Limit the connections of each client
+                                                       address again, of the addresses listed
+                                                       too.
 
                 OPTIONS:
 
-                    --installation            The installation of the server. By default
-                                              EHOSCTL_INSTALLATION, else the current
-                                              installation, else the only server on this
-                                              computer, else trial.
-                    --to                      The release of EHOS to move to. By default the
-                                              newest release.
-                    --host                    The host of the console. By default the host that
-                                              EHOS serves now. The address of each application
-                                              follows it.
-                    --sign-in-absolute        How long a sign-in of a person to an application
-                                              lasts after the person signs in at EHOS. Format:
-                                              hours or days, such as 12h or 30d, at most 366d.
-                                              By default the value that EHOS uses now, else 12h.
-                    --sign-in-idle            How long such a sign-in lasts when the person does
-                                              not use it, at most the absolute limit. Format:
-                                              hours or days. By default the value that EHOS uses
-                                              now, else 1h.
-                    --smtp-host               The SMTP server that EHOS sends mail through, such
-                                              as invitations. By default the server that EHOS
-                                              uses now, else none. TLS is always on and
-                                              verified.
-                    --smtp-port               The port of the SMTP server: 587 for STARTTLS (the
-                                              default), or 465 for TLS from the first byte.
-                    --smtp-username           The user that EHOS signs in to the SMTP server as,
-                                              with SMTP_PASSWORD. By default the user that EHOS
-                                              uses now. Give "" for none.
-                    --mail-from               The address that EHOS sends mail from. EHOS needs
-                                              it with an SMTP server.
-                    --ssh-key                 The private key that made the server, for
-                                              --switch-traefik. By default the key that `ehosctl
-                                              server up` recorded, else ~/.ssh/ehos_oci.
-                    --allowed-domain          A domain of your company, such as client.example.
-                                              A person can then map it, or a name under it, to
-                                              an application in production. Give it once for
-                                              each domain; the list replaces the list that EHOS
-                                              has. By default EHOS keeps its list. Needs public
-                                              certificates. Format: lowercase, as an A-label,
-                                              never on the Public Suffix List.
-                    --github-app-owner        The GitHub organization that owns the GitHub App
-                                              that --github-app registers. By default the GitHub
-                                              account that you are signed in to GitHub with.
-                    --ingress-uncapped        A client address that EHOS does not limit to 64
-                                              open connections, such as a proxy in front of EHOS
-                                              or an office behind one address. Give it once for
-                                              each address; the list replaces the list that
-                                              EHOS has. By default EHOS keeps its list. Format:
-                                              an IPv4 address, or a range such as
-                                              198.51.100.0/24.
+                    --installation                The installation of the server. By default
+                                                  EHOSCTL_INSTALLATION, else the current
+                                                  installation, else the only server on this
+                                                  computer, else trial.
+                    --to                          The release of EHOS to move to. By default the
+                                                  newest release.
+                    --host                        The host of the console. By default the host
+                                                  that EHOS serves now. The address of each
+                                                  application follows it.
+                    --sign-in-absolute            How long a sign-in of a person to an
+                                                  application lasts after the person signs in at
+                                                  EHOS. Format: hours or days, such as 12h or
+                                                  30d, at most 366d. By default the value that
+                                                  EHOS uses now, else 12h.
+                    --sign-in-idle                How long such a sign-in lasts when the person
+                                                  does not use it, at most the absolute limit.
+                                                  Format: hours or days. By default the value
+                                                  that EHOS uses now, else 1h.
+                    --smtp-host                   The SMTP server that EHOS sends mail through,
+                                                  such as invitations. By default the server
+                                                  that EHOS uses now, else none. TLS is always
+                                                  on and verified.
+                    --smtp-port                   The port of the SMTP server: 587 for STARTTLS
+                                                  (the default), or 465 for TLS from the first
+                                                  byte.
+                    --smtp-username               The user that EHOS signs in to the SMTP server
+                                                  as, with SMTP_PASSWORD. By default the user
+                                                  that EHOS uses now. Give "" for none.
+                    --mail-from                   The address that EHOS sends mail from. EHOS
+                                                  needs it with an SMTP server.
+                    --ssh-key                     The private key that made the server, for
+                                                  --switch-traefik. By default the key that
+                                                  `ehosctl server up` recorded, else
+                                                  ~/.ssh/ehos_oci.
+                    --allowed-domain              A domain of your company, such as
+                                                  client.example. A person can then map it, or a
+                                                  name under it, to an application in
+                                                  production. Give it once for each domain; the
+                                                  list replaces the list that EHOS has. By
+                                                  default EHOS keeps its list. Needs public
+                                                  certificates. Format: lowercase, as an
+                                                  A-label, never on the Public Suffix List.
+                    --allowed-image-prefix        A registry and path that an application's
+                                                  image may come from, such as
+                                                  ghcr.io/client-org/. EHOS's own,
+                                                  ghcr.io/empoweredhouse/, is always allowed.
+                                                  Give it once for each prefix; the list
+                                                  replaces the list that EHOS has. By default
+                                                  EHOS keeps its list. Format: lowercase, a host
+                                                  with a dot or a port, a path, and a slash at
+                                                  the end.
+                    --github-app-owner            The GitHub organization that owns the GitHub
+                                                  App that --github-app registers. By default
+                                                  the GitHub account that you are signed in to
+                                                  GitHub with.
+                    --ingress-uncapped            A client address that EHOS does not limit to
+                                                  64 open connections, such as a proxy in front
+                                                  of EHOS or an office behind one address. Give
+                                                  it once for each address; the list replaces
+                                                  the list that EHOS has. By default EHOS keeps
+                                                  its list. Format: an IPv4 address, or a range
+                                                  such as 198.51.100.0/24.
 
                 Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -1339,6 +1364,79 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-55, ehos-tools#1646: Helm would otherwise leave EHOS's own prefix alone, and an
+  # application from another registry could no longer start.
+  describe "upgrade's image prefixes" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.27.0", %{"migrates" => false}),
+        release("0.26.0", %{"migrates" => false})
+      ])
+
+      :ok
+    end
+
+    test "keeps the prefixes the running EHOS allows", %{opts: opts} do
+      runs(recorded("0.26.0"), %{allowed_image_prefixes: ["ghcr.io/demo-org/"]})
+
+      assert {0, moved, ""} = ehosctl(~w(upgrade), opts)
+      refute moved =~ "Images"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.27.0", allowed_image_prefixes: ["ghcr.io/demo-org/"])}
+             ]
+    end
+
+    test "replaces the list with the prefixes given, or sets it back to EHOS's own", %{
+      opts: opts
+    } do
+      runs(recorded("0.26.0"), %{allowed_image_prefixes: ["ghcr.io/legacy-org/"]})
+
+      assert {0, moved, ""} =
+               ehosctl(~w(upgrade --allowed-image-prefix ghcr.io/demo-org/), opts)
+
+      assert moved =~
+               "\n  Images    from ghcr.io/empoweredhouse/ and ghcr.io/demo-org/, and from no " <>
+                 "other prefix\n"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.27.0", allowed_image_prefixes: ["ghcr.io/demo-org/"])}
+             ]
+
+      runs(recorded("0.26.0"), %{allowed_image_prefixes: ["ghcr.io/demo-org/"]})
+      assert {0, moved, ""} = ehosctl(~w(upgrade --no-allowed-image-prefixes), opts)
+      assert moved =~ "\n  Images    from ghcr.io/empoweredhouse/, and from no other prefix\n"
+      assert said() == [{:server, install(opts, "trial", "0.27.0")}]
+    end
+
+    test "given to the version that runs, names them in the command that installs them",
+         %{opts: opts} do
+      runs(recorded("0.27.0"))
+
+      assert ehosctl(~w(upgrade --allowed-image-prefix ghcr.io/demo-org/), opts) ==
+               {0, already("0.27.0", " --allowed-image-prefix ghcr.io/demo-org/"),
+                not_applied("the image prefixes")}
+
+      assert said() == []
+    end
+
+    # Before the cluster is read or a GitHub App is registered.
+    test "refuses a prefix that is not a registry and a path ending in a slash", %{opts: opts} do
+      runs(recorded("0.26.0"))
+
+      assert ehosctl(~w(upgrade --allowed-image-prefix ghcr.io/*/), opts) ==
+               {2, "",
+                "ehosctl: \"ghcr.io/*/\" is not an image prefix that can be allowed. Give a " <>
+                  "registry host and a path, in lowercase, ending in a slash, such as " <>
+                  "ghcr.io/client-org/. The host has a dot or a port, or is localhost. A prefix " <>
+                  "has no wildcard and at most 200 characters. Nothing was changed\n"}
+
+      assert said() == []
+    end
+  end
+
   # eh-os D-170, T-29: Helm would otherwise drop the list on the upgrade.
   describe "upgrade's databases outside the installation" do
     setup %{github: github} do
@@ -1534,6 +1632,7 @@ defmodule Ehosctl.UpgradeTest do
              four_eyes_runs: nil,
              mail: nil,
              allowed_domains: nil,
+             allowed_image_prefixes: nil,
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,
@@ -1565,6 +1664,7 @@ defmodule Ehosctl.UpgradeTest do
         four_eyes: nil,
         mail: nil,
         allowed_domains: nil,
+        allowed_image_prefixes: nil,
         ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
