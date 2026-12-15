@@ -677,53 +677,81 @@ defmodule EhosPlatform.InstallTest do
     # Helm has no compare-and-set: another command's change during the prerequisites stays.
     test "installs the chart only when the release is still at the mark the caller read",
          %{opts: opts} do
-      read = %{revision: 3, status: "deployed", updated: "2026-10-12T12:40:00+00:00"}
+      read = mark(3, "deployed")
+      at_3 = history([{2, "superseded"}, {3, "deployed"}])
+      absent = {"Error: release: not found\n", 1}
 
-      for {listed, installs?} <- [
-            {[{2, "superseded"}, {3, "deployed"}], true},
-            {[{3, "superseded"}, {4, "deployed"}], false},
-            {[{3, "deployed"}, {4, "pending-upgrade"}], false},
+      # The mark read, then the history before the host is named and before `helm upgrade`.
+      for {expected, first, last, installs?} <- [
+            {read, at_3, at_3, true},
+            {nil, absent, absent, true},
+            {read, history([{3, "superseded"}, {4, "deployed"}]), at_3, false},
+            {read, at_3, history([{3, "superseded"}, {4, "deployed"}]), false},
+            {read, at_3, history([{3, "deployed"}, {4, "pending-upgrade"}]), false},
             # Made again after `helm uninstall`: the history starts at 1 again, at another time.
-            {[{3, "deployed"}], :again}
+            {read, at_3, history_at([{3, "deployed"}], "2026-10-12T13:05:00+00:00"), false},
+            {nil, absent, history([{1, "deployed"}]), false}
           ] do
-        {history, installs?} =
-          if installs? == :again,
-            do: {history_at(listed, "2026-10-12T13:05:00+00:00"), false},
-            else: {history(listed), installs?}
+        Process.put(:histories, [first, last])
 
         calls =
           record_calls(fn
-            "helm", ["history" | _] -> history
-            _program, _args -> nil
+            "helm", ["history" | _] ->
+              [answer | rest] = Process.get(:histories)
+              Process.put(:histories, rest)
+              answer
+
+            _program, _args ->
+              nil
           end)
 
-        result = Install.server(Keyword.put(opts, :expected_mark, read))
+        result = Install.server(Keyword.put(opts, :expected_mark, expected))
         made = calls.()
 
         chart_at =
           Enum.find_index(made, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
 
-        history_at = Enum.find_index(made, &match?({"helm", ["history" | _]}, &1))
+        reads = for {{"helm", ["history" | _]}, at} <- Enum.with_index(made), do: at
 
         if installs? do
           assert {:ok, _report} = result
-          # The last call before the chart's.
-          assert history_at == chart_at - 1
+          # The second read is the last call before the chart's.
+          assert [_before_the_host, before_the_chart] = reads
+          assert before_the_chart == chart_at - 1
         else
           assert result ==
                    {:error,
                     "Another command installed, upgraded or removed EHOS on this server after " <>
-                      "this one read it, so this one did not install the chart over it. The " <>
-                      "prerequisites are in place. Run the command again: it then keeps what " <>
-                      "the other command wrote"}
+                      "this one read it, so this one did not install the chart over it. What " <>
+                      "this one wrote before stays: the prerequisites, and the pull credential, " <>
+                      "the SMTP password, the GitHub App's secret and the host's name in the " <>
+                      "cluster where it was given them. Run the command again: it then keeps " <>
+                      "the settings the other command installed"}
 
           assert chart_at == nil
-          # After it, what failed is only read.
+          # After the refusing read, what failed is only read.
           assert made
-                 |> Enum.drop(history_at + 1)
+                 |> Enum.drop(List.last(reads) + 1)
                  |> Enum.all?(fn {_program, args} -> "get" in args end)
         end
       end
+    end
+
+    test "says to open the tunnel when the history cannot be read again", %{opts: opts} do
+      record_calls(fn
+        "helm", ["history" | _] -> {"Error: Kubernetes cluster unreachable\n", 1}
+        _program, _args -> nil
+      end)
+
+      assert Install.server(Keyword.put(opts, :expected_mark, mark(3, "deployed"))) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`helm` failed with exit status 1.\nIs the tunnel open? " <>
+                      "`ehosctl server tunnel` opens it.",
+                  tool_output: [{"helm", "Error: Kubernetes cluster unreachable\n"}],
+                  applied: false
+                }}
     end
 
     # eh-os D-55: the chart's own form, so Helm never renders a pattern it refuses.

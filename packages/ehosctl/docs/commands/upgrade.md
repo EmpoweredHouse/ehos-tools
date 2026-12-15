@@ -55,9 +55,10 @@ Before `upgrade` changes anything:
 - After its question, and again after a GitHub App is registered, `upgrade` reads the release of
   EHOS again. If another command installed or upgraded EHOS since the first read, `upgrade`
   changes nothing. Run it again: it then keeps the settings that the other command wrote.
-- Just before it installs the chart, after the prerequisites, `upgrade` reads the release of EHOS
-  once more. If the release changed, `upgrade` does not install the chart. The prerequisites stay
-  as `upgrade` left them. Run it again.
+- Before it names a new host in the cluster, and just before it installs the chart, `upgrade` reads
+  the release of EHOS once more. If the release changed, `upgrade` does not install the chart.
+  What it wrote before stays: the prerequisites, and the secrets it was given, such as
+  `GHCR_TOKEN`. Run it again. A change that starts after the last read is not seen.
 
 ## Move a server that runs the Traefik of k3s
 

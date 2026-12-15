@@ -308,7 +308,9 @@ defmodule EhosPlatform.Install do
       chose the other options from, such as the settings it keeps. Just before `helm upgrade`
       installs the chart, after the prerequisites and, in a move, the console's certificate, the
       history is read again, and a release another command changed since is refused, so that its
-      change is not written over. What came before the chart is not undone. None: no check.
+      change is not written over; also before a new host is named in the cluster. What came
+      before is not undone. A change that starts after the last read is not seen: Helm has no
+      compare-and-set. None: no check.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
       `EhosPlatform.CertificateLogImpl` unless given.
@@ -406,7 +408,7 @@ defmodule EhosPlatform.Install do
              allowed_domains: allowed_domains,
              external_databases: Keyword.get(opts, :external_databases),
              external_under_development: Keyword.get(opts, :external_under_development)
-           ] ++ Keyword.take(opts, [:expected_mark]),
+           ] ++ mark_options(opts),
          {:ok, records} <- domain_records(target, public, chart_opts, opts),
          # What runs is recorded as soon as the chart serves the host, before a move removes
          # the installation's CA and waits for the addresses: a run stopped then leaves the
@@ -589,7 +591,13 @@ defmodule EhosPlatform.Install do
   # `EhosPlatform.Move`'s order. Any other gives pods the host, writes what the operator trusts and
   # installs the chart; one with public certificates then removes an installation's CA a move
   # that stopped after the chart left behind. Returns the addresses still without a certificate.
-  defp switch(target, %{moving_from: old} = public, ca_file, chart_opts, record, opts) do
+  # A move changes what the cluster names before the chart: refused before that, when it can be.
+  defp switch(target, public, ca_file, chart_opts, record, opts) do
+    with :ok <- unchanged_since(target, chart_opts),
+         do: switched(target, public, ca_file, chart_opts, record, opts)
+  end
+
+  defp switched(target, %{moving_from: old} = public, ca_file, chart_opts, record, opts) do
     Move.run(
       target,
       [
@@ -606,7 +614,7 @@ defmodule EhosPlatform.Install do
     )
   end
 
-  defp switch(target, public, ca_file, chart_opts, record, _opts) do
+  defp switched(target, public, ca_file, chart_opts, record, _opts) do
     with :ok <- name_in_cluster(target),
          :ok <- trust(target, public, ca_file),
          :ok <- chart(target, chart_opts),
@@ -725,6 +733,20 @@ defmodule EhosPlatform.Install do
 
   defp allowed_with(_domains, _public), do: :ok
 
+  # What `chart/2` needs to check the release: the mark, and what a failed read's hint names.
+  defp mark_options(opts) do
+    if Keyword.has_key?(opts, :expected_mark),
+      do:
+        Keyword.take(opts, [
+          :expected_mark,
+          :name,
+          :server_command,
+          :name_option,
+          :name_in_commands
+        ]),
+      else: []
+  end
+
   defp unchanged_since(target, opts) do
     case Keyword.fetch(opts, :expected_mark) do
       {:ok, expected} -> unchanged_since(target, expected, opts)
@@ -739,8 +761,10 @@ defmodule EhosPlatform.Install do
         else:
           {:error,
            "Another command installed, upgraded or removed EHOS on this server after this one " <>
-             "read it, so this one did not install the chart over it. The prerequisites are " <>
-             "in place. Run the command again: it then keeps what the other command wrote"}
+             "read it, so this one did not install the chart over it. What this one wrote " <>
+             "before stays: the prerequisites, and the pull credential, the SMTP password, the " <>
+             "GitHub App's secret and the host's name in the cluster where it was given them. " <>
+             "Run the command again: it then keeps the settings the other command installed"}
     end
   end
 
@@ -1351,17 +1375,16 @@ defmodule EhosPlatform.Install do
   # The arguments that name the release to Helm, through the installation's kubeconfig, for the
   # calls that take `--output json`.
   defp on_release(target),
-    do: [
-      "ehos",
-      "--namespace",
-      @namespace,
-      "--kube-context",
-      target.context,
-      "--kubeconfig",
-      target.kubeconfig,
-      "--output",
-      "json"
-    ]
+    do:
+      [
+        "ehos",
+        "--namespace",
+        @namespace,
+        "--kube-context",
+        target.context
+      ] ++
+        if(target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []) ++
+        ["--output", "json"]
 
   @doc """
   What runs on an installation's server (`t:installed/0`), as `server/1` recorded it in the Helm
@@ -4729,7 +4752,8 @@ defmodule EhosPlatform.Install do
       given to Helm in a registry configuration only this user reads, removed after, never on a
       command line. None leaves Helm its own login, if any.
     * `:expected_mark` — as `server/1`'s: the release's mark (`t:mark/0`) the caller read, which
-      the history is checked against just before `helm upgrade`. None: no check.
+      the history is checked against just before `helm upgrade`, with `:server_command` and the
+      other options of `server/1` that name the tunnel in a failed read's hint. None: no check.
     * `:values_files` — paths of Helm values files, each given to Helm as `-f`, for chart values
       that no other option sets, such as the `parameters` of an instance's PostgreSQL. A value
       that this function sets wins over the same value in a file. A path must not hold a comma,
