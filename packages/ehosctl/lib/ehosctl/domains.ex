@@ -1,8 +1,8 @@
 defmodule Ehosctl.Domains do
   @moduledoc """
   `ehosctl domains`, `domains map`, `domains show` and `domains remove`: the domains of the
-  company mapped to a production application, all or one application's with `--app`, such as `ledger.client.example` in place of the
-  application's own address, through EHOS's API (eh-os
+  company mapped to a production application, all or one application's with `--app`, such as
+  `ledger.client.example` in place of the application's own address, through EHOS's API (eh-os
   [`docs/installation-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/installation-api.md),
   [D-155](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)),
   as the console's
@@ -123,7 +123,8 @@ defmodule Ehosctl.Domains do
     installation = Keyword.fetch!(opts, :installation)
     app = parsed.options[:app]
 
-    with {:ok, %{"domains" => domains}} when is_list(domains) <-
+    with :ok <- app_named(app),
+         {:ok, %{"domains" => domains}} when is_list(domains) <-
            Api.read(installation, list_path(app), opts),
          true <- Enum.all?(domains, &mapping?/1) || Api.unexpected(installation) do
       domains = domains |> of_app(app) |> Enum.map(&only/1)
@@ -211,6 +212,12 @@ defmodule Ehosctl.Domains do
        "#{Refusal.shown(domain)} is not a domain. Give a domain such as ledger.client.example."}
 
   defp path(domain), do: {:ok, "/api/v1/domains/" <> Api.segment(domain)}
+
+  # An empty name would ask EHOS for every domain, and then keep none of them.
+  defp app_named(""),
+    do: {:error, :invalid, "The name of the application is empty. Give a name to --app."}
+
+  defp app_named(_app), do: :ok
 
   # EHOS lists one application's domains through `?application=` (EmpoweredHouse/eh-os#2577).
   defp list_path(nil), do: "/api/v1/domains"
