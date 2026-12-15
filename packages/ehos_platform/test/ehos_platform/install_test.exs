@@ -741,10 +741,10 @@ defmodule EhosPlatform.InstallTest do
                    {:error,
                     "Another command installed, upgraded or removed EHOS on this server after " <>
                       "this one read it, so this one did not install the chart over it. What " <>
-                      "this one wrote before stays, such as the prerequisites and the secrets " <>
-                      "it was given. After a switch from k3s's Traefik, the console is down " <>
-                      "until a command installs the chart. Run the command again: it then " <>
-                      "keeps the settings the other command installed"}
+                      "this one wrote before stays, such as the prerequisites. After a switch " <>
+                      "from k3s's Traefik, the console is down until a command installs the " <>
+                      "chart. Run the command again, with the secrets it was given, such as " <>
+                      "SMTP_PASSWORD: it then keeps the settings the other command installed"}
 
           assert chart_at == nil
 
@@ -2852,39 +2852,63 @@ defmodule EhosPlatform.InstallTest do
     # The console's certificate can take minutes: the release is read again before CoreDNS's rule.
     test "names the new host in the cluster only when the release is still at the mark read after the certificate",
          %{opts: opts, dir: dir} do
-      File.write!(Path.join(dir, "ca.crt"), "the installation's CA")
+      at_3 = history([{3, "deployed"}])
 
-      Process.put(:histories, [
-        history([{3, "deployed"}]),
-        history([{3, "superseded"}, {4, "deployed"}])
-      ])
+      for {after_certificate, refused?} <- [
+            {history([{3, "superseded"}, {4, "deployed"}]), true},
+            {at_3, false}
+          ] do
+        File.write!(Path.join(dir, "ca.crt"), "the installation's CA")
+        # Before the move, after its certificate, and before `helm upgrade`.
+        Process.put(:histories, [at_3, after_certificate, at_3])
 
-      calls =
-        move_calls(fn _step -> nil end, fn
-          ["history" | _] ->
-            [answer | rest] = Process.get(:histories)
-            Process.put(:histories, rest)
-            answer
+        calls =
+          move_calls(fn _step -> nil end, fn
+            ["history" | _] ->
+              [answer | rest] = Process.get(:histories)
+              Process.put(:histories, rest)
+              answer
 
-          _args ->
-            nil
-        end)
+            _args ->
+              nil
+          end)
 
-      serve_zone(public_zone())
+        serve_zone(public_zone())
+        test = self()
 
-      assert {:error, refusal} =
-               Install.server(Keyword.put(opts, :expected_mark, mark(3, "deployed")))
+        result =
+          opts
+          |> Keyword.put(:expected_mark, mark(3, "deployed"))
+          |> Keyword.put(:secrets_written, fn ->
+            send(test, {:secrets_written, moved_steps(calls.())})
+            :ok
+          end)
+          |> Install.server()
 
-      assert refusal =~ "Another command installed, upgraded or removed EHOS on this server"
+        steps = moved_steps(calls.())
 
-      steps = moved_steps(calls.())
+        certificate =
+          {"kubectl",
+           ["apply", "--server-side", "--field-manager=helm", "ehos-governance-public-tls"]}
 
-      assert {"kubectl",
-              ["apply", "--server-side", "--field-manager=helm", "ehos-governance-public-tls"]} in steps
+        coredns = {"kubectl", ["apply", "-f", "coredns-custom.yaml"]}
+        assert certificate in steps
 
-      refute {"kubectl", ["apply", "-f", "coredns-custom.yaml"]} in steps
-      refute {"helm", ["upgrade", "--install", "ehos"]} in steps
-      assert Process.get(:histories) == []
+        if refused? do
+          assert {:error, refusal} = result
+          assert refusal =~ "Another command installed, upgraded or removed EHOS on this server"
+          refute coredns in steps
+          refute {"helm", ["upgrade", "--install", "ehos"]} in steps
+          # The caller's Secrets are not written: the read after the certificate refused.
+          refute_received {:secrets_written, _before}
+        else
+          assert {:ok, _report} = result
+          # Written after the certificate, before CoreDNS's rule.
+          assert_received {:secrets_written, before}
+          assert certificate in before
+          refute coredns in before
+        end
+      end
     end
 
     # ehos-tools#839: a run stopped after the chart leaves the record naming the host that answers.
@@ -6355,7 +6379,7 @@ defmodule EhosPlatform.InstallTest do
         end
       end)
 
-      assert Install.external_secret_held(opts, "ledger") == {:ok, held}
+      assert Install.external_secret_held(opts, "ledger") == {:ok, Map.delete(held, "data")}
 
       # Read when none was there: one made since is refused.
       assert {:error, _made_since} =

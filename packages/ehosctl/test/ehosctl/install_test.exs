@@ -1531,8 +1531,8 @@ defmodule Ehosctl.InstallTest do
 
       assert stderr =~
                "GitHub made the GitHub App EHOS acme a1b2c3, and EHOS does not use it. The " <>
-                 "cluster holds its client secret now, which the next install refuses to keep " <>
-                 "for the app EHOS runs with: run the command again, or give " <>
+                 "cluster may hold its client secret now, which the next install then refuses " <>
+                 "to keep for the app EHOS runs with: run the command again, or give " <>
                  "GITHUB_APP_CLIENT_SECRET of that app. If you do not run it again with " <>
                  "--github-app, delete the new app on GitHub: " <>
                  "https://github.com/apps/ehos-acme-a1b2c3"

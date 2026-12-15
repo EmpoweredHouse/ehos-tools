@@ -6,7 +6,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
   through the kubeconfig `ehosctl server tunnel` wrote, never through EHOS's API.
 
   The list lives in the Helm release alone, as the other settings `install` and `upgrade` keep.
-  The command runs in this order, and writes nothing before step 6:
+  The command runs in this order, and writes nothing before step 7:
 
     1. It checks each field as the chart does (`EhosPlatform.ExternalDatabases.check/1`), and
        reads the managing role's password from `--password-file`: a file, or `-`, standard input
@@ -21,15 +21,18 @@ defmodule Ehosctl.ResourcesAddDatabase do
     4. It renders the chart that runs with the list and the new entry
        (`EhosPlatform.Install.render_running/1`), so the chart's own refusals come first, and
        prints what it adds, without the password. The render uses the release's own values: a
-       refusal that only the values the install rebuilds cause shows at step 7, after the Secret
-       is written, and a run again replaces that Secret.
+       refusal that only the values the install rebuilds cause shows at step 7, possibly after
+       the Secret is written, and a run again replaces that Secret.
     5. It asks before it writes, unless `--yes`, and reads the release's deployed revision again:
        one that moved since step 2, as when another command installed, is refused.
-    6. It writes the managing role into the Secret `ehos-external-<name>` in `ehos-data`
-       (`EhosPlatform.Install.write_external_secret/4`), which it makes, or replaces when it made
-       it before for the same database.
+    6. It reads the Secret `ehos-external-<name>` in `ehos-data`
+       (`EhosPlatform.Install.external_secret_held/2`), and refuses one it did not make for the
+       same database.
     7. It installs the version that runs again, as `upgrade` does (`Ehosctl.Install.install/4`),
-       with every other setting kept from what runs (`Ehosctl.Install.kept/3`).
+       with every other setting kept from what runs (`Ehosctl.Install.kept/3`). The platform
+       writes the managing role into that Secret after its read of the release before the
+       cluster changes (`EhosPlatform.Install.write_external_secret/5`), at the version step 6
+       read: it makes one, or replaces the one step 6 read.
   """
 
   @behaviour Ehosctl.Command
@@ -207,8 +210,9 @@ defmodule Ehosctl.ResourcesAddDatabase do
          # platform after its last read of the release before the cluster changes, at the version
          # read here: refused later, it would be left beside another command's entry.
          {:ok, held} <- secret_held(name, entry, opts),
+         ref = make_ref(),
          role = fn ->
-           secret_written(name, entry, {parsed.options.username, password, held}, opts)
+           secret_written(name, entry, {parsed.options.username, password, held}, ref, opts)
          end,
          {:ok, done} <-
            Install.install(
@@ -220,11 +224,12 @@ defmodule Ehosctl.ResourcesAddDatabase do
              |> Keyword.put(:keep_smtp_password, true)
              |> Keyword.put(:secrets_written, role)
            ) do
+      # The platform runs `role` in this process, and an install never ends without it.
       written =
         receive do
-          {:managing_role_secret, written} -> written
+          {^ref, written} -> written
         after
-          0 -> :written
+          0 -> raise "the install ended without writing the managing role's Secret"
         end
 
       Install.warn_failed_before(installed)
@@ -466,7 +471,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
     end
   end
 
-  defp secret_written(name, entry, {username, password, held}, opts) do
+  defp secret_written(name, entry, {username, password, held}, ref, opts) do
     platform = Keyword.get(opts, :install, EhosPlatform.Install)
 
     with {:ok, written} <-
@@ -479,7 +484,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
              held
            ) do
       # What it did, for the outcome once the install ends.
-      send(self(), {:managing_role_secret, written})
+      send(self(), {ref, written})
       :ok
     end
   end
@@ -518,7 +523,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
   # The Secret of the managing role, and, read from a file, the warning that the cluster keeps a
   # copy and that the file is the person's (ehos-tools T-30). A value from a pipe leaves no file.
   defp added(database, name, written, secret) do
-    made = Map.get(%{created: "made", replaced: "replaced"}, written, "wrote")
+    made = if written == :created, do: "made", else: "replaced"
     {values, warnings} = Output.secrets([secret])
 
     Output.lines(

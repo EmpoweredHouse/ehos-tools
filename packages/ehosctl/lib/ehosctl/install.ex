@@ -779,9 +779,9 @@ defmodule Ehosctl.Install do
 
   defp delete_app(app, url),
     do:
-      " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster holds its " <>
-        "client secret now, which the next install refuses to keep for the app EHOS runs " <>
-        "with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
+      " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster may hold its " <>
+        "client secret now, which the next install then refuses to keep for the app EHOS " <>
+        "runs with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
         "do not run it again with --github-app, delete the new app on GitHub: #{url}"
 
   defp uncertain_app(app, url, id),

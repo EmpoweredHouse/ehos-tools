@@ -307,7 +307,8 @@ defmodule EhosPlatform.Install do
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
-      before the cluster changes. None writes none.
+      before the cluster changes, so a refusal there leaves none written. The read just before
+      `helm upgrade` comes seconds later, and a refusal there leaves them. None writes none.
     * `:expected_mark` — the release's mark (`t:mark/0`) the caller read with `installed/1` and
       chose the other options from, such as the settings it keeps. Just before `helm upgrade`
       installs the chart, after the prerequisites and, in a move, the console's certificate, the
@@ -793,10 +794,10 @@ defmodule EhosPlatform.Install do
           {:error,
            "Another command installed, upgraded or removed EHOS on this server after this one " <>
              "read it, so this one did not install the chart over it. What this one wrote " <>
-             "before stays, such as the prerequisites and the secrets it was given. After a " <>
-             "switch from k3s's Traefik, the console is down until a command installs the " <>
-             "chart. Run the command again: it then keeps the settings the other command " <>
-             "installed"}
+             "before stays, such as the prerequisites. After a switch from k3s's Traefik, the " <>
+             "console is down until a command installs the chart. Run the command again, with " <>
+             "the secrets it was given, such as SMTP_PASSWORD: it then keeps the settings the " <>
+             "other command installed"}
     end
   end
 
@@ -4605,7 +4606,7 @@ defmodule EhosPlatform.Install do
   @doc """
   The Secret of the managing role of the database outside the installation `name`, read for
   `write_external_secret/5`: `nil` when there is none, the Secret when the installer made it for
-  `name`, and a refusal, with what holds the name, for any other. Its data is never said.
+  `name`, without its data, and a refusal, with what holds the name, for any other.
   Options as `installed/1`'s.
   """
   @spec external_secret_held(keyword(), String.t()) ::
@@ -4618,9 +4619,10 @@ defmodule EhosPlatform.Install do
 
   defp ours(nil, _name), do: {:ok, nil}
 
+  # Its data, the old password, is left out: the write needs who holds it and its version.
   defp ours(held, name) do
     case ExternalDatabases.holder(held, name) do
-      :ours -> {:ok, held}
+      :ours -> {:ok, Map.delete(held, "data")}
       {:theirs, why} -> {:error, theirs(name, why)}
     end
   end
