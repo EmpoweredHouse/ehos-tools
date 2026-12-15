@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl domains --app <application>` lists only the domains of that application, as the Domains tab of the application in the console does. With an installation of EHOS that does not narrow the list yet, `ehosctl` keeps only the rows of that application itself.
+time: 2026-12-15T23:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1656

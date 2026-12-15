@@ -176,6 +176,43 @@ defmodule Ehosctl.DomainsTest do
                   "`ehosctl domains map` or on the Domains page of the console.\n", ""}
     end
 
+    test "lists only the domains of the application --app names", %{
+      provider: provider,
+      opts: opts
+    } do
+      test = self()
+
+      Ehosctl.FakeProvider.stub_api(provider, "GET", "/api/v1/domains", fn request ->
+        send(test, {:query, request.query})
+        {200, %{"domains" => [@active]}}
+      end)
+
+      assert ehosctl(~w(domains --app shop), opts) ==
+               {0,
+                """
+                 DOMAIN               APPLICATION  ENVIRONMENT  ENTRY  STATE
+                 shop.client.example  shop         production   web    active
+                """, ""}
+
+      assert_received {:query, %{"application" => "shop"}}
+    end
+
+    test "drops the domains of another application that an EHOS before the filter gives", %{
+      provider: provider,
+      opts: opts
+    } do
+      api(provider, "GET", "/api/v1/domains", 200, %{"domains" => [@waiting, @active]})
+
+      {0, json, ""} = ehosctl(~w(domains --app shop --json), opts)
+      assert JSON.decode!(json) == %{"domains" => [@active]}
+
+      assert ehosctl(~w(domains --app books), opts) ==
+               {0,
+                "No domain is mapped to books. A domain shows here when a person maps it with " <>
+                  "`ehosctl domains map` or on the Domains tab of the application in the " <>
+                  "console.\n", ""}
+    end
+
     test "says EHOS's refusal, and refuses an answer it cannot read", %{
       provider: provider,
       opts: opts

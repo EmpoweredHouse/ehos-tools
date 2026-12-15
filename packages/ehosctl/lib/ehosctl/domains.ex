@@ -1,7 +1,7 @@
 defmodule Ehosctl.Domains do
   @moduledoc """
   `ehosctl domains`, `domains map`, `domains show` and `domains remove`: the domains of the
-  company mapped to a production application, such as `ledger.client.example` in place of the
+  company mapped to a production application, all or one application's with `--app`, such as `ledger.client.example` in place of the
   application's own address, through EHOS's API (eh-os
   [`docs/installation-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/installation-api.md),
   [D-155](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)),
@@ -63,6 +63,13 @@ defmodule Ehosctl.Domains do
       about:
         "List the domains of your company that show a production application, with their " <>
           "state. Map, show and remove a domain. Exits 1 while a domain is not active.",
+      options: [
+        app: [
+          long: "--app",
+          value_name: "APPLICATION",
+          help: "List only the domains of this application."
+        ]
+      ],
       flags: Output.json_flag(),
       subcommands: [
         map: [
@@ -114,13 +121,14 @@ defmodule Ehosctl.Domains do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
+    app = parsed.options[:app]
 
     with {:ok, %{"domains" => domains}} when is_list(domains) <-
-           Api.read(installation, "/api/v1/domains", opts),
+           Api.read(installation, list_path(app), opts),
          true <- Enum.all?(domains, &mapping?/1) || Api.unexpected(installation) do
-      domains = Enum.map(domains, &only/1)
+      domains = domains |> of_app(app) |> Enum.map(&only/1)
 
-      %{text: listed(domains, installation), json: %{domains: domains}}
+      %{text: listed(domains, app, installation), json: %{domains: domains}}
       |> right_or_1(Enum.all?(domains, &active?/1), parsed)
     else
       {:ok, _body} -> Api.unexpected(installation)
@@ -204,10 +212,26 @@ defmodule Ehosctl.Domains do
 
   defp path(domain), do: {:ok, "/api/v1/domains/" <> Api.segment(domain)}
 
-  defp listed([], _installation),
+  # EHOS lists one application's domains through `?application=` (EmpoweredHouse/eh-os#2577).
+  defp list_path(nil), do: "/api/v1/domains"
+  defp list_path(app), do: "/api/v1/domains?" <> URI.encode_query(application: app)
+
+  # An EHOS before the filter answers every domain, so the rows of another application are dropped
+  # here too: a pipeline must not wait for a domain it did not ask about.
+  defp of_app(domains, nil), do: domains
+  defp of_app(domains, app), do: Enum.filter(domains, &(&1["application"] == app))
+
+  defp listed([], nil, _installation),
     do:
       "No domain is mapped. A domain shows here when a person maps it with `ehosctl domains " <>
         "map` or on the Domains page of the console."
+
+  defp listed([], app, _installation),
+    do:
+      "No domain is mapped to #{Refusal.shown(app)}. A domain shows here when a person maps it " <>
+        "with `ehosctl domains map` or on the Domains tab of the application in the console."
+
+  defp listed(domains, _app, installation), do: listed(domains, installation)
 
   defp listed(domains, installation) do
     rows =
