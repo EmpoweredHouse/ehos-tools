@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Added
 body: |-
-    `EhosPlatform.Install.installed/1` gives the release's `:mark`, its last revision with the time Helm made it, and `mark/1` reads it from the history alone. `server/1` and `chart/2` take `:expected_mark`: before a new host is named in the cluster and just before `helm upgrade`, they read the history again, and install nothing over a release another command changed since, also one made again after `helm uninstall`. A change that starts after the last read is not seen.
+    `EhosPlatform.Install.installed/1` gives the release's `:mark`, its last revision with the time Helm made it, and `mark/1` reads it from the history alone. `server/1` and `chart/2` take `:expected_mark`. `server/1` reads the history again before a new host is named in the cluster, and both just before `helm upgrade`; they install nothing over a release another command changed since, also one made again after `helm uninstall`. A change that starts after the last read is not seen.
 time: 2026-12-15T16:23:50.526067+01:00
 custom:
     Breaking: "No"

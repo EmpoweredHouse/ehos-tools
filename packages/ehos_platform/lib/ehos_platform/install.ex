@@ -609,7 +609,9 @@ defmodule EhosPlatform.Install do
                :ok <- trust(target, public, ca_file),
                do: record.()
         end,
-        moving_from: old
+        moving_from: old,
+        # The certificate can take minutes: read again before the cluster names the new host.
+        checked: fn -> unchanged_since(target, chart_opts) end
       ] ++ Keyword.take(opts, [:certificate_timeout, :addresses_timeout])
     )
   end
@@ -762,9 +764,10 @@ defmodule EhosPlatform.Install do
           {:error,
            "Another command installed, upgraded or removed EHOS on this server after this one " <>
              "read it, so this one did not install the chart over it. What this one wrote " <>
-             "before stays: the prerequisites, and the pull credential, the SMTP password, the " <>
-             "GitHub App's secret and the host's name in the cluster where it was given them. " <>
-             "Run the command again: it then keeps the settings the other command installed"}
+             "before stays, such as the prerequisites and the secrets it was given. After a " <>
+             "switch from k3s's Traefik, the console is down until a command installs the " <>
+             "chart. Run the command again: it then keeps the settings the other command " <>
+             "installed"}
     end
   end
 

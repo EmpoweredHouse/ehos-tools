@@ -26,8 +26,9 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
 `install` keeps the settings that EHOS has, as each section below says. If another command installs
 or upgrades EHOS while `install` runs, `install` does not write over it. It reads the release of
 EHOS again before it names a new host in the cluster, and just before it installs the chart. It
-stops there if the release changed. What `install` wrote before stays: the prerequisites, and the
-secrets it was given, such as `GHCR_TOKEN`. Run the command again: it then keeps the settings
+stops there if the release changed. What `install` wrote before stays, such as the prerequisites
+and the secrets it was given, like `GHCR_TOKEN`. After a switch from the Traefik of k3s, the
+console is down until a command installs the chart. Run the command again: it then keeps the settings
 that the other command installed. A change that starts after the last read is not seen.
 
 `install` needs a GitHub token to read the releases of EHOS while they are private. It also needs

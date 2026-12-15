@@ -723,12 +723,17 @@ defmodule EhosPlatform.InstallTest do
                    {:error,
                     "Another command installed, upgraded or removed EHOS on this server after " <>
                       "this one read it, so this one did not install the chart over it. What " <>
-                      "this one wrote before stays: the prerequisites, and the pull credential, " <>
-                      "the SMTP password, the GitHub App's secret and the host's name in the " <>
-                      "cluster where it was given them. Run the command again: it then keeps " <>
-                      "the settings the other command installed"}
+                      "this one wrote before stays, such as the prerequisites and the secrets " <>
+                      "it was given. After a switch from k3s's Traefik, the console is down " <>
+                      "until a command installs the chart. Run the command again: it then " <>
+                      "keeps the settings the other command installed"}
 
           assert chart_at == nil
+
+          # Refused at the first read, the cluster's names stay as they were.
+          if List.first(reads) == List.last(reads),
+            do: refute(Enum.any?(made, fn {_program, args} -> "deployment/coredns" in args end))
+
           # After the refusing read, what failed is only read.
           assert made
                  |> Enum.drop(List.last(reads) + 1)
@@ -2824,6 +2829,44 @@ defmodule EhosPlatform.InstallTest do
       assert "governance.host=ehos.client.example" in upgrade
       assert "governance.ingress.tls.secretName=ehos-governance-public-tls" in upgrade
       assert "publicCertificates.enabled=true" in upgrade
+    end
+
+    # The console's certificate can take minutes: the release is read again before CoreDNS's rule.
+    test "names the new host in the cluster only when the release is still at the mark read after the certificate",
+         %{opts: opts, dir: dir} do
+      File.write!(Path.join(dir, "ca.crt"), "the installation's CA")
+
+      Process.put(:histories, [
+        history([{3, "deployed"}]),
+        history([{3, "superseded"}, {4, "deployed"}])
+      ])
+
+      calls =
+        move_calls(fn _step -> nil end, fn
+          ["history" | _] ->
+            [answer | rest] = Process.get(:histories)
+            Process.put(:histories, rest)
+            answer
+
+          _args ->
+            nil
+        end)
+
+      serve_zone(public_zone())
+
+      assert {:error, refusal} =
+               Install.server(Keyword.put(opts, :expected_mark, mark(3, "deployed")))
+
+      assert refusal =~ "Another command installed, upgraded or removed EHOS on this server"
+
+      steps = moved_steps(calls.())
+
+      assert {"kubectl",
+              ["apply", "--server-side", "--field-manager=helm", "ehos-governance-public-tls"]} in steps
+
+      refute {"kubectl", ["apply", "-f", "coredns-custom.yaml"]} in steps
+      refute {"helm", ["upgrade", "--install", "ehos"]} in steps
+      assert Process.get(:histories) == []
     end
 
     # ehos-tools#839: a run stopped after the chart leaves the record naming the host that answers.
