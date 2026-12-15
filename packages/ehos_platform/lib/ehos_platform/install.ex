@@ -304,6 +304,10 @@ defmodule EhosPlatform.Install do
       `dataResources.external` and `dataResources.externalUnderDevelopment`, as `installed/1`
       reads them back. None writes none, which leaves the chart's: no database, and, in EHOS
       0.30.0 and 0.31.0, the list refused.
+    * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
+      as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
+      and the GitHub App's secret this run was given, after the last read of `:expected_mark`
+      before the cluster changes. None writes none.
     * `:expected_mark` — the release's mark (`t:mark/0`) the caller read with `installed/1` and
       chose the other options from, such as the settings it keeps. Just before `helm upgrade`
       installs the chart, after the prerequisites and, in a move, the console's certificate, the
@@ -376,8 +380,6 @@ defmodule EhosPlatform.Install do
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          {:ok, registry_auth, pull_new?} <- credential(target, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
-         :ok <- smtp_written(target, smtp_password),
-         :ok <- github_app_written(target, github_app),
          {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
          :ok <- PublicCertificates.earlier_service_removed(target),
@@ -414,9 +416,19 @@ defmodule EhosPlatform.Install do
          # the installation's CA and waits for the addresses: a run stopped then leaves the
          # record naming the host that answers.
          record = fn -> recorded(dir, digest, host) end,
+         # Written after the last read of the release before the cluster changes: refused later,
+         # they would be left beside another command's release.
+         written = fn -> secrets_written(target, smtp_password, github_app, opts) end,
          seal_before = seal(target),
          switched =
-           switch(target, public, ca_file, with_records(chart_opts, records), record, opts),
+           switch(
+             target,
+             public,
+             ca_file,
+             with_records(chart_opts, records),
+             {record, written},
+             opts
+           ),
          # Whatever the switch answered: Helm makes OpenBao's Secret before its wait, which can
          # fail after it.
          seal_after = seal(target),
@@ -592,12 +604,27 @@ defmodule EhosPlatform.Install do
   # installs the chart; one with public certificates then removes an installation's CA a move
   # that stopped after the chart left behind. Returns the addresses still without a certificate.
   # A move changes what the cluster names before the chart: refused before that, when it can be.
-  defp switch(target, public, ca_file, chart_opts, record, opts) do
+  # The Secrets are written after the last read before the cluster changes: in a move, after its
+  # certificate.
+  defp switch(target, %{moving_from: _old} = public, ca_file, chart_opts, steps, opts) do
     with :ok <- unchanged_since(target, chart_opts),
-         do: switched(target, public, ca_file, chart_opts, record, opts)
+         do: switched(target, public, ca_file, chart_opts, steps, opts)
   end
 
-  defp switched(target, %{moving_from: old} = public, ca_file, chart_opts, record, opts) do
+  defp switch(target, public, ca_file, chart_opts, {_record, written} = steps, opts) do
+    with :ok <- unchanged_since(target, chart_opts),
+         :ok <- written.(),
+         do: switched(target, public, ca_file, chart_opts, steps, opts)
+  end
+
+  defp switched(
+         target,
+         %{moving_from: old} = public,
+         ca_file,
+         chart_opts,
+         {record, written},
+         opts
+       ) do
     Move.run(
       target,
       [
@@ -611,12 +638,14 @@ defmodule EhosPlatform.Install do
         end,
         moving_from: old,
         # The certificate can take minutes: read again before the cluster names the new host.
-        checked: fn -> unchanged_since(target, chart_opts) end
+        checked: fn ->
+          with :ok <- unchanged_since(target, chart_opts), do: written.()
+        end
       ] ++ Keyword.take(opts, [:certificate_timeout, :addresses_timeout])
     )
   end
 
-  defp switched(target, public, ca_file, chart_opts, record, _opts) do
+  defp switched(target, public, ca_file, chart_opts, {record, _written}, _opts) do
     with :ok <- name_in_cluster(target),
          :ok <- trust(target, public, ca_file),
          :ok <- chart(target, chart_opts),
@@ -2487,6 +2516,13 @@ defmodule EhosPlatform.Install do
       result ->
         failure("kubectl", result)
     end
+  end
+
+  # The Secrets this run was given, and the caller's (`:secrets_written`).
+  defp secrets_written(target, smtp_password, github_app, opts) do
+    with :ok <- smtp_written(target, smtp_password),
+         :ok <- github_app_written(target, github_app),
+         do: Keyword.get(opts, :secrets_written, fn -> :ok end).()
   end
 
   defp smtp_written(target, {:write, password}), do: write_smtp_password(target, password)
@@ -4562,11 +4598,46 @@ defmodule EhosPlatform.Install do
           {:ok, :created | :replaced} | {:error, Failure.message()}
   def write_external_secret(opts, name, username, password)
       when is_binary(password) and password != "" do
+    with {:ok, held} <- external_secret_held(opts, name),
+         do: write_external_secret(opts, name, username, password, held)
+  end
+
+  @doc """
+  The Secret of the managing role of the database outside the installation `name`, read for
+  `write_external_secret/5`: `nil` when there is none, the Secret when the installer made it for
+  `name`, and a refusal, with what holds the name, for any other. Its data is never said.
+  Options as `installed/1`'s.
+  """
+  @spec external_secret_held(keyword(), String.t()) ::
+          {:ok, map() | nil} | {:error, Failure.message()}
+  def external_secret_held(opts, name) do
+    with {:ok, target} <- tunnel_target(opts),
+         {:ok, held} <- held_external(target, ExternalDatabases.secret_name(name)),
+         do: ours(held, name)
+  end
+
+  defp ours(nil, _name), do: {:ok, nil}
+
+  defp ours(held, name) do
+    case ExternalDatabases.holder(held, name) do
+      :ours -> {:ok, held}
+      {:theirs, why} -> {:error, theirs(name, why)}
+    end
+  end
+
+  @doc """
+  `write_external_secret/4` over `held`, what `external_secret_held/2` read earlier: a Secret made
+  or changed since is refused by Kubernetes, since a new one is made with `kubectl create` and one
+  there is replaced at the version read, and nothing is written.
+  """
+  @spec write_external_secret(keyword(), String.t(), String.t(), String.t(), map() | nil) ::
+          {:ok, :created | :replaced} | {:error, Failure.message()}
+  def write_external_secret(opts, name, username, password, held)
+      when is_binary(password) and password != "" do
     secret = ExternalDatabases.secret_name(name)
     hidden = [password, Base.encode64(password)]
 
-    with {:ok, target} <- tunnel_target(opts),
-         {:ok, held} <- held_external(target, secret) do
+    with {:ok, target} <- tunnel_target(opts) do
       target.progress.(
         {:step, "Writing the managing role of #{name} (#{@data_namespace}/#{secret})"}
       )
@@ -4655,12 +4726,15 @@ defmodule EhosPlatform.Install do
         {:error, "kubectl gave the Secret #{@data_namespace}/#{secret} without its version"}
 
       {{:theirs, why}, _version} ->
-        {:error,
-         "The Secret #{@data_namespace}/#{secret} is there, and the installer did not make it " <>
-           "for #{name}: #{why}. Nothing was written. Remove that Secret if nothing uses it, " <>
-           "or give the database another name"}
+        {:error, theirs(name, why)}
     end
   end
+
+  defp theirs(name, why),
+    do:
+      "The Secret #{@data_namespace}/#{ExternalDatabases.secret_name(name)} is there, and the " <>
+        "installer did not make it for #{name}: #{why}. Nothing was written. Remove that " <>
+        "Secret if nothing uses it, or give the database another name"
 
   defp replaced(target, path) do
     with :ok <- kubectl(target, ["replace", "-f", path]), do: {:ok, :replaced}

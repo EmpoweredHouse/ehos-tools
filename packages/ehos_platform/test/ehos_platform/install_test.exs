@@ -465,7 +465,7 @@ defmodule EhosPlatform.InstallTest do
                    ca:
                      ca_steps() ++
                        [abandoned_step() | removed] ++
-                       seal_steps() ++ name_steps(@host) ++ [ca_secret_step()]
+                       seal_steps()
                  )
                )
     end
@@ -705,13 +705,31 @@ defmodule EhosPlatform.InstallTest do
               nil
           end)
 
-        result = Install.server(Keyword.put(opts, :expected_mark, expected))
+        test = self()
+
+        result =
+          opts
+          |> Keyword.put(:expected_mark, expected)
+          |> Keyword.put(:secrets_written, fn ->
+            send(test, {:secrets_written, calls.()})
+            :ok
+          end)
+          |> Install.server()
+
         made = calls.()
 
         chart_at =
           Enum.find_index(made, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
 
         reads = for {{"helm", ["history" | _]}, at} <- Enum.with_index(made), do: at
+
+        # The caller's Secrets are written only once the read before the cluster's names passed.
+        if length(reads) == 2 do
+          assert_received {:secrets_written, before}
+          assert List.last(before) == Enum.at(made, hd(reads))
+        else
+          refute_received {:secrets_written, _before}
+        end
 
         if installs? do
           assert {:ok, _report} = result
@@ -1929,7 +1947,7 @@ defmodule EhosPlatform.InstallTest do
                    ca:
                      ca_steps(:renewed) ++
                        [abandoned_step()] ++
-                       seal_steps() ++ name_steps(@host) ++ [ca_secret_step()]
+                       seal_steps()
                  )
                )
     end
@@ -1963,7 +1981,7 @@ defmodule EhosPlatform.InstallTest do
                    ca:
                      ca_steps(:renewed) ++
                        [abandoned_step()] ++
-                       seal_steps() ++ name_steps(@host) ++ [ca_secret_step()]
+                       seal_steps()
                  )
                )
     end
@@ -6317,6 +6335,54 @@ defmodule EhosPlatform.InstallTest do
       assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret", "41")
     end
 
+    # A command reads it before the platform's long steps, and writes it after: at what it read.
+    test "write_external_secret/5 writes over what external_secret_held/2 read, not what is there now",
+         %{opts: opts} do
+      test = self()
+      held = ExternalDatabases.secret("ledger", "old", "old", "41")
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case step(args) do
+          ["get", "secret" | _] ->
+            {Jason.encode!(held), 0}
+
+          ["create", "-f", _path] ->
+            {"Error from server (AlreadyExists): secrets exists\n", 1}
+
+          ["replace", "-f", path] ->
+            send(test, {:replaced, Jason.decode!(File.read!(path))})
+            {"", 0}
+        end
+      end)
+
+      assert Install.external_secret_held(opts, "ledger") == {:ok, held}
+
+      # Read when none was there: one made since is refused.
+      assert {:error, _made_since} =
+               Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret", nil)
+
+      refute_received {:replaced, _replaced}
+
+      # Read at version 41: the replace names it, and Kubernetes refuses one changed since.
+      assert Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret", held) ==
+               {:ok, :replaced}
+
+      assert_received {:replaced, replaced}
+      assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret", "41")
+    end
+
+    test "external_secret_held/2 refuses a Secret of that name it did not make", %{opts: opts} do
+      theirs =
+        put_in(ExternalDatabases.secret("ledger", "u", "p", "41"), ["metadata", "labels"], %{})
+
+      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {Jason.encode!(theirs), 0} end)
+
+      assert {:error, refusal} = Install.external_secret_held(opts, "ledger")
+
+      assert refusal =~
+               "The Secret ehos-data/ehos-external-ledger is there, and the installer did not make it for ledger"
+    end
+
     # eh-os D-192: the Secret goes with the entry, only when the installer made it.
     # kubectl exits 0 and deletes nothing when the Secret lost the label since it was read.
     test "delete_external_secret/2 says a Secret that changed since it was read is kept",
@@ -7757,13 +7823,14 @@ defmodule EhosPlatform.InstallTest do
       smtp: [],
       github_app: [],
       credential: [held_credential_step() | pull_credential_steps()],
-      smtp_written: [],
-      github_app_written: [],
       earlier_service: [earlier_service_step()],
       switch: [],
       prerequisites: prerequisite_steps(k3s?),
-      ca:
-        ca_steps() ++ [abandoned_step()] ++ seal_steps() ++ name_steps(host) ++ [ca_secret_step()],
+      ca: ca_steps() ++ [abandoned_step()] ++ seal_steps(),
+      # After the last read of the release before the cluster's names change.
+      smtp_written: [],
+      github_app_written: [],
+      names: name_steps(host) ++ [ca_secret_step()],
       chart: chart_steps(ehos_values(dir, opts), Keyword.get(opts, :adopt, [])) ++ seal_steps(),
       databases: database_list_steps(),
       restart: []

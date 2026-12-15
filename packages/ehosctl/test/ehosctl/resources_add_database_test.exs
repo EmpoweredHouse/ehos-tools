@@ -45,15 +45,25 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       Process.get({__MODULE__, :rendered}, {:ok, "---\n"})
     end
 
-    defdelegate write_external_secret(opts, name, username, password), to: EhosPlatform.Install
+    defdelegate external_secret_held(opts, name), to: EhosPlatform.Install
 
+    defdelegate write_external_secret(opts, name, username, password, held),
+      to: EhosPlatform.Install
+
+    # As the platform does: the caller's Secrets before what runs changes.
     def server(opts) do
-      send(self(), {:server, opts})
+      installed(opts, Keyword.get(opts, :secrets_written, fn -> :ok end).())
+    end
+
+    defp installed(opts, :ok) do
+      send(self(), {:server, Keyword.delete(opts, :secrets_written)})
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
       {:ok, %EhosPlatform.Report{outcome: "EHOS is running at https://ehos.acme.example.org."}}
     end
+
+    defp installed(_opts, error), do: error
   end
 
   setup %{tmp_dir: dir} do

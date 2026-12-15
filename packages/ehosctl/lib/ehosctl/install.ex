@@ -1646,7 +1646,7 @@ defmodule Ehosctl.Install do
                    skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
                    ssh_key: Keyword.get(opts, :ssh_key),
                    progress: &Ehosctl.PlatformReport.progress/1
-                 ] ++ Keyword.take(opts, [:expected_mark])
+                 ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
              )
            ) do
       home = Ehosctl.Server.home(opts)

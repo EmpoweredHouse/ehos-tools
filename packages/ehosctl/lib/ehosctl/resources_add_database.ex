@@ -203,15 +203,30 @@ defmodule Ehosctl.ResourcesAddDatabase do
            ExternalDatabaseList.previewed(preview(entry, name, wanted), installed, kept[:mail]),
          :ok <- asked(entry, name, version, parsed),
          :ok <- Install.unmoved(installed, name, opts),
-         {:ok, written} <-
-           secret_written(name, entry, {parsed.options.username, password}, opts),
+         # A Secret of another's is refused before anything changes; this one is written by the
+         # platform after its last read of the release before the cluster changes, at the version
+         # read here: refused later, it would be left beside another command's entry.
+         {:ok, held} <- secret_held(name, entry, opts),
+         role = fn ->
+           secret_written(name, entry, {parsed.options.username, password, held}, opts)
+         end,
          {:ok, done} <-
            Install.install(
              name,
              wanted,
              installed.host,
-             opts |> Keyword.merge(kept) |> Keyword.put(:keep_smtp_password, true)
+             opts
+             |> Keyword.merge(kept)
+             |> Keyword.put(:keep_smtp_password, true)
+             |> Keyword.put(:secrets_written, role)
            ) do
+      written =
+        receive do
+          {:managing_role_secret, written} -> written
+        after
+          0 -> :written
+        end
+
       Install.warn_failed_before(installed)
 
       secret = %EhosPlatform.Secret{
@@ -442,17 +457,30 @@ defmodule Ehosctl.ResourcesAddDatabase do
       else: :ok
   end
 
-  defp secret_written(name, entry, {username, password}, opts) do
+  defp secret_held(name, entry, opts) do
     platform = Keyword.get(opts, :install, EhosPlatform.Install)
 
-    case platform.write_external_secret(
-           Install.platform_options(name, opts) ++ [progress: &Ehosctl.PlatformReport.progress/1],
-           entry["name"],
-           username,
-           password
-         ) do
-      {:ok, written} -> {:ok, written}
+    case platform.external_secret_held(Install.platform_options(name, opts), entry["name"]) do
+      {:ok, held} -> {:ok, held}
       {:error, message} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
+    end
+  end
+
+  defp secret_written(name, entry, {username, password, held}, opts) do
+    platform = Keyword.get(opts, :install, EhosPlatform.Install)
+
+    with {:ok, written} <-
+           platform.write_external_secret(
+             Install.platform_options(name, opts) ++
+               [progress: &Ehosctl.PlatformReport.progress/1],
+             entry["name"],
+             username,
+             password,
+             held
+           ) do
+      # What it did, for the outcome once the install ends.
+      send(self(), {:managing_role_secret, written})
+      :ok
     end
   end
 
@@ -490,7 +518,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
   # The Secret of the managing role, and, read from a file, the warning that the cluster keeps a
   # copy and that the file is the person's (ehos-tools T-30). A value from a pipe leaves no file.
   defp added(database, name, written, secret) do
-    made = if written == :created, do: "made", else: "replaced"
+    made = Map.get(%{created: "made", replaced: "replaced"}, written, "wrote")
     {values, warnings} = Output.secrets([secret])
 
     Output.lines(
