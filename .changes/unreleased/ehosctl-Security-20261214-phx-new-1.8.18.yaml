@@ -1,0 +1,16 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl init` makes an application with `phx_new` 1.8.18, not 1.8.14. The new application
+      asks for Phoenix 1.8.18 or a later 1.8.x, which has the fixes for
+      [GHSA-5vmc-qgf8-rw36](https://github.com/phoenixframework/phoenix/security/advisories/GHSA-5vmc-qgf8-rw36),
+      [GHSA-pvfx-rx4x-phrr](https://github.com/phoenixframework/phoenix/security/advisories/GHSA-pvfx-rx4x-phrr)
+      and
+      [GHSA-mp48-9ff3-7rrv](https://github.com/phoenixframework/phoenix/security/advisories/GHSA-mp48-9ff3-7rrv):
+      a client that chooses the V1 serializer can no longer make a binary broadcast fail, a
+      presence key that is not a string can no longer crash the Presence tracker, and a socket
+      message can no longer make the server use too much memory when it decodes the message.
+time: 2026-12-14T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1500
