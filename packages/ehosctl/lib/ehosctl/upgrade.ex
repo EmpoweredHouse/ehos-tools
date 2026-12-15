@@ -36,6 +36,7 @@ defmodule Ehosctl.Upgrade do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.EhosRelease
+  alias Ehosctl.ExternalDatabaseList
   alias Ehosctl.Failure
   alias Ehosctl.GitHub
   alias Ehosctl.Install
@@ -277,6 +278,9 @@ defmodule Ehosctl.Upgrade do
     # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
     # no app on GitHub.
     with :ok <- Install.confirmed(question(move, from, wanted, read), parsed),
+         # The settings it keeps were read before the question: a change another command made
+         # while it waited, such as a prefix removed, would be written back.
+         :ok <- ExternalDatabaseList.unmoved(installed, name, opts),
          {:ok, registered} <- Install.registered_github_app(parsed, installed, name, host, opts),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)

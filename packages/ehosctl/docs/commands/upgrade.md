@@ -52,6 +52,9 @@ Before `upgrade` changes anything:
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.
 - `--yes` answers the question. A run with no answer changes nothing.
+- After the answer, `upgrade` reads the release of EHOS again. If another command installed or
+  upgraded EHOS while `upgrade` waited, `upgrade` changes nothing. Run it again: it then keeps the
+  settings that the other command wrote.
 
 ## Move a server that runs the Traefik of k3s
 

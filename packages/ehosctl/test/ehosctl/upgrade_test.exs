@@ -62,9 +62,15 @@ defmodule Ehosctl.UpgradeTest do
   defmodule Platform do
     @moduledoc false
 
+    # The first read gives `:installed`; a later one `:installed_again` when a test sets it, as
+    # when another command installed while upgrade asked its question.
     def installed(opts) do
       send(self(), {:installed, opts})
-      Process.get({__MODULE__, :installed})
+      first = Process.get({__MODULE__, :installed})
+
+      if Process.put({__MODULE__, :read}, true),
+        do: Process.get({__MODULE__, :installed_again}, first),
+        else: first
     end
 
     def server(opts) do
@@ -1411,6 +1417,26 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [{:server, install(opts, "trial", "0.27.0")}]
     end
 
+    # Two administrators at once: the prefix the other removed while this one waited would come back.
+    test "writes nothing when the release moved while it asked", %{opts: opts} do
+      runs(recorded("0.26.0"), %{allowed_image_prefixes: ["ghcr.io/demo-org/"]})
+      {:ok, installed} = Process.get({Platform, :installed})
+
+      Process.put(
+        {Platform, :installed_again},
+        {:ok, %{installed | revision: 4, allowed_image_prefixes: nil}}
+      )
+
+      assert {1, _moved, stderr} = ehosctl(~w(upgrade), opts)
+
+      assert stderr ==
+               "ehosctl: The Helm release of EHOS on trial changed while ehosctl waited: " <>
+                 "another command installed or upgraded it. ehosctl wrote nothing. Run this " <>
+                 "command again.\n"
+
+      assert said() == []
+    end
+
     test "given to the version that runs, names them in the command that installs them",
          %{opts: opts} do
       runs(recorded("0.27.0"))
@@ -1637,6 +1663,7 @@ defmodule Ehosctl.UpgradeTest do
              external_under_development: nil,
              github_app: nil,
              warnings: [],
+             revision: 3,
              last: nil
            },
            fields
