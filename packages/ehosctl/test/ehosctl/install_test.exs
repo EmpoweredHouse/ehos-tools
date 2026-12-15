@@ -1442,6 +1442,26 @@ defmodule Ehosctl.InstallTest do
       refute_received {:server, _server}
     end
 
+    test "is not installed when the release cannot be read again after GitHub registered it, and names it to delete",
+         %{opts: opts} do
+      runs(%{running: @running_0_40, revision: 3})
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request ->
+        Process.put({Platform, :installed}, {:error, "The tunnel to acme is closed."})
+        {:ok, @registered}
+      end)
+
+      assert ehosctl(
+               ~w(install --installation acme --github-app --github-app-owner EmpoweredHouse),
+               opts
+             ) ==
+               {1, "",
+                "ehosctl: The tunnel to acme is closed. Delete the GitHub App EHOS acme a1b2c3 on " <>
+                  "GitHub: https://github.com/apps/ehos-acme-a1b2c3.\n"}
+
+      refute_received {:server, _server}
+    end
+
     test "is kept from the running EHOS, with the secret the cluster holds or GITHUB_APP_CLIENT_SECRET",
          %{opts: opts} do
       runs(%{running: @running_0_40, github_app: "Iv23liAbC"})

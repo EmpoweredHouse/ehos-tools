@@ -619,8 +619,8 @@ defmodule Ehosctl.Install do
 
   @doc """
   `unmoved/3` after `registered_github_app/5` registered `registered`, which waits on GitHub's
-  page: the release is read again, and a refusal names the app GitHub made, which nothing uses.
-  `:ok` with no app registered.
+  page: the release is read again, and a refusal, or a read that fails, names the app GitHub
+  made, which nothing uses. `:ok` with no app registered.
   """
   @spec unmoved_after_app(
           Platform.installed(),
@@ -631,16 +631,22 @@ defmodule Ehosctl.Install do
   def unmoved_after_app(_installed, _name, _opts, nil), do: :ok
 
   def unmoved_after_app(installed, name, opts, app) do
-    with {:ok, again} <- installed(name, opts) do
-      if same_revision?(again, installed),
-        do: :ok,
-        else:
-          {:error, :failed,
-           moved(name) <>
-             " Delete the GitHub App #{Refusal.shown(app["name"])} on GitHub: " <>
-             "#{Refusal.shown(app["html_url"])}. Then run this command again."}
+    with {:ok, again} <- installed(name, opts),
+         true <- same_revision?(again, installed) do
+      :ok
+    else
+      false ->
+        {:error, :failed, moved(name) <> delete_app(app) <> " Then run this command again."}
+
+      {:error, kind, message} ->
+        {:error, kind, Failure.added(message, delete_app(app))}
     end
   end
+
+  defp delete_app(app),
+    do:
+      " Delete the GitHub App #{Refusal.shown(app["name"])} on GitHub: " <>
+        "#{Refusal.shown(app["html_url"])}."
 
   defp same_revision?(again, installed),
     do: {again.revision, again.last} == {installed.revision, installed.last}

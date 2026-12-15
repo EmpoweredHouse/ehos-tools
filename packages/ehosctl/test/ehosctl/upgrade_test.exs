@@ -1592,6 +1592,28 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
+    # The settings it keeps were read before the browser: another command's change would be lost.
+    test "installs nothing when the release moved while GitHub registered the app, and names it",
+         %{opts: opts} do
+      runs(recorded("0.39.0"))
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request ->
+        {:ok, installed} = Process.get({Platform, :installed})
+        Process.put({Platform, :installed_again}, {:ok, %{installed | revision: 4}})
+        {:ok, @registered}
+      end)
+
+      assert {1, _moved, stderr} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
+
+      assert stderr ==
+               "ehosctl: The Helm release of EHOS on trial changed while ehosctl waited: " <>
+                 "another command installed or upgraded it. ehosctl wrote nothing. Delete the " <>
+                 "GitHub App EHOS trial a1b2c3 on GitHub: " <>
+                 "https://github.com/apps/ehos-trial-a1b2c3. Then run this command again.\n"
+
+      assert said() == []
+    end
+
     test "registers nothing when the move is not confirmed", %{opts: opts} do
       runs(recorded("0.40.0"))
 

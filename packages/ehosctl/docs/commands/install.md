@@ -250,6 +250,9 @@ ehosctl install --installation acme --github-app --github-app-owner acme-corp
    Check the account: another user of this computer can make an app of the same name.
 4. ehosctl installs EHOS with the app, and prints the page of the app on GitHub.
 
+If another command installed or upgraded EHOS while the browser was open, ehosctl installs nothing
+and names the new app. Delete it on GitHub, and run the command again.
+
 The page in the browser works once. If you reload it, or go back to it, ehosctl stops: run the
 command again.
 
