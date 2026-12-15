@@ -9,6 +9,8 @@ defmodule Ehosctl.Domains do
   Domains page does. Each call needs `ehos.domain.manage` at the whole platform; EHOS decides and
   records it, and its refusal is printed in its words.
 
+  `ehosctl domains --app` lists the domains of one application.
+
   A mapping waits for the company's `CNAME` record, then for its certificate, and is right only
   once it is `active`. `domains` and `domains show` print what they read, then exit 1 while a
   mapping is not active, so a pipeline can wait for one. A state this `ehosctl` does not know, as a
@@ -20,6 +22,7 @@ defmodule Ehosctl.Domains do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Output
   alias Ehosctl.Refusal
   alias Ehosctl.Terminal
@@ -62,7 +65,15 @@ defmodule Ehosctl.Domains do
     [
       about:
         "List the domains of your company that show a production application, with their " <>
-          "state. Map, show and remove a domain. Exits 1 while a domain is not active.",
+          "state. Map, show and remove a domain. Exits 1 while a domain that it lists is not " <>
+          "active.",
+      options: [
+        app: [
+          long: "--app",
+          value_name: "APPLICATION",
+          help: "List only the domains of this application."
+        ]
+      ],
       flags: Output.json_flag(),
       subcommands: [
         map: [
@@ -114,13 +125,15 @@ defmodule Ehosctl.Domains do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
+    app = parsed.options[:app]
 
-    with {:ok, %{"domains" => domains}} when is_list(domains) <-
-           Api.read(installation, "/api/v1/domains", opts),
+    with :ok <- app_named(app),
+         {:ok, %{"domains" => domains}} when is_list(domains) <-
+           Api.read(installation, list_path(app), opts),
          true <- Enum.all?(domains, &mapping?/1) || Api.unexpected(installation) do
-      domains = Enum.map(domains, &only/1)
+      domains = domains |> of_app(app) |> Enum.map(&only/1)
 
-      %{text: listed(domains, installation), json: %{domains: domains}}
+      %{text: listed(domains, app, installation), json: %{domains: domains}}
       |> right_or_1(Enum.all?(domains, &active?/1), parsed)
     else
       {:ok, _body} -> Api.unexpected(installation)
@@ -204,10 +217,40 @@ defmodule Ehosctl.Domains do
 
   defp path(domain), do: {:ok, "/api/v1/domains/" <> Api.segment(domain)}
 
-  defp listed([], _installation),
+  # An empty name would ask EHOS for every domain, and then keep none of them.
+  defp app_named(nil), do: :ok
+
+  defp app_named(app) do
+    if String.trim(app) == "",
+      do: {:error, :invalid, "The name of the application is empty. Give a name to --app."},
+      else: :ok
+  end
+
+  # EHOS lists one application's domains through `?application=` (EmpoweredHouse/eh-os#2577).
+  defp list_path(nil), do: "/api/v1/domains"
+  defp list_path(app), do: "/api/v1/domains?" <> URI.encode_query(application: app)
+
+  # An EHOS before the filter answers every domain, so the rows of another application are dropped
+  # here too: a pipeline must not wait for a domain it did not ask about.
+  defp of_app(domains, nil), do: domains
+  defp of_app(domains, app), do: Enum.filter(domains, &(&1["application"] == app))
+
+  defp listed([], nil, _installation),
     do:
       "No domain is mapped. A domain shows here when a person maps it with `ehosctl domains " <>
         "map` or on the Domains page of the console."
+
+  defp listed([], app, installation),
+    do:
+      "No domain is mapped to #{Refusal.shown(app)}. A domain shows here when a person maps it " <>
+        "with `ehosctl domains map` or on the Domains tab of the application in the console." <>
+        Output.offered([
+          " If the name is not an application of the installation, ",
+          {:command, Config.command("ehosctl apps", installation)},
+          " lists the applications."
+        ])
+
+  defp listed(domains, _app, installation), do: listed(domains, installation)
 
   defp listed(domains, installation) do
     rows =

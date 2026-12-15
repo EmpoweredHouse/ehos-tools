@@ -10,6 +10,7 @@ defines the words of this page.
 
 ```sh
 ehosctl domains
+ehosctl domains --app ledger
 ehosctl domains map ledger.client.example --app ledger --env production
 ehosctl domains map api.client.example --app ledger --env production --entry api
 ehosctl domains show ledger.client.example
@@ -44,6 +45,8 @@ says how to make a record.
 ## Read the state of a domain
 
 `ehosctl domains` lists each domain with its application, environment, entry and state.
+`--app <application>` lists only the domains of that application, as the Domains tab of the
+application in the console does.
 `ehosctl domains show <domain>` also shows the record, the last check, what to change, and the
 time of the next check.
 
@@ -55,9 +58,9 @@ time of the next check.
 
 A later EHOS adds more states. `ehosctl` shows a state that it does not know as EHOS gives it.
 
-Both commands exit 1 after they print, while a domain is not `active`. A pipeline can run
-`ehosctl domains show <domain>` until it exits 0. `--json` gives the fields of the mapping that
-`ehosctl` knows, as EHOS gives them.
+Both commands exit 1 after they print, while a domain that they list is not `active`. A
+pipeline can run `ehosctl domains show <domain>` until it exits 0. `--json` gives the fields of
+the mapping that `ehosctl` knows, as EHOS gives them.
 
 ## Remove a domain
 
