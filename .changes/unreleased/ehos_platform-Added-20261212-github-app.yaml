@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Added
+body: '`EhosPlatform.Install.server/1` takes `:github_app`, the installation''s GitHub App (eh-os D-222). It sets the chart''s `governance.github.app.clientId`, and writes a new client secret into the Secret `ehos-github-app` before the chart, then restarts the governance plane. The Secret names the client id it was written for. Without a new secret it keeps the one the cluster holds, and refuses an app with none, or with a secret written for another app. The same secret given again is kept, with nothing restarted. `installed/1` reads the client id back as `:github_app`, and the report names the Secret as the kind `:github_app_client_secret`.'
+time: 2026-12-12T12:10:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1581
