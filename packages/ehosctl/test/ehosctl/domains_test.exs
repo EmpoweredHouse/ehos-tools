@@ -213,7 +213,8 @@ defmodule Ehosctl.DomainsTest do
                {0,
                 "No domain is mapped to books. A domain shows here when a person maps it with " <>
                   "`ehosctl domains map` or on the Domains tab of the application in the " <>
-                  "console.\n", ""}
+                  "console. If the name is not an application of the installation, `ehosctl " <>
+                  "apps` lists them.\n", ""}
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read", %{

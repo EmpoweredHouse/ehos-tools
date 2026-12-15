@@ -1,13 +1,15 @@
 defmodule Ehosctl.Domains do
   @moduledoc """
   `ehosctl domains`, `domains map`, `domains show` and `domains remove`: the domains of the
-  company mapped to a production application, all or one application's with `--app`, such as
-  `ledger.client.example` in place of the application's own address, through EHOS's API (eh-os
+  company mapped to a production application, such as `ledger.client.example` in place of the
+  application's own address, through EHOS's API (eh-os
   [`docs/installation-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/installation-api.md),
   [D-155](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)),
   as the console's
   Domains page does. Each call needs `ehos.domain.manage` at the whole platform; EHOS decides and
   records it, and its refusal is printed in its words.
+
+  `ehosctl domains --app` lists the domains of one application.
 
   A mapping waits for the company's `CNAME` record, then for its certificate, and is right only
   once it is `active`. `domains` and `domains show` print what they read, then exit 1 while a
@@ -236,7 +238,8 @@ defmodule Ehosctl.Domains do
   defp listed([], app, _installation),
     do:
       "No domain is mapped to #{Refusal.shown(app)}. A domain shows here when a person maps it " <>
-        "with `ehosctl domains map` or on the Domains tab of the application in the console."
+        "with `ehosctl domains map` or on the Domains tab of the application in the console. " <>
+        "If the name is not an application of the installation, `ehosctl apps` lists them."
 
   defp listed(domains, _app, installation), do: listed(domains, installation)
 
