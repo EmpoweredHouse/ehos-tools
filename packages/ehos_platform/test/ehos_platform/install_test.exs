@@ -741,10 +741,10 @@ defmodule EhosPlatform.InstallTest do
                    {:error,
                     "Another command installed, upgraded or removed EHOS on this server after " <>
                       "this one read it, so this one did not install the chart over it. What " <>
-                      "this one wrote before stays, such as the prerequisites. After a switch " <>
-                      "from k3s's Traefik, the console is down until a command installs the " <>
-                      "chart. Run the command again, with the secrets it was given, such as " <>
-                      "SMTP_PASSWORD: it then keeps the settings the other command installed"}
+                      "this one wrote before stays, such as the prerequisites, and possibly the " <>
+                      "secrets it was given. After a switch from k3s's Traefik, the console is " <>
+                      "down until a command installs the chart. Run the command again, with the " <>
+                      "same secrets: it then keeps the settings the other command installed"}
 
           assert chart_at == nil
 

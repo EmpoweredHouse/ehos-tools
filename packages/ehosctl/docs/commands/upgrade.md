@@ -57,7 +57,7 @@ Before `upgrade` changes anything:
   changes nothing. Run it again: it then keeps the settings that the other command wrote.
 - Before it names a new host in the cluster, and just before it installs the chart, `upgrade` reads
   the release of EHOS once more. If the release changed, `upgrade` does not install the chart.
-  What it wrote before stays, such as the prerequisites. After a switch from the Traefik of k3s,
+  What it wrote before stays, such as the prerequisites, and possibly the secrets you gave it. After a switch from the Traefik of k3s,
   the console is down until a command installs the chart. Run it again, with the secrets you gave
   it, such as `SMTP_PASSWORD`. A change that starts after the last read is not seen.
 

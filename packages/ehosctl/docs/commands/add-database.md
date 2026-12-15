@@ -82,18 +82,21 @@ file that only you can read, or the command of your provider that prints the pas
    nothing. Without `--yes`, standard input must be a terminal, or `ehosctl` refuses before it
    reads anything.
 7. It reads the Helm release again. If another command installed or upgraded EHOS before this
-   read, `ehosctl` refuses and writes nothing. Run the command again. A command that starts after
-   this read and before the install is not caught: Helm cannot refuse a change that a release
-   did not expect.
-8. It writes the name and the password of the managing role into the Secret
-   `ehos-external-<name>` in the namespace `ehos-data`.
+   read, `ehosctl` refuses and writes nothing. Run the command again.
+8. It reads the Secret `ehos-external-<name>` in the namespace `ehos-data`. If `ehosctl` did not
+   make that Secret for this database, it refuses and writes nothing.
 9. It installs the EHOS that runs again, with the database in its list, as `ehosctl upgrade` does.
-   It keeps every other setting of the EHOS that runs.
+   It keeps every other setting of the EHOS that runs. The install reads the Helm release again,
+   then writes the name and the password of the managing role into the Secret. If the Secret
+   changed since step 8, the write fails. Just before Helm installs the chart, the install reads
+   the release once more. If another command changed it, the install stops, possibly after it
+   wrote the Secret: run the command again. A change that starts after that last read is not
+   seen.
 
 Step 4 renders the chart with the values of the running Helm release. The install in step 9
 builds some values again from what runs. So the chart can refuse a value at step 9 that step 4
-did not show, after `ehosctl` wrote the Secret. Fix the cause, and run the command again: it
-replaces the Secret that it wrote.
+did not show, possibly after `ehosctl` wrote the Secret. Fix the cause, and run the command again:
+it replaces the Secret that it wrote.
 
 When the command is done, the operator checks the database every hour. Run
 `ehosctl resources check <name>` to see the last check.
