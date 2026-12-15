@@ -1,7 +1,0 @@
-project: ehos_app
-kind: Fixed
-body: The installer pins the `ehos-app` plugin at 0.17.1 and the `ehos-core` plugin at 0.3.1. An application gets them at its next upgrade. With them, `/ehos-core:changemap` puts no text from the pull request it maps into a command, and it can map a branch whose name holds a slash, or a branch that was never pushed.
-time: 2026-12-14T12:13:21.388184+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1530
