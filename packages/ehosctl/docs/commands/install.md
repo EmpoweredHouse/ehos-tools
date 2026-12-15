@@ -23,6 +23,15 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
    address of the console and the CA of the installation. `ehosctl login --installation <name>` then
    needs no `EHOSCTL_CA_FILE`.
 
+`install` keeps the settings that EHOS has, as each section below says. If another command installs
+or upgrades EHOS while `install` runs, `install` does not write over it. It reads the release of
+EHOS again before it names a new host in the cluster, and just before it installs the chart. It
+stops there if the release changed. What `install` wrote before stays, such as the prerequisites,
+and possibly the secrets you gave it.
+After a switch from the Traefik of k3s, the console is down until a command installs the chart.
+Run the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the
+settings that the other command installed. A change that starts after the last read is not seen.
+
 `install` needs a GitHub token to read the releases of EHOS while they are private. It also needs
 `GHCR_TOKEN` on each `install` while the packages of EHOS are private. The cluster pulls the image
 of EHOS with it and keeps it after the first install. Helm pulls the chart with it. Use the token
@@ -149,6 +158,28 @@ ehosctl install --allowed-domain client.example --allowed-domain client.co.uk
 
 [Domains of your company](domains.md) says how to map a domain.
 
+## Allow the images of your applications
+
+An environment runs an application only from an image that the installation allows. EHOS allows
+its own images, from `ghcr.io/empoweredhouse/`, always. If your applications publish their images
+to another registry or GitHub organization, allow its prefix. If you do not, EHOS accepts the
+deployment, but the application does not start. After 10 minutes the deployment fails.
+
+```sh
+ehosctl install --allowed-image-prefix ghcr.io/client-org/
+```
+
+- Give `--allowed-image-prefix` once for each prefix. The list replaces the list that EHOS has.
+- `--no-allowed-image-prefixes` allows the images of EHOS alone. An application from another
+  prefix then cannot start.
+- `install` and `upgrade` keep the list that EHOS has unless you give another. Both take
+  `--allowed-image-prefix` and `--no-allowed-image-prefixes`.
+
+A prefix is a registry host, a path and a slash at the end, in lowercase, such as
+`ghcr.io/client-org/` or `registry.client.example:5000/team/`. The host has a dot or a port, or is
+`localhost`. `install` refuses another prefix before it changes anything. EHOS accepts an image
+only when the deployment pins it by its digest.
+
 ## Set how long a sign-in lasts
 
 `--sign-in-absolute` sets how long a sign-in of a person to an application lasts after the person
@@ -227,6 +258,9 @@ ehosctl install --installation acme --github-app --github-app-owner acme-corp
    asks before it installs EHOS with it. With the option, ehosctl refuses an app of another account.
    Check the account: another user of this computer can make an app of the same name.
 4. ehosctl installs EHOS with the app, and prints the page of the app on GitHub.
+
+If another command installed or upgraded EHOS while the browser was open, ehosctl installs nothing
+and names the new app. Delete it on GitHub, and run the command again.
 
 The page in the browser works once. If you reload it, or go back to it, ehosctl stops: run the
 command again.

@@ -2,6 +2,9 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
   # Not async: capture_io(:stderr) captures stderr for every process.
   use Ehosctl.Case, async: false
 
+  # The mark of a release another command changed since it was read.
+  @moved %{revision: 4, status: "deployed", updated: "2026-12-15T10:00:00+00:00"}
+
   alias Ehosctl.CommandRunnerMock
   alias Ehosctl.FakeGitHub
   alias EhosPlatform.ExternalDatabases
@@ -33,20 +36,34 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
         else: first
     end
 
+    def mark(opts) do
+      with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
+    end
+
     def render_running(opts) do
       send(self(), {:render, opts})
       Process.get({__MODULE__, :rendered}, {:ok, "---\n"})
     end
 
-    defdelegate write_external_secret(opts, name, username, password), to: EhosPlatform.Install
+    defdelegate external_secret_held(opts, name), to: EhosPlatform.Install
 
+    defdelegate write_external_secret(opts, name, username, password, held),
+      to: EhosPlatform.Install
+
+    # As the platform does: the caller's Secrets before what runs changes.
     def server(opts) do
-      send(self(), {:server, opts})
+      installed(opts, Keyword.get(opts, :secrets_written, fn -> :ok end).())
+    end
+
+    defp installed(opts, :ok) do
+      send(self(), {:server, Keyword.delete(opts, :secrets_written)})
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
       {:ok, %EhosPlatform.Report{outcome: "EHOS is running at https://ehos.acme.example.org."}}
     end
+
+    defp installed(_opts, error), do: error
   end
 
   setup %{tmp_dir: dir} do
@@ -296,6 +313,24 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       refute_received {:server, _opts}
     end
 
+    # The command keeps the image prefixes, and takes neither option that replaces them.
+    test "refuses image prefixes it cannot keep, naming the commands that replace them", %{
+      opts: opts,
+      argv: argv
+    } do
+      runs(%{allowed_image_prefixes: ["registry/"]})
+
+      assert ehosctl(argv, opts) ==
+               {2, "",
+                "ehosctl: The EHOS that runs allows the image prefix \"registry/\", which " <>
+                  "ehosctl cannot keep: a prefix is a registry host and a path, in lowercase, " <>
+                  "ending in a slash. Replace the list with ehosctl upgrade or ehosctl install: " <>
+                  "give --allowed-image-prefix once for each prefix, or " <>
+                  "--no-allowed-image-prefixes. Nothing was changed.\n"}
+
+      refute_received {:render, _opts}
+    end
+
     test "refuses a name that the running EHOS lists already", %{opts: opts, argv: argv} do
       runs(%{external_databases: [listed("ledger")], external_under_development: true})
 
@@ -415,7 +450,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       argv: argv
     } do
       {:ok, installed} = Process.get({Platform, :installed})
-      Process.put({Platform, :installed_again}, {:ok, %{installed | revision: 4}})
+      Process.put({Platform, :installed_again}, {:ok, %{installed | mark: @moved}})
 
       assert {1, _preview, stderr} = ehosctl(argv, opts)
 
@@ -556,6 +591,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              four_eyes_runs: nil,
              mail: nil,
              allowed_domains: nil,
+             allowed_image_prefixes: nil,
+             mark: nil,
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,

@@ -25,6 +25,10 @@ defmodule Ehosctl.ResourcesListChangeTest do
       Process.get({__MODULE__, :installed})
     end
 
+    def mark(opts) do
+      with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
+    end
+
     def render_running(opts) do
       send(self(), {:render, opts})
       Process.get({__MODULE__, :rendered}, {:ok, "---\n"})
@@ -219,6 +223,8 @@ defmodule Ehosctl.ResourcesListChangeTest do
            four_eyes_runs: nil,
            mail: nil,
            allowed_domains: nil,
+           allowed_image_prefixes: nil,
+           mark: nil,
            external_databases: external,
            external_under_development: true,
            github_app: nil,

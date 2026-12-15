@@ -47,6 +47,13 @@ defmodule Ehosctl.Install do
   list not given again would be emptied. `EhosPlatform.Install` refuses a domain on the Public
   Suffix List, the console's host, and allowed domains without public certificates.
 
+  A pod in an environment runs only images pinned by digest from the installation's image
+  prefixes (eh-os D-55): EHOS's own, `ghcr.io/empoweredhouse/`, always, and those
+  `--allowed-image-prefix` gives, once for each, such as the GitHub organization the company's
+  applications publish to. The option replaces the list, `--no-allowed-image-prefixes` leaves
+  EHOS's own alone, and with neither the list of the running EHOS is kept, as the allowed domains
+  are. `EhosPlatform.ImagePrefixes` refuses a prefix of another form than the chart's.
+
   EHOS limits the connections that one client address holds open, and those of all addresses
   together (eh-os D-229). `--ingress-uncapped`, given once for each, names addresses outside both
   limits, such as a proxy in front of EHOS, and replaces the list; `--no-ingress-uncapped` empties
@@ -119,13 +126,15 @@ defmodule Ehosctl.Install do
           sign_in_options() ++
           mail_options() ++
           switch_options() ++
-          allowed_domains_options() ++ github_app_options() ++ ingress_options(),
+          allowed_domains_options() ++
+          image_prefix_options() ++ github_app_options() ++ ingress_options(),
       flags:
         four_eyes_flags() ++
           mail_flags() ++
           switch_flags() ++
           public_certificates_flags() ++
           allowed_domains_flags() ++
+          image_prefix_flags() ++
           ingress_flags() ++
           github_app_flags() ++
           [
@@ -172,6 +181,89 @@ defmodule Ehosctl.Install do
       ]
     ]
   end
+
+  @doc """
+  The option that names the registries a pod in an environment may pull its image from, besides
+  EHOS's own (eh-os D-55), `install`'s and `upgrade`'s.
+  """
+  @spec image_prefix_options() :: keyword()
+  def image_prefix_options do
+    [
+      allowed_image_prefix: [
+        long: "--allowed-image-prefix",
+        value_name: "PREFIX",
+        multiple: true,
+        help:
+          "A registry and path that an application's image may come from, such as " <>
+            "ghcr.io/client-org/. EHOS's own, ghcr.io/empoweredhouse/, is always allowed. Give " <>
+            "it once for each prefix; the list replaces the list that EHOS has. By default EHOS " <>
+            "keeps its list. Format: lowercase, a host with a dot or a port, a path, and a " <>
+            "slash at the end."
+      ]
+    ]
+  end
+
+  @doc "The flag that allows EHOS's own image prefix alone (eh-os D-55), `install`'s and `upgrade`'s."
+  @spec image_prefix_flags() :: keyword()
+  def image_prefix_flags do
+    [
+      no_allowed_image_prefixes: [
+        long: "--no-allowed-image-prefixes",
+        help:
+          "Allow images from ghcr.io/empoweredhouse/ alone. An application whose image comes " <>
+            "from another prefix then cannot start."
+      ]
+    ]
+  end
+
+  @doc """
+  The image prefixes to allow besides EHOS's own (eh-os D-55): those `--allowed-image-prefix` in
+  `parsed` gives, each once, `nil` for `--no-allowed-image-prefixes`, else those the running EHOS
+  allows, `running`, refused when one of them is not of the form the platform takes, as one set
+  by hand can be. Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks
+  it, so `install` and `upgrade` refuse a wrong one before they read or register anything.
+  """
+  @spec allowed_image_prefixes(Optimus.ParseResult.t(), [String.t()] | nil) ::
+          {:ok, [String.t()] | nil} | {:error, :invalid, Ehosctl.Failure.message()}
+  def allowed_image_prefixes(parsed, running) do
+    given = parsed.options[:allowed_image_prefix] || []
+
+    case {given, parsed.flags[:no_allowed_image_prefixes] == true} do
+      # Kept only in the form the platform takes, so its refusal names the options that replace it.
+      {[], false} ->
+        kept_prefixes(
+          running,
+          Enum.find(running || [], &(EhosPlatform.ImagePrefixes.check([&1]) != :ok))
+        )
+
+      {[], true} ->
+        {:ok, nil}
+
+      {_given, true} ->
+        {:error, :invalid,
+         "--no-allowed-image-prefixes allows EHOS's own images alone, so it takes no " <>
+           "--allowed-image-prefix. Give one of them."}
+
+      # Checked before the cluster is read or a GitHub App is registered; EhosPlatform.Install checks again.
+      {given, false} ->
+        checked_prefixes(given, EhosPlatform.ImagePrefixes.check(given))
+    end
+  end
+
+  defp checked_prefixes(given, :ok), do: {:ok, EhosPlatform.ImagePrefixes.extra(given)}
+  defp checked_prefixes(_given, {:error, refusal}), do: {:error, :invalid, refusal}
+
+  defp kept_prefixes(running, nil), do: {:ok, running}
+
+  # Named by the commands that take the options: `resources add-database` and the database
+  # list's commands keep the list too, and take neither.
+  defp kept_prefixes(_running, refused),
+    do:
+      {:error, :invalid,
+       "The EHOS that runs allows the image prefix #{inspect(refused)}, which ehosctl cannot " <>
+         "keep: a prefix is a registry host and a path, in lowercase, ending in a slash. Replace " <>
+         "the list with ehosctl upgrade or ehosctl install: give --allowed-image-prefix once for " <>
+         "each prefix, or --no-allowed-image-prefixes. Nothing was changed."}
 
   @doc """
   The option that names the client addresses that Traefik holds outside its bounds of connections
@@ -321,8 +413,10 @@ defmodule Ehosctl.Install do
   @doc """
   The settings to install `version` with: those `parsed` gives over those the running EHOS keeps,
   as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,
-  `four_eyes/3`, `mail/2`, `allowed_domains/3`, `external_databases/2` and `ingress_uncapped/1`
-  decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
+  `four_eyes/3`, `mail/2`, `allowed_domains/3`, `allowed_image_prefixes/2`,
+  `external_databases/2` and `ingress_uncapped/1` decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
+  With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
+  platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
   their options keeps each.
   """
@@ -335,6 +429,9 @@ defmodule Ehosctl.Install do
          # eh-os D-155: kept, as Helm would otherwise empty the list, unless the options give
          # another (ehos-tools#902).
          {:ok, allowed_domains} <- allowed_domains(parsed, installed.allowed_domains, version),
+         # eh-os D-55: kept, as Helm would otherwise leave EHOS's own prefix alone (ehos-tools#1646).
+         {:ok, image_prefixes} <-
+           allowed_image_prefixes(parsed, installed.allowed_image_prefixes),
          # eh-os D-170, T-29: kept, as Helm would otherwise drop the list.
          {:ok, external} <- external_databases(installed, version),
          # eh-os D-222: kept, as Helm would otherwise drop the app's client id.
@@ -347,8 +444,12 @@ defmodule Ehosctl.Install do
          four_eyes: four_eyes,
          mail: mail,
          allowed_domains: allowed_domains,
+         allowed_image_prefixes: image_prefixes,
          github_app: github_app,
-         ingress_uncapped: ingress_uncapped
+         ingress_uncapped: ingress_uncapped,
+         # Helm has no compare-and-set: the platform refuses to write over a release another
+         # command changed since `installed` was read.
+         expected_mark: installed.mark
        ] ++ external}
     end
   end
@@ -506,6 +607,64 @@ defmodule Ehosctl.Install do
 
   def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
 
+  @doc """
+  `:ok` when the Helm release on `name` still has the mark `installed` read
+  (`t:EhosPlatform.Install.mark/0`), from its history alone: a change another command made since
+  would be lost under this install, as the settings it keeps were read before. It refuses before
+  a command waits or changes anything; the platform checks again just before Helm writes
+  (`kept/3`'s `:expected_mark`).
+  """
+  @spec unmoved(Platform.installed(), String.t(), keyword()) ::
+          :ok | {:error, Ehosctl.Output.kind(), Failure.message()}
+  def unmoved(installed, name, opts) do
+    with {:ok, mark} <- mark(name, opts) do
+      if mark == installed.mark,
+        do: :ok,
+        else: {:error, :failed, moved(name) <> " Run this command again."}
+    end
+  end
+
+  defp mark(name, opts) do
+    install = Keyword.get(opts, :install, Platform)
+    platform(install.mark(platform_options(name, opts)))
+  end
+
+  @doc """
+  `unmoved/3` after `registered_github_app/5` registered `registered`, which waits on GitHub's
+  page: the release is read again, and a refusal, or a read that fails, names the app GitHub
+  made, which nothing uses. `:ok` with no app registered.
+  """
+  @spec unmoved_after_app(
+          Platform.installed(),
+          String.t(),
+          keyword(),
+          Ehosctl.GitHubApp.registered() | nil
+        ) :: :ok | {:error, Ehosctl.Output.kind(), Failure.message()}
+  def unmoved_after_app(_installed, _name, _opts, nil), do: :ok
+
+  def unmoved_after_app(installed, name, opts, app) do
+    with {:ok, mark} <- mark(name, opts),
+         true <- mark == installed.mark do
+      :ok
+    else
+      false ->
+        {:error, :failed, moved(name) <> delete_app(app) <> " Then run this command again."}
+
+      {:error, kind, message} ->
+        {:error, kind, Failure.added(message, delete_app(app))}
+    end
+  end
+
+  defp delete_app(app),
+    do:
+      " Delete the GitHub App #{Refusal.shown(app["name"])} on GitHub: " <>
+        "#{Refusal.shown(app["html_url"])}."
+
+  defp moved(name),
+    do:
+      "The Helm release of EHOS on #{name} changed while ehosctl waited: another command " <>
+        "installed or upgraded it. ehosctl wrote nothing."
+
   # Without --github-app-owner, the account GitHub made the app under is the person's to check:
   # another user of this computer can read the page's address and register an app of the same
   # name under their own account first.
@@ -620,9 +779,9 @@ defmodule Ehosctl.Install do
 
   defp delete_app(app, url),
     do:
-      " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster holds its " <>
-        "client secret now, which the next install refuses to keep for the app EHOS runs " <>
-        "with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
+      " GitHub made the GitHub App #{app}, and EHOS does not use it. The cluster may hold its " <>
+        "client secret now, which the next install then refuses to keep for the app EHOS " <>
+        "runs with: run the command again, or give GITHUB_APP_CLIENT_SECRET of that app. If you " <>
         "do not run it again with --github-app, delete the new app on GitHub: #{url}"
 
   defp uncertain_app(app, url, id),
@@ -1195,6 +1354,7 @@ defmodule Ehosctl.Install do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
     with {:ok, _uncapped} <- ingress_uncapped(parsed),
+         {:ok, _prefixes} <- allowed_image_prefixes(parsed, nil),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, installed} <- installed(name, opts),
          :ok <- settled(installed, name, opts),
@@ -1217,6 +1377,7 @@ defmodule Ehosctl.Install do
          :ok <- warn_left_out(installed),
          host = parsed.options[:host] || installed.host,
          {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
+         :ok <- unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <-
            install_with_app(
              name,
@@ -1442,6 +1603,8 @@ defmodule Ehosctl.Install do
   none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
+  `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
+  EHOS's own alone, `:expected_mark`, what `kept/3` gave, or none to install with no check,
   and `:ingress_uncapped`, what `ingress_uncapped/1` gave (eh-os D-229), or none to keep the
   list Traefik's release has.
   """
@@ -1464,6 +1627,7 @@ defmodule Ehosctl.Install do
                    four_eyes: Keyword.get(opts, :four_eyes),
                    mail: Keyword.get(opts, :mail),
                    allowed_domains: Keyword.get(opts, :allowed_domains),
+                   allowed_image_prefixes: Keyword.get(opts, :allowed_image_prefixes),
                    ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
                    external_databases: Keyword.get(opts, :external_databases),
                    external_under_development: Keyword.get(opts, :external_under_development),
@@ -1482,7 +1646,7 @@ defmodule Ehosctl.Install do
                    skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
                    ssh_key: Keyword.get(opts, :ssh_key),
                    progress: &Ehosctl.PlatformReport.progress/1
-                 ]
+                 ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
              )
            ) do
       home = Ehosctl.Server.home(opts)

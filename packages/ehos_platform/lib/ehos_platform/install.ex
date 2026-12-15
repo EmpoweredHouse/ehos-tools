@@ -34,6 +34,7 @@ defmodule EhosPlatform.Install do
   alias EhosPlatform.Env
   alias EhosPlatform.ExternalDatabases
   alias EhosPlatform.Failure
+  alias EhosPlatform.ImagePrefixes
   alias EhosPlatform.IngressBounds
   alias EhosPlatform.Move
   alias EhosPlatform.PrivateFile
@@ -288,6 +289,11 @@ defmodule EhosPlatform.Install do
       entry (eh-os D-155), written into the chart's `environments.domains.allowed`, each checked
       by `EhosPlatform.AllowedDomains.check/2`, and refused, before anything changes, on an
       installation without public certificates. None leaves it to the chart, which allows none.
+    * `:allowed_image_prefixes` — the prefixes of the company's own registries a pod in an
+      environment may also pull its image from (eh-os D-55), such as `ghcr.io/client-org/`, each
+      checked by `EhosPlatform.ImagePrefixes.check/1` before anything changes. The chart's
+      `environments.allowedImagePrefixes` is EHOS's own, `EhosPlatform.ImagePrefixes.ehos/0`,
+      then these. None allows EHOS's own alone.
     * `:ingress_uncapped` — the IPv4 addresses or ranges, of /8 or narrower, outside the bounds
       of Traefik's connections (eh-os D-229), such as a proxy in front of EHOS. Refused, before
       anything changes, for an address that is not IPv4 or a range that holds a pod's address,
@@ -298,6 +304,18 @@ defmodule EhosPlatform.Install do
       `dataResources.external` and `dataResources.externalUnderDevelopment`, as `installed/1`
       reads them back. None writes none, which leaves the chart's: no database, and, in EHOS
       0.30.0 and 0.31.0, the list refused.
+    * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
+      as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
+      and the GitHub App's secret this run was given, after the last read of `:expected_mark`
+      before the cluster changes, so a refusal there leaves none written. The read just before
+      `helm upgrade` comes seconds later, and a refusal there leaves them. None writes none.
+    * `:expected_mark` — the release's mark (`t:mark/0`) the caller read with `installed/1` and
+      chose the other options from, such as the settings it keeps. Just before `helm upgrade`
+      installs the chart, after the prerequisites and, in a move, the console's certificate, the
+      history is read again, and a release another command changed since is refused, so that its
+      change is not written over; also before a new host is named in the cluster. What came
+      before is not undone. A change that starts after the last read is not seen: Helm has no
+      compare-and-set. None: no check.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
       `EhosPlatform.CertificateLogImpl` unless given.
@@ -336,6 +354,7 @@ defmodule EhosPlatform.Install do
          # Refused before anything changes, not when the chart is pulled after the prerequisites.
          :ok <- ehos_chart(Keyword.fetch!(opts, :source)),
          {:ok, uncapped_given} <- uncapped_given(Keyword.get(opts, :ingress_uncapped)),
+         :ok <- ImagePrefixes.check(Keyword.get(opts, :allowed_image_prefixes) || []),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
          {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
          {:ok, host} <- host(opts, dir, tunnel),
@@ -362,8 +381,6 @@ defmodule EhosPlatform.Install do
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          {:ok, registry_auth, pull_new?} <- credential(target, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
-         :ok <- smtp_written(target, smtp_password),
-         :ok <- github_app_written(target, github_app),
          {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
          :ok <- PublicCertificates.earlier_service_removed(target),
@@ -372,35 +389,47 @@ defmodule EhosPlatform.Install do
          # eh-os D-158: with public certificates, the installation's CA is not made for the
          # console's host.
          :ok <- own_authority(target, public),
-         chart_opts = [
-           repository: @repository,
-           digest: digest,
-           # With public certificates, the roots the chart gives workloads are the package's own:
-           # a move writes the operator's ca.crt only when it switches (eh-os#1301).
-           ca_file: if(public, do: PublicCertificates.roots(), else: ca_file),
-           allowed_image_prefixes: ["ghcr.io/empoweredhouse/"],
-           pull_credential?: true,
-           own_pull_credential?: true,
-           installation: installation,
-           installed: Keyword.get(opts, :installed),
-           sign_in: Keyword.get(opts, :sign_in),
-           four_eyes: Keyword.get(opts, :four_eyes),
-           mail: Keyword.get(opts, :mail),
-           github_app: github_app_client_id(Keyword.get(opts, :github_app)),
-           registry_auth: registry_auth,
-           public_certificates: if(public, do: []),
-           allowed_domains: allowed_domains,
-           external_databases: Keyword.get(opts, :external_databases),
-           external_under_development: Keyword.get(opts, :external_under_development)
-         ],
+         chart_opts =
+           [
+             repository: @repository,
+             digest: digest,
+             # With public certificates, the roots the chart gives workloads are the package's own:
+             # a move writes the operator's ca.crt only when it switches (eh-os#1301).
+             ca_file: if(public, do: PublicCertificates.roots(), else: ca_file),
+             allowed_image_prefixes:
+               ImagePrefixes.with_ehos(Keyword.get(opts, :allowed_image_prefixes)),
+             pull_credential?: true,
+             own_pull_credential?: true,
+             installation: installation,
+             installed: Keyword.get(opts, :installed),
+             sign_in: Keyword.get(opts, :sign_in),
+             four_eyes: Keyword.get(opts, :four_eyes),
+             mail: Keyword.get(opts, :mail),
+             github_app: github_app_client_id(Keyword.get(opts, :github_app)),
+             registry_auth: registry_auth,
+             public_certificates: if(public, do: []),
+             allowed_domains: allowed_domains,
+             external_databases: Keyword.get(opts, :external_databases),
+             external_under_development: Keyword.get(opts, :external_under_development)
+           ] ++ mark_options(opts),
          {:ok, records} <- domain_records(target, public, chart_opts, opts),
          # What runs is recorded as soon as the chart serves the host, before a move removes
          # the installation's CA and waits for the addresses: a run stopped then leaves the
          # record naming the host that answers.
          record = fn -> recorded(dir, digest, host) end,
+         # Written after the last read of the release before the cluster changes: refused later,
+         # they would be left beside another command's release.
+         written = fn -> secrets_written(target, smtp_password, github_app, opts) end,
          seal_before = seal(target),
          switched =
-           switch(target, public, ca_file, with_records(chart_opts, records), record, opts),
+           switch(
+             target,
+             public,
+             ca_file,
+             with_records(chart_opts, records),
+             {record, written},
+             opts
+           ),
          # Whatever the switch answered: Helm makes OpenBao's Secret before its wait, which can
          # fail after it.
          seal_after = seal(target),
@@ -575,7 +604,28 @@ defmodule EhosPlatform.Install do
   # `EhosPlatform.Move`'s order. Any other gives pods the host, writes what the operator trusts and
   # installs the chart; one with public certificates then removes an installation's CA a move
   # that stopped after the chart left behind. Returns the addresses still without a certificate.
-  defp switch(target, %{moving_from: old} = public, ca_file, chart_opts, record, opts) do
+  # A move changes what the cluster names before the chart: refused before that, when it can be.
+  # The Secrets are written after the last read before the cluster changes: in a move, after its
+  # certificate.
+  defp switch(target, %{moving_from: _old} = public, ca_file, chart_opts, steps, opts) do
+    with :ok <- unchanged_since(target, chart_opts),
+         do: switched(target, public, ca_file, chart_opts, steps, opts)
+  end
+
+  defp switch(target, public, ca_file, chart_opts, {_record, written} = steps, opts) do
+    with :ok <- unchanged_since(target, chart_opts),
+         :ok <- written.(),
+         do: switched(target, public, ca_file, chart_opts, steps, opts)
+  end
+
+  defp switched(
+         target,
+         %{moving_from: old} = public,
+         ca_file,
+         chart_opts,
+         {record, written},
+         opts
+       ) do
     Move.run(
       target,
       [
@@ -587,12 +637,16 @@ defmodule EhosPlatform.Install do
                :ok <- trust(target, public, ca_file),
                do: record.()
         end,
-        moving_from: old
+        moving_from: old,
+        # The certificate can take minutes: read again before the cluster names the new host.
+        checked: fn ->
+          with :ok <- unchanged_since(target, chart_opts), do: written.()
+        end
       ] ++ Keyword.take(opts, [:certificate_timeout, :addresses_timeout])
     )
   end
 
-  defp switch(target, public, ca_file, chart_opts, record, _opts) do
+  defp switched(target, public, ca_file, chart_opts, {record, _written}, _opts) do
     with :ok <- name_in_cluster(target),
          :ok <- trust(target, public, ca_file),
          :ok <- chart(target, chart_opts),
@@ -710,6 +764,42 @@ defmodule EhosPlatform.Install do
          "Nothing was changed"}
 
   defp allowed_with(_domains, _public), do: :ok
+
+  # What `chart/2` needs to check the release: the mark, and what a failed read's hint names.
+  defp mark_options(opts) do
+    if Keyword.has_key?(opts, :expected_mark),
+      do:
+        Keyword.take(opts, [
+          :expected_mark,
+          :name,
+          :server_command,
+          :name_option,
+          :name_in_commands
+        ]),
+      else: []
+  end
+
+  defp unchanged_since(target, opts) do
+    case Keyword.fetch(opts, :expected_mark) do
+      {:ok, expected} -> unchanged_since(target, expected, opts)
+      :error -> :ok
+    end
+  end
+
+  defp unchanged_since(target, expected, opts) do
+    with {:ok, revisions} <- history(target.runner, on_release(target), opts) do
+      if mark_of(revisions) == expected,
+        do: :ok,
+        else:
+          {:error,
+           "Another command installed, upgraded or removed EHOS on this server after this one " <>
+             "read it, so this one did not install the chart over it. What this one wrote " <>
+             "before stays, such as the prerequisites, and possibly the secrets it was given. " <>
+             "After a switch from k3s's Traefik, the console is down until a command installs " <>
+             "the chart. Run the command again, with the same secrets: it then keeps the " <>
+             "settings the other command installed"}
+    end
+  end
 
   # eh-os D-158: whether the installation has public certificates, `{:ok, %{address: …}}` with the
   # server's address, or `{:ok, nil}`. One whose console's certificate is from the console's ACME
@@ -1246,6 +1336,9 @@ defmodule EhosPlatform.Install do
       `server/1` writes. Its client secret stays in its Secret.
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
+    * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
+      (eh-os D-55) besides EHOS's own, from its `environments.allowedImagePrefixes`, as
+      `EhosPlatform.ImagePrefixes.extra/1` reads them; `nil` when it allows EHOS's own alone;
     * `:external_databases` — the databases outside the installation that revision lists (eh-os
       D-170, T-29), its `dataResources.external`, as `EhosPlatform.ExternalDatabases.read_back/1`
       keeps them: the chart's fields alone, each of its type, and only an entry whose managing
@@ -1262,6 +1355,8 @@ defmodule EhosPlatform.Install do
       `:status` (`failed`, `pending-upgrade`, …) and Helm's `:description` of it; else `nil`.
       A revision Helm left `pending-install`, `pending-upgrade` or `pending-rollback` also has
       `:applied`, as `installed/1` says.
+    * `:mark` — the release's last revision, as `mark/1` reads it, which `server/1`'s
+      `:expected_mark` takes.
   """
   @type installed :: %{
           running: :none | :unknown | %{String.t() => String.t()},
@@ -1273,10 +1368,12 @@ defmodule EhosPlatform.Install do
           mail: mail() | :unreadable | nil,
           github_app: String.t() | :unreadable | nil,
           allowed_domains: [String.t()] | nil,
+          allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           revision: pos_integer() | nil,
+          mark: mark(),
           last:
             %{
               required(:revision) => pos_integer(),
@@ -1286,6 +1383,41 @@ defmodule EhosPlatform.Install do
             }
             | nil
         }
+
+  @typedoc """
+  The release's last revision, whatever its status: its `:revision`, `:status` and Helm's
+  `:updated` time, or `nil` when there is no release. Any install, upgrade, rollback or
+  uninstall since makes another: Helm numbers a new revision higher, and a release made again
+  after an uninstall starts at 1 again at another time.
+  """
+  @type mark ::
+          %{revision: pos_integer(), status: String.t(), updated: String.t() | nil} | nil
+
+  @doc """
+  The release's mark (`t:mark/0`), from its history alone: `installed/1`'s `:mark`, read again
+  to tell that no command changed the release since, without its values. Options as
+  `installed/1`'s.
+  """
+  @spec mark(keyword()) :: {:ok, mark()} | {:error, Failure.message()}
+  def mark(opts) do
+    with {:ok, target} <- tunnel_target(opts),
+         {:ok, revisions} <- history(target.runner, on_release(target), opts),
+         do: {:ok, mark_of(revisions)}
+  end
+
+  # The arguments that name the release to Helm, through the installation's kubeconfig, for the
+  # calls that take `--output json`.
+  defp on_release(target),
+    do:
+      [
+        "ehos",
+        "--namespace",
+        @namespace,
+        "--kube-context",
+        target.context
+      ] ++
+        if(target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []) ++
+        ["--output", "json"]
 
   @doc """
   What runs on an installation's server (`t:installed/0`), as `server/1` recorded it in the Helm
@@ -1318,7 +1450,7 @@ defmodule EhosPlatform.Install do
   def installed(opts) do
     case deployed(opts) do
       {:ok, %{values: nil, last: last} = read} ->
-        {:ok, nothing_running(placed(last, read, nil))}
+        {:ok, last |> placed(read, nil) |> nothing_running() |> Map.put(:mark, read.mark)}
 
       {:ok, %{values: values, revision: revision, release: release, last: last} = read} ->
         recorded = recorded(values)
@@ -1327,7 +1459,8 @@ defmodule EhosPlatform.Install do
          recorded
          |> Map.put(:four_eyes_runs, four_eyes_runs(read.runner, release, revision))
          |> Map.put(:revision, revision)
-         |> Map.put(:last, placed(last, read, recorded.digest))}
+         |> Map.put(:last, placed(last, read, recorded.digest))
+         |> Map.put(:mark, read.mark)}
 
       error ->
         error
@@ -1359,6 +1492,7 @@ defmodule EhosPlatform.Install do
          values: values,
          revision: deployed && deployed.revision,
          last: last_of(revisions),
+         mark: mark_of(revisions),
          revisions: revisions,
          release: release,
          kubeconfig: kubeconfig,
@@ -1503,11 +1637,17 @@ defmodule EhosPlatform.Install do
   defp deployed_of(revisions),
     do: revisions |> Enum.filter(&(&1.status == "deployed")) |> List.last()
 
-  # The last revision, when it is not the one that runs.
+  # The last revision, when it is not the one that runs, without the time `mark_of/1` keeps.
   defp last_of(revisions) do
     last = List.last(revisions)
-    if last != deployed_of(revisions), do: last
+    if last != deployed_of(revisions), do: Map.delete(last, :updated)
   end
+
+  # The release's last revision, whatever its status, as `t:mark/0` says.
+  defp mark_of([]), do: nil
+
+  defp mark_of(revisions),
+    do: revisions |> List.last() |> Map.take([:revision, :status, :updated])
 
   defp deployed_values(nil, _runner, _on_release, _opts), do: {:ok, nil}
 
@@ -1525,6 +1665,7 @@ defmodule EhosPlatform.Install do
       mail: nil,
       github_app: nil,
       allowed_domains: nil,
+      allowed_image_prefixes: nil,
       external_databases: nil,
       external_under_development: nil,
       warnings: [],
@@ -1565,7 +1706,8 @@ defmodule EhosPlatform.Install do
         %{
           revision: revision,
           status: status,
-          description: if(is_binary(description), do: description, else: "")
+          description: if(is_binary(description), do: description, else: ""),
+          updated: if(is_binary(listed["updated"]), do: listed["updated"])
         }
       end
 
@@ -1656,6 +1798,8 @@ defmodule EhosPlatform.Install do
       mail: mail(values),
       github_app: github_app_read(at(values, ["governance", "github", "app", "clientId"])),
       allowed_domains: allowed_domains(values),
+      allowed_image_prefixes:
+        ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
       external_databases: external,
       external_under_development:
         under_development(at(values, ["dataResources", "externalUnderDevelopment"])),
@@ -2373,6 +2517,13 @@ defmodule EhosPlatform.Install do
       result ->
         failure("kubectl", result)
     end
+  end
+
+  # The Secrets this run was given, and the caller's (`:secrets_written`).
+  defp secrets_written(target, smtp_password, github_app, opts) do
+    with :ok <- smtp_written(target, smtp_password),
+         :ok <- github_app_written(target, github_app),
+         do: Keyword.get(opts, :secrets_written, fn -> :ok end).()
   end
 
   defp smtp_written(target, {:write, password}), do: write_smtp_password(target, password)
@@ -4448,11 +4599,47 @@ defmodule EhosPlatform.Install do
           {:ok, :created | :replaced} | {:error, Failure.message()}
   def write_external_secret(opts, name, username, password)
       when is_binary(password) and password != "" do
+    with {:ok, held} <- external_secret_held(opts, name),
+         do: write_external_secret(opts, name, username, password, held)
+  end
+
+  @doc """
+  The Secret of the managing role of the database outside the installation `name`, read for
+  `write_external_secret/5`: `nil` when there is none, the Secret when the installer made it for
+  `name`, without its data, and a refusal, with what holds the name, for any other.
+  Options as `installed/1`'s.
+  """
+  @spec external_secret_held(keyword(), String.t()) ::
+          {:ok, map() | nil} | {:error, Failure.message()}
+  def external_secret_held(opts, name) do
+    with {:ok, target} <- tunnel_target(opts),
+         {:ok, held} <- held_external(target, ExternalDatabases.secret_name(name)),
+         do: ours(held, name)
+  end
+
+  defp ours(nil, _name), do: {:ok, nil}
+
+  # Its data, the old password, is left out: the write needs who holds it and its version.
+  defp ours(held, name) do
+    case ExternalDatabases.holder(held, name) do
+      :ours -> {:ok, Map.delete(held, "data")}
+      {:theirs, why} -> {:error, theirs(name, why)}
+    end
+  end
+
+  @doc """
+  `write_external_secret/4` over `held`, what `external_secret_held/2` read earlier: a Secret made
+  or changed since is refused by Kubernetes, since a new one is made with `kubectl create` and one
+  there is replaced at the version read, and nothing is written.
+  """
+  @spec write_external_secret(keyword(), String.t(), String.t(), String.t(), map() | nil) ::
+          {:ok, :created | :replaced} | {:error, Failure.message()}
+  def write_external_secret(opts, name, username, password, held)
+      when is_binary(password) and password != "" do
     secret = ExternalDatabases.secret_name(name)
     hidden = [password, Base.encode64(password)]
 
-    with {:ok, target} <- tunnel_target(opts),
-         {:ok, held} <- held_external(target, secret) do
+    with {:ok, target} <- tunnel_target(opts) do
       target.progress.(
         {:step, "Writing the managing role of #{name} (#{@data_namespace}/#{secret})"}
       )
@@ -4541,12 +4728,15 @@ defmodule EhosPlatform.Install do
         {:error, "kubectl gave the Secret #{@data_namespace}/#{secret} without its version"}
 
       {{:theirs, why}, _version} ->
-        {:error,
-         "The Secret #{@data_namespace}/#{secret} is there, and the installer did not make it " <>
-           "for #{name}: #{why}. Nothing was written. Remove that Secret if nothing uses it, " <>
-           "or give the database another name"}
+        {:error, theirs(name, why)}
     end
   end
+
+  defp theirs(name, why),
+    do:
+      "The Secret #{@data_namespace}/#{ExternalDatabases.secret_name(name)} is there, and the " <>
+        "installer did not make it for #{name}: #{why}. Nothing was written. Remove that " <>
+        "Secret if nothing uses it, or give the database another name"
 
   defp replaced(target, path) do
     with :ok <- kubectl(target, ["replace", "-f", path]), do: {:ok, :replaced}
@@ -4640,6 +4830,9 @@ defmodule EhosPlatform.Install do
     * `:registry_auth` — `{username, token}` for the registry a release's chart is pulled from,
       given to Helm in a registry configuration only this user reads, removed after, never on a
       command line. None leaves Helm its own login, if any.
+    * `:expected_mark` — as `server/1`'s: the release's mark (`t:mark/0`) the caller read, which
+      the history is checked against just before `helm upgrade`, with `:server_command` and the
+      other options of `server/1` that name the tunnel in a failed read's hint. None: no check.
     * `:values_files` — paths of Helm values files, each given to Helm as `-f`, for chart values
       that no other option sets, such as the `parameters` of an instance's PostgreSQL. A value
       that this function sets wins over the same value in a file. A path must not hold a comma,
@@ -4661,7 +4854,9 @@ defmodule EhosPlatform.Install do
     TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
       with {:ok, package} <- chart_reference(target, dir, opts[:registry_auth]),
            :ok <- adopt_console_certificate(target, package, values),
-           :ok <- data_pull_credential(target, opts[:own_pull_credential?] not in [nil, false]) do
+           :ok <- data_pull_credential(target, opts[:own_pull_credential?] not in [nil, false]),
+           # Helm has no compare-and-set: the history is read again just before it writes.
+           :ok <- unchanged_since(target, opts) do
         target.progress.({:step, "Installing EHOS and waiting until it is ready"})
 
         helm(
@@ -4856,7 +5051,7 @@ defmodule EhosPlatform.Install do
     repository = required!(opts, :repository)
     digest = required!(opts, :digest)
     ca_file = required!(opts, :ca_file)
-    prefixes = Keyword.get(opts, :allowed_image_prefixes, ["ghcr.io/empoweredhouse/"])
+    prefixes = Keyword.get(opts, :allowed_image_prefixes, [ImagePrefixes.ehos()])
     pull? = Keyword.get(opts, :pull_credential?, false)
 
     # D-90: what the installation is, for its page. JSON, since a size such as `4 OCPUs, 24 GB`

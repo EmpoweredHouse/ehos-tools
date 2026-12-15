@@ -28,6 +28,8 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 - the SMTP server that EHOS sends mail through. `--smtp-*`, `--mail-from` and `--no-mail` change it.
 - the domains of your company that a person can map, from EHOS 0.27.0. `--allowed-domain` and
   `--no-allowed-domains` change them.
+- the prefixes that the images of your applications can come from. `--allowed-image-prefix` and
+  `--no-allowed-image-prefixes` change them.
 - the databases outside the installation, from EHOS 0.30.0. `upgrade` refuses to move to an older
   EHOS while the installation lists one. It leaves out a database whose managing role is not in
   the Secret `ehos-external-<name>`, and says so.
@@ -50,6 +52,14 @@ Before `upgrade` changes anything:
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.
 - `--yes` answers the question. A run with no answer changes nothing.
+- After its question, and again after a GitHub App is registered, `upgrade` reads the release of
+  EHOS again. If another command installed or upgraded EHOS since the first read, `upgrade`
+  changes nothing. Run it again: it then keeps the settings that the other command wrote.
+- Before it names a new host in the cluster, and just before it installs the chart, `upgrade` reads
+  the release of EHOS once more. If the release changed, `upgrade` does not install the chart.
+  What it wrote before stays, such as the prerequisites, and possibly the secrets you gave it. After a switch from the Traefik of k3s,
+  the console is down until a command installs the chart. Run it again, with the secrets you gave
+  it, such as `SMTP_PASSWORD`. A change that starts after the last read is not seen.
 
 ## Move a server that runs the Traefik of k3s
 

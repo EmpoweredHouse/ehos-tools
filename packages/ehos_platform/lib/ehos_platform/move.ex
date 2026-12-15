@@ -168,7 +168,9 @@ defmodule EhosPlatform.Move do
   Options: `:render`, a function that returns the chart rendered as `chart` installs it (required);
   `:chart`, a function that installs it (required); `:certificate_timeout` and
   `:addresses_timeout`, in milliseconds, #{@certificate_timeout_ms} and #{@addresses_timeout_ms}
-  unless given; `:moving_from`, the old host, by which `addresses/2` names an address.
+  unless given; `:moving_from`, the old host, by which `addresses/2` names an address;
+  `:checked`, a function run after the certificate and before CoreDNS's rule changes, whose
+  refusal stops the move there (none: no check).
   """
   @spec run(Install.t(), keyword()) :: {:ok, [String.t()]} | {:error, Failure.message()}
   def run(%Install{} = target, opts) do
@@ -177,6 +179,7 @@ defmodule EhosPlatform.Move do
 
     with {:ok, rendered} <- render.(),
          :ok <- console_certificate(target, rendered, opts),
+         :ok <- Keyword.get(opts, :checked, fn -> :ok end).(),
          :ok <- Install.name_in_cluster(target),
          :ok <- chart.(),
          :ok <- own_authority_removed(target),

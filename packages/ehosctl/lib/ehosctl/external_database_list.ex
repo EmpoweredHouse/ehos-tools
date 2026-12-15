@@ -91,7 +91,7 @@ defmodule Ehosctl.ExternalDatabaseList do
          :ok <- rendered(name, listed, installed, env, opts, "the list"),
          :ok <- previewed(change.preview.(entry, name, version), installed, kept[:mail]),
          :ok <- asked(change.question.(entry, name, version), parsed),
-         :ok <- unmoved(installed, name, opts),
+         :ok <- Install.unmoved(installed, name, opts),
          {:ok, done} <-
            Install.install(
              name,
@@ -238,23 +238,6 @@ defmodule Ehosctl.ExternalDatabaseList do
     case Install.confirmed(question, parsed) do
       :ok -> :ok
       :not_confirmed -> {:ok, %{text: "ehosctl changed nothing.", json: nil}}
-    end
-  end
-
-  @doc """
-  `:ok` when the Helm release on `name` is still at the revision `installed` read: a change another
-  command made since would be lost under this install. One that starts between this read and the
-  pending revision Helm makes is not caught: Helm has no compare-and-set.
-  """
-  @spec unmoved(map(), String.t(), keyword()) :: :ok | {:error, :failed, term()}
-  def unmoved(installed, name, opts) do
-    with {:ok, again} <- Install.installed(name, opts) do
-      if {again.revision, again.last} == {installed.revision, installed.last},
-        do: :ok,
-        else:
-          {:error, :failed,
-           "The Helm release of EHOS on #{name} changed while ehosctl waited: another command " <>
-             "installed or upgraded it. ehosctl wrote nothing. Run this command again."}
     end
   end
 end

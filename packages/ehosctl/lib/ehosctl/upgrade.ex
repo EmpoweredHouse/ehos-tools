@@ -92,6 +92,7 @@ defmodule Ehosctl.Upgrade do
           Install.mail_options() ++
           Install.switch_options() ++
           Install.allowed_domains_options() ++
+          Install.image_prefix_options() ++
           Install.github_app_options() ++ Install.ingress_options(),
       flags:
         [
@@ -112,7 +113,8 @@ defmodule Ehosctl.Upgrade do
           Install.four_eyes_flags() ++
           Install.mail_flags() ++
           Install.switch_flags() ++
-          Install.allowed_domains_flags() ++ Install.github_app_flags() ++ Install.ingress_flags()
+          Install.allowed_domains_flags() ++
+          Install.image_prefix_flags() ++ Install.github_app_flags() ++ Install.ingress_flags()
     ]
   end
 
@@ -123,6 +125,7 @@ defmodule Ehosctl.Upgrade do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
     with {:ok, _uncapped} <- Install.ingress_uncapped(parsed),
+         {:ok, _prefixes} <- Install.allowed_image_prefixes(parsed, nil),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, installed} <- Install.installed(name, opts),
          :ok <- Install.settled(installed, name, opts),
@@ -183,6 +186,7 @@ defmodule Ehosctl.Upgrade do
     mail = if parsed.flags[:no_mail], do: mail <> " --no-mail", else: mail
 
     domains = domain_arguments(parsed)
+    prefixes = prefix_arguments(parsed)
     github_app = github_app_arguments(parsed)
     uncapped = uncapped_arguments(parsed)
 
@@ -192,6 +196,7 @@ defmodule Ehosctl.Upgrade do
             {four_eyes, "the four-eyes setting"},
             {mail, "the mail settings"},
             {domains, "the allowed domains"},
+            {prefixes, "the image prefixes"},
             {github_app, "the GitHub App"},
             {uncapped, "the uncapped addresses"}
           ],
@@ -203,7 +208,7 @@ defmodule Ehosctl.Upgrade do
         do: " --host #{EhosPlatform.Shell.word(parsed.options[:host])}",
         else: ""
 
-    options = host <> limits <> four_eyes <> mail <> domains <> github_app <> uncapped
+    options = host <> limits <> four_eyes <> mail <> domains <> prefixes <> github_app <> uncapped
     again = "ehosctl install --installation #{name} --version #{from.version}#{options}"
 
     if not_applied != [],
@@ -253,6 +258,7 @@ defmodule Ehosctl.Upgrade do
                 approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
                 [mails(Keyword.get(opts, :mail))] ++
                 allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
+                pulls(parsed, Keyword.get(opts, :allowed_image_prefixes)) ++
                 registers(parsed)
             )
             | notes(read)
@@ -271,7 +277,11 @@ defmodule Ehosctl.Upgrade do
     # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
     # no app on GitHub.
     with :ok <- Install.confirmed(question(move, from, wanted, read), parsed),
+         # The settings it keeps were read before the question: a change another command made
+         # while it waited, such as a prefix removed, would be written back.
+         :ok <- Install.unmoved(installed, name, opts),
          {:ok, registered} <- Install.registered_github_app(parsed, installed, name, host, opts),
+         :ok <- Install.unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)
       {:ok, done}
@@ -511,6 +521,18 @@ defmodule Ehosctl.Upgrade do
     given <> no_domains(parsed.flags[:no_allowed_domains])
   end
 
+  defp prefix_arguments(parsed) do
+    given =
+      Enum.map_join(
+        parsed.options[:allowed_image_prefix] || [],
+        &" --allowed-image-prefix #{EhosPlatform.Shell.word(&1)}"
+      )
+
+    if parsed.flags[:no_allowed_image_prefixes],
+      do: given <> " --no-allowed-image-prefixes",
+      else: given
+  end
+
   defp uncapped_arguments(parsed) do
     given =
       Enum.map_join(
@@ -537,6 +559,18 @@ defmodule Ehosctl.Upgrade do
        "#{and_list(Enum.map(domains, &Refusal.shown/1))}, and the names under them, and no " <>
          "other domain"}
     ]
+
+  # eh-os D-55: said when the options give the list, which they replace as a whole.
+  defp pulls(parsed, prefixes) do
+    if (parsed.options[:allowed_image_prefix] || []) != [] or
+         parsed.flags[:no_allowed_image_prefixes] == true,
+       do: [
+         {"Images",
+          "from #{and_list(Enum.map(EhosPlatform.ImagePrefixes.with_ehos(prefixes), &Refusal.shown/1))}, " <>
+            "and from no other prefix"}
+       ],
+       else: []
+  end
 
   defp mails(nil), do: {"Mail", "none: EHOS sends no mail"}
 

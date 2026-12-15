@@ -465,7 +465,7 @@ defmodule EhosPlatform.InstallTest do
                    ca:
                      ca_steps() ++
                        [abandoned_step() | removed] ++
-                       seal_steps() ++ name_steps(@host) ++ [ca_secret_step()]
+                       seal_steps()
                  )
                )
     end
@@ -648,6 +648,160 @@ defmodule EhosPlatform.InstallTest do
 
         assert calls.() ==
                  server_calls(dir, server_steps(dir, extra: extra))
+      end
+    end
+
+    # eh-os D-55, ehos-tools#1646: EHOS's own prefix first, whatever is given, then the company's.
+    test "gives the chart EHOS's own image prefix and the prefixes given", %{opts: opts} do
+      for {given, expected} <- [
+            {["ghcr.io/demo-org/", "registry.example:5000/team/"],
+             "environments.allowedImagePrefixes=" <>
+               "{ghcr.io/empoweredhouse/,ghcr.io/demo-org/,registry.example:5000/team/}"},
+            {["ghcr.io/demo-org/", "ghcr.io/empoweredhouse/"],
+             "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/,ghcr.io/demo-org/}"},
+            {[], "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/}"},
+            {nil, "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/}"}
+          ] do
+        calls = record_calls()
+
+        assert {:ok, _report} =
+                 Install.server(Keyword.put(opts, :allowed_image_prefixes, given))
+
+        {"helm", upgrade} =
+          Enum.find(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+        assert expected in upgrade
+      end
+    end
+
+    # Helm has no compare-and-set: another command's change during the prerequisites stays.
+    test "installs the chart only when the release is still at the mark the caller read",
+         %{opts: opts} do
+      read = mark(3, "deployed")
+      at_3 = history([{2, "superseded"}, {3, "deployed"}])
+      absent = {"Error: release: not found\n", 1}
+
+      # The mark read, then the history before the host is named and before `helm upgrade`.
+      for {expected, first, last, installs?} <- [
+            {read, at_3, at_3, true},
+            {nil, absent, absent, true},
+            {read, history([{3, "superseded"}, {4, "deployed"}]), at_3, false},
+            {read, at_3, history([{3, "superseded"}, {4, "deployed"}]), false},
+            {read, at_3, history([{3, "deployed"}, {4, "pending-upgrade"}]), false},
+            # Made again after `helm uninstall`: the history starts at 1 again, at another time.
+            {read, at_3, history_at([{3, "deployed"}], "2026-10-12T13:05:00+00:00"), false},
+            {nil, absent, history([{1, "deployed"}]), false}
+          ] do
+        Process.put(:histories, [first, last])
+
+        calls =
+          record_calls(fn
+            "helm", ["history" | _] ->
+              [answer | rest] = Process.get(:histories)
+              Process.put(:histories, rest)
+              answer
+
+            _program, _args ->
+              nil
+          end)
+
+        test = self()
+
+        result =
+          opts
+          |> Keyword.put(:expected_mark, expected)
+          |> Keyword.put(:secrets_written, fn ->
+            send(test, {:secrets_written, calls.()})
+            :ok
+          end)
+          |> Install.server()
+
+        made = calls.()
+
+        chart_at =
+          Enum.find_index(made, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+        reads = for {{"helm", ["history" | _]}, at} <- Enum.with_index(made), do: at
+
+        # The caller's Secrets are written only once the read before the cluster's names passed.
+        if length(reads) == 2 do
+          assert_received {:secrets_written, before}
+          assert List.last(before) == Enum.at(made, hd(reads))
+        else
+          refute_received {:secrets_written, _before}
+        end
+
+        if installs? do
+          assert {:ok, _report} = result
+          # The second read is the last call before the chart's.
+          assert [_before_the_host, before_the_chart] = reads
+          assert before_the_chart == chart_at - 1
+        else
+          assert result ==
+                   {:error,
+                    "Another command installed, upgraded or removed EHOS on this server after " <>
+                      "this one read it, so this one did not install the chart over it. What " <>
+                      "this one wrote before stays, such as the prerequisites, and possibly the " <>
+                      "secrets it was given. After a switch from k3s's Traefik, the console is " <>
+                      "down until a command installs the chart. Run the command again, with the " <>
+                      "same secrets: it then keeps the settings the other command installed"}
+
+          assert chart_at == nil
+
+          # Refused at the first read, the cluster's names stay as they were.
+          if List.first(reads) == List.last(reads),
+            do: refute(Enum.any?(made, fn {_program, args} -> "deployment/coredns" in args end))
+
+          # After the refusing read, what failed is only read.
+          assert made
+                 |> Enum.drop(List.last(reads) + 1)
+                 |> Enum.all?(fn {_program, args} -> "get" in args end)
+        end
+      end
+    end
+
+    test "says to open the tunnel when the history cannot be read again", %{opts: opts} do
+      record_calls(fn
+        "helm", ["history" | _] -> {"Error: Kubernetes cluster unreachable\n", 1}
+        _program, _args -> nil
+      end)
+
+      assert Install.server(Keyword.put(opts, :expected_mark, mark(3, "deployed"))) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`helm` failed with exit status 1.\nIs the tunnel open? " <>
+                      "`ehosctl server tunnel` opens it.",
+                  tool_output: [{"helm", "Error: Kubernetes cluster unreachable\n"}],
+                  applied: false
+                }}
+    end
+
+    # eh-os D-55: the chart's own form, so Helm never renders a pattern it refuses.
+    test "refuses an image prefix that is not a registry and a path ending in a slash, before it changes anything",
+         %{opts: opts} do
+      for prefix <- [
+            "ghcr.io/demo-org",
+            "ghcr.io/",
+            "registry.example:5000/",
+            "ghcr.io/*/",
+            "GHCR.io/demo-org/",
+            "demo-org/",
+            "https://ghcr.io/demo-org/",
+            "ghcr.io/demo,org/"
+          ] do
+        calls = record_calls()
+
+        assert Install.server(
+                 Keyword.put(opts, :allowed_image_prefixes, ["ghcr.io/demo-org/", prefix])
+               ) ==
+                 {:error,
+                  "#{inspect(prefix)} is not an image prefix that can be allowed. Give a " <>
+                    "registry host and a path, in lowercase, ending in a slash, such as " <>
+                    "ghcr.io/client-org/. The host has a dot or a port, or is localhost. A " <>
+                    "prefix has no wildcard and at most 200 characters. Nothing was changed"}
+
+        assert calls.() == []
       end
     end
 
@@ -1793,7 +1947,7 @@ defmodule EhosPlatform.InstallTest do
                    ca:
                      ca_steps(:renewed) ++
                        [abandoned_step()] ++
-                       seal_steps() ++ name_steps(@host) ++ [ca_secret_step()]
+                       seal_steps()
                  )
                )
     end
@@ -1827,7 +1981,7 @@ defmodule EhosPlatform.InstallTest do
                    ca:
                      ca_steps(:renewed) ++
                        [abandoned_step()] ++
-                       seal_steps() ++ name_steps(@host) ++ [ca_secret_step()]
+                       seal_steps()
                  )
                )
     end
@@ -2693,6 +2847,68 @@ defmodule EhosPlatform.InstallTest do
       assert "governance.host=ehos.client.example" in upgrade
       assert "governance.ingress.tls.secretName=ehos-governance-public-tls" in upgrade
       assert "publicCertificates.enabled=true" in upgrade
+    end
+
+    # The console's certificate can take minutes: the release is read again before CoreDNS's rule.
+    test "names the new host in the cluster only when the release is still at the mark read after the certificate",
+         %{opts: opts, dir: dir} do
+      at_3 = history([{3, "deployed"}])
+
+      for {after_certificate, refused?} <- [
+            {history([{3, "superseded"}, {4, "deployed"}]), true},
+            {at_3, false}
+          ] do
+        File.write!(Path.join(dir, "ca.crt"), "the installation's CA")
+        # Before the move, after its certificate, and before `helm upgrade`.
+        Process.put(:histories, [at_3, after_certificate, at_3])
+
+        calls =
+          move_calls(fn _step -> nil end, fn
+            ["history" | _] ->
+              [answer | rest] = Process.get(:histories)
+              Process.put(:histories, rest)
+              answer
+
+            _args ->
+              nil
+          end)
+
+        serve_zone(public_zone())
+        test = self()
+
+        result =
+          opts
+          |> Keyword.put(:expected_mark, mark(3, "deployed"))
+          |> Keyword.put(:secrets_written, fn ->
+            send(test, {:secrets_written, moved_steps(calls.())})
+            :ok
+          end)
+          |> Install.server()
+
+        steps = moved_steps(calls.())
+
+        certificate =
+          {"kubectl",
+           ["apply", "--server-side", "--field-manager=helm", "ehos-governance-public-tls"]}
+
+        coredns = {"kubectl", ["apply", "-f", "coredns-custom.yaml"]}
+        assert certificate in steps
+
+        if refused? do
+          assert {:error, refusal} = result
+          assert refusal =~ "Another command installed, upgraded or removed EHOS on this server"
+          refute coredns in steps
+          refute {"helm", ["upgrade", "--install", "ehos"]} in steps
+          # The caller's Secrets are not written: the read after the certificate refused.
+          refute_received {:secrets_written, _before}
+        else
+          assert {:ok, _report} = result
+          # Written after the certificate, before CoreDNS's rule.
+          assert_received {:secrets_written, before}
+          assert certificate in before
+          refute coredns in before
+        end
+      end
     end
 
     # ehos-tools#839: a run stopped after the chart leaves the record naming the host that answers.
@@ -5285,6 +5501,20 @@ defmodule EhosPlatform.InstallTest do
       }
     end
 
+    test "mark/1 reads the release's last revision, whatever its status, from the history alone",
+         %{opts: opts, home: home} do
+      for {answer, expected} <- [
+            {history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}]), mark(5, "failed")},
+            {history([{4, "deployed"}]), mark(4, "deployed")},
+            {{"Error: release: not found\n", 1}, nil}
+          ] do
+        mock_helm([answer])
+
+        assert Install.mark(opts) == {:ok, expected}
+        assert for({:helm, args} <- drain(), do: args) == Enum.take(helm_reads(home, 4), 1)
+      end
+    end
+
     # eh-os D-128, ehos-tools#350: what the server runs with, given or decided by the chart, from
     # the objects the deployed revision applied; nothing when it does not say or cannot be read.
     test "reads whether the deployed revision's server runs with four eyes", %{
@@ -5327,7 +5557,14 @@ defmodule EhosPlatform.InstallTest do
       ])
 
       assert Install.installed(opts) ==
-               {:ok, %{installed(@installed) | digest: @digest, host: @host, revision: 2}}
+               {:ok,
+                %{
+                  installed(@installed)
+                  | digest: @digest,
+                    host: @host,
+                    revision: 2,
+                    mark: mark(2, "deployed")
+                }}
 
       assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 2)
     end
@@ -5347,6 +5584,7 @@ defmodule EhosPlatform.InstallTest do
                 %{
                   installed(@installed)
                   | revision: 4,
+                    mark: mark(5, "failed"),
                     last: %{revision: 5, status: "failed", description: "failed at 5"}
                 }}
 
@@ -5409,7 +5647,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     pending_upgrade(nil)
-                    | last: %{
+                    | mark: mark(6, "pending-upgrade"),
+                      last: %{
                         revision: 6,
                         status: "pending-upgrade",
                         description: "pending-upgrade at 6",
@@ -5509,7 +5748,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     pending_upgrade(nil)
-                    | last: %{
+                    | mark: mark(7, "pending-upgrade"),
+                      last: %{
                         revision: 7,
                         status: "pending-upgrade",
                         description: "pending-upgrade at 7",
@@ -5546,7 +5786,8 @@ defmodule EhosPlatform.InstallTest do
                {:ok,
                 %{
                   pending_upgrade(false)
-                  | last: %{
+                  | mark: mark(25, "pending-upgrade"),
+                    last: %{
                       revision: 25,
                       status: "pending-upgrade",
                       description: "pending-upgrade at 25",
@@ -5578,7 +5819,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     pending_upgrade(nil)
-                    | last: %{
+                    | mark: mark(pending, "pending-upgrade"),
+                      last: %{
                         revision: pending,
                         status: "pending-upgrade",
                         description: "pending-upgrade at #{pending}",
@@ -5647,7 +5889,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     installed(:none)
-                    | last: %{
+                    | mark: mark(1, status),
+                      last: %{
                         revision: 1,
                         status: status,
                         description: "#{status} at 1",
@@ -5702,7 +5945,8 @@ defmodule EhosPlatform.InstallTest do
                {:ok,
                 %{
                   installed(:none)
-                  | last: %{revision: 1, status: "failed", description: "failed at 1"}
+                  | mark: mark(1, "failed"),
+                    last: %{revision: 1, status: "failed", description: "failed at 1"}
                 }}
     end
 
@@ -5762,6 +6006,29 @@ defmodule EhosPlatform.InstallTest do
 
         assert Install.installed(opts) ==
                  {:ok, %{installed(@installed) | allowed_domains: expected}}
+      end
+    end
+
+    # eh-os D-55: the prefixes besides EHOS's own, which the next install keeps.
+    test "reads the image prefixes the deployed revision allows besides EHOS's own", %{opts: opts} do
+      for {allowed, expected} <- [
+            {["ghcr.io/empoweredhouse/", "ghcr.io/demo-org/"], ["ghcr.io/demo-org/"]},
+            {["ghcr.io/empoweredhouse/"], nil},
+            {["ghcr.io/empoweredhouse/", 1], nil},
+            {"ghcr.io/demo-org/", nil},
+            {nil, nil}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{
+             "installed" => @installed,
+             "environments" => %{"allowedImagePrefixes" => allowed}
+           }), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | allowed_image_prefixes: expected}}
       end
     end
 
@@ -6090,6 +6357,54 @@ defmodule EhosPlatform.InstallTest do
 
       assert_received {:replaced, replaced}
       assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret", "41")
+    end
+
+    # A command reads it before the platform's long steps, and writes it after: at what it read.
+    test "write_external_secret/5 writes over what external_secret_held/2 read, not what is there now",
+         %{opts: opts} do
+      test = self()
+      held = ExternalDatabases.secret("ledger", "old", "old", "41")
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case step(args) do
+          ["get", "secret" | _] ->
+            {Jason.encode!(held), 0}
+
+          ["create", "-f", _path] ->
+            {"Error from server (AlreadyExists): secrets exists\n", 1}
+
+          ["replace", "-f", path] ->
+            send(test, {:replaced, Jason.decode!(File.read!(path))})
+            {"", 0}
+        end
+      end)
+
+      assert Install.external_secret_held(opts, "ledger") == {:ok, Map.delete(held, "data")}
+
+      # Read when none was there: one made since is refused.
+      assert {:error, _made_since} =
+               Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret", nil)
+
+      refute_received {:replaced, _replaced}
+
+      # Read at version 41: the replace names it, and Kubernetes refuses one changed since.
+      assert Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret", held) ==
+               {:ok, :replaced}
+
+      assert_received {:replaced, replaced}
+      assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret", "41")
+    end
+
+    test "external_secret_held/2 refuses a Secret of that name it did not make", %{opts: opts} do
+      theirs =
+        put_in(ExternalDatabases.secret("ledger", "u", "p", "41"), ["metadata", "labels"], %{})
+
+      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {Jason.encode!(theirs), 0} end)
+
+      assert {:error, refusal} = Install.external_secret_held(opts, "ledger")
+
+      assert refusal =~
+               "The Secret ehos-data/ehos-external-ledger is there, and the installer did not make it for ledger"
     end
 
     # eh-os D-192: the Secret goes with the entry, only when the installer made it.
@@ -7120,14 +7435,16 @@ defmodule EhosPlatform.InstallTest do
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
           applied: applied
-        }
+        },
+        mark: mark(5, "pending-upgrade")
     }
 
   # What installed/1 reads with revision 4 deployed, 5 failed and 6 left pending-upgrade.
   defp pending_at_6(applied),
     do: %{
       pending_upgrade(nil)
-      | last: %{
+      | mark: mark(6, "pending-upgrade"),
+        last: %{
           revision: 6,
           status: "pending-upgrade",
           description: "pending-upgrade at 6",
@@ -7268,12 +7585,24 @@ defmodule EhosPlatform.InstallTest do
       mail: nil,
       github_app: nil,
       allowed_domains: nil,
+      allowed_image_prefixes: nil,
       external_databases: nil,
       external_under_development: nil,
       warnings: [],
       revision: if(running != :none, do: 1),
-      last: nil
+      last: nil,
+      mark: if(running != :none, do: mark(1, "deployed"))
     }
+
+  # history/1's answer, each revision updated at `updated`.
+  defp history_at(revisions, updated) do
+    {output, 0} = history(revisions)
+    {String.replace(output, "2026-10-12T12:40:00+00:00", updated), 0}
+  end
+
+  # The mark installed/1 and mark/1 read from history/1's revision.
+  defp mark(revision, status),
+    do: %{revision: revision, status: status, updated: "2026-10-12T12:40:00+00:00"}
 
   # What installed/1 asks Helm through the installation's kubeconfig and context: the history,
   # then the deployed `revision`'s values and manifest.
@@ -7518,13 +7847,14 @@ defmodule EhosPlatform.InstallTest do
       smtp: [],
       github_app: [],
       credential: [held_credential_step() | pull_credential_steps()],
-      smtp_written: [],
-      github_app_written: [],
       earlier_service: [earlier_service_step()],
       switch: [],
       prerequisites: prerequisite_steps(k3s?),
-      ca:
-        ca_steps() ++ [abandoned_step()] ++ seal_steps() ++ name_steps(host) ++ [ca_secret_step()],
+      ca: ca_steps() ++ [abandoned_step()] ++ seal_steps(),
+      # After the last read of the release before the cluster's names change.
+      smtp_written: [],
+      github_app_written: [],
+      names: name_steps(host) ++ [ca_secret_step()],
       chart: chart_steps(ehos_values(dir, opts), Keyword.get(opts, :adopt, [])) ++ seal_steps(),
       databases: database_list_steps(),
       restart: []
