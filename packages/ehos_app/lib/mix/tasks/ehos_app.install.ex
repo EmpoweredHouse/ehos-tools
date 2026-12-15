@@ -5798,10 +5798,11 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Whether the page of `/access` takes ehos_design's frame of a page that shows one thing,
-    # which its release 0.8.0 added. It is written before `design_system/3` runs, so it asks
-    # what that run leaves: the design system kept, on this version's commit or added by it. A
-    # project that declined it may have removed the dependency, and one on an earlier commit or a
-    # source of its own may have no frame, so its page keeps Phoenix's `<.header>`.
+    # which its release 0.8.0 added. It is written before `design_system/3` runs, so it reads
+    # the project as the run found it: the design system kept, and on this version's commit or
+    # added by this run. A project that declined it may have removed the dependency, and one on a
+    # source of its own may have no frame. One on an earlier commit is moved only later in the
+    # run, if the developer accepts: its page keeps Phoenix's `<.header>` too.
     defp access_frame?(igniter) do
       {igniter, state, _content} = design_system_state(igniter)
       state != :declined and design_system_pin(igniter) in [:none, :current]
