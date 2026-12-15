@@ -2,6 +2,9 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
   # Not async: capture_io(:stderr) captures stderr for every process.
   use Ehosctl.Case, async: false
 
+  # The mark of a release another command changed since it was read.
+  @moved %{revision: 4, status: "deployed", updated: "2026-12-15T10:00:00+00:00"}
+
   alias Ehosctl.CommandRunnerMock
   alias Ehosctl.FakeGitHub
   alias EhosPlatform.ExternalDatabases
@@ -31,6 +34,10 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       if Process.put({__MODULE__, :read}, true),
         do: Process.get({__MODULE__, :installed_again}, first),
         else: first
+    end
+
+    def mark(opts) do
+      with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
     end
 
     def render_running(opts) do
@@ -433,7 +440,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       argv: argv
     } do
       {:ok, installed} = Process.get({Platform, :installed})
-      Process.put({Platform, :installed_again}, {:ok, %{installed | revision: 4}})
+      Process.put({Platform, :installed_again}, {:ok, %{installed | mark: @moved}})
 
       assert {1, _preview, stderr} = ehosctl(argv, opts)
 
@@ -575,6 +582,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              mail: nil,
              allowed_domains: nil,
              allowed_image_prefixes: nil,
+             mark: nil,
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,

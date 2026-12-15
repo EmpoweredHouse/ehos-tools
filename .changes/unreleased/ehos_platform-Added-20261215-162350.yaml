@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.installed/1` gives the release's `:mark`, its last revision with the time Helm made it, and `mark/1` reads it from the history alone. `server/1` and `chart/2` take `:expected_mark`: just before `helm upgrade`, they read the history again and install nothing over a release another command changed since, also one made again after `helm uninstall`.
+time: 2026-12-15T16:23:50.526067+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1648

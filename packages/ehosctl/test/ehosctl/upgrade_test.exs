@@ -2,6 +2,9 @@ defmodule Ehosctl.UpgradeTest do
   # Not async: capture_io(:stderr) captures stderr for every process.
   use Ehosctl.Case, async: false
 
+  # The mark of a release another command changed since it was read.
+  @moved %{revision: 4, status: "deployed", updated: "2026-12-15T10:00:00+00:00"}
+
   alias Ehosctl.FakeGitHub
   alias Ehosctl.FakeHTTP
 
@@ -71,6 +74,10 @@ defmodule Ehosctl.UpgradeTest do
       if Process.put({__MODULE__, :read}, true),
         do: Process.get({__MODULE__, :installed_again}, first),
         else: first
+    end
+
+    def mark(opts) do
+      with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
     end
 
     def server(opts) do
@@ -1394,6 +1401,15 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
+    # Helm has no compare-and-set: the platform reads the history again just before it writes.
+    test "gives the platform the mark of the release it read", %{opts: opts} do
+      read = %{revision: 3, status: "deployed", updated: "2026-12-15T09:00:00+00:00"}
+      runs(recorded("0.26.0"), %{mark: read})
+
+      assert {0, _moved, ""} = ehosctl(~w(upgrade), opts)
+      assert said() == [{:server, install(opts, "trial", "0.27.0", expected_mark: read)}]
+    end
+
     test "replaces the list with the prefixes given, or sets it back to EHOS's own", %{
       opts: opts
     } do
@@ -1424,7 +1440,7 @@ defmodule Ehosctl.UpgradeTest do
 
       Process.put(
         {Platform, :installed_again},
-        {:ok, %{installed | revision: 4, allowed_image_prefixes: nil}}
+        {:ok, %{installed | mark: @moved, allowed_image_prefixes: nil}}
       )
 
       assert {1, _moved, stderr} = ehosctl(~w(upgrade), opts)
@@ -1599,7 +1615,7 @@ defmodule Ehosctl.UpgradeTest do
 
       expect(Ehosctl.GitHubAppMock, :register, fn _request ->
         {:ok, installed} = Process.get({Platform, :installed})
-        Process.put({Platform, :installed_again}, {:ok, %{installed | revision: 4}})
+        Process.put({Platform, :installed_again}, {:ok, %{installed | mark: @moved}})
         {:ok, @registered}
       end)
 
@@ -1681,6 +1697,7 @@ defmodule Ehosctl.UpgradeTest do
              mail: nil,
              allowed_domains: nil,
              allowed_image_prefixes: nil,
+             mark: nil,
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,
@@ -1725,7 +1742,8 @@ defmodule Ehosctl.UpgradeTest do
         switch_traefik: false,
         public_certificates: false,
         skip_port_53_check: false,
-        ssh_key: nil
+        ssh_key: nil,
+        expected_mark: nil
       ],
       fn {key, value}, install -> Keyword.replace!(install, key, value) end
     )

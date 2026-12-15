@@ -23,6 +23,12 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
    address of the console and the CA of the installation. `ehosctl login --installation <name>` then
    needs no `EHOSCTL_CA_FILE`.
 
+`install` keeps the settings that EHOS has, as each section below says. If another command installs
+or upgrades EHOS while `install` runs, `install` does not write over it. It reads the release of
+EHOS again just before it installs the chart, and stops there if the release changed. The
+prerequisites stay as `install` left them. Run the command again: it then keeps the settings that
+the other command wrote.
+
 `install` needs a GitHub token to read the releases of EHOS while they are private. It also needs
 `GHCR_TOKEN` on each `install` while the packages of EHOS are private. The cluster pulls the image
 of EHOS with it and keeps it after the first install. Helm pulls the chart with it. Use the token

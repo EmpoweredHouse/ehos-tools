@@ -674,6 +674,58 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # Helm has no compare-and-set: another command's change during the prerequisites stays.
+    test "installs the chart only when the release is still at the mark the caller read",
+         %{opts: opts} do
+      read = %{revision: 3, status: "deployed", updated: "2026-10-12T12:40:00+00:00"}
+
+      for {listed, installs?} <- [
+            {[{2, "superseded"}, {3, "deployed"}], true},
+            {[{3, "superseded"}, {4, "deployed"}], false},
+            {[{3, "deployed"}, {4, "pending-upgrade"}], false},
+            # Made again after `helm uninstall`: the history starts at 1 again, at another time.
+            {[{3, "deployed"}], :again}
+          ] do
+        {history, installs?} =
+          if installs? == :again,
+            do: {history_at(listed, "2026-10-12T13:05:00+00:00"), false},
+            else: {history(listed), installs?}
+
+        calls =
+          record_calls(fn
+            "helm", ["history" | _] -> history
+            _program, _args -> nil
+          end)
+
+        result = Install.server(Keyword.put(opts, :expected_mark, read))
+        made = calls.()
+
+        chart_at =
+          Enum.find_index(made, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+        history_at = Enum.find_index(made, &match?({"helm", ["history" | _]}, &1))
+
+        if installs? do
+          assert {:ok, _report} = result
+          # The last call before the chart's.
+          assert history_at == chart_at - 1
+        else
+          assert result ==
+                   {:error,
+                    "Another command installed, upgraded or removed EHOS on this server after " <>
+                      "this one read it, so this one did not install the chart over it. The " <>
+                      "prerequisites are in place. Run the command again: it then keeps what " <>
+                      "the other command wrote"}
+
+          assert chart_at == nil
+          # After it, what failed is only read.
+          assert made
+                 |> Enum.drop(history_at + 1)
+                 |> Enum.all?(fn {_program, args} -> "get" in args end)
+        end
+      end
+    end
+
     # eh-os D-55: the chart's own form, so Helm never renders a pattern it refuses.
     test "refuses an image prefix that is not a registry and a path ending in a slash, before it changes anything",
          %{opts: opts} do
@@ -5336,6 +5388,20 @@ defmodule EhosPlatform.InstallTest do
       }
     end
 
+    test "mark/1 reads the release's last revision, whatever its status, from the history alone",
+         %{opts: opts, home: home} do
+      for {answer, expected} <- [
+            {history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}]), mark(5, "failed")},
+            {history([{4, "deployed"}]), mark(4, "deployed")},
+            {{"Error: release: not found\n", 1}, nil}
+          ] do
+        mock_helm([answer])
+
+        assert Install.mark(opts) == {:ok, expected}
+        assert for({:helm, args} <- drain(), do: args) == Enum.take(helm_reads(home, 4), 1)
+      end
+    end
+
     # eh-os D-128, ehos-tools#350: what the server runs with, given or decided by the chart, from
     # the objects the deployed revision applied; nothing when it does not say or cannot be read.
     test "reads whether the deployed revision's server runs with four eyes", %{
@@ -5378,7 +5444,14 @@ defmodule EhosPlatform.InstallTest do
       ])
 
       assert Install.installed(opts) ==
-               {:ok, %{installed(@installed) | digest: @digest, host: @host, revision: 2}}
+               {:ok,
+                %{
+                  installed(@installed)
+                  | digest: @digest,
+                    host: @host,
+                    revision: 2,
+                    mark: mark(2, "deployed")
+                }}
 
       assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 2)
     end
@@ -5398,6 +5471,7 @@ defmodule EhosPlatform.InstallTest do
                 %{
                   installed(@installed)
                   | revision: 4,
+                    mark: mark(5, "failed"),
                     last: %{revision: 5, status: "failed", description: "failed at 5"}
                 }}
 
@@ -5460,7 +5534,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     pending_upgrade(nil)
-                    | last: %{
+                    | mark: mark(6, "pending-upgrade"),
+                      last: %{
                         revision: 6,
                         status: "pending-upgrade",
                         description: "pending-upgrade at 6",
@@ -5560,7 +5635,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     pending_upgrade(nil)
-                    | last: %{
+                    | mark: mark(7, "pending-upgrade"),
+                      last: %{
                         revision: 7,
                         status: "pending-upgrade",
                         description: "pending-upgrade at 7",
@@ -5597,7 +5673,8 @@ defmodule EhosPlatform.InstallTest do
                {:ok,
                 %{
                   pending_upgrade(false)
-                  | last: %{
+                  | mark: mark(25, "pending-upgrade"),
+                    last: %{
                       revision: 25,
                       status: "pending-upgrade",
                       description: "pending-upgrade at 25",
@@ -5629,7 +5706,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     pending_upgrade(nil)
-                    | last: %{
+                    | mark: mark(pending, "pending-upgrade"),
+                      last: %{
                         revision: pending,
                         status: "pending-upgrade",
                         description: "pending-upgrade at #{pending}",
@@ -5698,7 +5776,8 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{
                     installed(:none)
-                    | last: %{
+                    | mark: mark(1, status),
+                      last: %{
                         revision: 1,
                         status: status,
                         description: "#{status} at 1",
@@ -5753,7 +5832,8 @@ defmodule EhosPlatform.InstallTest do
                {:ok,
                 %{
                   installed(:none)
-                  | last: %{revision: 1, status: "failed", description: "failed at 1"}
+                  | mark: mark(1, "failed"),
+                    last: %{revision: 1, status: "failed", description: "failed at 1"}
                 }}
     end
 
@@ -7194,14 +7274,16 @@ defmodule EhosPlatform.InstallTest do
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
           applied: applied
-        }
+        },
+        mark: mark(5, "pending-upgrade")
     }
 
   # What installed/1 reads with revision 4 deployed, 5 failed and 6 left pending-upgrade.
   defp pending_at_6(applied),
     do: %{
       pending_upgrade(nil)
-      | last: %{
+      | mark: mark(6, "pending-upgrade"),
+        last: %{
           revision: 6,
           status: "pending-upgrade",
           description: "pending-upgrade at 6",
@@ -7347,8 +7429,19 @@ defmodule EhosPlatform.InstallTest do
       external_under_development: nil,
       warnings: [],
       revision: if(running != :none, do: 1),
-      last: nil
+      last: nil,
+      mark: if(running != :none, do: mark(1, "deployed"))
     }
+
+  # history/1's answer, each revision updated at `updated`.
+  defp history_at(revisions, updated) do
+    {output, 0} = history(revisions)
+    {String.replace(output, "2026-10-12T12:40:00+00:00", updated), 0}
+  end
+
+  # The mark installed/1 and mark/1 read from history/1's revision.
+  defp mark(revision, status),
+    do: %{revision: revision, status: status, updated: "2026-10-12T12:40:00+00:00"}
 
   # What installed/1 asks Helm through the installation's kubeconfig and context: the history,
   # then the deployed `revision`'s values and manifest.

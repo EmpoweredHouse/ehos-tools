@@ -2,6 +2,9 @@ defmodule Ehosctl.InstallTest do
   # Not async: capture_io(:stderr) captures stderr for every process.
   use Ehosctl.Case, async: false
 
+  # The mark of a release another command changed since it was read.
+  @moved %{revision: 4, status: "deployed", updated: "2026-12-15T10:00:00+00:00"}
+
   alias Ehosctl.Config
   alias Ehosctl.FakeGitHub
   alias Ehosctl.FakeHTTP
@@ -43,6 +46,7 @@ defmodule Ehosctl.InstallTest do
            mail: nil,
            allowed_domains: nil,
            allowed_image_prefixes: nil,
+           mark: nil,
            external_databases: nil,
            external_under_development: nil,
            github_app: nil,
@@ -51,6 +55,10 @@ defmodule Ehosctl.InstallTest do
            last: nil
          }}
       )
+    end
+
+    def mark(opts) do
+      with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
     end
 
     def server(opts) do
@@ -1423,7 +1431,7 @@ defmodule Ehosctl.InstallTest do
 
         Process.put(
           {Platform, :installed},
-          {:ok, %{installed | revision: 4, allowed_image_prefixes: nil}}
+          {:ok, %{installed | mark: @moved, allowed_image_prefixes: nil}}
         )
 
         {:ok, @registered}
@@ -1926,6 +1934,7 @@ defmodule Ehosctl.InstallTest do
              mail: nil,
              allowed_domains: nil,
              allowed_image_prefixes: nil,
+             mark: nil,
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,
@@ -2006,7 +2015,8 @@ defmodule Ehosctl.InstallTest do
         public_certificates: false,
         skip_port_53_check: false,
         ssh_key: nil,
-        github_app: nil
+        github_app: nil,
+        expected_mark: nil
       })
       |> Map.merge(fields)
 

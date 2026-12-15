@@ -415,6 +415,8 @@ defmodule Ehosctl.Install do
   as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,
   `four_eyes/3`, `mail/2`, `allowed_domains/3`, `allowed_image_prefixes/2`,
   `external_databases/2` and `ingress_uncapped/1` decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
+  With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
+  platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
   their options keeps each.
   """
@@ -444,7 +446,10 @@ defmodule Ehosctl.Install do
          allowed_domains: allowed_domains,
          allowed_image_prefixes: image_prefixes,
          github_app: github_app,
-         ingress_uncapped: ingress_uncapped
+         ingress_uncapped: ingress_uncapped,
+         # Helm has no compare-and-set: the platform refuses to write over a release another
+         # command changed since `installed` was read.
+         expected_mark: installed.mark
        ] ++ external}
     end
   end
@@ -603,18 +608,25 @@ defmodule Ehosctl.Install do
   def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
 
   @doc """
-  `:ok` when the Helm release on `name` is still at the revision `installed` read: a change another
-  command made since would be lost under this install, as the settings it keeps were read before.
-  One that starts after this read is not caught: Helm has no compare-and-set.
+  `:ok` when the Helm release on `name` still has the mark `installed` read
+  (`t:EhosPlatform.Install.mark/0`), from its history alone: a change another command made since
+  would be lost under this install, as the settings it keeps were read before. It refuses before
+  a command waits or changes anything; the platform checks again just before Helm writes
+  (`kept/3`'s `:expected_mark`).
   """
   @spec unmoved(Platform.installed(), String.t(), keyword()) ::
           :ok | {:error, Ehosctl.Output.kind(), Failure.message()}
   def unmoved(installed, name, opts) do
-    with {:ok, again} <- installed(name, opts) do
-      if same_revision?(again, installed),
+    with {:ok, mark} <- mark(name, opts) do
+      if mark == installed.mark,
         do: :ok,
         else: {:error, :failed, moved(name) <> " Run this command again."}
     end
+  end
+
+  defp mark(name, opts) do
+    install = Keyword.get(opts, :install, Platform)
+    platform(install.mark(platform_options(name, opts)))
   end
 
   @doc """
@@ -631,8 +643,8 @@ defmodule Ehosctl.Install do
   def unmoved_after_app(_installed, _name, _opts, nil), do: :ok
 
   def unmoved_after_app(installed, name, opts, app) do
-    with {:ok, again} <- installed(name, opts),
-         true <- same_revision?(again, installed) do
+    with {:ok, mark} <- mark(name, opts),
+         true <- mark == installed.mark do
       :ok
     else
       false ->
@@ -647,9 +659,6 @@ defmodule Ehosctl.Install do
     do:
       " Delete the GitHub App #{Refusal.shown(app["name"])} on GitHub: " <>
         "#{Refusal.shown(app["html_url"])}."
-
-  defp same_revision?(again, installed),
-    do: {again.revision, again.last} == {installed.revision, installed.last}
 
   defp moved(name),
     do:
@@ -1595,7 +1604,7 @@ defmodule Ehosctl.Install do
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
   `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
-  EHOS's own alone,
+  EHOS's own alone, `:expected_mark`, what `kept/3` gave, or none to install with no check,
   and `:ingress_uncapped`, what `ingress_uncapped/1` gave (eh-os D-229), or none to keep the
   list Traefik's release has.
   """
@@ -1637,7 +1646,7 @@ defmodule Ehosctl.Install do
                    skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
                    ssh_key: Keyword.get(opts, :ssh_key),
                    progress: &Ehosctl.PlatformReport.progress/1
-                 ]
+                 ] ++ Keyword.take(opts, [:expected_mark])
              )
            ) do
       home = Ehosctl.Server.home(opts)
