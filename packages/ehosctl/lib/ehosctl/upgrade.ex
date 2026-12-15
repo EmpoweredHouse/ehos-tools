@@ -36,7 +36,6 @@ defmodule Ehosctl.Upgrade do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.EhosRelease
-  alias Ehosctl.ExternalDatabaseList
   alias Ehosctl.Failure
   alias Ehosctl.GitHub
   alias Ehosctl.Install
@@ -280,8 +279,9 @@ defmodule Ehosctl.Upgrade do
     with :ok <- Install.confirmed(question(move, from, wanted, read), parsed),
          # The settings it keeps were read before the question: a change another command made
          # while it waited, such as a prefix removed, would be written back.
-         :ok <- ExternalDatabaseList.unmoved(installed, name, opts),
+         :ok <- Install.unmoved(installed, name, opts),
          {:ok, registered} <- Install.registered_github_app(parsed, installed, name, host, opts),
+         :ok <- Install.unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)
       {:ok, done}

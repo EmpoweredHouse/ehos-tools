@@ -602,6 +602,54 @@ defmodule Ehosctl.Install do
 
   def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
 
+  @doc """
+  `:ok` when the Helm release on `name` is still at the revision `installed` read: a change another
+  command made since would be lost under this install, as the settings it keeps were read before.
+  One that starts after this read is not caught: Helm has no compare-and-set.
+  """
+  @spec unmoved(Platform.installed(), String.t(), keyword()) ::
+          :ok | {:error, Ehosctl.Output.kind(), Failure.message()}
+  def unmoved(installed, name, opts) do
+    with {:ok, again} <- installed(name, opts) do
+      if same_revision?(again, installed),
+        do: :ok,
+        else: {:error, :failed, moved(name) <> " Run this command again."}
+    end
+  end
+
+  @doc """
+  `unmoved/3` after `registered_github_app/5` registered `registered`, which waits on GitHub's
+  page: the release is read again, and a refusal names the app GitHub made, which nothing uses.
+  `:ok` with no app registered.
+  """
+  @spec unmoved_after_app(
+          Platform.installed(),
+          String.t(),
+          keyword(),
+          Ehosctl.GitHubApp.registered() | nil
+        ) :: :ok | {:error, Ehosctl.Output.kind(), Failure.message()}
+  def unmoved_after_app(_installed, _name, _opts, nil), do: :ok
+
+  def unmoved_after_app(installed, name, opts, app) do
+    with {:ok, again} <- installed(name, opts) do
+      if same_revision?(again, installed),
+        do: :ok,
+        else:
+          {:error, :failed,
+           moved(name) <>
+             " Delete the GitHub App #{Refusal.shown(app["name"])} on GitHub: " <>
+             "#{Refusal.shown(app["html_url"])}. Then run this command again."}
+    end
+  end
+
+  defp same_revision?(again, installed),
+    do: {again.revision, again.last} == {installed.revision, installed.last}
+
+  defp moved(name),
+    do:
+      "The Helm release of EHOS on #{name} changed while ehosctl waited: another command " <>
+        "installed or upgraded it. ehosctl wrote nothing."
+
   # Without --github-app-owner, the account GitHub made the app under is the person's to check:
   # another user of this computer can read the page's address and register an app of the same
   # name under their own account first.
@@ -1314,6 +1362,7 @@ defmodule Ehosctl.Install do
          :ok <- warn_left_out(installed),
          host = parsed.options[:host] || installed.host,
          {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
+         :ok <- unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <-
            install_with_app(
              name,

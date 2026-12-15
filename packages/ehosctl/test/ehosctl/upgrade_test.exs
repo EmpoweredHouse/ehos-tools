@@ -1418,7 +1418,7 @@ defmodule Ehosctl.UpgradeTest do
     end
 
     # Two administrators at once: the prefix the other removed while this one waited would come back.
-    test "writes nothing when the release moved while it asked", %{opts: opts} do
+    test "writes nothing when another command moved the release since it read it", %{opts: opts} do
       runs(recorded("0.26.0"), %{allowed_image_prefixes: ["ghcr.io/demo-org/"]})
       {:ok, installed} = Process.get({Platform, :installed})
 

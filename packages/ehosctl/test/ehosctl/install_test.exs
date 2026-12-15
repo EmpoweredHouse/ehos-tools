@@ -47,6 +47,7 @@ defmodule Ehosctl.InstallTest do
            external_under_development: nil,
            github_app: nil,
            warnings: [],
+           revision: nil,
            last: nil
          }}
       )
@@ -1412,6 +1413,35 @@ defmodule Ehosctl.InstallTest do
       })
     end
 
+    # The settings it keeps were read before the browser: another command's change would be lost.
+    test "is not installed when the release moved while GitHub registered it, and names it to delete",
+         %{opts: opts} do
+      runs(%{running: @running_0_40, allowed_image_prefixes: ["ghcr.io/demo-org/"], revision: 3})
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request ->
+        {:ok, installed} = Process.get({Platform, :installed})
+
+        Process.put(
+          {Platform, :installed},
+          {:ok, %{installed | revision: 4, allowed_image_prefixes: nil}}
+        )
+
+        {:ok, @registered}
+      end)
+
+      assert ehosctl(
+               ~w(install --installation acme --github-app --github-app-owner EmpoweredHouse),
+               opts
+             ) ==
+               {1, "",
+                "ehosctl: The Helm release of EHOS on acme changed while ehosctl waited: another " <>
+                  "command installed or upgraded it. ehosctl wrote nothing. Delete the GitHub " <>
+                  "App EHOS acme a1b2c3 on GitHub: https://github.com/apps/ehos-acme-a1b2c3. " <>
+                  "Then run this command again.\n"}
+
+      refute_received {:server, _server}
+    end
+
     test "is kept from the running EHOS, with the secret the cluster holds or GITHUB_APP_CLIENT_SECRET",
          %{opts: opts} do
       runs(%{running: @running_0_40, github_app: "Iv23liAbC"})
@@ -1880,6 +1910,7 @@ defmodule Ehosctl.InstallTest do
              external_under_development: nil,
              github_app: nil,
              warnings: [],
+             revision: nil,
              last: nil
            },
            fields

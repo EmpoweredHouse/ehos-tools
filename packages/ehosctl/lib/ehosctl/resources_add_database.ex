@@ -202,7 +202,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
          :ok <-
            ExternalDatabaseList.previewed(preview(entry, name, wanted), installed, kept[:mail]),
          :ok <- asked(entry, name, version, parsed),
-         :ok <- ExternalDatabaseList.unmoved(installed, name, opts),
+         :ok <- Install.unmoved(installed, name, opts),
          {:ok, written} <-
            secret_written(name, entry, {parsed.options.username, password}, opts),
          {:ok, done} <-
