@@ -1,6 +1,16 @@
 project: ehos_app
 kind: Changed
-body: 'New and upgraded applications take `ehos_design` 0.8.1 instead of 0.6.0. It adds `object_header/1`, `object_tabs/1` and `table_card/1`, the frame of a page that shows one thing, as the console of EHOS draws it. In a new application, the page at `/access` uses this frame: the path to the home page, the title, and the capabilities in a card. If the application declined the design system or pins its own version of it, the page keeps the heading of Phoenix. The installer does not change a page at `/access` that an application already has. If a module of the application imports `EhosDesign.Components` and defines or imports another function of one of these three names, it no longer compiles where it calls that function. Remove one of the two functions, or import the components with `except:`, such as `import EhosDesign.Components, except: [table_card: 1]`.'
+body: |-
+    New and upgraded applications take `ehos_design` 0.8.1 instead of 0.6.0. It adds
+      `object_header/1`, `object_tabs/1` and `table_card/1`, the frame of a page that shows one
+      thing, as the console of EHOS draws it. In a new application, the page at `/access` uses this
+      frame: the path to the home page, the title, and the capabilities in a card. If the
+      application declined the design system or pins its own version of it, the page keeps the
+      heading of Phoenix. The installer does not change a page at `/access` that an application
+      already has. If a module of the application imports `EhosDesign.Components` and defines or
+      imports another function of one of these three names, it no longer compiles where it calls
+      that function. Remove one of the two functions, or import the components with `except:`, such
+      as `import EhosDesign.Components, except: [table_card: 1]`.
 time: 2026-12-15T09:35:14.208671+01:00
 custom:
     Breaking: "Yes"
