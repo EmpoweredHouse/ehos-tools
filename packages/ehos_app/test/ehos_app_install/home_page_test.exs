@@ -197,6 +197,32 @@ defmodule Mix.Tasks.EhosApp.InstallTest.HomePage do
       refute html =~ "EhosDesign"
     end
 
+    # The frame is ehos_design's from 0.8.0: a project on an earlier commit, which the run moves
+    # later, as here with --yes, or on a source of its own, may not have it when the page is written.
+    for {how, ref} <- [
+          {"an earlier version's commit", "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6"},
+          {"a commit of its own", "1111111111111111111111111111111111111111"}
+        ] do
+      test "gives the access page Phoenix's header in a project on #{how} of ehos_design" do
+        igniter =
+          phx_test_project()
+          |> Igniter.Project.Deps.add_dep(
+            {:ehos_design, "~> 0.2.0",
+             github: "EmpoweredHouse/ehos-tools",
+             sparse: "packages/ehos_design",
+             ref: unquote(ref)},
+            yes?: true
+          )
+          |> install_on(["--yes"])
+          |> apply_igniter!()
+
+        html = content(igniter, "lib/test_web/controllers/access_html.ex")
+
+        assert lines_with(html, "<.header>") == ["        <.header>"]
+        refute html =~ "EhosDesign"
+      end
+    end
+
     test "replaces Phoenix's test of its welcome page with one of the application's page" do
       assert installed() |> content(@page_test) == @application_page_test
     end
