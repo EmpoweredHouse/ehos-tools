@@ -231,7 +231,10 @@ defmodule Ehosctl.Install do
     case {given, parsed.flags[:no_allowed_image_prefixes] == true} do
       # Kept only in the form the platform takes, so its refusal names the options that replace it.
       {[], false} ->
-        kept_prefixes(running, EhosPlatform.ImagePrefixes.check(running || []))
+        kept_prefixes(
+          running,
+          Enum.find(running || [], &(EhosPlatform.ImagePrefixes.check([&1]) != :ok))
+        )
 
       {[], true} ->
         {:ok, nil}
@@ -250,14 +253,17 @@ defmodule Ehosctl.Install do
   defp checked_prefixes(given, :ok), do: {:ok, EhosPlatform.ImagePrefixes.extra(given)}
   defp checked_prefixes(_given, {:error, refusal}), do: {:error, :invalid, refusal}
 
-  defp kept_prefixes(running, :ok), do: {:ok, running}
+  defp kept_prefixes(running, nil), do: {:ok, running}
 
-  defp kept_prefixes(_running, {:error, refusal}),
+  # Named by the commands that take the options: `resources add-database` and the database
+  # list's commands keep the list too, and take neither.
+  defp kept_prefixes(_running, refused),
     do:
       {:error, :invalid,
-       "The EHOS that runs allows an image prefix that ehosctl cannot keep. #{refusal}. Give " <>
-         "--allowed-image-prefix once for each prefix to replace the list, or " <>
-         "--no-allowed-image-prefixes."}
+       "The EHOS that runs allows the image prefix #{inspect(refused)}, which ehosctl cannot " <>
+         "keep: a prefix is a registry host and a path, in lowercase, ending in a slash. Replace " <>
+         "the list with ehosctl upgrade or ehosctl install: give --allowed-image-prefix once for " <>
+         "each prefix, or --no-allowed-image-prefixes. Nothing was changed."}
 
   @doc """
   The option that names the client addresses that Traefik holds outside its bounds of connections

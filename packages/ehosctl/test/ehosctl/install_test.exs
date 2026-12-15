@@ -1767,13 +1767,11 @@ defmodule Ehosctl.InstallTest do
 
       assert ehosctl(~w(install), opts) ==
                {2, "",
-                "ehosctl: The EHOS that runs allows an image prefix that ehosctl cannot keep. " <>
-                  "\"registry/\" is not an image prefix that can be allowed. Give a registry " <>
-                  "host and a path, in lowercase, ending in a slash, such as " <>
-                  "ghcr.io/client-org/. The host has a dot or a port, or is localhost. A prefix " <>
-                  "has no wildcard and at most 200 characters. Nothing was changed. Give " <>
-                  "--allowed-image-prefix once for each prefix to replace the list, or " <>
-                  "--no-allowed-image-prefixes.\n"}
+                "ehosctl: The EHOS that runs allows the image prefix \"registry/\", which " <>
+                  "ehosctl cannot keep: a prefix is a registry host and a path, in lowercase, " <>
+                  "ending in a slash. Replace the list with ehosctl upgrade or ehosctl install: " <>
+                  "give --allowed-image-prefix once for each prefix, or " <>
+                  "--no-allowed-image-prefixes. Nothing was changed.\n"}
 
       refute_received {:server, _server}
 

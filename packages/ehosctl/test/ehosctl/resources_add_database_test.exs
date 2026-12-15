@@ -296,6 +296,24 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       refute_received {:server, _opts}
     end
 
+    # The command keeps the image prefixes, and takes neither option that replaces them.
+    test "refuses image prefixes it cannot keep, naming the commands that replace them", %{
+      opts: opts,
+      argv: argv
+    } do
+      runs(%{allowed_image_prefixes: ["registry/"]})
+
+      assert ehosctl(argv, opts) ==
+               {2, "",
+                "ehosctl: The EHOS that runs allows the image prefix \"registry/\", which " <>
+                  "ehosctl cannot keep: a prefix is a registry host and a path, in lowercase, " <>
+                  "ending in a slash. Replace the list with ehosctl upgrade or ehosctl install: " <>
+                  "give --allowed-image-prefix once for each prefix, or " <>
+                  "--no-allowed-image-prefixes. Nothing was changed.\n"}
+
+      refute_received {:render, _opts}
+    end
+
     test "refuses a name that the running EHOS lists already", %{opts: opts, argv: argv} do
       runs(%{external_databases: [listed("ledger")], external_under_development: true})
 
