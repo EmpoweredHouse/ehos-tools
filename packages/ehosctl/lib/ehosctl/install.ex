@@ -219,7 +219,8 @@ defmodule Ehosctl.Install do
   @doc """
   The image prefixes to allow besides EHOS's own (eh-os D-55): those `--allowed-image-prefix` in
   `parsed` gives, each once, `nil` for `--no-allowed-image-prefixes`, else those the running EHOS
-  allows, `running`. Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks
+  allows, `running`, refused when one of them is not of the form the platform takes, as one set
+  by hand can be. Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks
   it, so `install` and `upgrade` refuse a wrong one before they read or register anything.
   """
   @spec allowed_image_prefixes(Optimus.ParseResult.t(), [String.t()] | nil) ::
@@ -228,8 +229,9 @@ defmodule Ehosctl.Install do
     given = parsed.options[:allowed_image_prefix] || []
 
     case {given, parsed.flags[:no_allowed_image_prefixes] == true} do
+      # Kept only in the form the platform takes, so its refusal names the options that replace it.
       {[], false} ->
-        {:ok, running}
+        kept_prefixes(running, EhosPlatform.ImagePrefixes.check(running || []))
 
       {[], true} ->
         {:ok, nil}
@@ -247,6 +249,15 @@ defmodule Ehosctl.Install do
 
   defp checked_prefixes(given, :ok), do: {:ok, EhosPlatform.ImagePrefixes.extra(given)}
   defp checked_prefixes(_given, {:error, refusal}), do: {:error, :invalid, refusal}
+
+  defp kept_prefixes(running, :ok), do: {:ok, running}
+
+  defp kept_prefixes(_running, {:error, refusal}),
+    do:
+      {:error, :invalid,
+       "The EHOS that runs allows an image prefix that ehosctl cannot keep. #{refusal}. Give " <>
+         "--allowed-image-prefix once for each prefix to replace the list, or " <>
+         "--no-allowed-image-prefixes."}
 
   @doc """
   The option that names the client addresses that Traefik holds outside its bounds of connections

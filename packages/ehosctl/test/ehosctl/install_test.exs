@@ -1760,6 +1760,27 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, %{installed: @running_0_27, allowed_image_prefixes: nil})
     end
 
+    # A list set by hand in the release's values, which the platform would refuse as if given.
+    test "kept from the running EHOS in a form the platform refuses, are refused, naming the options",
+         %{opts: opts} do
+      runs(%{running: @running_0_27, allowed_image_prefixes: ["registry/"]})
+
+      assert ehosctl(~w(install), opts) ==
+               {2, "",
+                "ehosctl: The EHOS that runs allows an image prefix that ehosctl cannot keep. " <>
+                  "\"registry/\" is not an image prefix that can be allowed. Give a registry " <>
+                  "host and a path, in lowercase, ending in a slash, such as " <>
+                  "ghcr.io/client-org/. The host has a dot or a port, or is localhost. A prefix " <>
+                  "has no wildcard and at most 200 characters. Nothing was changed. Give " <>
+                  "--allowed-image-prefix once for each prefix to replace the list, or " <>
+                  "--no-allowed-image-prefixes.\n"}
+
+      refute_received {:server, _server}
+
+      {0, _stdout, ""} = ehosctl(~w(install --no-allowed-image-prefixes), opts)
+      assert_server(opts, %{installed: @running_0_27, allowed_image_prefixes: nil})
+    end
+
     test "are refused with --no-allowed-image-prefixes at once", %{opts: opts} do
       assert ehosctl(
                ~w(install --allowed-image-prefix ghcr.io/demo-org/ --no-allowed-image-prefixes),
