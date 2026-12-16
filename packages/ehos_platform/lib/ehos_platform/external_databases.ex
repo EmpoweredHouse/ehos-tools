@@ -6,7 +6,8 @@ defmodule EhosPlatform.ExternalDatabases do
 
   An entry is a map of the chart's fields alone: `name`, `version`, `host`, `port` (5432 when
   left out), `database`, `ca`, `addressRanges`, `managingRoleSecret` and, when given,
-  `administratorRole` and `gone`, which marks a database gone for good (eh-os D-192). The
+  `administratorRole`, `channelBinding`, which lowers the binding of the managing role's sign-in
+  to TLS (eh-os D-240), and `gone`, which marks a database gone for good (eh-os D-192). The
   managing role's name and password are in a `kubernetes.io/basic-auth`
   Secret in `ehos-data`, `ehos-external-<name>`, which the installer makes, labels and annotates
   with the database's name, so that it never takes over a Secret it did not make.
@@ -40,6 +41,8 @@ defmodule EhosPlatform.ExternalDatabases do
     {"addressRanges", :required, :strings},
     {"managingRoleSecret", :required, :string},
     {"administratorRole", :optional, :string},
+    # eh-os D-240: read back, so no install or upgrade sets a lowered binding back to require.
+    {"channelBinding", :optional, :string},
     # eh-os D-192: read back, so no install or upgrade sets a gone database back.
     {"gone", :optional, :boolean}
   ]
@@ -217,7 +220,8 @@ defmodule EhosPlatform.ExternalDatabases do
         {"ca", &ca_rule/1},
         {"addressRanges", &ranges_rule/1},
         {"managingRoleSecret", &secret_rule/1},
-        {"administratorRole", &administrator_rule/1}
+        {"administratorRole", &administrator_rule/1},
+        {"channelBinding", &channel_binding_rule/1}
       ],
       :ok,
       fn {field, rule} ->
@@ -243,6 +247,11 @@ defmodule EhosPlatform.ExternalDatabases do
         :ok
     end
   end
+
+  defp channel_binding_rule(binding) when binding in [nil, "require", "prefer", "disable"],
+    do: :ok
+
+  defp channel_binding_rule(_binding), do: {:error, "must be require, prefer or disable"}
 
   defp version_rule(version) when is_integer(version) and version in 16..999, do: :ok
 

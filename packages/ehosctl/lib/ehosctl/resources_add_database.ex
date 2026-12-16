@@ -14,8 +14,9 @@ defmodule Ehosctl.ResourcesAddDatabase do
        argument. With `-`, standard input is the pipe, so it cannot ask, and needs `--yes`.
     2. It reads what runs (`Ehosctl.Install.installed/2`), and refuses when nothing runs, when
        the EHOS that runs is before `Ehosctl.Install.external_since/0`, or when it lists the name
-       already: changing or
-       removing an entry is not this command's.
+       already: changing or removing an entry is not this command's. It refuses
+       `--channel-binding` on an EHOS before `Ehosctl.Install.channel_binding_since/0`, which
+       binds no sign-in to a database outside the installation (eh-os D-240).
     3. It reads the release of the version that runs from GitHub (`Ehosctl.EhosRelease`), and
        refuses, as `install` does, when what runs is not that published release's image and chart.
     4. It renders the chart that runs with the list and the new entry
@@ -149,6 +150,14 @@ defmodule Ehosctl.ResourcesAddDatabase do
             "Your own role on the server. EHOS lets it grant the groups of each schema. " <>
               "Optional."
         ],
+        channel_binding: [
+          long: "--channel-binding",
+          value_name: "VALUE",
+          help:
+            "How EHOS binds the sign-in to the TLS connection: require, prefer or disable. " <>
+              "If not given, require. Give prefer for a server that cannot bind, and disable behind " <>
+              "a proxy that ends TLS."
+        ],
         password_file: [
           long: "--password-file",
           value_name: "PATH",
@@ -180,6 +189,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
          {:ok, installed} <- Install.installed(name, opts),
          :ok <- Install.settled(installed, name, opts),
          {:ok, version} <- running_version(installed.running, name),
+         :ok <- channel_binding_taken(entry, version, name),
          :ok <- not_listed(installed.external_databases, entry["name"], name),
          {:ok, release, described} <- EhosRelease.find(version, opts),
          {:ok, wanted} <- EhosRelease.installable(release, described),
@@ -310,6 +320,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
       "managingRoleSecret" => ExternalDatabases.secret_name(name)
     }
     |> maybe_put("administratorRole", parsed.options[:administrator_role])
+    |> maybe_put("channelBinding", parsed.options[:channel_binding])
   end
 
   defp maybe_put(map, _key, nil), do: map
@@ -345,6 +356,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
   defp subject("addressRanges"), do: "Each --address-range"
   defp subject("managingRoleSecret"), do: "The Secret of the managing role"
   defp subject("administratorRole"), do: "--administrator-role"
+  defp subject("channelBinding"), do: "--channel-binding"
 
   # The command the person ran, with the password on standard input, which needs --yes.
   defp again(%{args: args, options: options}, installation) do
@@ -355,11 +367,16 @@ defmodule Ehosctl.ResourcesAddDatabase do
         do: " --administrator-role #{Shell.word(options.administrator_role)}",
         else: ""
 
+    binding =
+      if options[:channel_binding],
+        do: " --channel-binding #{Shell.word(options.channel_binding)}",
+        else: ""
+
     "ehosctl resources add-database #{Shell.word(args.name)} " <>
       "--installation #{Shell.word(installation)} --host #{Shell.word(options.host)} " <>
       "--port #{options.port} --database #{Shell.word(options.database)} " <>
       "--version #{options.version} --ca-file #{Shell.word(options.ca_file)}#{ranges} " <>
-      "--username #{Shell.word(options.username)}#{role} --password-file - --yes"
+      "--username #{Shell.word(options.username)}#{role}#{binding} --password-file - --yes"
   end
 
   # The value refused, where the rule does not name it already.
@@ -445,6 +462,24 @@ defmodule Ehosctl.ResourcesAddDatabase do
          to_do: ["ehosctl upgrade --installation #{name}"]
        )}
 
+  # An EHOS before it binds no sign-in to a database outside: even require, asked for, would not
+  # be held.
+  defp channel_binding_taken(%{"channelBinding" => _binding}, version, name) do
+    if Install.channel_binding?(version),
+      do: :ok,
+      else:
+        {:error, :invalid,
+         Failure.new("ehosctl changed nothing.",
+           reason:
+             "#{name} runs EHOS #{Refusal.shown(version)}, which does not take " <>
+               "--channel-binding. It starts in #{Install.channel_binding_since()}.",
+           advice: "Upgrade EHOS first, or add the database without --channel-binding:",
+           to_do: ["ehosctl upgrade --installation #{name}"]
+         )}
+  end
+
+  defp channel_binding_taken(_entry, _version, _name), do: :ok
+
   defp not_listed(listed, database, name) do
     if Enum.any?(listed || [], &(&1["name"] == database)),
       do:
@@ -492,22 +527,46 @@ defmodule Ehosctl.ResourcesAddDatabase do
   defp preview(entry, name, wanted) do
     secret = "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"
 
-    Output.lines([
-      "ehosctl adds the database #{entry["name"]} outside the installation to #{name}, which " <>
-        "runs EHOS #{wanted["version"]}:",
-      Output.values(
-        [
-          {"Server", "#{entry["host"]}:#{entry["port"]}"},
-          {"Database", entry["database"]},
-          {"PostgreSQL", Integer.to_string(entry["version"])},
-          {"Address ranges", Enum.join(entry["addressRanges"], ", ")},
-          {"CA", certificates(entry["ca"])},
-          {"Managing role", "In the Secret #{secret}"}
-        ] ++ administrator(entry["administratorRole"])
-      ),
-      "ehosctl writes the Secret, then installs EHOS #{wanted["version"]} again with the " <>
-        "database in its list."
-    ])
+    Output.lines(
+      [
+        "ehosctl adds the database #{entry["name"]} outside the installation to #{name}, which " <>
+          "runs EHOS #{wanted["version"]}:",
+        Output.values(
+          [
+            {"Server", "#{entry["host"]}:#{entry["port"]}"},
+            {"Database", entry["database"]},
+            {"PostgreSQL", Integer.to_string(entry["version"])},
+            {"Address ranges", Enum.join(entry["addressRanges"], ", ")},
+            {"CA", certificates(entry["ca"])},
+            {"Managing role", "In the Secret #{secret}"}
+          ] ++
+            administrator(entry["administratorRole"]) ++
+            channel_binding(entry["channelBinding"], wanted["version"])
+        ),
+        "ehosctl writes the Secret, then installs EHOS #{wanted["version"]} again with the " <>
+          "database in its list."
+      ] ++ lowered(entry["channelBinding"])
+    )
+  end
+
+  # Before the question, so the person answers knowing what a lower value leaves open.
+  defp lowered(binding) when binding in ["prefer", "disable"],
+    do: [
+      "",
+      Output.warning(
+        "The sign-in to the database is not bound to TLS at --channel-binding #{binding}.",
+        "A person on the path with a certificate from its CA can take the managing role's " <>
+          "password. Give it only for a server that cannot bind the sign-in."
+      )
+    ]
+
+  defp lowered(_binding), do: []
+
+  # Shown only where the EHOS that runs binds the sign-in: an earlier one binds nothing.
+  defp channel_binding(binding, version) do
+    if Install.channel_binding?(version),
+      do: [{"Channel binding", binding || "require"}],
+      else: []
   end
 
   defp administrator(nil), do: []
