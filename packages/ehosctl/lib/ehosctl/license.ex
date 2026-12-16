@@ -15,14 +15,15 @@ defmodule Ehosctl.License do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.ManifestFile
   alias Ehosctl.Output
   alias Ehosctl.Refusal
 
   @path "/api/v1/license"
   @look "ehosctl license show"
-  # EHOS keeps a license of at most 16 000 bytes.
-  @max_bytes 16_000
+  # EHOS keeps a license of at most 16 000 bytes, once the line break at its end is trimmed.
+  @max_bytes 16_000 + 2
   @fields ~w(jti edition org features report issued_at not_before expires_at in_force)
   @states ~w(unregistered ce ee ee_lapsed)
 
@@ -59,7 +60,8 @@ defmodule Ehosctl.License do
           name: "install",
           about:
             "Install a license from the file that EmpoweredHouse gave you. EHOS checks the " <>
-              "license before it keeps it. A newer license takes over from an older one at once.",
+              "license before it keeps it. The license in force is the newest Enterprise " <>
+              "license in its period, or else the newest Community license.",
           args: [
             file: [
               value_name: "FILE",
@@ -86,22 +88,34 @@ defmodule Ehosctl.License do
 
   def call([:install], %{args: %{file: file}}, opts) do
     read = [what: "license file", file_bytes: @max_bytes]
+    look = Config.command(@look, Keyword.fetch!(opts, :installation))
 
-    with {:ok, token} <- ManifestFile.read(file, read) do
+    with {:ok, content} <- ManifestFile.read(file, read),
+         {:ok, token} <- token(content, file) do
       Api.write(
         opts,
-        {:post, @path, %{license: String.trim(token)}},
+        {:post, @path, %{license: token}},
         [
           status: 201,
           key: nil,
           valid?: &license?/1,
           only: &Map.take(&1, @fields),
-          look: @look
+          look: look
         ],
-        &installed/1
+        &installed(&1, look)
       )
     end
   end
+
+  defp token(content, file) do
+    case String.trim(content) do
+      "" -> {:error, :invalid, "#{where(file)} is empty, so it is not a license file."}
+      token -> {:ok, token}
+    end
+  end
+
+  defp where("-"), do: "stdin"
+  defp where(file), do: Refusal.shown(file)
 
   # What a reading is (eh-os `docs/installation-api.md`); fields a later EHOS adds are dropped.
   defp reading(
@@ -156,15 +170,17 @@ defmodule Ehosctl.License do
 
   defp time?(_at), do: false
 
-  defp installed(license),
+  defp installed(license, look),
     do:
       "Installed the #{edition(license["edition"])} license for #{Refusal.shown(license["org"])}." <>
-        in_force(license["in_force"])
+        in_force(license["in_force"], look)
 
-  defp in_force(true), do: " It is in force."
+  defp in_force(true, _look), do: " It is in force."
 
-  defp in_force(false),
-    do: " It is not in force now. Run ehosctl license show to see the license in force."
+  defp in_force(false, look),
+    do:
+      " It is not in force now." <>
+        Output.offered([" ", {:command, look}, " shows the license in force."])
 
   defp shown(reading) do
     """
@@ -214,7 +230,7 @@ defmodule Ehosctl.License do
   defp edition("ce"), do: "Community"
   defp edition("ee"), do: "Enterprise"
 
-  defp features([]), do: "none"
+  defp features([]), do: "no Enterprise features"
   defp features(features), do: Enum.map_join(features, ", ", &Refusal.shown/1)
 
   defp until(nil), do: "no end"

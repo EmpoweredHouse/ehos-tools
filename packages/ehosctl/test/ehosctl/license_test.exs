@@ -5,11 +5,11 @@ defmodule Ehosctl.LicenseTest do
 
   @moduletag :tmp_dir
 
-  # EHOS's own sentences (eh-os `EhosWeb.LicenseLive.refusal/1`).
+  # EHOS's own sentences, as its API answers them (eh-os `docs/installation-api.md`).
   @forbidden "Reading and installing a license needs ehos.license.manage. Ask an administrator " <>
                "of EHOS for the role ehos.administrator."
   @sub "The license is for another installation. Ask EmpoweredHouse for a license for the " <>
-         "identifier on this page."
+         "identifier of this installation."
 
   # A license as eh-os's `docs/installation-api.md` gives it.
   @ee %{
@@ -59,9 +59,9 @@ defmodule Ehosctl.LicenseTest do
                 Valid until              16 December 2027, 10:00 UTC
                 Report                   every 7 days
 
-                 EDITION     FEATURES  FROM                         UNTIL                        IN FORCE
-                 Enterprise  sso       16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
-                 Community   none      16 December 2026, 10:00 UTC  no end                       no
+                 EDITION     FEATURES                FROM                         UNTIL                        IN FORCE
+                 Enterprise  sso                     16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
+                 Community   no Enterprise features  16 December 2026, 10:00 UTC  no end                       no
                 """, ""}
     end
 
@@ -130,8 +130,29 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(["license", "install", file], opts) ==
                {0,
-                "Installed the Enterprise license for Kestrow. It is not in force now. Run " <>
-                  "ehosctl license show to see the license in force.\n", ""}
+                "Installed the Enterprise license for Kestrow. It is not in force now. " <>
+                  "`ehosctl license show --installation local` shows the license in force.\n", ""}
+    end
+
+    test "reads the license from stdin with -", %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license", 201, %{@ce | "in_force" => true})
+      mock_stdin("eyJ.token.sig\r\n")
+
+      assert ehosctl(~w(license install -), opts) ==
+               {0, "Installed the Community license for Kestrow. It is in force.\n", ""}
+
+      assert json_requests(provider, "POST /api/v1/license") == [
+               json_request("/api/v1/license", %{"license" => "eyJ.token.sig"})
+             ]
+    end
+
+    test "refuses an empty license before anything is sent", %{provider: provider, opts: opts} do
+      mock_stdin("\n")
+
+      assert ehosctl(~w(license install -), opts) ==
+               {2, "", "ehosctl: stdin is empty, so it is not a license file.\n"}
+
+      assert FakeProvider.requests(provider, "POST /api/v1/license") == []
     end
 
     test "says EHOS's refusal of a license", %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
@@ -150,5 +171,11 @@ defmodule Ehosctl.LicenseTest do
       assert stderr =~ "ehosctl cannot read it"
       assert FakeProvider.requests(provider, "POST /api/v1/license") == []
     end
+  end
+
+  defp mock_stdin(input) do
+    stub(Ehosctl.TerminalMock, :read_input, fn count ->
+      binary_part(input, 0, min(count, byte_size(input)))
+    end)
   end
 end
