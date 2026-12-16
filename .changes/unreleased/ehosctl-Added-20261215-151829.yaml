@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl install` and `ehosctl upgrade` take `--allowed-image-prefix PREFIX`, given once for each registry path such as `ghcr.io/client-org/`, so an environment can run an application whose image comes from outside `ghcr.io/empoweredhouse/`. A later upgrade keeps the list, and `--no-allowed-image-prefixes` sets it back to the images of EHOS alone. `EhosPlatform.Install.server/1` takes `:allowed_image_prefixes`, and `installed/1` reads them back.
-time: 2026-12-15T15:18:29.870933+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1646

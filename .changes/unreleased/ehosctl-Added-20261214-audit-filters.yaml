@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl audit` takes `--app` or `--env` to list the decisions in one application or one environment, and `--outcome allowed` or `--outcome refused` to list one kind of decision. With an installation of EHOS that does not narrow the audit record yet, `ehosctl audit` says so and exits with 1.
-time: 2026-12-14T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2364

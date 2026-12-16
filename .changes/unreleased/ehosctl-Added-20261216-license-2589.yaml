@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl license show` shows the identifier of the installation, its state and its licenses, and `ehosctl license install FILE` installs a license from its file, or from stdin with `-`. Each needs the role `ehos.administrator` for the whole platform.
-time: 2026-12-16T10:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2589

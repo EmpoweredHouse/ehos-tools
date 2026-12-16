@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    `ehosctl upgrade` reads the release of EHOS again after its question, and `install` and `upgrade` again after `--github-app` registers an app. Each changes nothing if another command installed or upgraded EHOS since its first read. After a registration, it also names the app to delete on GitHub. Before, they wrote back the settings they read first, such as allowed domains that the other command removed.
-time: 2026-12-15T15:46:11.035873+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1646

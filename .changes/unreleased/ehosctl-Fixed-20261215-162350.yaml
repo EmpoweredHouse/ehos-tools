@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    `ehosctl install`, `upgrade` and the commands that change the databases outside the installation read the release of EHOS again just before they install the chart, after the prerequisites. If another command changed the release since they read it, they do not install the chart over it, and say what they wrote before. Before, a change made while they installed the prerequisites was written over.
-time: 2026-12-15T16:23:50.540345+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1648
