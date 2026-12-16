@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl license register` registers the installation with the license server. It prints the address and the code to enter there, and waits until the registration ends. With `--no-wait`, it does not wait. `ehosctl license refresh` has EHOS send its report now, and `ehosctl license report on|off` sends the full report or only its minimum. `ehosctl license show` also shows the license server, the last registration and the last report exactly as EHOS sent it.
+time: 2026-12-16T11:40:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2607
