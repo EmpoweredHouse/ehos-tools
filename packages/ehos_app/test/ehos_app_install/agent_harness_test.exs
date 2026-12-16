@@ -436,9 +436,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
             "Someone in the company lets them in, by an invitation or a grant: they are a person in EHOS",
             "They come to this application by themselves: they hold an account of the application",
             "need no role of the company",
+            "nobody in the company lets them in",
+            "they reach this application alone, and no other application acts for them",
             "the operator can be the controller of their personal data",
             "the sign-in mail stays well under EHOS's daily mail limit",
-            "If none fits, stop and ask EHOS's maintainers for a decision."
+            "If none fits, stop and ask EHOS's maintainers for a decision.",
+            "Its session cookie named with `__Host-`",
+            "the same answer whether an account exists or not",
+            "never the leftmost entry and never `remote_ip`",
+            "No role with `may_grant`, and a test of the domain that holds it."
           ] do
         assert planning =~ fact
       end
@@ -450,19 +456,31 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert architecture =~ record
 
       web = flat.(content(example, "lib/test_web/AGENTS.md"))
-      assert web =~ "but for one kind of job below and an account of the application's own."
+
+      assert web =~
+               "but for one kind of job below and a request from an account the application keeps"
+
+      assert web =~ "People the company lets in sign in through EHOS at `/auth/ehos`"
 
       account =
         flat.(
           item(
             content(example, "lib/test_web/AGENTS.md"),
-            "**An account of the application's own**"
+            "**A request from an account the application keeps**"
           )
         )
 
-      assert account =~ record
-      assert account =~ "A page never dispatches."
-      assert account =~ "which only the `by:` of what an account issues names"
+      for fact <- [
+            record,
+            "Only a request that carries a valid session of an account takes this path.",
+            "A staff member's request goes through `call/3` as always",
+            "A page never dispatches.",
+            "which only the `by:` of what an account issues names",
+            "an idempotency key that starts with the account's identifier",
+            "takes its identifier from the session, never from the params"
+          ] do
+        assert account =~ fact
+      end
     end
 
     # ehos-tools#706: what gets in the way is fixed where the platform is, and listed where the

@@ -124,7 +124,8 @@ acts as the domain's seed actor `:sample_data`, or as a `:system` actor of that 
 `/ehos-app:sample-data` moves it, and no other code in `lib/` acts as `:sample_data`. So what a
 person sends through a page, a controller or `/api` (a form, an upload, an import they start there)
 never goes to `dispatch/3`, from a page, a controller or a context, nor as a `:system` actor but for
-one kind of job below. The one exception is a background job a person starts there, such as an
+one kind of job below and a request from an account the application keeps (eh-os D-242, the web
+layer's `AGENTS.md`). One exception is a background job a person starts there, such as an
 upload an Oban job processes after their credential has expired. The request that
 starts it goes through `call/3` like any other: it sends a command as the person, such as one that
 records the upload, and enqueues the job only once that command is accepted, so the `Authorizer` and

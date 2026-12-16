@@ -57,7 +57,8 @@ Use `AGENTS.md`, the nested guides and topic docs as the contract; these are rev
   page, through a context function that calls `EhosContract.call/3` with the person's actor; flag
   anything a person sends through a page, a controller or `/api` (a form, an upload, an import they
   start there) that reaches `EhosContract.dispatch/3` from a page, a controller or a context, or
-  goes as a `:system` actor, but for the job below, a page that hands a context a struct, and a
+  goes as a `:system` actor, but for the job below and an account's request through the context the
+  web layer's `AGENTS.md` names for accounts (eh-os D-242), a page that hands a context a struct, and a
   form's text converted by hand rather than sent to `call/3` with `form: true`. A
   scheduled job, the sample-data seed and a task run from a shell may dispatch. A page that builds
   its changeset with `EhosContract.Form.changeset` for the person's feedback is not one. A
