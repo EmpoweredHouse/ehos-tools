@@ -344,7 +344,7 @@ defmodule Ehosctl.LicenseTest do
                  "code no longer counts." <> String.trim_trailing(@again)
     end
 
-    test "stops after 30 minutes on this computer's clock, whatever time the code ends",
+    test "stops after 65 minutes on this computer's clock, whatever time the code ends",
          %{provider: provider, opts: opts} do
       far = %{@registration | "expires_at" => "2999-01-01T00:00:00Z"}
       api(provider, "POST", "/api/v1/license/register", 201, far)
@@ -355,7 +355,7 @@ defmodule Ehosctl.LicenseTest do
       assert stderr |> String.split("\n") |> Enum.at(-2) ==
                "ehosctl: Nobody entered the code in time." <> String.trim_trailing(@again)
 
-      assert length(FakeProvider.requests(provider, "GET /api/v1/license")) == 361
+      assert length(FakeProvider.requests(provider, "GET /api/v1/license")) == 781
     end
 
     test "says EHOS's refusal when the chart names no license server",

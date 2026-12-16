@@ -33,13 +33,13 @@ defmodule Ehosctl.License do
   @states ~w(unregistered ce ee ee_lapsed)
   @registration_fields ~w(user_code verification_uri verification_uri_complete expires_at state)
   @registration_states ~w(pending registered denied expired failed)
-  # How often `register` reads the registration while it waits, and the most it waits past the
-  # code's end.
+  # How often `register` reads the registration while it waits.
   @poll_ms 5_000
-  # How long `register` waits at most, on this computer's monotonic clock: longer than a code
-  # lives, so EHOS, which marks a code past its end as expired, ends the wait first. The
-  # workstation's wall clock is not compared with the license server's.
-  @wait_ms :timer.minutes(30)
+  # How long `register` waits at most, on this computer's monotonic clock: longer than the hour a
+  # code lives at most (eh-os `docs/licensing-protocol.md`), so EHOS, which marks a code past its
+  # end as expired, ends the wait first. The workstation's wall clock is not compared with the
+  # license server's.
+  @wait_ms :timer.minutes(65)
 
   @impl Ehosctl.Command
   def name, do: :license
