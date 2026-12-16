@@ -196,6 +196,170 @@ defmodule Ehosctl.LicenseTest do
     end
   end
 
+  # How the installation reports, as eh-os `docs/installation-api.md` gives it.
+  @report %{
+    "full" => true,
+    "next_at" => "2026-12-23T10:00:00Z",
+    "last" => %{
+      "body" => "eyJhbGciOiJFZDI1NTE5In0.eyJsaWNlbnNlIjoibGljZW5zZS0xIn0.c2ln",
+      "sent_at" => "2026-12-16T10:00:00Z",
+      "result" => "ok"
+    }
+  }
+
+  @registration %{
+    "user_code" => "KQTR-WMZB",
+    "verification_uri" => "https://get-license.empowered.house/register",
+    "verification_uri_complete" => "https://get-license.empowered.house/register?code=KQTR-WMZB",
+    "expires_at" => "2026-12-16T10:15:00Z",
+    "state" => "pending"
+  }
+
+  defp reading(registration, state \\ "ce") do
+    %{
+      "identifier" => "installation-id",
+      "state" => state,
+      "in_force" => if(state == "ce", do: %{@ce | "in_force" => true}),
+      "licenses" => if(state == "ce", do: [%{@ce | "in_force" => true}], else: []),
+      "known_features" => [],
+      "server" => "https://get-license.empowered.house",
+      "registration" => registration,
+      "report" => @report
+    }
+  end
+
+  describe "license show, from an EHOS that reports" do
+    test "shows the license server, the registration and the last report exactly as sent",
+         %{provider: provider, opts: opts} do
+      api(
+        provider,
+        "GET",
+        "/api/v1/license",
+        200,
+        reading(%{@registration | "state" => "registered"})
+      )
+
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+      assert stdout =~ "License server           https://get-license.empowered.house\n"
+      assert stdout =~ "Report                   full\n"
+      assert stdout =~ "Registration             registered, code KQTR-WMZB\n"
+      assert stdout =~ "Last report              16 December 2026, 10:00 UTC, ok\n"
+      assert stdout =~ "\n" <> @report["last"]["body"] <> "\n"
+    end
+  end
+
+  describe "license register" do
+    setup do
+      stub_virtual_clock()
+      :ok
+    end
+
+    test "prints the code and the address, and waits until the installation is registered",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+      {:ok, answers} = Agent.start_link(fn -> [reading(@registration, "unregistered")] end)
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1/license", fn _request ->
+        case Agent.get_and_update(answers, fn
+               [one] -> {one, []}
+               [one | rest] -> {one, rest}
+               [] -> {nil, []}
+             end) do
+          nil -> {200, reading(%{@registration | "state" => "registered"})}
+          answer -> {200, answer}
+        end
+      end)
+
+      assert {0, stdout, stderr} = ehosctl(~w(license register), opts)
+      assert stderr =~ "https://get-license.empowered.house/register?code=KQTR-WMZB"
+      assert stderr =~ "KQTR-WMZB"
+      assert stdout =~ "The installation is registered.\n"
+      assert stdout =~ "State                    Community\n"
+    end
+
+    test "with --no-wait, prints the code and does not wait", %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+
+      assert {0, stdout, ""} = ehosctl(~w(license register --no-wait), opts)
+      assert stdout =~ "enter the code KQTR-WMZB"
+      assert FakeProvider.requests(provider, "GET /api/v1/license") == []
+    end
+
+    test "says when the administrator refused the registration", %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+
+      api(
+        provider,
+        "GET",
+        "/api/v1/license",
+        200,
+        reading(%{@registration | "state" => "denied"}, "unregistered")
+      )
+
+      assert {1, "", stderr} = ehosctl(~w(license register), opts)
+      assert stderr =~ "The registration was refused on the license server."
+    end
+
+    test "says EHOS's refusal when the chart names no license server",
+         %{provider: provider, opts: opts} do
+      message = "This installation has no address of the license server."
+
+      api(provider, "POST", "/api/v1/license/register", 409, %{
+        "error" => "off",
+        "message" => message
+      })
+
+      assert {_code, "", "ehosctl: " <> ^message <> "\n"} = ehosctl(~w(license register), opts)
+    end
+  end
+
+  describe "license refresh" do
+    test "says that EHOS sent the report, and shows the licenses after it",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/refresh", 200, reading(nil))
+
+      assert {0, stdout, ""} = ehosctl(~w(license refresh), opts)
+      assert stdout =~ "EHOS sent the report, and the license server answered.\n"
+      assert stdout =~ "State                    Community\n"
+    end
+
+    test "says EHOS's words when the license server does not answer",
+         %{provider: provider, opts: opts} do
+      message =
+        "The license server did not answer as expected: The license server gave no answer " <>
+          "within 10 seconds. The licenses that the installation holds stay in force."
+
+      api(provider, "POST", "/api/v1/license/refresh", 502, %{
+        "error" => "license_server",
+        "message" => message
+      })
+
+      assert {_code, "", stderr} = ehosctl(~w(license refresh), opts)
+      assert stderr =~ message
+    end
+  end
+
+  describe "license report" do
+    test "turns the full report off and on", %{provider: provider, opts: opts} do
+      api(provider, "PUT", "/api/v1/license/report", 200, %{@report | "full" => false})
+
+      assert ehosctl(~w(license report off), opts) ==
+               {0,
+                "EHOS sends only the minimum of the report from now on: the license and its version.\n",
+                ""}
+
+      assert json_requests(provider, "PUT /api/v1/license/report") == [
+               json_request("/api/v1/license/report", %{"report" => "off"})
+             ]
+    end
+
+    test "refuses a word other than on or off before anything is sent",
+         %{provider: provider, opts: opts} do
+      assert {2, "", _stderr} = ehosctl(~w(license report maybe), opts)
+      assert FakeProvider.requests(provider, "PUT /api/v1/license/report") == []
+    end
+  end
+
   defp mock_stdin(input) do
     stub(Ehosctl.TerminalMock, :read_input, fn count ->
       binary_part(input, 0, min(count, byte_size(input)))
