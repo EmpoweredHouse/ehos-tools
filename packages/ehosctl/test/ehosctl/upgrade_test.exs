@@ -1476,6 +1476,36 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == []
     end
 
+    test "takes out the prefix --remove-allowed-image-prefix gives, and says the list it leaves",
+         %{opts: opts} do
+      runs(recorded("0.26.0"), %{
+        allowed_image_prefixes: ["ghcr.io/legacy-org/", "ghcr.io/demo-org/"]
+      })
+
+      assert {0, moved, ""} =
+               ehosctl(~w(upgrade --remove-allowed-image-prefix ghcr.io/legacy-org/), opts)
+
+      assert moved =~
+               "\n  Images    from ghcr.io/empoweredhouse/ and ghcr.io/demo-org/, and from no " <>
+                 "other prefix\n"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.27.0", allowed_image_prefixes: ["ghcr.io/demo-org/"])}
+             ]
+    end
+
+    test "given --remove-allowed-image-prefix on the version that runs, names it in the command that installs it",
+         %{opts: opts} do
+      runs(recorded("0.27.0"), %{allowed_image_prefixes: ["ghcr.io/legacy-org/"]})
+
+      assert ehosctl(~w(upgrade --remove-allowed-image-prefix ghcr.io/legacy-org/), opts) ==
+               {0, already("0.27.0", " --remove-allowed-image-prefix ghcr.io/legacy-org/"),
+                not_applied("the image prefixes")}
+
+      assert said() == []
+    end
+
     # Before the cluster is read or a GitHub App is registered.
     test "refuses a prefix that is not a registry and a path ending in a slash", %{opts: opts} do
       runs(recorded("0.26.0"))

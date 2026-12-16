@@ -243,7 +243,7 @@ defmodule Ehosctl.Install do
   allows, `running`, refused when one of them is not of the form the platform takes, as one set
   by hand can be, less those `--remove-allowed-image-prefix` gives (`nil` when none is left).
   Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks it, so `install`
-  and `upgrade` refuse a wrong one before they read or register anything; `removable/2` checks
+  and `upgrade` refuse a wrong one before they read or register anything; `kept/3` checks
   that `running` holds those to remove.
   """
   @spec allowed_image_prefixes(Optimus.ParseResult.t(), [String.t()] | nil) ::
@@ -255,14 +255,7 @@ defmodule Ehosctl.Install do
     case {given, parsed.flags[:no_allowed_image_prefixes] == true, removed} do
       # Kept only in the form the platform takes, so its refusal names the options that replace it.
       {[], false, removed} ->
-        with {:ok, kept} <-
-               kept_prefixes(
-                 running,
-                 Enum.find(running || [], &(EhosPlatform.ImagePrefixes.check([&1]) != :ok))
-               ),
-             :ok <- removed_form(removed, EhosPlatform.ImagePrefixes.check(removed)) do
-          {:ok, without(kept, removed)}
-        end
+        removed_from(running, removed)
 
       {_given, _no, [_removed | _rest]} ->
         {:error, :invalid,
@@ -284,16 +277,21 @@ defmodule Ehosctl.Install do
     end
   end
 
-  @doc """
-  `:ok` when the list the running EHOS allows, `running`, holds each prefix
-  `--remove-allowed-image-prefix` in `parsed` gives (ehos-tools#1664), refused otherwise with the
-  list it holds: a prefix not in it, such as EHOS's own or the GitHub App owner's, which the
-  chart adds, cannot be taken out of it.
-  """
-  @spec removable(Optimus.ParseResult.t(), [String.t()] | nil) ::
-          :ok | {:error, :invalid, Ehosctl.Failure.message()}
-  def removable(parsed, running) do
-    case (parsed.options[:remove_allowed_image_prefix] || []) -- (running || []) do
+  defp removed_from(running, removed) do
+    with {:ok, kept} <-
+           kept_prefixes(
+             running,
+             Enum.find(running || [], &(EhosPlatform.ImagePrefixes.check([&1]) != :ok))
+           ),
+         :ok <- removed_form(EhosPlatform.ImagePrefixes.check(removed)) do
+      {:ok, without(kept, removed)}
+    end
+  end
+
+  # ehos-tools#1664: each prefix to remove is in the list that runs. One not in it, such as EHOS's
+  # own or the GitHub App owner's, which the chart adds, cannot be taken out of it.
+  defp removable(parsed, running) do
+    case Enum.uniq(parsed.options[:remove_allowed_image_prefix] || []) -- (running || []) do
       [] ->
         :ok
 
@@ -308,8 +306,8 @@ defmodule Ehosctl.Install do
   defp held(running) when running in [nil, []], do: "none"
   defp held(running), do: Enum.join(running, ", ")
 
-  defp removed_form(_removed, :ok), do: :ok
-  defp removed_form(_removed, {:error, refusal}), do: {:error, :invalid, refusal}
+  defp removed_form(:ok), do: :ok
+  defp removed_form({:error, refusal}), do: {:error, :invalid, refusal}
 
   defp without(kept, []), do: kept
 
@@ -514,7 +512,15 @@ defmodule Ehosctl.Install do
          # eh-os D-229: nil, which the installer reads as the list Traefik's release has.
          {:ok, ingress_uncapped} <- ingress_uncapped(parsed) do
       owner = github_app_owner(parsed, installed, version)
-      moved = moved_image_prefix(installed.github_app_owner, owner, image_prefixes)
+
+      moved =
+        moved_image_prefix(
+          installed.github_app_owner,
+          owner,
+          image_prefixes,
+          parsed.options[:remove_allowed_image_prefix] || []
+        )
+
       prefixes = with_moved(image_prefixes, moved)
 
       {:ok,
@@ -559,10 +565,11 @@ defmodule Ehosctl.Install do
   defp owner_of(false, _parsed, _installed), do: nil
 
   # eh-os D-237: the old owner's images can run in an environment now, and a pod that restarts
-  # needs its prefix still. EHOS's own is always allowed, and one in the list is there already.
-  defp moved_image_prefix(old, owner, prefixes) do
+  # needs its prefix still. EHOS's own is always allowed, one in the list is there already, and
+  # one the person removes in the same command is not put back.
+  defp moved_image_prefix(old, owner, prefixes, removed) do
     if is_binary(old) and not same_owner?(old, owner) and
-         ImagePrefixes.owner(old) not in [ImagePrefixes.ehos() | prefixes || []],
+         ImagePrefixes.owner(old) not in ([ImagePrefixes.ehos() | prefixes || []] ++ removed),
        do: ImagePrefixes.owner(old)
   end
 
@@ -1853,14 +1860,34 @@ defmodule Ehosctl.Install do
   # A failure after Helm wrote the moved prefix: a run again sees no change of owner and says
   # nothing of it, so it is said now, read again from the cluster (ehos-tools#1664).
   defp moved_left(name, version, opts) do
-    with moved when is_binary(moved) <- Keyword.get(opts, :moved_image_prefix),
-         {:ok, %{allowed_image_prefixes: [_ | _] = prefixes}} <- installed(name, opts),
-         true <- moved in prefixes do
-      " " <> moved_said(moved, name, version)
-    else
-      _not_written -> ""
+    case Keyword.get(opts, :moved_image_prefix) do
+      nil -> ""
+      moved -> moved_after(installed(name, opts), moved, name, version)
     end
   end
+
+  # As `app_left/3`: a revision that failed or did not end may hold the prefix while the deployed
+  # one does not, so the values read cannot tell.
+  defp moved_after({:ok, %{last: %{status: status}}}, moved, name, version)
+       when status not in ["uninstalled", "superseded", "deployed"],
+       do: " " <> moved_uncertain(moved, name, version)
+
+  defp moved_after({:ok, %{allowed_image_prefixes: prefixes}}, moved, name, version) do
+    if moved in (prefixes || []), do: " " <> moved_said(moved, name, version), else: ""
+  end
+
+  defp moved_after({:error, _kind, _message}, moved, name, version),
+    do: " " <> moved_uncertain(moved, name, version)
+
+  defp moved_uncertain(moved, name, version),
+    do:
+      "ehosctl could not tell whether EHOS allows the images under #{moved} now: Helm may " <>
+        "have added the prefix to the allowed image prefixes. Once the Helm release ehos has a " <>
+        "deployed revision again, if it still allows them and no application uses them, " <>
+        Output.offered(
+          ["remove the prefix with ", {:command, removal_command(moved, name, version)}, "."],
+          "remove the prefix with ehosctl install --remove-allowed-image-prefix."
+        )
 
   # It names the prefix alone, so a list changed since is not written back (ehos-tools#1664).
   defp moved_said(moved, name, version),
@@ -1870,10 +1897,7 @@ defmodule Ehosctl.Install do
         Output.offered(
           [
             " When no application uses them, remove the prefix with ",
-            {:command,
-             "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
-               "#{EhosPlatform.Shell.word(version)} --remove-allowed-image-prefix " <>
-               "#{EhosPlatform.Shell.word(moved)}"},
+            {:command, removal_command(moved, name, version)},
             "."
           ],
           " When no application uses them, remove the prefix with ehosctl install " <>
@@ -2048,4 +2072,10 @@ defmodule Ehosctl.Install do
   defp switch_passphrase(name, opts) do
     if Keyword.get(opts, :switch_traefik, false), do: Ehosctl.Server.passphrase(name, opts)
   end
+
+  defp removal_command(moved, name, version),
+    do:
+      "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
+        "#{EhosPlatform.Shell.word(version)} --remove-allowed-image-prefix " <>
+        "#{EhosPlatform.Shell.word(moved)}"
 end

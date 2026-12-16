@@ -1922,11 +1922,69 @@ defmodule Ehosctl.InstallTest do
           opts
         )
 
-      assert stderr =~
-               "The images under ghcr.io/old-org/ stay allowed: ehosctl added the prefix to " <>
-                 "the allowed image prefixes, so that applications that use them keep " <>
-                 "running. When no application uses them, remove the prefix with " <>
-                 "`#{removal("ghcr.io/old-org/")}`."
+      assert stderr ==
+               "ehosctl: The console did not become ready. The images under ghcr.io/old-org/ " <>
+                 "stay allowed: ehosctl added the prefix to the allowed image prefixes, so " <>
+                 "that applications that use them keep running. When no application uses " <>
+                 "them, remove the prefix with `#{removal("ghcr.io/old-org/")}`." <>
+                 kept_app() <> "\n"
+    end
+
+    # Helm left a revision that failed or did not end, and the release that is deployed is the
+    # old one: whether the prefix runs cannot be read, so it is said as possible.
+    test "of the app replaced is said possibly moved when Helm's revision did not end",
+         %{opts: opts} do
+      for last <- [
+            %{revision: 5, status: "failed", description: "context deadline exceeded"},
+            %{revision: 5, status: "pending-upgrade", description: "Preparing upgrade"}
+          ] do
+        Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
+        runs(%{running: @running_0_42, github_app: "Iv23liOld", github_app_owner: "Old-Org"})
+        expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
+        Process.put({Platform, :installed_after}, %{last: last})
+
+        {1, "", stderr} =
+          ehosctl(
+            ~w(install --installation acme --github-app --github-app-owner Client-Org --yes),
+            opts
+          )
+
+        assert stderr =~
+                 "ehosctl: Helm could not install the chart. ehosctl could not tell whether " <>
+                   "EHOS allows the images under ghcr.io/old-org/ now: Helm may have added " <>
+                   "the prefix to the allowed image prefixes. Once the Helm release ehos has " <>
+                   "a deployed revision again, if it still allows them and no application " <>
+                   "uses them, remove the prefix with `#{removal("ghcr.io/old-org/")}`."
+      end
+    end
+
+    # The person named the old prefix to remove: the move would put it back.
+    test "of the app replaced is not moved back when --remove-allowed-image-prefix names it",
+         %{opts: opts} do
+      runs(%{
+        running: @running_0_42,
+        github_app: "Iv23liOld",
+        github_app_owner: "Old-Org",
+        allowed_image_prefixes: ["ghcr.io/old-org/"]
+      })
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
+
+      assert ehosctl(
+               ~w(install --installation acme --github-app --github-app-owner Client-Org --remove-allowed-image-prefix ghcr.io/old-org/ --yes),
+               opts
+             ) == {0, installed("acme") <> app_line() <> owner_line("Client-Org"), ""}
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_42,
+        allowed_image_prefixes: nil,
+        github_app: %{
+          "client_id" => "Iv23liAbC",
+          "client_secret" => "the-client-secret",
+          "owner" => "Client-Org"
+        }
+      })
     end
 
     test "of the app replaced is not said moved when the install fails before Helm wrote it",
@@ -1973,6 +2031,21 @@ defmodule Ehosctl.InstallTest do
         name: "acme",
         installed: @running_0_42,
         allowed_image_prefixes: ["registry.example/team/"]
+      })
+    end
+
+    test "removes a prefix given twice once", %{opts: opts} do
+      runs(%{running: @running_0_42, allowed_image_prefixes: ["ghcr.io/old-org/", "ghcr.io/x/"]})
+
+      assert ehosctl(
+               ~w(install --installation acme --remove-allowed-image-prefix ghcr.io/old-org/ --remove-allowed-image-prefix ghcr.io/old-org/),
+               opts
+             ) == {0, installed("acme"), ""}
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_42,
+        allowed_image_prefixes: ["ghcr.io/x/"]
       })
     end
 
@@ -2042,6 +2115,12 @@ defmodule Ehosctl.InstallTest do
     do:
       "ehosctl install --installation acme --version 0.42.0 " <>
         "--remove-allowed-image-prefix #{prefix}"
+
+  # What install says after a failure when EHOS runs with the app @of_org names.
+  defp kept_app,
+    do:
+      " EHOS runs with the new GitHub App EHOS acme a1b2c3: keep it " <>
+        "(https://github.com/apps/ehos-acme-a1b2c3)."
 
   # What install says of the app @of_org names, after the install's own text.
   defp app_line,
