@@ -86,7 +86,10 @@ rewrites it. Write this application's own rules below it.
   contract declares them `supplied_by: :host`, so no call through `/api` or `call/3` takes them
   from a caller. It dispatches as the `:system` actor the domain declares for accounts, which only
   the `by:` of what an account issues names, with an idempotency key that starts with the
-  account's identifier. A page never dispatches. A read for an account passes the account's
+  account's identifier. Before it dispatches, it checks that each record the command names belongs
+  to the account or its company, since the `:system` actor asks no one. Every page and form of an
+  account goes through the `:browser` pipeline, whose CSRF token refuses a forged request. A page
+  never dispatches. A read for an account passes the account's
   identifier, or its company's, as the parameter that narrows it, since no scope narrows a
   `:system` actor. Deleting an account takes its identifier from the session, never from the
   params, and the context decides who may erase, since the engine's erasure asks nothing.

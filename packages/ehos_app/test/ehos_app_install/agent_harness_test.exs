@@ -477,6 +477,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
             "A page never dispatches.",
             "which only the `by:` of what an account issues names",
             "an idempotency key that starts with the account's identifier",
+            "checks that each record the command names belongs to the account or its company",
+            "whose CSRF token refuses a forged request",
             "takes its identifier from the session, never from the params"
           ] do
         assert account =~ fact
