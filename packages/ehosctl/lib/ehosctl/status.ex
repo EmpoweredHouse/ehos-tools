@@ -275,9 +275,9 @@ defmodule Ehosctl.Status do
 
   defp channel_binding("disable"),
     do:
-      "Database channel binding: disable. A person on the path to the database of EHOS who " <>
-        "holds a certificate that EHOS trusts for it can take the password, or pass the sign-in " <>
-        "on. " <> @lowered_by_installer
+      "Database channel binding: disable. A person on the path to the database of EHOS can " <>
+        "take the password, or pass the sign-in on. If TLS is off, any person there can; with " <>
+        "TLS, a person who holds a certificate that EHOS trusts for it. " <> @lowered_by_installer
 
   defp channel_binding(_require_or_unsaid), do: ""
 
