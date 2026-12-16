@@ -1,6 +1,9 @@
 project: ehosctl
 kind: Fixed
-body: '`ehosctl install` and `ehosctl upgrade` work with Helm 4. They stopped with "`helm` failed with exit status 1" before they changed the cluster, because Helm 4 has no `helm list --all`.'
+body: |-
+    `ehosctl install` and `ehosctl upgrade` work again when no `--ingress-uncapped` list is
+      given. Since 0.71.0 they stopped there every time, with "`helm` failed with exit status 1",
+      before they changed the cluster: the Helm 4.3.0 they run has no `helm list --all`.
 time: 2026-12-16T23:48:46.980955+01:00
 custom:
     Breaking: "No"

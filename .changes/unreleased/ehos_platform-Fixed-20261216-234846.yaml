@@ -1,6 +1,10 @@
 project: ehos_platform
 kind: Fixed
-body: '`ehosctl install` and `ehosctl upgrade` work with Helm 4. They stopped with "`helm` failed with exit status 1" before they changed the cluster, because Helm 4 has no `helm list --all`.'
+body: |-
+    An install or an upgrade given no list of addresses outside Traefik's bounds works again with
+      Helm 4. Since 0.27.0 it stopped there with "`helm` failed with exit status 1", before it
+      changed the cluster, because Helm 4 has no `helm list --all`. Traefik's release is now
+      listed by each state, which Helm 3 and Helm 4 both accept.
 time: 2026-12-16T23:48:46.980955+01:00
 custom:
     Breaking: "No"
