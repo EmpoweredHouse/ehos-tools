@@ -57,6 +57,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.Activity,
     Ehosctl.Status,
     Ehosctl.Versions,
+    Ehosctl.License,
     Ehosctl.Changelog,
     Ehosctl.Doctor,
     Ehosctl.Server,
