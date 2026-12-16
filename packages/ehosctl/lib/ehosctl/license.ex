@@ -251,13 +251,11 @@ defmodule Ehosctl.License do
     )
   end
 
-  defp waited(registration, true = _no_wait, _json?, opts),
-    do:
-      {:ok,
-       %{
-         text: code_lines(registration, Keyword.fetch!(opts, :installation)),
-         json: registration
-       }}
+  defp waited(registration, true = _no_wait, json?, opts) do
+    lines = code_lines(registration, Keyword.fetch!(opts, :installation))
+    if json?, do: Output.aside(lines)
+    {:ok, %{text: lines, json: registration}}
+  end
 
   # Under `--json` the code still goes to stderr: without it, nobody can enter the code, and
   # stdout keeps the one JSON document.

@@ -69,7 +69,7 @@ install each license from its file.
 `ehosctl` waits until the registration ends, and then prints the licenses. It waits 65 minutes
 at most. The installation now
 holds a Community license, which never ends. With `--no-wait`, `ehosctl` prints the address and the
-code, and does not wait. With `--json`, `ehosctl` prints the address and the code on stderr. Run `ehosctl license show` later to see the registration.
+code, and does not wait. With `--json`, `ehosctl` prints the address and the code on stderr. Run `ehosctl license show` later to see the registration, and check that it shows your code: another administrator can start a new registration, which replaces yours.
 
 ## Get a new license now
 

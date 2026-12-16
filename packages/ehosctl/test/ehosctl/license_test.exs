@@ -321,6 +321,15 @@ defmodule Ehosctl.LicenseTest do
       assert FakeProvider.requests(provider, "GET /api/v1/license") == []
     end
 
+    test "with --no-wait and --json, prints the code on stderr and the registration as JSON",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+
+      assert {0, stdout, @code_lines} = ehosctl(~w(license register --no-wait --json), opts)
+      assert Jason.decode!(stdout) == @registration
+      assert FakeProvider.requests(provider, "GET /api/v1/license") == []
+    end
+
     test "says when a person refused the registration", %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/license/register", 201, @registration)
       answer_in_turn(provider, [reading(%{@registration | "state" => "denied"}, "unregistered")])
