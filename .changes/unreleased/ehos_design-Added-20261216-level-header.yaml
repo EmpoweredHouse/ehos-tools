@@ -1,0 +1,12 @@
+project: ehos_design
+kind: Added
+body: |-
+    `level_header/1` draws the line of a level under a tab, such as one branch under the tab
+      Branches of a store. It goes under `object_tabs/1`, so the header and the tabs of the object
+      stay as they are on the tab's list. It holds a link back to the page above, the name of the
+      level, which can open a menu of its siblings, and its actions. Its menu has ids of its own,
+      so the header of the object can have a menu too.
+time: 2026-12-16T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1658
