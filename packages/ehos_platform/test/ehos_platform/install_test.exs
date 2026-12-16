@@ -3850,6 +3850,45 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    # The pinned Helm 4 has no `helm list --all`, and Helm 3 lists only deployed and failed
+    # releases without a state: Traefik's release is read by each state, so a pending one is too.
+    # The second list is the prerequisite's own check, which takes only a deployed release.
+    test "lists Traefik's release by each state flag, not --all", %{opts: opts} do
+      running = %{
+        "providers" => %{"file" => %{"content" => IngressBounds.routers(["203.0.113.7"])}}
+      }
+
+      calls =
+        record_calls([
+          {{:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]},
+           {~s([{"name": "traefik"}]), 0}},
+          {{:helm, ["get", "values", "traefik"]}, {Jason.encode!(running), 0}},
+          {{:kubectl, ["get", "nodes", "--request-timeout=10s"]}, {"10.42.0.0/24", 0}}
+        ])
+
+      assert {:ok, _report} = Install.server(opts)
+
+      lists =
+        for {"helm", ["list", "--namespace", "ehos-ingress" | rest]} <- calls.(),
+            do: Enum.take_while(rest, &(&1 != "--kube-context"))
+
+      assert lists == [
+               [
+                 "--filter",
+                 "^traefik$",
+                 "--deployed",
+                 "--failed",
+                 "--pending",
+                 "--superseded",
+                 "--uninstalling",
+                 "--uninstalled",
+                 "--output",
+                 "json"
+               ],
+               ["--filter", "^traefik$", "--output", "json"]
+             ]
+    end
+
     # A list that cannot be read is not an empty list: installed without it, Traefik would hold
     # the clients behind a listed proxy to one address's bound.
     test "refuses when Traefik's release is there and its values cannot be read", %{opts: opts} do
@@ -8037,7 +8076,12 @@ defmodule EhosPlatform.InstallTest do
          "ehos-ingress",
          "--filter",
          "^traefik$",
-         "--all",
+         "--deployed",
+         "--failed",
+         "--pending",
+         "--superseded",
+         "--uninstalling",
+         "--uninstalled",
          "--output",
          "json"
        ]}
