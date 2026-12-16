@@ -596,6 +596,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,
+             github_app_owner: nil,
              warnings: [],
              revision: 3,
              last: nil

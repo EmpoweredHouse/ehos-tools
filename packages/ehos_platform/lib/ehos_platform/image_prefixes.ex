@@ -33,6 +33,16 @@ defmodule EhosPlatform.ImagePrefixes do
   def ehos, do: @ehos
 
   @doc """
+  The prefix the chart allows for the images of `owner`, the GitHub organization that owns the
+  installation's GitHub App (eh-os D-237), as the chart makes it: the name in lowercase.
+
+      iex> EhosPlatform.ImagePrefixes.owner("Client-Org")
+      "ghcr.io/client-org/"
+  """
+  @spec owner(String.t()) :: String.t()
+  def owner(owner), do: "ghcr.io/#{String.downcase(owner)}/"
+
+  @doc """
   The list the chart is given for the `extra` prefixes: EHOS's own first, then each of `extra`
   once.
 
