@@ -8574,6 +8574,15 @@ defmodule EhosPlatform.InstallTest do
 
   defp traefik_values do
     [
+      # eh-os D-244: an access line for each request, in JSON, with no header and no query string.
+      "--set",
+      "accessLog.enabled=true",
+      "--set",
+      "accessLog.fields.headers.defaultMode=drop",
+      "--set",
+      "accessLog.fields.queryParameters.defaultMode=drop",
+      "--set",
+      "accessLog.format=json",
       # eh-os D-229: 8 HTTP/2 streams on the entrypoints that hold the routes.
       "--set",
       "additionalArguments={--entryPoints.web.http2.maxConcurrentStreams=8,--entryPoints.websecure.http2.maxConcurrentStreams=8}",
@@ -8590,6 +8599,9 @@ defmodule EhosPlatform.InstallTest do
       # eh-os#846: Roles in its two namespaces, never a ClusterRole, and no IngressClass.
       "--set",
       "ingressClass.enabled=false",
+      # eh-os D-244: its own lines in JSON too, which the collector reads field by field.
+      "--set",
+      "log.format=json",
       # eh-os D-229: the public entrypoints, and the ones on loopback behind them.
       "--set",
       "ports.edge.expose.default=true",

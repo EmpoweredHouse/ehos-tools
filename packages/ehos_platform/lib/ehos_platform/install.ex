@@ -3641,6 +3641,22 @@ defmodule EhosPlatform.Install do
           "service" => %{"spec" => %{"externalTrafficPolicy" => "Local"}},
           "api" => %{"dashboard" => false},
           "global" => %{"checkNewVersion" => false},
+          # eh-os D-244: one line for each HTTP request it routes, in JSON on standard output, where
+          # EHOS's log collector reads it, with Traefik's own fields: among them the client's
+          # address, which the PROXY protocol header names, the time, the method, the host, the
+          # path, the status, the router and the backend's address. No header,
+          # and no query string, which often holds a credential, such as a sign-in callback's
+          # `code` (Traefik 3.7.3 and later). Its own lines are JSON too, so the collector reads
+          # their fields. A TCP router, such as the console's passthrough, writes no access line.
+          "accessLog" => %{
+            "enabled" => true,
+            "format" => "json",
+            "fields" => %{
+              "headers" => %{"defaultMode" => "drop"},
+              "queryParameters" => %{"defaultMode" => "drop"}
+            }
+          },
+          "log" => %{"format" => "json"},
           # Every request goes through it.
           "priorityClassName" => @critical,
           # EmpoweredHouse/eh-os#2438: a memory limit, so that many connections cannot fill the
