@@ -84,12 +84,16 @@ defmodule Ehosctl.Status do
     Enum.all?(@described, &text_or_nil?(description[&1])) and is_binary(description["console"]) and
       nodes?(body["nodes"]) and
       body["quotas"] in @states and body["usage"] in @states and
-      Enum.all?(environments, &environment?/1) and nil_or?(body["ehos"], &ehos?/1) and
-      nil_or?(body["four_eyes"], &four_eyes?/1) and
-      nil_or?(body["database_channel_binding"], &(&1 in @channel_bindings))
+      Enum.all?(environments, &environment?/1) and later_fields?(body)
   end
 
   defp reading?(_body), do: false
+
+  # What a later EHOS adds, each absent from an EHOS before it.
+  defp later_fields?(body),
+    do:
+      nil_or?(body["ehos"], &ehos?/1) and nil_or?(body["four_eyes"], &four_eyes?/1) and
+        nil_or?(body["database_channel_binding"], &(&1 in @channel_bindings))
 
   defp nodes?(nil), do: true
   defp nodes?(nodes) when is_list(nodes), do: Enum.all?(nodes, &node?/1)
