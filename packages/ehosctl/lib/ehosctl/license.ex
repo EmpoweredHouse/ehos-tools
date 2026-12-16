@@ -22,8 +22,10 @@ defmodule Ehosctl.License do
 
   @path "/api/v1/license"
   @look "ehosctl license show"
-  # EHOS keeps a license of at most 16 000 bytes, once the line break at its end is trimmed.
-  @max_bytes 16_000 + 2
+  # EHOS keeps a license of at most 16 000 bytes, once the line break at its end is trimmed; the
+  # file is read with room for that line break.
+  @max_bytes 16_000
+  @file_bytes @max_bytes + 2
   @fields ~w(jti edition org features report issued_at not_before expires_at in_force)
   @states ~w(unregistered ce ee ee_lapsed)
 
@@ -87,7 +89,7 @@ defmodule Ehosctl.License do
   end
 
   def call([:install], %{args: %{file: file}}, opts) do
-    read = [what: "license file", file_bytes: @max_bytes]
+    read = [what: "license file", file_bytes: @file_bytes]
     look = Config.command(@look, Keyword.fetch!(opts, :installation))
 
     with {:ok, content} <- ManifestFile.read(file, read),
@@ -100,7 +102,8 @@ defmodule Ehosctl.License do
           key: nil,
           valid?: &license?/1,
           only: &Map.take(&1, @fields),
-          look: look
+          # `Api.write` names the installation in its own advice.
+          look: @look
         ],
         &installed(&1, look)
       )
@@ -109,8 +112,16 @@ defmodule Ehosctl.License do
 
   defp token(content, file) do
     case String.trim(content) do
-      "" -> {:error, :invalid, "#{where(file)} is empty, so it is not a license file."}
-      token -> {:ok, token}
+      "" ->
+        {:error, :invalid, "#{where(file)} is empty, so it is not a license file."}
+
+      token when byte_size(token) > @max_bytes ->
+        {:error, :invalid,
+         "#{where(file)} is larger than #{@max_bytes} bytes. A license can have " <>
+           "#{@max_bytes} bytes at most."}
+
+      token ->
+        {:ok, token}
     end
   end
 

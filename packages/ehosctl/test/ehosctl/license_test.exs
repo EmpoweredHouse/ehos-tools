@@ -155,6 +155,29 @@ defmodule Ehosctl.LicenseTest do
       assert FakeProvider.requests(provider, "POST /api/v1/license") == []
     end
 
+    test "names the installation once in the command that shows whether an install happened",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      file = Path.join(tmp_dir, "kestrow.license")
+      File.write!(file, "eyJ.token.sig")
+      api(provider, "POST", "/api/v1/license", 502, %{})
+
+      assert {_code, "", stderr} = ehosctl(["license", "install", file], opts)
+      assert stderr =~ "ehosctl license show --installation local\n"
+      refute stderr =~ "--installation local --installation"
+    end
+
+    test "refuses a license longer than EHOS keeps, its line break aside",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      file = Path.join(tmp_dir, "long.license")
+      File.write!(file, String.duplicate("a", 16_000) <> "\r\n")
+      api(provider, "POST", "/api/v1/license", 201, %{@ee | "in_force" => true})
+      assert {0, _stdout, ""} = ehosctl(["license", "install", file], opts)
+
+      File.write!(file, " " <> String.duplicate("a", 16_001))
+      assert {2, "", stderr} = ehosctl(["license", "install", file], opts)
+      assert stderr =~ "is larger than 16000 bytes. A license can have 16000 bytes at most."
+    end
+
     test "says EHOS's refusal of a license", %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       file = Path.join(tmp_dir, "other.license")
       File.write!(file, "eyJ.token.sig")
