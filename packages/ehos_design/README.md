@@ -220,9 +220,9 @@ Import the module where the application's components are, such as `html_helpers`
 import EhosDesign.Components
 ```
 
-A host with a `badge/1`, `object_header/1`, `level_header/1`, `object_tabs/1` or `table_card/1` of its own, there or
-in its `CoreComponents`, removes it, or imports the package's without it, such as
-`except: [badge: 1]`: otherwise the call is ambiguous, and does not compile.
+A host with a `badge/1`, `object_header/1`, `level_header/1`, `object_tabs/1` or `table_card/1`
+of its own, there or in its `CoreComponents`, removes it, or imports the package's without it,
+such as `except: [badge: 1]`: otherwise the call is ambiguous, and does not compile.
 
 Add their hook to the `LiveSocket` in `assets/js/app.js`. The hook is colocated, so LiveView's
 compiler writes it under the build's `phoenix-colocated/ehos_design`, beside the application's

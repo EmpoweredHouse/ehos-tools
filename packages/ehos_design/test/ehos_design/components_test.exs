@@ -368,7 +368,7 @@ defmodule EhosDesign.ComponentsTest do
       assert text(html, "#level-back[href='/stores/north/branches']") == "← All branches"
       assert text(html, "#level-header h2") == "Harbour"
       assert count(html, "#level-header #close-branch") == 1
-      assert count(html, "#object-switcher") == 0
+      assert count(html, "#level-switcher") == 0
     end
 
     test "makes the level's name a menu of its siblings" do
@@ -380,9 +380,32 @@ defmodule EhosDesign.ComponentsTest do
 
       html = level_with(%{switcher: switcher})
 
-      assert count(html, "#level-header h2 #object-switcher") == 1
-      assert count(html, "#object-switcher-harbour[aria-current=page]") == 1
-      assert text(html, "#object-switcher-all") == "All branches"
+      assert count(html, "#level-header h2 #level-switcher") == 1
+      assert count(html, "#level-switcher-harbour[aria-current=page]") == 1
+      assert text(html, "#level-switcher-all") == "All branches"
+
+      [click_away] = attribute(html, "#level-switcher", "phx-click-away")
+      assert click_away =~ "#level-switcher"
+    end
+
+    test "gives its menu ids of its own, so the object's header can have a menu too" do
+      assigns = %{
+        switcher: %{
+          sections: [{"Open", [%{id: "north", label: "North", to: "/n"}]}],
+          current: nil
+        }
+      }
+
+      html =
+        render(~H"""
+        <.object_header title="North" switcher={@switcher} />
+        <.level_header title="Harbour" back={{"All branches", "/b"}} switcher={@switcher} />
+        """)
+
+      assert count(html, "#object-switcher") == 1
+      assert count(html, "#level-switcher") == 1
+      assert count(html, "#object-switcher-north") == 1
+      assert count(html, "#level-switcher-north") == 1
     end
   end
 

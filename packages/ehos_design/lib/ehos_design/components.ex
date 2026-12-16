@@ -47,7 +47,8 @@ defmodule EhosDesign.Components do
 
   A page that shows one object, such as one store of a shop or one order, opens with the same
   frame: `object_header/1`, the path to it, its title and its actions, and `object_tabs/1`, the
-  one row of tabs that splits what the object holds. A list on such a page is a `table_card/1`: a
+  one row of tabs that splits what the object holds. A level under a tab, such as one branch of
+  the store, keeps that frame and adds `level_header/1` under the tabs. A list on such a page is a `table_card/1`: a
   title, one sentence, the actions on the title's line, the table, and a sentence when it is
   empty. They render the layer's utilities and its `.eh-card-head`, so the host's Tailwind reads
   this package's templates (its `@source`, which the README gives).
@@ -723,10 +724,11 @@ defmodule EhosDesign.Components do
   `back` is `{label, to}`: the page above the level, such as the tab's list. `title` names the
   level, as a heading under the object's. `switcher` makes the title a menu of the level's
   siblings, with the keys of `object_header/1`'s; leave it out for a level with no siblings.
-  `actions` are the level's own, at the right of its title.
+  `actions` are the level's own, at the right of its title. The title is an `h2`, as the title of
+  a `table_card/1` is, so the cards under the line sit beside it in the outline, not under it.
 
-  The ids are `level-header` and `level-back`. The menu keeps the ids of `object_header/1`'s,
-  `object-switcher` and `object-switcher-<item id>`, so a page gives a switcher to one of the two.
+  The ids are `level-header`, `level-back`, `level-switcher` and `level-switcher-<item id>`, with
+  `level-switcher-all` for the last row, so a page can give a switcher to both headers.
 
   ## Examples
 
@@ -767,12 +769,12 @@ defmodule EhosDesign.Components do
       <div class="flex min-h-9 flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <h2 class="min-w-0 text-[17px] font-medium leading-tight tracking-[-0.012em] text-fg [overflow-wrap:anywhere]">
           <%= if @switcher do %>
-            <.object_switcher title={@title} switcher={@switcher} />
+            <.object_switcher id="level-switcher" title={@title} switcher={@switcher} />
           <% else %>
             {@title}
           <% end %>
         </h2>
-        <div :if={@actions != []} class="ml-auto flex flex-none flex-wrap items-center gap-2">
+        <div :if={@actions != []} class="ml-auto flex flex-none items-center gap-2">
           {render_slot(@actions)}
         </div>
       </div>
@@ -780,16 +782,17 @@ defmodule EhosDesign.Components do
     """
   end
 
+  attr :id, :string, default: "object-switcher", doc: "the menu's id, and the prefix of its rows'"
   attr :title, :string, required: true
   attr :switcher, :map, required: true
 
   defp object_switcher(assigns) do
     ~H"""
     <details
-      id="object-switcher"
+      id={@id}
       class="group relative inline-block"
       phx-mounted={Phoenix.LiveView.JS.ignore_attributes("open")}
-      phx-click-away={Phoenix.LiveView.JS.remove_attribute("open", to: "#object-switcher")}
+      phx-click-away={Phoenix.LiveView.JS.remove_attribute("open", to: "##{@id}")}
     >
       <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
         {@title}
@@ -818,7 +821,7 @@ defmodule EhosDesign.Components do
           </div>
           <.link
             :for={item <- items}
-            id={"object-switcher-#{item.id}"}
+            id={"#{@id}-#{item.id}"}
             navigate={item.to}
             aria-current={item.id == @switcher.current && "page"}
             class={[
@@ -834,7 +837,7 @@ defmodule EhosDesign.Components do
         </div>
         <.link
           :if={@switcher[:all]}
-          id="object-switcher-all"
+          id={"#{@id}-all"}
           navigate={elem(@switcher.all, 1)}
           class="mt-1 flex border-t border-line-faint px-2.25 pt-2.5 pb-2 text-fg-secondary hover:text-fg"
         >
