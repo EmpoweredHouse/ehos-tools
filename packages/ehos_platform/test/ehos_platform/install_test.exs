@@ -1262,6 +1262,56 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    # eh-os D-237: the organization that owns the app, whose images the chart then allows; JSON,
+    # so a name of digits alone stays a string.
+    test "writes the organization that owns the GitHub App, as a string", %{opts: opts, dir: dir} do
+      app = %{"client_id" => "Iv23liAbC", "client_secret" => "secret", "owner" => "1234"}
+
+      calls =
+        record_calls([
+          {github_app_held_step(), {"Iv23liAbC #{Base.encode64("secret")}\n", 0}},
+          {restart_pending_step("ehos-github-app"), {"", 0}}
+        ])
+
+      assert opts |> Keyword.put(:github_app, app) |> Install.server() ==
+               {:ok, running(dir, github_app?: true)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   github_app: [github_app_held_step()],
+                   extra:
+                     @github_app_values ++
+                       ["--set-json", ~s(governance.github.app.owner="1234")],
+                   restart: [restart_pending_step("ehos-github-app")]
+                 )
+               )
+    end
+
+    test "refuses an owner of the GitHub App that is not a GitHub organization's name, before anything changes",
+         %{opts: opts} do
+      for owner <- [
+            "",
+            "client org",
+            "-client",
+            "client--org",
+            "a/b",
+            12,
+            String.duplicate("a", 40)
+          ] do
+        app = %{"client_id" => "Iv23liAbC", "client_secret" => "s", "owner" => owner}
+        calls = record_calls()
+
+        assert opts |> Keyword.put(:github_app, app) |> Install.server() ==
+                 {:error,
+                  "The owner of the GitHub App is not the name of a GitHub organization. " <>
+                    "Nothing was changed."}
+
+        refute Enum.any?(calls.(), fn {_program, args} -> "apply" in args end)
+      end
+    end
+
     test "refuses a GitHub App whose client id GitHub would not give, before anything changes",
          %{opts: opts} do
       for app <- [
@@ -6122,6 +6172,32 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # eh-os D-237: the owner server/1 wrote, for `ehosctl upgrade` to keep. The chart refuses
+    # any other value, so no revision that deployed holds one.
+    test "reads the organization that owns the GitHub App the deployed revision was given", %{
+      opts: opts
+    } do
+      for {app, expected} <- [
+            {%{"clientId" => "Iv23liAbC", "owner" => "Client-Org"}, "Client-Org"},
+            {%{"clientId" => "Iv23liAbC", "owner" => ""}, nil},
+            {%{"clientId" => "Iv23liAbC"}, nil},
+            {%{"clientId" => "Iv23liAbC", "owner" => 1234}, nil}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{
+             "installed" => @installed,
+             "governance" => %{"github" => %{"app" => app}}
+           }), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok,
+                  %{installed(@installed) | github_app: "Iv23liAbC", github_app_owner: expected}}
+      end
+    end
+
     test "takes only hosts, senders and users an SMTP server and a header take" do
       for host <- ["smtp.example.com", "mail", "smtp-1.eu.example.org"],
           do: assert(Install.mail_host?(host), host)
@@ -7584,6 +7660,7 @@ defmodule EhosPlatform.InstallTest do
       four_eyes_runs: nil,
       mail: nil,
       github_app: nil,
+      github_app_owner: nil,
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,

@@ -1681,6 +1681,71 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
+  describe "upgrade's GitHub App owner" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.43.0", %{"migrates" => false}),
+        release("0.42.0", %{"migrates" => false}),
+        release("0.41.0", %{"migrates" => false})
+      ])
+
+      :ok
+    end
+
+    test "is kept from the running EHOS", %{opts: opts} do
+      runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
+
+      assert {0, stdout, ""} = ehosctl(~w(upgrade --yes), opts)
+      refute stdout =~ "stay allowed"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.43.0",
+                  github_app: %{"client_id" => "Iv23liAbC", "owner" => "Client-Org"}
+                )}
+             ]
+    end
+
+    test "is named among the image prefixes the options give", %{opts: opts} do
+      runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
+
+      assert {0, stdout, ""} =
+               ehosctl(~w(upgrade --allowed-image-prefix registry.example/team/ --yes), opts)
+
+      assert stdout =~
+               "  Images    from ghcr.io/empoweredhouse/, registry.example/team/ and " <>
+                 "ghcr.io/client-org/, and from no other prefix\n"
+    end
+
+    # The chart of 0.41.0 ignores the owner: without the prefix, its images would stop running.
+    test "moves into the allowed image prefixes on a move to an EHOS before 0.42.0, said before the question",
+         %{opts: opts} do
+      runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
+
+      assert {0, stdout, ""} =
+               ehosctl(~w(upgrade --to 0.41.0 --allow-downgrade --yes), opts)
+
+      assert stdout =~
+               "  Images    ehosctl keeps ghcr.io/client-org/ allowed, which the owner of the " <>
+                 "GitHub App allowed until now\n"
+
+      assert stdout =~
+               "The images under ghcr.io/client-org/ stay allowed: ehosctl added the prefix " <>
+                 "to the allowed image prefixes, so that applications that use them keep " <>
+                 "running. When no application uses them, remove the prefix:\n" <>
+                 "  ehosctl upgrade --installation trial --no-allowed-image-prefixes\n"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.41.0",
+                  github_app: %{"client_id" => "Iv23liAbC"},
+                  allowed_image_prefixes: ["ghcr.io/client-org/"]
+                )}
+             ]
+    end
+  end
+
   defp runs(running, fields \\ %{}),
     do:
       Process.put(
@@ -1701,6 +1766,7 @@ defmodule Ehosctl.UpgradeTest do
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,
+             github_app_owner: nil,
              warnings: [],
              revision: 3,
              last: nil

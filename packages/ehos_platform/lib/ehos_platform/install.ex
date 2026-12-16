@@ -262,8 +262,11 @@ defmodule EhosPlatform.Install do
       written into the chart's `governance.github.app.clientId`, and, for a new client secret,
       `"client_secret"`, written into the Secret `#{@github_app_secret}` under
       `#{@github_app_key}` before the chart. Without `"client_secret"`, the Secret the cluster
-      holds is kept, and an installation with none is refused before anything changes. None: no
-      app, as the chart's default.
+      holds is kept, and an installation with none is refused before anything changes. With
+      `"owner"`, the GitHub organization that owns the app, written into the chart's
+      `governance.github.app.owner`, whose images the chart then allows in every environment
+      (eh-os D-237); refused before anything changes when it is not an organization's name. None:
+      no app, as the chart's default.
     * `:installed` — what is installed, as `installed/1` reads it back: a map of `version`,
       `image` and `chart`, written into the Helm release's values (eh-os D-92). None writes none.
     * `:server_command` — required: how the operator runs the server's commands, for the sentences
@@ -406,6 +409,7 @@ defmodule EhosPlatform.Install do
              four_eyes: Keyword.get(opts, :four_eyes),
              mail: Keyword.get(opts, :mail),
              github_app: github_app_client_id(Keyword.get(opts, :github_app)),
+             github_app_owner: github_app_owner(Keyword.get(opts, :github_app)),
              registry_auth: registry_auth,
              public_certificates: if(public, do: []),
              allowed_domains: allowed_domains,
@@ -1334,6 +1338,8 @@ defmodule EhosPlatform.Install do
     * `:github_app` — the client id of the GitHub App that revision was given (eh-os D-222), its
       `governance.github.app.clientId`; `nil` when it has none, and `:unreadable` when it is not one
       `server/1` writes. Its client secret stays in its Secret.
+    * `:github_app_owner` — the GitHub organization that owns that app (eh-os D-237), its
+      `governance.github.app.owner`; `nil` when it was given none.
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
     * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
@@ -1367,6 +1373,7 @@ defmodule EhosPlatform.Install do
           four_eyes_runs: boolean() | nil,
           mail: mail() | :unreadable | nil,
           github_app: String.t() | :unreadable | nil,
+          github_app_owner: String.t() | nil,
           allowed_domains: [String.t()] | nil,
           allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
@@ -1664,6 +1671,7 @@ defmodule EhosPlatform.Install do
       four_eyes_runs: nil,
       mail: nil,
       github_app: nil,
+      github_app_owner: nil,
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
@@ -1797,6 +1805,7 @@ defmodule EhosPlatform.Install do
       four_eyes: four_eyes(values),
       mail: mail(values),
       github_app: github_app_read(at(values, ["governance", "github", "app", "clientId"])),
+      github_app_owner: owner_read(at(values, ["governance", "github", "app", "owner"])),
       allowed_domains: allowed_domains(values),
       allowed_image_prefixes:
         ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
@@ -1910,6 +1919,27 @@ defmodule EhosPlatform.Install do
     do: if(github_client_id?(id), do: id, else: :unreadable)
 
   defp github_app_read(_other), do: :unreadable
+
+  # eh-os D-237: the chart refuses to render any other value, so a revision that deployed holds
+  # an organization's name or none.
+  defp owner_read(owner), do: if(github_owner?(owner), do: owner)
+
+  @doc """
+  Whether `value` is the name of a GitHub organization, as the chart takes it for
+  `governance.github.app.owner` (eh-os D-237): letters, digits and single inner hyphens, at most
+  39.
+
+      iex> EhosPlatform.Install.github_owner?("Client-Org")
+      true
+
+      iex> EhosPlatform.Install.github_owner?("client--org")
+      false
+  """
+  @spec github_owner?(term()) :: boolean()
+  def github_owner?(value),
+    do:
+      is_binary(value) and String.length(value) <= 39 and
+        value =~ ~r/\A[A-Za-z0-9]+(-[A-Za-z0-9]+)*\z/
 
   @doc """
   Whether `value` is a client id `server/1` writes for a GitHub App (eh-os D-222): GitHub's,
@@ -2610,6 +2640,11 @@ defmodule EhosPlatform.Install do
       not github_client_id?(id) ->
         {:error, "The GitHub App's client id is not one GitHub gives. Nothing was changed."}
 
+      Map.has_key?(app, "owner") and not github_owner?(app["owner"]) ->
+        {:error,
+         "The owner of the GitHub App is not the name of a GitHub organization. Nothing was " <>
+           "changed."}
+
       is_binary(app["client_secret"]) and app["client_secret"] != "" ->
         given_github_app(target, id, app["client_secret"])
 
@@ -2722,6 +2757,9 @@ defmodule EhosPlatform.Install do
 
   defp github_app_client_id(%{"client_id" => id}), do: id
   defp github_app_client_id(nil), do: nil
+
+  defp github_app_owner(%{"owner" => owner}), do: owner
+  defp github_app_owner(_none), do: nil
 
   # The namespaces whose CloudNativePG clusters EHOS's chart and operator make: the governance
   # plane's database, and the data instances (eh-os D-30).
@@ -5069,7 +5107,10 @@ defmodule EhosPlatform.Install do
     mail = mail_args(Keyword.get(opts, :mail))
     # eh-os D-222: the GitHub App's client id; its secret is in `ehos-github-app`, which the
     # chart names by default. None: no app.
-    github_app = github_app_args(Keyword.get(opts, :github_app))
+    github_app =
+      github_app_args(Keyword.get(opts, :github_app)) ++
+        owner_args(Keyword.get(opts, :github_app_owner))
+
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
 
@@ -5153,6 +5194,12 @@ defmodule EhosPlatform.Install do
     do: ["--set-json", "governance.github.app.clientId=#{Jason.encode!(id)}"]
 
   defp github_app_args(nil), do: []
+
+  # eh-os D-237: JSON, so that YAML reads a name of digits alone as a string, which the chart needs.
+  defp owner_args(owner) when is_binary(owner),
+    do: ["--set-json", "governance.github.app.owner=#{Jason.encode!(owner)}"]
+
+  defp owner_args(nil), do: []
 
   # A server reached with a user gets the Secret its password is in.
   defp smtp_with_secret(smtp) do

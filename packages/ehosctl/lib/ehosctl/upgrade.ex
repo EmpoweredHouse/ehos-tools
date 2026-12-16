@@ -258,7 +258,12 @@ defmodule Ehosctl.Upgrade do
                 approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
                 [mails(Keyword.get(opts, :mail))] ++
                 allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
-                pulls(parsed, Keyword.get(opts, :allowed_image_prefixes)) ++
+                pulls(
+                  parsed,
+                  Keyword.get(opts, :allowed_image_prefixes),
+                  Keyword.get(opts, :github_app_owner)
+                ) ++
+                keeps(Keyword.get(opts, :moved_image_prefix)) ++
                 registers(parsed)
             )
             | notes(read)
@@ -293,6 +298,15 @@ defmodule Ehosctl.Upgrade do
         error
     end
   end
+
+  # eh-os D-237: said before the question, as the list grows by it.
+  defp keeps(nil), do: []
+
+  defp keeps(moved),
+    do: [
+      {"Images",
+       "ehosctl keeps #{moved} allowed, which the owner of the GitHub App allowed until now"}
+    ]
 
   # eh-os D-222: said before the question, since GitHub is asked to make an app after it.
   defp registers(parsed) do
@@ -560,17 +574,23 @@ defmodule Ehosctl.Upgrade do
          "other domain"}
     ]
 
-  # eh-os D-55: said when the options give the list, which they replace as a whole.
-  defp pulls(parsed, prefixes) do
+  # eh-os D-55: said when the options give the list, which they replace as a whole, with the
+  # prefix of the GitHub App's owner, which the chart adds (eh-os D-237).
+  defp pulls(parsed, prefixes, owner) do
+    allowed =
+      Enum.uniq(EhosPlatform.ImagePrefixes.with_ehos(prefixes) ++ owner_prefixes(owner))
+
     if (parsed.options[:allowed_image_prefix] || []) != [] or
          parsed.flags[:no_allowed_image_prefixes] == true,
        do: [
          {"Images",
-          "from #{and_list(Enum.map(EhosPlatform.ImagePrefixes.with_ehos(prefixes), &Refusal.shown/1))}, " <>
-            "and from no other prefix"}
+          "from #{and_list(Enum.map(allowed, &Refusal.shown/1))}, and from no other prefix"}
        ],
        else: []
   end
+
+  defp owner_prefixes(nil), do: []
+  defp owner_prefixes(owner), do: [Install.owner_prefix(owner)]
 
   defp mails(nil), do: {"Mail", "none: EHOS sends no mail"}
 

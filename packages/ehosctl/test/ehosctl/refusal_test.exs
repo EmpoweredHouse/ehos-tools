@@ -16,7 +16,8 @@ defmodule Ehosctl.RefusalTest do
   # `invalid_duration` and `not_expiring`, Invalid, are later still, from eh-os D-203
   # (ehos-tools#1164). The codes of a link of a GitHub account are later still, from eh-os D-222
   # (ehos-tools#1581): `not_yours`, `not_permitted` and `denied` Refused, `no_github_app` a
-  # Conflict, and `github_unavailable` and `too_many_attempts` Unavailable.
+  # Conflict, and `github_unavailable` and `too_many_attempts` Unavailable. `image_not_allowed`,
+  # Invalid, is later still, from eh-os D-237 (ehos-tools#1662).
   @refusals_md %{
     not_signed_in:
       ~w(bad_signature disabled expired malformed missing no_actor no_credential no_keys
@@ -48,7 +49,7 @@ defmodule Ehosctl.RefusalTest do
                  production_only rejected repository_required schema_reserved schema_too_long
                  schema_too_long_elsewhere too_large unknown_role unreadable_body value_in_query
                  wrong_application platform_role environment_only reason_required
-                 invalid_reason invalid_duration not_expiring),
+                 invalid_reason invalid_duration not_expiring image_not_allowed),
     unreachable: ~w(being_removed cluster_refused ehos_unavailable logs_unavailable not_mailed
                      not_supplied secrets_unavailable temporarily_unavailable too_many_calls
                      too_many_invitations too_many_tails mail_disabled too_many_messages
