@@ -102,6 +102,10 @@ defmodule EhosPlatform.Install do
   @traefik_chart "oci://ghcr.io/traefik/helm/traefik@sha256:779f04f7aa930daddba2aacf0f4a75c8d83cac477c00996372680b61fdf423aa"
   @traefik_image "v3.7.15@sha256:0f6150202bc1fed72a7bd2107460eaa510e5b8a905f3fdb5b84f2c8619c33368"
   @ingress_namespace "ehos-ingress"
+  # Each state `helm list` filters by: together they list a release in any state but `unknown`,
+  # which no flag names, and `--pending` takes a pending install, upgrade or rollback. Helm 3 has
+  # the same flags, so a caller that runs it lists the same releases.
+  @every_release_state ~w(--deployed --failed --pending --superseded --uninstalling --uninstalled)
   # eh-os D-117: where EHOS keeps applications' addresses, which Traefik reads beside its own.
   @addresses_namespace "ehos-addresses"
 
@@ -3689,21 +3693,17 @@ defmodule EhosPlatform.Install do
 
   defp kept_refused(result, _given), do: result
 
-  # No release in any state (`--all`: a pending one too) is a first install, with no list; a
-  # release whose values cannot be read refuses,
-  # rather than install Traefik without its list. A list read back is checked as one given.
+  # No release in any state (a pending one too, left by an interrupted run) is a first install,
+  # with no list; a release whose values cannot be read refuses, rather than install Traefik
+  # without its list. A list read back is checked as one given. Every state is named: the pinned
+  # Helm 4 has no `--all`, and Helm 3 lists only deployed and failed releases without a state.
   defp running_or_given(target, nil) do
     with {:ok, listed} <-
-           traefik_read(target, [
-             "list",
-             "--namespace",
-             @ingress_namespace,
-             "--filter",
-             "^traefik$",
-             "--all",
-             "--output",
-             "json"
-           ]),
+           traefik_read(
+             target,
+             ["list", "--namespace", @ingress_namespace, "--filter", "^traefik$"] ++
+               @every_release_state ++ ["--output", "json"]
+           ),
          {:ok, values} <- traefik_values(target, listed),
          do: values |> IngressBounds.running() |> IngressBounds.check() |> kept_refused(nil)
   end
