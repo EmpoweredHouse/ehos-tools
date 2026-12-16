@@ -34,6 +34,19 @@ command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`.
 - Whether `ehos.yaml` changes: what the application needs from EHOS.
 - Whether a migration can run before the new release starts, and whether a drop needs two deploys.
 - Whether the process owner has to agree to the change to the contract first.
+- Who a person who signs in is, when the change brings in people from outside the company
+  ([D-242](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)). Ask in order, and the first answer that fits decides:
+  1. The person never signs in: they are data of the application, personal data in its contracts.
+  2. Someone in the company lets them in, by an invitation or a grant: they are a person in EHOS,
+     signed in through EHOS, with roles.
+  3. They come to this application by themselves: they hold an account of the application, only
+     when all five hold: nobody in the company lets them in; they act only on their own records, or
+     their own company's, and need no role of the company; they reach this application alone; the
+     operator can be the controller of their personal data and publishes what it keeps first; and
+     the sign-in mail stays well under EHOS's daily mail limit for the workload.
+
+  If none fits, stop and ask EHOS's maintainers for a decision. An application with accounts keeps
+  them as D-242's "How" says: a mailed link, a `:system` actor for accounts, no `may_grant`.
 
 ## The phases
 

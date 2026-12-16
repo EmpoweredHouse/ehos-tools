@@ -322,7 +322,10 @@ The argument for each is in EHOS's repository.
 - **Everything is given at start**, as variables and mounted files with fixed names
   ([D-56](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0056-what-a-workload-is-given-at-start.md)),
   and nothing is fetched from EHOS afterwards but its keys.
-- **People sign in at EHOS**, and an application has no login of its own (D-64).
+- **People sign in at EHOS**, and an application has no login of its own for the people the
+  company lets in (D-64). A person who comes to one application by themselves, such as a customer
+  who signs up, may hold an account of that application instead
+  ([D-242](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)), as `docs/planning.md` asks.
 - **A host outside the installation is reached only by naming it**, through a proxy of the
   application's own ([D-135](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 - **Mail is sent through EHOS, as the application**, to the company's people or to any address,

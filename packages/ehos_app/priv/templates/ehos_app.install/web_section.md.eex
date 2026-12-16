@@ -25,7 +25,7 @@ rewrites it. Write this application's own rules below it.
   the plug does. So what a person sends through a page, a controller or `/api` (a form, an upload,
   an import they start there) never goes to `EhosContract.dispatch/3`, from a page, a controller
   or a context, nor as a `:system` actor, which no `Authorizer` is asked about, but for one kind
-  of job below. `dispatch/3` is for code that runs with no request through those doors: a scheduled
+  of job below and an account of the application's own. `dispatch/3` is for code that runs with no request through those doors: a scheduled
   job, the sample-data seed, a task run from a shell or a release. The seed acts as the domain's
   seed actor `:sample_data`, or, in a project whose seed `/ehos-app:sample-data` has not moved
   yet, as a `:system` actor of that name. No code in `lib/` but the seed acts as `:sample_data`:
@@ -69,6 +69,13 @@ rewrites it. Write this application's own rules below it.
   answers a second call with an accepted command's key as a duplicate of it, whatever its
   params.<%= if @entry_page do %> `EntryLive`, at `/entries/new`, is such a page, with its context
   `<%= @module %>.Entries` and a test that signs in.<% end %>
+- **An account of the application's own** is the other request that goes to `dispatch/3`, only
+  where the application keeps accounts for people who come to it by themselves
+  ([D-242](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)), as `docs/planning.md` asks. A context function checks the account's session,
+  sets the fields that say who acts from the session over any value the params carry, and
+  dispatches as the `:system` actor the domain declares for accounts, which only the `by:` of what
+  an account issues names. A page never dispatches. A read for an account passes the account's
+  identifier as the parameter that narrows it, since no scope narrows a `:system` actor.
 - **A page that needs a person** sits behind the `:signed_in` pipeline, and reads them with
   `EhosContract.Auth.Session.actor/1`. People sign in through EHOS at `/auth/ehos`, never through
   a login of this application's own. Keep EHOS's tokens out of assigns and pages: a credential for

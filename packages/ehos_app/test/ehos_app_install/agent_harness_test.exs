@@ -421,6 +421,50 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert named == []
     end
 
+    # eh-os D-242: who a person who signs in is, asked before a plan gives an application accounts,
+    # and the one request the web layer may dispatch as a `:system` actor for them.
+    test "asks who a person who signs in is, and lets only an account's context dispatch for it",
+         %{example: example} do
+      record = "0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-"
+      flat = &String.replace(&1, ~r/\s+/, " ")
+
+      planning = flat.(content(example, "docs/planning.md"))
+
+      for fact <- [
+            record,
+            "The person never signs in: they are data of the application",
+            "Someone in the company lets them in, by an invitation or a grant: they are a person in EHOS",
+            "They come to this application by themselves: they hold an account of the application",
+            "need no role of the company",
+            "the operator can be the controller of their personal data",
+            "the sign-in mail stays well under EHOS's daily mail limit",
+            "If none fits, stop and ask EHOS's maintainers for a decision."
+          ] do
+        assert planning =~ fact
+      end
+
+      architecture =
+        flat.(item(content(example, "ARCHITECTURE.md"), "**People sign in at EHOS**"))
+
+      assert architecture =~ "no login of its own for the people the company lets in (D-64)"
+      assert architecture =~ record
+
+      web = flat.(content(example, "lib/test_web/AGENTS.md"))
+      assert web =~ "but for one kind of job below and an account of the application's own."
+
+      account =
+        flat.(
+          item(
+            content(example, "lib/test_web/AGENTS.md"),
+            "**An account of the application's own**"
+          )
+        )
+
+      assert account =~ record
+      assert account =~ "A page never dispatches."
+      assert account =~ "which only the `by:` of what an account issues names"
+    end
+
     # ehos-tools#706: what gets in the way is fixed where the platform is, and listed where the
     # application keeps it, which an upgrade never rewrites.
     test "says the platform is ours, and lists what the application asked of it",
