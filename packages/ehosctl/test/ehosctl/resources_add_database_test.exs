@@ -397,25 +397,29 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert [%{"channelBinding" => "prefer"}] = server[:external_databases]
     end
 
-    test "refuses a lowered channel binding on an EHOS before 0.43.0, and require takes any", %{
+    # 0.42.0 is the last EHOS whose chart drops channelBinding, so even require would not hold.
+    test "refuses --channel-binding on an EHOS before 0.43.0, whatever its value", %{
       opts: opts,
-      argv: argv
+      argv: argv,
+      github: github
     } do
-      assert ehosctl(argv ++ ["--channel-binding", "disable"], opts) ==
-               {2, "",
-                "ehosctl changed nothing.\n" <>
-                  "  acme runs EHOS 0.30.0, which does not take --channel-binding. It starts " <>
-                  "in 0.43.0.\n" <>
-                  "What to do:\n" <>
-                  "  Upgrade EHOS first, or add the database without --channel-binding:\n" <>
-                  "  ehosctl upgrade --installation acme\n"}
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.42.0")])
 
-      refute_received {:render, _opts}
+      for version <- ["0.30.0", "0.42.0"], binding <- ["require", "prefer", "disable"] do
+        runs(%{running: %{@running | "version" => version}})
 
-      mock_secret_created()
-      assert {0, _stdout, _stderr} = ehosctl(argv ++ ["--channel-binding", "require"], opts)
-      assert_received {:server, server}
-      assert [%{"channelBinding" => "require"}] = server[:external_databases]
+        assert ehosctl(argv ++ ["--channel-binding", binding], opts) ==
+                 {2, "",
+                  "ehosctl changed nothing.\n" <>
+                    "  acme runs EHOS #{version}, which does not take --channel-binding. It " <>
+                    "starts in 0.43.0.\n" <>
+                    "What to do:\n" <>
+                    "  Upgrade EHOS first, or add the database without --channel-binding:\n" <>
+                    "  ehosctl upgrade --installation acme\n"}
+
+        refute_received {:render, _opts}
+        refute_received {:server, _opts}
+      end
     end
 
     test "refuses a field the chart would refuse, before it reads the cluster", %{

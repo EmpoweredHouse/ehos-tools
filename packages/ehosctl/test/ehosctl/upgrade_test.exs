@@ -1567,6 +1567,33 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == []
     end
 
+    # eh-os D-240: an EHOS before 0.43.0 drops the value, and an upgrade back would require.
+    test "refuses a move to an EHOS before 0.43.0 while a database lowers its channel binding", %{
+      opts: opts,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.43.0", %{"migrates" => false}),
+        release("0.42.0", %{"migrates" => false})
+      ])
+
+      runs(recorded("0.43.0"), %{
+        external_databases: [
+          Map.put(@external, "channelBinding", "prefer"),
+          %{@external | "name" => "audit"} |> Map.put("channelBinding", "require")
+        ],
+        external_under_development: false
+      })
+
+      assert ehosctl(~w(upgrade --to 0.42.0 --allow-downgrade --yes), opts) ==
+               {2, "",
+                "ehosctl: EHOS 0.42.0 binds no sign-in to a database outside the installation " <>
+                  "to TLS, and ledger sets a lower channelBinding than require. Install 0.43.0 " <>
+                  "or later. ehosctl changed nothing.\n"}
+
+      assert said() == []
+    end
+
     test "names each database it refuses for as a name, never as raw text", %{opts: opts} do
       runs(recorded("0.30.0"), %{external_databases: [%{@external | "name" => "led\e[2Jger"}]})
 
