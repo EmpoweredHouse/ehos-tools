@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Fixed
+body: '`ehosctl install` and `ehosctl upgrade` work with Helm 4. They stopped with "`helm` failed with exit status 1" before they changed the cluster, because Helm 4 has no `helm list --all`.'
+time: 2026-12-16T23:48:46.980955+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1677
