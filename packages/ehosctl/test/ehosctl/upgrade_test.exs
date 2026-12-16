@@ -1681,6 +1681,128 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
+  describe "upgrade's GitHub App owner" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.43.0", %{"migrates" => false}),
+        release("0.42.0", %{"migrates" => false}),
+        release("0.41.0", %{"migrates" => false})
+      ])
+
+      :ok
+    end
+
+    test "is kept from the running EHOS", %{opts: opts} do
+      runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
+
+      assert ehosctl(~w(upgrade --yes), opts) ==
+               {0,
+                "trial runs EHOS 0.42.0. ehosctl moves it to 0.43.0.\n" <>
+                  "  Console   https://ehos.acme.example.org\n" <>
+                  "  Mail      none: EHOS sends no mail\n\n" <>
+                  notes("0.43.0") <> running_at(), ""}
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.43.0",
+                  github_app: %{"client_id" => "Iv23liAbC", "owner" => "Client-Org"}
+                )}
+             ]
+    end
+
+    test "is named among the image prefixes the options give", %{opts: opts} do
+      runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
+
+      assert ehosctl(~w(upgrade --allowed-image-prefix registry.example/team/ --yes), opts) ==
+               {0,
+                "trial runs EHOS 0.42.0. ehosctl moves it to 0.43.0.\n" <>
+                  "  Console   https://ehos.acme.example.org\n" <>
+                  "  Mail      none: EHOS sends no mail\n" <>
+                  "  Images    from ghcr.io/empoweredhouse/, registry.example/team/ and " <>
+                  "ghcr.io/client-org/, and from no other prefix\n\n" <>
+                  notes("0.43.0") <> running_at(), ""}
+    end
+
+    # The chart of 0.41.0 ignores the owner: without the prefix, its images would stop running.
+    test "moves into the allowed image prefixes on a move to an EHOS before 0.42.0, said before the question",
+         %{opts: opts} do
+      runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
+
+      assert ehosctl(~w(upgrade --to 0.41.0 --allow-downgrade --yes), opts) ==
+               {0,
+                "trial runs EHOS 0.42.0. ehosctl moves it down to 0.41.0.\n" <>
+                  "  Console   https://ehos.acme.example.org\n" <>
+                  "  Mail      none: EHOS sends no mail\n" <>
+                  "  Images    ehosctl keeps ghcr.io/client-org/ allowed, which the owner of " <>
+                  "the GitHub App allowed until now\n\n" <>
+                  notes("0.42.0") <>
+                  running_at() <>
+                  "\nThe images under ghcr.io/client-org/ stay allowed: ehosctl added the " <>
+                  "prefix to the allowed image prefixes, so that applications that use them " <>
+                  "keep running. When no application uses them, remove the prefix with " <>
+                  "`ehosctl install --installation trial --version 0.41.0 " <>
+                  "--no-allowed-image-prefixes`.\n", ""}
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.41.0",
+                  github_app: %{"client_id" => "Iv23liAbC"},
+                  allowed_image_prefixes: ["ghcr.io/client-org/"]
+                )}
+             ]
+    end
+
+    test "said not to be given to an EHOS before 0.42.0 before the question", %{opts: opts} do
+      runs(recorded("0.42.0"))
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request ->
+        {:ok,
+         %{
+           "name" => "EHOS trial a1b2c3",
+           "html_url" => "https://github.com/apps/ehos-trial-a1b2c3",
+           "owner" => "Client-Org",
+           "client_id" => "Iv23liAbC",
+           "client_secret" => "the-client-secret"
+         }}
+      end)
+
+      assert {0, stdout, ""} =
+               ehosctl(
+                 ~w(upgrade --to 0.41.0 --allow-downgrade --github-app --github-app-owner Client-Org --yes),
+                 opts
+               )
+
+      assert stdout ==
+               "trial runs EHOS 0.42.0. ehosctl moves it down to 0.41.0.\n" <>
+                 "  Console      https://ehos.acme.example.org\n" <>
+                 "  Mail         none: EHOS sends no mail\n" <>
+                 "  Images       EHOS 0.41.0 does not allow the images under " <>
+                 "ghcr.io/client-org/ of the organization that owns the GitHub App\n" <>
+                 "  GitHub App   ehosctl registers a new one on GitHub, in the browser, and " <>
+                 "EHOS uses it to link GitHub accounts\n\n" <>
+                 notes("0.42.0") <>
+                 running_at() <>
+                 "\nPeople link their GitHub accounts through the GitHub App EHOS trial " <>
+                 "a1b2c3: https://github.com/apps/ehos-trial-a1b2c3\n" <>
+                 "EHOS 0.41.0 does not allow the images under ghcr.io/client-org/. EHOS 0.42.0 " <>
+                 "or later allows the images of the organization that owns the GitHub App. To " <>
+                 "allow them now, give `--allowed-image-prefix ghcr.io/client-org/`.\n"
+    end
+  end
+
+  # The notes of `version` as the setup's releases give them, and what an install says after.
+  defp notes(version),
+    do:
+      "The notes of ehos #{version}, 9 October 2026, 12:00 UTC, at " <>
+        "https://github.com/EmpoweredHouse/eh-os/releases/tag/v#{version}:\n" <>
+        "  What #{version} changed.\n"
+
+  defp running_at,
+    do:
+      "\u2713 EHOS is running at https://ehos.acme.example.org.\n\n" <>
+        "Next:\n  ehosctl login --installation trial\n"
+
   defp runs(running, fields \\ %{}),
     do:
       Process.put(
@@ -1701,6 +1823,7 @@ defmodule Ehosctl.UpgradeTest do
              external_databases: nil,
              external_under_development: nil,
              github_app: nil,
+             github_app_owner: nil,
              warnings: [],
              revision: 3,
              last: nil

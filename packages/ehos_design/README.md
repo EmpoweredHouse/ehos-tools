@@ -48,10 +48,10 @@ version's section of `CHANGELOG.md`. It is not on Hex: a project takes it from t
 subdirectory, at the commit a release's tag names, with that release's version beside it:
 
 ```elixir
-{:ehos_design, "~> 0.8.1",
+{:ehos_design, "~> 0.9.0",
  github: "EmpoweredHouse/ehos-tools",
  sparse: "packages/ehos_design",
- ref: "<the commit ehos_design-v0.8.1 names>"}
+ ref: "<the commit ehos_design-v0.9.0 names>"}
 ```
 
 The commit, not the tag, since a tag can be moved. Mix checks the version requirement when the
@@ -195,6 +195,10 @@ copy them into your own static files. A package that commits its built assets, a
   menu of the object's siblings, and its actions at the right. The tabs are one row under it,
   which scrolls on a phone. The table card is a list: a title, one sentence, a search past 8 rows,
   the actions on the title's line, the table, and a sentence when the list is empty.
+- `EhosDesign.Components.level_header/1`, the line of a level under a tab, such as one branch
+  under the tab Branches of a store. It goes under the tabs, so the object's header and tabs stay
+  as they are on the tab's list. It holds a link back to the page above, the level's name, which
+  can open a menu of its siblings, and its actions at the right.
 
 The layer also has the head of a card, as classes only. `.eh-card-head` holds
 `.eh-card-head-text`, with the title and one sentence, and `.eh-card-head-actions`, with the
@@ -216,9 +220,9 @@ Import the module where the application's components are, such as `html_helpers`
 import EhosDesign.Components
 ```
 
-A host with a `badge/1`, `object_header/1`, `object_tabs/1` or `table_card/1` of its own, there or
-in its `CoreComponents`, removes it, or imports the package's without it, such as
-`except: [badge: 1]`: otherwise the call is ambiguous, and does not compile.
+A host with a `badge/1`, `object_header/1`, `level_header/1`, `object_tabs/1` or `table_card/1`
+of its own, there or in its `CoreComponents`, removes it, or imports the package's without it,
+such as `except: [badge: 1]`: otherwise the call is ambiguous, and does not compile.
 
 Add their hook to the `LiveSocket` in `assets/js/app.js`. The hook is colocated, so LiveView's
 compiler writes it under the build's `phoenix-colocated/ehos_design`, beside the application's

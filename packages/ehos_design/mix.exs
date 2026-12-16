@@ -3,7 +3,7 @@ defmodule EhosDesign.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.8.1"
+  @version "0.9.0"
 
   def project do
     [

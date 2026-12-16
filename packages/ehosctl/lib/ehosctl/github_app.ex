@@ -116,10 +116,8 @@ defmodule Ehosctl.GitHubApp do
       false
   """
   @spec owner?(term()) :: boolean()
-  def owner?(owner),
-    do:
-      is_binary(owner) and String.length(owner) <= 39 and
-        owner =~ ~r/\A[A-Za-z0-9](?:-?[A-Za-z0-9])*\z/
+  # The chart's own rule, which the platform checks before it writes the owner (eh-os D-237).
+  def owner?(owner), do: EhosPlatform.Install.github_owner?(owner)
 end
 
 defmodule Ehosctl.GitHubAppImpl do
