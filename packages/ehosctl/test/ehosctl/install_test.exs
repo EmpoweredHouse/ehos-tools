@@ -1726,13 +1726,29 @@ defmodule Ehosctl.InstallTest do
                {0,
                 installed("acme") <>
                   app_line() <>
-                  "EHOS 0.41.0 does not allow the images under ghcr.io/client-org/: EHOS " <>
+                  "EHOS 0.41.0 does not allow the images under ghcr.io/client-org/. EHOS " <>
                   "0.42.0 or later allows the images of the organization that owns the GitHub " <>
-                  "App.\n", ""}
+                  "App. To allow them now, give `--allowed-image-prefix ghcr.io/client-org/`.\n",
+                ""}
 
       assert_server(opts, %{
         name: "acme",
         installed: @running_0_41,
+        github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "the-client-secret"}
+      })
+
+      # Allowed by the operator's list, they are not said to be refused.
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
+
+      assert ehosctl(
+               ~w(install --installation acme --version 0.41.0 --github-app --github-app-owner Client-Org --allowed-image-prefix ghcr.io/client-org/),
+               opts
+             ) == {0, installed("acme") <> app_line(), ""}
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_41,
+        allowed_image_prefixes: ["ghcr.io/client-org/"],
         github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "the-client-secret"}
       })
     end
@@ -1858,8 +1874,14 @@ defmodule Ehosctl.InstallTest do
     test "with no app is not kept, and its prefix moves", %{opts: opts} do
       runs(%{running: @running_0_42, github_app_owner: "Old-Org"})
 
-      assert {0, stdout, ""} = ehosctl(~w(install --installation acme), opts)
-      assert stdout =~ "The images under ghcr.io/old-org/ stay allowed"
+      assert ehosctl(~w(install --installation acme), opts) ==
+               {0,
+                installed("acme") <>
+                  "\nThe images under ghcr.io/old-org/ stay allowed: ehosctl added the prefix " <>
+                  "to the allowed image prefixes, so that applications that use them keep " <>
+                  "running. When no application uses them, remove the prefix with " <>
+                  "`ehosctl install --installation acme --version 0.42.0 " <>
+                  "--no-allowed-image-prefixes`.\n", ""}
 
       assert_server(opts, %{
         name: "acme",

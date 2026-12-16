@@ -264,6 +264,10 @@ defmodule Ehosctl.Upgrade do
                   Keyword.get(opts, :github_app_owner)
                 ) ++
                 keeps(Keyword.get(opts, :moved_image_prefix)) ++
+                Install.owner_not_given_row(
+                  Keyword.get(opts, :owner_not_given),
+                  wanted["version"]
+                ) ++
                 registers(parsed)
             )
             | notes(read)

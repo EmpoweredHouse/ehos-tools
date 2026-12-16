@@ -69,8 +69,8 @@ defmodule Ehosctl.Install do
 
   The organization `--github-app-owner` names is given to EHOS 0.42.0 or later as the app's
   owner, and EHOS then allows its images, from `ghcr.io/<organization>/`, in every environment
-  (eh-os D-237). An earlier EHOS is given no owner, and an app under a person's account allows
-  no images of that account. When a new app of another owner replaces it, or a move to an
+  (eh-os D-237). An earlier EHOS is given no owner, and an app under a person's account adds no
+  prefix of that account. When a new app of another owner replaces it, or a move to an
   earlier EHOS drops the owner, the old owner's prefix goes into the allowed image prefixes, also
   over `--no-allowed-image-prefixes`, so running applications keep their images, and the command
   that removes it is printed.
@@ -428,7 +428,7 @@ defmodule Ehosctl.Install do
   `external_databases/2` and `ingress_uncapped/1` decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
   With them, `:github_app_owner`, the owner of the app that `github_app_owner/3` gives,
   `:owner_not_given`, the organization `--github-app-owner` names when the EHOS is too early to
-  take it, and `:moved_image_prefix`, the prefix of the owner the chart no longer allows, which
+  take it and the allowed image prefixes do not hold its prefix either, and `:moved_image_prefix`, the prefix of the owner the chart no longer allows, which
   `:allowed_image_prefixes` gains so that running applications keep their images.
   With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
   platform: it installs nothing over a release another command changed since.
@@ -455,7 +455,7 @@ defmodule Ehosctl.Install do
          {:ok, ingress_uncapped} <- ingress_uncapped(parsed) do
       owner = github_app_owner(parsed, installed, version)
       moved = moved_image_prefix(installed.github_app_owner, owner, image_prefixes)
-      asked = parsed.flags[:github_app] == true and parsed.options[:github_app_owner]
+      prefixes = with_moved(image_prefixes, moved)
 
       {:ok,
        [
@@ -463,11 +463,11 @@ defmodule Ehosctl.Install do
          four_eyes: four_eyes,
          mail: mail,
          allowed_domains: allowed_domains,
-         allowed_image_prefixes: with_moved(image_prefixes, moved),
+         allowed_image_prefixes: prefixes,
          github_app: github_app,
          # eh-os D-237: an owner of its own, for the app `registered_github_app/5` registers too.
          github_app_owner: owner,
-         owner_not_given: if(asked && owner == nil, do: asked),
+         owner_not_given: owner_not_given(parsed, owner, prefixes),
          moved_image_prefix: moved,
          ingress_uncapped: ingress_uncapped,
          # Helm has no compare-and-set: the platform refuses to write over a release another
@@ -505,6 +505,19 @@ defmodule Ehosctl.Install do
          ImagePrefixes.owner(old) not in [ImagePrefixes.ehos() | prefixes || []],
        do: ImagePrefixes.owner(old)
   end
+
+  # The organization asked for whose images the EHOS will not allow: its chart is too early to
+  # take the owner, and no prefix allows them otherwise.
+  defp owner_not_given(
+         %{flags: %{github_app: true}, options: %{github_app_owner: asked}},
+         nil,
+         prefixes
+       )
+       when is_binary(asked) do
+    if ImagePrefixes.owner(asked) not in [ImagePrefixes.ehos() | prefixes || []], do: asked
+  end
+
+  defp owner_not_given(_parsed, _owner, _prefixes), do: nil
 
   defp same_owner?(old, new), do: is_binary(new) and String.downcase(old) == String.downcase(new)
 
@@ -821,15 +834,35 @@ defmodule Ehosctl.Install do
 
   defp owner_not_given(nil, _version), do: []
 
-  defp owner_not_given(owner, version) do
-    if ImagePrefixes.owner(owner) == ImagePrefixes.ehos(),
-      do: [],
-      else: [
-        "EHOS #{version} does not allow the images under #{ImagePrefixes.owner(owner)}: EHOS " <>
-          "#{@github_app_owner_since} or later allows the images of the organization that owns " <>
-          "the GitHub App."
-      ]
-  end
+  defp owner_not_given(owner, version),
+    do: [
+      "EHOS #{version} does not allow the images under #{ImagePrefixes.owner(owner)}. " <>
+        "EHOS #{@github_app_owner_since} or later allows the images of the organization that " <>
+        "owns the GitHub App." <>
+        Output.offered(
+          [
+            " To allow them now, give ",
+            {:command,
+             "--allowed-image-prefix #{EhosPlatform.Shell.word(ImagePrefixes.owner(owner))}"},
+            "."
+          ],
+          ""
+        )
+    ]
+
+  @doc """
+  What `upgrade` says before its question of the organization `kept/3` gave as `owner` not given
+  (eh-os D-237): the images under its prefix that `version` will not allow.
+  """
+  @spec owner_not_given_row(String.t() | nil, String.t()) :: [{String.t(), String.t()}]
+  def owner_not_given_row(nil, _version), do: []
+
+  def owner_not_given_row(owner, version),
+    do: [
+      {"Images",
+       "EHOS #{version} does not allow the images under #{ImagePrefixes.owner(owner)} of the " <>
+         "organization that owns the GitHub App"}
+    ]
 
   # What became of the app GitHub made, read again from the cluster: an install can fail after
   # Helm gave EHOS the app's client id, and the app is then the one EHOS runs with.
