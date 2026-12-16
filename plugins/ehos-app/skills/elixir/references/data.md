@@ -152,7 +152,8 @@ revoked since still works. In the application, only tests call that function; `e
 builds the actor from a credential it verified.
 
 A form goes to `call/3` as the form sent it, with `form: true` (`forms.md`, in `ehos_contract`'s
-docs): the engine reads each value as text, at every level, a blank as absent, and a list as the
+docs), but an account's form, which goes to its context as sent, and the context builds the
+struct through `EhosContract.Form` before it dispatches: the engine reads each value as text, at every level, a blank as absent, and a list as the
 rows `inputs_for` sends, as `EhosContract.Form` reads them. So no page or context converts a form's
 text by hand, nor builds the command's struct (`Form.to_struct/1`, `struct/2`), but the context
 for an account's request that the web layer's `AGENTS.md` names (eh-os D-242). What the page
