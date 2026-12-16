@@ -9,6 +9,8 @@ defmodule Ehosctl.Status do
       says so (eh-os 0.14.0 on);
     * whether four eyes holds on its promotions, and since when (eh-os D-128, eh-os#749), from an
       EHOS that says;
+    * what the channel binding of EHOS's sign-in to its own database leaves open, when the
+      installer lowered it from `require`, from an EHOS that says;
     * each node, with its capacity and what it uses now;
     * each environment, with its quota, what its pods request against it, and what it and each of
       its applications use now.
@@ -71,6 +73,10 @@ defmodule Ehosctl.Status do
   @described ~w(name provider region size)
   @states ~w(available unavailable)
   @quota ~w(cpu_requests_millicores memory_requests_bytes memory_limits_bytes pods)
+  @channel_bindings ~w(require prefer disable)
+  @lowered_by_installer "The installer of EHOS set this value, as for a database behind a " <>
+                          "proxy. If the database is not behind such a proxy, ask the installer " <>
+                          "to set it to require."
 
   # EHOS counts in what Kubernetes holds, a signed 64-bit integer, and never below nothing: an
   # amount outside that is an answer `ehosctl` cannot read, rather than one it cannot print.
@@ -81,11 +87,16 @@ defmodule Ehosctl.Status do
     Enum.all?(@described, &text_or_nil?(description[&1])) and is_binary(description["console"]) and
       nodes?(body["nodes"]) and
       body["quotas"] in @states and body["usage"] in @states and
-      Enum.all?(environments, &environment?/1) and nil_or?(body["ehos"], &ehos?/1) and
-      nil_or?(body["four_eyes"], &four_eyes?/1)
+      Enum.all?(environments, &environment?/1) and later_fields?(body)
   end
 
   defp reading?(_body), do: false
+
+  # What a later EHOS adds, each absent from an EHOS before it.
+  defp later_fields?(body),
+    do:
+      nil_or?(body["ehos"], &ehos?/1) and nil_or?(body["four_eyes"], &four_eyes?/1) and
+        nil_or?(body["database_channel_binding"], &(&1 in @channel_bindings))
 
   defp nodes?(nil), do: true
   defp nodes?(nodes) when is_list(nodes), do: Enum.all?(nodes, &node?/1)
@@ -149,6 +160,8 @@ defmodule Ehosctl.Status do
       # `null` from an EHOS before 0.14.0, which does not say.
       "ehos" => body["ehos"] && Map.new(~w(version commit installed_at), &{&1, body["ehos"][&1]}),
       "four_eyes" => only_four_eyes(body["four_eyes"]),
+      # `null` from an EHOS that does not say it.
+      "database_channel_binding" => body["database_channel_binding"],
       "nodes" => body["nodes"] && Enum.map(body["nodes"], &only_node/1),
       "quotas" => body["quotas"],
       "usage" => body["usage"],
@@ -197,6 +210,7 @@ defmodule Ehosctl.Status do
       described(reading["installation"]),
       ehos(reading["ehos"]),
       four_eyes(reading["four_eyes"]),
+      channel_binding(reading["database_channel_binding"]),
       unread(reading),
       nodes(reading["nodes"]),
       environments(reading["environments"], reading["quotas"]),
@@ -251,6 +265,21 @@ defmodule Ehosctl.Status do
         "Four eyes on promotions: off#{since}. The person who deployed or asked can approve. " <>
           "EHOS records it as a self-approval."
   end
+
+  # eh-os D-240: said only when the installer lowered it; `require` leaves nothing open to say.
+  defp channel_binding("prefer"),
+    do:
+      "Database channel binding: prefer, not require. A person on the path to the database of " <>
+        "EHOS who holds a certificate that EHOS trusts for it can take the password, and with " <>
+        "some certificates pass the sign-in on. " <> @lowered_by_installer
+
+  defp channel_binding("disable"),
+    do:
+      "Database channel binding: disable. A person on the path to the database of EHOS can " <>
+        "take the password, or pass the sign-in on. If TLS is off, any person there can; with " <>
+        "TLS, a person who holds a certificate that EHOS trusts for it. " <> @lowered_by_installer
+
+  defp channel_binding(_require_or_unsaid), do: ""
 
   defp said(nil, otherwise), do: otherwise
   defp said(value, _otherwise), do: Refusal.shown(value)
