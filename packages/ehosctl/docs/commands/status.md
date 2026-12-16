@@ -21,9 +21,12 @@ ehosctl status --json
 - If four eyes applies to promotions, and when EHOS recorded the last change of it. EHOS 0.14.0 and
   later say this.
 - How EHOS signs in to its own database, if the installer lowered the channel binding from
-  `require`. At `prefer` or `disable`, a person on the path to the database who holds a
-  certificate that EHOS trusts for it can take the password. Under `--json` it is
-  `database_channel_binding`, which is `null` from an EHOS that does not say it.
+  `require`. Channel binding ties the sign-in of EHOS to the TLS connection to its database. At
+  `prefer` or `disable`, a person on the path to the database who holds a certificate that EHOS
+  trusts for it can take the password. The installer sets the value when EHOS is installed, as
+  the [guide of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#looking-after-it)
+  says. Under `--json` it is `database_channel_binding`, which is `null` from an EHOS that does
+  not say it.
 - Each node, with its capacity and the CPU and memory that it uses now.
 - Each environment, with its quota, what its pods request against the quota, and what the
   environment and each of its applications use now.

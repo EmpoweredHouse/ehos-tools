@@ -176,11 +176,13 @@ defmodule Ehosctl.StatusTest do
     for {binding, line} <- [
           {"prefer",
            "Database channel binding: prefer, not require. A person on the path to the database " <>
-             "of EHOS who holds a certificate that EHOS trusts for it can take the password."},
+             "of EHOS who holds a certificate that EHOS trusts for it can take the password, and " <>
+             "with some certificates pass the sign-in on. The installer of EHOS set this value, " <>
+             "as for a database behind a proxy."},
           {"disable",
            "Database channel binding: disable. A person on the path to the database of EHOS who " <>
              "holds a certificate that EHOS trusts for it can take the password, or pass the " <>
-             "sign-in on."}
+             "sign-in on. The installer of EHOS set this value, as for a database behind a proxy."}
         ] do
       serve(provider, %{@reading | "database_channel_binding" => binding})
 

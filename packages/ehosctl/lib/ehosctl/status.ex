@@ -10,7 +10,7 @@ defmodule Ehosctl.Status do
     * whether four eyes holds on its promotions, and since when (eh-os D-128, eh-os#749), from an
       EHOS that says;
     * what the channel binding of EHOS's sign-in to its own database leaves open, when the
-      installer lowered it from `require` (eh-os D-240), from an EHOS that says;
+      installer lowered it from `require`, from an EHOS that says;
     * each node, with its capacity and what it uses now;
     * each environment, with its quota, what its pods request against it, and what it and each of
       its applications use now.
@@ -74,6 +74,7 @@ defmodule Ehosctl.Status do
   @states ~w(available unavailable)
   @quota ~w(cpu_requests_millicores memory_requests_bytes memory_limits_bytes pods)
   @channel_bindings ~w(require prefer disable)
+  @lowered_by_installer "The installer of EHOS set this value, as for a database behind a proxy."
 
   # EHOS counts in what Kubernetes holds, a signed 64-bit integer, and never below nothing: an
   # amount outside that is an answer `ehosctl` cannot read, rather than one it cannot print.
@@ -157,7 +158,7 @@ defmodule Ehosctl.Status do
       # `null` from an EHOS before 0.14.0, which does not say.
       "ehos" => body["ehos"] && Map.new(~w(version commit installed_at), &{&1, body["ehos"][&1]}),
       "four_eyes" => only_four_eyes(body["four_eyes"]),
-      # `null` from an EHOS before eh-os D-240, which does not say.
+      # `null` from an EHOS that does not say it.
       "database_channel_binding" => body["database_channel_binding"],
       "nodes" => body["nodes"] && Enum.map(body["nodes"], &only_node/1),
       "quotas" => body["quotas"],
@@ -267,12 +268,14 @@ defmodule Ehosctl.Status do
   defp channel_binding("prefer"),
     do:
       "Database channel binding: prefer, not require. A person on the path to the database of " <>
-        "EHOS who holds a certificate that EHOS trusts for it can take the password."
+        "EHOS who holds a certificate that EHOS trusts for it can take the password, and with " <>
+        "some certificates pass the sign-in on. " <> @lowered_by_installer
 
   defp channel_binding("disable"),
     do:
       "Database channel binding: disable. A person on the path to the database of EHOS who " <>
-        "holds a certificate that EHOS trusts for it can take the password, or pass the sign-in on."
+        "holds a certificate that EHOS trusts for it can take the password, or pass the sign-in " <>
+        "on. " <> @lowered_by_installer
 
   defp channel_binding(_require_or_unsaid), do: ""
 
