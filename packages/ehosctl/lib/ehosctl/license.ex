@@ -36,7 +36,10 @@ defmodule Ehosctl.License do
   # How often `register` reads the registration while it waits, and the most it waits past the
   # code's end.
   @poll_ms 5_000
-  @grace_ms 10_000
+  # How long `register` waits at most, on this computer's monotonic clock: longer than a code
+  # lives, so EHOS, which marks a code past its end as expired, ends the wait first. The
+  # workstation's wall clock is not compared with the license server's.
+  @wait_ms :timer.minutes(30)
 
   @impl Ehosctl.Command
   def name, do: :license
@@ -109,8 +112,9 @@ defmodule Ehosctl.License do
         report: [
           name: "report",
           about:
-            "Send the full report to the license server, or only its minimum: the license and " <>
-              "the version of EHOS. The answer brings licenses and revocations in both cases.",
+            "Send the full report to the license server, or only its minimum: the identifier " <>
+              "of the installation, the license and the version of EHOS. The answer brings " <>
+              "licenses and revocations in both cases.",
           args: [
             extent: [
               value_name: "on|off",
@@ -163,7 +167,6 @@ defmodule Ehosctl.License do
 
   def call([:register], parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
-    look = Config.command(@look, installation)
 
     with {:ok, %{json: registration}} <-
            Api.write(
@@ -176,7 +179,7 @@ defmodule Ehosctl.License do
                only: &Map.take(&1, @registration_fields),
                look: @look
              ],
-             &started(&1, look)
+             &code_lines(&1, installation)
            ) do
       waited(registration, parsed.flags[:no_wait], parsed.flags[:json], opts)
     end
@@ -185,20 +188,18 @@ defmodule Ehosctl.License do
   def call([:refresh], _parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    with {:ok, reading} <-
-           Api.write(
-             opts,
-             {:post, @path <> "/refresh", %{}},
-             [status: 200, key: nil, valid?: &reading?/1, only: & &1, look: @look],
-             fn _reading -> "" end
-           ),
-         {:ok, reading} <- reading(reading.json, installation) do
-      {:ok,
-       %{
-         text: "EHOS sent the report, and the license server answered.\n\n" <> shown(reading),
-         json: reading
-       }}
-    end
+    Api.write(
+      opts,
+      {:post, @path <> "/refresh", %{}},
+      [
+        status: 200,
+        key: nil,
+        valid?: &match?({:ok, _reading}, reading(&1, installation)),
+        only: &readable(&1, installation),
+        look: @look
+      ],
+      &("EHOS sent the report, and the license server answered.\n\n" <> shown(&1))
+    )
   end
 
   def call([:report], %{args: %{extent: extent}}, opts) do
@@ -219,56 +220,86 @@ defmodule Ehosctl.License do
   defp extent_said(%{"full" => true}), do: "EHOS sends the full report from now on."
 
   defp extent_said(%{"full" => false}),
-    do: "EHOS sends only the minimum of the report from now on: the license and its version."
+    do:
+      "EHOS sends only the minimum of the report from now on: the identifier of the " <>
+        "installation, the license and the version of EHOS."
 
-  defp started(registration, _look), do: code_lines(registration)
+  defp readable(body, installation) do
+    {:ok, reading} = reading(body, installation)
+    reading
+  end
 
-  defp code_lines(registration) do
+  defp code_lines(registration, installation) do
+    address = registration["verification_uri_complete"] || registration["verification_uri"]
+
     """
-    Open #{Refusal.shown(registration["verification_uri_complete"] || registration["verification_uri"])}
-    and enter the code #{Refusal.shown(registration["user_code"])}. Compare the installation identifier
-    on that page with the one that ehosctl license show prints. The code ends at
+    Open #{Refusal.shown(address)}
+    and enter the code #{Refusal.shown(registration["user_code"])}. The code ends at
     #{Output.date(registration["expires_at"])}.
     """
-    |> String.trim_trailing()
+    |> Kernel.<>(
+      Output.offered(
+        [
+          "Compare the installation identifier on that page with the one that ",
+          {:command, Config.command("ehosctl license show", installation)},
+          " prints."
+        ],
+        "Compare the installation identifier on that page with the identifier of this " <>
+          "installation."
+      )
+    )
   end
 
-  defp waited(registration, true = _no_wait, _json?, _opts),
-    do: {:ok, %{text: code_lines(registration), json: registration}}
+  defp waited(registration, true = _no_wait, _json?, opts),
+    do:
+      {:ok,
+       %{
+         text: code_lines(registration, Keyword.fetch!(opts, :installation)),
+         json: registration
+       }}
 
+  # Under `--json` the code still goes to stderr: without it, nobody can enter the code, and
+  # stdout keeps the one JSON document.
   defp waited(registration, _no_wait, json?, opts) do
-    Output.aside(code_lines(registration), json?)
-    if not json?, do: Output.progress("Waiting for the code to be entered on the license server")
-    clock = Ehosctl.Clock.current()
-    {:ok, expires_at, _offset} = DateTime.from_iso8601(registration["expires_at"])
-    wait = max(DateTime.diff(expires_at, clock.now(), :millisecond), 0)
-    polled(clock.monotonic() + wait + @grace_ms, opts)
+    Output.aside(code_lines(registration, Keyword.fetch!(opts, :installation)))
+
+    if not json?,
+      do: Output.progress("Waiting until someone enters the code on the license server")
+
+    polled(registration["user_code"], Ehosctl.Clock.current().monotonic() + @wait_ms, opts)
   end
 
-  defp polled(deadline, opts) do
+  defp polled(code, deadline, opts) do
     clock = Ehosctl.Clock.current()
 
     if clock.monotonic() > deadline do
-      {:error, :failed,
-       "The code ended before someone entered it. Run ehosctl license register again."}
+      {:error, :failed, "Nobody entered the code in time." <> again(opts)}
     else
       clock.sleep(@poll_ms)
-      read_registration(deadline, opts)
+      read_registration(code, deadline, opts)
     end
   end
 
-  defp read_registration(deadline, opts) do
+  defp read_registration(code, deadline, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
     with {:ok, body} <- Api.read(installation, @path, opts),
          {:ok, reading} <- reading(body, installation) do
-      ended(reading["registration"], reading, deadline, opts)
+      ended(reading["registration"], code, reading, {deadline, opts})
     end
   end
 
-  defp ended(%{"state" => "pending"}, _reading, deadline, opts), do: polled(deadline, opts)
+  # Another administrator started a registration since: its code is not this one's.
+  defp ended(%{"user_code" => other}, code, _reading, {_deadline, opts}) when other != code,
+    do:
+      {:error, :failed,
+       "Someone started another registration of this installation, so this code no longer " <>
+         "counts." <> again(opts), %{"code" => "replaced"}}
 
-  defp ended(%{"state" => "registered"}, reading, _deadline, _opts),
+  defp ended(%{"state" => "pending"}, code, _reading, {deadline, opts}),
+    do: polled(code, deadline, opts)
+
+  defp ended(%{"state" => "registered"}, _code, reading, _wait),
     do:
       {:ok,
        %{
@@ -276,24 +307,28 @@ defmodule Ehosctl.License do
          json: reading
        }}
 
-  defp ended(%{"state" => state}, _reading, _deadline, _opts),
-    do: {:error, :failed, registration_ended(state), %{"code" => state}}
+  defp ended(%{"state" => state}, _code, _reading, {_deadline, opts}),
+    do: {:error, :failed, registration_ended(state) <> again(opts), %{"code" => state}}
 
-  defp ended(nil, _reading, _deadline, opts),
+  defp ended(nil, _code, _reading, {_deadline, opts}),
     do: Api.unexpected(Keyword.fetch!(opts, :installation))
 
   defp registration_ended("denied"),
-    do:
-      "The registration was refused on the license server. Run ehosctl license register " <>
-        "again to get a new code."
+    do: "A person refused the registration on the license server."
 
-  defp registration_ended("expired"),
-    do: "The code ended before someone entered it. Run ehosctl license register again."
+  defp registration_ended("expired"), do: "The code ended before someone entered it."
 
   defp registration_ended(_failed),
+    do: "The license server refused the registration, or sent a license that EHOS refused."
+
+  defp again(opts),
     do:
-      "The license server refused the registration, or sent a license that EHOS refused. " <>
-        "Run ehosctl license register again."
+      Output.offered([
+        " Run ",
+        {:command,
+         Config.command("ehosctl license register", Keyword.fetch!(opts, :installation))},
+        " to get a new code."
+      ])
 
   defp token(content, file) do
     case String.trim(content) do
@@ -347,8 +382,6 @@ defmodule Ehosctl.License do
 
   defp licenses?(licenses, in_force),
     do: Enum.all?(licenses, &license?/1) and (is_nil(in_force) or license?(in_force))
-
-  defp reading?(body), do: is_map(body) and is_map_key(body, "identifier")
 
   # An EHOS before registration has none of `server`, `registration` and `report`; one after has
   # all three.
@@ -439,17 +472,17 @@ defmodule Ehosctl.License do
     "\n\n" <>
       """
       License server           #{server(reading["server"])}
-      Report                   #{if report["full"], do: "full", else: "only its minimum"}
+      Report content           #{if report["full"], do: "full", else: "only its minimum"}
       Next report              #{until_report(report["next_at"])}
       """ <> registration_line(reading["registration"]) <> last_lines(report["last"])
   end
 
   defp online_lines(_reading), do: ""
 
-  defp server(nil), do: "none: EHOS makes no call to it"
+  defp server(nil), do: "not set, so EHOS makes no call to it"
   defp server(server), do: Refusal.shown(server)
 
-  defp until_report(nil), do: "none scheduled"
+  defp until_report(nil), do: "not scheduled"
   defp until_report(at), do: Output.date(at)
 
   defp registration_line(nil), do: ""
@@ -457,7 +490,7 @@ defmodule Ehosctl.License do
   defp registration_line(%{"state" => state, "user_code" => code}),
     do: "Registration             #{state}, code #{Refusal.shown(code)}\n"
 
-  defp last_lines(nil), do: "Last report              none sent"
+  defp last_lines(nil), do: "Last report              never sent"
 
   defp last_lines(last) do
     """

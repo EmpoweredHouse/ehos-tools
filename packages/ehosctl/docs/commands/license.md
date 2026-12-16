@@ -33,8 +33,10 @@ command and records the refusal.
 - the license in force: the organization, the features, the end and how often the installation
   reports;
 - a table of each license that the installation holds;
-- the license server, if the installation calls one, the last registration, if the report is full
-  or only its minimum, and the last report exactly as EHOS sent it.
+- the license server that the installation calls, if the chart names one;
+- the last registration;
+- the content of the report: full, or only its minimum;
+- the last report, exactly as EHOS sent it.
 
 The license in force is the newest Enterprise license whose period includes the current time. If
 there is none, it is the newest Community license.
@@ -59,13 +61,15 @@ The chart of EHOS must name the license server. If it names none, EHOS refuses t
 install each license from its file.
 
 1. Run `ehosctl license register`. `ehosctl` prints an address and a code.
-2. Open the address, sign in, and enter the code.
-3. Compare the identifier of the installation on that page with the one that
+2. Open the address, and sign in.
+3. Enter the code.
+4. Compare the identifier of the installation on that page with the one that
    `ehosctl license show` prints, then choose Community.
 
-`ehosctl` waits until the registration ends, and then prints the licenses. The installation now
+`ehosctl` waits until the registration ends, and then prints the licenses. It waits 30 minutes
+at most. The installation now
 holds a Community license, which never ends. With `--no-wait`, `ehosctl` prints the address and the
-code, and does not wait. Run `ehosctl license show` later to see the registration.
+code, and does not wait. With `--json`, `ehosctl` prints the address and the code on stderr. Run `ehosctl license show` later to see the registration.
 
 ## Get a new license now
 
@@ -78,7 +82,7 @@ answer brings new licenses and revocations. If EmpoweredHouse gave you a new lic
 
 The full report gives the license, the version of EHOS, the number of applications, utility
 services and environments, and the Enterprise features in use. Run `ehosctl license report off` to
-send only the license and the version of EHOS. The answer still brings licenses and revocations.
+send only the identifier of the installation, the license and the version of EHOS. The answer still brings licenses and revocations.
 Run `ehosctl license report on` to send the full report again. EHOS records each change.
 
 ## Next steps
