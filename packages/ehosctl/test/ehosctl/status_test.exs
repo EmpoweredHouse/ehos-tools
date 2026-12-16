@@ -20,6 +20,7 @@ defmodule Ehosctl.StatusTest do
       "installed_at" => "2026-10-20T09:30:00.000000Z"
     },
     "four_eyes" => %{"on" => false, "since" => "2026-10-20T12:00:58.558830Z"},
+    "database_channel_binding" => "require",
     "nodes" => [
       %{
         "name" => "k3d-ehos-server-0",
@@ -166,6 +167,41 @@ defmodule Ehosctl.StatusTest do
 
     {0, json, ""} = ehosctl(["status", "--json"], opts)
     assert JSON.decode!(json) == %{@reading | "four_eyes" => nil}
+  end
+
+  # eh-os D-240: the governance plane's sign-in to its own database, said only when the installer
+  # lowered it; nothing from an EHOS that does not say.
+  test "says what a lowered channel binding of EHOS's database leaves open, and nothing at require",
+       %{provider: provider, opts: opts} do
+    for {binding, line} <- [
+          {"prefer",
+           "Database channel binding: prefer, not require. A person on the path to the database " <>
+             "of EHOS who holds a certificate that EHOS trusts for it can take the password."},
+          {"disable",
+           "Database channel binding: disable. A person on the path to the database of EHOS who " <>
+             "holds a certificate that EHOS trusts for it can take the password, or pass the " <>
+             "sign-in on."}
+        ] do
+      serve(provider, %{@reading | "database_channel_binding" => binding})
+
+      assert ehosctl(["status"], opts) ==
+               {0,
+                String.replace(
+                  @printed,
+                  @four_eyes_line,
+                  @four_eyes_line <> "\n" <> line <> "\n"
+                ), ""}
+
+      {0, json, ""} = ehosctl(["status", "--json"], opts)
+      assert JSON.decode!(json) == %{@reading | "database_channel_binding" => binding}
+    end
+
+    serve(provider, Map.delete(@reading, "database_channel_binding"))
+
+    assert ehosctl(["status"], opts) == {0, @printed, ""}
+
+    {0, json, ""} = ehosctl(["status", "--json"], opts)
+    assert JSON.decode!(json) == %{@reading | "database_channel_binding" => nil}
   end
 
   test "says what EHOS could not read, and prints the rest", %{provider: provider, opts: opts} do
@@ -372,6 +408,8 @@ defmodule Ehosctl.StatusTest do
           put_in(@reading, ["installation", "console"], nil),
           %{@reading | "four_eyes" => %{"on" => "yes"}},
           %{@reading | "four_eyes" => %{"on" => true, "since" => 1}},
+          %{@reading | "database_channel_binding" => "always"},
+          %{@reading | "database_channel_binding" => true},
           %{
             @reading
             | "nodes" => [%{"name" => "n", "capacity" => %{"cpu_millicores" => "lots"}}]

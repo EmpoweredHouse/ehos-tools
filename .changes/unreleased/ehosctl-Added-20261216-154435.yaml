@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl status` says when EHOS signs in to its own database with channel binding lowered to `prefer` or `disable`, and what that leaves open; `--json` gives `database_channel_binding`'
+time: 2026-12-16T15:44:35.330948+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2621

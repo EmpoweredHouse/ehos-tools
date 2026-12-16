@@ -9,6 +9,8 @@ defmodule Ehosctl.Status do
       says so (eh-os 0.14.0 on);
     * whether four eyes holds on its promotions, and since when (eh-os D-128, eh-os#749), from an
       EHOS that says;
+    * what the channel binding of EHOS's sign-in to its own database leaves open, when the
+      installer lowered it from `require` (eh-os D-240), from an EHOS that says;
     * each node, with its capacity and what it uses now;
     * each environment, with its quota, what its pods request against it, and what it and each of
       its applications use now.
@@ -71,6 +73,7 @@ defmodule Ehosctl.Status do
   @described ~w(name provider region size)
   @states ~w(available unavailable)
   @quota ~w(cpu_requests_millicores memory_requests_bytes memory_limits_bytes pods)
+  @channel_bindings ~w(require prefer disable)
 
   # EHOS counts in what Kubernetes holds, a signed 64-bit integer, and never below nothing: an
   # amount outside that is an answer `ehosctl` cannot read, rather than one it cannot print.
@@ -82,7 +85,8 @@ defmodule Ehosctl.Status do
       nodes?(body["nodes"]) and
       body["quotas"] in @states and body["usage"] in @states and
       Enum.all?(environments, &environment?/1) and nil_or?(body["ehos"], &ehos?/1) and
-      nil_or?(body["four_eyes"], &four_eyes?/1)
+      nil_or?(body["four_eyes"], &four_eyes?/1) and
+      nil_or?(body["database_channel_binding"], &(&1 in @channel_bindings))
   end
 
   defp reading?(_body), do: false
@@ -149,6 +153,8 @@ defmodule Ehosctl.Status do
       # `null` from an EHOS before 0.14.0, which does not say.
       "ehos" => body["ehos"] && Map.new(~w(version commit installed_at), &{&1, body["ehos"][&1]}),
       "four_eyes" => only_four_eyes(body["four_eyes"]),
+      # `null` from an EHOS before eh-os D-240, which does not say.
+      "database_channel_binding" => body["database_channel_binding"],
       "nodes" => body["nodes"] && Enum.map(body["nodes"], &only_node/1),
       "quotas" => body["quotas"],
       "usage" => body["usage"],
@@ -197,6 +203,7 @@ defmodule Ehosctl.Status do
       described(reading["installation"]),
       ehos(reading["ehos"]),
       four_eyes(reading["four_eyes"]),
+      channel_binding(reading["database_channel_binding"]),
       unread(reading),
       nodes(reading["nodes"]),
       environments(reading["environments"], reading["quotas"]),
@@ -251,6 +258,19 @@ defmodule Ehosctl.Status do
         "Four eyes on promotions: off#{since}. The person who deployed or asked can approve. " <>
           "EHOS records it as a self-approval."
   end
+
+  # eh-os D-240: said only when the installer lowered it; `require` leaves nothing open to say.
+  defp channel_binding("prefer"),
+    do:
+      "Database channel binding: prefer, not require. A person on the path to the database of " <>
+        "EHOS who holds a certificate that EHOS trusts for it can take the password."
+
+  defp channel_binding("disable"),
+    do:
+      "Database channel binding: disable. A person on the path to the database of EHOS who " <>
+        "holds a certificate that EHOS trusts for it can take the password, or pass the sign-in on."
+
+  defp channel_binding(_require_or_unsaid), do: ""
 
   defp said(nil, otherwise), do: otherwise
   defp said(value, _otherwise), do: Refusal.shown(value)
