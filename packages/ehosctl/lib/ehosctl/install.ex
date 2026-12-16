@@ -435,33 +435,20 @@ defmodule Ehosctl.Install do
   # eh-os D-170: the first EHOS whose chart takes `dataResources.external`.
   @external_since "0.30.0"
 
-  # eh-os D-240: the first EHOS whose chart takes an outside database's `channelBinding`.
-  @channel_binding_since "0.43.0"
-
   @doc """
   The databases outside the installation (eh-os D-170) to install `version` with, as the running
   EHOS lists them in `installed` (`t:EhosPlatform.Install.installed/0`), and whether its chart
   takes them, as `EhosPlatform.Install.server/1`'s `:external_databases` and
   `:external_under_development` take them: Helm does not reuse a release's values, so a list not
   given again would be dropped (T-29). An EHOS before #{@external_since} has no such list: a move
-  to one is refused while the running EHOS lists a database, and nothing is sent otherwise. An
-  EHOS before #{@channel_binding_since} drops an entry's `channelBinding` (eh-os D-240): a move to
-  one is refused while an entry lowers it.
+  to one is refused while the running EHOS lists a database, and nothing is sent otherwise.
   """
   @spec external_databases(Platform.installed(), String.t()) ::
           {:ok, keyword()} | {:error, :invalid, String.t()}
   def external_databases(installed, version) do
     listed = installed.external_databases || []
 
-    lowered = Enum.filter(listed, &(&1["channelBinding"] in ["prefer", "disable"]))
-
     cond do
-      external_databases?(version) and lowered != [] and not channel_binding?(version) ->
-        {:error, :invalid,
-         "EHOS #{version} binds no sign-in to a database outside the installation to TLS, and " <>
-           "#{and_names(lowered)} #{verb(lowered)} a lower channelBinding than require. " <>
-           "Install #{@channel_binding_since} or later. ehosctl changed nothing."}
-
       external_databases?(version) ->
         {:ok,
          [
@@ -490,6 +477,9 @@ defmodule Ehosctl.Install do
   @doc "The first EHOS that can use a database outside the installation (eh-os D-170)."
   @spec external_since() :: String.t()
   def external_since, do: @external_since
+
+  # eh-os D-240: the first EHOS whose chart takes an outside database's `channelBinding`.
+  @channel_binding_since "0.43.0"
 
   @doc """
   Whether EHOS `version` binds the sign-in to a database outside the installation to TLS, at the
@@ -1007,9 +997,6 @@ defmodule Ehosctl.Install do
       do: :ok,
       else: :not_confirmed
   end
-
-  defp verb([_one]), do: "sets"
-  defp verb(_many), do: "set"
 
   defp and_names(listed) do
     case Enum.map(listed, &Refusal.shown(&1["name"])) do

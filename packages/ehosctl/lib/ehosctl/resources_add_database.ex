@@ -14,9 +14,9 @@ defmodule Ehosctl.ResourcesAddDatabase do
        argument. With `-`, standard input is the pipe, so it cannot ask, and needs `--yes`.
     2. It reads what runs (`Ehosctl.Install.installed/2`), and refuses when nothing runs, when
        the EHOS that runs is before `Ehosctl.Install.external_since/0`, or when it lists the name
-       already: changing or
-       removing an entry is not this command's. It refuses `--channel-binding` on an EHOS before `Ehosctl.Install.channel_binding_since/0`, whose chart would
-       leave it out (eh-os D-240).
+       already: changing or removing an entry is not this command's. It refuses
+       `--channel-binding` on an EHOS before `Ehosctl.Install.channel_binding_since/0`, which
+       binds no sign-in to a database outside the installation (eh-os D-240).
     3. It reads the release of the version that runs from GitHub (`Ehosctl.EhosRelease`), and
        refuses, as `install` does, when what runs is not that published release's image and chart.
     4. It renders the chart that runs with the list and the new entry
@@ -462,8 +462,8 @@ defmodule Ehosctl.ResourcesAddDatabase do
          to_do: ["ehosctl upgrade --installation #{name}"]
        )}
 
-  # An EHOS before it would leave the value out, and bind nothing at all: even require, asked for,
-  # would not be held.
+  # An EHOS before it binds no sign-in to a database outside: even require, asked for, would not
+  # be held.
   defp channel_binding_taken(%{"channelBinding" => _binding}, version, name) do
     if Install.channel_binding?(version),
       do: :ok,
