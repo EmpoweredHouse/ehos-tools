@@ -361,6 +361,31 @@ defmodule EhosDesign.ComponentsTest do
     end
   end
 
+  describe "level_header/1" do
+    test "draws a link back, the level's name as a heading, and its actions" do
+      html = level_with(%{switcher: nil})
+
+      assert text(html, "#level-back[href='/stores/north/branches']") == "← All branches"
+      assert text(html, "#level-header h2") == "Harbour"
+      assert count(html, "#level-header #close-branch") == 1
+      assert count(html, "#object-switcher") == 0
+    end
+
+    test "makes the level's name a menu of its siblings" do
+      switcher = %{
+        sections: [{"Open", [%{id: "harbour", label: "Harbour", to: "/h", state: "Open"}]}],
+        current: "harbour",
+        all: {"All branches", "/stores/north/branches"}
+      }
+
+      html = level_with(%{switcher: switcher})
+
+      assert count(html, "#level-header h2 #object-switcher") == 1
+      assert count(html, "#object-switcher-harbour[aria-current=page]") == 1
+      assert text(html, "#object-switcher-all") == "All branches"
+    end
+  end
+
   describe "object_tabs/1" do
     test "draws one row of tabs and marks the one open" do
       html = tabs_with(%{active: "staff", class: nil})
@@ -480,6 +505,18 @@ defmodule EhosDesign.ComponentsTest do
     <.object_header title="North" path={[{"Stores", "/stores"}]} switcher={@switcher}>
       <:actions><button id="close-store">Close the store</button></:actions>
     </.object_header>
+    """)
+  end
+
+  defp level_with(assigns) do
+    render(~H"""
+    <.level_header
+      title="Harbour"
+      back={{"All branches", "/stores/north/branches"}}
+      switcher={@switcher}
+    >
+      <:actions><button id="close-branch">Close the branch</button></:actions>
+    </.level_header>
     """)
   end
 

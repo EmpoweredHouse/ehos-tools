@@ -714,6 +714,72 @@ defmodule EhosDesign.Components do
     """
   end
 
+  @doc """
+  The line of a level under a tab, such as one branch under the tab Branches of a store. It goes
+  under `object_tabs/1`, and the object's header and tabs above it stay as they are on the tab's
+  list, so a person keeps their place. It returns the rendered markup, as any function component
+  does.
+
+  `back` is `{label, to}`: the page above the level, such as the tab's list. `title` names the
+  level, as a heading under the object's. `switcher` makes the title a menu of the level's
+  siblings, with the keys of `object_header/1`'s; leave it out for a level with no siblings.
+  `actions` are the level's own, at the right of its title.
+
+  The ids are `level-header` and `level-back`. The menu keeps the ids of `object_header/1`'s,
+  `object-switcher` and `object-switcher-<item id>`, so a page gives a switcher to one of the two.
+
+  ## Examples
+
+      <.object_header title={@store.name} path={[{"Stores", ~p"/stores"}]} />
+      <.object_tabs tabs={@tabs} active="branches" />
+      <.level_header
+        title={@branch.name}
+        back={{"All branches", ~p"/stores/north/branches"}}
+        switcher={%{
+          sections: [{"Open", [%{id: "harbour", label: "Harbour", to: ~p"/stores/north/branches/harbour"}]}],
+          current: @branch.id,
+          all: {"All branches", ~p"/stores/north/branches"}
+        }}
+      >
+        <:actions><.button id="close-branch">Close the branch</.button></:actions>
+      </.level_header>
+  """
+  attr :title, :string, required: true
+  attr :back, :any, required: true, doc: "the page above the level, as `{label, to}`"
+
+  attr :switcher, :map,
+    default: nil,
+    doc: "the level's siblings, as `object_header/1` takes them"
+
+  slot :actions, doc: "the actions of the level, at the right of its title"
+
+  @spec level_header(map()) :: Phoenix.LiveView.Rendered.t()
+  def level_header(assigns) do
+    ~H"""
+    <header id="level-header" class="space-y-1.5">
+      <div class="text-[12.5px] text-fg-tertiary">
+        <.link id="level-back" navigate={elem(@back, 1)} class="hover:text-fg">
+          <span aria-hidden="true">←</span> {elem(@back, 0)}
+        </.link>
+      </div>
+      <%!-- At least 36 px, as the object's title line, so that what follows stays in place
+           whether or not the level has actions. --%>
+      <div class="flex min-h-9 flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <h2 class="min-w-0 text-[17px] font-medium leading-tight tracking-[-0.012em] text-fg [overflow-wrap:anywhere]">
+          <%= if @switcher do %>
+            <.object_switcher title={@title} switcher={@switcher} />
+          <% else %>
+            {@title}
+          <% end %>
+        </h2>
+        <div :if={@actions != []} class="ml-auto flex flex-none flex-wrap items-center gap-2">
+          {render_slot(@actions)}
+        </div>
+      </div>
+    </header>
+    """
+  end
+
   attr :title, :string, required: true
   attr :switcher, :map, required: true
 
