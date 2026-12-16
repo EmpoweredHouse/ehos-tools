@@ -304,9 +304,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              - **A deployed contract is production.** Other applications read its publications, and its log
                holds every event it recorded: never rename or remove an event or a field without saying what
                it does to stored events, and change a publication only as a new version.
-             - **Every command arrives with a credential EHOS issued.** `EhosContract.Auth.Plug` verifies it in
-               front of `EhosContract.Plug`, and a page issues a command with `EhosContract.call/3` and the
-               actor `EhosContract.Auth.Session.actor/2` gives; never add a way to a command that skips both.
+             - **Every command arrives with a credential EHOS issued**, but an account's request through the
+               context the web layer's `AGENTS.md` names (eh-os D-242). `EhosContract.Auth.Plug` verifies it; a
+               page uses `EhosContract.call/3` as `EhosContract.Auth.Session.actor/2` gives; add no other way.
              - **No secret in the code, `ehos.yaml`, a log or a chat.** EHOS gives the application its secrets
                as variables, which `config/runtime.exs` reads. Log ids and kinds, never content: an event's or
                a request's id, never its payload, a person's details or a parameter's value

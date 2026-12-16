@@ -20,7 +20,9 @@ truth; the reasoning lives in the doc named in the heading, not here.
 ## Credentials — `ARCHITECTURE.md`
 
 - [ ] Every route to `EhosContract.Plug` goes through a pipeline with `EhosContract.Auth.Plug`;
-      no command is reachable without the credential EHOS issued.
+      no command is reachable without the credential EHOS issued, except a request with a valid
+      account session through the context function the web layer's `AGENTS.md` names for accounts
+      (eh-os D-242).
 - [ ] A page issues a command through a context function that calls `EhosContract.call/3` with the
       actor `EhosContract.Auth.Session.actor/2` gave for that event. Nothing a person sends through
       a page, a controller or `/api` (a form, an upload, an import they start there) reaches

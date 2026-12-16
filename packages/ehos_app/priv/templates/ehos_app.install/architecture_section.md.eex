@@ -38,7 +38,8 @@ everything it needs at start.
   appends the events it emits to the event log, in one transaction. A page issues a command as the
   person signed in: a context function calls `EhosContract.call/3` with the actor
   `EhosContract.Auth.Session.actor/2` gives, and the engine checks it as it checks a request to
-  `/api`.
+  `/api`. A page of an account the application keeps goes through the account's context instead,
+  as the web layer's `AGENTS.md` says.
 - **A person** signs in through EHOS, never here: `/auth/ehos/sign-in` sends the browser to EHOS,
   which returns it to `/auth/ehos/callback`. The session is a row of the application's database,
   with EHOS's tokens encrypted, and the cookie names it. A page behind the `:signed_in` pipeline

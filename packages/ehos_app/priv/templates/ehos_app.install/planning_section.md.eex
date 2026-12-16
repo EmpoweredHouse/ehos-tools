@@ -24,7 +24,9 @@ read models, the publications, the promises), or that it touches none.
 
 A page that changes data issues a command as the person signed in, through a context function
 that calls `EhosContract.call/3` (`/ehos-app:elixir`'s `references/data.md`, "A page that issues a
-command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`.
+command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`. A page of an
+account the application keeps goes through the account's context instead, as the web layer's
+`AGENTS.md` says.
 
 ## The decisions that recur here
 
