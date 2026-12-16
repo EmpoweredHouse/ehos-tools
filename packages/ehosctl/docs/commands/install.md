@@ -162,8 +162,10 @@ ehosctl install --allowed-domain client.example --allowed-domain client.co.uk
 
 An environment runs an application only from an image that the installation allows. EHOS allows
 its own images, from `ghcr.io/empoweredhouse/`, always. If your applications publish their images
-to another registry or GitHub organization, allow its prefix. If you do not, EHOS accepts the
-deployment, but the application does not start. After 10 minutes the deployment fails.
+to another registry or GitHub organization, allow its prefix. If you do not, EHOS 0.42.0 and later
+refuse the build and the deployment, and name the prefixes that the installation allows. An
+earlier EHOS accepts the deployment, but the application does not start, and after 10 minutes the
+deployment fails.
 
 ```sh
 ehosctl install --allowed-image-prefix ghcr.io/client-org/
@@ -172,8 +174,32 @@ ehosctl install --allowed-image-prefix ghcr.io/client-org/
 - Give `--allowed-image-prefix` once for each prefix. The list replaces the list that EHOS has.
 - `--no-allowed-image-prefixes` allows the images of EHOS alone. An application from another
   prefix then cannot start.
+- `--remove-allowed-image-prefix` takes a prefix out of the list that EHOS has, and the other
+  prefixes stay. Give it once for each prefix. `install` refuses a prefix that the list does not
+  hold.
 - `install` and `upgrade` keep the list that EHOS has unless you give another. Both take
-  `--allowed-image-prefix` and `--no-allowed-image-prefixes`.
+  `--allowed-image-prefix`, `--remove-allowed-image-prefix` and `--no-allowed-image-prefixes`.
+
+From EHOS 0.42.0, the images of the organization that `--github-app-owner` names are allowed in
+every environment, with no prefix in the list. An app under your own account allows no images.
+
+ehosctl adds the prefix of the old owner to the list in two cases:
+
+- a new app of another owner replaces the app;
+- you move to an EHOS before 0.42.0.
+
+Applications that run images of the old owner then keep running. ehosctl prints the command that
+removes the prefix. It also prints it when the install fails after Helm wrote the prefix. If
+ehosctl cannot tell whether Helm wrote it, it says so, and prints the command to run once the
+Helm release is deployed again:
+
+```sh
+ehosctl install --installation acme --version 0.42.0 --remove-allowed-image-prefix ghcr.io/old-org/
+```
+
+Run it when no application uses images under that prefix. Until then, each image under the prefix
+can run in every environment, also after another person takes the name of the organization on
+GitHub.
 
 A prefix is a registry host, a path and a slash at the end, in lowercase, such as
 `ghcr.io/client-org/` or `registry.client.example:5000/team/`. The host has a dot or a port, or is

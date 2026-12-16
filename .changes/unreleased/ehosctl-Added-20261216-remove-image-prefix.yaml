@@ -1,0 +1,13 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl install` and `ehosctl upgrade` take `--remove-allowed-image-prefix`, once for each
+      prefix, which takes a prefix out of the list of allowed image prefixes and keeps the others.
+      When ehosctl moves the prefix of an old owner of the GitHub App into the list, the command that
+      it prints uses this option, so a list that a person changed since then stays as it is. ehosctl
+      also prints that command when the install fails after Helm wrote the moved prefix, and says
+      when it cannot tell whether Helm wrote it.
+time: 2026-12-16T16:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1664
