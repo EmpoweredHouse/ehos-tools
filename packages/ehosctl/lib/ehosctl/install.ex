@@ -52,7 +52,9 @@ defmodule Ehosctl.Install do
   `--allowed-image-prefix` gives, once for each, such as the GitHub organization the company's
   applications publish to. The option replaces the list, `--no-allowed-image-prefixes` leaves
   EHOS's own alone, and with neither the list of the running EHOS is kept, as the allowed domains
-  are. `EhosPlatform.ImagePrefixes` refuses a prefix of another form than the chart's.
+  are. `--remove-allowed-image-prefix`, once for each, takes a prefix out of that list and keeps
+  the others, so a list changed since the command was printed is not written back.
+  `EhosPlatform.ImagePrefixes` refuses a prefix of another form than the chart's.
 
   EHOS limits the connections that one client address holds open, and those of all addresses
   together (eh-os D-229). `--ingress-uncapped`, given once for each, names addresses outside both
@@ -73,7 +75,7 @@ defmodule Ehosctl.Install do
   prefix of that account. When a new app of another owner replaces it, or a move to an
   earlier EHOS drops the owner, the old owner's prefix goes into the allowed image prefixes, also
   over `--no-allowed-image-prefixes`, so running applications keep their images, and the command
-  that removes it is printed.
+  that removes it is printed, also when the install fails after Helm wrote it.
   """
 
   # The name under which config.json marks that OpenBao's key was warned of (T-30, T-36).
@@ -210,6 +212,14 @@ defmodule Ehosctl.Install do
             "it once for each prefix; the list replaces the list that EHOS has. By default EHOS " <>
             "keeps its list. Format: lowercase, a host with a dot or a port, a path, and a " <>
             "slash at the end."
+      ],
+      remove_allowed_image_prefix: [
+        long: "--remove-allowed-image-prefix",
+        value_name: "PREFIX",
+        multiple: true,
+        help:
+          "A prefix to take out of the list that EHOS has. The other prefixes stay. Give it " <>
+            "once for each prefix."
       ]
     ]
   end
@@ -231,33 +241,82 @@ defmodule Ehosctl.Install do
   The image prefixes to allow besides EHOS's own (eh-os D-55): those `--allowed-image-prefix` in
   `parsed` gives, each once, `nil` for `--no-allowed-image-prefixes`, else those the running EHOS
   allows, `running`, refused when one of them is not of the form the platform takes, as one set
-  by hand can be. Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks
-  it, so `install` and `upgrade` refuse a wrong one before they read or register anything.
+  by hand can be, less those `--remove-allowed-image-prefix` gives (`nil` when none is left).
+  Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks it, so `install`
+  and `upgrade` refuse a wrong one before they read or register anything; `removable/2` checks
+  that `running` holds those to remove.
   """
   @spec allowed_image_prefixes(Optimus.ParseResult.t(), [String.t()] | nil) ::
           {:ok, [String.t()] | nil} | {:error, :invalid, Ehosctl.Failure.message()}
   def allowed_image_prefixes(parsed, running) do
     given = parsed.options[:allowed_image_prefix] || []
+    removed = parsed.options[:remove_allowed_image_prefix] || []
 
-    case {given, parsed.flags[:no_allowed_image_prefixes] == true} do
+    case {given, parsed.flags[:no_allowed_image_prefixes] == true, removed} do
       # Kept only in the form the platform takes, so its refusal names the options that replace it.
-      {[], false} ->
-        kept_prefixes(
-          running,
-          Enum.find(running || [], &(EhosPlatform.ImagePrefixes.check([&1]) != :ok))
-        )
+      {[], false, removed} ->
+        with {:ok, kept} <-
+               kept_prefixes(
+                 running,
+                 Enum.find(running || [], &(EhosPlatform.ImagePrefixes.check([&1]) != :ok))
+               ),
+             :ok <- removed_form(removed, EhosPlatform.ImagePrefixes.check(removed)) do
+          {:ok, without(kept, removed)}
+        end
 
-      {[], true} ->
+      {_given, _no, [_removed | _rest]} ->
+        {:error, :invalid,
+         "--remove-allowed-image-prefix takes prefixes out of the list that runs, and " <>
+           "--allowed-image-prefix and --no-allowed-image-prefixes replace the list. Give one " <>
+           "of them."}
+
+      {[], true, []} ->
         {:ok, nil}
 
-      {_given, true} ->
+      {_given, true, []} ->
         {:error, :invalid,
          "--no-allowed-image-prefixes allows EHOS's own images alone, so it takes no " <>
            "--allowed-image-prefix. Give one of them."}
 
       # Checked before the cluster is read or a GitHub App is registered; EhosPlatform.Install checks again.
-      {given, false} ->
+      {given, false, []} ->
         checked_prefixes(given, EhosPlatform.ImagePrefixes.check(given))
+    end
+  end
+
+  @doc """
+  `:ok` when the list the running EHOS allows, `running`, holds each prefix
+  `--remove-allowed-image-prefix` in `parsed` gives (ehos-tools#1664), refused otherwise with the
+  list it holds: a prefix not in it, such as EHOS's own or the GitHub App owner's, which the
+  chart adds, cannot be taken out of it.
+  """
+  @spec removable(Optimus.ParseResult.t(), [String.t()] | nil) ::
+          :ok | {:error, :invalid, Ehosctl.Failure.message()}
+  def removable(parsed, running) do
+    case (parsed.options[:remove_allowed_image_prefix] || []) -- (running || []) do
+      [] ->
+        :ok
+
+      [absent | _rest] ->
+        {:error, :invalid,
+         "The allowed image prefixes of the EHOS that runs do not hold #{absent}, so ehosctl " <>
+           "cannot remove it. They hold: #{held(running)}. EHOS's own prefix and the prefix of " <>
+           "the GitHub App's owner are not in the list. Nothing was changed."}
+    end
+  end
+
+  defp held(running) when running in [nil, []], do: "none"
+  defp held(running), do: Enum.join(running, ", ")
+
+  defp removed_form(_removed, :ok), do: :ok
+  defp removed_form(_removed, {:error, refusal}), do: {:error, :invalid, refusal}
+
+  defp without(kept, []), do: kept
+
+  defp without(kept, removed) do
+    case (kept || []) -- removed do
+      [] -> nil
+      left -> left
     end
   end
 
@@ -447,6 +506,7 @@ defmodule Ehosctl.Install do
          # eh-os D-55: kept, as Helm would otherwise leave EHOS's own prefix alone (ehos-tools#1646).
          {:ok, image_prefixes} <-
            allowed_image_prefixes(parsed, installed.allowed_image_prefixes),
+         :ok <- removable(parsed, installed.allowed_image_prefixes),
          # eh-os D-170, T-29: kept, as Helm would otherwise drop the list.
          {:ok, external} <- external_databases(installed, version),
          # eh-os D-222: kept, as Helm would otherwise drop the app's client id.
@@ -1730,48 +1790,51 @@ defmodule Ehosctl.Install do
     install = Keyword.get(opts, :install, Platform)
     env = Ehosctl.SystemEnv.current().all()
 
-    with {:ok, report} <-
-           platform(
-             install.server(
-               platform_options(name, opts) ++
-                 [
-                   source: %Source{chart: {:oci, wanted["chart"]}, modules: nil},
-                   digest: wanted["digest"],
-                   installed: Map.take(wanted, ["version", "image", "chart"]),
-                   host: host,
-                   sign_in: Keyword.get(opts, :sign_in),
-                   four_eyes: Keyword.get(opts, :four_eyes),
-                   mail: Keyword.get(opts, :mail),
-                   allowed_domains: Keyword.get(opts, :allowed_domains),
-                   allowed_image_prefixes: Keyword.get(opts, :allowed_image_prefixes),
-                   ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
-                   external_databases: Keyword.get(opts, :external_databases),
-                   external_under_development: Keyword.get(opts, :external_under_development),
-                   smtp_password: smtp_password(opts, env),
-                   github_app:
-                     with_owner(
-                       Keyword.get(opts, :github_app),
-                       Keyword.get(opts, :github_app_owner)
-                     ),
-                   token: env["GHCR_TOKEN"],
-                   username: env["GHCR_USERNAME"],
-                   # eh-os#823: a server running k3s's Traefik is switched over SSH first,
-                   # the one use of the passphrase here: read only then, so that a variable
-                   # for another installation warns only when it opens a state.
-                   # T-45: from the keychain, where `server import` kept it, when not set.
-                   passphrase: switch_passphrase(name, opts),
-                   switch_traefik: Keyword.get(opts, :switch_traefik, false),
-                   # eh-os D-158: an installation that has them keeps them without the flag.
-                   public_certificates: Keyword.get(opts, :public_certificates, false),
-                   skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
-                   ssh_key: Keyword.get(opts, :ssh_key),
-                   progress: &Ehosctl.PlatformReport.progress/1
-                 ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
-             )
-           ) do
-      home = Ehosctl.Server.home(opts)
-      text = Ehosctl.PlatformReport.text(signed_in(report, name, home, opts))
-      {:ok, %{text: with_removal(text, name, wanted["version"], opts), json: nil}}
+    case platform(
+           install.server(
+             platform_options(name, opts) ++
+               [
+                 source: %Source{chart: {:oci, wanted["chart"]}, modules: nil},
+                 digest: wanted["digest"],
+                 installed: Map.take(wanted, ["version", "image", "chart"]),
+                 host: host,
+                 sign_in: Keyword.get(opts, :sign_in),
+                 four_eyes: Keyword.get(opts, :four_eyes),
+                 mail: Keyword.get(opts, :mail),
+                 allowed_domains: Keyword.get(opts, :allowed_domains),
+                 allowed_image_prefixes: Keyword.get(opts, :allowed_image_prefixes),
+                 ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
+                 external_databases: Keyword.get(opts, :external_databases),
+                 external_under_development: Keyword.get(opts, :external_under_development),
+                 smtp_password: smtp_password(opts, env),
+                 github_app:
+                   with_owner(
+                     Keyword.get(opts, :github_app),
+                     Keyword.get(opts, :github_app_owner)
+                   ),
+                 token: env["GHCR_TOKEN"],
+                 username: env["GHCR_USERNAME"],
+                 # eh-os#823: a server running k3s's Traefik is switched over SSH first,
+                 # the one use of the passphrase here: read only then, so that a variable
+                 # for another installation warns only when it opens a state.
+                 # T-45: from the keychain, where `server import` kept it, when not set.
+                 passphrase: switch_passphrase(name, opts),
+                 switch_traefik: Keyword.get(opts, :switch_traefik, false),
+                 # eh-os D-158: an installation that has them keeps them without the flag.
+                 public_certificates: Keyword.get(opts, :public_certificates, false),
+                 skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
+                 ssh_key: Keyword.get(opts, :ssh_key),
+                 progress: &Ehosctl.PlatformReport.progress/1
+               ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
+           )
+         ) do
+      {:ok, report} ->
+        home = Ehosctl.Server.home(opts)
+        text = Ehosctl.PlatformReport.text(signed_in(report, name, home, opts))
+        {:ok, %{text: with_removal(text, name, wanted["version"], opts), json: nil}}
+
+      {:error, kind, message} ->
+        {:error, kind, Failure.added(message, moved_left(name, wanted["version"], opts))}
     end
   end
 
@@ -1782,35 +1845,40 @@ defmodule Ehosctl.Install do
   # eh-os D-237: the prefix of an owner the chart no longer allows, moved into the operator's list.
   defp with_removal(text, name, version, opts) do
     case Keyword.get(opts, :moved_image_prefix) do
-      nil ->
-        text
-
-      moved ->
-        left = (Keyword.get(opts, :allowed_image_prefixes) || []) -- [moved]
-
-        Output.lines([
-          text,
-          "",
-          "The images under #{moved} stay allowed: ehosctl added the prefix to the allowed " <>
-            "image prefixes, so that applications that use them keep running." <>
-            Output.offered(
-              [
-                " When no application uses them, remove the prefix with ",
-                {:command,
-                 "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
-                   "#{EhosPlatform.Shell.word(version)}#{prefix_arguments(left)}"},
-                "."
-              ],
-              " When no application uses them, remove the prefix with ehosctl install."
-            )
-        ])
+      nil -> text
+      moved -> Output.lines([text, "", moved_said(moved, name, version)])
     end
   end
 
-  defp prefix_arguments([]), do: " --no-allowed-image-prefixes"
+  # A failure after Helm wrote the moved prefix: a run again sees no change of owner and says
+  # nothing of it, so it is said now, read again from the cluster (ehos-tools#1664).
+  defp moved_left(name, version, opts) do
+    with moved when is_binary(moved) <- Keyword.get(opts, :moved_image_prefix),
+         {:ok, %{allowed_image_prefixes: [_ | _] = prefixes}} <- installed(name, opts),
+         true <- moved in prefixes do
+      " " <> moved_said(moved, name, version)
+    else
+      _not_written -> ""
+    end
+  end
 
-  defp prefix_arguments(prefixes),
-    do: Enum.map_join(prefixes, &" --allowed-image-prefix #{EhosPlatform.Shell.word(&1)}")
+  # It names the prefix alone, so a list changed since is not written back (ehos-tools#1664).
+  defp moved_said(moved, name, version),
+    do:
+      "The images under #{moved} stay allowed: ehosctl added the prefix to the allowed image " <>
+        "prefixes, so that applications that use them keep running." <>
+        Output.offered(
+          [
+            " When no application uses them, remove the prefix with ",
+            {:command,
+             "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
+               "#{EhosPlatform.Shell.word(version)} --remove-allowed-image-prefix " <>
+               "#{EhosPlatform.Shell.word(moved)}"},
+            "."
+          ],
+          " When no application uses them, remove the prefix with ehosctl install " <>
+            "--remove-allowed-image-prefix."
+        )
 
   @doc """
   The options every call of `EhosPlatform.Install` for the installation `name` takes: its name

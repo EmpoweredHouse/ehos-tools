@@ -591,7 +591,7 @@ defmodule Ehosctl.InstallTest do
              Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
-                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
+                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
              FLAGS:
 
@@ -653,69 +653,82 @@ defmodule Ehosctl.InstallTest do
 
              OPTIONS:
 
-                 --installation                The installation of the server. By default
-                                               EHOSCTL_INSTALLATION, else the current
-                                               installation, else the only server on this
-                                               computer, else trial.
-                 --version                     The release of EHOS to install. By default the
-                                               newest release.
-                 --host                        The host of the console. By default the host
-                                               that EHOS serves now, or
-                                               ehos.<address>.sslip.io on a first install,
-                                               from the address of the tunnel.
-                 --sign-in-absolute            How long a sign-in of a person to an
-                                               application lasts after the person signs in at
-                                               EHOS. Format: hours or days, such as 12h or
-                                               30d, at most 366d. By default the value that
-                                               EHOS uses now, else 12h.
-                 --sign-in-idle                How long such a sign-in lasts when the person
-                                               does not use it, at most the absolute limit.
-                                               Format: hours or days. By default the value
-                                               that EHOS uses now, else 1h.
-                 --smtp-host                   The SMTP server that EHOS sends mail through,
-                                               such as invitations. By default the server
-                                               that EHOS uses now, else none. TLS is always
-                                               on and verified.
-                 --smtp-port                   The port of the SMTP server: 587 for STARTTLS
-                                               (the default), or 465 for TLS from the first
-                                               byte.
-                 --smtp-username               The user that EHOS signs in to the SMTP server
-                                               as, with SMTP_PASSWORD. By default the user
-                                               that EHOS uses now. Give "" for none.
-                 --mail-from                   The address that EHOS sends mail from. EHOS
-                                               needs it with an SMTP server.
-                 --ssh-key                     The private key that made the server, for
-                                               --switch-traefik. By default the key that
-                                               `ehosctl server up` recorded, else
-                                               ~/.ssh/ehos_oci.
-                 --allowed-domain              A domain of your company, such as
-                                               client.example. A person can then map it, or a
-                                               name under it, to an application in
-                                               production. Give it once for each domain; the
-                                               list replaces the list that EHOS has. By
-                                               default EHOS keeps its list. Needs public
-                                               certificates. Format: lowercase, as an
-                                               A-label, never on the Public Suffix List.
-                 --allowed-image-prefix        A registry and path that an application's
-                                               image may come from, such as
-                                               ghcr.io/client-org/. EHOS's own,
-                                               ghcr.io/empoweredhouse/, is always allowed.
-                                               Give it once for each prefix; the list
-                                               replaces the list that EHOS has. By default
-                                               EHOS keeps its list. Format: lowercase, a host
-                                               with a dot or a port, a path, and a slash at
-                                               the end.
-                 --github-app-owner            The GitHub organization that owns the GitHub
-                                               App that --github-app registers. By default
-                                               the GitHub account that you are signed in to
-                                               GitHub with.
-                 --ingress-uncapped            A client address that EHOS does not limit to
-                                               64 open connections, such as a proxy in front
-                                               of EHOS or an office behind one address. Give
-                                               it once for each address; the list replaces
-                                               the list that EHOS has. By default EHOS keeps
-                                               its list. Format: an IPv4 address, or a range
-                                               such as 198.51.100.0/24.
+                 --installation                       The installation of the server. By
+                                                      default EHOSCTL_INSTALLATION, else the
+                                                      current installation, else the only
+                                                      server on this computer, else trial.
+                 --version                            The release of EHOS to install. By
+                                                      default the newest release.
+                 --host                               The host of the console. By default the
+                                                      host that EHOS serves now, or
+                                                      ehos.<address>.sslip.io on a first
+                                                      install, from the address of the
+                                                      tunnel.
+                 --sign-in-absolute                   How long a sign-in of a person to an
+                                                      application lasts after the person
+                                                      signs in at EHOS. Format: hours or
+                                                      days, such as 12h or 30d, at most 366d.
+                                                      By default the value that EHOS uses
+                                                      now, else 12h.
+                 --sign-in-idle                       How long such a sign-in lasts when the
+                                                      person does not use it, at most the
+                                                      absolute limit. Format: hours or days.
+                                                      By default the value that EHOS uses
+                                                      now, else 1h.
+                 --smtp-host                          The SMTP server that EHOS sends mail
+                                                      through, such as invitations. By
+                                                      default the server that EHOS uses now,
+                                                      else none. TLS is always on and
+                                                      verified.
+                 --smtp-port                          The port of the SMTP server: 587 for
+                                                      STARTTLS (the default), or 465 for TLS
+                                                      from the first byte.
+                 --smtp-username                      The user that EHOS signs in to the SMTP
+                                                      server as, with SMTP_PASSWORD. By
+                                                      default the user that EHOS uses now.
+                                                      Give "" for none.
+                 --mail-from                          The address that EHOS sends mail from.
+                                                      EHOS needs it with an SMTP server.
+                 --ssh-key                            The private key that made the server,
+                                                      for --switch-traefik. By default the
+                                                      key that `ehosctl server up` recorded,
+                                                      else ~/.ssh/ehos_oci.
+                 --allowed-domain                     A domain of your company, such as
+                                                      client.example. A person can then map
+                                                      it, or a name under it, to an
+                                                      application in production. Give it once
+                                                      for each domain; the list replaces the
+                                                      list that EHOS has. By default EHOS
+                                                      keeps its list. Needs public
+                                                      certificates. Format: lowercase, as an
+                                                      A-label, never on the Public Suffix
+                                                      List.
+                 --allowed-image-prefix               A registry and path that an
+                                                      application's image may come from, such
+                                                      as ghcr.io/client-org/. EHOS's own,
+                                                      ghcr.io/empoweredhouse/, is always
+                                                      allowed. Give it once for each prefix;
+                                                      the list replaces the list that EHOS
+                                                      has. By default EHOS keeps its list.
+                                                      Format: lowercase, a host with a dot or
+                                                      a port, a path, and a slash at the
+                                                      end.
+                 --remove-allowed-image-prefix        A prefix to take out of the list that
+                                                      EHOS has. The other prefixes stay. Give
+                                                      it once for each prefix.
+                 --github-app-owner                   The GitHub organization that owns the
+                                                      GitHub App that --github-app registers.
+                                                      By default the GitHub account that you
+                                                      are signed in to GitHub with.
+                 --ingress-uncapped                   A client address that EHOS does not
+                                                      limit to 64 open connections, such as a
+                                                      proxy in front of EHOS or an office
+                                                      behind one address. Give it once for
+                                                      each address; the list replaces the
+                                                      list that EHOS has. By default EHOS
+                                                      keeps its list. Format: an IPv4
+                                                      address, or a range such as
+                                                      198.51.100.0/24.
 
              Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -1798,12 +1811,12 @@ defmodule Ehosctl.InstallTest do
     # --no-allowed-image-prefixes does not take them away either.
     test "of the app replaced moves into the allowed image prefixes, with the command that removes it",
          %{opts: opts} do
-      for {args, registered, prefixes, given, owner, removal} <- [
+      for {args, registered, prefixes, given, owner} <- [
             {~w(--github-app-owner Client-Org), @of_org, ["registry.example/team/"], [],
-             "Client-Org", "--allowed-image-prefix registry.example/team/"},
-            {[], %{@of_org | "owner" => "someone"}, nil, [], nil, "--no-allowed-image-prefixes"},
+             "Client-Org"},
+            {[], %{@of_org | "owner" => "someone"}, nil, [], nil},
             {[], %{@of_org | "owner" => "someone"}, ["registry.example/team/"],
-             ~w(--no-allowed-image-prefixes), nil, "--no-allowed-image-prefixes"}
+             ~w(--no-allowed-image-prefixes), nil}
           ] do
         runs(%{
           running: @running_0_42,
@@ -1824,7 +1837,7 @@ defmodule Ehosctl.InstallTest do
                     "\nThe images under ghcr.io/old-org/ stay allowed: ehosctl added the " <>
                     "prefix to the allowed image prefixes, so that applications that use them " <>
                     "keep running. When no application uses them, remove the prefix with " <>
-                    "`ehosctl install --installation acme --version 0.42.0 #{removal}`.\n" <>
+                    "`#{removal("ghcr.io/old-org/")}`.\n" <>
                     app_line() <> owner_line(owner), ""}
 
         assert_server(opts, %{
@@ -1880,8 +1893,7 @@ defmodule Ehosctl.InstallTest do
                   "\nThe images under ghcr.io/old-org/ stay allowed: ehosctl added the prefix " <>
                   "to the allowed image prefixes, so that applications that use them keep " <>
                   "running. When no application uses them, remove the prefix with " <>
-                  "`ehosctl install --installation acme --version 0.42.0 " <>
-                  "--no-allowed-image-prefixes`.\n", ""}
+                  "`#{removal("ghcr.io/old-org/")}`.\n", ""}
 
       assert_server(opts, %{
         name: "acme",
@@ -1889,7 +1901,147 @@ defmodule Ehosctl.InstallTest do
         allowed_image_prefixes: ["ghcr.io/old-org/"]
       })
     end
+
+    # Helm deployed the new app with the old prefix moved before a later step failed: a run
+    # again sees no change of owner, so this is the one time the removal is said.
+    test "of the app replaced is said moved, with the command that removes it, when the install fails after Helm",
+         %{opts: opts} do
+      Process.put({Platform, :answer}, {:error, "The console did not become ready."})
+      runs(%{running: @running_0_42, github_app: "Iv23liOld", github_app_owner: "Old-Org"})
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
+
+      Process.put({Platform, :installed_after}, %{
+        github_app: "Iv23liAbC",
+        github_app_owner: "Client-Org",
+        allowed_image_prefixes: ["ghcr.io/old-org/"]
+      })
+
+      {1, "", stderr} =
+        ehosctl(
+          ~w(install --installation acme --github-app --github-app-owner Client-Org --yes),
+          opts
+        )
+
+      assert stderr =~
+               "The images under ghcr.io/old-org/ stay allowed: ehosctl added the prefix to " <>
+                 "the allowed image prefixes, so that applications that use them keep " <>
+                 "running. When no application uses them, remove the prefix with " <>
+                 "`#{removal("ghcr.io/old-org/")}`."
+    end
+
+    test "of the app replaced is not said moved when the install fails before Helm wrote it",
+         %{opts: opts} do
+      Process.put({Platform, :answer}, {:error, "Helm could not install the chart."})
+      runs(%{running: @running_0_42, github_app: "Iv23liOld", github_app_owner: "Old-Org"})
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
+
+      {1, "", stderr} =
+        ehosctl(
+          ~w(install --installation acme --github-app --github-app-owner Client-Org --yes),
+          opts
+        )
+
+      refute stderr =~ "ghcr.io/old-org/"
+    end
   end
+
+  describe "install's --remove-allowed-image-prefix" do
+    setup %{github: github, opts: opts} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.42.0")])
+
+      File.write!(
+        Path.join([opts[:home], "acme", "tunnel.json"]),
+        ~s({"address": "192.0.2.7"})
+      )
+
+      :ok
+    end
+
+    # It names the prefix alone, so a list changed since is kept as it is now (ehos-tools#1664).
+    test "removes one prefix from the list that runs, and the others stay", %{opts: opts} do
+      runs(%{
+        running: @running_0_42,
+        allowed_image_prefixes: ["ghcr.io/old-org/", "registry.example/team/"]
+      })
+
+      assert ehosctl(
+               ~w(install --installation acme --version 0.42.0 --remove-allowed-image-prefix ghcr.io/old-org/),
+               opts
+             ) == {0, installed("acme"), ""}
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_42,
+        allowed_image_prefixes: ["registry.example/team/"]
+      })
+    end
+
+    test "removes the last prefix, and EHOS's own images stay allowed alone", %{opts: opts} do
+      runs(%{running: @running_0_42, allowed_image_prefixes: ["ghcr.io/old-org/"]})
+
+      assert ehosctl(
+               ~w(install --installation acme --remove-allowed-image-prefix ghcr.io/old-org/),
+               opts
+             ) == {0, installed("acme"), ""}
+
+      assert_server(opts, %{name: "acme", installed: @running_0_42, allowed_image_prefixes: nil})
+    end
+
+    test "is refused for a prefix the list that runs does not hold, naming the list",
+         %{opts: opts} do
+      for {prefixes, holds} <- [
+            {["registry.example/team/"], "registry.example/team/"},
+            {nil, "none"}
+          ] do
+        runs(%{running: @running_0_42, allowed_image_prefixes: prefixes})
+
+        assert ehosctl(
+                 ~w(install --installation acme --remove-allowed-image-prefix ghcr.io/old-org/),
+                 opts
+               ) ==
+                 {2, "",
+                  "ehosctl: The allowed image prefixes of the EHOS that runs do not hold " <>
+                    "ghcr.io/old-org/, so ehosctl cannot remove it. They hold: #{holds}. " <>
+                    "EHOS's own prefix and the prefix of the GitHub App's owner are not in " <>
+                    "the list. Nothing was changed.\n"}
+
+        refute_received {:server, _server}
+      end
+    end
+
+    # Before the cluster is read or a GitHub App is registered.
+    test "is refused with --allowed-image-prefix or --no-allowed-image-prefixes, and in another form",
+         %{opts: opts} do
+      for {args, refusal} <- [
+            {~w(--allowed-image-prefix registry.example/team/),
+             "ehosctl: --remove-allowed-image-prefix takes prefixes out of the list that runs, " <>
+               "and --allowed-image-prefix and --no-allowed-image-prefixes replace the list. " <>
+               "Give one of them.\n"},
+            {~w(--no-allowed-image-prefixes),
+             "ehosctl: --remove-allowed-image-prefix takes prefixes out of the list that runs, " <>
+               "and --allowed-image-prefix and --no-allowed-image-prefixes replace the list. " <>
+               "Give one of them.\n"}
+          ] do
+        assert ehosctl(
+                 ["install", "--remove-allowed-image-prefix", "ghcr.io/old-org/" | args],
+                 opts
+               ) == {2, "", refusal}
+
+        refute_received {:installed, _opts}
+      end
+
+      {2, "", "ehosctl: " <> _refusal} =
+        ehosctl(~w(install --remove-allowed-image-prefix registry/), opts)
+
+      refute_received {:installed, _opts}
+    end
+  end
+
+  # The command that removes `prefix` from acme's list, on the version it runs (eh-os D-237).
+  defp removal(prefix),
+    do:
+      "ehosctl install --installation acme --version 0.42.0 " <>
+        "--remove-allowed-image-prefix #{prefix}"
 
   # What install says of the app @of_org names, after the install's own text.
   defp app_line,

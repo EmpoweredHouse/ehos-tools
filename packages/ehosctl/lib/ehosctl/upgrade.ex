@@ -546,9 +546,15 @@ defmodule Ehosctl.Upgrade do
         &" --allowed-image-prefix #{EhosPlatform.Shell.word(&1)}"
       )
 
+    removed =
+      Enum.map_join(
+        parsed.options[:remove_allowed_image_prefix] || [],
+        &" --remove-allowed-image-prefix #{EhosPlatform.Shell.word(&1)}"
+      )
+
     if parsed.flags[:no_allowed_image_prefixes],
-      do: given <> " --no-allowed-image-prefixes",
-      else: given
+      do: given <> removed <> " --no-allowed-image-prefixes",
+      else: given <> removed
   end
 
   defp uncapped_arguments(parsed) do
@@ -578,13 +584,14 @@ defmodule Ehosctl.Upgrade do
          "other domain"}
     ]
 
-  # eh-os D-55: said when the options give the list, which they replace as a whole, with the
-  # prefix of the GitHub App's owner, which the chart adds (eh-os D-237).
+  # eh-os D-55: said when the options give or change the list, with the prefix of the GitHub
+  # App's owner, which the chart adds (eh-os D-237).
   defp pulls(parsed, prefixes, owner) do
     allowed =
       Enum.uniq(EhosPlatform.ImagePrefixes.with_ehos(prefixes) ++ owner_prefixes(owner))
 
     if (parsed.options[:allowed_image_prefix] || []) != [] or
+         (parsed.options[:remove_allowed_image_prefix] || []) != [] or
          parsed.flags[:no_allowed_image_prefixes] == true,
        do: [
          {"Images",
