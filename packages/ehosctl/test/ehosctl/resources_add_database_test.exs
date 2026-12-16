@@ -144,7 +144,6 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
                   CA                   1 certificate
                   Managing role        In the Secret ehos-data/ehos-external-ledger
                   Administrator role   alice@example.com
-                  Channel binding      require
                 ehosctl writes the Secret, then installs EHOS 0.30.0 again with the database in its list.
                 ✓ acme lists the database ledger outside the installation. ehosctl made the Secret of its managing role.
                   Managing role   ehos-data/ehos-external-ledger
@@ -371,14 +370,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       refute_received {:render, _opts}
     end
 
-    # eh-os D-240: an EHOS before 0.42.0 would leave the value out, and bind nothing.
+    # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.
     test "lists a lowered channel binding, and warns before it asks", %{
       opts: opts,
       argv: argv,
       github: github
     } do
-      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.42.0")])
-      runs(%{running: %{@running | "version" => "0.42.0"}})
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.43.0")])
+      runs(%{running: %{@running | "version" => "0.43.0"}})
       mock_secret_created()
 
       {code, stdout, _stderr} = ehosctl(argv ++ ["--channel-binding", "prefer"], opts)
@@ -388,7 +387,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert stdout =~
                """
                  Channel binding   prefer
-               ehosctl writes the Secret, then installs EHOS 0.42.0 again with the database in its list.
+               ehosctl writes the Secret, then installs EHOS 0.43.0 again with the database in its list.
 
                ! The sign-in to the database is not bound to TLS at --channel-binding prefer.
                  A person on the path with a certificate from its CA can take the managing role's password. Give it only for a server that cannot bind the sign-in.
@@ -398,7 +397,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert [%{"channelBinding" => "prefer"}] = server[:external_databases]
     end
 
-    test "refuses a lowered channel binding on an EHOS before 0.42.0, and require takes any", %{
+    test "refuses a lowered channel binding on an EHOS before 0.43.0, and require takes any", %{
       opts: opts,
       argv: argv
     } do
@@ -406,7 +405,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
                {2, "",
                 "ehosctl changed nothing.\n" <>
                   "  acme runs EHOS 0.30.0, which does not take --channel-binding. It starts " <>
-                  "in 0.42.0.\n" <>
+                  "in 0.43.0.\n" <>
                   "What to do:\n" <>
                   "  Upgrade EHOS first, or add the database without --channel-binding:\n" <>
                   "  ehosctl upgrade --installation acme\n"}

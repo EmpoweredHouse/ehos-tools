@@ -479,7 +479,7 @@ defmodule Ehosctl.Install do
   def external_since, do: @external_since
 
   # eh-os D-240: the first EHOS whose chart takes an outside database's `channelBinding`.
-  @channel_binding_since "0.42.0"
+  @channel_binding_since "0.43.0"
 
   @doc """
   Whether EHOS `version` binds the sign-in to a database outside the installation to TLS, at the

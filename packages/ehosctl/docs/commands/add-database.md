@@ -80,7 +80,7 @@ how EHOS binds the sign-in:
   password of the managing role as md5. Give it only for such a server.
 - `disable` turns the binding off. Give it only behind a proxy that ends TLS.
 
-With `prefer` or `disable`, `ehosctl` warns before it asks. EHOS 0.42.0 is the first EHOS that
+With `prefer` or `disable`, `ehosctl` warns before it asks. EHOS 0.43.0 is the first EHOS that
 takes the option. The check of the database says if the server cannot bind, and which value
 works. To change the value later, see
 [Use a database outside the installation](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#bind-the-sign-in-to-tls).
@@ -91,7 +91,7 @@ works. To change the value later, see
 2. It reads what runs on the server, through the tunnel. It refuses when no EHOS runs, when the
    EHOS that runs is older than 0.30.0, or when the installation lists the name already. It
    also refuses `--channel-binding prefer` or `disable` when the EHOS that runs is older than
-   0.42.0.
+   0.43.0.
 3. It reads the release of that version from GitHub. If the image or the chart that runs is not
    the one that the release names, `ehosctl` refuses, as `ehosctl install` does.
 4. It renders the chart of the EHOS that runs, with the new database in the list. If the chart

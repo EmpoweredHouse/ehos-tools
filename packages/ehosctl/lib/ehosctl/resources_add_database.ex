@@ -156,7 +156,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
           value_name: "VALUE",
           help:
             "How EHOS binds the sign-in to the TLS connection: require, prefer or disable. " <>
-              "If empty, require. Give prefer for a server that cannot bind, and disable behind " <>
+              "If not given, require. Give prefer for a server that cannot bind, and disable behind " <>
               "a proxy that ends TLS."
         ],
         password_file: [
@@ -542,7 +542,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
             {"Managing role", "In the Secret #{secret}"}
           ] ++
             administrator(entry["administratorRole"]) ++
-            [{"Channel binding", entry["channelBinding"] || "require"}]
+            channel_binding(entry["channelBinding"], wanted["version"])
         ),
         "ehosctl writes the Secret, then installs EHOS #{wanted["version"]} again with the " <>
           "database in its list."
@@ -562,6 +562,13 @@ defmodule Ehosctl.ResourcesAddDatabase do
     ]
 
   defp lowered(_binding), do: []
+
+  # Shown only where the EHOS that runs binds the sign-in: an earlier one binds nothing.
+  defp channel_binding(binding, version) do
+    if Install.channel_binding?(version),
+      do: [{"Channel binding", binding || "require"}],
+      else: []
+  end
 
   defp administrator(nil), do: []
   defp administrator(role), do: [{"Administrator role", role}]
