@@ -721,7 +721,9 @@ defmodule EhosDesign.Components do
   list, so a person keeps their place. It returns the rendered markup, as any function component
   does.
 
-  `back` is `{label, to}`: the page above the level, such as the tab's list. `title` names the
+  `back` is `{label, to}`: the page above the level, such as the tab's list. Set `patch` when the
+  same LiveView shows that page, so that the link patches rather than mounts again, as a tab's
+  `:patch` does in `object_tabs/1`. `title` names the
   level, as a heading under the object's. `switcher` makes the title a menu of the level's
   siblings, with the keys of `object_header/1`'s; leave it out for a level with no siblings.
   `actions` are the level's own, at the right of its title. The title is an `h2`, as the title of
@@ -748,6 +750,7 @@ defmodule EhosDesign.Components do
   """
   attr :title, :string, required: true
   attr :back, :any, required: true, doc: "the page above the level, as `{label, to}`"
+  attr :patch, :boolean, default: false, doc: "whether the link back patches the same LiveView"
 
   attr :switcher, :map,
     default: nil,
@@ -760,7 +763,10 @@ defmodule EhosDesign.Components do
     ~H"""
     <header id="level-header" class="space-y-1.5">
       <div class="text-[12.5px] text-fg-tertiary">
-        <.link id="level-back" navigate={elem(@back, 1)} class="hover:text-fg">
+        <.link :if={@patch} id="level-back" patch={elem(@back, 1)} class="hover:text-fg">
+          <span aria-hidden="true">←</span> {elem(@back, 0)}
+        </.link>
+        <.link :if={!@patch} id="level-back" navigate={elem(@back, 1)} class="hover:text-fg">
           <span aria-hidden="true">←</span> {elem(@back, 0)}
         </.link>
       </div>

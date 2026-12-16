@@ -388,6 +388,21 @@ defmodule EhosDesign.ComponentsTest do
       assert click_away =~ "#level-switcher"
     end
 
+    test "patches back to a page of the same LiveView, and navigates to another's" do
+      assigns = %{}
+
+      patched =
+        render(~H"""
+        <.level_header title="Harbour" back={{"All branches", "/b"}} patch />
+        """)
+
+      assert attribute(patched, "#level-back", "data-phx-link") == ["patch"]
+
+      assert attribute(level_with(%{switcher: nil}), "#level-back", "data-phx-link") == [
+               "redirect"
+             ]
+    end
+
     test "gives its menu ids of its own, so the object's header can have a menu too" do
       assigns = %{
         switcher: %{
