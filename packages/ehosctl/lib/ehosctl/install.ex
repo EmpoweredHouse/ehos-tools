@@ -478,6 +478,20 @@ defmodule Ehosctl.Install do
   @spec external_since() :: String.t()
   def external_since, do: @external_since
 
+  # eh-os D-240: the first EHOS whose chart takes an outside database's `channelBinding`.
+  @channel_binding_since "0.42.0"
+
+  @doc """
+  Whether EHOS `version` binds the sign-in to a database outside the installation to TLS, at the
+  value its entry's `channelBinding` sets (eh-os D-240): from #{@channel_binding_since} on.
+  """
+  @spec channel_binding?(String.t()) :: boolean()
+  def channel_binding?(version), do: since?(version, @channel_binding_since)
+
+  @doc "The first EHOS that takes an outside database's `channelBinding` (eh-os D-240)."
+  @spec channel_binding_since() :: String.t()
+  def channel_binding_since, do: @channel_binding_since
+
   @doc """
   The settings to install `version` with: those `parsed` gives over those the running EHOS keeps,
   as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,

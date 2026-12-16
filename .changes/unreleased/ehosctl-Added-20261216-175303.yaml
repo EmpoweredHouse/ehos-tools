@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl resources add-database` takes `--channel-binding require | prefer | disable`, how EHOS 0.42.0 and later bind the sign-in to the database to TLS. It warns before it asks when the value is lower than `require`'
+time: 2026-12-16T17:53:03.388464+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2625

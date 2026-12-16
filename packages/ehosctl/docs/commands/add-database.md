@@ -68,11 +68,30 @@ reads the password from a terminal, and you never give it as an argument.
 Do not `echo` the password into the pipe: your shell can keep the command in its history. Use a
 file that only you can read, or the command of your provider that prints the password.
 
+## Bind the sign-in to TLS
+
+EHOS binds the sign-in to the database to its TLS connection. A person on the path with a
+certificate from the CA of the database then cannot take the password. `--channel-binding` sets
+how EHOS binds the sign-in:
+
+- `require` is the value if you do not give the option. EHOS signs in only when the server binds
+  the sign-in.
+- `prefer` lets EHOS sign in when the server cannot bind, such as when the server keeps the
+  password of the managing role as md5. Give it only for such a server.
+- `disable` turns the binding off. Give it only behind a proxy that ends TLS.
+
+With `prefer` or `disable`, `ehosctl` warns before it asks. EHOS 0.42.0 is the first EHOS that
+takes the option. The check of the database says if the server cannot bind, and which value
+works. To change the value later, see
+[Use a database outside the installation](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#bind-the-sign-in-to-tls).
+
 ## What the command does
 
 1. `ehosctl` checks each value as the chart of EHOS checks it, and reads the password.
 2. It reads what runs on the server, through the tunnel. It refuses when no EHOS runs, when the
-   EHOS that runs is older than 0.30.0, or when the installation lists the name already.
+   EHOS that runs is older than 0.30.0, or when the installation lists the name already. It
+   also refuses `--channel-binding prefer` or `disable` when the EHOS that runs is older than
+   0.42.0.
 3. It reads the release of that version from GitHub. If the image or the chart that runs is not
    the one that the release names, `ehosctl` refuses, as `ehosctl install` does.
 4. It renders the chart of the EHOS that runs, with the new database in the list. If the chart

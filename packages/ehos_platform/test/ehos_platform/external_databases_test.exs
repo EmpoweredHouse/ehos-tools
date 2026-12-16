@@ -54,6 +54,20 @@ defmodule EhosPlatform.ExternalDatabasesTest do
                 ]}
     end
 
+    # eh-os D-240: an install or an upgrade that dropped it would set the binding back to require,
+    # and the database's check would then fail.
+    test "keeps channelBinding, and leaves out an entry whose channelBinding is not text" do
+      assert ExternalDatabases.read_back([Map.put(@entry, "channelBinding", "prefer")]) ==
+               {[Map.put(@entry, "channelBinding", "prefer")], []}
+
+      assert ExternalDatabases.read_back([Map.put(@entry, "channelBinding", 1)]) ==
+               {nil,
+                [
+                  {"The install leaves out the database outside the installation ledger.",
+                   "It has no channelBinding of the type the chart takes."}
+                ]}
+    end
+
     # The chart's `ehos.wholeNumber` takes them as digits too.
     test "takes a port or a version given as digits, as the integer" do
       assert ExternalDatabases.read_back([%{@entry | "port" => "5433", "version" => "17"}]) ==
@@ -130,6 +144,10 @@ defmodule EhosPlatform.ExternalDatabasesTest do
       assert ExternalDatabases.check(@entry) == :ok
       assert ExternalDatabases.check(Map.drop(@entry, ["port", "administratorRole"])) == :ok
       assert ExternalDatabases.check(%{@entry | "addressRanges" => ["10.0.16.0/20"]}) == :ok
+
+      for binding <- ["require", "prefer", "disable"],
+          do: assert(ExternalDatabases.check(Map.put(@entry, "channelBinding", binding)) == :ok)
+
       # eh-os#1774: Cloud SQL's certificate names the instance with a trailing dot.
       assert ExternalDatabases.check(%{@entry | "host" => "a1bb33a926af.us-east1.sql.goog."}) ==
                :ok
@@ -177,7 +195,9 @@ defmodule EhosPlatform.ExternalDatabasesTest do
             {"managingRoleSecret", "Upper", "the name of a Secret"},
             {"administratorRole", "ehos_admin", "must not start with ehos_ or pg_"},
             {"administratorRole", "PUBLIC", "nor be public"},
-            {"administratorRole", "a b", "the name of a role"}
+            {"administratorRole", "a b", "the name of a role"},
+            {"channelBinding", "allow", "must be require, prefer or disable"},
+            {"channelBinding", "REQUIRE", "must be require, prefer or disable"}
           ] do
         assert {:error, ^field, said} = ExternalDatabases.check(Map.put(@entry, field, value)),
                "#{field} #{inspect(value)}"
