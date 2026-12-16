@@ -1673,7 +1673,7 @@ defmodule Ehosctl.InstallTest do
       "client_secret" => "the-client-secret"
     }
 
-    test "is written when --github-app-owner names it, and its images run in every environment",
+    test "is written when --github-app-owner names it, and said to allow its images",
          %{opts: opts} do
       expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
 
@@ -1685,8 +1685,8 @@ defmodule Ehosctl.InstallTest do
                 installed("acme") <>
                   "\nPeople link their GitHub accounts through the GitHub App EHOS acme " <>
                   "a1b2c3: https://github.com/apps/ehos-acme-a1b2c3\n" <>
-                  "Every environment runs the images under ghcr.io/client-org/, because the " <>
-                  "organization Client-Org owns the GitHub App.\n", ""}
+                  "EHOS allows the images under ghcr.io/client-org/ in every environment, " <>
+                  "because the organization Client-Org owns the GitHub App.\n", ""}
 
       assert_server(opts, %{
         name: "acme",
@@ -1705,10 +1705,8 @@ defmodule Ehosctl.InstallTest do
         {:ok, %{@of_org | "owner" => "someone"}}
       end)
 
-      assert {0, stdout, ""} =
-               ehosctl(~w(install --installation acme --github-app --yes), opts)
-
-      refute stdout =~ "Every environment"
+      assert ehosctl(~w(install --installation acme --github-app --yes), opts) ==
+               {0, installed("acme") <> app_line(), ""}
 
       assert_server(opts, %{
         name: "acme",
@@ -1717,17 +1715,20 @@ defmodule Ehosctl.InstallTest do
       })
     end
 
-    # Its chart ignores the value, and its images would not run.
-    test "is not written for an EHOS before 0.42.0", %{opts: opts} do
+    # Its chart ignores the value: the person is told that the images are not allowed.
+    test "is not written for an EHOS before 0.42.0, and says so", %{opts: opts} do
       expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
 
-      assert {0, stdout, ""} =
-               ehosctl(
-                 ~w(install --installation acme --version 0.41.0 --github-app --github-app-owner Client-Org),
-                 opts
-               )
-
-      refute stdout =~ "Every environment"
+      assert ehosctl(
+               ~w(install --installation acme --version 0.41.0 --github-app --github-app-owner Client-Org),
+               opts
+             ) ==
+               {0,
+                installed("acme") <>
+                  app_line() <>
+                  "EHOS 0.41.0 does not allow the images under ghcr.io/client-org/: EHOS " <>
+                  "0.42.0 or later allows the images of the organization that owns the GitHub " <>
+                  "App.\n", ""}
 
       assert_server(opts, %{
         name: "acme",
@@ -1736,7 +1737,7 @@ defmodule Ehosctl.InstallTest do
       })
     end
 
-    test "is kept from the running EHOS", %{opts: opts} do
+    test "is kept from the running EHOS with its app", %{opts: opts} do
       runs(%{running: @running_0_42, github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
 
       assert ehosctl(~w(install --installation acme), opts) == {0, installed("acme"), ""}
@@ -1748,13 +1749,45 @@ defmodule Ehosctl.InstallTest do
       })
     end
 
-    # Pods that run the old organization's images start again after a restart, as before.
+    test "is kept, with no prefix moved, for a new app of the same organization in other letters",
+         %{opts: opts} do
+      runs(%{running: @running_0_42, github_app: "Iv23liOld", github_app_owner: "Client-Org"})
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request ->
+        {:ok, %{@of_org | "owner" => "client-org"}}
+      end)
+
+      assert ehosctl(
+               ~w(install --installation acme --github-app --github-app-owner client-org --yes),
+               opts
+             ) ==
+               {0,
+                installed("acme") <>
+                  app_line() <>
+                  "EHOS allows the images under ghcr.io/client-org/ in every environment, " <>
+                  "because the organization client-org owns the GitHub App.\n", ""}
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_42,
+        github_app: %{
+          "client_id" => "Iv23liAbC",
+          "client_secret" => "the-client-secret",
+          "owner" => "client-org"
+        }
+      })
+    end
+
+    # Pods that run the old organization's images start again after a restart, as before;
+    # --no-allowed-image-prefixes does not take them away either.
     test "of the app replaced moves into the allowed image prefixes, with the command that removes it",
          %{opts: opts} do
-      for {args, registered, prefixes, owner, removal} <- [
-            {~w(--github-app-owner Client-Org), @of_org, ["registry.example/team/"], "Client-Org",
-             "--allowed-image-prefix registry.example/team/"},
-            {[], %{@of_org | "owner" => "someone"}, nil, nil, "--no-allowed-image-prefixes"}
+      for {args, registered, prefixes, given, owner, removal} <- [
+            {~w(--github-app-owner Client-Org), @of_org, ["registry.example/team/"], [],
+             "Client-Org", "--allowed-image-prefix registry.example/team/"},
+            {[], %{@of_org | "owner" => "someone"}, nil, [], nil, "--no-allowed-image-prefixes"},
+            {[], %{@of_org | "owner" => "someone"}, ["registry.example/team/"],
+             ~w(--no-allowed-image-prefixes), nil, "--no-allowed-image-prefixes"}
           ] do
         runs(%{
           running: @running_0_42,
@@ -1765,22 +1798,24 @@ defmodule Ehosctl.InstallTest do
 
         expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, registered} end)
 
-        assert {0, stdout, ""} =
-                 ehosctl(
-                   ["install", "--installation", "acme", "--github-app" | args] ++ ~w(--yes),
-                   opts
-                 )
-
-        assert stdout =~
-                 "The images under ghcr.io/old-org/ stay allowed: ehosctl added the prefix to " <>
-                   "the allowed image prefixes, so that applications that use them keep " <>
-                   "running. When no application uses them, remove the prefix:\n" <>
-                   "  ehosctl upgrade --installation acme #{removal}\n"
+        assert ehosctl(
+                 ["install", "--installation", "acme", "--github-app" | args] ++
+                   given ++ ~w(--yes),
+                 opts
+               ) ==
+                 {0,
+                  installed("acme") <>
+                    "\nThe images under ghcr.io/old-org/ stay allowed: ehosctl added the " <>
+                    "prefix to the allowed image prefixes, so that applications that use them " <>
+                    "keep running. When no application uses them, remove the prefix with " <>
+                    "`ehosctl install --installation acme --version 0.42.0 #{removal}`.\n" <>
+                    app_line() <> owner_line(owner), ""}
 
         assert_server(opts, %{
           name: "acme",
           installed: @running_0_42,
-          allowed_image_prefixes: (prefixes || []) ++ ["ghcr.io/old-org/"],
+          allowed_image_prefixes:
+            if(given == [], do: prefixes || [], else: []) ++ ["ghcr.io/old-org/"],
           github_app:
             Map.merge(
               %{"client_id" => "Iv23liAbC", "client_secret" => "the-client-secret"},
@@ -1789,7 +1824,63 @@ defmodule Ehosctl.InstallTest do
         })
       end
     end
+
+    test "of the app replaced is not moved when the allowed image prefixes have it or it is EHOS's own",
+         %{opts: opts} do
+      for {old, prefixes} <- [
+            {"Old-Org", ["ghcr.io/old-org/"]},
+            {"EmpoweredHouse", nil}
+          ] do
+        runs(%{
+          running: @running_0_42,
+          github_app: "Iv23liOld",
+          github_app_owner: old,
+          allowed_image_prefixes: prefixes
+        })
+
+        expect(Ehosctl.GitHubAppMock, :register, fn _request ->
+          {:ok, %{@of_org | "owner" => "someone"}}
+        end)
+
+        assert ehosctl(~w(install --installation acme --github-app --yes), opts) ==
+                 {0, installed("acme") <> app_line(), ""}
+
+        assert_server(opts, %{
+          name: "acme",
+          installed: @running_0_42,
+          allowed_image_prefixes: prefixes,
+          github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "the-client-secret"}
+        })
+      end
+    end
+
+    # One set by hand with Helm: the chart allowed its images, so they stay allowed.
+    test "with no app is not kept, and its prefix moves", %{opts: opts} do
+      runs(%{running: @running_0_42, github_app_owner: "Old-Org"})
+
+      assert {0, stdout, ""} = ehosctl(~w(install --installation acme), opts)
+      assert stdout =~ "The images under ghcr.io/old-org/ stay allowed"
+
+      assert_server(opts, %{
+        name: "acme",
+        installed: @running_0_42,
+        allowed_image_prefixes: ["ghcr.io/old-org/"]
+      })
+    end
   end
+
+  # What install says of the app @of_org names, after the install's own text.
+  defp app_line,
+    do:
+      "\nPeople link their GitHub accounts through the GitHub App EHOS acme a1b2c3: " <>
+        "https://github.com/apps/ehos-acme-a1b2c3\n"
+
+  defp owner_line(nil), do: ""
+
+  defp owner_line(owner),
+    do:
+      "EHOS allows the images under ghcr.io/#{String.downcase(owner)}/ in every environment, " <>
+        "because the organization #{owner} owns the GitHub App.\n"
 
   describe "github_app/3" do
     setup do

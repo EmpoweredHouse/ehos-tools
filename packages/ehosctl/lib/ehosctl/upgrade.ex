@@ -590,7 +590,7 @@ defmodule Ehosctl.Upgrade do
   end
 
   defp owner_prefixes(nil), do: []
-  defp owner_prefixes(owner), do: [Install.owner_prefix(owner)]
+  defp owner_prefixes(owner), do: [EhosPlatform.ImagePrefixes.owner(owner)]
 
   defp mails(nil), do: {"Mail", "none: EHOS sends no mail"}
 

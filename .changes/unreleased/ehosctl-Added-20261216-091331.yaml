@@ -2,12 +2,14 @@ project: ehosctl
 kind: Added
 body: |-
     `ehosctl install` and `ehosctl upgrade` with `--github-app --github-app-owner <organization>`
-    give EHOS 0.42.0 or later the organization that owns the GitHub App, and every environment then
-    runs the images under `ghcr.io/<organization>/`. An app under a person's account allows no
-    images. Later installs and upgrades keep the owner. When a new app of another owner replaces it,
-    or a move to an EHOS before 0.42.0 drops it, ehosctl adds the old owner's prefix to the allowed
-    image prefixes, so running applications keep their images, and prints the command that removes
-    it. A refusal `image_not_allowed` exits with the code of an invalid request.
+    give EHOS 0.42.0 or later the organization that owns the GitHub App. EHOS then allows the images
+    under `ghcr.io/<organization>/` in every environment, and ehosctl says so. An earlier EHOS gets
+    no owner, and ehosctl says that it does not allow these images. For an app under a person's
+    account, EHOS allows no images of that account. Later installs and upgrades keep the owner. When
+    a new app of another owner replaces it, or a move to an EHOS before 0.42.0 drops it, ehosctl
+    adds the old owner's prefix to the allowed image prefixes, so that running applications keep
+    their images, and prints the command that removes it. A refusal `image_not_allowed` exits with
+    the code of an invalid request.
 time: 2026-12-16T09:13:31.278964+01:00
 custom:
     Breaking: "No"

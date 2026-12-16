@@ -1696,8 +1696,12 @@ defmodule Ehosctl.UpgradeTest do
     test "is kept from the running EHOS", %{opts: opts} do
       runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
 
-      assert {0, stdout, ""} = ehosctl(~w(upgrade --yes), opts)
-      refute stdout =~ "stay allowed"
+      assert ehosctl(~w(upgrade --yes), opts) ==
+               {0,
+                "trial runs EHOS 0.42.0. ehosctl moves it to 0.43.0.\n" <>
+                  "  Console   https://ehos.acme.example.org\n" <>
+                  "  Mail      none: EHOS sends no mail\n\n" <>
+                  notes("0.43.0") <> running_at(), ""}
 
       assert said() == [
                {:server,
@@ -1710,12 +1714,14 @@ defmodule Ehosctl.UpgradeTest do
     test "is named among the image prefixes the options give", %{opts: opts} do
       runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
 
-      assert {0, stdout, ""} =
-               ehosctl(~w(upgrade --allowed-image-prefix registry.example/team/ --yes), opts)
-
-      assert stdout =~
-               "  Images    from ghcr.io/empoweredhouse/, registry.example/team/ and " <>
-                 "ghcr.io/client-org/, and from no other prefix\n"
+      assert ehosctl(~w(upgrade --allowed-image-prefix registry.example/team/ --yes), opts) ==
+               {0,
+                "trial runs EHOS 0.42.0. ehosctl moves it to 0.43.0.\n" <>
+                  "  Console   https://ehos.acme.example.org\n" <>
+                  "  Mail      none: EHOS sends no mail\n" <>
+                  "  Images    from ghcr.io/empoweredhouse/, registry.example/team/ and " <>
+                  "ghcr.io/client-org/, and from no other prefix\n\n" <>
+                  notes("0.43.0") <> running_at(), ""}
     end
 
     # The chart of 0.41.0 ignores the owner: without the prefix, its images would stop running.
@@ -1723,18 +1729,20 @@ defmodule Ehosctl.UpgradeTest do
          %{opts: opts} do
       runs(recorded("0.42.0"), %{github_app: "Iv23liAbC", github_app_owner: "Client-Org"})
 
-      assert {0, stdout, ""} =
-               ehosctl(~w(upgrade --to 0.41.0 --allow-downgrade --yes), opts)
-
-      assert stdout =~
-               "  Images    ehosctl keeps ghcr.io/client-org/ allowed, which the owner of the " <>
-                 "GitHub App allowed until now\n"
-
-      assert stdout =~
-               "The images under ghcr.io/client-org/ stay allowed: ehosctl added the prefix " <>
-                 "to the allowed image prefixes, so that applications that use them keep " <>
-                 "running. When no application uses them, remove the prefix:\n" <>
-                 "  ehosctl upgrade --installation trial --no-allowed-image-prefixes\n"
+      assert ehosctl(~w(upgrade --to 0.41.0 --allow-downgrade --yes), opts) ==
+               {0,
+                "trial runs EHOS 0.42.0. ehosctl moves it down to 0.41.0.\n" <>
+                  "  Console   https://ehos.acme.example.org\n" <>
+                  "  Mail      none: EHOS sends no mail\n" <>
+                  "  Images    ehosctl keeps ghcr.io/client-org/ allowed, which the owner of " <>
+                  "the GitHub App allowed until now\n\n" <>
+                  notes("0.42.0") <>
+                  running_at() <>
+                  "\nThe images under ghcr.io/client-org/ stay allowed: ehosctl added the " <>
+                  "prefix to the allowed image prefixes, so that applications that use them " <>
+                  "keep running. When no application uses them, remove the prefix with " <>
+                  "`ehosctl install --installation trial --version 0.41.0 " <>
+                  "--no-allowed-image-prefixes`.\n", ""}
 
       assert said() == [
                {:server,
@@ -1745,6 +1753,18 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
   end
+
+  # The notes of `version` as the setup's releases give them, and what an install says after.
+  defp notes(version),
+    do:
+      "The notes of ehos #{version}, 9 October 2026, 12:00 UTC, at " <>
+        "https://github.com/EmpoweredHouse/eh-os/releases/tag/v#{version}:\n" <>
+        "  What #{version} changed.\n"
+
+  defp running_at,
+    do:
+      "\u2713 EHOS is running at https://ehos.acme.example.org.\n\n" <>
+        "Next:\n  ehosctl login --installation trial\n"
 
   defp runs(running, fields \\ %{}),
     do:
