@@ -1,7 +1,0 @@
-project: ehosctl
-kind: Changed
-body: The installer gives Traefik a memory limit of 512Mi and a memory request of 128Mi, up from 64Mi. Traefik's chart sets Go's memory limit to 90% of it, so many open connections cannot fill the node's memory; past the limit, Kubernetes restarts Traefik. The next install or upgrade applies it.
-time: 2026-12-13T23:10:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2438
