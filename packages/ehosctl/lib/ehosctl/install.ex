@@ -1862,28 +1862,33 @@ defmodule Ehosctl.Install do
   defp moved_left(name, version, opts) do
     case Keyword.get(opts, :moved_image_prefix) do
       nil -> ""
-      moved -> moved_after(installed(name, opts), moved, name, version)
+      moved -> moved_after(installed(name, opts), opts[:expected_mark], moved, name, version)
     end
   end
 
+  # The last revision is the one the install started from: it failed before Helm wrote one.
+  defp moved_after({:ok, %{last: %{revision: same}}}, %{revision: same}, _moved, _name, _version),
+    do: ""
+
   # As `app_left/3`: a revision that failed or did not end may hold the prefix while the deployed
   # one does not, so the values read cannot tell.
-  defp moved_after({:ok, %{last: %{status: status}}}, moved, name, version)
+  defp moved_after({:ok, %{last: %{status: status}}}, _mark, moved, name, version)
        when status not in ["uninstalled", "superseded", "deployed"],
        do: " " <> moved_uncertain(moved, name, version)
 
-  defp moved_after({:ok, %{allowed_image_prefixes: prefixes}}, moved, name, version) do
+  defp moved_after({:ok, %{allowed_image_prefixes: prefixes}}, _mark, moved, name, version) do
     if moved in (prefixes || []), do: " " <> moved_said(moved, name, version), else: ""
   end
 
-  defp moved_after({:error, _kind, _message}, moved, name, version),
+  defp moved_after({:error, _kind, _message}, _mark, moved, name, version),
     do: " " <> moved_uncertain(moved, name, version)
 
   defp moved_uncertain(moved, name, version),
     do:
       "ehosctl could not tell whether EHOS allows the images under #{moved} now: Helm may " <>
         "have added the prefix to the allowed image prefixes. Once the Helm release ehos has a " <>
-        "deployed revision again, if it still allows them and no application uses them, " <>
+        "deployed revision again, if its allowed image prefixes hold the prefix and no " <>
+        "application uses the images, " <>
         Output.offered(
           ["remove the prefix with ", {:command, removal_command(moved, name, version)}, "."],
           "remove the prefix with ehosctl install --remove-allowed-image-prefix."

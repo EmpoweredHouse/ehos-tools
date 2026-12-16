@@ -1949,13 +1949,43 @@ defmodule Ehosctl.InstallTest do
             opts
           )
 
-        assert stderr =~
+        assert stderr ==
                  "ehosctl: Helm could not install the chart. ehosctl could not tell whether " <>
                    "EHOS allows the images under ghcr.io/old-org/ now: Helm may have added " <>
                    "the prefix to the allowed image prefixes. Once the Helm release ehos has " <>
-                   "a deployed revision again, if it still allows them and no application " <>
-                   "uses them, remove the prefix with `#{removal("ghcr.io/old-org/")}`."
+                   "a deployed revision again, if its allowed image prefixes hold the prefix " <>
+                   "and no application uses the images, remove the prefix with " <>
+                   "`#{removal("ghcr.io/old-org/")}`. GitHub made the GitHub App EHOS acme " <>
+                   "a1b2c3 (https://github.com/apps/ehos-acme-a1b2c3), and ehosctl could not " <>
+                   "tell whether EHOS runs with it. Keep it: once the Helm release ehos has a " <>
+                   "deployed revision again, EHOS uses it if governance.github.app.clientId " <>
+                   "there is Iv23liAbC.\n"
       end
+    end
+
+    # A revision that an earlier command left failed, and this install failed before Helm.
+    test "of the app replaced is not said moved when Helm wrote no revision since the install read",
+         %{opts: opts} do
+      failed = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      Process.put({Platform, :answer}, {:error, "k3s did not restart."})
+
+      runs(%{
+        running: @running_0_42,
+        github_app: "Iv23liOld",
+        github_app_owner: "Old-Org",
+        last: failed,
+        mark: %{revision: 5, status: "failed", updated: "2026-12-15T09:00:00+00:00"}
+      })
+
+      expect(Ehosctl.GitHubAppMock, :register, fn _request -> {:ok, @of_org} end)
+
+      {1, "", stderr} =
+        ehosctl(
+          ~w(install --installation acme --github-app --github-app-owner Client-Org --yes),
+          opts
+        )
+
+      refute stderr =~ "ghcr.io/old-org/"
     end
 
     # The person named the old prefix to remove: the move would put it back.

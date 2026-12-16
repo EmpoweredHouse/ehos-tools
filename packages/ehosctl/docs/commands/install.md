@@ -174,7 +174,7 @@ ehosctl install --allowed-image-prefix ghcr.io/client-org/
 - Give `--allowed-image-prefix` once for each prefix. The list replaces the list that EHOS has.
 - `--no-allowed-image-prefixes` allows the images of EHOS alone. An application from another
   prefix then cannot start.
-- `--remove-allowed-image-prefix` takes one prefix out of the list that EHOS has. The other
+- `--remove-allowed-image-prefix` takes a prefix out of the list that EHOS has, and the other
   prefixes stay. Give it once for each prefix. `install` refuses a prefix that the list does not
   hold.
 - `install` and `upgrade` keep the list that EHOS has unless you give another. Both take
@@ -189,7 +189,9 @@ ehosctl adds the prefix of the old owner to the list in two cases:
 - you move to an EHOS before 0.42.0.
 
 Applications that run images of the old owner then keep running. ehosctl prints the command that
-removes the prefix. It also prints it when the install fails after Helm wrote the prefix:
+removes the prefix. It also prints it when the install fails after Helm wrote the prefix. If
+ehosctl cannot tell whether Helm wrote it, it says so, and prints the command to run once the
+Helm release is deployed again:
 
 ```sh
 ehosctl install --installation acme --version 0.42.0 --remove-allowed-image-prefix ghcr.io/old-org/
