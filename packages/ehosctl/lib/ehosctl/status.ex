@@ -74,7 +74,9 @@ defmodule Ehosctl.Status do
   @states ~w(available unavailable)
   @quota ~w(cpu_requests_millicores memory_requests_bytes memory_limits_bytes pods)
   @channel_bindings ~w(require prefer disable)
-  @lowered_by_installer "The installer of EHOS set this value, as for a database behind a proxy."
+  @lowered_by_installer "The installer of EHOS set this value, as for a database behind a " <>
+                          "proxy. If the database is not behind such a proxy, ask the installer " <>
+                          "to set it to require."
 
   # EHOS counts in what Kubernetes holds, a signed 64-bit integer, and never below nothing: an
   # amount outside that is an answer `ehosctl` cannot read, rather than one it cannot print.

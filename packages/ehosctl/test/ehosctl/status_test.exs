@@ -178,11 +178,13 @@ defmodule Ehosctl.StatusTest do
            "Database channel binding: prefer, not require. A person on the path to the database " <>
              "of EHOS who holds a certificate that EHOS trusts for it can take the password, and " <>
              "with some certificates pass the sign-in on. The installer of EHOS set this value, " <>
-             "as for a database behind a proxy."},
+             "as for a database behind a proxy. If the database is not behind such a proxy, " <>
+             "ask the installer to set it to require."},
           {"disable",
            "Database channel binding: disable. A person on the path to the database of EHOS who " <>
              "holds a certificate that EHOS trusts for it can take the password, or pass the " <>
-             "sign-in on. The installer of EHOS set this value, as for a database behind a proxy."}
+             "sign-in on. The installer of EHOS set this value, as for a database behind a proxy. " <>
+             "If the database is not behind such a proxy, ask the installer to set it to require."}
         ] do
       serve(provider, %{@reading | "database_channel_binding" => binding})
 
