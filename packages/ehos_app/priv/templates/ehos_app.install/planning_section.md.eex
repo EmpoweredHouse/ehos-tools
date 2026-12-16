@@ -37,21 +37,21 @@ command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`.
 - Who a person who signs in is, when the change brings in people from outside the company
   ([eh-os D-242](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)).
   Ask in order, and the first answer that fits decides:
-  1. The person never signs in: they are data of the application: fields of its contracts, marked as
+  1. The person never signs in: they are data of the application, fields of its contracts, marked as
      personal data where they are.
   2. Someone in the company lets them in, by an invitation or a grant: they are a person in EHOS,
      signed in through EHOS, with roles.
-  3. They come to this application by themselves: they hold an account of the application, only
-     when all five hold: nobody in the company lets them in; they act only on their own records, or
-     their own company's, and need no role of the company; they reach this application alone, and no
-     other application acts for them; the operator can be the controller of their personal data and
-     publishes what it keeps before they sign up; and
-     the sign-in mail stays well under EHOS's daily mail limit for the workload.
+  3. They come to this application by themselves: they hold an account of the application, only when
+     all five hold: nobody in the company lets them in; they act only on their own records, or their
+     own company's, and need no role of the company; they reach this application alone, and no other
+     application acts for them; the operator can be the controller of their personal data and
+     publishes what it keeps before they sign up; and the sign-in mail stays well under EHOS's daily
+     mail limit for the workload.
 
   How the person arrived decides, not how well the company knows them later: a customer who signed
   up and pays stays an account, and becomes a person in EHOS only when someone in the company
-  invites them, as a new identity. If none fits, stop and ask EHOS's maintainers for a decision. An application that keeps accounts
-  plans each of these, and a test for each:
+  invites them, as a new identity. If none fits, stop and ask EHOS's maintainers for a decision. An
+  application that keeps accounts plans each of these, and a test for each:
   - Phoenix's `phx.gen.auth` with its magic link, which works once and for 15 minutes, and no
     passwords.
   - Its session cookie named with `__Host-`, apart from the EHOS session, and a session that ends

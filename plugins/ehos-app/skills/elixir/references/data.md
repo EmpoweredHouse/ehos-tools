@@ -118,7 +118,8 @@ sent. A context function makes the call. `call/3` is the one way in for what a p
 a request to `/api`: it asks whether they may before it says what is wrong with the params, refuses
 a field the host supplies, and checks the rest as the plug does. `EhosContract.dispatch/3` asks the
 `Authorizer` about a person's actor too, but takes a struct the application built, and asks no one
-about a `:system` actor: it is for code that runs with no request through the application's doors,
+about a `:system` actor: it is for an account's request (the web layer's `AGENTS.md`), and for code
+that runs with no request through the application's doors,
 such as a scheduled job, the sample-data seed, or a task run from a shell or a release. The seed
 acts as the domain's seed actor `:sample_data`, or as a `:system` actor of that name until
 `/ehos-app:sample-data` moves it, and no other code in `lib/` acts as `:sample_data`. So what a
@@ -153,7 +154,8 @@ builds the actor from a credential it verified.
 A form goes to `call/3` as the form sent it, with `form: true` (`forms.md`, in `ehos_contract`'s
 docs): the engine reads each value as text, at every level, a blank as absent, and a list as the
 rows `inputs_for` sends, as `EhosContract.Form` reads them. So no page or context converts a form's
-text by hand, nor builds the command's struct (`Form.to_struct/1`, `struct/2`). What the page
+text by hand, nor builds the command's struct (`Form.to_struct/1`, `struct/2`), but the context
+for an account's request that the web layer's `AGENTS.md` names (eh-os D-242). What the page
 decided, such as the identity of the unit the form is for, goes in `data:`, the same for the
 changeset and for `call/3`: the identity in `data:` replaces one the params carry, and each other
 field in it is the value when the params leave the field out. The page may build its changeset
