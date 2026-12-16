@@ -61,7 +61,8 @@ defmodule Ehosctl.License do
   def spec do
     [
       about:
-        "Show the licenses of the installation, and install one. A license turns on the " <>
+        "Show the licenses of the installation, install one, or get them from the license " <>
+          "server. A license turns on the " <>
           "Enterprise features that it names. EHOS runs in full without a license.",
       subcommands: [
         show: [
