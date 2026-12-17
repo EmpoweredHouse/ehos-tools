@@ -8693,7 +8693,15 @@ defmodule EhosPlatform.InstallTest do
   # The governance plane restarted, waited for, and the restart no longer owed on each of `names`.
   defp restart_steps(names \\ ["ehos-smtp"]),
     do: [
-      {:kubectl, ["rollout", "restart", "deployment/ehos-governance", "-n", "ehos-system"]},
+      {:kubectl,
+       [
+         "rollout",
+         "restart",
+         "deployment/ehos-governance",
+         "-n",
+         "ehos-system",
+         "--request-timeout=10s"
+       ]},
       {:kubectl,
        [
          "rollout",
@@ -8706,7 +8714,15 @@ defmodule EhosPlatform.InstallTest do
        ]}
       | for name <- names do
           {:kubectl,
-           ["annotate", "secret", name, "-n", "ehos-system", "ehos.empowered.house/restart-"]}
+           [
+             "annotate",
+             "secret",
+             name,
+             "-n",
+             "ehos-system",
+             "ehos.empowered.house/restart-",
+             "--request-timeout=10s"
+           ]}
         end
     ]
 

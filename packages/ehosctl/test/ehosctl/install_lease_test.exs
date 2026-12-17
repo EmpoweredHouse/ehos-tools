@@ -278,13 +278,13 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
 
       InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
-        # Each renewal writes a later time, and the Lease still shows the take's record.
-        stub(ClockMock, :now, fn -> DateTime.add(@now, 30) end)
-
+        # The Lease still shows the take's record, and each renewal writes a later time.
         stub(ClusterLeaseMock, :read, fn _platform ->
           send(test, :reread)
           {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "1"}}
         end)
+
+        stub(ClockMock, :now, fn -> DateTime.add(@now, 30) end)
 
         flush()
         assert_receive :reread

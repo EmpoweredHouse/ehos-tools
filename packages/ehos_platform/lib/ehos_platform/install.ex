@@ -2660,7 +2660,8 @@ defmodule EhosPlatform.Install do
     deployment = "deployment/ehos-governance"
 
     with :ok <- held(opts, "the governance plane's restart"),
-         :ok <- kubectl(target, ["rollout", "restart", deployment, "-n", @namespace]),
+         :ok <-
+           kubectl(target, ["rollout", "restart", deployment, "-n", @namespace, @request_timeout]),
          :ok <-
            kubectl(target, ["rollout", "status", deployment, "-n", @namespace, "--timeout", "10m"]),
          :ok <- held(opts, "the removal of the restart's marks") do
@@ -2672,7 +2673,15 @@ defmodule EhosPlatform.Install do
 
   defp unmarked(target, [name | rest]) do
     with :ok <-
-           kubectl(target, ["annotate", "secret", name, "-n", @namespace, @restart_pending <> "-"]) do
+           kubectl(target, [
+             "annotate",
+             "secret",
+             name,
+             "-n",
+             @namespace,
+             @restart_pending <> "-",
+             @request_timeout
+           ]) do
       unmarked(target, rest)
     end
   end
@@ -4918,8 +4927,9 @@ defmodule EhosPlatform.Install do
   # Only the version is printed, never the Secret, which holds the password. The runner merges
   # stderr, so a warning can come before it or after it, on its line too: the version is the
   # digits that start a line, as Kubernetes gives it.
-  # T-58: asked under the Lease, the write ends within 10 seconds, which the server is told too, so
-  # it cannot land after the Lease expires and another run took it.
+  # T-58: asked under the Lease, the write's request ends within 10 seconds, which the server is
+  # told too. That narrows the time in which it can land after the Lease expired; what keeps a late
+  # write from replacing another run's is the version it names, or `create`'s refusal of one there.
   defp written_version(target, args, done, name) do
     with {:ok, output} <-
            kubectl_output(
