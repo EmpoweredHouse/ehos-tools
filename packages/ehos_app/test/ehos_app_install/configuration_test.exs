@@ -138,7 +138,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Configuration do
 
       assert config[:test][Test.Repo] == [
                parameters: [search_path: "ledger"],
-               ssl: [cacertfile: "/database/ca.pem"]
+               ssl: [cacertfile: "/database/ca.pem"],
+               channel_binding: :require
              ]
 
       assert config[:test][Oban] == [prefix: "ledger"]
@@ -683,21 +684,6 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Configuration do
       |> Igniter.Code.Function.move_to_function_call(:if, 2, &sign_in_block?/1)
 
     call |> Sourceror.Zipper.node() |> Sourceror.to_string()
-  end
-
-  # The configuration `script` makes in production with exactly `env` of the variables it reads,
-  # read from a map in place of the process's environment, which the other tests share.
-  defp read_runtime(script, env) do
-    script =
-      script
-      |> String.replace("System.get_env(", "Map.get(env, ")
-      |> String.replace("System.fetch_env!(", "Map.fetch!(env, ")
-
-    refute script =~ "System."
-
-    Config.Reader.eval!("config/runtime.exs", "import Config\nenv = #{inspect(env)}\n" <> script,
-      env: :prod
-    )
   end
 
   # The sign-in block as ehos_app 0.21.0 and earlier wrote it, on whether EHOS gives a client.

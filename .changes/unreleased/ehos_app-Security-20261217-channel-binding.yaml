@@ -1,0 +1,8 @@
+project: ehos_app
+kind: Security
+body: |-
+    A generated application binds its database login to the TLS connection (SCRAM-SHA-256-PLUS). The production configuration reads `DATABASE_CHANNEL_BINDING`, which EHOS gives from 0.43.0: `require`, `prefer` or `disable`. When the variable is not set or is empty, the application requires binding. Any other value stops the start with a message that names the variable. Before, Postgrex used its default, `prefer`, and sent the password to a server that asked for it in clear. The installer adds the same configuration to an application an earlier version made, and makes the Postgrex requirement `>= 0.23.1`, the first release that binds the login. An application whose database cannot bind the login, for example behind a proxy that ends TLS or on a connection without TLS, now does not connect until it is given `prefer` or `disable`. Only the Repo the installer configures is bound: another repo of the application passes `channel_binding: database_channel_binding` itself.
+time: 2026-12-17T12:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2645
