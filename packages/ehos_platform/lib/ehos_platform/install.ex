@@ -323,6 +323,12 @@ defmodule EhosPlatform.Install do
       change is not written over; also before a new host is named in the cluster. What came
       before is not undone. A change that starts after the last read is not seen: Helm has no
       compare-and-set. None: no check.
+    * `:held` — a function that answers `:ok` while the caller still holds the installation's
+      Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
+      it. It is asked before each step that changes the cluster: the pull credential, the removal
+      of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
+      the Secrets' write, Helm, and the restarts. A refusal there names the step it came before.
+      None: nothing is asked.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
       `EhosPlatform.CertificateLogImpl` unless given.
@@ -386,15 +392,21 @@ defmodule EhosPlatform.Install do
          :ok <- allowed_with(allowed_domains, public),
          {:ok, smtp_password} <- smtp_password(target, opts),
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
+         # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
+         :ok <- held(opts, "the pull credential"),
          {:ok, registry_auth, pull_new?} <- credential(target, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
          {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
+         :ok <- held(opts, "the removal of an earlier Service"),
          :ok <- PublicCertificates.earlier_service_removed(target),
+         :ok <- held(opts, "the Traefik switch"),
          :ok <- switch_server(target, switch, opts),
+         :ok <- held(opts, "the prerequisites"),
          :ok <- prerequisites(target),
          # eh-os D-158: with public certificates, the installation's CA is not made for the
          # console's host.
+         :ok <- held(opts, "the installation's authority"),
          :ok <- own_authority(target, public),
          chart_opts =
            [
@@ -419,7 +431,7 @@ defmodule EhosPlatform.Install do
              allowed_domains: allowed_domains,
              external_databases: Keyword.get(opts, :external_databases),
              external_under_development: Keyword.get(opts, :external_under_development)
-           ] ++ mark_options(opts),
+           ] ++ mark_options(opts) ++ Keyword.take(opts, [:held]),
          {:ok, records} <- domain_records(target, public, chart_opts, opts),
          # What runs is recorded as soon as the chart serves the host, before a move removes
          # the installation's CA and waits for the addresses: a run stopped then leaves the
@@ -427,7 +439,10 @@ defmodule EhosPlatform.Install do
          record = fn -> recorded(dir, digest, host) end,
          # Written after the last read of the release before the cluster changes: refused later,
          # they would be left beside another command's release.
-         written = fn -> secrets_written(target, smtp_password, github_app, opts) end,
+         written = fn ->
+           with :ok <- held(opts, "the Secrets' write"),
+                do: secrets_written(target, smtp_password, github_app, opts)
+         end,
          seal_before = seal(target),
          switched =
            switch(
@@ -446,6 +461,7 @@ defmodule EhosPlatform.Install do
          # After what runs is recorded: a restart that fails leaves the record true, and the
          # Secret marked, so the next run restarts the plane again. The databases first, so the
          # plane restarts against a database that is up.
+         :ok <- held(opts, "the restarts"),
          :ok <- restart_outdated_databases(target),
          :ok <-
            restart_for_secrets(target, [
@@ -786,6 +802,18 @@ defmodule EhosPlatform.Install do
         ]),
       else: []
   end
+
+  defp held(opts, before) do
+    case Keyword.get(opts, :held) do
+      nil -> :ok
+      held -> still_held(held.(), before)
+    end
+  end
+
+  defp still_held(:ok, _before), do: :ok
+
+  defp still_held({:error, message}, before),
+    do: {:error, "#{message} The install stopped before #{before}; what came before it stays."}
 
   defp unchanged_since(target, opts) do
     case Keyword.fetch(opts, :expected_mark) do
@@ -4706,62 +4734,82 @@ defmodule EhosPlatform.Install do
   end
 
   @doc """
+  The Secret of the managing role of the database outside the installation `name`, without its
+  data, or `nil` when there is none: read by `resources remove-database` before its install, for
+  `delete_external_secret/3`. Options as `installed/1`'s.
+  """
+  @spec external_secret(keyword(), String.t()) :: {:ok, map() | nil} | {:error, Failure.message()}
+  def external_secret(opts, name) do
+    with {:ok, target} <- tunnel_target(opts),
+         {:ok, held} <- held_external(target, ExternalDatabases.secret_name(name)),
+         do: {:ok, held && Map.delete(held, "data")}
+  end
+
+  @doc """
   Deletes the Secret of the managing role of the database outside the installation `name`,
   `ehos-external-<name>` in `ehos-data`, once it left the chart's list (eh-os D-192, T-29), through
-  the kubeconfig `tunnel` wrote. Only one the installer made for `name` is deleted, as
+  the kubeconfig `tunnel` wrote. `held` is the Secret `external_secret/2` read before the install,
+  and the delete names its uid and version as preconditions (ehos-tools T-58), so one that changed
+  since, such as another command's, is kept. Only one the installer made for `name` is deleted, as
   `write_external_secret/4` replaces one: another is kept, and the answer says why. Returns
-  `:deleted`, `:absent` when there is none, or `{:kept, why}`, as for one that changed between the
-  read and the delete.
+  `:deleted`, `:absent` when there is none, or `{:kept, why}`.
 
   Options as `installed/1`'s, and `:progress`.
   """
-  @spec delete_external_secret(keyword(), String.t()) ::
+  @spec delete_external_secret(keyword(), String.t(), map() | nil) ::
           {:ok, :deleted | :absent | {:kept, String.t()}} | {:error, Failure.message()}
-  def delete_external_secret(opts, name) do
-    secret = ExternalDatabases.secret_name(name)
+  def delete_external_secret(_opts, _name, nil), do: {:ok, :absent}
 
-    with {:ok, target} <- tunnel_target(opts),
-         {:ok, held} <- held_external(target, secret) do
-      external_deleted(held, target, name)
-    end
-  end
-
-  defp external_deleted(nil, _target, _name), do: {:ok, :absent}
-
-  defp external_deleted(held, target, name) do
-    secret = ExternalDatabases.secret_name(name)
-
+  def delete_external_secret(opts, name, held) do
     case ExternalDatabases.holder(held, name) do
-      :ours ->
-        target.progress.(
-          {:step, "Deleting the managing role of #{name} (#{@data_namespace}/#{secret})"}
-        )
-
-        # Narrowed to the installer's label, so a Secret of that name made by another between the
-        # read and the delete is not taken; kubectl then deletes nothing, and says so on stderr.
-        with {:ok, output} <-
-               kubectl_output(target, [
-                 "delete",
-                 "secret",
-                 "-n",
-                 @data_namespace,
-                 "--field-selector",
-                 "metadata.name=#{secret}",
-                 "-l",
-                 ExternalDatabases.made_by_installer()
-               ]),
-             do: deleted_said(output, secret)
-
-      {:theirs, why} ->
-        {:ok, {:kept, why}}
+      :ours -> with {:ok, target} <- tunnel_target(opts), do: external_deleted(target, name, held)
+      {:theirs, why} -> {:ok, {:kept, why}}
     end
   end
 
-  defp deleted_said(output, secret) do
-    if output =~ ~s|secret "#{secret}" deleted|,
-      do: {:ok, :deleted},
-      else: {:ok, {:kept, "it changed while the installer deleted it"}}
+  defp external_deleted(target, name, held) do
+    secret = ExternalDatabases.secret_name(name)
+
+    target.progress.(
+      {:step, "Deleting the managing role of #{name} (#{@data_namespace}/#{secret})"}
+    )
+
+    options = %{
+      "apiVersion" => "v1",
+      "kind" => "DeleteOptions",
+      "preconditions" => %{
+        "uid" => get_in(held, ["metadata", "uid"]),
+        "resourceVersion" => get_in(held, ["metadata", "resourceVersion"])
+      }
+    }
+
+    with_private_json(secret, options, fn path ->
+      "kubectl"
+      |> target.runner.run(
+        kubectl_args(target, [
+          "delete",
+          "--raw",
+          "/api/v1/namespaces/#{@data_namespace}/secrets/#{secret}",
+          "-f",
+          path
+        ])
+      )
+      |> deleted_answer()
+    end)
   end
+
+  # kubectl prints the Secret it deleted, with its data: never read, never said.
+  defp deleted_answer({_output, 0}), do: {:ok, :deleted}
+
+  defp deleted_answer({output, status} = result) when is_integer(status) do
+    cond do
+      output =~ "(NotFound)" -> {:ok, :absent}
+      output =~ "(Conflict)" -> {:ok, {:kept, "it changed since ehosctl read it"}}
+      true -> failure("kubectl", result)
+    end
+  end
+
+  defp deleted_answer(result), do: failure("kubectl", result)
 
   defp external_written(nil, target, name, {username, password}) do
     manifest = ExternalDatabases.secret(name, username, password)
@@ -4844,6 +4892,13 @@ defmodule EhosPlatform.Install do
   # The installation's cluster through the kubeconfig `tunnel` wrote, for a call that reads or
   # writes objects there, or renders `source`'s chart for its `host`. A call that renders nothing
   # gives neither.
+  @doc """
+  The cluster `EhosPlatform.InstallLease` reads and writes the Lease in, through the kubeconfig
+  `ehosctl server tunnel` wrote. Options as `installed/1`'s.
+  """
+  @spec lease_target(keyword()) :: {:ok, t()} | {:error, Failure.message()}
+  def lease_target(opts), do: tunnel_target(opts)
+
   defp tunnel_target(opts, host \\ "", source \\ %Source{chart: {:directory, "."}, modules: "."}) do
     name = Keyword.get(opts, :name, "trial")
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Env.expand(opts) |> Path.join(name)
@@ -4928,7 +4983,8 @@ defmodule EhosPlatform.Install do
            :ok <- adopt_console_certificate(target, package, values),
            :ok <- data_pull_credential(target, opts[:own_pull_credential?] not in [nil, false]),
            # Helm has no compare-and-set: the history is read again just before it writes.
-           :ok <- unchanged_since(target, opts) do
+           :ok <- unchanged_since(target, opts),
+           :ok <- held(opts, "Helm") do
         target.progress.({:step, "Installing EHOS and waiting until it is ready"})
 
         helm(

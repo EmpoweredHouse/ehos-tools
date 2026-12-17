@@ -760,6 +760,67 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # ehos-tools T-58: a run that lost the installation's Lease changes nothing more.
+    test "asks whether the Lease is held before each step that changes the cluster, and stops at a no",
+         %{opts: opts} do
+      steps = [
+        "the pull credential",
+        "the removal of an earlier Service",
+        "the Traefik switch",
+        "the prerequisites",
+        "the installation's authority",
+        "the Secrets' write",
+        "Helm",
+        "the restarts"
+      ]
+
+      test = self()
+
+      for {before, lost_at} <- Enum.with_index(steps) do
+        calls = record_calls()
+        Process.put(:asked, 0)
+
+        held = fn ->
+          asked = Process.get(:asked)
+          Process.put(:asked, asked + 1)
+
+          if asked == lost_at do
+            send(test, {:lost, length(calls.())})
+            {:error, "Another install took the Lease."}
+          else
+            :ok
+          end
+        end
+
+        assert Install.server(Keyword.put(opts, :held, held)) ==
+                 {:error,
+                  "Another install took the Lease. The install stopped before #{before}; " <>
+                    "what came before it stays."}
+
+        assert Process.get(:asked) == lost_at + 1
+        assert_received {:lost, at}
+
+        # After the refusal, what failed is only read.
+        assert calls.()
+               |> Enum.drop(at)
+               |> Enum.all?(fn {program, args} ->
+                 "get" in args or (program == "helm" and "history" in args)
+               end)
+      end
+
+      # Every step passed: each was asked once, and the install ran.
+      record_calls()
+      Process.put(:asked, 0)
+
+      held = fn ->
+        Process.put(:asked, Process.get(:asked) + 1)
+        :ok
+      end
+
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :held, held))
+      assert Process.get(:asked) == length(steps)
+    end
+
     test "says to open the tunnel when the history cannot be read again", %{opts: opts} do
       record_calls(fn
         "helm", ["history" | _] -> {"Error: Kubernetes cluster unreachable\n", 1}
@@ -6523,65 +6584,74 @@ defmodule EhosPlatform.InstallTest do
                "The Secret ehos-data/ehos-external-ledger is there, and the installer did not make it for ledger"
     end
 
-    # eh-os D-192: the Secret goes with the entry, only when the installer made it.
-    # kubectl exits 0 and deletes nothing when the Secret lost the label since it was read.
-    test "delete_external_secret/2 says a Secret that changed since it was read is kept",
-         %{opts: opts} do
-      ours = ExternalDatabases.secret("ledger", "old", "old", "41")
-
-      stub(CommandRunnerMock, :run, fn "kubectl", args ->
-        case step(args) do
-          ["get", "secret" | _] -> {Jason.encode!(ours), 0}
-          ["delete" | _] -> {"No resources found\n", 0}
-        end
-      end)
-
-      assert Install.delete_external_secret(opts, "ledger") ==
-               {:ok, {:kept, "it changed while the installer deleted it"}}
-    end
-
-    test "delete_external_secret/2 deletes its own Secret, and keeps another or finds none",
+    # ehos-tools T-58: the delete names the uid and version read before the install, so a Secret
+    # another command wrote since is kept.
+    test "delete_external_secret/3 deletes its own Secret at the version read, and keeps another",
          %{opts: opts} do
       test = self()
-      ours = ExternalDatabases.secret("ledger", "old", "old", "41")
+
+      ours =
+        put_in(ExternalDatabases.secret("ledger", "old", "old", "41"), ["metadata", "uid"], "u-1")
+
       theirs = put_in(ours, ["metadata", "labels"], %{})
 
-      for {held, expected} <- [
-            {ours, {:ok, :deleted}},
-            {theirs,
-             {:ok, {:kept, "it does not have the label app.kubernetes.io/managed-by: ehosctl"}}},
-            {nil, {:ok, :absent}}
+      for {printed, expected} <- [
+            {{~s|{"kind": "Secret", "data": {"password": "b2xk"}}\n|, 0}, {:ok, :deleted}},
+            {{~s|Error from server (Conflict): Operation cannot be fulfilled on secrets "ehos-external-ledger": Precondition failed\n|,
+              1}, {:ok, {:kept, "it changed since ehosctl read it"}}},
+            {{~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1},
+             {:ok, :absent}}
           ] do
-        stub(CommandRunnerMock, :run, fn "kubectl", args ->
-          case step(args) do
-            ["get", "secret", "ehos-external-ledger" | _] when held == nil ->
-              {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
+        expect(CommandRunnerMock, :run, fn "kubectl", args ->
+          path = value_of(args, "-f")
 
-            ["get", "secret", "ehos-external-ledger" | _] ->
-              {Jason.encode!(held), 0}
+          send(
+            test,
+            {:deleted, step(args) -- ["-f", path], path |> File.read!() |> Jason.decode!()}
+          )
 
-            ["delete" | _] = delete ->
-              send(test, {:deleted, delete})
-              {~s|secret "ehos-external-ledger" deleted\n|, 0}
-          end
+          printed
         end)
 
-        assert Install.delete_external_secret(opts, "ledger") == expected
+        assert Install.delete_external_secret(opts, "ledger", ours) == expected
+
+        assert_received {:deleted,
+                         [
+                           "delete",
+                           "--raw",
+                           "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger"
+                         ],
+                         %{
+                           "apiVersion" => "v1",
+                           "kind" => "DeleteOptions",
+                           "preconditions" => %{"uid" => "u-1", "resourceVersion" => "41"}
+                         }}
       end
 
-      assert_received {:deleted,
-                       [
-                         "delete",
-                         "secret",
-                         "-n",
-                         "ehos-data",
-                         "--field-selector",
-                         "metadata.name=ehos-external-ledger",
-                         "-l",
-                         "app.kubernetes.io/managed-by=ehosctl"
-                       ]}
+      # Another's, or none, is not deleted: kubectl is not run.
+      assert Install.delete_external_secret(opts, "ledger", theirs) ==
+               {:ok, {:kept, "it does not have the label app.kubernetes.io/managed-by: ehosctl"}}
 
-      refute_received {:deleted, _again}
+      assert Install.delete_external_secret(opts, "ledger", nil) == {:ok, :absent}
+    end
+
+    test "external_secret/2 reads the Secret without its data, or none", %{opts: opts} do
+      ours = ExternalDatabases.secret("ledger", "old", "old", "41")
+
+      for {printed, expected} <- [
+            {{Jason.encode!(ours), 0}, {:ok, Map.delete(ours, "data")}},
+            {{~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1},
+             {:ok, nil}}
+          ] do
+        expect(CommandRunnerMock, :run, fn "kubectl", args ->
+          assert ["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"] ==
+                   step(args)
+
+          printed
+        end)
+
+        assert Install.external_secret(opts, "ledger") == expected
+      end
     end
 
     test "write_external_secret/4 refuses a Secret of that name it did not make, and writes nothing",
