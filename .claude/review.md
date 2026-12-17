@@ -365,6 +365,10 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
 - A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
   under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
   launcher and the VM, which stops in its break menu (#924).
+- A step that repairs what a concurrent run did assumes it knows which run won. A read of the
+  release before the write does not settle it: another install can land after any read, and
+  Helm has no compare-and-set. Without a lock, such a step says what it found and writes
+  nothing (#1674).
 
 ### Pins, releases and workflows
 
@@ -404,10 +408,6 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   `--config-env` and `ls-remote`; `Bash(cat *)` allows `cat f > file`. A run that reads what it
   must not obey gets no Bash: give it what it needs in files. A plugin's hooks and MCP servers,
   and a skill's front matter `hooks`, run outside the permissions (#1560).
-- A step that repairs what a concurrent run did assumes it knows which run won. A read of the
-  release before the write does not settle it: another install can land after any read, and
-  Helm has no compare-and-set. Without a lock, such a step says what it found and writes
-  nothing (#1674).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md

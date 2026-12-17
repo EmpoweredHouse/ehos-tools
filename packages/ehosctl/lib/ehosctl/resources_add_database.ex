@@ -255,8 +255,8 @@ defmodule Ehosctl.ResourcesAddDatabase do
         read_from: read_from(parsed.options.password_file)
       }
 
-      rewritten = still_written(name, entry, secret_version, opts)
-      added = added(entry["name"], name, made, secret, rewritten)
+      checked = still_written(name, entry, secret_version, opts)
+      added = added(entry["name"], name, made, secret, checked)
       {:ok, %{done | text: Output.lines([added, "", done.text])}}
     end
   end
@@ -555,22 +555,17 @@ defmodule Ehosctl.ResourcesAddDatabase do
           Output.warning(
             "The Secret #{secret_of(entry)} changed while this run installed.",
             "Another run for #{database}, or a person, wrote it, and ehosctl left it as it " <>
-              "is. Make sure it holds the managing role of the entry the release lists." <>
-              Output.offered([
-                " Then run ",
-                {:command,
-                 "ehosctl resources check #{Shell.word(database)} --installation " <>
-                   Shell.word(name)},
-                " to see whether EHOS signs in."
-              ])
+              "is. Make sure it holds the managing role of the entry the release lists, as " <>
+              "the guide to databases outside the installation says."
           )
         ]
 
       {:error, message} ->
         [
           Output.warning(
-            "ehosctl could not read the Secret #{secret_of(entry)} again after the install.",
-            said(message)
+            "ehosctl could not check the Secret #{secret_of(entry)} again after the install.",
+            "The release lists the entry of #{database} now, so EHOS uses that Secret: leave " <>
+              "it, and make sure it holds the managing role of that entry. " <> said(message)
           )
         ]
     end
@@ -639,7 +634,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
 
   # The Secret of the managing role, and, read from a file, the warning that the cluster keeps a
   # copy and that the file is the person's (ehos-tools T-30). A value from a pipe leaves no file.
-  defp added(database, name, written, secret, kept) do
+  defp added(database, name, written, secret, checked) do
     made = if written == :created, do: "made", else: "replaced"
     {values, warnings} = Output.secrets([secret])
 
@@ -652,7 +647,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
         ),
         Output.values(values)
       ] ++
-        Enum.flat_map(warnings ++ kept, &["", &1]) ++
+        Enum.flat_map(warnings ++ checked, &["", &1]) ++
         ["", Output.next(["ehosctl resources check #{database} --installation #{name}"])]
     )
   end

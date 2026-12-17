@@ -57,7 +57,6 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
     defp installed(opts, :ok) do
       send(self(), {:server, Keyword.delete(opts, :secrets_written)})
-
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
@@ -293,8 +292,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
                "! The Secret ehos-data/ehos-external-ledger changed while this run " <>
                  "installed.\n  Another run for ledger, or a person, wrote it, and ehosctl " <>
                  "left it as it is. Make sure it holds the managing role of the entry the " <>
-                 "release lists. Then run `ehosctl resources check ledger --installation acme` " <>
-                 "to see whether EHOS signs in.\n"
+                 "release lists, as the guide to databases outside the installation says.\n"
 
       refute_holds(stdout)
     end
@@ -317,6 +315,29 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert stdout =~
                "! The Secret ehos-data/ehos-external-ledger is gone since ehosctl wrote it.\n" <>
                  "  EHOS cannot sign in to ledger until it is there again."
+    end
+
+    test "says when it cannot read the Secret again after the install", %{opts: opts, argv: argv} do
+      held = mock_secrets([nil, :refused])
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case kubectl_step(args) do
+          ["get", "secret" | _] ->
+            read(held.())
+
+          ["create", "-f", _path | _version] ->
+            {"1", 0}
+        end
+      end)
+
+      assert {0, stdout, _stderr} = ehosctl(argv, opts)
+
+      assert stdout =~
+               "! ehosctl could not check the Secret ehos-data/ehos-external-ledger again after " <>
+                 "the install.\n  The release lists the entry of ledger now, so EHOS uses that " <>
+                 "Secret: leave it, and make sure it holds the managing role of that entry. " <>
+                 "kubectl could not say whether ehos-data holds ehos-external-ledger:\n  " <>
+                 "Error from server (Forbidden): secrets \"ehos-external-ledger\" is forbidden\n"
     end
 
     test "refuses a Secret of that name that it did not make, and installs nothing", %{
@@ -687,34 +708,34 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
   end
 
   # What runs on acme, `fields` over EHOS 0.30.0 with nothing else given.
-  defp runs(fields) do
-    Process.put(
-      {Platform, :installed},
-      {:ok,
-       Map.merge(
-         %{
-           running: @running,
-           digest: @digest,
-           host: @host,
-           sign_in: nil,
-           four_eyes: nil,
-           four_eyes_runs: nil,
-           mail: nil,
-           allowed_domains: nil,
-           allowed_image_prefixes: nil,
-           mark: nil,
-           external_databases: nil,
-           external_under_development: nil,
-           github_app: nil,
-           github_app_owner: nil,
-           warnings: [],
-           revision: 3,
-           last: nil
-         },
-         fields
-       )}
-    )
-  end
+  defp runs(fields),
+    do:
+      Process.put(
+        {Platform, :installed},
+        {:ok,
+         Map.merge(
+           %{
+             running: @running,
+             digest: @digest,
+             host: @host,
+             sign_in: nil,
+             four_eyes: nil,
+             four_eyes_runs: nil,
+             mail: nil,
+             allowed_domains: nil,
+             allowed_image_prefixes: nil,
+             mark: nil,
+             external_databases: nil,
+             external_under_development: nil,
+             github_app: nil,
+             github_app_owner: nil,
+             warnings: [],
+             revision: 3,
+             last: nil
+           },
+           fields
+         )}
+      )
 
   # EHOS 0.30.0's release, naming `image` and `chart`.
   defp release(image, chart, version \\ "0.30.0") do
@@ -774,6 +795,9 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
   # A Secret as kubectl reads it, or its answer when there is none.
   defp read(nil),
     do: {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
+
+  defp read(:refused),
+    do: {~s|Error from server (Forbidden): secrets "ehos-external-ledger" is forbidden\n|, 1}
 
   defp read(secret), do: {Jason.encode!(secret), 0}
 
