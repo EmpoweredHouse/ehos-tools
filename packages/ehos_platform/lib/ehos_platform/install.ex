@@ -4911,9 +4911,6 @@ defmodule EhosPlatform.Install do
 
   defp held_answer(result, _name), do: failure("kubectl", result)
 
-  # The installation's cluster through the kubeconfig `tunnel` wrote, for a call that reads or
-  # writes objects there, or renders `source`'s chart for its `host`. A call that renders nothing
-  # gives neither.
   @doc """
   The cluster `EhosPlatform.InstallLease` reads and writes the Lease in, through the kubeconfig
   `ehosctl server tunnel` wrote. Options as `installed/1`'s.
@@ -4921,6 +4918,9 @@ defmodule EhosPlatform.Install do
   @spec lease_target(keyword()) :: {:ok, t()} | {:error, Failure.message()}
   def lease_target(opts), do: tunnel_target(opts)
 
+  # The installation's cluster through the kubeconfig `tunnel` wrote, for a call that reads or
+  # writes objects there, or renders `source`'s chart for its `host`. A call that renders nothing
+  # gives neither.
   defp tunnel_target(opts, host \\ "", source \\ %Source{chart: {:directory, "."}, modules: "."}) do
     name = Keyword.get(opts, :name, "trial")
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Env.expand(opts) |> Path.join(name)

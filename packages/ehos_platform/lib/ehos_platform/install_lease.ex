@@ -80,20 +80,20 @@ defmodule EhosPlatform.InstallLease do
 
   defp namespace(target) do
     with {:ok, output} <-
-           kubectl(target, ["get", "namespace", @namespace, "--ignore-not-found", "-o", "name"]) do
-      if String.contains?(output, "namespace/#{@namespace}"),
-        do: :ok,
-        else: namespace_made(target)
-    end
+           kubectl(target, ["get", "namespace", @namespace, "--ignore-not-found", "-o", "name"]),
+         do: namespace_there(target, String.contains?(output, "namespace/#{@namespace}"))
   end
 
+  defp namespace_there(_target, true), do: :ok
+
+  defp namespace_there(target, false),
+    do: target |> run(["create", "namespace", @namespace]) |> namespace_made()
+
   # Another install may make it at the same moment: that it exists is what counts.
-  defp namespace_made(target) do
-    case run(target, ["create", "namespace", @namespace]) do
-      {_output, 0} -> :ok
-      {output, _status} = result -> if exists?(output), do: :ok, else: failure(result)
-    end
-  end
+  defp namespace_made({_output, 0}), do: :ok
+
+  defp namespace_made({output, _status} = result),
+    do: if(exists?(output), do: :ok, else: failure(result))
 
   defp written(target, verb, manifest) do
     TmpDir.with_tmp_dir("ehos-lease", fn dir ->
