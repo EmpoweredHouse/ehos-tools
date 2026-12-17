@@ -121,7 +121,7 @@ defmodule Ehosctl.InstallLease do
       {_answer, {:ok, %{holder: ^holder, version: version}}} -> {:ok, version}
       {:conflict, {:ok, lease}} when lease != nil -> refused(:held, lease, name)
       {:conflict, {:ok, nil}} -> refused(:held, %{holder: nil, renewed: nil}, name)
-      {{:error, message}, _read} -> {:error, :failed, message}
+      {{:error, message}, _read} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
       {:conflict, error} -> error
     end
   end
@@ -132,7 +132,10 @@ defmodule Ehosctl.InstallLease do
         {:ok, lease}
 
       {:error, message} ->
-        {:error, :failed, "ehosctl could not read the Lease of #{name}: #{message}"}
+        {:error, :failed,
+         message
+         |> EhosPlatform.Failure.within("ehosctl could not read the Lease of #{name}: ", "")
+         |> Ehosctl.PlatformReport.failure()}
     end
   end
 

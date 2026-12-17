@@ -112,7 +112,8 @@ defmodule Ehosctl.InstallLeaseTest do
             {{:error, "kubectl timed out"},
              fn holder -> %{holder: holder, renewed: @now, duration: 120, version: "5"} end,
              :held},
-            {{:error, "kubectl timed out"}, fn _holder -> nil end, :failed}
+            {{:error, EhosPlatform.Failure.exited("kubectl", 1, "Forbidden\n")},
+             fn _holder -> nil end, :failed}
           ] do
         expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
 
@@ -132,9 +133,23 @@ defmodule Ehosctl.InstallLeaseTest do
         result = InstallLease.held("acme", opts, fn _lease -> @done end)
 
         case expected do
-          :held -> assert result == @done
-          :refused -> assert {:error, :refused, "Another install of acme runs: " <> _} = result
-          :failed -> assert result == {:error, :failed, "kubectl timed out"}
+          :held ->
+            assert result == @done
+
+          :refused ->
+            assert {:error, :refused, "Another install of acme runs: " <> _} = result
+
+          :failed ->
+            assert result ==
+                     {:error, :failed,
+                      Ehosctl.PlatformReport.failure(
+                        EhosPlatform.Failure.exited("kubectl", 1, "Forbidden\n")
+                      )}
+
+            # What a person sees, printed whole.
+            assert {:error, :failed, message} = result
+            said = capture_io(:stderr, fn -> Ehosctl.Output.error(:failed, message, false) end)
+            assert said =~ "Forbidden"
         end
       end
     end

@@ -36,7 +36,7 @@ defmodule EhosPlatform.InstallLease do
   def place, do: "#{@namespace}/#{@name}"
 
   @doc "The Lease, or `nil` when there is none."
-  @spec read(keyword()) :: {:ok, t() | nil} | {:error, String.t()}
+  @spec read(keyword()) :: {:ok, t() | nil} | {:error, EhosPlatform.Failure.message()}
   def read(opts) do
     with {:ok, target} <- Install.lease_target(opts),
          {:ok, output} <-
@@ -58,7 +58,7 @@ defmodule EhosPlatform.InstallLease do
   Makes the Lease, after `ehos-system` when the cluster has none, as on a first install. Returns
   its version, or `:conflict` when a Lease exists.
   """
-  @spec create(keyword(), spec()) :: {:ok, String.t()} | :conflict | {:error, String.t()}
+  @spec create(keyword(), spec()) :: {:ok, String.t()} | :conflict | {:error, EhosPlatform.Failure.message()}
   def create(opts, spec) do
     with {:ok, target} <- Install.lease_target(opts),
          :ok <- namespace(target) do
@@ -71,7 +71,7 @@ defmodule EhosPlatform.InstallLease do
   its new version, or `:conflict` when it changed since `version` or is gone.
   """
   @spec replace(keyword(), spec(), String.t()) ::
-          {:ok, String.t()} | :conflict | {:error, String.t()}
+          {:ok, String.t()} | :conflict | {:error, EhosPlatform.Failure.message()}
   def replace(opts, spec, version) do
     with {:ok, target} <- Install.lease_target(opts),
          do: written(target, "replace", manifest(spec, version))

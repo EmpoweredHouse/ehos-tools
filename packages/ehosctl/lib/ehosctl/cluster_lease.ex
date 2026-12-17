@@ -7,11 +7,12 @@ defmodule Ehosctl.ClusterLease do
 
   @doc "The Lease, or `nil` when there is none."
   @callback read(platform :: keyword()) ::
-              {:ok, EhosPlatform.InstallLease.t() | nil} | {:error, String.t()}
+              {:ok, EhosPlatform.InstallLease.t() | nil}
+              | {:error, EhosPlatform.Failure.message()}
 
   @doc "Makes the Lease: its version, or `:conflict` when one exists."
   @callback create(platform :: keyword(), EhosPlatform.InstallLease.spec()) ::
-              {:ok, String.t()} | :conflict | {:error, String.t()}
+              {:ok, String.t()} | :conflict | {:error, EhosPlatform.Failure.message()}
 
   @doc "Writes the Lease at `version`: its new version, or `:conflict` when it changed since."
   @callback replace(
@@ -19,7 +20,7 @@ defmodule Ehosctl.ClusterLease do
               EhosPlatform.InstallLease.spec(),
               version :: String.t()
             ) ::
-              {:ok, String.t()} | :conflict | {:error, String.t()}
+              {:ok, String.t()} | :conflict | {:error, EhosPlatform.Failure.message()}
 
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
 
