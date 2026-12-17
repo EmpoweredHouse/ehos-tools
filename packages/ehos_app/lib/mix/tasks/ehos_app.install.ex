@@ -1153,24 +1153,28 @@ if Code.ensure_loaded?(Igniter) do
          do: require_postgrex_floor(igniter, requirement, [])
 
     defp require_postgrex_floor(igniter, {:ok, {:{}, _, [:postgrex, requirement, opts]}})
-         when is_binary(requirement) and is_list(opts) do
-      if Macro.quoted_literal?(opts),
-        do: require_postgrex_floor(igniter, requirement, opts),
-        else: postgrex_unread(igniter)
-    end
+         when is_binary(requirement) and is_list(opts),
+         do: require_postgrex_floor(igniter, requirement, opts)
 
     defp require_postgrex_floor(igniter, _unread), do: postgrex_unread(igniter)
 
+    # Options the installer would have to write back are read only when the requirement is raised:
+    # one already at the floor stays as it is, whatever its options.
     defp require_postgrex_floor(igniter, requirement, opts) do
-      if floor_met?(requirement) do
-        igniter
-      else
-        dep =
-          if opts == [],
-            do: {:postgrex, ">= #{@postgrex_floor}"},
-            else: {:postgrex, ">= #{@postgrex_floor}", opts}
+      cond do
+        floor_met?(requirement) ->
+          igniter
 
-        Igniter.Project.Deps.add_dep(igniter, dep, yes?: true)
+        not Macro.quoted_literal?(opts) ->
+          postgrex_unread(igniter)
+
+        opts == [] ->
+          Igniter.Project.Deps.add_dep(igniter, {:postgrex, ">= #{@postgrex_floor}"}, yes?: true)
+
+        true ->
+          Igniter.Project.Deps.add_dep(igniter, {:postgrex, ">= #{@postgrex_floor}", opts},
+            yes?: true
+          )
       end
     end
 
@@ -1179,7 +1183,8 @@ if Code.ensure_loaded?(Igniter) do
       The installer could not read Postgrex's dependency in mix.exs, so it was left as it is.
       Require `">= #{@postgrex_floor}"` or later: an earlier Postgrex ignores the channel binding
       that config/runtime.exs sets, and sends the database password to a server that asks for
-      it in clear.
+      it in clear. A git or path dependency needs a source at #{@postgrex_floor} or later. A
+      requirement that already allows nothing earlier needs no change.
       """)
     end
 

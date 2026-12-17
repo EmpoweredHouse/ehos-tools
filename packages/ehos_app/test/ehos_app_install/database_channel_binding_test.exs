@@ -30,7 +30,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DatabaseChannelBinding do
   The installer could not read Postgrex's dependency in mix.exs, so it was left as it is.
   Require `">= 0.23.1"` or later: an earlier Postgrex ignores the channel binding
   that config/runtime.exs sets, and sends the database password to a server that asks for
-  it in clear.
+  it in clear. A git or path dependency needs a source at 0.23.1 or later. A
+  requirement that already allows nothing earlier needs no change.
   """
 
   describe "the Repo's channel binding in production" do
@@ -160,6 +161,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DatabaseChannelBinding do
         assert messages_starting(igniter.warnings, @unread) == [@unread_warning]
         assert Igniter.Project.Deps.get_dep(igniter, :postgrex) == {:ok, unquote(dep)}
       end
+    end
+
+    test "keeps a requirement at the floor, whatever its options, and says nothing" do
+      igniter = postgrex_in(~s|{:postgrex, ">= 0.23.1", only: @envs}|)
+
+      assert messages_starting(igniter.warnings, @unread) == []
+
+      assert Igniter.Project.Deps.get_dep(igniter, :postgrex) ==
+               {:ok, ~s|{:postgrex, ">= 0.23.1", only: @envs}|}
     end
 
     test "is said when the project's deps are not a list the installer reads" do
