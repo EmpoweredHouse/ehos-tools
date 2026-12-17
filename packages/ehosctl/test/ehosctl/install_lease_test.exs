@@ -184,6 +184,18 @@ defmodule Ehosctl.InstallLeaseTest do
       assert said =~ "ehosctl could not free the Lease of acme."
       assert said =~ "Another install of acme is refused until it expires, in 2 minutes."
     end
+
+    test "says a Lease another run took as lost, not as one that blocks", %{opts: opts} do
+      stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version -> :conflict end)
+
+      said =
+        capture_io(:stderr, fn ->
+          assert InstallLease.held("acme", opts, fn _lease -> @done end) == @done
+        end)
+
+      assert said =~ "ehosctl lost the Lease of acme before this command ended."
+      refute said =~ "refused until it expires"
+    end
   end
 
   describe "renewal" do

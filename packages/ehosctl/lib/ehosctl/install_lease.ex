@@ -264,7 +264,14 @@ defmodule Ehosctl.InstallLease do
       {:ok, _version} ->
         :ok
 
-      _refused_or_failed ->
+      # Changed since the last renewal: another run took the expired Lease, and holds it.
+      :conflict ->
+        Ehosctl.Output.warn(
+          "ehosctl lost the Lease of #{name} before this command ended.",
+          "Another install of #{name} took it, and may run now."
+        )
+
+      {:error, _message} ->
         Ehosctl.Output.warn(
           "ehosctl could not free the Lease of #{name}.",
           "Another install of #{name} is refused until it expires, in 2 minutes."
