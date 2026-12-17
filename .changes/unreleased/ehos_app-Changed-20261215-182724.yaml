@@ -1,7 +1,0 @@
-project: ehos_app
-kind: Changed
-body: The installer pins the `ehos-app` plugin at 0.18.0. An application gets it at its next upgrade. With it, the sample-data skill says which events a seed can record, which of them can run in a preview, and how to check the seed locally.
-time: 2026-12-15T18:27:24.383079+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1620
