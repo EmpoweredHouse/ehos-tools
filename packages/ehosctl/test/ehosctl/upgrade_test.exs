@@ -1798,6 +1798,35 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
+    # ehos-tools T-58: asked before the installation's Lease, so an open question holds nothing.
+    test "asks whether to replace the running EHOS's app before the Lease, and registers none at a no",
+         %{opts: opts} do
+      runs(recorded("0.40.0"), %{github_app: "Iv23liAbC"})
+      test = self()
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test, {:asked, question})
+        if question =~ "GitHub App already", do: "n\n", else: "y\n"
+      end)
+
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        send(test, :lease_read)
+        {:ok, nil}
+      end)
+
+      assert {0, stdout, ""} = ehosctl(~w(upgrade --github-app), opts)
+      assert stdout =~ "· ehosctl changed nothing.\n"
+
+      assert [asked: _move, asked: replace] = said()
+
+      assert replace ==
+               "EHOS on trial has a GitHub App already. The new app replaces it, and the GitHub " <>
+                 "accounts that people linked stay linked. The old app stays on GitHub until " <>
+                 "you delete it. Register a new GitHub App? [y/N] "
+
+      refute_received :lease_read
+    end
+
     test "refuses a move to an EHOS before 0.40.0 while the running EHOS has one", %{opts: opts} do
       runs(recorded("0.40.0"), %{github_app: "Iv23liAbC"})
 

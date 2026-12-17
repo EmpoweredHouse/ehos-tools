@@ -133,6 +133,8 @@ runs at once, so nothing needs to be put back.
   of a manifest that carries the `metadata.resourceVersion` the run holds, which Kubernetes refuses
   when another run changed it since. When a write is refused for its version, or times out, the run
   reads the Lease again: one whose `holderIdentity` is the run's own is held, at the version read.
+  A renewal moves the 90-second deadline only when that read shows the `renewTime` it wrote, and
+  the deadline counts from before the write, of the take as of each renewal.
 - **Expiry.** An existing Lease is taken only when it is free (no holder) or expired: its
   `renewTime` plus its duration is before the taker's clock. A Lease whose `renewTime` is more than
   its duration after the taker's clock is refused as held, saying that the two computers' clocks
@@ -140,8 +142,9 @@ runs at once, so nothing needs to be put back.
   the expiry, less a request's 10. NTP keeps them within one.
 - **Freed.** The run stops the renewer and waits for it, so no renewal is under way, and takes the
   version it last held. It then frees the Lease by `replace` at that version, with no holder. A free
-  that fails is said beside the command's outcome, never fails a command that passed, and leaves
-  the Lease to expire.
+  refused for its version reads the Lease: its own, it frees at the version read; another run's, it
+  says the Lease was lost. A free that fails is said beside the command's outcome, never fails a
+  command that passed, and leaves the Lease to expire.
 - **Refusing.** A run that finds the Lease held refuses before it changes the cluster, with the
   holder and the time the Lease expires unless renewed, and says that another install of this
   installation runs: run the command again once it ended. The refusal does not suggest deleting the
@@ -210,7 +213,8 @@ runs at once, so nothing needs to be put back.
   - a refused or timed-out write followed by a read of the run's own `holderIdentity` keeps the
     Lease;
   - `:held` answers no once the last successful renewal is 90 seconds old on a monotonic clock the
-    test gives, and when the renewer ended;
+    test gives, and when the renewer ended; a renewal with no answer counts only once the Lease
+    shows the `renewTime` it wrote;
   - the free waits for a renewal under way and uses the version it returned; kubectl prints no
     object.
 - `Ehosctl.InstallTest` and each command's tests: `install/4` raises without the Lease; `install`,

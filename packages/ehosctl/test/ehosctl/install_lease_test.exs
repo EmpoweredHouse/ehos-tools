@@ -185,12 +185,43 @@ defmodule Ehosctl.InstallLeaseTest do
       assert said =~ "Another install of acme is refused until it expires, in 2 minutes."
     end
 
+    # A renewal that went through with no answer leaves ehosctl a version behind its own Lease.
+    test "frees its own Lease at the version read when the free meets a change", %{opts: opts} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn
+        _platform, %{holder: nil}, "1" ->
+          :conflict
+
+        _platform, %{holder: nil}, version ->
+          send(test, {:freed, version})
+          {:ok, "8"}
+      end)
+
+      InstallLease.held("acme", opts, fn lease ->
+        stub(ClusterLeaseMock, :read, fn _platform ->
+          {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "7"}}
+        end)
+
+        @done
+      end)
+
+      assert_received {:freed, "7"}
+    end
+
     test "says a Lease another run took as lost, not as one that blocks", %{opts: opts} do
       stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version -> :conflict end)
 
       said =
         capture_io(:stderr, fn ->
-          assert InstallLease.held("acme", opts, fn _lease -> @done end) == @done
+          assert InstallLease.held("acme", opts, fn _lease ->
+                   stub(ClusterLeaseMock, :read, fn _platform ->
+                     {:ok,
+                      %{holder: "f00d other@host", renewed: @now, duration: 120, version: "9"}}
+                   end)
+
+                   @done
+                 end) == @done
         end)
 
       assert said =~ "ehosctl lost the Lease of acme before this command ended."
@@ -259,6 +290,29 @@ defmodule Ehosctl.InstallLeaseTest do
         assert_receive :reread
         assert_receive :reread
         assert {:error, "This run lost the installation's Lease" <> _} = InstallLease.check(lease)
+        @done
+      end)
+    end
+
+    test "a renewal with no answer that the Lease shows moves the deadline",
+         %{opts: opts, monotonic: monotonic} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+        {:error, "no answer"}
+      end)
+
+      InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
+        stub(ClusterLeaseMock, :read, fn _platform ->
+          send(test, :reread)
+          {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "1"}}
+        end)
+
+        :atomics.put(monotonic, 1, 60_000)
+        assert_receive :reread
+        assert_receive :reread
+        :atomics.put(monotonic, 1, 120_000)
+        assert InstallLease.check(lease) == :ok
         @done
       end)
     end

@@ -260,23 +260,42 @@ defmodule Ehosctl.InstallLease do
   end
 
   defp free(lease, version, name) do
+    lease.platform |> lease().replace(spec(nil), version) |> free_answer(lease, name)
+  end
+
+  defp free_answer({:ok, _version}, _lease, _name), do: :ok
+
+  # Changed since the last renewal ehosctl knows of: a renewal that went through unanswered, or
+  # another run that took the expired Lease. The Lease says which.
+  defp free_answer(:conflict, lease, name),
+    do: lease.platform |> lease().read() |> changed_free(lease, name)
+
+  defp free_answer({:error, _message}, _lease, name), do: unfreed(name)
+
+  defp changed_free({:ok, %{holder: holder, version: version}}, %{holder: holder} = lease, name) do
     case lease().replace(lease.platform, spec(nil), version) do
-      {:ok, _version} ->
-        :ok
-
-      # Changed since the last renewal: another run took the expired Lease, and holds it.
-      :conflict ->
-        Ehosctl.Output.warn(
-          "ehosctl lost the Lease of #{name} before this command ended.",
-          "Another install of #{name} took it, and may run now."
-        )
-
-      {:error, _message} ->
-        Ehosctl.Output.warn(
-          "ehosctl could not free the Lease of #{name}.",
-          "Another install of #{name} is refused until it expires, in 2 minutes."
-        )
+      {:ok, _version} -> :ok
+      _refused_or_failed -> unfreed(name)
     end
+  end
+
+  defp changed_free({:ok, nil}, _lease, _name), do: :ok
+  defp changed_free({:ok, %{holder: nil}}, _lease, _name), do: :ok
+
+  defp changed_free({:ok, _another}, _lease, name) do
+    Ehosctl.Output.warn(
+      "ehosctl lost the Lease of #{name} before this command ended.",
+      "Another install of #{name} took it, and may run now."
+    )
+  end
+
+  defp changed_free({:error, _message}, _lease, name), do: unfreed(name)
+
+  defp unfreed(name) do
+    Ehosctl.Output.warn(
+      "ehosctl could not free the Lease of #{name}.",
+      "Another install of #{name} is refused until it expires, in 2 minutes."
+    )
   end
 
   defp lease, do: Ehosctl.ClusterLease.current()

@@ -6614,7 +6614,14 @@ defmodule EhosPlatform.InstallTest do
              {:ok, :absent}},
             # Cut off after the server answered: part of the Secret was printed, and is not said.
             {{~s|{"kind": "Secret", "data": {"password": "b2xk"\nerror: unexpected EOF\n|, 1},
-             {:error, EhosPlatform.Failure.exited("kubectl", 1, "error: unexpected EOF")}}
+             {:error, EhosPlatform.Failure.exited("kubectl", 1, "error: unexpected EOF")}},
+            {{"Unable to connect to the server: net/http: request canceled\n", 1},
+             {:error,
+              EhosPlatform.Failure.exited(
+                "kubectl",
+                1,
+                "Unable to connect to the server: net/http: request canceled"
+              )}}
           ] do
         expect(CommandRunnerMock, :run, fn "kubectl", args ->
           path = value_of(args, "-f")

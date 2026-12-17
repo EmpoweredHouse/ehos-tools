@@ -4813,16 +4813,23 @@ defmodule EhosPlatform.Install do
     end
   end
 
+  defp deleted_answer(result), do: failure("kubectl", result)
+
   # A delete cut off after the server answered may have printed part of the Secret, data with it:
   # only kubectl's own error lines are said.
   defp errors_only(output) do
     output
     |> String.split("\n")
-    |> Enum.filter(&String.starts_with?(&1, ["Error from server", "error:"]))
+    |> Enum.filter(
+      &String.starts_with?(&1, [
+        "Error from server",
+        "error:",
+        "Unable to connect to the server",
+        "The connection to the server"
+      ])
+    )
     |> Enum.join("\n")
   end
-
-  defp deleted_answer(result), do: failure("kubectl", result)
 
   defp external_written(nil, target, name, {username, password}) do
     manifest = ExternalDatabases.secret(name, username, password)

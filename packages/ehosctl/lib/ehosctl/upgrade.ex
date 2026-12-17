@@ -302,7 +302,7 @@ defmodule Ehosctl.Upgrade do
     # The settings it keeps were read before the question: a change another command made while
     # it waited, such as a prefix removed, would be written back.
     with :ok <- Install.unmoved(installed, name, opts),
-         {:ok, registered} <- Install.registered_github_app(parsed, installed, name, host, opts),
+         {:ok, registered} <- Install.registered_github_app(parsed, name, host, opts),
          :ok <- Install.unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)

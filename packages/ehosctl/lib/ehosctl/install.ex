@@ -545,7 +545,7 @@ defmodule Ehosctl.Install do
          allowed_domains: allowed_domains,
          allowed_image_prefixes: prefixes,
          github_app: github_app,
-         # eh-os D-237: an owner of its own, for the app `registered_github_app/5` registers too.
+         # eh-os D-237: an owner of its own, for the app `registered_github_app/4` registers too.
          github_app_owner: owner,
          owner_not_given: owner_not_given(parsed, owner, prefixes),
          moved_image_prefix: moved,
@@ -641,7 +641,7 @@ defmodule Ehosctl.Install do
   (eh-os D-222): `running`, the client id of the running EHOS's app
   (`t:EhosPlatform.Install.installed/0`), kept, with the client secret the cluster holds, or `nil`
   for none. `--github-app` is refused for an EHOS before #{@github_app_since}, and gives `nil`
-  here: `registered_github_app/5` registers the new app once ehosctl's own checks have passed.
+  here: `registered_github_app/4` registers the new app once ehosctl's own checks have passed.
   The platform's checks come after it, so an install the platform refuses leaves the app on
   GitHub, and `install_with_app/5` says so. A move to an
   EHOS before #{@github_app_since} is refused while the installation has an app, since no one
@@ -731,13 +731,12 @@ defmodule Ehosctl.Install do
 
   @doc """
   The GitHub App `--github-app` registers on GitHub for the installation `name`, whose console is
-  at `host` (`nil`: the one the tunnel's address gives), or `nil` without the flag. When the
-  installation has an app already, the person is asked first: the new app replaces it, and the
-  old one stays on GitHub. `opts` as `call/3`'s.
+  at `host` (`nil`: the one the tunnel's address gives), or `nil` without the flag. Whether it
+  replaces the app the installation has is asked before, by `replacing_confirmed/3`. `opts` as
+  `call/3`'s.
   """
   @spec registered_github_app(
           Optimus.ParseResult.t(),
-          Platform.installed(),
           String.t(),
           String.t() | nil,
           keyword()
@@ -745,7 +744,7 @@ defmodule Ehosctl.Install do
           {:ok, Ehosctl.GitHubApp.registered() | nil}
           | :not_confirmed
           | {:error, Ehosctl.Output.kind(), Failure.message()}
-  def registered_github_app(%{flags: %{github_app: true}} = parsed, installed, name, host, opts) do
+  def registered_github_app(%{flags: %{github_app: true}} = parsed, name, host, opts) do
     owner = parsed.options[:github_app_owner]
 
     with {:ok, host} <- console_host(host, name, opts),
@@ -755,7 +754,7 @@ defmodule Ehosctl.Install do
     end
   end
 
-  def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
+  def registered_github_app(_parsed, _name, _host, _opts), do: {:ok, nil}
 
   @doc """
   `:ok` unless `--github-app` would replace the app the installation has and the person does not
@@ -792,7 +791,7 @@ defmodule Ehosctl.Install do
   end
 
   @doc """
-  `unmoved/3` after `registered_github_app/5` registered `registered`, which waits on GitHub's
+  `unmoved/3` after `registered_github_app/4` registered `registered`, which waits on GitHub's
   page: the release is read again, and a refusal, or a read that fails, names the app GitHub
   made, which nothing uses. `:ok` with no app registered.
   """
@@ -877,7 +876,7 @@ defmodule Ehosctl.Install do
   end
 
   @doc """
-  Installs with the GitHub App `registered` (`registered_github_app/5`), when there is one, in
+  Installs with the GitHub App `registered` (`registered_github_app/4`), when there is one, in
   place of the one `opts` kept, and names it in the result: GitHub made it, so a failed install
   says to delete it there. `install/4` otherwise.
   """
@@ -1667,7 +1666,7 @@ defmodule Ehosctl.Install do
     do: {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
 
   defp installed_held(parsed, {installed, wanted}, {name, host}, {opts, install_opts}) do
-    with {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
+    with {:ok, registered} <- registered_github_app(parsed, name, host, opts),
          :ok <- unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)

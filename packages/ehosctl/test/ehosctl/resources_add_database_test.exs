@@ -803,10 +803,28 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       Agent.update(agent, &%{&1 | calls: &1.calls ++ [{program, args}]})
 
       case {kubectl_step(args), Agent.get(agent, &Map.get(&1, :file))} do
-        {["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"], nil} ->
+        {[
+           "get",
+           "secret",
+           "ehos-external-ledger",
+           "-n",
+           "ehos-data",
+           "-o",
+           "json",
+           "--request-timeout=10s"
+         ], nil} ->
           {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-        {["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"], _made} ->
+        {[
+           "get",
+           "secret",
+           "ehos-external-ledger",
+           "-n",
+           "ehos-data",
+           "-o",
+           "json",
+           "--request-timeout=10s"
+         ], _made} ->
           {Jason.encode!(ExternalDatabases.secret("ledger", "ehos_manager", @password, "1")), 0}
 
         {["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"], nil} ->
