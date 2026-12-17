@@ -1,0 +1,9 @@
+project: ehos_app
+kind: Changed
+body: |-
+    An upgrade moves the application to the `ehos-app` plugin 0.18.1, whose skills and review
+      allow an account the application keeps to issue commands through its own context.
+time: 2026-12-17T12:00:00.000000Z
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#100
