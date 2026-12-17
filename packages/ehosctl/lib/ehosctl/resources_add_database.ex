@@ -34,6 +34,10 @@ defmodule Ehosctl.ResourcesAddDatabase do
        writes the managing role into that Secret after its read of the release before the
        cluster changes (`EhosPlatform.Install.write_external_secret/5`), at the version step 6
        read: it makes one, or replaces the one step 6 read.
+    8. It reads that Secret again. Another run for the same database, started at the same time,
+       can replace it after this run wrote it, and the release can then go with one run's entry
+       and the other's password. A Secret that changed, is gone or cannot be read is said, and
+       never written again: a second install can land after any read of the release.
   """
 
   @behaviour Ehosctl.Command
@@ -243,6 +247,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
         end
 
       Install.warn_failed_before(installed)
+      {made, secret_version} = written
 
       secret = %EhosPlatform.Secret{
         kind: :external_database_role,
@@ -250,7 +255,8 @@ defmodule Ehosctl.ResourcesAddDatabase do
         read_from: read_from(parsed.options.password_file)
       }
 
-      added = added(entry["name"], name, written, secret)
+      checked = still_written(name, entry, secret_version, opts)
+      added = added(entry["name"], name, made, secret, checked)
       {:ok, %{done | text: Output.lines([added, "", done.text])}}
     end
   end
@@ -524,6 +530,53 @@ defmodule Ehosctl.ResourcesAddDatabase do
     end
   end
 
+  # ehos-tools#1674: what it wrote is there at the version Kubernetes gave it, or something
+  # wrote it since. It is never written again here: a second run's install can land after any
+  # read of the release, so only the person can tell which entry and password go together.
+  defp still_written(name, entry, secret_version, opts) do
+    platform = Keyword.get(opts, :install, EhosPlatform.Install)
+    database = entry["name"]
+
+    case platform.external_secret_held(Install.platform_options(name, opts), database) do
+      {:ok, %{"metadata" => %{"resourceVersion" => ^secret_version}}} ->
+        []
+
+      {:ok, nil} ->
+        [
+          Output.warning(
+            "The Secret #{secret_of(entry)} is gone since ehosctl wrote it.",
+            "EHOS cannot sign in to #{database} until it is there again. Write the managing " <>
+              "role into it again, as the guide to databases outside the installation says."
+          )
+        ]
+
+      {:ok, _changed} ->
+        [
+          Output.warning(
+            "The Secret #{secret_of(entry)} changed while this run installed.",
+            "Another run for #{database}, or a person, wrote it, and ehosctl left it as it " <>
+              "is. Make sure it holds the managing role of the entry the release lists, as " <>
+              "the guide to databases outside the installation says."
+          )
+        ]
+
+      {:error, message} ->
+        [
+          Output.warning(
+            "ehosctl could not check the Secret #{secret_of(entry)} again after the install.",
+            "The release lists the entry of #{database} now, so EHOS uses that Secret: leave " <>
+              "it, and make sure it holds the managing role of that entry. " <> said(message)
+          )
+        ]
+    end
+  end
+
+  defp secret_of(entry), do: "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"
+
+  # What a failure of the platform says, with the tool's output, the password left out.
+  defp said(message),
+    do: message |> Ehosctl.PlatformReport.failure() |> Ehosctl.Failure.sentence()
+
   defp preview(entry, name, wanted) do
     secret = "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"
 
@@ -581,7 +634,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
 
   # The Secret of the managing role, and, read from a file, the warning that the cluster keeps a
   # copy and that the file is the person's (ehos-tools T-30). A value from a pipe leaves no file.
-  defp added(database, name, written, secret) do
+  defp added(database, name, written, secret, checked) do
     made = if written == :created, do: "made", else: "replaced"
     {values, warnings} = Output.secrets([secret])
 
@@ -594,7 +647,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
         ),
         Output.values(values)
       ] ++
-        Enum.flat_map(warnings, &["", &1]) ++
+        Enum.flat_map(warnings ++ checked, &["", &1]) ++
         ["", Output.next(["ehosctl resources check #{database} --installation #{name}"])]
     )
   end

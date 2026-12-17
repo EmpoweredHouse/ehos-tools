@@ -110,6 +110,12 @@ works. To change the value later, see
    the release once more. If another command changed it, the install stops, possibly after it
    wrote the Secret: run the command again. A change that starts after that last read is not
    seen.
+10. It reads the Secret again. Another run for the same database, at the same time, can replace
+    it after this run wrote it. The release can then list one run's entry beside the other
+    run's password. If the Secret changed, is gone or cannot be read, `ehosctl` says so and
+    writes nothing. Make sure that the Secret holds the managing role of the entry that the
+    release lists, then run `ehosctl resources check`. Do not run two of these commands for one
+    database at the same time.
 
 Step 4 renders the chart with the values of the running Helm release. The install in step 9
 builds some values again from what runs. So the chart can refuse a value at step 9 that step 4

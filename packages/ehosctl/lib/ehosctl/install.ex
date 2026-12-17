@@ -998,10 +998,65 @@ defmodule Ehosctl.Install do
       else: :not_confirmed
   end
 
-  defp and_names(listed) do
-    case Enum.map(listed, &Refusal.shown(&1["name"])) do
-      [only] -> only
-      names -> Enum.join(Enum.drop(names, -1), ", ") <> " and " <> List.last(names)
+  defp and_names(listed), do: listed |> Enum.map(&Refusal.shown(&1["name"])) |> and_joined()
+
+  defp and_joined([only]), do: only
+  defp and_joined(names), do: Enum.join(Enum.drop(names, -1), ", ") <> " and " <> List.last(names)
+
+  @doc """
+  Says on stderr, before a move to `version`, that it signs in to the databases outside the
+  installation that the running EHOS lists without channel binding (eh-os D-240): when `version`
+  takes such databases but is before #{@channel_binding_since}, and the EHOS that runs is not
+  known to be before it too. It names each entry that lowers `channelBinding`, which the move
+  keeps, as Helm keeps the values it is given. It refuses nothing: a rollback may be needed.
+  Always `:ok`.
+  """
+  @spec warn_unbound(Platform.installed(), String.t()) :: :ok
+  def warn_unbound(installed, version) do
+    listed = installed.external_databases || []
+
+    if listed != [] and external_databases?(version) and not channel_binding?(version) and
+         not unbound_already?(installed.running),
+       do:
+         Ehosctl.Output.warn(
+           "EHOS #{version} binds no sign-in to a database outside the installation to TLS.",
+           Enum.join(
+             [
+               "Its Jobs, and the applications bound to #{and_names(listed)}, sign in to " <>
+                 "them without channel binding. A person on the path with a certificate from " <>
+                 "the CA of an entry can take the passwords of the managing role and of the " <>
+                 "applications' roles."
+             ] ++
+               kept_bindings(listed) ++
+               ["Upgrade to #{@channel_binding_since} or later as soon as you can."],
+             "\n"
+           )
+         )
+
+    :ok
+  end
+
+  defp unbound_already?(%{"version" => running}) when is_binary(running),
+    do: external_databases?(running) and not channel_binding?(running)
+
+  defp unbound_already?(_unknown), do: false
+
+  defp kept_bindings(listed) do
+    case Enum.filter(listed, &(&1["channelBinding"] not in [nil, "require"])) do
+      [] ->
+        []
+
+      lowered ->
+        values =
+          Enum.map(
+            lowered,
+            &"#{Refusal.shown(&1["name"])} (#{Refusal.shown(&1["channelBinding"])})"
+          )
+
+        [
+          "The move keeps the channelBinding of #{and_joined(values)}, and EHOS " <>
+            "#{@channel_binding_since} or later applies it again."
+        ]
     end
   end
 

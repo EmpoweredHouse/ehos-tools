@@ -1600,6 +1600,93 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-240: an EHOS before 0.43.0 binds no sign-in to a database outside the installation.
+  describe "upgrade's move below the channel binding" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.43.0", %{"migrates" => false}),
+        release("0.42.0", %{"migrates" => false}),
+        release("0.41.0", %{"migrates" => false})
+      ])
+
+      Process.put({Platform, :on_stderr}, true)
+      :ok
+    end
+
+    test "says before the move that it binds no sign-in, and which lowered value it keeps", %{
+      opts: opts
+    } do
+      listed = [
+        Map.put(@external, "channelBinding", "prefer"),
+        %{@external | "name" => "audit"} |> Map.put("channelBinding", "require"),
+        %{@external | "name" => "orders"}
+      ]
+
+      runs(recorded("0.43.0"), %{external_databases: listed, external_under_development: false})
+
+      assert {0, _moved, stderr} =
+               ehosctl(~w(upgrade --to 0.42.0 --allow-downgrade --yes), opts)
+
+      assert stderr ==
+               "! EHOS 0.42.0 binds no sign-in to a database outside the installation to TLS.\n" <>
+                 "  Its Jobs, and the applications bound to ledger, audit and orders, sign in " <>
+                 "to them without channel binding. A person on the path with a certificate " <>
+                 "from the CA of an entry can take the passwords of the managing role and of " <>
+                 "the applications' roles.\n" <>
+                 "  The move keeps the channelBinding of ledger (prefer), and EHOS 0.43.0 or " <>
+                 "later applies it again.\n" <>
+                 "  Upgrade to 0.43.0 or later as soon as you can.\n" <>
+                 "[installed]\n"
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.42.0",
+                  external_databases: listed,
+                  external_under_development: false
+                )}
+             ]
+    end
+
+    test "says it with no list of values when every database requires the binding", %{
+      opts: opts
+    } do
+      runs(recorded("0.43.0"), %{
+        external_databases: [@external],
+        external_under_development: false
+      })
+
+      assert {0, _moved, stderr} =
+               ehosctl(~w(upgrade --to 0.42.0 --allow-downgrade --yes), opts)
+
+      assert stderr ==
+               "! EHOS 0.42.0 binds no sign-in to a database outside the installation to TLS.\n" <>
+                 "  Its Jobs, and the applications bound to ledger, sign in to them without " <>
+                 "channel binding. A person on the path with a certificate from the CA of an " <>
+                 "entry can take the passwords of the managing role and of the applications' " <>
+                 "roles.\n" <>
+                 "  Upgrade to 0.43.0 or later as soon as you can.\n" <>
+                 "[installed]\n"
+    end
+
+    test "says nothing on a move to 0.43.0, or from an EHOS that binds none already", %{
+      opts: opts
+    } do
+      runs(recorded("0.42.0"), %{
+        external_databases: [@external],
+        external_under_development: false
+      })
+
+      assert {0, _moved, "[installed]\n"} = ehosctl(~w(upgrade --to 0.43.0), opts)
+
+      runs(recorded("0.41.0"), %{
+        external_databases: [@external],
+        external_under_development: false
+      })
+
+      assert {0, _moved, "[installed]\n"} = ehosctl(~w(upgrade --to 0.42.0), opts)
+    end
+  end
+
   # eh-os D-222: the GitHub App through which each person links a GitHub account.
   describe "upgrade's GitHub App" do
     setup %{github: github} do

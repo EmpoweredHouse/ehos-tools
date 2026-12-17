@@ -369,6 +369,10 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
 - A program a person uses on the terminal (psql) runs through `Ehosctl.Runner.foreground/3`:
   under Burrito `ehosctl`'s stdout is a pipe, where psql shows no prompt, and Ctrl-C reaches the
   launcher and the VM, which stops in its break menu (#924).
+- A step that repairs what a concurrent run did assumes it knows which run won. A read of the
+  release before the write does not settle it: another install can land after any read, and
+  Helm has no compare-and-set. Without a lock, such a step says what it found and writes
+  nothing (#1674).
 
 ### Pins, releases and workflows
 
