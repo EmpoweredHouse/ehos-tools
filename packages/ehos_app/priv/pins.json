@@ -20,13 +20,13 @@
   "ehos-app plugin": {
     "repository": "EmpoweredHouse/ehos-tools",
     "path": ".claude-plugin/ehos-app.json",
-    "ref": "cce0414bcbfe84c95140579c2be0b4efdcccc0d4",
-    "version": "0.18.0"
+    "ref": "a04fff371754560a6218db4314aaf558960f9859",
+    "version": "0.18.1"
   },
   "ehos-core plugin": {
     "repository": "EmpoweredHouse/ehos-tools",
     "path": ".claude-plugin/ehos-app.json",
-    "ref": "cce0414bcbfe84c95140579c2be0b4efdcccc0d4",
+    "ref": "a04fff371754560a6218db4314aaf558960f9859",
     "version": "0.3.1"
   },
   "ehos-contract plugin": {
