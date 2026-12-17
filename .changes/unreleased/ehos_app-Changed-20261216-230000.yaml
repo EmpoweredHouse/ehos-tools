@@ -1,8 +1,0 @@
-project: ehos_app
-kind: Changed
-body: |-
-    A generated application's guides say who a person who signs in is. `docs/planning.md` asks three questions, in order, before a plan gives the application accounts of its own: a person who never signs in is data, a person the company lets in is a person in EHOS, and a person who comes to this application alone may hold an account of it when five conditions hold. `ARCHITECTURE.md` limits "no login of its own" to the people the company lets in, and the web layer's rules let a context function, never a page, dispatch an account's request as the `:system` actor the domain declares for accounts. `docs/planning.md` lists what an application that keeps accounts plans and tests, and the `ehos-app` plugin's skills allow the same request (eh-os D-242).
-time: 2026-12-16T23:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#100
