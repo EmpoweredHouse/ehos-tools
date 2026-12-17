@@ -58,7 +58,8 @@ defmodule EhosPlatform.InstallLease do
   Makes the Lease, after `ehos-system` when the cluster has none, as on a first install. Returns
   its version, or `:conflict` when a Lease exists.
   """
-  @spec create(keyword(), spec()) :: {:ok, String.t()} | :conflict | {:error, EhosPlatform.Failure.message()}
+  @spec create(keyword(), spec()) ::
+          {:ok, String.t()} | :conflict | {:error, EhosPlatform.Failure.message()}
   def create(opts, spec) do
     with {:ok, target} <- Install.lease_target(opts),
          :ok <- namespace(target) do

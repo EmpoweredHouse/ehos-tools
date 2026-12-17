@@ -327,8 +327,8 @@ defmodule EhosPlatform.Install do
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
       it. It is asked before each step that changes the cluster: the pull credential, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
-      the Secrets' write, Helm, and the restarts. A refusal there names the step it came before.
-      None: nothing is asked.
+      the Secrets' write, the cluster's name, the console's certificate, Helm, and the restarts.
+      A refusal there names the step it came before. None: nothing is asked.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
       `EhosPlatform.CertificateLogImpl` unless given.
@@ -667,8 +667,9 @@ defmodule EhosPlatform.Install do
     )
   end
 
-  defp switched(target, public, ca_file, chart_opts, {record, _written}, _opts) do
-    with :ok <- name_in_cluster(target),
+  defp switched(target, public, ca_file, chart_opts, {record, _written}, opts) do
+    with :ok <- held(opts, "the cluster's name"),
+         :ok <- name_in_cluster(target),
          :ok <- trust(target, public, ca_file),
          :ok <- chart(target, chart_opts),
          :ok <- record.(),
@@ -4982,6 +4983,7 @@ defmodule EhosPlatform.Install do
   defp upgrade_chart(target, opts, values) do
     TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
       with {:ok, package} <- chart_reference(target, dir, opts[:registry_auth]),
+           :ok <- held(opts, "the console's certificate"),
            :ok <- adopt_console_certificate(target, package, values),
            :ok <- data_pull_credential(target, opts[:own_pull_credential?] not in [nil, false]),
            # Helm has no compare-and-set: the history is read again just before it writes.

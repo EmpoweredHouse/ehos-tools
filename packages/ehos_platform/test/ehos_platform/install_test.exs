@@ -770,6 +770,8 @@ defmodule EhosPlatform.InstallTest do
         "the prerequisites",
         "the installation's authority",
         "the Secrets' write",
+        "the cluster's name",
+        "the console's certificate",
         "Helm",
         "the restarts"
       ]

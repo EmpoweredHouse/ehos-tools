@@ -122,9 +122,9 @@ runs at once, so nothing needs to be put back.
 - **Asked before each step.** The platform asks a function `install/4` passes as `:held` whether the
   Lease is still held, before each step of `server/1` that changes the cluster: the pull
   credential, the removal of an earlier Service, the Traefik switch, the prerequisites, the
-  installation's authority, the Secrets' write, Helm, and the restarts with their unmark. `:held`
-  answers yes only while the renewer runs and its last successful renewal is younger than
-  90 seconds on the run's monotonic clock. Before that 90-second deadline, no other run can take
+  installation's authority, the Secrets' write, the cluster's name, the console's certificate,
+  Helm, and the restarts with their unmark. `:held` answers yes only while the renewer runs and
+  its last successful renewal is younger than 90 seconds on the run's monotonic clock. Before that 90-second deadline, no other run can take
   the 120-second Lease, as in client-go's leader election. When `:held` answers no, the run is
   refused there, saying what it did before. A caller of the platform that passes no `:held`, such
   as eh-os's tools for a local cluster, takes no Lease and is not asked.
