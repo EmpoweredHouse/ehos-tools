@@ -112,7 +112,8 @@ runs at once, so nothing needs to be put back.
   It frees the Lease when the command ends, passed, refused, failed or raised, in an `after`
   entered as soon as the Lease is taken. `install/4` takes the Lease from its options and raises without one, so
   a command that installs without it fails its first test. A person who leaves the question open
-  holds nothing.
+  holds nothing, nor one who leaves open the question whether `--github-app` replaces the app the
+  installation has, which is asked before the Lease too.
 - **Renewed while the run lives.** Once taken, a process of its own renews the Lease every
   30 seconds, at the version it holds, with a request timeout of 10 seconds. The run and the
   renewer monitor each other rather than link: a renewer that fails does not kill the run, which is
@@ -175,6 +176,10 @@ runs at once, so nothing needs to be put back.
 - Bad, because a run stopped with Ctrl-C during Helm leaves Helm running on the computer, and the
   release pending for up to 10 minutes. The next run takes the Lease after 2 minutes, then is
   refused because the release is pending.
+- Bad, because `--github-app` registers the app under the Lease, in the browser, and then may ask
+  whether to install with an app GitHub made for another owner: a person who leaves the page or
+  that question open holds the Lease, renewed, until they answer or stop the command. Taking it
+  after the registration would leave an app on GitHub for each run refused at the Lease.
 - Bad, because a run killed between its write of a Secret and Helm's revision leaves that Secret
   beside the revision that ran before, as today; the next install that gives both values repairs it.
 - Bad, because an install waits for no other: a second one, such as `add-database` while an

@@ -1523,8 +1523,16 @@ defmodule Ehosctl.InstallTest do
         "n\n"
       end)
 
+      # T-58: asked before the installation's Lease, so an open question holds nothing.
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        send(test, :lease_read)
+        {:ok, nil}
+      end)
+
       assert ehosctl(~w(install --installation acme --github-app), opts) ==
                {0, "· ehosctl changed nothing.\n", ""}
+
+      refute_received :lease_read
 
       assert_received {:asked, question}
 

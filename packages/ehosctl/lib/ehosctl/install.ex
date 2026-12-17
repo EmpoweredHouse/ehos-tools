@@ -748,8 +748,7 @@ defmodule Ehosctl.Install do
   def registered_github_app(%{flags: %{github_app: true}} = parsed, installed, name, host, opts) do
     owner = parsed.options[:github_app_owner]
 
-    with :ok <- replace_confirmed(installed.github_app, name, parsed),
-         {:ok, host} <- console_host(host, name, opts),
+    with {:ok, host} <- console_host(host, name, opts),
          {:ok, app} <-
            Ehosctl.GitHubApp.current().register(%{installation: name, host: host, owner: owner}) do
       owner_confirmed(app, owner, parsed)
@@ -757,6 +756,18 @@ defmodule Ehosctl.Install do
   end
 
   def registered_github_app(_parsed, _installed, _name, _host, _opts), do: {:ok, nil}
+
+  @doc """
+  `:ok` unless `--github-app` would replace the app the installation has and the person does not
+  confirm it, `:not_confirmed` then. Asked before the installation's Lease is taken (T-58), so a
+  person who leaves the question open holds nothing.
+  """
+  @spec replacing_confirmed(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
+          :ok | :not_confirmed
+  def replacing_confirmed(%{flags: %{github_app: true}} = parsed, installed, name),
+    do: replace_confirmed(installed.github_app, name, parsed)
+
+  def replacing_confirmed(_parsed, _installed, _name), do: :ok
 
   @doc """
   `:ok` when the Helm release on `name` still has the mark `installed` read
@@ -1624,7 +1635,8 @@ defmodule Ehosctl.Install do
          {:ok, github_app} <-
            github_app_secret(kept[:github_app], parsed, Ehosctl.SystemEnv.current().all()),
          :ok <- warn_relay(mail),
-         :ok <- warn_left_out(installed) do
+         :ok <- warn_left_out(installed),
+         :ok <- replacing_confirmed(parsed, installed, name) do
       host = parsed.options[:host] || installed.host
 
       install_opts =
@@ -1645,8 +1657,14 @@ defmodule Ehosctl.Install do
           {Keyword.put(opts, :lease, lease), Keyword.put(install_opts, :lease, lease)}
         )
       end)
+    else
+      :not_confirmed -> unchanged()
+      error -> error
     end
   end
+
+  defp unchanged,
+    do: {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
 
   defp installed_held(parsed, {installed, wanted}, {name, host}, {opts, install_opts}) do
     with {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
@@ -1655,11 +1673,8 @@ defmodule Ehosctl.Install do
       warn_failed_before(installed)
       {:ok, done}
     else
-      :not_confirmed ->
-        {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
-
-      error ->
-        error
+      :not_confirmed -> unchanged()
+      error -> error
     end
   end
 

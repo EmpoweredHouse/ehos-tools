@@ -287,15 +287,14 @@ defmodule Ehosctl.Upgrade do
 
     # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
     # no app on GitHub.
-    case Install.confirmed(question(move, from, wanted, read), parsed) do
-      # T-58: under the installation's Lease from the answer on, before GitHub registers an app.
-      :ok ->
-        Ehosctl.InstallLease.held(name, opts, fn lease ->
-          upgraded(parsed, installed, {name, host, wanted}, Keyword.put(opts, :lease, lease))
-        end)
-
-      :not_confirmed ->
-        unchanged()
+    with :ok <- Install.confirmed(question(move, from, wanted, read), parsed),
+         :ok <- Install.replacing_confirmed(parsed, installed, name) do
+      # T-58: under the installation's Lease from the answers on, before GitHub registers an app.
+      Ehosctl.InstallLease.held(name, opts, fn lease ->
+        upgraded(parsed, installed, {name, host, wanted}, Keyword.put(opts, :lease, lease))
+      end)
+    else
+      :not_confirmed -> unchanged()
     end
   end
 
