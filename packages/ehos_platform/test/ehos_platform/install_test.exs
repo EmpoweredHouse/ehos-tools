@@ -6412,14 +6412,14 @@ defmodule EhosPlatform.InstallTest do
           ["get", "secret", "ehos-external-ledger" | _] ->
             {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-          ["create", "-f", path] ->
+          ["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"] ->
             send(test, {:file, Jason.decode!(File.read!(path)), File.stat!(path).mode})
-            {"secret/ehos-external-ledger created\n", 0}
+            {"Warning: a line first\n42", 0}
         end
       end)
 
       assert Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret") ==
-               {:ok, :created}
+               {:ok, {:created, "42"}}
 
       cluster = [
         "--kubeconfig",
@@ -6438,7 +6438,7 @@ defmodule EhosPlatform.InstallTest do
                cluster ++
                  ["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"]
 
-      assert [_kubeconfig, _, _context, _, "create", "-f", path] = create
+      assert [_kubeconfig, _, _context, _, "create", "-f", path, "-o", _version] = create
       assert written == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret")
       assert Bitwise.band(mode, 0o777) == 0o600
       refute File.exists?(path)
@@ -6461,14 +6461,14 @@ defmodule EhosPlatform.InstallTest do
           ["get", "secret" | _] ->
             {"Warning: a line first\n" <> Jason.encode!(held, pretty: true), 0}
 
-          ["replace", "-f", path] ->
+          ["replace", "-f", path | _version] ->
             send(test, {:replaced, Jason.decode!(File.read!(path))})
-            {"secret/ehos-external-ledger replaced\n", 0}
+            {"43", 0}
         end
       end)
 
       assert Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret") ==
-               {:ok, :replaced}
+               {:ok, {:replaced, "43"}}
 
       assert_received {:replaced, replaced}
       assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret", "41")
@@ -6485,12 +6485,12 @@ defmodule EhosPlatform.InstallTest do
           ["get", "secret" | _] ->
             {Jason.encode!(held), 0}
 
-          ["create", "-f", _path] ->
+          ["create", "-f", _path | _version] ->
             {"Error from server (AlreadyExists): secrets exists\n", 1}
 
-          ["replace", "-f", path] ->
+          ["replace", "-f", path | _version] ->
             send(test, {:replaced, Jason.decode!(File.read!(path))})
-            {"", 0}
+            {"42\n", 0}
         end
       end)
 
@@ -6504,7 +6504,7 @@ defmodule EhosPlatform.InstallTest do
 
       # Read at version 41: the replace names it, and Kubernetes refuses one changed since.
       assert Install.write_external_secret(opts, "ledger", "ehos_manager", "s3cret", held) ==
-               {:ok, :replaced}
+               {:ok, {:replaced, "42"}}
 
       assert_received {:replaced, replaced}
       assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret", "41")
@@ -6619,7 +6619,7 @@ defmodule EhosPlatform.InstallTest do
           ["get", "secret" | _] ->
             {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-          ["create", "-f", _path] ->
+          ["create", "-f", _path | _version] ->
             {"error: s3cret is " <> Base.encode64("s3cret") <> " here\n", 1}
         end
       end)

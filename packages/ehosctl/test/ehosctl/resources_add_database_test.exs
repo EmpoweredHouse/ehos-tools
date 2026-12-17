@@ -248,21 +248,80 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       test = self()
       held = ExternalDatabases.secret("ledger", "old", "old", "41")
 
+      replace =
+        mock_secrets([held, ExternalDatabases.secret("ledger", "ehos_manager", @password, "42")])
+
       stub(CommandRunnerMock, :run, fn "kubectl", args ->
         case kubectl_step(args) do
           ["get", "secret" | _] ->
-            {"Warning: a line first\n" <> Jason.encode!(held, pretty: true), 0}
+            {"Warning: a line first\n" <> Jason.encode!(replace.(), pretty: true), 0}
 
-          ["replace", "-f", path] ->
+          ["replace", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"] ->
             send(test, {:replaced, Jason.decode!(File.read!(path))})
-            {"secret/ehos-external-ledger replaced\n", 0}
+            {"Warning: a line first\n42\n", 0}
         end
       end)
 
       assert {0, stdout, _stderr} = ehosctl(argv, opts)
       assert stdout =~ "ehosctl replaced the Secret of its managing role."
+      refute stdout =~ "Another run"
       assert_received {:replaced, replaced}
       assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", @password, "41")
+    end
+
+    # ehos-tools#1674: a run for the same database beside this one replaced the Secret after this
+    # one wrote it; the release goes with this run's entry, so its managing role is written again.
+    test "writes its managing role again when another run replaced the Secret while it installed",
+         %{opts: opts, argv: argv} do
+      test = self()
+      theirs = ExternalDatabases.secret("ledger", "another", "another-password", "2")
+      held = mock_secrets([nil, theirs])
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case kubectl_step(args) do
+          ["get", "secret" | _] ->
+            read(held.())
+
+          ["create", "-f", _path | _version] ->
+            {"1", 0}
+
+          ["replace", "-f", path | _version] ->
+            send(test, {:replaced, Jason.decode!(File.read!(path))})
+            {"3", 0}
+        end
+      end)
+
+      assert {0, stdout, _stderr} = ehosctl(argv, opts)
+
+      assert stdout =~
+               "! Another run replaced the Secret ehos-data/ehos-external-ledger while this " <>
+                 "one installed.\n  ehosctl wrote the managing role of this run into it again, " <>
+                 "so it goes with the entry of ledger in the release. The other run is refused " <>
+                 "at its last read of the release."
+
+      assert_received {:replaced, replaced}
+      assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", @password, "2")
+      refute_holds(stdout)
+    end
+
+    test "says when the Secret it wrote is gone after the install", %{opts: opts, argv: argv} do
+      held = mock_secrets([nil, nil])
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case kubectl_step(args) do
+          ["get", "secret" | _] ->
+            read(held.())
+
+          ["create", "-f", _path | _version] ->
+            {"1", 0}
+        end
+      end)
+
+      assert {0, stdout, _stderr} = ehosctl(argv, opts)
+
+      assert stdout =~
+               "! The Secret ehos-data/ehos-external-ledger is gone since ehosctl wrote it.\n" <>
+                 "  EHOS cannot sign in to ledger until it is there again."
     end
 
     test "refuses a Secret of that name that it did not make, and installs nothing", %{
@@ -302,7 +361,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
           ["get", "secret" | _] ->
             {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-          ["create", "-f", _path] ->
+          ["create", "-f", _path | _version] ->
             {"error: #{@password} and #{Base.encode64(@password)} refused\n", 1}
         end
       end)
@@ -688,28 +747,50 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       "managingRoleSecret" => "ehos-external-#{name}"
     }
 
-  # kubectl finds no Secret of that name and makes it. Returns a function that gives what the
-  # file kubectl was given held, its mode and path, read while it was there, and every call.
+  # kubectl finds no Secret of that name and makes it at version 1, which it gives once made.
+  # Returns a function that gives what the file kubectl was given held, its mode and path, read
+  # while it was there, and every call.
   defp mock_secret_created do
     {:ok, agent} = Agent.start_link(fn -> %{calls: []} end)
 
     stub(CommandRunnerMock, :run, fn "kubectl" = program, args ->
       Agent.update(agent, &%{&1 | calls: &1.calls ++ [{program, args}]})
 
-      case kubectl_step(args) do
-        ["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"] ->
+      case {kubectl_step(args), Agent.get(agent, &Map.get(&1, :file))} do
+        {["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"], nil} ->
           {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-        ["create", "-f", path] ->
+        {["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"], _made} ->
+          {Jason.encode!(ExternalDatabases.secret("ledger", "ehos_manager", @password, "1")), 0}
+
+        {["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"], nil} ->
           read = {Jason.decode!(File.read!(path)), File.stat!(path).mode, path}
           Agent.update(agent, &Map.put(&1, :file, read))
-          {"secret/ehos-external-ledger created\n", 0}
+          {"1", 0}
       end
     end)
 
     fn ->
       %{file: {written, mode, path}, calls: calls} = Agent.get(agent, & &1)
       {written, mode, path, calls}
+    end
+  end
+
+  # A Secret as kubectl reads it, or its answer when there is none.
+  defp read(nil),
+    do: {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
+
+  defp read(secret), do: {Jason.encode!(secret), 0}
+
+  # Gives each of `secrets` in turn, one for each read of the Secret, and the last one after.
+  defp mock_secrets(secrets) do
+    {:ok, agent} = Agent.start_link(fn -> secrets end)
+
+    fn ->
+      Agent.get_and_update(agent, fn
+        [last] -> {last, [last]}
+        [next | rest] -> {next, rest}
+      end)
     end
   end
 

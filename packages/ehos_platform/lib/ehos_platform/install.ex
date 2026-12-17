@@ -4645,12 +4645,13 @@ defmodule EhosPlatform.Install do
   its label, its annotation for `name`, and no owner, as CloudNativePG's Secrets have. Any other
   is refused, with what holds the name, and nothing is written. Neither the password nor its
   base64 is ever an argument of a program, nor in what a failure says. Returns `:created` or
-  `:replaced`.
+  `:replaced`, with the version Kubernetes gave what it wrote, so a caller can tell later whether
+  another run replaced it since.
 
   Options as `installed/1`'s, and `:progress`.
   """
   @spec write_external_secret(keyword(), String.t(), String.t(), String.t()) ::
-          {:ok, :created | :replaced} | {:error, Failure.message()}
+          {:ok, {:created | :replaced, String.t()}} | {:error, Failure.message()}
   def write_external_secret(opts, name, username, password)
       when is_binary(password) and password != "" do
     with {:ok, held} <- external_secret_held(opts, name),
@@ -4687,7 +4688,7 @@ defmodule EhosPlatform.Install do
   there is replaced at the version read, and nothing is written.
   """
   @spec write_external_secret(keyword(), String.t(), String.t(), String.t(), map() | nil) ::
-          {:ok, :created | :replaced} | {:error, Failure.message()}
+          {:ok, {:created | :replaced, String.t()}} | {:error, Failure.message()}
   def write_external_secret(opts, name, username, password, held)
       when is_binary(password) and password != "" do
     secret = ExternalDatabases.secret_name(name)
@@ -4766,7 +4767,7 @@ defmodule EhosPlatform.Install do
     manifest = ExternalDatabases.secret(name, username, password)
 
     with_private_json(ExternalDatabases.secret_name(name), manifest, fn path ->
-      with :ok <- kubectl(target, ["create", "-f", path]), do: {:ok, :created}
+      written_version(target, ["create", "-f", path], :created, name)
     end)
   end
 
@@ -4776,7 +4777,7 @@ defmodule EhosPlatform.Install do
     case {ExternalDatabases.holder(held, name), get_in(held, ["metadata", "resourceVersion"])} do
       {:ours, version} when is_binary(version) ->
         manifest = ExternalDatabases.secret(name, username, password, version)
-        with_private_json(secret, manifest, &replaced(target, &1))
+        with_private_json(secret, manifest, &replaced(target, &1, name))
 
       {:ours, _no_version} ->
         {:error, "kubectl gave the Secret #{@data_namespace}/#{secret} without its version"}
@@ -4792,8 +4793,24 @@ defmodule EhosPlatform.Install do
         "installer did not make it for #{name}: #{why}. Nothing was written. Remove that " <>
         "Secret if nothing uses it, or give the database another name"
 
-  defp replaced(target, path) do
-    with :ok <- kubectl(target, ["replace", "-f", path]), do: {:ok, :replaced}
+  defp replaced(target, path, name),
+    do: written_version(target, ["replace", "-f", path], :replaced, name)
+
+  # Only the version is printed, never the Secret, which holds the password. kubectl prints it
+  # last, after any warning the runner merges in.
+  defp written_version(target, args, done, name) do
+    with {:ok, output} <-
+           kubectl_output(target, args ++ ["-o", "jsonpath={.metadata.resourceVersion}"]) do
+      case output |> String.split("\n") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == "")) do
+        [_ | _] = lines ->
+          {:ok, {done, List.last(lines)}}
+
+        _none ->
+          {:error,
+           "kubectl wrote the Secret #{@data_namespace}/#{ExternalDatabases.secret_name(name)} " <>
+             "without saying its version"}
+      end
+    end
   end
 
   # The Secret `name` in `ehos-data` as kubectl gives it, or nil when it is not there. Its data
