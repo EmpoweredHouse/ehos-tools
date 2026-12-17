@@ -217,6 +217,10 @@ Paths: `packages/ehos_app/`.
   one split over lines; parse it (`Code.string_to_quoted/2`) instead, and say what a file that
   does not parse means.
 - A notice says what the developer has to do, in words that match what the run did.
+- A warning fires only on a project that needs the step. A check that matters only when the run
+  rewrites a line (whether the line's options can be written back) runs after the check that says
+  no rewrite is needed; in the other order a project that needs nothing gets the same wrong
+  warning on every run.
 - What the installer writes from a newer release of a dependency (a module, a child, a route) is
   written only where the project is on that release: one kept on a commit of its own may not have
   it, and a child or a forward naming a module it lacks fails the boot (`contract_pins/1`, #882).
