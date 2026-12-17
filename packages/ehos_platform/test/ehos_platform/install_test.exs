@@ -1167,6 +1167,59 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # ehos-tools T-58: the rollout's wait can be long; a run that lost the Lease meanwhile leaves
+    # the mark, which another run may have made since.
+    test "neither restarts the governance plane nor unmarks the Secret once the Lease is lost",
+         %{opts: opts} do
+      mail = %{"from" => "a@b.cd", "smtp" => %{"host" => "h", "port" => 587, "username" => "u"}}
+      test = self()
+
+      refused =
+        for lost_at <- 0..20, into: %{} do
+          calls = record_calls()
+          Process.put(:asked, 0)
+
+          held = fn ->
+            asked = Process.get(:asked)
+            Process.put(:asked, asked + 1)
+            if asked == lost_at, do: {:error, "Lost."}, else: :ok
+          end
+
+          result =
+            opts
+            |> Keyword.put(:mail, mail)
+            |> Keyword.put(:smtp_password, "new")
+            |> Keyword.put(:held, held)
+            |> Install.server()
+
+          send(test, {:made, lost_at, calls.()})
+          {result, lost_at}
+        end
+
+      restart =
+        {:error,
+         "Lost. The install stopped before the governance plane's restart; " <>
+           "what came before it stays."}
+
+      unmark =
+        {:error,
+         "Lost. The install stopped before the removal of the restart's marks; " <>
+           "what came before it stays."}
+
+      assert %{^restart => restart_at, ^unmark => unmark_at} = refused
+      assert unmark_at == restart_at + 1
+
+      assert_received {:made, ^restart_at, before_restart}
+      refute Enum.any?(before_restart, &governance_restart?/1)
+
+      assert_received {:made, ^unmark_at, before_unmark}
+      assert Enum.any?(before_unmark, &governance_restart?/1)
+
+      refute Enum.any?(before_unmark, fn {_program, args} ->
+               "ehos.empowered.house/restart-" in args
+             end)
+    end
+
     # eh-os D-222: the client id as JSON, the client secret in the Secret the chart names by default.
     test "gives the chart the GitHub App's client id, and writes its client secret from a file before the chart",
          %{opts: opts, dir: dir} do
@@ -5412,6 +5465,46 @@ defmodule EhosPlatform.InstallTest do
              ]
     end
 
+    # ehos-tools T-58: the wait for one cluster can be long; the next is not restarted without the
+    # Lease.
+    test "restarts no further cluster once the Lease is lost", %{target: target} do
+      governance = "ehos-governance-db"
+      healthy = cnpg_json(cnpg_cluster(governance, "ehos-platform"))
+
+      calls =
+        mock_databases(
+          %{
+            "ehos-system" =>
+              {[cnpg_cluster(governance, "ehos-platform")], [instance_pod(governance, nil)]},
+            "ehos-data" =>
+              {[cnpg_cluster("shared", "ehos-platform")], [instance_pod("shared", nil)]}
+          },
+          %{governance => [{healthy, kubectl_list([instance_pod(governance, "ehos-platform")])}]}
+        )
+
+      Process.put(:held, [:ok, {:error, "Lost."}])
+
+      held = fn ->
+        [answer | rest] = Process.get(:held)
+        Process.put(:held, rest)
+        answer
+      end
+
+      assert Install.restart_outdated_databases(target, held: held) ==
+               {:error,
+                "Lost. The install stopped before the restart of PostgreSQL ehos-data/shared; " <>
+                  "what came before it stays."}
+
+      assert calls.() ==
+               on_cluster(
+                 database_list_steps(["ehos-system", "ehos-data"]) ++
+                   database_restart_steps("ehos-system", governance) ++
+                   database_poll_steps("ehos-system", governance),
+                 "ehos-trial",
+                 "/k"
+               )
+    end
+
     # Compared with the spec, never a version: a later upgrade restarts nothing.
     test "leaves a cluster whose pods run with its class, one that gives none, and one with no pod yet",
          %{target: target} do
@@ -6562,7 +6655,14 @@ defmodule EhosPlatform.InstallTest do
           ["get", "secret", "ehos-external-ledger" | _] ->
             {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-          ["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"] ->
+          [
+            "create",
+            "-f",
+            path,
+            "--request-timeout=10s",
+            "-o",
+            "jsonpath={.metadata.resourceVersion}"
+          ] ->
             send(test, {:file, Jason.decode!(File.read!(path)), File.stat!(path).mode})
             {"Warning: a line first\n42", 0}
         end
@@ -6597,7 +6697,19 @@ defmodule EhosPlatform.InstallTest do
                    "--request-timeout=10s"
                  ]
 
-      assert [_kubeconfig, _, _context, _, "create", "-f", path, "-o", _version] = create
+      assert [
+               _kubeconfig,
+               _,
+               _context,
+               _,
+               "create",
+               "-f",
+               path,
+               "--request-timeout=10s",
+               "-o",
+               _version
+             ] = create
+
       assert written == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret")
       assert Bitwise.band(mode, 0o777) == 0o600
       refute File.exists?(path)
@@ -8574,6 +8686,9 @@ defmodule EhosPlatform.InstallTest do
          "json"
        ]}
     ]
+
+  defp governance_restart?({_program, args}),
+    do: "rollout" in args and "restart" in args and "deployment/ehos-governance" in args
 
   # The governance plane restarted, waited for, and the restart no longer owed on each of `names`.
   defp restart_steps(names \\ ["ehos-smtp"]),

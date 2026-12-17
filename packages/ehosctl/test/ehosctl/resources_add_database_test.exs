@@ -286,7 +286,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
           ["get", "secret" | _] ->
             {"Warning: a line first\n" <> Jason.encode!(replace.(), pretty: true), 0}
 
-          ["replace", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"] ->
+          [
+            "replace",
+            "-f",
+            path,
+            "--request-timeout=10s",
+            "-o",
+            "jsonpath={.metadata.resourceVersion}"
+          ] ->
             send(test, {:replaced, Jason.decode!(File.read!(path))})
             {"Warning: a line first\n42\n", 0}
         end
@@ -827,7 +834,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
          ], _made} ->
           {Jason.encode!(ExternalDatabases.secret("ledger", "ehos_manager", @password, "1")), 0}
 
-        {["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"], nil} ->
+        {[
+           "create",
+           "-f",
+           path,
+           "--request-timeout=10s",
+           "-o",
+           "jsonpath={.metadata.resourceVersion}"
+         ], nil} ->
           read = {Jason.decode!(File.read!(path)), File.stat!(path).mode, path}
           Agent.update(agent, &Map.put(&1, :file, read))
           {"1", 0}

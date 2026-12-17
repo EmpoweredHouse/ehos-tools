@@ -123,7 +123,10 @@ runs at once, so nothing needs to be put back.
   Lease is still held, before each step of `server/1` that changes the cluster: the pull
   credential, the removal of an earlier Service, the Traefik switch, the prerequisites, the
   installation's authority, the public certificates' accounts, the Secrets' write, the cluster's
-  name, the console's certificate, Helm, and the restarts with their unmark. A move to a new host
+  name, the console's certificate, Helm, and the restarts: before they start, before each
+  PostgreSQL cluster's restart, before the governance plane's restart, and before the unmark that
+  follows its rollout, so a run that lost the Lease during a long wait does not clear a mark
+  another run made since. A move to a new host
   also asks before the console's Certificate for that host is applied and deleted, before the
   cluster names that host, and before the installation's CA is removed. `:held` answers yes only while the renewer runs and
   its last successful renewal is younger than 90 seconds on the run's monotonic clock. Before that 90-second deadline, no other run can take

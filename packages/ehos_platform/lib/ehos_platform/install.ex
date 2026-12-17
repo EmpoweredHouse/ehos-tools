@@ -328,8 +328,10 @@ defmodule EhosPlatform.Install do
       it. It is asked before each step that changes the cluster: the pull credential, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
-      certificate, Helm, the removal of the installation's CA, and the restarts; in a move, also
-      before the console's `Certificate` for the new host is applied and deleted.
+      certificate, Helm, the removal of the installation's CA, and the restarts, again before each
+      PostgreSQL cluster's restart, the governance plane's restart and the removal of the
+      restart's marks; in a move, also before the console's `Certificate` for the new host is
+      applied and deleted.
       A refusal there names the step it came before. None: nothing is asked.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
@@ -461,12 +463,13 @@ defmodule EhosPlatform.Install do
          # Secret marked, so the next run restarts the plane again. The databases first, so the
          # plane restarts against a database that is up.
          :ok <- held(opts, "the restarts"),
-         :ok <- restart_outdated_databases(target),
+         :ok <- restart_outdated_databases(target, Keyword.take(opts, [:held])),
          :ok <-
-           restart_for_secrets(target, [
-             {@smtp_secret, smtp_password},
-             {@github_app_secret, github_app}
-           ]),
+           restart_for_secrets(
+             target,
+             [{@smtp_secret, smtp_password}, {@github_app_secret, github_app}],
+             opts
+           ),
          {:ok, untold} <- told(dir) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
@@ -2615,9 +2618,9 @@ defmodule EhosPlatform.Install do
   # plane, or the old one would stay in use. A Secret is marked when written and unmarked once the
   # plane restarted, so a run that failed in between restarts it on the next, the value then kept.
   # One restart serves every Secret that owes one.
-  defp restart_for_secrets(target, decisions) do
+  defp restart_for_secrets(target, decisions, opts) do
     with {:ok, names} <- restarts_owed(target, decisions) do
-      restart_governance(target, names)
+      restart_governance(target, names, opts)
     end
   end
 
@@ -2645,18 +2648,22 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  defp restart_governance(_target, []), do: :ok
+  defp restart_governance(_target, [], _opts), do: :ok
 
-  defp restart_governance(target, names) do
+  # T-58: the rollout's wait can be long, and another run may have marked a Secret since: a run that
+  # lost the Lease meanwhile leaves the marks to it.
+  defp restart_governance(target, names, opts) do
     target.progress.(
       {:step, "Restarting the governance plane, so it reads #{restarted_for(names)}"}
     )
 
     deployment = "deployment/ehos-governance"
 
-    with :ok <- kubectl(target, ["rollout", "restart", deployment, "-n", @namespace]),
+    with :ok <- held(opts, "the governance plane's restart"),
+         :ok <- kubectl(target, ["rollout", "restart", deployment, "-n", @namespace]),
          :ok <-
-           kubectl(target, ["rollout", "status", deployment, "-n", @namespace, "--timeout", "10m"]) do
+           kubectl(target, ["rollout", "status", deployment, "-n", @namespace, "--timeout", "10m"]),
+         :ok <- held(opts, "the removal of the restart's marks") do
       unmarked(target, names)
     end
   end
@@ -2835,14 +2842,17 @@ defmodule EhosPlatform.Install do
   so a cluster whose pods match it is left as it is, and so is one that gives no class or is not
   healthy before its restart. A cluster of one instance is down until its new pod is ready: the
   console for the governance plane's, an instance's applications for theirs.
+
+  Options: `:held`, as `server/1` takes it, asked before each cluster's restart, since the wait for
+  the one before can be long.
   """
-  @spec restart_outdated_databases(t()) :: :ok | {:error, Failure.message()}
-  def restart_outdated_databases(%__MODULE__{} = target) do
+  @spec restart_outdated_databases(t(), keyword()) :: :ok | {:error, Failure.message()}
+  def restart_outdated_databases(%__MODULE__{} = target, opts \\ []) do
     with {:ok, outdated} <- target |> outdated_databases() |> or_not_listed() do
       {healthy, unhealthy} = Enum.split_with(outdated, &(elem(&1, 3) == @healthy))
       Enum.each(unhealthy, &leave_unhealthy(target, &1))
       announce_restarts(target, healthy)
-      restart_each(target, healthy)
+      restart_each(target, healthy, opts)
     end
   end
 
@@ -2936,14 +2946,21 @@ defmodule EhosPlatform.Install do
     )
   end
 
-  defp restart_each(target, outdated) do
-    Enum.reduce_while(outdated, :ok, fn database, :ok ->
-      case restart_database(target, database) do
+  defp restart_each(target, outdated, opts) do
+    Enum.reduce_while(outdated, :ok, fn {namespace, name, _class, _phase} = database, :ok ->
+      case held_restart(
+             target,
+             database,
+             held(opts, "the restart of PostgreSQL #{namespace}/#{name}")
+           ) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
   end
+
+  defp held_restart(target, database, :ok), do: restart_database(target, database)
+  defp held_restart(_target, _database, refused), do: refused
 
   # Asked again just before its restart: a cluster healthy when the clusters were listed may not
   # be once those before it have restarted.
@@ -4901,9 +4918,14 @@ defmodule EhosPlatform.Install do
   # Only the version is printed, never the Secret, which holds the password. The runner merges
   # stderr, so a warning can come before it or after it, on its line too: the version is the
   # digits that start a line, as Kubernetes gives it.
+  # T-58: asked under the Lease, the write ends within 10 seconds, which the server is told too, so
+  # it cannot land after the Lease expires and another run took it.
   defp written_version(target, args, done, name) do
     with {:ok, output} <-
-           kubectl_output(target, args ++ ["-o", "jsonpath={.metadata.resourceVersion}"]) do
+           kubectl_output(
+             target,
+             args ++ ["--request-timeout=10s", "-o", "jsonpath={.metadata.resourceVersion}"]
+           ) do
       case Regex.run(~r/^\d+/m, output) do
         [version] ->
           {:ok, {done, version}}
