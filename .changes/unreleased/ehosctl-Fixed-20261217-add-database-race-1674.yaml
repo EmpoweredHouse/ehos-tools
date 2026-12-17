@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    `ehosctl resources add-database` reads the Secret of the managing role again after the install. If another run for the same database replaced it meanwhile, and the release lists the entry of this run, it writes the managing role of this run again and says so, so the Secret goes with the entry.
+    `ehosctl resources add-database` reads the Secret of the managing role again after the install. If another run for the same database, or a person, changed it meanwhile, it says so and names the check to run, since the release can then list one run's entry beside the other run's password.
 time: 2026-12-17T10:00:01.000000+01:00
 custom:
     Breaking: "No"

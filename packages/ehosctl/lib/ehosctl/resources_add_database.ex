@@ -35,10 +35,9 @@ defmodule Ehosctl.ResourcesAddDatabase do
        cluster changes (`EhosPlatform.Install.write_external_secret/5`), at the version step 6
        read: it makes one, or replaces the one step 6 read.
     8. It reads that Secret again. Another run for the same database, started at the same time,
-       can replace it after this run wrote it and then be refused at its own last read of the
-       release: the release would then go with this run's entry and the other run's password.
-       So a Secret of its own at another version, while the release lists this run's entry, is
-       written again with this run's managing role. Each of these the outcome says.
+       can replace it after this run wrote it, and the release can then go with one run's entry
+       and the other's password. A Secret that changed, is gone or cannot be read is said, and
+       never written again: a second install can land after any read of the release.
   """
 
   @behaviour Ehosctl.Command
@@ -249,8 +248,6 @@ defmodule Ehosctl.ResourcesAddDatabase do
 
       Install.warn_failed_before(installed)
       {made, secret_version} = written
-      credentials = {parsed.options.username, password}
-      sent = List.last(kept[:external_databases])
 
       secret = %EhosPlatform.Secret{
         kind: :external_database_role,
@@ -258,7 +255,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
         read_from: read_from(parsed.options.password_file)
       }
 
-      rewritten = still_written(name, sent, credentials, secret_version, opts)
+      rewritten = still_written(name, entry, secret_version, opts)
       added = added(entry["name"], name, made, secret, rewritten)
       {:ok, %{done | text: Output.lines([added, "", done.text])}}
     end
@@ -533,13 +530,12 @@ defmodule Ehosctl.ResourcesAddDatabase do
     end
   end
 
-  # ehos-tools#1674: what it wrote is there at the version Kubernetes gave it, or another run
-  # replaced it. Written again only while the release lists this run's entry, which then goes
-  # with this run's managing role; a release that lists another's goes with the Secret as it is.
-  defp still_written(name, entry, credentials, secret_version, opts) do
+  # ehos-tools#1674: what it wrote is there at the version Kubernetes gave it, or something
+  # wrote it since. It is never written again here: a second run's install can land after any
+  # read of the release, so only the person can tell which entry and password go together.
+  defp still_written(name, entry, secret_version, opts) do
     platform = Keyword.get(opts, :install, EhosPlatform.Install)
     database = entry["name"]
-    secret = "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"
 
     case platform.external_secret_held(Install.platform_options(name, opts), database) do
       {:ok, %{"metadata" => %{"resourceVersion" => ^secret_version}}} ->
@@ -548,77 +544,33 @@ defmodule Ehosctl.ResourcesAddDatabase do
       {:ok, nil} ->
         [
           Output.warning(
-            "The Secret #{secret} is gone since ehosctl wrote it.",
+            "The Secret #{secret_of(entry)} is gone since ehosctl wrote it.",
             "EHOS cannot sign in to #{database} until it is there again. Write the managing " <>
               "role into it again, as the guide to databases outside the installation says."
           )
         ]
 
-      {:ok, held} ->
-        changed(
-          listed_as_sent?(name, entry, opts),
-          platform,
-          {name, opts},
-          entry,
-          credentials,
-          held
-        )
-
-      {:error, message} ->
-        [
-          Output.warning(
-            "ehosctl could not read the Secret #{secret} again after the install.",
-            said(message)
-          )
-        ]
-    end
-  end
-
-  defp listed_as_sent?(name, entry, opts) do
-    {[sent], _dropped} = ExternalDatabases.read_back([entry])
-
-    case Install.installed(name, opts) do
-      {:ok, %{external_databases: listed}} -> Enum.member?(listed || [], sent)
-      _unread -> false
-    end
-  end
-
-  defp changed(false, _platform, _where, entry, _credentials, _held) do
-    [
-      Output.warning(
-        "The Secret #{secret_of(entry)} changed while this run installed.",
-        "The release no longer lists the entry of #{entry["name"]} this run gave, so " <>
-          "ehosctl left the Secret as it is. Run ehosctl resources check #{entry["name"]} to " <>
-          "see whether EHOS signs in."
-      )
-    ]
-  end
-
-  defp changed(true, platform, {name, opts}, entry, {username, password}, held) do
-    case platform.write_external_secret(
-           Install.platform_options(name, opts),
-           entry["name"],
-           username,
-           password,
-           held
-         ) do
-      {:ok, _written} ->
+      {:ok, _changed} ->
         [
           Output.warning(
             "The Secret #{secret_of(entry)} changed while this run installed.",
-            "ehosctl wrote the managing role of this run into it again, so it goes with the " <>
-              "entry of #{entry["name"]} in the release."
+            "Another run for #{database}, or a person, wrote it, and ehosctl left it as it " <>
+              "is. Make sure it holds the managing role of the entry the release lists." <>
+              Output.offered([
+                " Then run ",
+                {:command,
+                 "ehosctl resources check #{Shell.word(database)} --installation " <>
+                   Shell.word(name)},
+                " to see whether EHOS signs in."
+              ])
           )
         ]
 
       {:error, message} ->
         [
           Output.warning(
-            "The Secret #{secret_of(entry)} changed while this run installed, and ehosctl " <>
-              "could not write it again.",
-            said(message) <>
-              "\nWrite the managing role into it again, as the guide to databases outside " <>
-              "the installation says."
+            "ehosctl could not read the Secret #{secret_of(entry)} again after the install.",
+            said(message)
           )
         ]
     end

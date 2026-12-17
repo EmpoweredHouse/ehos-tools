@@ -26,24 +26,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
     @moduledoc false
 
     # The first read gives `:installed`; a later one `:installed_again` when a test sets it, as
-    # when another command installed in between. Once this run installed, a read lists what it
-    # sent, as the release then does, unless a test sets `:installed_after`.
+    # when another command installed in between.
     def installed(opts) do
       send(self(), {:installed, opts})
       first = Process.get({__MODULE__, :installed})
 
-      read =
-        if Process.put({__MODULE__, :read}, true),
-          do: Process.get({__MODULE__, :installed_again}, first),
-          else: first
-
-      case {read, Process.get({__MODULE__, :installed_after})} do
-        {{:ok, installed}, listed} when is_list(listed) ->
-          {:ok, %{installed | external_databases: listed}}
-
-        _before ->
-          read
-      end
+      if Process.put({__MODULE__, :read}, true),
+        do: Process.get({__MODULE__, :installed_again}, first),
+        else: first
     end
 
     def mark(opts) do
@@ -67,13 +57,6 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
     defp installed(opts, :ok) do
       send(self(), {:server, Keyword.delete(opts, :secrets_written)})
-
-      {listed, _dropped} = ExternalDatabases.read_back(opts[:external_databases])
-
-      Process.put(
-        {__MODULE__, :installed_after},
-        Process.get({__MODULE__, :listed_after}, listed)
-      )
 
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
@@ -288,46 +271,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
     end
 
     # ehos-tools#1674: a run for the same database beside this one replaced the Secret after this
-    # one wrote it; the release goes with this run's entry, so its managing role is written again.
-    test "writes its managing role again when another run replaced the Secret while it installed",
-         %{opts: opts, argv: argv} do
-      test = self()
+    # one wrote it. Which entry and password go together, only the person can tell: a second
+    # install can land after any read of the release, so nothing is written again.
+    test "says that the Secret changed while it installed, and writes it no more", %{
+      opts: opts,
+      argv: argv
+    } do
       theirs = ExternalDatabases.secret("ledger", "another", "another-password", "2")
       held = mock_secrets([nil, theirs])
-
-      stub(CommandRunnerMock, :run, fn "kubectl", args ->
-        case kubectl_step(args) do
-          ["get", "secret" | _] ->
-            read(held.())
-
-          ["create", "-f", _path | _version] ->
-            {"1", 0}
-
-          ["replace", "-f", path | _version] ->
-            send(test, {:replaced, Jason.decode!(File.read!(path))})
-            {"3", 0}
-        end
-      end)
-
-      assert {0, stdout, _stderr} = ehosctl(argv, opts)
-
-      assert stdout =~
-               "! The Secret ehos-data/ehos-external-ledger changed while this run " <>
-                 "installed.\n  ehosctl wrote the managing role of this run into it again, so " <>
-                 "it goes with the entry of ledger in the release."
-
-      assert_received {:replaced, replaced}
-      assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", @password, "2")
-      refute_holds(stdout)
-    end
-
-    # Both runs passed their last read, and the other's install came last: its entry and its
-    # password go together, so the Secret is left as it is.
-    test "leaves the Secret that changed when the release lists another entry of the database",
-         %{opts: opts, argv: argv} do
-      theirs = ExternalDatabases.secret("ledger", "another", "another-password", "2")
-      held = mock_secrets([nil, theirs])
-      Process.put({Platform, :listed_after}, [%{listed("ledger") | "port" => 6432}])
 
       stub(CommandRunnerMock, :run, fn "kubectl", args ->
         case kubectl_step(args) do
@@ -340,35 +291,11 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
       assert stdout =~
                "! The Secret ehos-data/ehos-external-ledger changed while this run " <>
-                 "installed.\n  The release no longer lists the entry of ledger this run gave, " <>
-                 "so ehosctl left the Secret as it is. Run ehosctl resources check ledger to " <>
-                 "see whether EHOS signs in."
-    end
+                 "installed.\n  Another run for ledger, or a person, wrote it, and ehosctl " <>
+                 "left it as it is. Make sure it holds the managing role of the entry the " <>
+                 "release lists. Then run `ehosctl resources check ledger --installation acme` " <>
+                 "to see whether EHOS signs in.\n"
 
-    test "says why it could not write the Secret that changed again", %{opts: opts, argv: argv} do
-      theirs = ExternalDatabases.secret("ledger", "another", "another-password", "2")
-      held = mock_secrets([nil, theirs])
-
-      stub(CommandRunnerMock, :run, fn "kubectl", args ->
-        case kubectl_step(args) do
-          ["get", "secret" | _] ->
-            read(held.())
-
-          ["create", "-f", _path | _version] ->
-            {"1", 0}
-
-          ["replace", "-f", _path | _version] ->
-            {"Error from server (Conflict): the object has been modified\n", 1}
-        end
-      end)
-
-      assert {0, stdout, _stderr} = ehosctl(argv, opts)
-
-      assert stdout =~
-               "! The Secret ehos-data/ehos-external-ledger changed while this run installed, " <>
-                 "and ehosctl could not write it again.\n"
-
-      assert stdout =~ "Error from server (Conflict): the object has been modified"
       refute_holds(stdout)
     end
 
@@ -760,10 +687,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
   end
 
   # What runs on acme, `fields` over EHOS 0.30.0 with nothing else given.
-  # What runs before the command, with nothing it installed yet.
   defp runs(fields) do
-    Process.delete({Platform, :installed_after})
-
     Process.put(
       {Platform, :installed},
       {:ok,

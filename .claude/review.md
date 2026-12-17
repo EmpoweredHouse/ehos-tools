@@ -404,9 +404,10 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   `--config-env` and `ls-remote`; `Bash(cat *)` allows `cat f > file`. A run that reads what it
   must not obey gets no Bash: give it what it needs in files. A plugin's hooks and MCP servers,
   and a skill's front matter `hooks`, run outside the permissions (#1560).
-- A step that repairs what a concurrent run did assumes it knows which run won. Check that it
-  reads what decides it, such as the release's entry, before it writes over the other run, and
-  that its message claims nothing it did not read (#1674).
+- A step that repairs what a concurrent run did assumes it knows which run won. A read of the
+  release before the write does not settle it: another install can land after any read, and
+  Helm has no compare-and-set. Without a lock, such a step says what it found and writes
+  nothing (#1674).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md
