@@ -141,11 +141,15 @@ defmodule EhosPlatform.InstallLease do
     end
   end
 
-  # The JSON object kubectl printed, after any warning; none for a Lease that is not there.
+  # The JSON object kubectl printed, after any warning; none for a Lease that is not there, and
+  # `:unread` for output that is not one, answered as something other than the Lease.
   defp object(output) do
-    case Regex.run(~r/^\{.*\}$/ms, output) do
-      [json] -> Jason.decode!(json)
+    with [json] <- Regex.run(~r/^\{.*\}$/ms, output),
+         {:ok, object} <- Jason.decode(json) do
+      object
+    else
       nil -> nil
+      {:error, _reason} -> :unread
     end
   end
 

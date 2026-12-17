@@ -6499,7 +6499,16 @@ defmodule EhosPlatform.InstallTest do
 
       assert get ==
                cluster ++
-                 ["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"]
+                 [
+                   "get",
+                   "secret",
+                   "ehos-external-ledger",
+                   "-n",
+                   "ehos-data",
+                   "-o",
+                   "json",
+                   "--request-timeout=10s"
+                 ]
 
       assert [_kubeconfig, _, _context, _, "create", "-f", path, "-o", _version] = create
       assert written == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret")
@@ -6602,7 +6611,10 @@ defmodule EhosPlatform.InstallTest do
             {{~s|Error from server (Conflict): Operation cannot be fulfilled on secrets "ehos-external-ledger": Precondition failed\n|,
               1}, {:ok, {:kept, "it changed since ehosctl read it"}}},
             {{~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1},
-             {:ok, :absent}}
+             {:ok, :absent}},
+            # Cut off after the server answered: part of the Secret was printed, and is not said.
+            {{~s|{"kind": "Secret", "data": {"password": "b2xk"\nerror: unexpected EOF\n|, 1},
+             {:error, EhosPlatform.Failure.exited("kubectl", 1, "error: unexpected EOF")}}
           ] do
         expect(CommandRunnerMock, :run, fn "kubectl", args ->
           path = value_of(args, "-f")
@@ -6620,6 +6632,7 @@ defmodule EhosPlatform.InstallTest do
         assert_received {:deleted,
                          [
                            "delete",
+                           "--request-timeout=10s",
                            "--raw",
                            "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger"
                          ],
@@ -6646,7 +6659,16 @@ defmodule EhosPlatform.InstallTest do
              {:ok, nil}}
           ] do
         expect(CommandRunnerMock, :run, fn "kubectl", args ->
-          assert ["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"] ==
+          assert [
+                   "get",
+                   "secret",
+                   "ehos-external-ledger",
+                   "-n",
+                   "ehos-data",
+                   "-o",
+                   "json",
+                   "--request-timeout=10s"
+                 ] ==
                    step(args)
 
           printed

@@ -4791,6 +4791,7 @@ defmodule EhosPlatform.Install do
       |> target.runner.run(
         kubectl_args(target, [
           "delete",
+          "--request-timeout=10s",
           "--raw",
           "/api/v1/namespaces/#{@data_namespace}/secrets/#{secret}",
           "-f",
@@ -4804,12 +4805,21 @@ defmodule EhosPlatform.Install do
   # kubectl prints the Secret it deleted, with its data: never read, never said.
   defp deleted_answer({_output, 0}), do: {:ok, :deleted}
 
-  defp deleted_answer({output, status} = result) when is_integer(status) do
+  defp deleted_answer({output, status}) when is_integer(status) do
     cond do
       output =~ "(NotFound)" -> {:ok, :absent}
       output =~ "(Conflict)" -> {:ok, {:kept, "it changed since ehosctl read it"}}
-      true -> failure("kubectl", result)
+      true -> failure("kubectl", {errors_only(output), status})
     end
+  end
+
+  # A delete cut off after the server answered may have printed part of the Secret, data with it:
+  # only kubectl's own error lines are said.
+  defp errors_only(output) do
+    output
+    |> String.split("\n")
+    |> Enum.filter(&String.starts_with?(&1, ["Error from server", "error:"]))
+    |> Enum.join("\n")
   end
 
   defp deleted_answer(result), do: failure("kubectl", result)
@@ -4869,7 +4879,16 @@ defmodule EhosPlatform.Install do
   # is in the answer, which is read, never said.
   defp held_external(target, name) do
     args =
-      kubectl_args(target, ["get", "secret", name, "-n", @data_namespace, "-o", "json"])
+      kubectl_args(target, [
+        "get",
+        "secret",
+        name,
+        "-n",
+        @data_namespace,
+        "-o",
+        "json",
+        "--request-timeout=10s"
+      ])
 
     "kubectl" |> target.runner.run(args) |> held_answer(name)
   end

@@ -46,7 +46,10 @@ defmodule EhosPlatform.InstallLeaseTest do
            {:ok, %{holder: "a1b2 emil@laptop", renewed: @renewed, duration: 120, version: "17"}}},
           {Jason.encode!(put_in(lease, ["spec"], %{})),
            {:ok, %{holder: nil, renewed: nil, duration: nil, version: "17"}}},
-          {"", {:ok, nil}}
+          {"", {:ok, nil}},
+          # A line after the JSON that looks like one is something other than the Lease.
+          {Jason.encode!(lease, pretty: true) <> "\n{not json}",
+           {:error, "kubectl gave something other than the Lease ehos-system/ehosctl-install"}}
         ] do
       expect(CommandRunnerMock, :run, fn "kubectl", args ->
         assert step(args) ==
