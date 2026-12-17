@@ -224,6 +224,33 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
+    # A read after a renewal with no answer shows this run as holder whether the write went
+    # through or not: only the renewal time it wrote moves the deadline.
+    test "a renewal with no answer moves the deadline only once the Lease shows it",
+         %{opts: opts, monotonic: monotonic} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+        {:error, "no answer"}
+      end)
+
+      InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
+        stub(ClusterLeaseMock, :read, fn _platform ->
+          send(test, :reread)
+
+          {:ok,
+           %{holder: lease.holder, renewed: DateTime.add(@now, -60), duration: 120, version: "1"}}
+        end)
+
+        assert_receive :reread
+        :atomics.put(monotonic, 1, 90_000)
+        assert_receive :reread
+        assert_receive :reread
+        assert {:error, "This run lost the installation's Lease" <> _} = InstallLease.check(lease)
+        @done
+      end)
+    end
+
     test "a renewal another run took loses the Lease, and check/1 says so", %{opts: opts} do
       test = self()
 

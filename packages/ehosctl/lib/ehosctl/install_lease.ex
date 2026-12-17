@@ -41,12 +41,14 @@ defmodule Ehosctl.InstallLease do
   def held(name, opts, work) do
     platform = Ehosctl.Install.platform_options(name, opts)
     every = Keyword.get(opts, :renew_every, @renew_every)
-    platform |> taken(holder(), name) |> working(platform, {name, every}, work)
+    # The deadline counts from before the Lease is written, as the cluster's expiry does.
+    at = clock().monotonic()
+    platform |> taken(holder(), name) |> working(platform, {name, every, at}, work)
   end
 
   # The `after` is entered as soon as the Lease is taken, so it is freed however the work ends.
-  defp working({:ok, version, holder}, platform, {name, every}, work) do
-    lease = started(platform, holder, version, every)
+  defp working({:ok, version, holder}, platform, {name, every, at}, work) do
+    lease = started(platform, holder, version, {every, at})
 
     try do
       work.(lease)
@@ -166,9 +168,9 @@ defmodule Ehosctl.InstallLease do
 
   defp spec(holder), do: %{holder: holder, renewed: clock().now(), duration: @duration}
 
-  defp started(platform, holder, version, every) do
+  defp started(platform, holder, version, {every, at}) do
     renewed = :atomics.new(1, signed: true)
-    :atomics.put(renewed, 1, clock().monotonic())
+    :atomics.put(renewed, 1, at)
     run = self()
 
     # Not linked: a renewer that fails leaves the run to be refused at its next step, and a run
@@ -206,17 +208,22 @@ defmodule Ehosctl.InstallLease do
   defp renewing_on(:lost), do: :lost
 
   defp renewed(state) do
-    case lease().replace(state.platform, spec(state.holder), state.version) do
-      {:ok, version} -> renewal_passed(state, version)
-      _refused_or_failed -> reread(state)
+    at = clock().monotonic()
+    spec = spec(state.holder)
+
+    case lease().replace(state.platform, spec, state.version) do
+      {:ok, version} -> renewal_passed(state, version, at)
+      _refused_or_failed -> reread(state, spec, at)
     end
   end
 
-  # A renewal that went through with no answer still holds the Lease; one another run took is lost.
-  defp reread(state) do
+  # A renewal that went through with no answer holds the Lease from when it was written; one whose
+  # Lease still holds an earlier renewal only gives the version, and keeps the deadline it had.
+  # A Lease another run took is lost.
+  defp reread(state, spec, at) do
     case lease().read(state.platform) do
-      {:ok, %{holder: holder, version: version}} when holder == state.holder ->
-        renewal_passed(state, version)
+      {:ok, %{holder: holder} = lease} when holder == state.holder ->
+        own_read(state, lease, at, written?(lease, spec))
 
       {:ok, _another_or_none} ->
         :lost
@@ -226,8 +233,14 @@ defmodule Ehosctl.InstallLease do
     end
   end
 
-  defp renewal_passed(state, version) do
-    :atomics.put(state.renewed, 1, clock().monotonic())
+  defp own_read(state, lease, at, true), do: renewal_passed(state, lease.version, at)
+  defp own_read(state, lease, _at, false), do: {:ok, %{state | version: lease.version}}
+
+  defp written?(%{renewed: nil}, _spec), do: false
+  defp written?(lease, spec), do: DateTime.compare(lease.renewed, spec.renewed) == :eq
+
+  defp renewal_passed(state, version, at) do
+    :atomics.put(state.renewed, 1, at)
     {:ok, %{state | version: version}}
   end
 
