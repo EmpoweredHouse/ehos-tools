@@ -317,8 +317,10 @@ defmodule Ehosctl.InstallLeaseTest do
         assert_receive {:renewing, ^renewed}
 
         :atomics.put(monotonic, 1, 60_000)
-        # The second read after this one belongs to a renewal that started at 60 seconds.
+        # The second read after this one belongs to a renewal that started at 60 seconds, and the
+        # third is sent once that renewal moved the deadline.
         flush()
+        assert_receive :reread
         assert_receive :reread
         assert_receive :reread
         :atomics.put(monotonic, 1, 120_000)

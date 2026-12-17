@@ -149,9 +149,9 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
   # The Secret read before the install is the one to delete: one that changed since, such as one
   # another command wrote for a database of the same name, is kept.
   defp read_first(held) do
-    "EHOS runs without the database. Once the server answers, delete the Secret only if the " <>
-      "first command prints #{get_in(held, ["metadata", "uid"])} " <>
-      "#{get_in(held, ["metadata", "resourceVersion"])}:"
+    "EHOS runs without the database. Once the server answers and no other install runs, delete " <>
+      "the Secret only if the first command prints #{get_in(held, ["metadata", "uid"])} " <>
+      "#{get_in(held, ["metadata", "resourceVersion"])}, and run the second right after it:"
   end
 
   defp by_hand(name, database, opts) do

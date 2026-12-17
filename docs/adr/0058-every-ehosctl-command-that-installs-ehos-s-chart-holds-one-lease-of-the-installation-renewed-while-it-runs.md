@@ -124,8 +124,8 @@ runs at once, so nothing needs to be put back.
   credential, the removal of an earlier Service, the Traefik switch, the prerequisites, the
   installation's authority, the public certificates' accounts, the Secrets' write, the cluster's
   name, the console's certificate, Helm, and the restarts with their unmark. A move to a new host
-  also asks before the console's Certificate for that host is applied and deleted, and before the
-  installation's CA is removed. `:held` answers yes only while the renewer runs and
+  also asks before the console's Certificate for that host is applied and deleted, before the
+  cluster names that host, and before the installation's CA is removed. `:held` answers yes only while the renewer runs and
   its last successful renewal is younger than 90 seconds on the run's monotonic clock. Before that 90-second deadline, no other run can take
   the 120-second Lease, as in client-go's leader election. When `:held` answers no, the run is
   refused there, saying what it did before. A caller of the platform that passes no `:held`, such

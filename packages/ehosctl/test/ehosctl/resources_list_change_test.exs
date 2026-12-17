@@ -222,8 +222,9 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "ehosctl could not delete the Secret ehos-data/ehos-external-ledger of its " <>
                  "managing role:\nkubectl could not reach the cluster\n" <>
                  "What to do:\n" <>
-                 "  EHOS runs without the database. Once the server answers, delete the Secret " <>
-                 "only if the first command prints 5f1c 41:\n" <>
+                 "  EHOS runs without the database. Once the server answers and no other install " <>
+                 "runs, delete the Secret only if the first command prints 5f1c 41, and run the " <>
+                 "second right after it:\n" <>
                  "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data get " <>
                  "secret ehos-external-ledger -o " <>
                  "'jsonpath={.metadata.uid} {.metadata.resourceVersion}'\n" <>

@@ -171,8 +171,8 @@ defmodule EhosPlatform.Move do
   unless given; `:moving_from`, the old host, by which `addresses/2` names an address;
   `:checked`, a function run after the certificate and before CoreDNS's rule changes, whose
   refusal stops the move there (none: no check); `:held`, a function of the step about to run,
-  asked before the console's `Certificate` is applied or deleted and before the installation's CA
-  is removed, whose refusal stops the move there (none: no question).
+  asked before the console's `Certificate` is applied or deleted, before the cluster names the new
+  host and before the installation's CA is removed, whose refusal stops the move there (none: no question).
   """
   @spec run(Install.t(), keyword()) :: {:ok, [String.t()]} | {:error, Failure.message()}
   def run(%Install{} = target, opts) do
@@ -184,6 +184,7 @@ defmodule EhosPlatform.Move do
     with {:ok, rendered} <- render.(),
          :ok <- console_certificate(target, rendered, opts),
          :ok <- Keyword.get(opts, :checked, fn -> :ok end).(),
+         :ok <- held.("the cluster's name"),
          :ok <- Install.name_in_cluster(target),
          :ok <- chart.(),
          :ok <- held.("the removal of the installation's CA"),

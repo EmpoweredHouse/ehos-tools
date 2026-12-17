@@ -328,8 +328,8 @@ defmodule EhosPlatform.Install do
       it. It is asked before each step that changes the cluster: the pull credential, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
-      certificate, Helm, and the restarts; in a move, also before the console's `Certificate` for
-      the new host is applied and deleted, and before the installation's CA is removed.
+      certificate, Helm, the removal of the installation's CA, and the restarts; in a move, also
+      before the console's `Certificate` for the new host is applied and deleted.
       A refusal there names the step it came before. None: nothing is asked.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
@@ -676,8 +676,15 @@ defmodule EhosPlatform.Install do
          :ok <- trust(target, public, ca_file),
          :ok <- chart(target, chart_opts),
          :ok <- record.(),
-         :ok <- if(public, do: Move.own_authority_removed(target), else: :ok),
+         :ok <- if(public, do: authority_removed(target, opts), else: :ok),
          do: {:ok, []}
+  end
+
+  # After Helm, which can wait for minutes: a run that lost the Lease meanwhile leaves the CA to the
+  # run that holds it.
+  defp authority_removed(target, opts) do
+    with :ok <- held(opts, "the removal of the installation's CA"),
+         do: Move.own_authority_removed(target)
   end
 
   # D-79: what runs, beside the installation's other files, so the next upgrade starts from it.
@@ -4775,12 +4782,25 @@ defmodule EhosPlatform.Install do
   def delete_external_secret(opts, name, held) do
     case ExternalDatabases.holder(held, name) do
       :ours ->
-        with :ok <- held(opts, "the removal of the managing role's Secret"),
+        with :ok <- secret_held(opts, name),
              {:ok, target} <- tunnel_target(opts),
              do: external_deleted(target, name, held)
 
       {:theirs, why} ->
         {:ok, {:kept, why}}
+    end
+  end
+
+  # The install is done by now: only the delete is left.
+  defp secret_held(opts, name) do
+    case Keyword.get(opts, :held, fn -> :ok end).() do
+      :ok ->
+        :ok
+
+      {:error, message} ->
+        {:error,
+         "#{message} The Secret #{@data_namespace}/#{ExternalDatabases.secret_name(name)} was " <>
+           "not deleted."}
     end
   end
 

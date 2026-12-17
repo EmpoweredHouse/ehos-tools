@@ -2975,6 +2975,7 @@ defmodule EhosPlatform.InstallTest do
         "the console's certificate for the new host",
         "the removal of the console's Certificate",
         "the Secrets' write",
+        "the cluster's name",
         "the console's certificate",
         "Helm",
         "the removal of the installation's CA",
@@ -3619,6 +3620,39 @@ defmodule EhosPlatform.InstallTest do
                  &1
                )
              )
+    end
+
+    # ehos-tools T-58: Helm can wait for minutes, after which the CA may be another run's.
+    test "keeps the installation's CA when the Lease is lost after Helm", %{opts: opts} do
+      test = self()
+
+      refusals =
+        for lost_at <- 0..20 do
+          calls = public_calls(issuer: "")
+          serve_zone(public_zone())
+          Process.put(:asked, 0)
+
+          held = fn ->
+            asked = Process.get(:asked)
+            Process.put(:asked, asked + 1)
+            if asked == lost_at, do: {:error, "Lost."}, else: :ok
+          end
+
+          result = Install.server(Keyword.put(opts, :held, held))
+          send(test, {:made, lost_at, calls.()})
+          {lost_at, result}
+        end
+
+      assert [{lost_at, _refused}] =
+               Enum.filter(refusals, fn {_at, result} ->
+                 result ==
+                   {:error,
+                    "Lost. The install stopped before the removal of the installation's CA; " <>
+                      "what came before it stays."}
+               end)
+
+      assert_received {:made, ^lost_at, made}
+      refute Enum.any?(made, fn {_program, args} -> "clusterissuer/ehos-local-ca" in args end)
     end
 
     test "installs the chart with the ACME issuers and Let's Encrypt's roots once each record is right",
@@ -6719,8 +6753,8 @@ defmodule EhosPlatform.InstallTest do
 
       assert Install.delete_external_secret(Keyword.put(opts, :held, held), "ledger", ours) ==
                {:error,
-                "Another install took the Lease. The install stopped before the removal of " <>
-                  "the managing role's Secret; what came before it stays."}
+                "Another install took the Lease. The Secret ehos-data/ehos-external-ledger " <>
+                  "was not deleted."}
     end
 
     test "external_secret/2 reads the Secret without its data, or none", %{opts: opts} do
