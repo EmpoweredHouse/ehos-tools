@@ -333,8 +333,9 @@ defmodule Ehosctl.InstallLeaseTest do
 
       InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
         assert_receive :renewing
+        # The renewer may end before the monitor: `:noproc` then.
         ref = Process.monitor(lease.renewer)
-        assert_receive {:DOWN, ^ref, :process, _renewer, :normal}
+        assert_receive {:DOWN, ^ref, :process, _renewer, reason} when reason in [:normal, :noproc]
         assert {:error, "This run lost the installation's Lease" <> _} = InstallLease.check(lease)
         @done
       end)
