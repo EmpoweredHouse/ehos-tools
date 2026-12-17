@@ -99,26 +99,25 @@ works. To change the value later, see
 6. It asks before it writes. `--yes` answers the question. With no answer, `ehosctl` changes
    nothing. Without `--yes`, standard input must be a terminal, or `ehosctl` refuses before it
    reads anything.
-7. It reads the Helm release again. If another command installed or upgraded EHOS before this
+7. It takes the lock of the installation, a Lease in the cluster. While another install of the
+   installation holds it, from any computer, `ehosctl` refuses and writes nothing. The refusal
+   says who holds the lock and until when. Run the command again once that install ended. The
+   lock is held until the command ends.
+8. It reads the Helm release again. If another command installed or upgraded EHOS before this
    read, `ehosctl` refuses and writes nothing. Run the command again.
-8. It reads the Secret `ehos-external-<name>` in the namespace `ehos-data`. If `ehosctl` did not
+9. It reads the Secret `ehos-external-<name>` in the namespace `ehos-data`. If `ehosctl` did not
    make that Secret for this database, it refuses and writes nothing.
-9. It installs the EHOS that runs again, with the database in its list, as `ehosctl upgrade` does.
-   It keeps every other setting of the EHOS that runs. The install reads the Helm release again,
-   then writes the name and the password of the managing role into the Secret. If the Secret
-   changed since step 8, the write fails. Just before Helm installs the chart, the install reads
-   the release once more. If another command changed it, the install stops, possibly after it
-   wrote the Secret: run the command again. A change that starts after that last read is not
-   seen.
-10. It reads the Secret again. Another run for the same database, at the same time, can replace
-    it after this run wrote it. The release can then list one run's entry beside the other
-    run's password. If the Secret changed, is gone or cannot be read, `ehosctl` says so and
-    writes nothing. Make sure that the Secret holds the managing role of the entry that the
-    release lists, then run `ehosctl resources check`. Do not run two of these commands for one
-    database at the same time.
+10. It installs the EHOS that runs again, with the database in its list, as `ehosctl upgrade`
+    does. It keeps every other setting of the EHOS that runs. The install writes the name and the
+    password of the managing role into the Secret. If the Secret changed since step 9, the write
+    fails. If the install fails after the write, the Secret stays: run the command again.
+11. It reads the Secret again. An `ehosctl` older than this one takes no lock, so its run can
+    replace the Secret after this run wrote it. If the Secret changed, is gone or cannot be read,
+    `ehosctl` says so and writes nothing. Make sure that the Secret holds the managing role of
+    the entry that the release lists. Then run `ehosctl resources check`.
 
-Step 4 renders the chart with the values of the running Helm release. The install in step 9
-builds some values again from what runs. So the chart can refuse a value at step 9 that step 4
+Step 4 renders the chart with the values of the running Helm release. The install in step 10
+builds some values again from what runs. So the chart can refuse a value at step 10 that step 4
 did not show, possibly after `ehosctl` wrote the Secret. Fix the cause, and run the command again:
 it replaces the Secret that it wrote.
 
@@ -175,7 +174,9 @@ ehosctl resources remove-database ledger --installation acme
 ```
 
 `ehosctl` shows what it takes away, asks, and installs the EHOS that runs again without the
-database. Then it deletes the Secret `ehos-external-ledger`, if `ehosctl` made it. EHOS refuses the
+database. Then it deletes the Secret `ehos-external-ledger`, if `ehosctl` made it and the Secret
+did not change since the command read it, before the install. It holds the lock of the
+installation from the question until the delete, as `add-database` does. EHOS refuses the
 upgrade while a resource binding names the database, and `ehosctl` then deletes nothing. The data
 on the database stays.
 

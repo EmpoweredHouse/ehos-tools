@@ -41,22 +41,21 @@ defmodule Ehosctl.InstallLease do
   def held(name, opts, work) do
     platform = Ehosctl.Install.platform_options(name, opts)
     every = Keyword.get(opts, :renew_every, @renew_every)
+    platform |> taken(holder(), name) |> working(platform, {name, every}, work)
+  end
 
-    # Entered before the take, so a Lease taken is freed however the work ends.
+  # The `after` is entered as soon as the Lease is taken, so it is freed however the work ends.
+  defp working({:ok, version, holder}, platform, {name, every}, work) do
+    lease = started(platform, holder, version, every)
+
     try do
-      platform |> taken(holder(), name) |> working(platform, every, work)
+      work.(lease)
     after
-      freed(Process.delete({__MODULE__, :held}), name)
+      freed(lease, name)
     end
   end
 
-  defp working({:ok, version, holder}, platform, every, work) do
-    lease = started(platform, holder, version, every)
-    Process.put({__MODULE__, :held}, lease)
-    work.(lease)
-  end
-
-  defp working(refused, _platform, _every, _work), do: refused
+  defp working(refused, _platform, _name, _work), do: refused
 
   @doc """
   `:ok` while this run still holds the Lease, `{:error, message}` once it lost it: its renewer
@@ -228,8 +227,6 @@ defmodule Ehosctl.InstallLease do
     :atomics.put(state.renewed, 1, clock().monotonic())
     {:ok, %{state | version: version}}
   end
-
-  defp freed(nil, _name), do: :ok
 
   defp freed(lease, name) do
     ref = Process.monitor(lease.renewer)

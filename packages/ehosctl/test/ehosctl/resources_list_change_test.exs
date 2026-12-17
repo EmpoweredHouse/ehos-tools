@@ -35,6 +35,10 @@ defmodule Ehosctl.ResourcesListChangeTest do
     end
 
     def server(opts) do
+      # T-58: another run a test starts while this one installs, under its Lease.
+      with during when during != nil <- Process.delete({__MODULE__, :during}),
+           do: send(self(), {:during, during.()})
+
       send(self(), {:server, Ehosctl.Case.without_held(opts)})
 
       case Process.get({__MODULE__, :server}) do
@@ -143,6 +147,25 @@ defmodule Ehosctl.ResourcesListChangeTest do
   end
 
   describe "resources remove-database" do
+    # T-58: the removal holds the Lease until its Secret is deleted.
+    test "a second removal is refused while the first holds the installation's Lease", %{
+      opts: opts
+    } do
+      lease = Ehosctl.FakeLease.stub()
+      argv = ~w(resources remove-database ledger --installation acme --yes)
+      Process.put({Platform, :during}, fn -> ehosctl(argv, opts) end)
+
+      assert {0, _stdout, _stderr} = ehosctl(argv, opts)
+
+      assert_received {:during, {3, _preview, stderr}}
+      assert stderr =~ "Another install of acme runs: "
+      assert_received {:read_secret, _opts, "ledger"}
+      refute_received {:read_secret, _opts, "ledger"}
+      assert_received {:delete_secret, _opts, "ledger", _held}
+      refute_received {:delete_secret, _opts, "ledger", _held}
+      assert %{holder: nil} = Ehosctl.FakeLease.lease(lease)
+    end
+
     test "installs the EHOS that runs again without the entry, then deletes its Secret", %{
       opts: opts
     } do

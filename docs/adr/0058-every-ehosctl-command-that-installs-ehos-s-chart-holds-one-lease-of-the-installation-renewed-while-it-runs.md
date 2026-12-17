@@ -110,7 +110,7 @@ runs at once, so nothing needs to be put back.
     of its Secret, `remove-database`'s delete of the Secret.
 
   It frees the Lease when the command ends, passed, refused, failed or raised, in an `after`
-  entered before the take. `install/4` takes the Lease from its options and raises without one, so
+  entered as soon as the Lease is taken. `install/4` takes the Lease from its options and raises without one, so
   a command that installs without it fails its first test. A person who leaves the question open
   holds nothing.
 - **Renewed while the run lives.** Once taken, a process of its own renews the Lease every
@@ -212,14 +212,15 @@ runs at once, so nothing needs to be put back.
   `upgrade`, `add-database`, `remove-database` and `mark-gone` take it after the question and
   before a GitHub App's registration and the last read of the release, and free it after a passed,
   a refused, a failed and a raised run; a refusal at the Lease registers no app.
-- Two runs interleave against a fake kubectl that keeps the Lease, the Secrets and the release's
-  history with Kubernetes's versions, refusing a `create` of an object there and a `replace` at a
-  stale version: of two `add-database` runs, of an `upgrade` that writes the SMTP password beside
-  one that keeps it, and of a `remove-database` beside an `add-database` of that name. The second
-  run is refused before any write, and the Secrets, their restart marks and the release hold the
-  first run's values.
+- Two runs meet against a Lease kept as the cluster keeps it, with a version each write moves, a
+  `create` refused while one exists and a `replace` refused at a stale version: an `add-database`
+  started while another installs, a `remove-database` started while another removes, and an
+  `upgrade` with `--github-app` while another holds the Lease. The second run is refused before
+  it reads its Secret, writes anything or registers an app, and the Lease is free once the first
+  run ends.
 - That `kubectl delete --raw` sends its `DeleteOptions` body, and Kubernetes refuses the delete at
-  a stale version, is checked in eh-os's Cluster job against a real API server.
+  a stale version, is to be checked in eh-os's Cluster job against a real API server
+  (EmpoweredHouse/eh-os#2658).
 
 ## Pros and cons of the options
 

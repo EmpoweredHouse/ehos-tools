@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    Two installs of one installation no longer run at once from two computers. `install`, `upgrade`, `resources add-database`, `resources remove-database` and `resources mark-gone` hold a lock of the installation in the cluster from after their question until they end. A second one stops at once, before it registers a GitHub App or changes anything, and says who holds the lock and when to run it again. A run that stopped blocks the next one for 2 minutes at most.
+time: 2026-12-17T18:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1688

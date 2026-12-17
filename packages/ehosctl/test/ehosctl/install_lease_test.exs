@@ -1,0 +1,246 @@
+defmodule Ehosctl.InstallLeaseTest do
+  use Ehosctl.Case, async: true
+
+  import ExUnit.CaptureIO
+
+  alias Ehosctl.ClockMock
+  alias Ehosctl.ClusterLeaseMock
+  alias Ehosctl.InstallLease
+
+  @moduletag :tmp_dir
+
+  @now ~U[2026-12-17 10:00:00.000000Z]
+  @done {:ok, %{text: "done", json: nil}}
+
+  setup %{tmp_dir: dir} do
+    # The monotonic clock a test moves, read by the run and its renewer alike.
+    monotonic = :atomics.new(1, signed: true)
+    stub(ClockMock, :now, fn -> @now end)
+    stub(ClockMock, :monotonic, fn -> :atomics.get(monotonic, 1) end)
+    stub(Ehosctl.OSMock, :hostname, fn -> "laptop" end)
+    stub_env(%{"USER" => "emil"})
+    %{opts: [home: Path.join(dir, "ehos")], monotonic: monotonic}
+  end
+
+  describe "held/3" do
+    test "makes the Lease when there is none, runs the work while it is held, and frees it",
+         %{opts: opts} do
+      test = self()
+
+      expect(ClusterLeaseMock, :read, fn platform ->
+        send(test, {:read, platform})
+        {:ok, nil}
+      end)
+
+      expect(ClusterLeaseMock, :create, fn _platform, spec ->
+        send(test, {:created, spec})
+        {:ok, "7"}
+      end)
+
+      expect(ClusterLeaseMock, :replace, fn _platform, spec, version ->
+        send(test, {:freed, spec, version})
+        {:ok, "8"}
+      end)
+
+      assert InstallLease.held("acme", opts, fn lease ->
+               assert InstallLease.check(lease) == :ok
+               @done
+             end) == @done
+
+      assert_received {:read, platform}
+      assert platform == Ehosctl.Install.platform_options("acme", opts)
+      assert_received {:created, %{holder: holder, renewed: @now, duration: 120}}
+      assert holder =~ ~r/\A[0-9a-f]{12} emil@laptop\z/
+      assert_received {:freed, %{holder: nil, renewed: @now, duration: 120}, "7"}
+    end
+
+    test "takes a Lease that is free or expired at its version", %{opts: opts} do
+      test = self()
+
+      for lease <- [
+            %{holder: nil, renewed: nil, duration: nil, version: "3"},
+            %{
+              holder: "abc other@desk",
+              renewed: DateTime.add(@now, -121),
+              duration: 120,
+              version: "3"
+            }
+          ] do
+        expect(ClusterLeaseMock, :read, fn _platform -> {:ok, lease} end)
+
+        expect(ClusterLeaseMock, :replace, 2, fn _platform, spec, version ->
+          send(test, {:replaced, spec.holder != nil, version})
+          {:ok, "4"}
+        end)
+
+        assert InstallLease.held("acme", opts, fn _lease -> @done end) == @done
+        assert_received {:replaced, true, "3"}
+        assert_received {:replaced, false, "4"}
+      end
+    end
+
+    test "is refused while another run holds the Lease, with nothing run or written",
+         %{opts: opts} do
+      for {renewed, refusal} <- [
+            {DateTime.add(@now, -30),
+             "Another install of acme runs: abc other@desk holds the installation's Lease " <>
+               "until 17 December 2026, 10:01 UTC, unless it renews it. ehosctl changed nothing. " <>
+               "Run the command again once that install ended."},
+            {DateTime.add(@now, 600),
+             "abc other@desk renewed the Lease of acme at 17 December 2026, 10:10 UTC, later " <>
+               "than the clock of this computer. ehosctl changed nothing. Set the clocks of both " <>
+               "computers to the right time, then run the command again."}
+          ] do
+        expect(ClusterLeaseMock, :read, fn _platform ->
+          {:ok, %{holder: "abc other@desk", renewed: renewed, duration: 120, version: "3"}}
+        end)
+
+        assert InstallLease.held("acme", opts, fn _lease -> flunk("ran") end) ==
+                 {:error, :refused, refusal}
+      end
+    end
+
+    test "settles a write refused or unanswered by reading what the Lease holds", %{opts: opts} do
+      test = self()
+
+      # Another run made it first; then a write that went through without an answer.
+      for {answer, after_write, expected} <- [
+            {:conflict,
+             fn _holder ->
+               %{holder: "abc other@desk", renewed: @now, duration: 120, version: "5"}
+             end, :refused},
+            {{:error, "kubectl timed out"},
+             fn holder -> %{holder: holder, renewed: @now, duration: 120, version: "5"} end,
+             :held},
+            {{:error, "kubectl timed out"}, fn _holder -> nil end, :failed}
+          ] do
+        expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
+
+        expect(ClusterLeaseMock, :create, fn _platform, spec ->
+          send(test, {:holder, spec.holder})
+          answer
+        end)
+
+        expect(ClusterLeaseMock, :read, fn _platform ->
+          assert_received {:holder, holder}
+          {:ok, after_write.(holder)}
+        end)
+
+        if expected == :held,
+          do: expect(ClusterLeaseMock, :replace, fn _platform, _spec, "5" -> {:ok, "6"} end)
+
+        result = InstallLease.held("acme", opts, fn _lease -> @done end)
+
+        case expected do
+          :held -> assert result == @done
+          :refused -> assert {:error, :refused, "Another install of acme runs: " <> _} = result
+          :failed -> assert result == {:error, :failed, "kubectl timed out"}
+        end
+      end
+    end
+
+    test "frees the Lease after work that failed or raised", %{opts: opts} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, spec, version ->
+        send(test, {:freed, spec.holder, version})
+        {:ok, "2"}
+      end)
+
+      failed = {:error, :failed, "Helm failed."}
+      assert InstallLease.held("acme", opts, fn _lease -> failed end) == failed
+      assert_received {:freed, nil, "1"}
+
+      assert_raise RuntimeError, fn ->
+        InstallLease.held("acme", opts, fn _lease -> raise "boom" end)
+      end
+
+      assert_received {:freed, nil, "1"}
+    end
+
+    test "says a free that failed beside the outcome, which it leaves", %{opts: opts} do
+      stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version -> {:error, "no answer"} end)
+
+      said =
+        capture_io(:stderr, fn ->
+          assert InstallLease.held("acme", opts, fn _lease -> @done end) == @done
+        end)
+
+      assert said =~ "ehosctl could not free the Lease of acme."
+      assert said =~ "Another install of acme is refused until it expires, in 2 minutes."
+    end
+  end
+
+  describe "renewal" do
+    test "renews at the version it holds, and frees at the version of the last renewal",
+         %{opts: opts} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, spec, version ->
+        send(test, {:replaced, spec.holder != nil, version})
+        {:ok, Integer.to_string(String.to_integer(version) + 1)}
+      end)
+
+      InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn _lease ->
+        assert_receive {:replaced, true, "1"}
+        assert_receive {:replaced, true, "2"}
+        @done
+      end)
+
+      # The free comes after the renewal under way, at the version it gave.
+      assert_receive {:replaced, false, freed_at}
+      renewals = for {:replaced, true, version} <- flush(), do: version
+      assert freed_at == Integer.to_string(3 + length(renewals))
+    end
+
+    test "check/1 answers no once the last renewal that passed is 90 seconds old",
+         %{opts: opts, monotonic: monotonic} do
+      InstallLease.held("acme", opts, fn lease ->
+        :atomics.put(monotonic, 1, 89_999)
+        assert InstallLease.check(lease) == :ok
+        :atomics.put(monotonic, 1, 90_000)
+
+        assert InstallLease.check(lease) ==
+                 {:error,
+                  "This run lost the installation's Lease: it could not renew it in time, and " <>
+                    "another install may run now."}
+
+        @done
+      end)
+    end
+
+    test "a renewal another run took loses the Lease, and check/1 says so", %{opts: opts} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+        send(test, :renewing)
+        :conflict
+      end)
+
+      expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
+
+      expect(ClusterLeaseMock, :read, fn _platform ->
+        {:ok, %{holder: "abc other@desk", renewed: @now, duration: 120, version: "9"}}
+      end)
+
+      InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
+        assert_receive :renewing
+        ref = Process.monitor(lease.renewer)
+        assert_receive {:DOWN, ^ref, :process, _renewer, :normal}
+        assert {:error, "This run lost the installation's Lease" <> _} = InstallLease.check(lease)
+        @done
+      end)
+
+      # A lost Lease is not freed: it is another run's now.
+      refute_received :renewing
+    end
+  end
+
+  defp flush do
+    receive do
+      message -> [message | flush()]
+    after
+      0 -> []
+    end
+  end
+end

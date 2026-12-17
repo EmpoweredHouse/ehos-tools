@@ -52,6 +52,10 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
     # As the platform does: the caller's Secrets before what runs changes.
     def server(opts) do
+      # T-58: another run a test starts while this one installs, under its Lease.
+      with during when during != nil <- Process.delete({__MODULE__, :during}),
+           do: send(self(), {:during, during.()})
+
       installed(opts, Keyword.get(opts, :secrets_written, fn -> :ok end).())
     end
 
@@ -246,6 +250,28 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       refute_holds(stdout <> stderr)
       # A value from a pipe leaves no file to keep or remove, so nothing warns of one.
       assert stdout =~ "  Managing role   ehos-data/ehos-external-ledger\n\nNext:"
+    end
+
+    # T-58: two runs from two computers, the second started while the first installs.
+    test "is refused while another install holds the installation's Lease, before it writes anything",
+         %{opts: opts, argv: argv} do
+      lease = Ehosctl.FakeLease.stub()
+      secret = mock_secret_created()
+      Process.put({Platform, :during}, fn -> ehosctl(argv, opts) end)
+
+      assert {0, _stdout, _stderr} = ehosctl(argv, opts)
+
+      assert_received {:during, {3, _preview, stderr}}
+      assert stderr =~ "Another install of acme runs: "
+      assert stderr =~ "holds the installation's Lease until"
+      assert stderr =~ "ehosctl changed nothing. Run the command again once that install ended."
+
+      # One install, one Secret written; the Lease is free again.
+      assert_received {:server, _server}
+      refute_received {:server, _again}
+      {_written, _mode, _path, calls} = secret.()
+      assert Enum.count(calls, fn {_program, args} -> "create" in args end) == 1
+      assert %{holder: nil} = Ehosctl.FakeLease.lease(lease)
     end
 
     test "replaces the Secret it made before for the same database", %{opts: opts, argv: argv} do

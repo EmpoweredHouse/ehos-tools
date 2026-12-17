@@ -23,8 +23,12 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
    address of the console and the CA of the installation. `ehosctl login --installation <name>` then
    needs no `EHOSCTL_CA_FILE`.
 
-`install` keeps the settings that EHOS has, as each section below says. If another command installs
-or upgrades EHOS while `install` runs, `install` does not write over it. It reads the release of
+`install` keeps the settings that EHOS has, as each section below says. Before it registers a GitHub
+App or changes the cluster, `install` takes the lock of the installation, a Lease in the cluster.
+It holds the lock until it ends. While another install of the installation holds it, from any computer,
+`install` changes nothing. The refusal says who holds the lock and until when: run `install` again
+once that install ended. If an older `ehosctl` installs or upgrades EHOS while `install` runs,
+`install` does not write over it. It reads the release of
 EHOS again before it names a new host in the cluster, and just before it installs the chart. It
 stops there if the release changed. What `install` wrote before stays, such as the prerequisites,
 and possibly the secrets you gave it.

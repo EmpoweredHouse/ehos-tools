@@ -121,6 +121,12 @@ defmodule Ehosctl.InstallTest do
   end
 
   describe "install" do
+    # T-58: no command installs the chart without the installation's Lease.
+    test "install/4 raises without the Lease, and installs nothing", %{opts: opts} do
+      assert_raise KeyError, fn -> Ehosctl.Install.install("acme", %{}, nil, opts) end
+      refute_received {:server, _opts}
+    end
+
     test "installs the newest release by its digests, records it, and keeps the installation for login",
          %{opts: opts} do
       assert ehosctl(~w(install --installation acme), opts) == {0, installed("acme"), ""}

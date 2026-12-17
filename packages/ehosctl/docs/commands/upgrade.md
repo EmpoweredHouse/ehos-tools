@@ -54,7 +54,12 @@ Before `upgrade` changes anything:
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.
 - `--yes` answers the question. A run with no answer changes nothing.
-- After its question, and again after a GitHub App is registered, `upgrade` reads the release of
+- After its question, `upgrade` takes the lock of the installation, a Lease in the cluster, and
+  holds it until it ends. While another install of the installation holds it, from any computer,
+  `upgrade` changes nothing and registers no GitHub App. The refusal says who holds the lock and
+  until when. Run it again once that install ended. A run that stopped holds the lock for
+  2 minutes at most.
+- After it takes the lock, and again after a GitHub App is registered, `upgrade` reads the release of
   EHOS again. If another command installed or upgraded EHOS since the first read, `upgrade`
   changes nothing. Run it again: it then keeps the settings that the other command wrote.
 - Before it names a new host in the cluster, and just before it installs the chart, `upgrade` reads

@@ -1737,6 +1737,23 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
+    # T-58: the Lease is taken before GitHub is asked, so a run refused at it leaves no app.
+    test "registers no app when another install holds the installation's Lease", %{opts: opts} do
+      runs(recorded("0.39.0"))
+
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        {:ok,
+         %{holder: "abc other@desk", renewed: DateTime.utc_now(), duration: 120, version: "3"}}
+      end)
+
+      assert {3, _stdout, stderr} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
+
+      assert stderr =~
+               "Another install of trial runs: abc other@desk holds the installation's Lease"
+
+      assert said() == []
+    end
+
     # The settings it keeps were read before the browser: another command's change would be lost.
     test "installs nothing when the release moved while GitHub registered the app, and names it",
          %{opts: opts} do
