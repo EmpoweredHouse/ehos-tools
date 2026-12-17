@@ -32,7 +32,9 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
   `--remove-allowed-image-prefix` and `--no-allowed-image-prefixes` change them.
 - the databases outside the installation, from EHOS 0.30.0. `upgrade` refuses to move to an older
   EHOS while the installation lists one. It leaves out a database whose managing role is not in
-  the Secret `ehos-external-<name>`, and says so.
+  the Secret `ehos-external-<name>`, and says so. Before a move to an EHOS older than 0.43.0, it
+  warns that this EHOS does not bind the sign-in to these databases to TLS. It names each
+  `channelBinding` that the move keeps. It does not refuse the move.
 - the GitHub App through which people link their GitHub accounts, from EHOS 0.40.0. `upgrade`
   refuses to move to an older EHOS while the installation has one. `--github-app` registers a new
   app on GitHub after you confirm the move.
