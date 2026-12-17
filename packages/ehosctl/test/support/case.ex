@@ -39,6 +39,14 @@ defmodule Ehosctl.Case do
   setup do
     Hammox.stub_with(Ehosctl.OSMock, Ehosctl.OSImpl)
     Hammox.stub_with(Ehosctl.ClockMock, Ehosctl.ClockImpl)
+    # T-58: the installation's Lease is always free, unless a test says otherwise.
+    Hammox.stub(Ehosctl.ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
+    Hammox.stub(Ehosctl.ClusterLeaseMock, :create, fn _platform, _spec -> {:ok, "1"} end)
+
+    Hammox.stub(Ehosctl.ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+      {:ok, "2"}
+    end)
+
     Hammox.stub_with(Ehosctl.FileSystemMock, Ehosctl.FileSystemImpl)
     Hammox.stub(Ehosctl.TerminalMock, :gets, fn _prompt -> nil end)
     Hammox.stub(Ehosctl.TerminalMock, :read_input, fn _count -> :eof end)
@@ -52,6 +60,16 @@ defmodule Ehosctl.Case do
     Hammox.stub(Ehosctl.HereMock, :here, &Ehosctl.Here.nowhere/0)
     Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn _name -> nil end)
     stub_env(%{})
+  end
+
+  @doc """
+  The options a fake platform was given, without `:held`: each install is given one, and it
+  answers that the installation's Lease is held (T-58).
+  """
+  @spec without_held(keyword()) :: keyword()
+  def without_held(opts) do
+    :ok = Keyword.fetch!(opts, :held).()
+    Keyword.delete(opts, :held)
   end
 
   @doc "Makes `browse`, a function of the URL, the browser `Ehosctl.Browser` opens a page in."

@@ -81,7 +81,7 @@ defmodule Ehosctl.UpgradeTest do
     end
 
     def server(opts) do
-      send(self(), {:server, opts})
+      send(self(), {:server, Ehosctl.Case.without_held(opts)})
       # Said on stderr too where a test asks, so it sees what came before the install.
       if Process.get({__MODULE__, :on_stderr}), do: IO.write(:stderr, "[installed]\n")
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])

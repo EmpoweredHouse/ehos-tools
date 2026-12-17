@@ -287,23 +287,35 @@ defmodule Ehosctl.Upgrade do
 
     # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
     # no app on GitHub.
-    with :ok <- Install.confirmed(question(move, from, wanted, read), parsed),
-         # The settings it keeps were read before the question: a change another command made
-         # while it waited, such as a prefix removed, would be written back.
-         :ok <- Install.unmoved(installed, name, opts),
+    case Install.confirmed(question(move, from, wanted, read), parsed) do
+      # T-58: under the installation's Lease from the answer on, before GitHub registers an app.
+      :ok ->
+        Ehosctl.InstallLease.held(name, opts, fn lease ->
+          upgraded(parsed, installed, {name, host, wanted}, Keyword.put(opts, :lease, lease))
+        end)
+
+      :not_confirmed ->
+        unchanged()
+    end
+  end
+
+  defp upgraded(parsed, installed, {name, host, wanted}, opts) do
+    # The settings it keeps were read before the question: a change another command made while
+    # it waited, such as a prefix removed, would be written back.
+    with :ok <- Install.unmoved(installed, name, opts),
          {:ok, registered} <- Install.registered_github_app(parsed, installed, name, host, opts),
          :ok <- Install.unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)
       {:ok, done}
     else
-      :not_confirmed ->
-        {:ok, %{text: Ehosctl.Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
-
-      error ->
-        error
+      :not_confirmed -> unchanged()
+      error -> error
     end
   end
+
+  defp unchanged,
+    do: {:ok, %{text: Ehosctl.Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
 
   # eh-os D-237: said before the question, as the list grows by it.
   defp keeps(nil), do: []

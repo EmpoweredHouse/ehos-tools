@@ -35,7 +35,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
     end
 
     def server(opts) do
-      send(self(), {:server, opts})
+      send(self(), {:server, Ehosctl.Case.without_held(opts)})
 
       case Process.get({__MODULE__, :server}) do
         nil ->
@@ -51,8 +51,13 @@ defmodule Ehosctl.ResourcesListChangeTest do
       end
     end
 
-    def delete_external_secret(opts, name) do
-      send(self(), {:delete_secret, opts, name})
+    def external_secret(opts, name) do
+      send(self(), {:read_secret, opts, name})
+      Process.get({__MODULE__, :secret}, {:ok, %{"metadata" => %{"resourceVersion" => "41"}}})
+    end
+
+    def delete_external_secret(opts, name, held) do
+      send(self(), {:delete_secret, opts, name, held})
       Process.get({__MODULE__, :deleted}, {:ok, :deleted})
     end
   end
@@ -104,7 +109,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert server[:external_databases] == listed
       assert server[:external_under_development] == true
       assert server[:installed] == @running
-      refute_received {:delete_secret, _opts, _name}
+      refute_received {:delete_secret, _opts, _name, _held}
     end
 
     test "refuses a database marked gone already, and one the list does not name", %{
@@ -150,7 +155,9 @@ defmodule Ehosctl.ResourcesListChangeTest do
 
       assert_received {:server, server}
       assert server[:external_databases] == [listed("audit")]
-      assert_received {:delete_secret, _opts, "ledger"}
+
+      assert_received {:delete_secret, _opts, "ledger",
+                       %{"metadata" => %{"resourceVersion" => "41"}}}
     end
 
     test "takes the last entry away with an empty list, and keeps a Secret it did not make", %{
@@ -204,7 +211,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
                ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
 
       assert stderr =~ "pre-upgrade hooks failed"
-      refute_received {:delete_secret, _opts, _name}
+      refute_received {:delete_secret, _opts, _name, _held}
     end
   end
 

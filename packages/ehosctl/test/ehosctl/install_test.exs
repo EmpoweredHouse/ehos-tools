@@ -65,7 +65,7 @@ defmodule Ehosctl.InstallTest do
     end
 
     def server(opts) do
-      send(self(), {:server, opts})
+      send(self(), {:server, Ehosctl.Case.without_held(opts)})
 
       with %{} = after_install <- Process.get({__MODULE__, :installed_after}),
            {:ok, installed} <- Process.get({__MODULE__, :installed}) do

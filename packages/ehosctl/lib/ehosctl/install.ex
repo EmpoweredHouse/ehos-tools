@@ -1625,22 +1625,32 @@ defmodule Ehosctl.Install do
            github_app_secret(kept[:github_app], parsed, Ehosctl.SystemEnv.current().all()),
          :ok <- warn_relay(mail),
          :ok <- warn_left_out(installed),
-         host = parsed.options[:host] || installed.host,
-         {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
+         host = parsed.options[:host] || installed.host do
+      install_opts =
+        opts
+        |> Keyword.merge(kept)
+        |> Keyword.put(:github_app, github_app)
+        |> Keyword.merge(switch(parsed))
+        |> Keyword.put(:public_certificates, parsed.flags[:public_certificates] == true)
+        |> Keyword.put(:skip_port_53_check, parsed.flags[:skip_port_53_check] == true)
+
+      # T-58: under the installation's Lease from before GitHub registers an app, so a run
+      # refused at the Lease leaves none.
+      Ehosctl.InstallLease.held(name, opts, fn lease ->
+        installed_held(
+          parsed,
+          {installed, wanted},
+          {name, host},
+          {Keyword.put(opts, :lease, lease), Keyword.put(install_opts, :lease, lease)}
+        )
+      end)
+    end
+  end
+
+  defp installed_held(parsed, {installed, wanted}, {name, host}, {opts, install_opts}) do
+    with {:ok, registered} <- registered_github_app(parsed, installed, name, host, opts),
          :ok <- unmoved_after_app(installed, name, opts, registered),
-         {:ok, done} <-
-           install_with_app(
-             name,
-             wanted,
-             host,
-             opts
-             |> Keyword.merge(kept)
-             |> Keyword.put(:github_app, github_app)
-             |> Keyword.merge(switch(parsed))
-             |> Keyword.put(:public_certificates, parsed.flags[:public_certificates] == true)
-             |> Keyword.put(:skip_port_53_check, parsed.flags[:skip_port_53_check] == true),
-             registered
-           ) do
+         {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)
       {:ok, done}
     else
@@ -1858,11 +1868,14 @@ defmodule Ehosctl.Install do
   `:ingress_uncapped`, what `ingress_uncapped/1` gave (eh-os D-229), or none to keep the
   list Traefik's release has, and `:github_app_owner` and `:moved_image_prefix`, what `kept/3`
   gave (eh-os D-237): the owner goes to the chart with the app, and the moved prefix is said with
-  the command that removes it.
+  the command that removes it. `:lease` is required: the installation's Lease the command holds
+  (`Ehosctl.InstallLease.held/3`, T-58), which the platform asks about before each step.
   """
   @spec install(String.t(), %{String.t() => String.t()}, String.t() | nil, keyword()) ::
           Ehosctl.Command.result()
   def install(name, wanted, host, opts) do
+    # T-58: no command installs the chart without the installation's Lease.
+    lease = Keyword.fetch!(opts, :lease)
     install = Keyword.get(opts, :install, Platform)
     env = Ehosctl.SystemEnv.current().all()
 
@@ -1900,7 +1913,8 @@ defmodule Ehosctl.Install do
                  public_certificates: Keyword.get(opts, :public_certificates, false),
                  skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
                  ssh_key: Keyword.get(opts, :ssh_key),
-                 progress: &Ehosctl.PlatformReport.progress/1
+                 progress: &Ehosctl.PlatformReport.progress/1,
+                 held: fn -> Ehosctl.InstallLease.check(lease) end
                ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
            )
          ) do

@@ -56,7 +56,11 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
     end
 
     defp installed(opts, :ok) do
-      send(self(), {:server, Keyword.delete(opts, :secrets_written)})
+      send(
+        self(),
+        {:server, opts |> Keyword.delete(:secrets_written) |> Ehosctl.Case.without_held()}
+      )
+
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))

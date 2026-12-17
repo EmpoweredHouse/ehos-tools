@@ -9,6 +9,7 @@ config :ehosctl, Ehosctl.GitHubApp, impl: Ehosctl.GitHubAppImpl
 config :ehosctl, Ehosctl.Here, impl: Ehosctl.HereImpl
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerImpl
 config :ehosctl, Ehosctl.Browser, impl: Ehosctl.BrowserImpl
+config :ehosctl, Ehosctl.ClusterLease, impl: Ehosctl.ClusterLeaseImpl
 config :ehosctl, Ehosctl.Clock, impl: Ehosctl.ClockImpl
 config :ehosctl, Ehosctl.FileSystem, impl: Ehosctl.FileSystemImpl
 config :ehosctl, Ehosctl.Terminal, impl: Ehosctl.TerminalImpl
