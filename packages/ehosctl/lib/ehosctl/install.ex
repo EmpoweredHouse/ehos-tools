@@ -1624,8 +1624,9 @@ defmodule Ehosctl.Install do
          {:ok, github_app} <-
            github_app_secret(kept[:github_app], parsed, Ehosctl.SystemEnv.current().all()),
          :ok <- warn_relay(mail),
-         :ok <- warn_left_out(installed),
-         host = parsed.options[:host] || installed.host do
+         :ok <- warn_left_out(installed) do
+      host = parsed.options[:host] || installed.host
+
       install_opts =
         opts
         |> Keyword.merge(kept)

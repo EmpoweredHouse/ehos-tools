@@ -439,10 +439,7 @@ defmodule EhosPlatform.Install do
          record = fn -> recorded(dir, digest, host) end,
          # Written after the last read of the release before the cluster changes: refused later,
          # they would be left beside another command's release.
-         written = fn ->
-           with :ok <- held(opts, "the Secrets' write"),
-                do: secrets_written(target, smtp_password, github_app, opts)
-         end,
+         written = fn -> held_written(target, smtp_password, github_app, opts) end,
          seal_before = seal(target),
          switched =
            switch(
@@ -2582,6 +2579,11 @@ defmodule EhosPlatform.Install do
   end
 
   # The Secrets this run was given, and the caller's (`:secrets_written`).
+  defp held_written(target, smtp_password, github_app, opts) do
+    with :ok <- held(opts, "the Secrets' write"),
+         do: secrets_written(target, smtp_password, github_app, opts)
+  end
+
   defp secrets_written(target, smtp_password, github_app, opts) do
     with :ok <- smtp_written(target, smtp_password),
          :ok <- github_app_written(target, github_app),
