@@ -14,7 +14,8 @@ rewrites it. Write this application's own rules below it.
 - **What goes over the wire is shaped by the `*JSON` or `*HTML` module**: a JSON answer's field
   names, a date as ISO 8601, a URL. The controller hands `render/3` what the context answered, as
   it is.
-- **A command reaches a contract through one of two doors**, each with a credential EHOS issued.
+- **A command reaches a contract through one of two doors**, each with a credential EHOS issued,
+  for a person or an application EHOS knows.
   Another application or an agent sends it to `/api`, to `EhosContract.Plug`, in a router pipeline
   that starts with `EhosContract.Auth.Plug`; never route to a command around it. A page issues it
   as the person signed in: it calls a context function with the actor and the params, which calls
@@ -25,16 +26,18 @@ rewrites it. Write this application's own rules below it.
   the plug does. So what a person sends through a page, a controller or `/api` (a form, an upload,
   an import they start there) never goes to `EhosContract.dispatch/3`, from a page, a controller
   or a context, nor as a `:system` actor, which no `Authorizer` is asked about, but for one kind
-  of job below. `dispatch/3` is for code that runs with no request through those doors: a scheduled
+  of job below and a request from an account the application keeps (below). `dispatch/3` is for an
+  account's request (below), and for code that runs with no request through those doors: a scheduled
   job, the sample-data seed, a task run from a shell or a release. The seed acts as the domain's
-  seed actor `:sample_data`, or, in a project whose seed `/ehos-app:sample-data` has not moved
-  yet, as a `:system` actor of that name. No code in `lib/` but the seed acts as `:sample_data`:
-  the seed actor may issue each person's command that the domain does not leave out, in every
-  scope, with no `Authorizer`, and the engine accepts it only in the seed run EHOS starts and in
-  development and the tests, where the configuration allows it. The one exception is a background job a person starts there, such as an upload an Oban job processes after
-  their credential has expired. The request that starts it goes through `call/3` like any other: it
-  sends a command as the person, such as one that records the upload, and enqueues the job only once
-  that command is accepted, so the `Authorizer` and the person's scopes are asked first. A request
+  seed actor `:sample_data`, or, in a project whose seed `/ehos-app:sample-data` has not moved yet,
+  as a `:system` actor of that name. No code in `lib/` but the seed acts as `:sample_data`: the seed
+  actor may issue each person's command that the domain does not leave out, in every scope, with no
+  `Authorizer`, and the engine accepts it only in the seed run EHOS starts and in development and
+  the tests, where the configuration allows it. One exception is a background job a person starts
+  there, such as an upload an Oban job processes after their credential has expired; the other is a
+  request from an account, below. The request that starts such a job goes through `call/3` like any
+  other: it sends a command as the person, such as one that records the upload, and enqueues the
+  job only once that command is accepted, so the `Authorizer` and the person's scopes are asked first. A request
   sent again is accepted as a duplicate, and the job does its work once. The job is unique in Oban
   by the person's subject and the command's idempotency key (`unique: [period: :infinity, keys:
   [:subject, :idempotency_key]]`, both in its args, with Oban's default `states:`): a duplicate
@@ -54,12 +57,13 @@ rewrites it. Write this application's own rules below it.
   the person's actor with `EhosContract.Actor.credential/3`: the `Authorizer` would be asked about
   capabilities from the past, or forged ones, so a capability revoked since still works. In the
   application, only tests call that function; `ehos_contract_auth` builds the actor from a
-  credential it verified. A page sends its form's params as the form sent them, through a context
-  that calls `call/3` with `form: true`, and with `data:` holding what the page decided, such as the
-  identity of the unit the form is for: the engine reads each field as `EhosContract.Form` does
-  (text at every level, a blank as absent, the rows of `inputs_for`), so no page or context converts
-  a form's text by hand, builds the command's struct (`Form.to_struct/1`, `struct/2`) or calls
-  `dispatch/3` (`<%= @contract_dir %>/forms.md`). The page may build its changeset with
+  credential it verified. A page for a person signed in through EHOS sends its form's params as the
+  form sent them, through a context that calls `call/3` with `form: true`, and with `data:` holding
+  what the page decided, such as the identity of the unit the form is for: the engine reads each
+  field as `EhosContract.Form` does (text at every level, a blank as absent, the rows of
+  `inputs_for`), so no such page or its context converts a form's text by hand, builds the command's
+  struct (`Form.to_struct/1`, `struct/2`) or calls `dispatch/3` (`<%= @contract_dir %>/forms.md`).
+  The page may build its changeset with
   `EhosContract.Form.changeset`, by the capability's name the context sends and with the same
   `data:`, to show the person what is wrong as they type, and puts the context's refusal on it with
   `EhosContract.Form.refused/3`, which leaves out an error the changeset already holds. The context
@@ -69,9 +73,30 @@ rewrites it. Write this application's own rules below it.
   answers a second call with an accepted command's key as a duplicate of it, whatever its
   params.<%= if @entry_page do %> `EntryLive`, at `/entries/new`, is such a page, with its context
   `<%= @module %>.Entries` and a test that signs in.<% end %>
+- **A request from an account the application keeps** is the other request that goes to
+  `dispatch/3`, only where the application keeps accounts for people who come to it by themselves
+  ([eh-os D-242](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)),
+  as `docs/planning.md` asks. Only a request that carries a valid session of an
+  account takes this path. A staff member's request goes through `call/3` as always, and a request
+  with no account session, such as the sign-up or sign-in form, dispatches nothing as the
+  accounts' actor. The context function for an account checks its session and builds the
+  command's struct from the form's params through `EhosContract.Form` (its changeset, then
+  `Form.to_struct/1`), never by hand: the one context that builds a struct. It sets the fields that say
+  who acts (the account, its company) from the session, over any value the params carry; the
+  contract declares them `supplied_by: :host`, so no call through `/api` or `call/3` takes them
+  from a caller. It dispatches as the `:system` actor the domain declares for accounts, which only
+  the `by:` of what an account issues names, with an idempotency key that starts with the
+  account's identifier. Before it dispatches, it checks that each record the command names belongs
+  to the account or its company, since the `:system` actor asks no one. Every page and form of an
+  account goes through the `:browser` pipeline, whose CSRF token refuses a forged request. A page
+  never dispatches. A read for an account passes the account's
+  identifier, or its company's, as the parameter that narrows it, since no scope narrows a
+  `:system` actor. Deleting an account takes its identifier from the session, never from the
+  params, and the context decides who may erase, since the engine's erasure asks nothing.
 - **A page that needs a person** sits behind the `:signed_in` pipeline, and reads them with
-  `EhosContract.Auth.Session.actor/1`. People sign in through EHOS at `/auth/ehos`, never through
-  a login of this application's own. Keep EHOS's tokens out of assigns and pages: a credential for
+  `EhosContract.Auth.Session.actor/1`. People the company lets in sign in through EHOS at
+  `/auth/ehos`, never through a login of this application's own; an account (above) is the only
+  other sign-in. Keep EHOS's tokens out of assigns and pages: a credential for
   another application (`Session.credential/3`) is sent from the server.<%= if @access_page do %>
   `AccessController`, which the template routed at `/access`, is such a page.<% end %>
 - **The way in and out is at the top of the root layout**, `components/layouts/root.html.heex`:

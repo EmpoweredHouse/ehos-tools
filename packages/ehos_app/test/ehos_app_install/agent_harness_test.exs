@@ -304,9 +304,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              - **A deployed contract is production.** Other applications read its publications, and its log
                holds every event it recorded: never rename or remove an event or a field without saying what
                it does to stored events, and change a publication only as a new version.
-             - **Every command arrives with a credential EHOS issued.** `EhosContract.Auth.Plug` verifies it in
-               front of `EhosContract.Plug`, and a page issues a command with `EhosContract.call/3` and the
-               actor `EhosContract.Auth.Session.actor/2` gives; never add a way to a command that skips both.
+             - **Every command arrives with a credential EHOS issued**, but an account's request through the
+               context the web layer's `AGENTS.md` names (eh-os D-242). `EhosContract.Auth.Plug` verifies it; a
+               page uses `EhosContract.call/3` as `EhosContract.Auth.Session.actor/2` gives; add no other way.
              - **No secret in the code, `ehos.yaml`, a log or a chat.** EHOS gives the application its secrets
                as variables, which `config/runtime.exs` reads. Log ids and kinds, never content: an event's or
                a request's id, never its payload, a person's details or a parameter's value
@@ -419,6 +419,70 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
             do: path
 
       assert named == []
+    end
+
+    # eh-os D-242: who a person who signs in is, asked before a plan gives an application accounts,
+    # and the one request the web layer may dispatch as a `:system` actor for them.
+    test "asks who a person who signs in is, and lets only an account's context dispatch for it",
+         %{example: example} do
+      record = "0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-"
+      flat = &String.replace(&1, ~r/\s+/, " ")
+
+      planning = flat.(content(example, "docs/planning.md"))
+
+      for fact <- [
+            record,
+            "The person never signs in: they are data of the application",
+            "Someone in the company lets them in, by an invitation or a grant: they are a person in EHOS",
+            "They come to this application by themselves: they hold an account of the application",
+            "need no role of the company",
+            "nobody in the company lets them in",
+            "they reach this application alone, and no other application acts for them",
+            "the operator can be the controller of their personal data",
+            "the sign-in mail stays well under EHOS's daily mail limit",
+            "If none fits, stop and ask EHOS's maintainers for a decision.",
+            "Its session cookie named with `__Host-`",
+            "the same answer whether an account exists or not",
+            "never the leftmost entry and never `remote_ip`",
+            "No role with `may_grant`, and a test of the domain that holds it."
+          ] do
+        assert planning =~ fact
+      end
+
+      architecture =
+        flat.(item(content(example, "ARCHITECTURE.md"), "**People sign in at EHOS**"))
+
+      assert architecture =~ "no login of its own for the people the company lets in (D-64)"
+      assert architecture =~ record
+
+      web = flat.(content(example, "lib/test_web/AGENTS.md"))
+
+      assert web =~
+               "but for one kind of job below and a request from an account the application keeps"
+
+      assert web =~ "People the company lets in sign in through EHOS at `/auth/ehos`"
+
+      account =
+        flat.(
+          item(
+            content(example, "lib/test_web/AGENTS.md"),
+            "**A request from an account the application keeps**"
+          )
+        )
+
+      for fact <- [
+            record,
+            "Only a request that carries a valid session of an account takes this path.",
+            "A staff member's request goes through `call/3` as always",
+            "A page never dispatches.",
+            "which only the `by:` of what an account issues names",
+            "an idempotency key that starts with the account's identifier",
+            "checks that each record the command names belongs to the account or its company",
+            "whose CSRF token refuses a forged request",
+            "takes its identifier from the session, never from the params"
+          ] do
+        assert account =~ fact
+      end
     end
 
     # ehos-tools#706: what gets in the way is fixed where the platform is, and listed where the

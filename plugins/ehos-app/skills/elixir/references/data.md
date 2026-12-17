@@ -118,13 +118,15 @@ sent. A context function makes the call. `call/3` is the one way in for what a p
 a request to `/api`: it asks whether they may before it says what is wrong with the params, refuses
 a field the host supplies, and checks the rest as the plug does. `EhosContract.dispatch/3` asks the
 `Authorizer` about a person's actor too, but takes a struct the application built, and asks no one
-about a `:system` actor: it is for code that runs with no request through the application's doors,
+about a `:system` actor: it is for an account's request (the web layer's `AGENTS.md`), and for code
+that runs with no request through the application's doors,
 such as a scheduled job, the sample-data seed, or a task run from a shell or a release. The seed
 acts as the domain's seed actor `:sample_data`, or as a `:system` actor of that name until
 `/ehos-app:sample-data` moves it, and no other code in `lib/` acts as `:sample_data`. So what a
 person sends through a page, a controller or `/api` (a form, an upload, an import they start there)
 never goes to `dispatch/3`, from a page, a controller or a context, nor as a `:system` actor but for
-one kind of job below. The one exception is a background job a person starts there, such as an
+one kind of job below and a request from an account the application keeps (eh-os D-242, the web
+layer's `AGENTS.md`). One exception is a background job a person starts there, such as an
 upload an Oban job processes after their credential has expired. The request that
 starts it goes through `call/3` like any other: it sends a command as the person, such as one that
 records the upload, and enqueues the job only once that command is accepted, so the `Authorizer` and
@@ -150,9 +152,11 @@ revoked since still works. In the application, only tests call that function; `e
 builds the actor from a credential it verified.
 
 A form goes to `call/3` as the form sent it, with `form: true` (`forms.md`, in `ehos_contract`'s
-docs): the engine reads each value as text, at every level, a blank as absent, and a list as the
+docs), but an account's form, which goes to its context as sent, and the context builds the
+struct through `EhosContract.Form` before it dispatches: the engine reads each value as text, at every level, a blank as absent, and a list as the
 rows `inputs_for` sends, as `EhosContract.Form` reads them. So no page or context converts a form's
-text by hand, nor builds the command's struct (`Form.to_struct/1`, `struct/2`). What the page
+text by hand, nor builds the command's struct (`Form.to_struct/1`, `struct/2`), but the context
+for an account's request that the web layer's `AGENTS.md` names (eh-os D-242). What the page
 decided, such as the identity of the unit the form is for, goes in `data:`, the same for the
 changeset and for `call/3`: the identity in `data:` replaces one the params carry, and each other
 field in it is the value when the params leave the field out. The page may build its changeset

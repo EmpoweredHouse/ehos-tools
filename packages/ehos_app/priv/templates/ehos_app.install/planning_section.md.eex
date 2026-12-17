@@ -24,7 +24,9 @@ read models, the publications, the promises), or that it touches none.
 
 A page that changes data issues a command as the person signed in, through a context function
 that calls `EhosContract.call/3` (`/ehos-app:elixir`'s `references/data.md`, "A page that issues a
-command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`.
+command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`. A page of an
+account the application keeps goes through the account's context instead, as the web layer's
+`AGENTS.md` says.
 
 ## The decisions that recur here
 
@@ -34,6 +36,43 @@ command"): plan its test to sign in with `EhosContract.Auth.Testing.sign_in/3`.
 - Whether `ehos.yaml` changes: what the application needs from EHOS.
 - Whether a migration can run before the new release starts, and whether a drop needs two deploys.
 - Whether the process owner has to agree to the change to the contract first.
+- Who a person who signs in is, when the change brings in people from outside the company
+  ([eh-os D-242](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)).
+  Ask in order, and the first answer that fits decides:
+  1. The person never signs in: they are data of the application, fields of its contracts, marked as
+     personal data where they are.
+  2. Someone in the company lets them in, by an invitation or a grant: they are a person in EHOS,
+     signed in through EHOS, with roles.
+  3. They come to this application by themselves: they hold an account of the application, only when
+     all five hold: nobody in the company lets them in; they act only on their own records, or their
+     own company's, and need no role of the company; they reach this application alone, and no other
+     application acts for them; the operator can be the controller of their personal data and
+     publishes what it keeps before they sign up; and the sign-in mail stays well under EHOS's daily
+     mail limit for the workload.
+
+  How the person arrived decides, not how well the company knows them later: a customer who signed
+  up and pays stays an account, and becomes a person in EHOS only when someone in the company
+  invites them, as a new identity. If none fits, stop and ask EHOS's maintainers for a decision. An
+  application that keeps accounts plans each of these, and a test for each:
+  - Phoenix's `phx.gen.auth` with its magic link, which works once and for 15 minutes, and no
+    passwords.
+  - Its session cookie named with `__Host-`, apart from the EHOS session, and a session that ends
+    at `EHOS_SIGN_IN_ABSOLUTE`, and after `EHOS_SIGN_IN_IDLE` with no use.
+  - One sign-in form that gives the same answer whether an account exists or not.
+  - The link's token in no path or parameter that is logged, and the account's email redacted
+    from the logs.
+  - The mail sent through EHOS's mail API, at `external`, with `needs.mail` in `ehos.yaml` and an
+    agreement for each environment.
+  - Limits on sign-in requests by address and by client, and a daily cap on sign-in mail under
+    EHOS's limit for the workload. The client is the address the ingress controller appended to
+    `X-Forwarded-For`, never the leftmost entry and never `remote_ip`; behind a proxy that hides
+    the client, there is no limit by client.
+  - The web layer's rules for an account's request, its reads and its deletion, in the web
+    layer's `AGENTS.md`: among them, a command that names another account's record is refused, and
+    an account's form without its CSRF token is refused.
+  - The email in a table outside the contracts, never in an event; events name the account by a
+    random identifier, marked as the subject of its personal data.
+  - No role with `may_grant`, and a test of the domain that holds it.
 
 ## The phases
 
