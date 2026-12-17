@@ -24,6 +24,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DatabaseChannelBinding do
 
   @password "correct horse battery staple"
 
+  @unread "The installer could not read Postgrex's dependency"
+
+  @unread_warning """
+  The installer could not read Postgrex's dependency in mix.exs, so it was left as it is.
+  Require `">= 0.23.1"` or later: an earlier Postgrex ignores the channel binding
+  that config/runtime.exs sets, and sends the database password to a server that asks for
+  it in clear.
+  """
+
   describe "the Repo's channel binding in production" do
     setup do
       %{runtime: installed() |> content("config/runtime.exs")}
@@ -141,23 +150,32 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DatabaseChannelBinding do
       assert igniter |> install_again() |> dep(:postgrex) == {:postgrex, ">= 0.23.1"}
     end
 
-    test "is said, and left as it is, when its requirement is not a string" do
+    for {what, dep} <- [
+          {"its requirement is not a string", "{:postgrex, @postgrex}"},
+          {"its options are not literals", ~s|{:postgrex, ">= 0.0.0", only: @envs}|}
+        ] do
+      test "is said, and left as it is, when #{what}" do
+        igniter = postgrex_in(unquote(dep))
+
+        assert messages_starting(igniter.warnings, @unread) == [@unread_warning]
+        assert Igniter.Project.Deps.get_dep(igniter, :postgrex) == {:ok, unquote(dep)}
+      end
+    end
+
+    test "is said when the project's deps are not a list the installer reads" do
       igniter =
         phx_test_project()
         |> edit_file(
           "mix.exs",
-          &String.replace(&1, ~s|{:postgrex, ">= 0.0.0"}|, "{:postgrex, @pg}")
+          &String.replace(
+            &1,
+            "defp deps do",
+            "defp deps, do: Enum.concat([], listed_deps())\n\n  defp listed_deps do"
+          )
         )
         |> install_on()
 
-      assert messages_starting(igniter.warnings, "mix.exs names Postgrex") == [
-               """
-               mix.exs names Postgrex with a requirement the installer cannot read, so it was left as it
-               is. Make it `">= 0.23.1"` or later: an earlier Postgrex ignores the channel
-               binding that config/runtime.exs sets, and sends the database password to a server that
-               asks for it in clear.
-               """
-             ]
+      assert messages_starting(igniter.warnings, @unread) == [@unread_warning]
     end
   end
 
@@ -206,10 +224,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DatabaseChannelBinding do
     before <> after_block
   end
 
-  defp postgrex_after(dep) do
+  defp postgrex_after(dep), do: dep |> postgrex_in() |> apply_igniter!() |> dep(:postgrex)
+
+  defp postgrex_in(dep) do
     phx_test_project()
     |> edit_file("mix.exs", &String.replace(&1, ~s|{:postgrex, ">= 0.0.0"}|, dep))
-    |> install_again()
-    |> dep(:postgrex)
+    |> install_on()
   end
 end

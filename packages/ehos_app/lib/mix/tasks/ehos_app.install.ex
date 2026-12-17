@@ -1130,8 +1130,9 @@ if Code.ensure_loaded?(Igniter) do
     # Postgrex 0.23.1 brought `channel_binding`, which config/runtime.exs sets. An earlier Postgrex
     # takes the option without a word and logs in at its own default, which sends the password to
     # a server that asks for it in clear. A requirement that allows such a version, Phoenix's
-    # `">= 0.0.0"` among them, is raised, keeping the dependency's options; one the installer
-    # cannot read, such as a module attribute, is said.
+    # `">= 0.0.0"` among them, is raised, keeping the dependency's options. A declaration the
+    # installer cannot read as literals (a module attribute, a deps list it does not find) is
+    # left as it is and said, since writing over it could lose what the developer meant.
     @postgrex_floor "0.23.1"
 
     defp postgrex(igniter) do
@@ -1140,30 +1141,27 @@ if Code.ensure_loaded?(Igniter) do
           Igniter.Project.Deps.add_dep(igniter, {:postgrex, ">= #{@postgrex_floor}"})
 
         {:ok, dep} ->
-          raise_postgrex(igniter, Code.string_to_quoted(dep, emit_warnings: false))
+          require_postgrex_floor(igniter, Code.string_to_quoted(dep, emit_warnings: false))
 
-        {:error, _reason} ->
-          igniter
+        _unread ->
+          postgrex_unread(igniter)
       end
     end
 
-    defp raise_postgrex(igniter, {:ok, {:postgrex, requirement}}) when is_binary(requirement),
-      do: raise_postgrex(igniter, requirement, [])
+    defp require_postgrex_floor(igniter, {:ok, {:postgrex, requirement}})
+         when is_binary(requirement),
+         do: require_postgrex_floor(igniter, requirement, [])
 
-    defp raise_postgrex(igniter, {:ok, {:{}, _, [:postgrex, requirement, opts]}})
-         when is_binary(requirement) and is_list(opts),
-         do: raise_postgrex(igniter, requirement, opts)
-
-    defp raise_postgrex(igniter, _unread) do
-      Igniter.add_warning(igniter, """
-      mix.exs names Postgrex with a requirement the installer cannot read, so it was left as it
-      is. Make it `">= #{@postgrex_floor}"` or later: an earlier Postgrex ignores the channel
-      binding that config/runtime.exs sets, and sends the database password to a server that
-      asks for it in clear.
-      """)
+    defp require_postgrex_floor(igniter, {:ok, {:{}, _, [:postgrex, requirement, opts]}})
+         when is_binary(requirement) and is_list(opts) do
+      if Macro.quoted_literal?(opts),
+        do: require_postgrex_floor(igniter, requirement, opts),
+        else: postgrex_unread(igniter)
     end
 
-    defp raise_postgrex(igniter, requirement, opts) do
+    defp require_postgrex_floor(igniter, _unread), do: postgrex_unread(igniter)
+
+    defp require_postgrex_floor(igniter, requirement, opts) do
       if floor_met?(requirement) do
         igniter
       else
@@ -1174,6 +1172,15 @@ if Code.ensure_loaded?(Igniter) do
 
         Igniter.Project.Deps.add_dep(igniter, dep, yes?: true)
       end
+    end
+
+    defp postgrex_unread(igniter) do
+      Igniter.add_warning(igniter, """
+      The installer could not read Postgrex's dependency in mix.exs, so it was left as it is.
+      Require `">= #{@postgrex_floor}"` or later: an earlier Postgrex ignores the channel binding
+      that config/runtime.exs sets, and sends the database password to a server that asks for
+      it in clear.
+      """)
     end
 
     # Whether every version `requirement` allows is the floor or later. A requirement is
