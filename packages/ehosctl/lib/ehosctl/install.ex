@@ -1022,9 +1022,10 @@ defmodule Ehosctl.Install do
            "EHOS #{version} binds no sign-in to a database outside the installation to TLS.",
            Enum.join(
              [
-               "Its Jobs sign in to #{and_names(listed)} without channel binding. A person on " <>
-                 "the path with a certificate from the CA of an entry can take the managing " <>
-                 "role's password."
+               "Its Jobs, and the applications bound to #{and_names(listed)}, sign in to " <>
+                 "them without channel binding. A person on the path with a certificate from " <>
+                 "the CA of an entry can take the passwords of the managing role and of the " <>
+                 "applications' roles."
              ] ++
                kept_bindings(listed) ++
                ["Upgrade to #{@channel_binding_since} or later as soon as you can."],

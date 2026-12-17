@@ -4796,16 +4796,17 @@ defmodule EhosPlatform.Install do
   defp replaced(target, path, name),
     do: written_version(target, ["replace", "-f", path], :replaced, name)
 
-  # Only the version is printed, never the Secret, which holds the password. kubectl prints it
-  # last, after any warning the runner merges in.
+  # Only the version is printed, never the Secret, which holds the password. The runner merges
+  # stderr, so a warning can come before it or after it, on its line too: the version is the
+  # digits that start a line, as Kubernetes gives it.
   defp written_version(target, args, done, name) do
     with {:ok, output} <-
            kubectl_output(target, args ++ ["-o", "jsonpath={.metadata.resourceVersion}"]) do
-      case output |> String.split("\n") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == "")) do
-        [_ | _] = lines ->
-          {:ok, {done, List.last(lines)}}
+      case Regex.run(~r/^\d+/m, output) do
+        [version] ->
+          {:ok, {done, version}}
 
-        _none ->
+        nil ->
           {:error,
            "kubectl wrote the Secret #{@data_namespace}/#{ExternalDatabases.secret_name(name)} " <>
              "without saying its version"}

@@ -37,8 +37,8 @@ defmodule Ehosctl.ResourcesAddDatabase do
     8. It reads that Secret again. Another run for the same database, started at the same time,
        can replace it after this run wrote it and then be refused at its own last read of the
        release: the release would then go with this run's entry and the other run's password.
-       So a Secret of its own at another version is written again with this run's managing role,
-       and the outcome says so (ehos-tools#1674).
+       So a Secret of its own at another version, while the release lists this run's entry, is
+       written again with this run's managing role. Each of these the outcome says.
   """
 
   @behaviour Ehosctl.Command
@@ -248,8 +248,9 @@ defmodule Ehosctl.ResourcesAddDatabase do
         end
 
       Install.warn_failed_before(installed)
-      {made, version} = written
+      {made, secret_version} = written
       credentials = {parsed.options.username, password}
+      sent = List.last(kept[:external_databases])
 
       secret = %EhosPlatform.Secret{
         kind: :external_database_role,
@@ -257,8 +258,8 @@ defmodule Ehosctl.ResourcesAddDatabase do
         read_from: read_from(parsed.options.password_file)
       }
 
-      kept = still_written(name, entry, credentials, version, opts)
-      added = added(entry["name"], name, made, secret, kept)
+      rewritten = still_written(name, sent, credentials, secret_version, opts)
+      added = added(entry["name"], name, made, secret, rewritten)
       {:ok, %{done | text: Output.lines([added, "", done.text])}}
     end
   end
@@ -532,15 +533,16 @@ defmodule Ehosctl.ResourcesAddDatabase do
     end
   end
 
-  # What it wrote is there at the version Kubernetes gave it, or a run beside this one replaced
-  # it: written again at what is there now, so the release and the Secret go together.
-  defp still_written(name, entry, credentials, version, opts) do
+  # ehos-tools#1674: what it wrote is there at the version Kubernetes gave it, or another run
+  # replaced it. Written again only while the release lists this run's entry, which then goes
+  # with this run's managing role; a release that lists another's goes with the Secret as it is.
+  defp still_written(name, entry, credentials, secret_version, opts) do
     platform = Keyword.get(opts, :install, EhosPlatform.Install)
     database = entry["name"]
     secret = "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"
 
     case platform.external_secret_held(Install.platform_options(name, opts), database) do
-      {:ok, %{"metadata" => %{"resourceVersion" => ^version}}} ->
+      {:ok, %{"metadata" => %{"resourceVersion" => ^secret_version}}} ->
         []
 
       {:ok, nil} ->
@@ -553,7 +555,14 @@ defmodule Ehosctl.ResourcesAddDatabase do
         ]
 
       {:ok, held} ->
-        written_again(platform, name, database, credentials, held, secret, opts)
+        changed(
+          listed_as_sent?(name, entry, opts),
+          platform,
+          {name, opts},
+          entry,
+          credentials,
+          held
+        )
 
       {:error, message} ->
         [
@@ -565,10 +574,30 @@ defmodule Ehosctl.ResourcesAddDatabase do
     end
   end
 
-  defp written_again(platform, name, database, {username, password}, held, secret, opts) do
+  defp listed_as_sent?(name, entry, opts) do
+    {[sent], _dropped} = ExternalDatabases.read_back([entry])
+
+    case Install.installed(name, opts) do
+      {:ok, %{external_databases: listed}} -> Enum.member?(listed || [], sent)
+      _unread -> false
+    end
+  end
+
+  defp changed(false, _platform, _where, entry, _credentials, _held) do
+    [
+      Output.warning(
+        "The Secret #{secret_of(entry)} changed while this run installed.",
+        "The release no longer lists the entry of #{entry["name"]} this run gave, so " <>
+          "ehosctl left the Secret as it is. Run ehosctl resources check #{entry["name"]} to " <>
+          "see whether EHOS signs in."
+      )
+    ]
+  end
+
+  defp changed(true, platform, {name, opts}, entry, {username, password}, held) do
     case platform.write_external_secret(
            Install.platform_options(name, opts),
-           database,
+           entry["name"],
            username,
            password,
            held
@@ -576,17 +605,16 @@ defmodule Ehosctl.ResourcesAddDatabase do
       {:ok, _written} ->
         [
           Output.warning(
-            "Another run replaced the Secret #{secret} while this one installed.",
+            "The Secret #{secret_of(entry)} changed while this run installed.",
             "ehosctl wrote the managing role of this run into it again, so it goes with the " <>
-              "entry of #{database} in the release. The other run is refused at its last read " <>
-              "of the release."
+              "entry of #{entry["name"]} in the release."
           )
         ]
 
       {:error, message} ->
         [
           Output.warning(
-            "Another run replaced the Secret #{secret} while this one installed, and ehosctl " <>
+            "The Secret #{secret_of(entry)} changed while this run installed, and ehosctl " <>
               "could not write it again.",
             said(message) <>
               "\nWrite the managing role into it again, as the guide to databases outside " <>
@@ -596,9 +624,11 @@ defmodule Ehosctl.ResourcesAddDatabase do
     end
   end
 
-  # What a failure of the platform says, without the tool's output it may carry.
-  defp said(message) when is_binary(message), do: message
-  defp said(%EhosPlatform.Failure{said: said}), do: said
+  defp secret_of(entry), do: "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"
+
+  # What a failure of the platform says, with the tool's output, the password left out.
+  defp said(message),
+    do: message |> Ehosctl.PlatformReport.failure() |> Ehosctl.Failure.sentence()
 
   defp preview(entry, name, wanted) do
     secret = "#{ExternalDatabases.namespace()}/#{entry["managingRoleSecret"]}"

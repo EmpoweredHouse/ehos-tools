@@ -26,14 +26,24 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
     @moduledoc false
 
     # The first read gives `:installed`; a later one `:installed_again` when a test sets it, as
-    # when another command installed in between.
+    # when another command installed in between. Once this run installed, a read lists what it
+    # sent, as the release then does, unless a test sets `:installed_after`.
     def installed(opts) do
       send(self(), {:installed, opts})
       first = Process.get({__MODULE__, :installed})
 
-      if Process.put({__MODULE__, :read}, true),
-        do: Process.get({__MODULE__, :installed_again}, first),
-        else: first
+      read =
+        if Process.put({__MODULE__, :read}, true),
+          do: Process.get({__MODULE__, :installed_again}, first),
+          else: first
+
+      case {read, Process.get({__MODULE__, :installed_after})} do
+        {{:ok, installed}, listed} when is_list(listed) ->
+          {:ok, %{installed | external_databases: listed}}
+
+        _before ->
+          read
+      end
     end
 
     def mark(opts) do
@@ -57,6 +67,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
     defp installed(opts, :ok) do
       send(self(), {:server, Keyword.delete(opts, :secrets_written)})
+
+      {listed, _dropped} = ExternalDatabases.read_back(opts[:external_databases])
+
+      Process.put(
+        {__MODULE__, :installed_after},
+        Process.get({__MODULE__, :listed_after}, listed)
+      )
+
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
@@ -294,13 +312,63 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert {0, stdout, _stderr} = ehosctl(argv, opts)
 
       assert stdout =~
-               "! Another run replaced the Secret ehos-data/ehos-external-ledger while this " <>
-                 "one installed.\n  ehosctl wrote the managing role of this run into it again, " <>
-                 "so it goes with the entry of ledger in the release. The other run is refused " <>
-                 "at its last read of the release."
+               "! The Secret ehos-data/ehos-external-ledger changed while this run " <>
+                 "installed.\n  ehosctl wrote the managing role of this run into it again, so " <>
+                 "it goes with the entry of ledger in the release."
 
       assert_received {:replaced, replaced}
       assert replaced == ExternalDatabases.secret("ledger", "ehos_manager", @password, "2")
+      refute_holds(stdout)
+    end
+
+    # Both runs passed their last read, and the other's install came last: its entry and its
+    # password go together, so the Secret is left as it is.
+    test "leaves the Secret that changed when the release lists another entry of the database",
+         %{opts: opts, argv: argv} do
+      theirs = ExternalDatabases.secret("ledger", "another", "another-password", "2")
+      held = mock_secrets([nil, theirs])
+      Process.put({Platform, :listed_after}, [%{listed("ledger") | "port" => 6432}])
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case kubectl_step(args) do
+          ["get", "secret" | _] -> read(held.())
+          ["create", "-f", _path | _version] -> {"1", 0}
+        end
+      end)
+
+      assert {0, stdout, _stderr} = ehosctl(argv, opts)
+
+      assert stdout =~
+               "! The Secret ehos-data/ehos-external-ledger changed while this run " <>
+                 "installed.\n  The release no longer lists the entry of ledger this run gave, " <>
+                 "so ehosctl left the Secret as it is. Run ehosctl resources check ledger to " <>
+                 "see whether EHOS signs in."
+    end
+
+    test "says why it could not write the Secret that changed again", %{opts: opts, argv: argv} do
+      theirs = ExternalDatabases.secret("ledger", "another", "another-password", "2")
+      held = mock_secrets([nil, theirs])
+
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case kubectl_step(args) do
+          ["get", "secret" | _] ->
+            read(held.())
+
+          ["create", "-f", _path | _version] ->
+            {"1", 0}
+
+          ["replace", "-f", _path | _version] ->
+            {"Error from server (Conflict): the object has been modified\n", 1}
+        end
+      end)
+
+      assert {0, stdout, _stderr} = ehosctl(argv, opts)
+
+      assert stdout =~
+               "! The Secret ehos-data/ehos-external-ledger changed while this run installed, " <>
+                 "and ehosctl could not write it again.\n"
+
+      assert stdout =~ "Error from server (Conflict): the object has been modified"
       refute_holds(stdout)
     end
 
@@ -692,34 +760,37 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
   end
 
   # What runs on acme, `fields` over EHOS 0.30.0 with nothing else given.
-  defp runs(fields),
-    do:
-      Process.put(
-        {Platform, :installed},
-        {:ok,
-         Map.merge(
-           %{
-             running: @running,
-             digest: @digest,
-             host: @host,
-             sign_in: nil,
-             four_eyes: nil,
-             four_eyes_runs: nil,
-             mail: nil,
-             allowed_domains: nil,
-             allowed_image_prefixes: nil,
-             mark: nil,
-             external_databases: nil,
-             external_under_development: nil,
-             github_app: nil,
-             github_app_owner: nil,
-             warnings: [],
-             revision: 3,
-             last: nil
-           },
-           fields
-         )}
-      )
+  # What runs before the command, with nothing it installed yet.
+  defp runs(fields) do
+    Process.delete({Platform, :installed_after})
+
+    Process.put(
+      {Platform, :installed},
+      {:ok,
+       Map.merge(
+         %{
+           running: @running,
+           digest: @digest,
+           host: @host,
+           sign_in: nil,
+           four_eyes: nil,
+           four_eyes_runs: nil,
+           mail: nil,
+           allowed_domains: nil,
+           allowed_image_prefixes: nil,
+           mark: nil,
+           external_databases: nil,
+           external_under_development: nil,
+           github_app: nil,
+           github_app_owner: nil,
+           warnings: [],
+           revision: 3,
+           last: nil
+         },
+         fields
+       )}
+    )
+  end
 
   # EHOS 0.30.0's release, naming `image` and `chart`.
   defp release(image, chart, version \\ "0.30.0") do

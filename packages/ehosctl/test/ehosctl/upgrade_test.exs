@@ -1629,9 +1629,10 @@ defmodule Ehosctl.UpgradeTest do
 
       assert stderr ==
                "! EHOS 0.42.0 binds no sign-in to a database outside the installation to TLS.\n" <>
-                 "  Its Jobs sign in to ledger, audit and orders without channel binding. A " <>
-                 "person on the path with a certificate from the CA of an entry can take the " <>
-                 "managing role's password.\n" <>
+                 "  Its Jobs, and the applications bound to ledger, audit and orders, sign in " <>
+                 "to them without channel binding. A person on the path with a certificate " <>
+                 "from the CA of an entry can take the passwords of the managing role and of " <>
+                 "the applications' roles.\n" <>
                  "  The move keeps the channelBinding of ledger (prefer), and EHOS 0.43.0 or " <>
                  "later applies it again.\n" <>
                  "  Upgrade to 0.43.0 or later as soon as you can.\n" <>
@@ -1659,9 +1660,10 @@ defmodule Ehosctl.UpgradeTest do
 
       assert stderr ==
                "! EHOS 0.42.0 binds no sign-in to a database outside the installation to TLS.\n" <>
-                 "  Its Jobs sign in to ledger without channel binding. A person on the path " <>
-                 "with a certificate from the CA of an entry can take the managing role's " <>
-                 "password.\n" <>
+                 "  Its Jobs, and the applications bound to ledger, sign in to them without " <>
+                 "channel binding. A person on the path with a certificate from the CA of an " <>
+                 "entry can take the passwords of the managing role and of the applications' " <>
+                 "roles.\n" <>
                  "  Upgrade to 0.43.0 or later as soon as you can.\n" <>
                  "[installed]\n"
     end

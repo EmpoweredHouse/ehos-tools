@@ -27,9 +27,9 @@ defmodule Ehosctl.Upgrade do
   otherwise (ehos-tools#296), and the SMTP server it sends mail through (eh-os D-36), unless the
   `--smtp-*` options, `--mail-from` or `--no-mail` say otherwise. The databases outside the
   installation it lists are kept too (eh-os D-170, T-29), and a move to an EHOS before 0.30.0,
-  which has none, is refused while it lists one; a move to an EHOS before 0.43.0, which binds no
-  sign-in to them to TLS (eh-os D-240), is said before the question, and not refused. So is the installation's GitHub App (eh-os
-  D-222), unless `--github-app` registers another once the move is confirmed, and a move to an
+  which has none, is refused while it lists one. A move to an EHOS before 0.43.0, which binds no
+  sign-in to them to TLS (eh-os D-240), is warned of before the question, and not refused. The
+  installation's GitHub App is kept too (eh-os D-222), unless `--github-app` registers another once the move is confirmed, and a move to an
   EHOS before 0.40.0, which has none, is refused while there is one. The registry credential is
   `GHCR_TOKEN`, and the SMTP user's password `SMTP_PASSWORD`, as for `install`.
   """

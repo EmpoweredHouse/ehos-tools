@@ -6463,7 +6463,8 @@ defmodule EhosPlatform.InstallTest do
 
           ["replace", "-f", path | _version] ->
             send(test, {:replaced, Jason.decode!(File.read!(path))})
-            {"43", 0}
+            # jsonpath ends no line, so a warning after it can follow on the same line.
+            {"43Warning: a line after\n", 0}
         end
       end)
 
