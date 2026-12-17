@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl upgrade` warns before a move to an EHOS from 0.30.0 to before 0.43.0 while the installation lists a database outside it and runs 0.43.0 or later: that EHOS and its applications do not bind the sign-in to the database to TLS. The warning names each `channelBinding` that the move keeps. It does not refuse the move, since a rollback may be needed.
-time: 2026-12-17T10:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1686
