@@ -1,0 +1,22 @@
+# The database login is bound to its TLS connection (SCRAM-SHA-256-PLUS): a server that holds a
+# trusted certificate but is not the database gets no password, and cannot pass the login on.
+# EHOS gives `require`, or for a database outside its installation the value its administrator
+# chose: `prefer` binds when the server offers it, `disable` never binds. Unset, it is required.
+# Postgrex's own default, `prefer`, sends the password to a server that asks for it in clear.
+database_channel_binding =
+  case System.get_env("DATABASE_CHANNEL_BINDING", "") do
+    value when value in ["", "require"] ->
+      :require
+
+    "prefer" ->
+      :prefer
+
+    "disable" ->
+      :disable
+
+    _other ->
+      raise "DATABASE_CHANNEL_BINDING is not require, prefer or disable. " <>
+              "Set it to one of these values, or unset it to require channel binding."
+  end
+
+config <%= inspect(@app) %>, <%= inspect(@repo) %>, channel_binding: database_channel_binding

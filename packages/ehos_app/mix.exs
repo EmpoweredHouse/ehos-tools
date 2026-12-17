@@ -114,6 +114,9 @@ defmodule EhosApp.MixProject do
       # once it allows 8.
       {:idna, "~> 8.0", only: :test, override: true},
       {:hammox, "~> 1.0", only: :test},
+      # The tests log in with the options the template configures to a server that poses as the
+      # database, through the Postgrex the installer requires.
+      {:postgrex, "~> 0.23.1", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
       {:dialyxir, "~> 1.4", only: :test, runtime: false},
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false}

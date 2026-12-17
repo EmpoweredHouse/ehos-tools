@@ -100,6 +100,21 @@ defmodule Mix.Tasks.EhosApp.InstallCase do
     Config.Reader.read!(Path.join(dir, "config/config.exs"), env: env)
   end
 
+  # The configuration `script` makes in production with exactly `env` of the variables it reads,
+  # read from a map in place of the process's environment, which the other tests share.
+  def read_runtime(script, env) do
+    script =
+      script
+      |> String.replace("System.get_env(", "Map.get(env, ")
+      |> String.replace("System.fetch_env!(", "Map.fetch!(env, ")
+
+    if script =~ "System.", do: raise(ArgumentError, "the script reads the environment otherwise")
+
+    Config.Reader.eval!("config/runtime.exs", "import Config\nenv = #{inspect(env)}\n" <> script,
+      env: :prod
+    )
+  end
+
   # The project as it is, applied, and the installer run on it: a second run, or a first on a
   # project the test has shaped.
   def install_on(igniter, argv \\ []) do

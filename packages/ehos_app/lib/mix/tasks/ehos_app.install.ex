@@ -498,6 +498,7 @@ if Code.ensure_loaded?(Igniter) do
       )
       |> Igniter.Project.Config.configure_new("test.exs", app, [health, :server], false)
       |> runtime_config(app, repo, pins)
+      |> postgrex()
       |> bus(pins)
       |> allow_seed(pins)
       |> telemetry(app, repo)
@@ -1103,6 +1104,11 @@ if Code.ensure_loaded?(Igniter) do
         igniter
         |> drop_port(path)
         |> ehos_runtime(path, "EHOS_ISSUER", render("runtime_prod.exs", app: app, repo: repo))
+        |> ehos_runtime(
+          path,
+          "DATABASE_CHANNEL_BINDING",
+          render("runtime_channel_binding.exs", app: app, repo: repo)
+        )
         |> runtime_bus(path, pins)
         |> ehos_runtime(
           path,
@@ -1119,6 +1125,83 @@ if Code.ensure_loaded?(Igniter) do
         to its `config_env() == :prod` section.
         """)
       end
+    end
+
+    # Postgrex 0.23.1 brought `channel_binding`, which config/runtime.exs sets. An earlier Postgrex
+    # takes the option without a word and logs in at its own default, which sends the password to
+    # a server that asks for it in clear. A requirement that allows such a version, Phoenix's
+    # `">= 0.0.0"` among them, is raised, keeping the dependency's options; one the installer
+    # cannot read, such as a module attribute, is said.
+    @postgrex_floor "0.23.1"
+
+    defp postgrex(igniter) do
+      case Igniter.Project.Deps.get_dep(igniter, :postgrex) do
+        {:ok, nil} ->
+          Igniter.Project.Deps.add_dep(igniter, {:postgrex, ">= #{@postgrex_floor}"})
+
+        {:ok, dep} ->
+          raise_postgrex(igniter, Code.string_to_quoted(dep, emit_warnings: false))
+
+        {:error, _reason} ->
+          igniter
+      end
+    end
+
+    defp raise_postgrex(igniter, {:ok, {:postgrex, requirement}}) when is_binary(requirement),
+      do: raise_postgrex(igniter, requirement, [])
+
+    defp raise_postgrex(igniter, {:ok, {:{}, _, [:postgrex, requirement, opts]}})
+         when is_binary(requirement) and is_list(opts),
+         do: raise_postgrex(igniter, requirement, opts)
+
+    defp raise_postgrex(igniter, _unread) do
+      Igniter.add_warning(igniter, """
+      mix.exs names Postgrex with a requirement the installer cannot read, so it was left as it
+      is. Make it `">= #{@postgrex_floor}"` or later: an earlier Postgrex ignores the channel
+      binding that config/runtime.exs sets, and sends the database password to a server that
+      asks for it in clear.
+      """)
+    end
+
+    defp raise_postgrex(igniter, requirement, opts) do
+      if floor_met?(requirement) do
+        igniter
+      else
+        dep =
+          if opts == [],
+            do: {:postgrex, ">= #{@postgrex_floor}"},
+            else: {:postgrex, ">= #{@postgrex_floor}", opts}
+
+        Igniter.Project.Deps.add_dep(igniter, dep, yes?: true)
+      end
+    end
+
+    # Whether every version `requirement` allows is the floor or later. A requirement is
+    # clauses joined by `and` and `or`, so the earliest version one allows is one it names, the
+    # patch after one it names, or `0.0.0`: if none of those below the floor matches, none does.
+    defp floor_met?(requirement) do
+      case Version.parse_requirement(requirement) do
+        {:ok, parsed} ->
+          requirement
+          |> below_floor()
+          |> Enum.all?(&(not Version.match?(&1, parsed)))
+
+        :error ->
+          false
+      end
+    end
+
+    defp below_floor(requirement) do
+      floor = Version.parse!(@postgrex_floor)
+
+      ~r/\d+\.\d+(?:\.\d+)?/
+      |> Regex.scan(requirement)
+      |> Enum.flat_map(fn [named] ->
+        version = Version.parse!(if named =~ ~r/^\d+\.\d+$/, do: named <> ".0", else: named)
+        [version, %{version | patch: version.patch + 1}]
+      end)
+      |> then(&[Version.parse!("0.0.0") | &1])
+      |> Enum.filter(&(Version.compare(&1, floor) == :lt))
     end
 
     # A project kept on a commit of its own ehos_contract gets no ehos_bus, so no bus it lacks.
