@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The generated CI runs `ehosctl` 0.73.0 instead of 0.72.0, and runs it only if the binary
+      has the SHA-256 of 0.73.0. An upgrade replaces the workflow that 0.50.0 wrote, if the
+      developer did not change it.
+time: 2026-12-17T17:45:59.000000Z
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1698
