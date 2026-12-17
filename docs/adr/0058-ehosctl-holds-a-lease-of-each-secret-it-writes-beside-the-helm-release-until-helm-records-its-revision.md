@@ -9,8 +9,8 @@ consulted: [EmpoweredHouse/ehos-tools#1674, EmpoweredHouse/ehos-tools#1688, Empo
 
 ## In short
 
-Three settings of EHOS keep a password in a separate object in the cluster: a database outside
-the installation, the mail server and the GitHub App. `ehosctl` writes the password first, then
+Three settings of EHOS keep a password in a separate object: a database outside the
+installation, the mail server and the GitHub App. `ehosctl` writes the password first, then
 installs EHOS with the setting. Two administrators can change the same setting at the same
 moment, from two computers. The cluster can then keep the setting of one and the password of the
 other. EHOS then cannot sign in to the database, send mail or reach GitHub. With this decision,
