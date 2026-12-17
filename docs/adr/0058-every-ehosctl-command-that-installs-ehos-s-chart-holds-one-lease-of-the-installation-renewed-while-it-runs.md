@@ -138,8 +138,8 @@ runs at once, so nothing needs to be put back.
   of a manifest that carries the `metadata.resourceVersion` the run holds, which Kubernetes refuses
   when another run changed it since. When a write is refused for its version, or times out, the run
   reads the Lease again: one whose `holderIdentity` is the run's own is held, at the version read.
-  A renewal moves the 90-second deadline only when that read shows the `renewTime` it wrote, and
-  the deadline counts from before the write, of the take as of each renewal.
+  A renewal moves the 90-second deadline only when that read shows the `renewTime` it wrote. For
+  the take and for each renewal alike, the deadline counts from the moment before the write.
 - **Expiry.** An existing Lease is taken only when it is free (no holder) or expired: its
   `renewTime` plus its duration is before the taker's clock. A Lease whose `renewTime` is more than
   its duration after the taker's clock is refused as held, saying that the two computers' clocks
