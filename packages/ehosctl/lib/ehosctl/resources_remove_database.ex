@@ -114,7 +114,11 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
     deleted =
       platform.delete_external_secret(
         Ehosctl.Install.platform_options(name, opts) ++
-          [progress: &Ehosctl.PlatformReport.progress/1],
+          [
+            progress: &Ehosctl.PlatformReport.progress/1,
+            # T-58: the delete, too, waits for nothing once the Lease is lost.
+            held: fn -> Ehosctl.InstallLease.check(Keyword.fetch!(opts, :lease)) end
+          ],
         database,
         held
       )
@@ -138,15 +142,30 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
            ""
          )
          |> Ehosctl.PlatformReport.failure()
-         |> Ehosctl.Failure.with_to_do(
-           "EHOS runs without the database. Delete the Secret once the server answers:",
-           [
-             "kubectl --kubeconfig #{kubeconfig(name, opts)} --context " <>
-               "#{Shell.word("ehos-" <> name)} -n #{ExternalDatabases.namespace()} delete " <>
-               "secret #{Shell.word(ExternalDatabases.secret_name(database))}"
-           ]
-         )}
+         |> Ehosctl.Failure.with_to_do(read_first(held), by_hand(name, database, opts))}
     end
+  end
+
+  # The Secret read before the install is the one to delete: one that changed since, such as one
+  # another command wrote for a database of the same name, is kept.
+  defp read_first(held) do
+    "EHOS runs without the database. Once the server answers, delete the Secret only if the " <>
+      "first command prints #{get_in(held, ["metadata", "uid"])} " <>
+      "#{get_in(held, ["metadata", "resourceVersion"])}:"
+  end
+
+  defp by_hand(name, database, opts) do
+    kubectl =
+      "kubectl --kubeconfig #{kubeconfig(name, opts)} --context " <>
+        "#{Shell.word("ehos-" <> name)} -n #{ExternalDatabases.namespace()}"
+
+    secret = Shell.word(ExternalDatabases.secret_name(database))
+
+    [
+      "#{kubectl} get secret #{secret} -o " <>
+        Shell.word("jsonpath={.metadata.uid} {.metadata.resourceVersion}"),
+      "#{kubectl} delete secret #{secret}"
+    ]
   end
 
   defp kubeconfig(name, opts),

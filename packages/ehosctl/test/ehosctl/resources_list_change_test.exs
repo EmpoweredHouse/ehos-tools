@@ -57,11 +57,17 @@ defmodule Ehosctl.ResourcesListChangeTest do
 
     def external_secret(opts, name) do
       send(self(), {:read_secret, opts, name})
-      Process.get({__MODULE__, :secret}, {:ok, %{"metadata" => %{"resourceVersion" => "41"}}})
+
+      Process.get(
+        {__MODULE__, :secret},
+        {:ok, %{"metadata" => %{"uid" => "5f1c", "resourceVersion" => "41"}}}
+      )
     end
 
     def delete_external_secret(opts, name, held) do
       send(self(), {:delete_secret, opts, name, held})
+      # T-58: what the Lease answers just before the delete.
+      send(self(), {:held_at_delete, opts[:held].()})
       Process.get({__MODULE__, :deleted}, {:ok, :deleted})
     end
   end
@@ -180,7 +186,10 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert server[:external_databases] == [listed("audit")]
 
       assert_received {:delete_secret, _opts, "ledger",
-                       %{"metadata" => %{"resourceVersion" => "41"}}}
+                       %{"metadata" => %{"uid" => "5f1c", "resourceVersion" => "41"}}}
+
+      # The delete is asked under the Lease the install held.
+      assert_received {:held_at_delete, :ok}
     end
 
     test "takes the last entry away with an empty list, and keeps a Secret it did not make", %{
@@ -213,7 +222,11 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "ehosctl could not delete the Secret ehos-data/ehos-external-ledger of its " <>
                  "managing role:\nkubectl could not reach the cluster\n" <>
                  "What to do:\n" <>
-                 "  EHOS runs without the database. Delete the Secret once the server answers:\n" <>
+                 "  EHOS runs without the database. Once the server answers, delete the Secret " <>
+                 "only if the first command prints 5f1c 41:\n" <>
+                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data get " <>
+                 "secret ehos-external-ledger -o " <>
+                 "'jsonpath={.metadata.uid} {.metadata.resourceVersion}'\n" <>
                  "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data delete " <>
                  "secret ehos-external-ledger\n"
     end

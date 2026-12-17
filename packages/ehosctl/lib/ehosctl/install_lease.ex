@@ -254,8 +254,9 @@ defmodule Ehosctl.InstallLease do
         free(lease, version, name)
 
       {:DOWN, ^ref, :process, _renewer, _reason} ->
-        # The Lease was lost, or the renewer failed: it is left to expire.
-        :ok
+        # The Lease was lost, or the renewer failed while the Lease may still name this run: the
+        # Lease says which, and one still this run's is freed at the version read.
+        lease.platform |> lease().read() |> changed_free(lease, name)
     end
   end
 

@@ -122,8 +122,10 @@ runs at once, so nothing needs to be put back.
 - **Asked before each step.** The platform asks a function `install/4` passes as `:held` whether the
   Lease is still held, before each step of `server/1` that changes the cluster: the pull
   credential, the removal of an earlier Service, the Traefik switch, the prerequisites, the
-  installation's authority, the Secrets' write, the cluster's name, the console's certificate,
-  Helm, and the restarts with their unmark. `:held` answers yes only while the renewer runs and
+  installation's authority, the public certificates' accounts, the Secrets' write, the cluster's
+  name, the console's certificate, Helm, and the restarts with their unmark. A move to a new host
+  also asks before the console's Certificate for that host is applied and deleted, and before the
+  installation's CA is removed. `:held` answers yes only while the renewer runs and
   its last successful renewal is younger than 90 seconds on the run's monotonic clock. Before that 90-second deadline, no other run can take
   the 120-second Lease, as in client-go's leader election. When `:held` answers no, the run is
   refused there, saying what it did before. A caller of the platform that passes no `:held`, such
@@ -142,8 +144,8 @@ runs at once, so nothing needs to be put back.
   the expiry, less a request's 10. NTP keeps them within one.
 - **Freed.** The run stops the renewer and waits for it, so no renewal is under way, and takes the
   version it last held. It then frees the Lease by `replace` at that version, with no holder. A free
-  refused for its version reads the Lease: its own, it frees at the version read; another run's, it
-  says the Lease was lost. A free that fails is said beside the command's outcome, never fails a
+  refused for its version, or one whose renewer already ended, reads the Lease: its own, it frees
+  at the version read; another run's, it says the Lease was lost. A free that fails is said beside the command's outcome, never fails a
   command that passed, and leaves the Lease to expire.
 - **Refusing.** A run that finds the Lease held refuses before it changes the cluster, with the
   holder and the time the Lease expires unless renewed, and says that another install of this

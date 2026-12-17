@@ -297,18 +297,28 @@ defmodule Ehosctl.InstallLeaseTest do
     test "a renewal with no answer that the Lease shows moves the deadline",
          %{opts: opts, monotonic: monotonic} do
       test = self()
+      renewed = DateTime.add(@now, 30)
 
-      stub(ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+      stub(ClusterLeaseMock, :replace, fn _platform, spec, _version ->
+        send(test, {:renewing, spec.renewed})
         {:error, "no answer"}
       end)
 
       InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
+        # Each renewal writes a later time than the take, and the Lease shows the one it wrote,
+        # at a version of its own.
+        stub(ClockMock, :now, fn -> renewed end)
+
         stub(ClusterLeaseMock, :read, fn _platform ->
           send(test, :reread)
-          {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "1"}}
+          {:ok, %{holder: lease.holder, renewed: renewed, duration: 120, version: "2"}}
         end)
 
+        assert_receive {:renewing, ^renewed}
+
         :atomics.put(monotonic, 1, 60_000)
+        # The second read after this one belongs to a renewal that started at 60 seconds.
+        flush()
         assert_receive :reread
         assert_receive :reread
         :atomics.put(monotonic, 1, 120_000)
@@ -327,7 +337,8 @@ defmodule Ehosctl.InstallLeaseTest do
 
       expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
 
-      expect(ClusterLeaseMock, :read, fn _platform ->
+      # The renewer's read, then the free's, after the renewer ended.
+      expect(ClusterLeaseMock, :read, 2, fn _platform ->
         {:ok, %{holder: "abc other@desk", renewed: @now, duration: 120, version: "9"}}
       end)
 
@@ -342,6 +353,30 @@ defmodule Ehosctl.InstallLeaseTest do
 
       # A lost Lease is not freed: it is another run's now.
       refute_received :renewing
+    end
+
+    # A renewer that failed leaves the Lease naming this run: the free reads it, and frees it.
+    test "frees the Lease at the version read when the renewer failed while the Lease is still this run's",
+         %{opts: opts} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, spec, version ->
+        send(test, {:replaced, spec.holder, version})
+        {:ok, "5"}
+      end)
+
+      InstallLease.held("acme", opts, fn lease ->
+        stub(ClusterLeaseMock, :read, fn _platform ->
+          {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "4"}}
+        end)
+
+        ref = Process.monitor(lease.renewer)
+        Process.exit(lease.renewer, :kill)
+        assert_receive {:DOWN, ^ref, :process, _renewer, :killed}
+        @done
+      end)
+
+      assert_received {:replaced, nil, "4"}
     end
   end
 

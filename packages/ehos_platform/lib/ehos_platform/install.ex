@@ -327,7 +327,9 @@ defmodule EhosPlatform.Install do
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
       it. It is asked before each step that changes the cluster: the pull credential, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
-      the Secrets' write, the cluster's name, the console's certificate, Helm, and the restarts.
+      the public certificates' accounts, the Secrets' write, the cluster's name, the console's
+      certificate, Helm, and the restarts; in a move, also before the console's `Certificate` for
+      the new host is applied and deleted, and before the installation's CA is removed.
       A refusal there names the step it came before. None: nothing is asked.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
@@ -662,7 +664,8 @@ defmodule EhosPlatform.Install do
         # The certificate can take minutes: read again before the cluster names the new host.
         checked: fn ->
           with :ok <- unchanged_since(target, chart_opts), do: written.()
-        end
+        end,
+        held: &held(opts, &1)
       ] ++ Keyword.take(opts, [:certificate_timeout, :addresses_timeout])
     )
   end
@@ -1017,6 +1020,11 @@ defmodule EhosPlatform.Install do
   defp domain_records(_target, nil, _chart_opts, _opts), do: {:ok, nil}
 
   defp domain_records(target, public, chart_opts, opts) do
+    with :ok <- held(opts, "the public certificates' accounts"),
+         do: accounted(target, public, chart_opts, opts)
+  end
+
+  defp accounted(target, public, chart_opts, opts) do
     case accounts(target, public, chart_opts) do
       {:ok, challenge, accounts} ->
         values = %{
@@ -4757,7 +4765,8 @@ defmodule EhosPlatform.Install do
   `write_external_secret/4` replaces one: another is kept, and the answer says why. Returns
   `:deleted`, `:absent` when there is none, or `{:kept, why}`.
 
-  Options as `installed/1`'s, and `:progress`.
+  Options as `installed/1`'s, `:progress`, and `:held` as `server/1` takes it, asked before the
+  delete.
   """
   @spec delete_external_secret(keyword(), String.t(), map() | nil) ::
           {:ok, :deleted | :absent | {:kept, String.t()}} | {:error, Failure.message()}
@@ -4765,8 +4774,13 @@ defmodule EhosPlatform.Install do
 
   def delete_external_secret(opts, name, held) do
     case ExternalDatabases.holder(held, name) do
-      :ours -> with {:ok, target} <- tunnel_target(opts), do: external_deleted(target, name, held)
-      {:theirs, why} -> {:ok, {:kept, why}}
+      :ours ->
+        with :ok <- held(opts, "the removal of the managing role's Secret"),
+             {:ok, target} <- tunnel_target(opts),
+             do: external_deleted(target, name, held)
+
+      {:theirs, why} ->
+        {:ok, {:kept, why}}
     end
   end
 

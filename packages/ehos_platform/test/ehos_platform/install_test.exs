@@ -2962,6 +2962,59 @@ defmodule EhosPlatform.InstallTest do
       assert "publicCertificates.enabled=true" in upgrade
     end
 
+    # ehos-tools T-58: a move asks too, before the accounts, the console's Certificate and the CA.
+    test "asks whether the Lease is held before each step of a move that changes the cluster, and stops at a no",
+         %{opts: opts, dir: dir} do
+      steps = [
+        "the pull credential",
+        "the removal of an earlier Service",
+        "the Traefik switch",
+        "the prerequisites",
+        "the installation's authority",
+        "the public certificates' accounts",
+        "the console's certificate for the new host",
+        "the removal of the console's Certificate",
+        "the Secrets' write",
+        "the console's certificate",
+        "Helm",
+        "the removal of the installation's CA",
+        "the restarts"
+      ]
+
+      test = self()
+
+      for {before, lost_at} <- Enum.with_index(steps) do
+        File.write!(Path.join(dir, "ca.crt"), "the installation's CA")
+        calls = move_calls()
+        serve_zone(public_zone())
+        Process.put(:asked, 0)
+
+        held = fn ->
+          asked = Process.get(:asked)
+          Process.put(:asked, asked + 1)
+
+          if asked == lost_at do
+            send(test, {:lost, length(calls.())})
+            {:error, "Another install took the Lease."}
+          else
+            :ok
+          end
+        end
+
+        assert Install.server(Keyword.put(opts, :held, held)) ==
+                 {:error,
+                  "Another install took the Lease. The install stopped before #{before}; " <>
+                    "what came before it stays."}
+
+        assert_received {:lost, made}
+
+        # After the no, the run only reads.
+        assert calls.()
+               |> Enum.drop(made)
+               |> Enum.all?(fn {_program, args} -> "get" in args or "history" in args end)
+      end
+    end
+
     # The console's certificate can take minutes: the release is read again before CoreDNS's rule.
     test "names the new host in the cluster only when the release is still at the mark read after the certificate",
          %{opts: opts, dir: dir} do
@@ -6655,6 +6708,19 @@ defmodule EhosPlatform.InstallTest do
                {:ok, {:kept, "it does not have the label app.kubernetes.io/managed-by: ehosctl"}}
 
       assert Install.delete_external_secret(opts, "ledger", nil) == {:ok, :absent}
+    end
+
+    # ehos-tools T-58: a run that lost the Lease after the install deletes nothing.
+    test "delete_external_secret/3 deletes nothing once the Lease is lost", %{opts: opts} do
+      ours =
+        put_in(ExternalDatabases.secret("ledger", "old", "old", "41"), ["metadata", "uid"], "u-1")
+
+      held = fn -> {:error, "Another install took the Lease."} end
+
+      assert Install.delete_external_secret(Keyword.put(opts, :held, held), "ledger", ours) ==
+               {:error,
+                "Another install took the Lease. The install stopped before the removal of " <>
+                  "the managing role's Secret; what came before it stays."}
     end
 
     test "external_secret/2 reads the Secret without its data, or none", %{opts: opts} do
