@@ -3046,8 +3046,17 @@ defmodule EhosPlatform.InstallTest do
           end
         end
 
+        # ehos-tools#1700: after Helm, the refusal also says what the move changed for people
+        # and pipelines, which a run again does not say.
+        moved =
+          "EHOS moved from ehos.152-70-8-238.sslip.io to ehos.client.example: each person must " <>
+            "sign in again. In each repository of an application, run `gh variable set " <>
+            "EHOSCTL_URL --repo OWNER/REPOSITORY --body https://ehos.client.example` and `gh " <>
+            "variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY`. Give any other pipeline " <>
+            "the new EHOSCTL_URL, and #{Path.join(dir, "ca.crt")} as EHOSCTL_CA_FILE."
+
         assert Install.server(Keyword.put(opts, :held, held)) ==
-                 {:error, stopped("Another install took the Lease.", before)}
+                 {:error, stopped("Another install took the Lease.", before, moved)}
 
         assert_received {:lost, made}
 
@@ -9472,7 +9481,7 @@ defmodule EhosPlatform.InstallTest do
 
   # The refusal of a run that lost the Lease before `before`: after Helm, it names what did not
   # run and is marked applied (ehos-tools#1700).
-  defp stopped(message, before) do
+  defp stopped(message, before, notice \\ nil) do
     case left_after_helm(before) do
       nil ->
         "#{message} The install stopped before #{before}; what came before it stays."
@@ -9480,7 +9489,8 @@ defmodule EhosPlatform.InstallTest do
       left ->
         EhosPlatform.Failure.applied(
           "#{message} Helm installed the chart, and the install stopped before #{before}. " <>
-            "These steps did not run: #{left}. What came before them stays."
+            "These steps did not run: #{left}. What came before them stays." <>
+            if(notice, do: " " <> notice, else: "")
         )
     end
   end
