@@ -225,8 +225,8 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "  EHOS runs without the database. Once the server answers and no other install " <>
                  "runs, delete the Secret. Kubernetes refuses this delete once the Secret changed " <>
                  "since ehosctl read it:\n" <>
-                 "  printf '%s' '{\"apiVersion\":\"v1\",\"kind\":\"DeleteOptions\"," <>
-                 "\"preconditions\":{\"resourceVersion\":\"41\",\"uid\":\"5f1c\"}}' | kubectl " <>
+                 ~s[  printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
+                 ~s["preconditions":{"resourceVersion":"41","uid":"5f1c"}}' | kubectl ] <>
                  "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
                  "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger -f -\n"
     end
@@ -270,8 +270,8 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "of its managing role with the second. Kubernetes refuses that delete once the " <>
                  "Secret changed since ehosctl read it:\n" <>
                  "  ehosctl install --installation acme --version 0.30.0\n" <>
-                 "  printf '%s' '{\"apiVersion\":\"v1\",\"kind\":\"DeleteOptions\"," <>
-                 "\"preconditions\":{\"resourceVersion\":\"41\",\"uid\":\"5f1c\"}}' | kubectl " <>
+                 ~s[  printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
+                 ~s["preconditions":{"resourceVersion":"41","uid":"5f1c"}}' | kubectl ] <>
                  "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
                  "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger -f -\n"
 

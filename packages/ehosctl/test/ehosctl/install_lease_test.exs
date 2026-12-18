@@ -100,8 +100,8 @@ defmodule Ehosctl.InstallLeaseTest do
                    "delete the Lease first. Kubernetes refuses this delete once that install " <>
                    "renewed the Lease again:",
                to_do: [
-                 "printf '%s' '{\"apiVersion\":\"v1\",\"kind\":\"DeleteOptions\"," <>
-                   "\"preconditions\":{\"resourceVersion\":\"3\"}}' | #{kubectl} delete --raw " <>
+                 ~s[printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
+                   ~s["preconditions":{"resourceVersion":"3"}}' | #{kubectl} delete --raw ] <>
                    "/apis/coordination.k8s.io/v1/namespaces/ehos-system/leases/ehosctl-install -f -"
                ]
              )}
