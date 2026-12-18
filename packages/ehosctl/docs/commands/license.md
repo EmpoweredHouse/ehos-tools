@@ -86,6 +86,8 @@ answer brings new licenses and revocations. If EmpoweredHouse gave you a new lic
 
 An Enterprise license turns on the Enterprise features. EmpoweredHouse issues it after it checks
 the legal name of the company and agrees the terms with you. The installation must be registered.
+Its license must allow a report: the state of the request and the Enterprise license come only in
+the answer to a report. If the license allows no report, EHOS refuses the request.
 
 1. Run `ehosctl license request-enterprise`. At a terminal, `ehosctl` asks for the legal name of
    the company, the country where it is registered and an email to contact. It offers the company

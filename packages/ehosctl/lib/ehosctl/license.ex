@@ -442,6 +442,13 @@ defmodule Ehosctl.License do
   defp request_refused(%{"error" => "invalid_legal_name"}), do: " Check --legal-name."
   defp request_refused(%{"error" => "invalid_country"}), do: " Check --country."
   defp request_refused(%{"error" => "invalid_contact"}), do: " Check --contact."
+  # EHOS's sentence is the one every call to the license server gives; ehosctl adds why it holds
+  # for a request.
+  defp request_refused(%{"error" => "no_report"}),
+    do:
+      " The state of a request and the Enterprise license come only in the answer to a " <>
+        "report, so EHOS sent no request."
+
   defp request_refused(_body), do: nil
 
   # EHOS's refusal of a second open request does not carry the open one: EHOS keeps it from the

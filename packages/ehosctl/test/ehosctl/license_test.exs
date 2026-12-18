@@ -831,6 +831,24 @@ defmodule Ehosctl.LicenseTest do
       end
     end
 
+    test "says why a license that allows no report cannot ask for Enterprise",
+         %{provider: provider, opts: opts} do
+      # EHOS's sentence (eh-os `license_live.ex`, `refusal(:no_report)`).
+      message =
+        "The license in force allows no report, so EHOS sends nothing to the license server. " <>
+          "Install a new license from its file to change it."
+
+      api(provider, "POST", "/api/v1/license/enterprise-request", 409, %{
+        "error" => "no_report",
+        "message" => message
+      })
+
+      assert ehosctl(~w(license request-enterprise --legal-name Kestrow --country PL), opts) ==
+               {1, "",
+                "ehosctl: #{message} The state of a request and the Enterprise license come " <>
+                  "only in the answer to a report, so EHOS sent no request.\n"}
+    end
+
     test "says EHOS's words when the license server refuses or does not answer",
          %{provider: provider, opts: opts} do
       message =
