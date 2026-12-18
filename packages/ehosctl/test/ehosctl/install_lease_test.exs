@@ -383,6 +383,8 @@ defmodule Ehosctl.InstallLeaseTest do
 
           assert_receive {:retried, "6", after_conflict}, 2_000
           assert after_conflict < 250
+          # The renewer records the renewal once the write answered, after the message.
+          renewed_at(lease, 60_000)
           :atomics.put(monotonic, 1, 120_000)
           assert InstallLease.check(lease) == :ok
           @done
@@ -440,6 +442,20 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
 
       assert_received {:replaced, nil, "4"}
+    end
+  end
+
+  defp renewed_at(lease, at, tries \\ 100) do
+    cond do
+      :atomics.get(lease.renewed, 1) == at ->
+        :ok
+
+      tries == 0 ->
+        flunk("the renewal was not recorded")
+
+      true ->
+        Process.sleep(5)
+        renewed_at(lease, at, tries - 1)
     end
   end
 
