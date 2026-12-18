@@ -514,13 +514,30 @@ defmodule Ehosctl.LicenseTest do
             %{@waiting | "asked_at" => "yesterday"},
             %{@waiting | "state" => "licensed"},
             Map.merge(@waiting, %{"state" => "closed", "reason" => ""}),
-            Map.merge(@waiting, %{"state" => "closed", "reason" => String.duplicate("a", 1001)})
+            Map.merge(@waiting, %{"state" => "closed", "reason" => String.duplicate("a", 8001)})
           ] do
         api(provider, "GET", "/api/v1/license", 200, asked(request))
 
         assert {0, json, ""} = ehosctl(~w(license show --json), opts)
         assert Map.fetch!(Jason.decode!(json), "enterprise_request") == nil
       end
+    end
+
+    test "keeps a reason that EHOS made longer than 1000 bytes when it escaped it",
+         %{provider: provider, opts: opts} do
+      # 990 bytes from the issuer, 3 of them newlines that EHOS serves as <U+000A>.
+      reason = String.duplicate("a", 987) <> String.duplicate("<U+000A>", 3)
+
+      api(
+        provider,
+        "GET",
+        "/api/v1/license",
+        200,
+        asked(Map.merge(@waiting, %{"state" => "closed", "reason" => reason}))
+      )
+
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+      assert enterprise_lines(stdout) =~ "Reason                   #{reason}\n"
     end
 
     test "shows no line for the request from an EHOS that does not report one",

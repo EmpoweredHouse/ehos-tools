@@ -41,7 +41,9 @@ defmodule Ehosctl.License do
   @request_states ~w(waiting accepted licensed closed)
   @request_token ~r/\A[A-Za-z0-9._-]{1,128}\z/
   @max_legal_name 200
-  @max_reason 1000
+  # The issuer writes 1000 bytes at most, and EHOS serves each control or format character in it
+  # as `<U+XXXX>`, 8 bytes for 1, so the reason EHOS serves can be 8 times longer.
+  @max_reason 8_000
   # An address of RFC 5321 in ASCII with no control character or space, as the protocol bounds a
   # contact; the license server checks it again.
   @contact ~r/\A[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+\z/
