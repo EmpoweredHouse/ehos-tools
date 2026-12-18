@@ -158,8 +158,9 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
 
   defp secret_left(entry, name, held, opts),
     do:
-      {"Then delete the Secret #{secret(entry["name"])} of its managing role with the second. " <>
-         "Kubernetes refuses that delete once the Secret changed since ehosctl read it:",
+      {"Then, once `ehosctl resources list --installation #{Shell.word(name)}` no longer lists " <>
+         "#{entry["name"]}, delete the Secret #{secret(entry["name"])} of its managing role with " <>
+         "the second. Kubernetes refuses that delete once the Secret changed since ehosctl read it:",
        [by_hand(name, entry["name"], held, opts)]}
 
   # The Secret read before the install is the one to delete: one that changed since, such as one

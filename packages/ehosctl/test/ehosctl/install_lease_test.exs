@@ -82,7 +82,8 @@ defmodule Ehosctl.InstallLeaseTest do
     test "is refused while another run holds the Lease, with nothing run or written",
          %{opts: opts} do
       kubectl =
-        "kubectl --kubeconfig #{Path.join(opts[:home], "acme/kubeconfig")} --context ehos-acme"
+        "kubectl --kubeconfig #{EhosPlatform.Shell.word(Path.join(opts[:home], "acme/kubeconfig"))} " <>
+          "--context ehos-acme"
 
       for {renewed, refusal} <- [
             {DateTime.add(@now, -30),

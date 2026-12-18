@@ -1953,7 +1953,8 @@ defmodule Ehosctl.Install do
 
   defp finished_after_helm(failure, true, name, wanted, opts) do
     again =
-      "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
+      kept_credentials(Keyword.get(opts, :keep_smtp_password, false)) <>
+        "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
         EhosPlatform.Shell.word(wanted["version"])
 
     advice = "Once no other install of #{name} runs, run the install again, which does them"
@@ -1968,6 +1969,11 @@ defmodule Ehosctl.Install do
         ])
     end
   end
+
+  # A command that keeps the mail, such as a change of the databases, read neither credential from
+  # the shell; its install, run again, must not write one left there.
+  defp kept_credentials(true), do: "env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET "
+  defp kept_credentials(false), do: ""
 
   defp with_owner(nil, _owner), do: nil
   defp with_owner(app, nil), do: app

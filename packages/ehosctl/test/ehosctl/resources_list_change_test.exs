@@ -215,7 +215,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert {1, _stdout, stderr} =
                ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
 
-      kubeconfig = Path.join([opts[:home], "acme", "kubeconfig"])
+      kubeconfig = EhosPlatform.Shell.word(Path.join([opts[:home], "acme", "kubeconfig"]))
 
       assert stderr ==
                "ehosctl: acme no longer lists the database ledger outside the installation. " <>
@@ -259,17 +259,19 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert {1, _stdout, stderr} =
                ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
 
-      kubeconfig = Path.join([opts[:home], "acme", "kubeconfig"])
+      kubeconfig = EhosPlatform.Shell.word(Path.join([opts[:home], "acme", "kubeconfig"]))
 
       assert stderr ==
                "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
                  "restarts.\n" <>
                  "What to do:\n" <>
                  "  Once no other install of acme runs, run the install again, which does them, " <>
-                 "with the first command. Then delete the Secret ehos-data/ehos-external-ledger " <>
+                 "with the first command. Then, once `ehosctl resources list --installation " <>
+                 "acme` no longer lists ledger, delete the Secret ehos-data/ehos-external-ledger " <>
                  "of its managing role with the second. Kubernetes refuses that delete once the " <>
                  "Secret changed since ehosctl read it:\n" <>
-                 "  ehosctl install --installation acme --version 0.30.0\n" <>
+                 "  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install " <>
+                 "--installation acme --version 0.30.0\n" <>
                  ~s[  printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
                  ~s["preconditions":{"resourceVersion":"41","uid":"5f1c"}}' | kubectl ] <>
                  "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
@@ -293,7 +295,8 @@ defmodule Ehosctl.ResourcesListChangeTest do
                "ehosctl: Lost after Helm.\n" <>
                  "What to do:\n" <>
                  "  Once no other install of acme runs, run the install again, which does them:\n" <>
-                 "  ehosctl install --installation acme --version 0.30.0\n"
+                 "  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install " <>
+                 "--installation acme --version 0.30.0\n"
     end
 
     # EHOS's check before the upgrade refuses while a resource binding names the database.

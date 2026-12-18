@@ -184,8 +184,12 @@ upgrade while a resource binding names the database, and `ehosctl` then deletes 
 on the database stays.
 
 If the command loses the lock after Helm installed the chart, it stops before the Secret's delete.
-It then names the steps that did not run. It also gives the commands that finish them: the same
-install again, and a delete of the Secret that Kubernetes refuses once the Secret changed since.
+It then names the steps that did not run. It also gives the commands that finish them:
+
+- The same install again, with `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` unset, because
+  this command writes neither.
+- A delete of the Secret. Run it only once `ehosctl resources list` no longer lists the database.
+  Kubernetes refuses the delete once the Secret changed since `ehosctl` read it.
 
 ## Next steps
 
