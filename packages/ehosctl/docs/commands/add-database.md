@@ -103,8 +103,9 @@ works. To change the value later, see
    installation holds it, from any computer, `ehosctl` refuses and writes nothing. The refusal
    says who holds the lock and until when. Run the command again once that install ended. The
    lock is held until the command ends. If a computer whose clock is ahead of this one holds the
-   lock, the refusal gives the `kubectl` command that deletes the lock. Run it only when you know
-   that the install on that computer ended.
+   lock, the refusal gives two `kubectl` commands: one shows who holds the lock, and the other
+   deletes it. Run the delete only when you know that the install on that computer ended, and the
+   first command shows what the refusal names.
 8. It reads the Helm release again. If another command installed or upgraded EHOS before this
    read, `ehosctl` refuses and writes nothing. Run the command again.
 9. It reads the Secret `ehos-external-<name>` in the namespace `ehos-data`. If `ehosctl` did not
@@ -184,7 +185,7 @@ on the database stays.
 
 If the command loses the lock after Helm installed the chart, it stops before the Secret's delete.
 It then names the steps that did not run. It also gives the commands that finish them: the same
-install again, and the delete of the Secret it read, at the version it read.
+install again, a command that shows whether the Secret is still the one it read, and the delete.
 
 ## Next steps
 

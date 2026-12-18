@@ -81,7 +81,8 @@ defmodule Ehosctl.InstallLeaseTest do
 
     test "is refused while another run holds the Lease, with nothing run or written",
          %{opts: opts} do
-      kubeconfig = Path.join(opts[:home], "acme/kubeconfig")
+      kubectl =
+        "kubectl --kubeconfig #{Path.join(opts[:home], "acme/kubeconfig")} --context ehos-acme"
 
       for {renewed, refusal} <- [
             {DateTime.add(@now, -30),
@@ -89,12 +90,21 @@ defmodule Ehosctl.InstallLeaseTest do
                "until 17 December 2026, 10:01 UTC, unless it renews it. ehosctl changed nothing. " <>
                "Run the command again once that install ended."},
             {DateTime.add(@now, 600),
-             "abc other@desk renewed the Lease of acme at 17 December 2026, 10:10 UTC, later " <>
-               "than the clock of this computer. ehosctl changed nothing. Set the clocks of both " <>
-               "computers to the right time, then run the command again. If the install on that " <>
-               "computer ended without freeing the Lease, delete the Lease first, with: kubectl " <>
-               "--kubeconfig #{kubeconfig} --context ehos-acme -n ehos-system delete lease " <>
-               "ehosctl-install"}
+             Ehosctl.Failure.new("ehosctl changed nothing.",
+               reason:
+                 "abc other@desk renewed the Lease of acme at 17 December 2026, 10:10 UTC, " <>
+                   "later than the clock of this computer.",
+               advice:
+                 "Set the clocks of both computers to the right time, then run the command " <>
+                   "again. If the install on that computer ended without freeing the Lease, " <>
+                   "delete the Lease first: only if the first command prints abc other@desk 3, " <>
+                   "run the second right after it.",
+               to_do: [
+                 "#{kubectl} -n ehos-system get lease ehosctl-install -o " <>
+                   "'jsonpath={.spec.holderIdentity} {.metadata.resourceVersion}'",
+                 "#{kubectl} -n ehos-system delete lease ehosctl-install"
+               ]
+             )}
           ] do
         expect(ClusterLeaseMock, :read, fn _platform ->
           {:ok, %{holder: "abc other@desk", renewed: renewed, duration: 120, version: "3"}}
@@ -346,7 +356,7 @@ defmodule Ehosctl.InstallLeaseTest do
       conflict_at = :atomics.new(1, signed: true)
 
       capture_io(:stderr, fn ->
-        InstallLease.held("acme", Keyword.put(opts, :renew_every, 500), fn lease ->
+        InstallLease.held("acme", Keyword.put(opts, :renew_every, 2_000), fn lease ->
           stub(ClockMock, :now, fn -> DateTime.add(@now, 30) end)
 
           stub(ClusterLeaseMock, :replace, fn _platform, _spec, version ->
@@ -381,8 +391,9 @@ defmodule Ehosctl.InstallLeaseTest do
               else: {:error, "no answer"}
           end)
 
-          assert_receive {:retried, "6", after_conflict}, 2_000
-          assert after_conflict < 250
+          assert_receive {:retried, "6", after_conflict}, 6_000
+          # The next renewal would write 2 seconds after the conflict.
+          assert after_conflict < 1_000
           # The renewer records the renewal once the write answered, after the message.
           renewed_at(lease, 60_000)
           :atomics.put(monotonic, 1, 120_000)
