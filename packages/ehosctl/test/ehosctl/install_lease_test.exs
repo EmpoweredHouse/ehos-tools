@@ -97,12 +97,12 @@ defmodule Ehosctl.InstallLeaseTest do
                advice:
                  "Set the clocks of both computers to the right time, then run the command " <>
                    "again. If the install on that computer ended without freeing the Lease, " <>
-                   "delete the Lease first: only if the first command prints abc other@desk 3, " <>
-                   "run the second right after it.",
+                   "delete the Lease first. Kubernetes refuses this delete once that install " <>
+                   "renewed the Lease again:",
                to_do: [
-                 "#{kubectl} -n ehos-system get lease ehosctl-install -o " <>
-                   "'jsonpath={.spec.holderIdentity} {.metadata.resourceVersion}'",
-                 "#{kubectl} -n ehos-system delete lease ehosctl-install"
+                 "printf '%s' '{\"apiVersion\":\"v1\",\"kind\":\"DeleteOptions\"," <>
+                   "\"preconditions\":{\"resourceVersion\":\"3\"}}' | #{kubectl} delete --raw " <>
+                   "/apis/coordination.k8s.io/v1/namespaces/ehos-system/leases/ehosctl-install -f -"
                ]
              )}
           ] do

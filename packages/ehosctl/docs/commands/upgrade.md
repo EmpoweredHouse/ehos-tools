@@ -59,9 +59,8 @@ Before `upgrade` changes anything:
   `upgrade` changes nothing and registers no GitHub App. The refusal says who holds the lock and
   until when. Run it again once that install ended. A run that stopped holds the lock for
   2 minutes at most. If a computer whose clock is ahead of this one holds the lock, the refusal
-  gives two `kubectl` commands: one shows who holds the lock, and the other deletes it. Run the
-  delete only when you know that the install on that computer ended, and the first command shows
-  what the refusal names.
+  gives the `kubectl` command that deletes it. Run it only when you know that the install on that
+  computer ended. Kubernetes refuses the delete once that install renewed the lock again.
 - If `upgrade` loses the lock after Helm installed the chart, it stops before its next step. It
   names the steps that did not run, such as the restarts. Run `ehosctl install` with the version
   it gives, once no other install runs: it does those steps. `upgrade` to the same version

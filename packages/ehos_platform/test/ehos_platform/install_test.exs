@@ -3052,8 +3052,8 @@ defmodule EhosPlatform.InstallTest do
           "EHOS moved from ehos.152-70-8-238.sslip.io to ehos.client.example: each person must " <>
             "sign in again. In each repository of an application, run `gh variable set " <>
             "EHOSCTL_URL --repo OWNER/REPOSITORY --body https://ehos.client.example` and `gh " <>
-            "variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY`. Give any other pipeline " <>
-            "the new EHOSCTL_URL, and #{Path.join(dir, "ca.crt")} as EHOSCTL_CA_FILE."
+            "variable delete EHOSCTL_CA_PEM --repo OWNER/REPOSITORY`. `ehosctl trusts list --app " <>
+            "APPLICATION` lists the repositories. Give any other pipeline the new EHOSCTL_URL, and #{Path.join(dir, "ca.crt")} as EHOSCTL_CA_FILE."
 
         assert Install.server(Keyword.put(opts, :held, held)) ==
                  {:error, stopped("Another install took the Lease.", before, moved)}

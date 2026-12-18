@@ -395,7 +395,7 @@ defmodule EhosPlatform.Install do
          {:ok, public} <- public_certificates(target, dir, opts),
          :ok <- allowed_with(allowed_domains, public),
          # ehos-tools#1700: a move that stops after Helm says what only the move run says.
-         opts = Keyword.put(opts, :moved_notice, moved_notice(public, host, ca_file)),
+         opts = Keyword.put(opts, :moved_notice, moved_notice(public, host, ca_file, opts)),
          {:ok, smtp_password} <- smtp_password(target, opts),
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
@@ -735,20 +735,20 @@ defmodule EhosPlatform.Install do
 
   # What `moved/3` and the Next commands say, for a move that stopped after Helm: the run again
   # finds the move done, and says none of it.
-  defp moved_notice(%{moving_from: host}, host, ca_file),
+  defp moved_notice(%{moving_from: host}, host, ca_file, opts),
     do:
       "The CA of the installation no longer signs the console: delete EHOSCTL_CA_PEM from each " <>
         "repository of an application, with `#{ca_pem()}`, and give any other pipeline " <>
-        "#{ca_file} as EHOSCTL_CA_FILE."
+        "#{ca_file} as EHOSCTL_CA_FILE. `#{listed(opts)}` lists the repositories."
 
-  defp moved_notice(%{moving_from: old}, host, ca_file),
+  defp moved_notice(%{moving_from: old}, host, ca_file, opts),
     do:
       "EHOS moved from #{old} to #{host}: each person must sign in again. In each repository " <>
         "of an application, run `gh variable set EHOSCTL_URL --repo OWNER/REPOSITORY --body " <>
-        "https://#{host}` and `#{ca_pem()}`. Give any other pipeline the new EHOSCTL_URL, and " <>
-        "#{ca_file} as EHOSCTL_CA_FILE."
+        "https://#{host}` and `#{ca_pem()}`. `#{listed(opts)}` lists the repositories. Give " <>
+        "any other pipeline the new EHOSCTL_URL, and #{ca_file} as EHOSCTL_CA_FILE."
 
-  defp moved_notice(_public, _host, _ca_file), do: nil
+  defp moved_notice(_public, _host, _ca_file, _opts), do: nil
 
   defp waiting_addresses(_target, []), do: :ok
 
@@ -2913,7 +2913,8 @@ defmodule EhosPlatform.Install do
 
   Options: `:held`, as `server/1` takes it, asked before each cluster's restart, since the wait for
   the one before can be long. It runs after Helm, so a no is said as an install that stopped after
-  Helm, and marked applied.
+  Helm, and marked applied; `:moved_notice`, a sentence `server/1` gives for a move, is added to
+  it.
   """
   @spec restart_outdated_databases(t(), keyword()) :: :ok | {:error, Failure.message()}
   def restart_outdated_databases(%__MODULE__{} = target, opts \\ []) do

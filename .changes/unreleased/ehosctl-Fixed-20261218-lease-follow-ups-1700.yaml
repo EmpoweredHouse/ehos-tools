@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    An install, an upgrade or a change of the databases outside the installation that loses the lock after Helm installed the chart now names the steps that did not run and gives the command that finishes them. `resources remove-database` also gives the commands that delete the Secret it read, at the version it read.
+    An install, an upgrade or a change of the databases outside the installation that loses the lock after Helm installed the chart now names the steps that did not run and gives the command that finishes them. `resources remove-database` also gives the command that deletes the Secret it read, which Kubernetes refuses once the Secret changed since.
 time: 2026-12-18T11:00:02.000000+01:00
 custom:
     Breaking: "No"

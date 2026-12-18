@@ -143,7 +143,7 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
            ""
          )
          |> Ehosctl.PlatformReport.failure()
-         |> Ehosctl.Failure.with_to_do(read_first(held), by_hand(name, database, opts))}
+         |> Ehosctl.Failure.with_to_do(read_first(), [by_hand(name, database, held, opts)])}
     end
   end
 
@@ -158,31 +158,28 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
 
   defp secret_left(entry, name, held, opts),
     do:
-      {"Then delete the Secret #{secret(entry["name"])} of its managing role only if the second " <>
-         "prints #{get_in(held, ["metadata", "uid"])} " <>
-         "#{get_in(held, ["metadata", "resourceVersion"])}, and run the third right after it:",
-       by_hand(name, entry["name"], opts)}
+      {"Then delete the Secret #{secret(entry["name"])} of its managing role with the second. " <>
+         "Kubernetes refuses that delete once the Secret changed since ehosctl read it:",
+       [by_hand(name, entry["name"], held, opts)]}
 
   # The Secret read before the install is the one to delete: one that changed since, such as one
   # another command wrote for a database of the same name, is kept.
-  defp read_first(held) do
-    "EHOS runs without the database. Once the server answers and no other install runs, delete " <>
-      "the Secret only if the first command prints #{get_in(held, ["metadata", "uid"])} " <>
-      "#{get_in(held, ["metadata", "resourceVersion"])}, and run the second right after it:"
-  end
+  defp read_first,
+    do:
+      "EHOS runs without the database. Once the server answers and no other install runs, " <>
+        "delete the Secret. Kubernetes refuses this delete once the Secret changed since ehosctl " <>
+        "read it:"
 
-  defp by_hand(name, database, opts) do
-    kubectl =
-      "kubectl --kubeconfig #{kubeconfig(name, opts)} --context " <>
-        "#{Shell.word("ehos-" <> name)} -n #{ExternalDatabases.namespace()}"
-
-    secret = Shell.word(ExternalDatabases.secret_name(database))
-
-    [
-      "#{kubectl} get secret #{secret} -o " <>
-        Shell.word("jsonpath={.metadata.uid} {.metadata.resourceVersion}"),
-      "#{kubectl} delete secret #{secret}"
-    ]
+  defp by_hand(name, database, held, opts) do
+    Ehosctl.KubectlDelete.command(
+      "kubectl --kubeconfig #{kubeconfig(name, opts)} --context #{Shell.word("ehos-" <> name)}",
+      "/api/v1/namespaces/#{ExternalDatabases.namespace()}/secrets/" <>
+        ExternalDatabases.secret_name(database),
+      %{
+        "uid" => get_in(held, ["metadata", "uid"]),
+        "resourceVersion" => get_in(held, ["metadata", "resourceVersion"])
+      }
+    )
   end
 
   defp kubeconfig(name, opts),

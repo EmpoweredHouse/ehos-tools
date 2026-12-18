@@ -223,13 +223,12 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "managing role:\nkubectl could not reach the cluster\n" <>
                  "What to do:\n" <>
                  "  EHOS runs without the database. Once the server answers and no other install " <>
-                 "runs, delete the Secret only if the first command prints 5f1c 41, and run the " <>
-                 "second right after it:\n" <>
-                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data get " <>
-                 "secret ehos-external-ledger -o " <>
-                 "'jsonpath={.metadata.uid} {.metadata.resourceVersion}'\n" <>
-                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data delete " <>
-                 "secret ehos-external-ledger\n"
+                 "runs, delete the Secret. Kubernetes refuses this delete once the Secret changed " <>
+                 "since ehosctl read it:\n" <>
+                 "  printf '%s' '{\"apiVersion\":\"v1\",\"kind\":\"DeleteOptions\"," <>
+                 "\"preconditions\":{\"resourceVersion\":\"41\",\"uid\":\"5f1c\"}}' | kubectl " <>
+                 "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
+                 "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger -f -\n"
     end
 
     # ehos-tools#1700: Helm took the database out of the list, and the run lost the Lease before
@@ -268,14 +267,13 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "What to do:\n" <>
                  "  Once no other install of acme runs, run the install again, which does them, " <>
                  "with the first command. Then delete the Secret ehos-data/ehos-external-ledger " <>
-                 "of its managing role only if the second prints 5f1c 41, and run the third " <>
-                 "right after it:\n" <>
+                 "of its managing role with the second. Kubernetes refuses that delete once the " <>
+                 "Secret changed since ehosctl read it:\n" <>
                  "  ehosctl install --installation acme --version 0.30.0\n" <>
-                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data get " <>
-                 "secret ehos-external-ledger -o " <>
-                 "'jsonpath={.metadata.uid} {.metadata.resourceVersion}'\n" <>
-                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data delete " <>
-                 "secret ehos-external-ledger\n"
+                 "  printf '%s' '{\"apiVersion\":\"v1\",\"kind\":\"DeleteOptions\"," <>
+                 "\"preconditions\":{\"resourceVersion\":\"41\",\"uid\":\"5f1c\"}}' | kubectl " <>
+                 "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
+                 "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger -f -\n"
 
       refute_received {:delete_secret, _opts, _name, _held}
     end

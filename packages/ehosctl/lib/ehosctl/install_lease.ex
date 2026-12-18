@@ -105,23 +105,22 @@ defmodule Ehosctl.InstallLease do
   end
 
   # A Lease renewed ahead of this computer's clock cannot be shown to be live or dead from here:
-  # the refusal names the commands that delete it, for the person who knows its install ended,
-  # and only while it still holds the renewal this run read.
+  # the refusal names the command that deletes it, for the person who knows its install ended,
+  # and only at the version this run read, so a renewal since keeps it.
   defp deletable({:refused, :clock, lease}, name, opts),
-    do: {:refused, {:clock, delete_commands(name, opts)}, lease}
+    do: {:refused, {:clock, delete_command(lease, name, opts)}, lease}
 
   defp deletable(decision, _name, _opts), do: decision
 
-  defp delete_commands(name, opts) do
-    [namespace, lease] = String.split(EhosPlatform.InstallLease.place(), "/")
+  defp delete_command(lease, name, opts) do
+    [namespace, lease_name] = String.split(EhosPlatform.InstallLease.place(), "/")
     kubeconfig = Shell.word(Path.join([Ehosctl.Server.home(opts), name, "kubeconfig"]))
-    kubectl = "kubectl --kubeconfig #{kubeconfig} --context #{Shell.word("ehos-" <> name)}"
 
-    [
-      "#{kubectl} -n #{namespace} get lease #{lease} -o " <>
-        Shell.word("jsonpath={.spec.holderIdentity} {.metadata.resourceVersion}"),
-      "#{kubectl} -n #{namespace} delete lease #{lease}"
-    ]
+    Ehosctl.KubectlDelete.command(
+      "kubectl --kubeconfig #{kubeconfig} --context #{Shell.word("ehos-" <> name)}",
+      "/apis/coordination.k8s.io/v1/namespaces/#{namespace}/leases/#{lease_name}",
+      %{"resourceVersion" => lease.version}
+    )
   end
 
   defp expired?(%{renewed: nil}, _now), do: true
@@ -173,7 +172,7 @@ defmodule Ehosctl.InstallLease do
          "#{until(lease)}. ehosctl changed nothing. Run the command again once that install " <>
          "ended."}
 
-  defp refused({:clock, commands}, lease, name),
+  defp refused({:clock, command}, lease, name),
     do:
       {:error, :refused,
        Ehosctl.Failure.new("ehosctl changed nothing.",
@@ -183,9 +182,8 @@ defmodule Ehosctl.InstallLease do
          advice:
            "Set the clocks of both computers to the right time, then run the command again. If " <>
              "the install on that computer ended without freeing the Lease, delete the Lease " <>
-             "first: only if the first command prints #{holder_said(lease)} #{lease.version}, " <>
-             "run the second right after it.",
-         to_do: commands
+             "first. Kubernetes refuses this delete once that install renewed the Lease again:",
+         to_do: [command]
        )}
 
   defp holder_said(%{holder: nil}), do: "another run"
