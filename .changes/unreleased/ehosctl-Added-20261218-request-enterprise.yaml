@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Added
-body: '`ehosctl license request-enterprise` asks EmpoweredHouse for an Enterprise license through the installation, which signs the request: it takes the legal name, the country and an optional contact from flags, or asks for them at a terminal, and prints the state of the request and the date of the promised decision. `ehosctl license show` shows the state of the last request, its dates, and the Enterprise license or the reason for the close.'
+body: |-
+    `ehosctl license request-enterprise` asks EmpoweredHouse for an Enterprise license through the installation, which signs the request: it takes the legal name, the country and an optional contact from flags, or asks for them at a terminal, and prints the state of the request and the date of the promised decision. `ehosctl license show` shows the state of the last request, its dates, and the Enterprise license or the reason for the close.
 time: 2026-12-18T18:57:05.106831+01:00
 custom:
     Breaking: "No"
