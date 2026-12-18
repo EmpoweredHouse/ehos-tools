@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Added
-body: |-
-    An entry of a database outside the installation keeps its `channelBinding` when an install or an upgrade reads it back, and the check refuses any value but `require`, `prefer` or `disable`
-time: 2026-12-16T17:53:03.416605+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2625

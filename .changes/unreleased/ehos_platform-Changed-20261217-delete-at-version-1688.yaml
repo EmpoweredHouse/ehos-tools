@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Changed
-body: |-
-    `EhosPlatform.Install.delete_external_secret/3` deletes a database's Secret only at the uid and version that `external_secret/2` read before the install, and keeps one that changed since. It replaces `delete_external_secret/2`.
-time: 2026-12-17T18:00:01.000000+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/ehos-tools#1688

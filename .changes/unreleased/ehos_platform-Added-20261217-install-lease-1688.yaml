@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Added
-body: |-
-    `EhosPlatform.InstallLease` reads and writes the installation's Lease, `ehos-system/ehosctl-install`, each write at a version, so a caller can hold it while it installs EHOS's chart. `EhosPlatform.Install.server/1` takes `:held`, a function it asks before each step that changes the cluster, and stops when it answers that the Lease is lost.
-time: 2026-12-17T18:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1688

@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Changed
-body: |-
-    The Traefik that `ehosctl install` and `ehosctl upgrade` install writes an access line for each HTTP request it routes, in JSON on standard output. The line holds Traefik's own fields, among them the client's address, the time, the method, the host, the path without its query string, the status, the router and the backend's address, and no header. Its own lines are JSON too. EHOS keeps these lines in its security logs once its chart collects them (eh-os D-244).
-time: 2026-12-16T23:40:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2313
