@@ -331,6 +331,60 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
+    # A renewal with no answer and no read, then a conflict whose read shows the Lease still
+    # this run's at an earlier renewal: a write at the version read renews it at once, well
+    # before the next renewal is due.
+    test "a renewal that meets this run's own Lease renews it again at once",
+         %{opts: opts, monotonic: monotonic} do
+      test = self()
+      calls = :counters.new(2, [])
+      conflict_at = :atomics.new(1, signed: true)
+
+      capture_io(:stderr, fn ->
+        InstallLease.held("acme", Keyword.put(opts, :renew_every, 500), fn lease ->
+          stub(ClockMock, :now, fn -> DateTime.add(@now, 30) end)
+
+          stub(ClusterLeaseMock, :replace, fn _platform, _spec, version ->
+            :counters.add(calls, 1, 1)
+
+            case :counters.get(calls, 1) do
+              1 ->
+                {:error, "no answer"}
+
+              2 ->
+                :atomics.put(monotonic, 1, 60_000)
+                :atomics.put(conflict_at, 1, System.monotonic_time(:millisecond))
+                :conflict
+
+              3 ->
+                after_conflict =
+                  System.monotonic_time(:millisecond) - :atomics.get(conflict_at, 1)
+
+                send(test, {:retried, version, after_conflict})
+                {:ok, "7"}
+
+              _later ->
+                :conflict
+            end
+          end)
+
+          stub(ClusterLeaseMock, :read, fn _platform ->
+            :counters.add(calls, 2, 1)
+
+            if :counters.get(calls, 2) == 2,
+              do: {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "6"}},
+              else: {:error, "no answer"}
+          end)
+
+          assert_receive {:retried, "6", after_conflict}, 2_000
+          assert after_conflict < 250
+          :atomics.put(monotonic, 1, 120_000)
+          assert InstallLease.check(lease) == :ok
+          @done
+        end)
+      end)
+    end
+
     test "a renewal another run took loses the Lease, and check/1 says so", %{opts: opts} do
       test = self()
 

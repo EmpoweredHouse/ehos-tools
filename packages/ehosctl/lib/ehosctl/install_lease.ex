@@ -217,9 +217,9 @@ defmodule Ehosctl.InstallLease do
     end
   end
 
-  # A renewal that went through with no answer holds the Lease from when it was written; one whose
-  # Lease still holds an earlier renewal only gives the version, and keeps the deadline it had.
-  # A Lease another run took is lost.
+  # A renewal that went through with no answer holds the Lease from when it was written. A Lease
+  # that still holds an earlier renewal of this run is renewed again at once, at the version read;
+  # until a write passes, the deadline stays where it was. A Lease another run took is lost.
   defp reread(state, spec, at) do
     case lease().read(state.platform) do
       {:ok, %{holder: holder} = lease} when holder == state.holder ->
@@ -234,7 +234,17 @@ defmodule Ehosctl.InstallLease do
   end
 
   defp own_read(state, lease, at, true), do: renewal_passed(state, lease.version, at)
-  defp own_read(state, lease, _at, false), do: {:ok, %{state | version: lease.version}}
+  defp own_read(state, lease, _at, false), do: renewed_again(state, lease.version)
+
+  # Once only: a write that fails again is tried at the next renewal.
+  defp renewed_again(state, version) do
+    at = clock().monotonic()
+
+    case lease().replace(state.platform, spec(state.holder), version) do
+      {:ok, version} -> renewal_passed(state, version, at)
+      _refused_or_failed -> {:ok, %{state | version: version}}
+    end
+  end
 
   defp written?(%{renewed: nil}, _spec), do: false
   defp written?(lease, spec), do: DateTime.compare(lease.renewed, spec.renewed) == :eq
