@@ -4,7 +4,8 @@ A license turns on the Enterprise features that it names. EHOS runs in full with
 `ehosctl license show` shows the licenses of the installation, and `ehosctl license install`
 installs a license from the file that EmpoweredHouse gave you. `ehosctl license register`
 registers the installation with the license server of EmpoweredHouse, and `ehosctl license refresh`
-sends the report of the installation now. The console's **License** page does the same. The [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
+sends the report of the installation now. `ehosctl license request-enterprise` asks
+EmpoweredHouse for an Enterprise license. The console's **License** page does the same. The [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page.
 
 ```sh
@@ -15,6 +16,7 @@ cat kestrow.license | ehosctl license install -
 ehosctl license register
 ehosctl license refresh
 ehosctl license report off
+ehosctl license request-enterprise --legal-name "Kestrow sp. z o.o." --country PL
 ```
 
 ## Before you start
@@ -35,6 +37,8 @@ command and records the refusal.
 - a table of each license that the installation holds;
 - the license server that the installation calls, if the chart names one;
 - the last registration;
+- the state of the last request for Enterprise, with its dates, and the Enterprise license or the
+  reason for the close;
 - the content of the report: full, or only its minimum;
 - the last report, exactly as EHOS sent it.
 
@@ -77,6 +81,39 @@ The installation sends a report to the license server at the interval that its l
 answer brings new licenses and revocations. If EmpoweredHouse gave you a new license, run
 `ehosctl license refresh` to get it now. If the license server does not answer within 10 seconds,
 `ehosctl` says so, and the licenses that the installation holds stay in force.
+
+## Ask for an Enterprise license
+
+An Enterprise license turns on the Enterprise features. EmpoweredHouse issues it after it checks
+the legal name of the company and agrees the terms with you. The installation must be registered.
+
+1. Run `ehosctl license request-enterprise`. At a terminal, `ehosctl` asks for the legal name of
+   the company, the country where it is registered and an email to contact. It offers the company
+   that you gave at the registration as the legal name.
+2. Read the question, and answer `y`. EHOS signs the request with the key of the installation, and
+   sends it to the license server.
+
+`ehosctl` then prints the state of the request and the date by which EmpoweredHouse promises a
+decision: 2 days after the request. If you give no contact, EmpoweredHouse writes to the email of
+the registration.
+
+In a script, give each value as a flag: `--legal-name`, `--country`, such as `PL`, and `--contact`,
+which you can leave out. `ehosctl` then sends the request without a question. At a terminal,
+`--yes` sends it without a question.
+
+The installation has one open request at most. If it has one, `ehosctl` refuses a new request and
+prints the state of the open one. You can ask again when the request is licensed or closed.
+
+`ehosctl license show` shows the state of the request:
+
+| State | What it means |
+| --- | --- |
+| waiting for a decision | EmpoweredHouse received the request. It promises a decision by the date shown. |
+| accepted | EmpoweredHouse accepted the request. When you agree the terms, it promises the license within 1 day. |
+| licensed | EmpoweredHouse issued the Enterprise license. The next report brings it, or run `ehosctl license refresh`. |
+| closed with no license | EmpoweredHouse closed the request. The reason says why. |
+
+The state comes in the answer to each report. Run `ehosctl license refresh` to see a new state now.
 
 ## Send only the minimum of the report
 

@@ -433,6 +433,277 @@ defmodule Ehosctl.LicenseTest do
     end
   end
 
+  # The state of an Enterprise request, as eh-os `docs/installation-api.md` gives it.
+  @waiting %{
+    "id" => "request-1",
+    "state" => "waiting",
+    "asked_at" => "2026-12-18T11:05:00Z",
+    "decide_by" => "2026-12-20T11:05:00Z"
+  }
+
+  @look_show "`ehosctl license show --installation local` shows the state of the request.\n"
+
+  @waiting_lines """
+  Enterprise request       waiting for a decision
+  Asked                    18 December 2026, 11:05 UTC
+  Decision by              20 December 2026, 11:05 UTC
+  """
+
+  describe "license show, with an Enterprise request" do
+    test "shows the state of the request, its dates, and the license or the reason",
+         %{provider: provider, opts: opts} do
+      states = [
+        {@waiting, @waiting_lines},
+        {%{@waiting | "state" => "accepted"},
+         """
+         Enterprise request       accepted, the terms are not agreed yet
+         Asked                    18 December 2026, 11:05 UTC
+         License by               set when the terms are agreed
+         """},
+        {Map.merge(@waiting, %{"state" => "accepted", "license_by" => "2026-12-22T09:00:00Z"}),
+         """
+         Enterprise request       accepted, the terms are agreed
+         Asked                    18 December 2026, 11:05 UTC
+         License by               22 December 2026, 09:00 UTC
+         """},
+        {Map.merge(@waiting, %{
+           "state" => "licensed",
+           "license_by" => "2026-12-22T09:00:00Z",
+           "license" => "license-3"
+         }),
+         """
+         Enterprise request       licensed
+         Asked                    18 December 2026, 11:05 UTC
+         Enterprise license       license-3
+         """},
+        {Map.merge(@waiting, %{"state" => "closed", "reason" => "No terms were agreed.\e[2J"}),
+         """
+         Enterprise request       closed with no license
+         Asked                    18 December 2026, 11:05 UTC
+         Reason                   "No terms were agreed.\\e[2J"
+         """}
+      ]
+
+      for {request, lines} <- states do
+        api(provider, "GET", "/api/v1/license", 200, asked(request))
+
+        assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+        assert enterprise_lines(stdout) == lines
+      end
+    end
+
+    test "says that the installation never asked, and how to ask",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, asked(nil))
+
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+
+      assert enterprise_lines(stdout) ==
+               "Enterprise request       none. Ask for one with " <>
+                 "`ehosctl license request-enterprise --installation local`.\n"
+
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+      assert Map.fetch!(Jason.decode!(json), "enterprise_request") == nil
+    end
+
+    test "ignores a state outside the protocol's bounds, and keeps the rest of the reading",
+         %{provider: provider, opts: opts} do
+      for request <- [
+            %{@waiting | "state" => "lost"},
+            %{@waiting | "id" => "a b"},
+            %{@waiting | "asked_at" => "yesterday"},
+            %{@waiting | "state" => "licensed"},
+            Map.merge(@waiting, %{"state" => "closed", "reason" => ""}),
+            Map.merge(@waiting, %{"state" => "closed", "reason" => String.duplicate("a", 1001)})
+          ] do
+        api(provider, "GET", "/api/v1/license", 200, asked(request))
+
+        assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+        assert Map.fetch!(Jason.decode!(json), "enterprise_request") == nil
+      end
+    end
+
+    test "shows no line for the request from an EHOS that does not report one",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, registered())
+
+      assert {0, @shown, ""} = ehosctl(~w(license show), opts)
+    end
+  end
+
+  describe "license request-enterprise" do
+    test "sends the values of the flags, and prints the state of the request",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/enterprise_request", 201, Map.put(@waiting, "x", 1))
+
+      assert ehosctl(
+               ["license", "request-enterprise", "--legal-name", "Kestrow sp. z o.o."] ++
+                 ~w(--country pl --contact anna@kestrow.example),
+               opts
+             ) ==
+               {0,
+                "EHOS sent the request for Enterprise to the license server. EmpoweredHouse " <>
+                  "decides by 20 December 2026, 11:05 UTC.\n\n" <> @waiting_lines <> @look_show,
+                ""}
+
+      assert json_requests(provider, "POST /api/v1/license/enterprise_request") == [
+               json_request("/api/v1/license/enterprise_request", %{
+                 "legal_name" => "Kestrow sp. z o.o.",
+                 "country" => "PL",
+                 "contact" => "anna@kestrow.example"
+               })
+             ]
+    end
+
+    test "with --json, prints the state, and leaves out a contact not given",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/enterprise_request", 201, @waiting)
+
+      assert {0, stdout, ""} =
+               ehosctl(
+                 ~w(license request-enterprise --legal-name Kestrow --country PL --json),
+                 opts
+               )
+
+      assert Jason.decode!(stdout) == @waiting
+
+      assert json_requests(provider, "POST /api/v1/license/enterprise_request") == [
+               json_request("/api/v1/license/enterprise_request", %{
+                 "legal_name" => "Kestrow",
+                 "country" => "PL"
+               })
+             ]
+    end
+
+    test "at a terminal, asks for each value, with the declared company first, and asks before it sends",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, registered())
+      api(provider, "POST", "/api/v1/license/enterprise_request", 201, @waiting)
+      mock_terminal_answers(["\n", " pl\n", "\n", "y\n"])
+
+      assert {0, _stdout, stderr} = ehosctl(~w(license request-enterprise), opts)
+
+      assert stderr =~
+               "Legal name of the company [Kestrow]: Country of registration, as two letters " <>
+                 "such as PL: Contact email [the email of the registration]: "
+
+      assert stderr =~
+               "Send the request for Enterprise for Kestrow (PL) to EmpoweredHouse? " <>
+                 "EmpoweredHouse checks the legal name, and writes to the email of the " <>
+                 "registration. [y/N] "
+
+      assert json_requests(provider, "POST /api/v1/license/enterprise_request") == [
+               json_request("/api/v1/license/enterprise_request", %{
+                 "legal_name" => "Kestrow",
+                 "country" => "PL"
+               })
+             ]
+    end
+
+    test "sends nothing when the person does not confirm", %{provider: provider, opts: opts} do
+      mock_terminal_answers(["n\n"])
+
+      assert {2, "", stderr} =
+               ehosctl(
+                 ~w(license request-enterprise --legal-name Kestrow --country PL --contact a@b.example),
+                 opts
+               )
+
+      assert stderr =~ "You did not confirm, so nothing was sent.\n"
+      assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise_request") == []
+    end
+
+    test "with --yes, sends at a terminal without a question", %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/enterprise_request", 201, @waiting)
+      mock_terminal_answers([])
+
+      assert {0, _stdout, _stderr} =
+               ehosctl(
+                 ~w(license request-enterprise --legal-name Kestrow --country PL --yes),
+                 opts
+               )
+    end
+
+    test "without a terminal, names the flags of the values it lacks",
+         %{provider: provider, opts: opts} do
+      assert ehosctl(~w(license request-enterprise --country PL), opts) ==
+               {2, "",
+                "ehosctl: The request needs the legal name of the company. Give it with " <>
+                  "--legal-name, or run the command at a terminal, where ehosctl asks for it.\n"}
+
+      assert ehosctl(~w(license request-enterprise --legal-name Kestrow), opts) ==
+               {2, "",
+                "ehosctl: The request needs the country where the company is registered. Give " <>
+                  "it with --country, or run the command at a terminal, where ehosctl asks for " <>
+                  "it.\n"}
+
+      assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise_request") == []
+    end
+
+    test "refuses a value outside the protocol's bounds before anything is sent",
+         %{provider: provider, opts: opts} do
+      refused = [
+        {["--legal-name", String.duplicate("a", 201), "--country", "PL"],
+         "The legal name has more than 200 bytes. Give a legal name of 200 bytes or fewer."},
+        {["--legal-name", "Kestrow\u200B", "--country", "PL"],
+         "The legal name has a control or format character. Give the legal name as text."},
+        {["--legal-name", "Kestrow", "--country", "POL"],
+         "The country is not two letters. Give the code of ISO 3166-1, such as PL."},
+        {["--legal-name", "Kestrow", "--country", "PL", "--contact", "anna"],
+         "The contact is not an email address. Give an address such as anna@example.com, or " <>
+           "leave out --contact to use the email of the registration."},
+        {["--legal-name", "Kestrow", "--country", "PL", "--contact", "ånna@kestrow.example"],
+         "The contact is not an email address. Give an address such as anna@example.com, or " <>
+           "leave out --contact to use the email of the registration."}
+      ]
+
+      for {flags, message} <- refused do
+        assert ehosctl(["license", "request-enterprise" | flags], opts) ==
+                 {2, "", "ehosctl: #{message}\n"}
+      end
+
+      assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise_request") == []
+    end
+
+    test "says the state of the open request when the installation has one",
+         %{provider: provider, opts: opts} do
+      message = "The installation has an open Enterprise request."
+      open = Map.merge(@waiting, %{"state" => "accepted", "license_by" => "2026-12-22T09:00:00Z"})
+
+      api(provider, "POST", "/api/v1/license/enterprise_request", 409, %{
+        "error" => "request_open",
+        "message" => message,
+        "enterprise_request" => open
+      })
+
+      flags = ~w(license request-enterprise --legal-name Kestrow --country PL)
+
+      assert ehosctl(flags, opts) ==
+               {1, "",
+                "ehosctl: #{message} EmpoweredHouse accepted the request of 18 December 2026, " <>
+                  "11:05 UTC, and promises the license by 22 December 2026, 09:00 UTC. " <>
+                  "You can ask again when the request is licensed or closed.\n"}
+
+      assert {1, "", json} = ehosctl(flags ++ ["--json"], opts)
+
+      assert %{"error" => %{"code" => "request_open", "enterprise_request" => ^open}} =
+               Jason.decode!(json)
+    end
+
+    test "says EHOS's refusal of a value, with the flags to check",
+         %{provider: provider, opts: opts} do
+      message = "The license server refused the request: the country is not a code of ISO 3166-1."
+
+      api(provider, "POST", "/api/v1/license/enterprise_request", 422, %{
+        "error" => "invalid_request",
+        "message" => message
+      })
+
+      assert ehosctl(~w(license request-enterprise --legal-name Kestrow --country QQ), opts) ==
+               {2, "", "ehosctl: #{message} Check --legal-name, --country and --contact.\n"}
+    end
+  end
+
   defp registered, do: reading(%{@registration | "state" => "registered"})
 
   # EHOS's readings, one for each GET in turn, and the last for any GET after them.
@@ -443,6 +714,32 @@ defmodule Ehosctl.LicenseTest do
       Agent.get_and_update(answers, fn
         [last] -> {{200, last}, [last]}
         [one | rest] -> {{200, one}, rest}
+      end)
+    end)
+  end
+
+  # A registered reading with `request` as its Enterprise request.
+  defp asked(request), do: Map.put(registered(), "enterprise_request", request)
+
+  # The lines of `ehosctl license show` about the Enterprise request.
+  defp enterprise_lines(stdout) do
+    stdout
+    |> String.split("\n")
+    |> Enum.drop_while(&(not String.starts_with?(&1, "Enterprise request")))
+    |> Enum.take_while(&(not String.starts_with?(&1, "Last report")))
+    |> Enum.map_join(&(&1 <> "\n"))
+  end
+
+  # A person at a terminal, who types `answers` in turn.
+  defp mock_terminal_answers(answers) do
+    {:ok, typed} = Agent.start_link(fn -> answers end)
+    stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+    stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+    stub(Ehosctl.TerminalMock, :gets, fn "" ->
+      Agent.get_and_update(typed, fn
+        [] -> {nil, []}
+        [one | rest] -> {one, rest}
       end)
     end)
   end

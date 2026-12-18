@@ -12,7 +12,9 @@ defmodule Ehosctl.License do
   file, or from stdin as `-`, and sends it as it is: EHOS checks it, with no connection to
   EmpoweredHouse. `register` asks EHOS for a code to enter on the license server, and waits until
   the registration ends; `refresh` has EHOS send its report now; `report on` and `report off` send
-  the full report or only its minimum. `--json` prints EHOS's answer, kept to the fields read.
+  the full report or only its minimum. `request-enterprise` has EHOS send a request for an
+  Enterprise license, which it signs with the key of the installation (eh-os D-251), and `show`
+  says the state of the last request. `--json` prints EHOS's answer, kept to the fields read.
   """
 
   @behaviour Ehosctl.Command
@@ -22,6 +24,7 @@ defmodule Ehosctl.License do
   alias Ehosctl.ManifestFile
   alias Ehosctl.Output
   alias Ehosctl.Refusal
+  alias Ehosctl.Terminal
 
   @path "/api/v1/license"
   @look "ehosctl license show"
@@ -33,6 +36,20 @@ defmodule Ehosctl.License do
   @states ~w(unregistered ce ee ee_lapsed)
   @registration_fields ~w(user_code verification_uri verification_uri_complete expires_at state)
   @registration_states ~w(pending registered denied expired failed)
+  # The state of an Enterprise request, in the bounds of eh-os `docs/licensing-protocol.md`.
+  @request_fields ~w(id state asked_at decide_by license_by license reason)
+  @request_states ~w(waiting accepted licensed closed)
+  @request_token ~r/\A[A-Za-z0-9._-]{1,128}\z/
+  @max_legal_name 200
+  @max_reason 1000
+  # An address of RFC 5321 in ASCII with no control character or space, as the protocol bounds a
+  # contact; the license server checks it again.
+  @contact ~r/\A[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+\z/
+  @max_contact 254
+  @ask_country "Country of registration, as two letters such as PL"
+  @ask_contact "Contact email [the email of the registration]"
+  # The column of the values in `show`.
+  @label_width 25
   # How often `register` reads the registration while it waits.
   @poll_ms 5_000
   # How long `register` waits at most, on this computer's monotonic clock: longer than the hour a
@@ -102,6 +119,37 @@ defmodule Ehosctl.License do
                 ]
               ]
         ],
+        request_enterprise: [
+          name: "request-enterprise",
+          about:
+            "Ask EmpoweredHouse for an Enterprise license. EHOS sends the request to the license " <>
+              "server, signed by the installation. EmpoweredHouse checks the legal name of the " <>
+              "company, and promises a decision within 2 days. ehosctl license show shows the " <>
+              "state of the request. At a terminal, ehosctl asks for each value that a flag " <>
+              "does not give.",
+          options: [
+            legal_name: [
+              long: "--legal-name",
+              value_name: "NAME",
+              help: "The legal name of the company, 200 bytes at most."
+            ],
+            country: [
+              long: "--country",
+              value_name: "CODE",
+              help: "The country where the company is registered, as ISO 3166-1, such as PL."
+            ],
+            contact: [
+              long: "--contact",
+              value_name: "EMAIL",
+              help:
+                "The email of the person to contact. If you leave it out, EmpoweredHouse " <>
+                  "writes to the email of the registration."
+            ]
+          ],
+          flags:
+            Output.json_flag() ++
+              [yes: [long: "--yes", help: "Send the request without a question."]]
+        ],
         refresh: [
           name: "refresh",
           about:
@@ -140,7 +188,7 @@ defmodule Ehosctl.License do
 
     with {:ok, body} <- Api.read(installation, @path, opts),
          {:ok, reading} <- reading(body, installation) do
-      {:ok, %{text: shown(reading), json: reading}}
+      {:ok, %{text: shown(reading, installation), json: reading}}
     end
   end
 
@@ -199,8 +247,29 @@ defmodule Ehosctl.License do
         only: &readable(&1, installation),
         look: @look
       ],
-      &("EHOS sent the report, and the license server answered.\n\n" <> shown(&1))
+      &("EHOS sent the report, and the license server answered.\n\n" <> shown(&1, installation))
     )
+  end
+
+  def call([:request_enterprise], parsed, opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    with {:ok, request} <- request(parsed.options, Terminal.can_ask?(), opts),
+         :ok <- confirmed(request, parsed.flags[:yes]) do
+      Api.write(
+        opts,
+        {:post, @path <> "/enterprise_request", request},
+        [
+          status: 201,
+          key: nil,
+          valid?: &match?({:ok, _state}, enterprise_state(&1)),
+          only: &Map.take(&1, @request_fields),
+          look: @look,
+          refused: &request_refused/1
+        ],
+        &requested(&1, installation)
+      )
+    end
   end
 
   def call([:report], %{args: %{extent: extent}}, opts) do
@@ -217,6 +286,164 @@ defmodule Ehosctl.License do
       &extent_said/1
     )
   end
+
+  # The values of the request: from the flags, else typed at a terminal, then checked against the
+  # protocol's bounds, so that a value the license server would refuse is not sent.
+  defp request(options, ask?, opts) do
+    with {:ok, legal_name} <- legal_name(options[:legal_name], ask?, opts),
+         {:ok, country} <- country(options[:country] || typed(ask?, @ask_country, nil)),
+         {:ok, contact} <- contact(options[:contact] || typed(ask?, @ask_contact, nil)) do
+      {:ok, maybe_put(%{"legal_name" => legal_name, "country" => country}, "contact", contact)}
+    end
+  end
+
+  # At a terminal, the company that the license in force names is offered as the legal name: the
+  # company that the person declared at the registration.
+  defp legal_name(nil, true = ask?, opts) do
+    with {:ok, declared} <- declared(opts),
+         do: checked_legal_name(typed(ask?, "Legal name of the company", declared))
+  end
+
+  defp legal_name(given, _ask?, _opts), do: checked_legal_name(given)
+
+  defp declared(opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    with {:ok, body} <- Api.read(installation, @path, opts),
+         {:ok, reading} <- reading(body, installation) do
+      {:ok, printable_org(reading["in_force"])}
+    end
+  end
+
+  defp printable_org(%{"org" => org}), do: if(Output.printable?(org), do: org)
+  defp printable_org(nil), do: nil
+
+  # A question on stderr, so `--json` keeps stdout to its document; the default is shown in
+  # brackets, and is the answer when the person types nothing.
+  defp typed(false, _question, _default), do: nil
+
+  defp typed(true, question, default) do
+    IO.write(:stderr, question <> brackets(default) <> ": ")
+    answer = Terminal.current().gets("")
+    if blank?(answer), do: default, else: String.trim(answer)
+  end
+
+  defp brackets(nil), do: ""
+  defp brackets(default), do: " [" <> default <> "]"
+
+  defp blank?(answer), do: is_nil(answer) or String.trim(answer) == ""
+
+  defp checked_legal_name(name) when name in [nil, ""],
+    do: lacking("the legal name of the company", "--legal-name")
+
+  defp checked_legal_name(name) do
+    name = String.trim(name)
+
+    cond do
+      byte_size(name) > @max_legal_name ->
+        {:error, :invalid,
+         "The legal name has more than #{@max_legal_name} bytes. Give a legal name of " <>
+           "#{@max_legal_name} bytes or fewer."}
+
+      not Output.printable?(name) ->
+        {:error, :invalid,
+         "The legal name has a control or format character. Give the legal name as text."}
+
+      true ->
+        {:ok, name}
+    end
+  end
+
+  defp country(code) when code in [nil, ""],
+    do: lacking("the country where the company is registered", "--country")
+
+  defp country(code) do
+    code = code |> String.trim() |> String.upcase()
+
+    if Regex.match?(~r/\A[A-Z]{2}\z/, code),
+      do: {:ok, code},
+      else:
+        {:error, :invalid,
+         "The country is not two letters. Give the code of ISO 3166-1, such as PL."}
+  end
+
+  defp contact(address) when address in [nil, ""], do: {:ok, nil}
+
+  defp contact(address) do
+    address = String.trim(address)
+
+    if byte_size(address) <= @max_contact and Regex.match?(@contact, address),
+      do: {:ok, address},
+      else:
+        {:error, :invalid,
+         "The contact is not an email address. Give an address such as anna@example.com, or " <>
+           "leave out --contact to use the email of the registration."}
+  end
+
+  defp lacking(what, flag),
+    do:
+      {:error, :invalid,
+       "The request needs #{what}. Give it with #{flag}, or run the command at a terminal, " <>
+         "where ehosctl asks for it."}
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  # Asked only where a person can answer; a command that gives each value as a flag, as in a
+  # script, sends the request without a question.
+  defp confirmed(_request, true), do: :ok
+
+  defp confirmed(request, _yes) do
+    question =
+      "Send the request for Enterprise for #{Refusal.shown(request["legal_name"])} " <>
+        "(#{request["country"]}) to EmpoweredHouse? EmpoweredHouse checks the legal name, and " <>
+        "writes to #{request["contact"] || "the email of the registration"}."
+
+    case Terminal.confirm_at_terminal(question) do
+      false -> {:error, :invalid, "You did not confirm, so nothing was sent."}
+      _yes_or_nobody_to_ask -> :ok
+    end
+  end
+
+  defp requested(state, installation) do
+    "EHOS sent the request for Enterprise to the license server. EmpoweredHouse decides by " <>
+      "#{Output.date(state["decide_by"])}.\n\n" <>
+      request_lines(state) <>
+      Output.offered([
+        {:command, Config.command(@look, installation)},
+        " shows the state of the request."
+      ])
+  end
+
+  # The open request that the license server keeps, and that `--json` keeps beside the code.
+  defp request_refused(%{"error" => "request_open", "enterprise_request" => open}) do
+    case enterprise_state(open) do
+      {:ok, state} -> {open_said(state), %{"enterprise_request" => state}}
+      :error -> nil
+    end
+  end
+
+  defp request_refused(%{"error" => "invalid_request"}),
+    do: " Check --legal-name, --country and --contact."
+
+  defp request_refused(_body), do: nil
+
+  defp open_said(%{"state" => "waiting"} = state),
+    do:
+      " The request of #{Output.date(state["asked_at"])} waits for a decision, which " <>
+        "EmpoweredHouse promises by #{Output.date(state["decide_by"])}." <> ask_again()
+
+  defp open_said(%{"license_by" => license_by} = state) when is_binary(license_by),
+    do:
+      " EmpoweredHouse accepted the request of #{Output.date(state["asked_at"])}, and promises " <>
+        "the license by #{Output.date(license_by)}." <> ask_again()
+
+  defp open_said(state),
+    do:
+      " EmpoweredHouse accepted the request of #{Output.date(state["asked_at"])}, and agrees " <>
+        "the terms with the company." <> ask_again()
+
+  defp ask_again, do: " You can ask again when the request is licensed or closed."
 
   defp extent_said(%{"full" => true}), do: "EHOS sends the full report from now on."
 
@@ -298,11 +525,13 @@ defmodule Ehosctl.License do
   defp ended(%{"state" => "pending"}, code, _reading, {deadline, opts}),
     do: polled(code, deadline, opts)
 
-  defp ended(%{"state" => "registered"}, _code, reading, _wait),
+  defp ended(%{"state" => "registered"}, _code, reading, {_deadline, opts}),
     do:
       {:ok,
        %{
-         text: "The installation is registered.\n\n" <> shown(reading),
+         text:
+           "The installation is registered.\n\n" <>
+             shown(reading, Keyword.fetch!(opts, :installation)),
          json: reading
        }}
 
@@ -370,7 +599,7 @@ defmodule Ehosctl.License do
            "licenses" => Enum.map(licenses, &Map.take(&1, @fields)),
            "known_features" => known
          },
-         online(body)
+         Map.merge(online(body), enterprise(body))
        )}
     else
       Api.unexpected(installation)
@@ -402,6 +631,44 @@ defmodule Ehosctl.License do
       "report" => Map.take(body["report"], ~w(full next_at last))
     }
   end
+
+  # An EHOS before Enterprise requests has no `enterprise_request`; one after has it, `null` when the
+  # installation never asked. A state outside the protocol's bounds is read as none, as the protocol
+  # says: it only informs, and the rest of the reading stays.
+  defp enterprise(%{"enterprise_request" => request}),
+    do: %{"enterprise_request" => kept_request(request)}
+
+  defp enterprise(_body), do: %{}
+
+  defp kept_request(request) do
+    case enterprise_state(request) do
+      {:ok, state} -> state
+      :error -> nil
+    end
+  end
+
+  defp enterprise_state(%{"id" => id, "state" => state} = request)
+       when is_binary(id) and state in @request_states do
+    if Regex.match?(@request_token, id) and time?(request["asked_at"]) and
+         time?(request["decide_by"]) and
+         (is_nil(request["license_by"]) or time?(request["license_by"])) and
+         state_fields?(state, request),
+       do: {:ok, Map.take(request, @request_fields)},
+       else: :error
+  end
+
+  defp enterprise_state(_request), do: :error
+
+  defp state_fields?("licensed", %{"license" => license}) when is_binary(license),
+    do: Regex.match?(@request_token, license)
+
+  defp state_fields?("licensed", _request), do: false
+
+  defp state_fields?("closed", %{"reason" => reason}) when is_binary(reason),
+    do: String.valid?(reason) and byte_size(reason) in 1..@max_reason
+
+  defp state_fields?("closed", _request), do: false
+  defp state_fields?(_open, _request), do: true
 
   defp registration?(%{"user_code" => code, "verification_uri" => uri, "state" => state} = r)
        when is_binary(code) and is_binary(uri) and state in @registration_states,
@@ -458,25 +725,85 @@ defmodule Ehosctl.License do
       " It is not in force now." <>
         Output.offered([" ", {:command, look}, " shows the license in force."])
 
-  defp shown(reading) do
+  defp shown(reading, installation) do
     """
     Installation identifier  #{Refusal.shown(reading["identifier"])}
     State                    #{state(reading["state"])}
     """ <>
       in_force_lines(reading["in_force"]) <>
-      "\n" <> table(reading["licenses"]) <> online_lines(reading)
+      "\n" <> table(reading["licenses"]) <> online_lines(reading, installation)
   end
 
-  defp online_lines(%{"report" => report} = reading) do
+  defp online_lines(%{"report" => report} = reading, installation) do
     "\n\n" <>
       """
       License server           #{server(reading["server"])}
       Report content           #{if report["full"], do: "full", else: "only its minimum"}
       Next report              #{until_report(report["next_at"])}
-      """ <> registration_line(reading["registration"]) <> last_lines(report["last"])
+      """ <>
+      registration_line(reading["registration"]) <>
+      enterprise_lines(reading, installation) <> last_lines(report["last"])
   end
 
-  defp online_lines(_reading), do: ""
+  defp online_lines(_reading, _installation), do: ""
+
+  defp enterprise_lines(reading, _installation)
+       when not is_map_key(reading, "enterprise_request"),
+       do: ""
+
+  defp enterprise_lines(%{"enterprise_request" => nil}, installation),
+    do:
+      labelled([
+        {"Enterprise request",
+         "none." <>
+           Output.offered([
+             " Ask for one with ",
+             {:command, Config.command("ehosctl license request-enterprise", installation)},
+             "."
+           ])}
+      ])
+
+  defp enterprise_lines(%{"enterprise_request" => request}, _installation),
+    do: request_lines(request)
+
+  defp request_lines(request) do
+    labelled([
+      {"Enterprise request", request_state(request)},
+      {"Asked", Output.date(request["asked_at"])}
+      | request_dates(request)
+    ])
+  end
+
+  defp request_state(%{"state" => "waiting"}), do: "waiting for a decision"
+
+  defp request_state(%{"state" => "accepted", "license_by" => at}) when is_binary(at),
+    do: "accepted, the terms are agreed"
+
+  defp request_state(%{"state" => "accepted"}), do: "accepted, the terms are not agreed yet"
+  defp request_state(%{"state" => "licensed"}), do: "licensed"
+  defp request_state(%{"state" => "closed"}), do: "closed with no license"
+
+  defp request_dates(%{"state" => "waiting"} = request),
+    do: [{"Decision by", Output.date(request["decide_by"])}]
+
+  defp request_dates(%{"state" => "accepted"} = request),
+    do: [{"License by", license_by(request["license_by"])}]
+
+  defp request_dates(%{"state" => "licensed"} = request),
+    do: [{"Enterprise license", Refusal.shown(request["license"])}]
+
+  # The issuer's sentence, with each control or format character shown as its code.
+  defp request_dates(%{"state" => "closed"} = request),
+    do: [{"Reason", Refusal.shown(request["reason"])}]
+
+  defp license_by(nil), do: "set when the terms are agreed"
+  defp license_by(at), do: Output.date(at)
+
+  defp labelled(lines),
+    do:
+      Enum.map_join(lines, fn {label, value} ->
+        String.pad_trailing(label, @label_width) <> value <> "\n"
+      end)
 
   defp server(nil), do: "not set, so EHOS makes no call to it"
   defp server(server), do: Refusal.shown(server)
