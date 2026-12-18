@@ -426,12 +426,14 @@ defmodule Ehosctl.License do
 
   # EHOS's refusal of a second open request does not carry the open one: EHOS keeps it from the
   # license server's refusal, so the reading shows it, and `--json` keeps it beside the code. If
-  # the reading fails or holds none, EHOS's own sentence stands alone.
+  # the reading fails, or holds no request that is open (a report answer can replace it between
+  # the two calls), EHOS's own sentence stands alone.
   defp with_open({:error, _kind, _message, %{"code" => "request_open"}} = refused, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
     with {:ok, body} <- Api.read(installation, @path, opts),
-         {:ok, %{"enterprise_request" => %{} = open}} <- reading(body, installation) do
+         {:ok, %{"enterprise_request" => %{"state" => state} = open}}
+         when state in ["waiting", "accepted"] <- reading(body, installation) do
       {:error, kind, message, fields} = Refusal.added(refused, open_said(open))
       {:error, kind, message, Map.put(fields, "enterprise_request", open)}
     else

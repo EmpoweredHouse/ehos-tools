@@ -712,6 +712,30 @@ defmodule Ehosctl.LicenseTest do
       assert ehosctl(flags, opts) == {1, "", "ehosctl: #{message}\n"}
     end
 
+    test "says EHOS's sentence alone when the request the reading holds is no longer open",
+         %{provider: provider, opts: opts} do
+      message = "The installation has an open Enterprise request."
+
+      api(provider, "POST", "/api/v1/license/enterprise-request", 409, %{
+        "error" => "request_open",
+        "message" => message
+      })
+
+      for request <- [
+            Map.merge(@waiting, %{
+              "state" => "licensed",
+              "license_by" => "2026-12-22T09:00:00Z",
+              "license" => "license-3"
+            }),
+            Map.merge(@waiting, %{"state" => "closed", "reason" => "No terms were agreed."})
+          ] do
+        api(provider, "GET", "/api/v1/license", 200, asked(request))
+
+        assert ehosctl(~w(license request-enterprise --legal-name Kestrow --country PL), opts) ==
+                 {1, "", "ehosctl: #{message}\n"}
+      end
+    end
+
     test "says EHOS's refusal of a value, with the flag to check",
          %{provider: provider, opts: opts} do
       for {code, flag} <- [
