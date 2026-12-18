@@ -256,9 +256,9 @@ defmodule Ehosctl.License do
 
     with {:ok, request} <- request(parsed.options, Terminal.can_ask?(), opts),
          :ok <- confirmed(request, parsed.flags[:yes]) do
-      Api.write(
-        opts,
-        {:post, @path <> "/enterprise_request", request},
+      opts
+      |> Api.write(
+        {:post, @path <> "/enterprise-request", request},
         [
           status: 201,
           key: nil,
@@ -269,6 +269,7 @@ defmodule Ehosctl.License do
         ],
         &requested(&1, installation)
       )
+      |> with_open(opts)
     end
   end
 
@@ -415,18 +416,28 @@ defmodule Ehosctl.License do
       ])
   end
 
-  # The open request that the license server keeps, and that `--json` keeps beside the code.
-  defp request_refused(%{"error" => "request_open", "enterprise_request" => open}) do
-    case enterprise_state(open) do
-      {:ok, state} -> {open_said(state), %{"enterprise_request" => state}}
-      :error -> nil
+  # EHOS checks each value as ehosctl does; its refusal names the value, and ehosctl the flag.
+  defp request_refused(%{"error" => "invalid_legal_name"}), do: " Check --legal-name."
+  defp request_refused(%{"error" => "invalid_country"}), do: " Check --country."
+  defp request_refused(%{"error" => "invalid_contact"}), do: " Check --contact."
+  defp request_refused(_body), do: nil
+
+  # EHOS's refusal of a second open request does not carry the open one: EHOS keeps it from the
+  # license server's refusal, so the reading shows it, and `--json` keeps it beside the code. If
+  # the reading fails or holds none, EHOS's own sentence stands alone.
+  defp with_open({:error, _kind, _message, %{"code" => "request_open"}} = refused, opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    with {:ok, body} <- Api.read(installation, @path, opts),
+         {:ok, %{"enterprise_request" => %{} = open}} <- reading(body, installation) do
+      {:error, kind, message, fields} = Refusal.added(refused, open_said(open))
+      {:error, kind, message, Map.put(fields, "enterprise_request", open)}
+    else
+      _no_open_request -> refused
     end
   end
 
-  defp request_refused(%{"error" => "invalid_request"}),
-    do: " Check --legal-name, --country and --contact."
-
-  defp request_refused(_body), do: nil
+  defp with_open(result, _opts), do: result
 
   defp open_said(%{"state" => "waiting"} = state),
     do:
