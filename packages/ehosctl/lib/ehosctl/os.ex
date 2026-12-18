@@ -2,7 +2,7 @@ defmodule Ehosctl.OS do
   @moduledoc """
   What ehosctl asks of the operating system, as a way out (T-20): which system it is, where a
   program is, the user's id and home directory, whether a process runs, and a directory's path
-  with its links resolved. A test that must say what they are mocks it; `Ehosctl.Case` gives
+  with its links resolved, and its host name. A test that must say what they are mocks it; `Ehosctl.Case` gives
   every other test this machine's answers.
   """
 
@@ -26,6 +26,9 @@ defmodule Ehosctl.OS do
 
   @doc "`dir` with every link in it resolved, or `dir` itself when it cannot be."
   @callback physical(dir :: Path.t()) :: Path.t()
+
+  @doc "This computer's host name, as the installation's Lease names who holds it (T-58)."
+  @callback hostname() :: String.t()
 
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
 
@@ -102,5 +105,11 @@ defmodule Ehosctl.OSImpl do
       {path, 0} -> String.trim(path)
       _other -> dir
     end
+  end
+
+  @impl true
+  def hostname do
+    {:ok, name} = :inet.gethostname()
+    List.to_string(name)
   end
 end

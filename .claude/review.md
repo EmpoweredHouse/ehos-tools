@@ -259,6 +259,10 @@ Paths: `packages/ehos_platform/`, and `packages/ehosctl/lib/ehosctl/server*.ex`.
   (`v=$(…) || exit`), which otherwise reads as an empty value. And since sh has no pipefail, it
   captures what a command printed, with its own status, before any pipeline reads it (#1157,
   eh-os#1836).
+- A new step of `EhosPlatform.Install.server/1` that changes the cluster asks `held(opts, …)`
+  first, and is added to the list under `:held` in its `@doc`, in T-58 and in the test that asks `:held`
+  before each step in order. Without it, a run that lost the installation's Lease changes the
+  cluster while another run holds it (#1688).
 
 ### The server's administrators (`EhosPlatform.Server.Administrators`, eh-os D-199)
 

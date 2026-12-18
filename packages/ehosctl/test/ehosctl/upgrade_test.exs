@@ -81,7 +81,7 @@ defmodule Ehosctl.UpgradeTest do
     end
 
     def server(opts) do
-      send(self(), {:server, opts})
+      send(self(), {:server, Ehosctl.Case.without_held(opts)})
       # Said on stderr too where a test asks, so it sees what came before the install.
       if Process.get({__MODULE__, :on_stderr}), do: IO.write(:stderr, "[installed]\n")
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
@@ -1737,6 +1737,23 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
+    # T-58: the Lease is taken before GitHub is asked, so a run refused at it leaves no app.
+    test "registers no app when another install holds the installation's Lease", %{opts: opts} do
+      runs(recorded("0.39.0"))
+
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        {:ok,
+         %{holder: "abc other@desk", renewed: DateTime.utc_now(), duration: 120, version: "3"}}
+      end)
+
+      assert {3, _stdout, stderr} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
+
+      assert stderr =~
+               "Another install of trial runs: abc other@desk holds the installation's Lease"
+
+      assert said() == []
+    end
+
     # The settings it keeps were read before the browser: another command's change would be lost.
     test "installs nothing when the release moved while GitHub registered the app, and names it",
          %{opts: opts} do
@@ -1779,6 +1796,35 @@ defmodule Ehosctl.UpgradeTest do
                   github_app: %{"client_id" => "Iv23liAbC", "client_secret" => "rotated"}
                 )}
              ]
+    end
+
+    # ehos-tools T-58: asked before the installation's Lease, so an open question holds nothing.
+    test "asks whether to replace the running EHOS's app before the Lease, and registers none at a no",
+         %{opts: opts} do
+      runs(recorded("0.40.0"), %{github_app: "Iv23liAbC"})
+      test = self()
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test, {:asked, question})
+        if question =~ "GitHub App already", do: "n\n", else: "y\n"
+      end)
+
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        send(test, :lease_read)
+        {:ok, nil}
+      end)
+
+      assert {0, stdout, ""} = ehosctl(~w(upgrade --github-app), opts)
+      assert stdout =~ "· ehosctl changed nothing.\n"
+
+      assert [asked: _move, asked: replace] = said()
+
+      assert replace ==
+               "EHOS on trial has a GitHub App already. The new app replaces it, and the GitHub " <>
+                 "accounts that people linked stay linked. The old app stays on GitHub until " <>
+                 "you delete it. Register a new GitHub App? [y/N] "
+
+      refute_received :lease_read
     end
 
     test "refuses a move to an EHOS before 0.40.0 while the running EHOS has one", %{opts: opts} do

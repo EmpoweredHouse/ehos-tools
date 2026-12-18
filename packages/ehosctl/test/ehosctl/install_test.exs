@@ -65,7 +65,7 @@ defmodule Ehosctl.InstallTest do
     end
 
     def server(opts) do
-      send(self(), {:server, opts})
+      send(self(), {:server, Ehosctl.Case.without_held(opts)})
 
       with %{} = after_install <- Process.get({__MODULE__, :installed_after}),
            {:ok, installed} <- Process.get({__MODULE__, :installed}) do
@@ -121,6 +121,12 @@ defmodule Ehosctl.InstallTest do
   end
 
   describe "install" do
+    # T-58: no command installs the chart without the installation's Lease.
+    test "install/4 raises without the Lease, and installs nothing", %{opts: opts} do
+      assert_raise KeyError, fn -> Ehosctl.Install.install("acme", %{}, nil, opts) end
+      refute_received {:server, _opts}
+    end
+
     test "installs the newest release by its digests, records it, and keeps the installation for login",
          %{opts: opts} do
       assert ehosctl(~w(install --installation acme), opts) == {0, installed("acme"), ""}
@@ -1517,8 +1523,16 @@ defmodule Ehosctl.InstallTest do
         "n\n"
       end)
 
+      # T-58: asked before the installation's Lease, so an open question holds nothing.
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        send(test, :lease_read)
+        {:ok, nil}
+      end)
+
       assert ehosctl(~w(install --installation acme --github-app), opts) ==
                {0, "· ehosctl changed nothing.\n", ""}
+
+      refute_received :lease_read
 
       assert_received {:asked, question}
 

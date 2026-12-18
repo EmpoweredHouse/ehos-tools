@@ -52,11 +52,19 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
     # As the platform does: the caller's Secrets before what runs changes.
     def server(opts) do
+      # T-58: another run a test starts while this one installs, under its Lease.
+      with during when during != nil <- Process.delete({__MODULE__, :during}),
+           do: send(self(), {:during, during.()})
+
       installed(opts, Keyword.get(opts, :secrets_written, fn -> :ok end).())
     end
 
     defp installed(opts, :ok) do
-      send(self(), {:server, Keyword.delete(opts, :secrets_written)})
+      send(
+        self(),
+        {:server, opts |> Keyword.delete(:secrets_written) |> Ehosctl.Case.without_held()}
+      )
+
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
@@ -244,6 +252,28 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert stdout =~ "  Managing role   ehos-data/ehos-external-ledger\n\nNext:"
     end
 
+    # T-58: two runs from two computers, the second started while the first installs.
+    test "is refused while another install holds the installation's Lease, before it writes anything",
+         %{opts: opts, argv: argv} do
+      lease = Ehosctl.FakeLease.stub()
+      secret = mock_secret_created()
+      Process.put({Platform, :during}, fn -> ehosctl(argv, opts) end)
+
+      assert {0, _stdout, _stderr} = ehosctl(argv, opts)
+
+      assert_received {:during, {3, _preview, stderr}}
+      assert stderr =~ "Another install of acme runs: "
+      assert stderr =~ "holds the installation's Lease until"
+      assert stderr =~ "ehosctl changed nothing. Run the command again once that install ended."
+
+      # One install, one Secret written; the Lease is free again.
+      assert_received {:server, _server}
+      refute_received {:server, _again}
+      {_written, _mode, _path, calls} = secret.()
+      assert Enum.count(calls, fn {_program, args} -> "create" in args end) == 1
+      assert %{holder: nil} = Ehosctl.FakeLease.lease(lease)
+    end
+
     test "replaces the Secret it made before for the same database", %{opts: opts, argv: argv} do
       test = self()
       held = ExternalDatabases.secret("ledger", "old", "old", "41")
@@ -256,7 +286,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
           ["get", "secret" | _] ->
             {"Warning: a line first\n" <> Jason.encode!(replace.(), pretty: true), 0}
 
-          ["replace", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"] ->
+          [
+            "replace",
+            "-f",
+            path,
+            "--request-timeout=10s",
+            "-o",
+            "jsonpath={.metadata.resourceVersion}"
+          ] ->
             send(test, {:replaced, Jason.decode!(File.read!(path))})
             {"Warning: a line first\n42\n", 0}
         end
@@ -773,13 +810,38 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       Agent.update(agent, &%{&1 | calls: &1.calls ++ [{program, args}]})
 
       case {kubectl_step(args), Agent.get(agent, &Map.get(&1, :file))} do
-        {["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"], nil} ->
+        {[
+           "get",
+           "secret",
+           "ehos-external-ledger",
+           "-n",
+           "ehos-data",
+           "-o",
+           "json",
+           "--request-timeout=10s"
+         ], nil} ->
           {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-        {["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"], _made} ->
+        {[
+           "get",
+           "secret",
+           "ehos-external-ledger",
+           "-n",
+           "ehos-data",
+           "-o",
+           "json",
+           "--request-timeout=10s"
+         ], _made} ->
           {Jason.encode!(ExternalDatabases.secret("ledger", "ehos_manager", @password, "1")), 0}
 
-        {["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"], nil} ->
+        {[
+           "create",
+           "-f",
+           path,
+           "--request-timeout=10s",
+           "-o",
+           "jsonpath={.metadata.resourceVersion}"
+         ], nil} ->
           read = {Jason.decode!(File.read!(path)), File.stat!(path).mode, path}
           Agent.update(agent, &Map.put(&1, :file, read))
           {"1", 0}

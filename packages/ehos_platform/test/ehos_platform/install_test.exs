@@ -760,6 +760,69 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # ehos-tools T-58: a run that lost the installation's Lease changes nothing more.
+    test "asks whether the Lease is held before each step that changes the cluster, and stops at a no",
+         %{opts: opts} do
+      steps = [
+        "the pull credential",
+        "the removal of an earlier Service",
+        "the Traefik switch",
+        "the prerequisites",
+        "the installation's authority",
+        "the Secrets' write",
+        "the cluster's name",
+        "the console's certificate",
+        "Helm",
+        "the restarts"
+      ]
+
+      test = self()
+
+      for {before, lost_at} <- Enum.with_index(steps) do
+        calls = record_calls()
+        Process.put(:asked, 0)
+
+        held = fn ->
+          asked = Process.get(:asked)
+          Process.put(:asked, asked + 1)
+
+          if asked == lost_at do
+            send(test, {:lost, length(calls.())})
+            {:error, "Another install took the Lease."}
+          else
+            :ok
+          end
+        end
+
+        assert Install.server(Keyword.put(opts, :held, held)) ==
+                 {:error,
+                  "Another install took the Lease. The install stopped before #{before}; " <>
+                    "what came before it stays."}
+
+        assert Process.get(:asked) == lost_at + 1
+        assert_received {:lost, at}
+
+        # After the refusal, what failed is only read.
+        assert calls.()
+               |> Enum.drop(at)
+               |> Enum.all?(fn {program, args} ->
+                 "get" in args or (program == "helm" and "history" in args)
+               end)
+      end
+
+      # Every step passed: each was asked once, and the install ran.
+      record_calls()
+      Process.put(:asked, 0)
+
+      held = fn ->
+        Process.put(:asked, Process.get(:asked) + 1)
+        :ok
+      end
+
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :held, held))
+      assert Process.get(:asked) == length(steps)
+    end
+
     test "says to open the tunnel when the history cannot be read again", %{opts: opts} do
       record_calls(fn
         "helm", ["history" | _] -> {"Error: Kubernetes cluster unreachable\n", 1}
@@ -1102,6 +1165,59 @@ defmodule EhosPlatform.InstallTest do
                    )
                  )
       end
+    end
+
+    # ehos-tools T-58: the rollout's wait can be long; a run that lost the Lease meanwhile leaves
+    # the mark, which another run may have made since.
+    test "neither restarts the governance plane nor unmarks the Secret once the Lease is lost",
+         %{opts: opts} do
+      mail = %{"from" => "a@b.cd", "smtp" => %{"host" => "h", "port" => 587, "username" => "u"}}
+      test = self()
+
+      refused =
+        for lost_at <- 0..20, into: %{} do
+          calls = record_calls()
+          Process.put(:asked, 0)
+
+          held = fn ->
+            asked = Process.get(:asked)
+            Process.put(:asked, asked + 1)
+            if asked == lost_at, do: {:error, "Lost."}, else: :ok
+          end
+
+          result =
+            opts
+            |> Keyword.put(:mail, mail)
+            |> Keyword.put(:smtp_password, "new")
+            |> Keyword.put(:held, held)
+            |> Install.server()
+
+          send(test, {:made, lost_at, calls.()})
+          {result, lost_at}
+        end
+
+      restart =
+        {:error,
+         "Lost. The install stopped before the governance plane's restart; " <>
+           "what came before it stays."}
+
+      unmark =
+        {:error,
+         "Lost. The install stopped before the removal of the restart's marks; " <>
+           "what came before it stays."}
+
+      assert %{^restart => restart_at, ^unmark => unmark_at} = refused
+      assert unmark_at == restart_at + 1
+
+      assert_received {:made, ^restart_at, before_restart}
+      refute Enum.any?(before_restart, &governance_restart?/1)
+
+      assert_received {:made, ^unmark_at, before_unmark}
+      assert Enum.any?(before_unmark, &governance_restart?/1)
+
+      refute Enum.any?(before_unmark, fn {_program, args} ->
+               "ehos.empowered.house/restart-" in args
+             end)
     end
 
     # eh-os D-222: the client id as JSON, the client secret in the Secret the chart names by default.
@@ -2899,6 +3015,60 @@ defmodule EhosPlatform.InstallTest do
       assert "publicCertificates.enabled=true" in upgrade
     end
 
+    # ehos-tools T-58: a move asks too, before the accounts, the console's Certificate and the CA.
+    test "asks whether the Lease is held before each step of a move that changes the cluster, and stops at a no",
+         %{opts: opts, dir: dir} do
+      steps = [
+        "the pull credential",
+        "the removal of an earlier Service",
+        "the Traefik switch",
+        "the prerequisites",
+        "the installation's authority",
+        "the public certificates' accounts",
+        "the console's certificate for the new host",
+        "the removal of the console's Certificate",
+        "the Secrets' write",
+        "the cluster's name",
+        "the console's certificate",
+        "Helm",
+        "the removal of the installation's CA",
+        "the restarts"
+      ]
+
+      test = self()
+
+      for {before, lost_at} <- Enum.with_index(steps) do
+        File.write!(Path.join(dir, "ca.crt"), "the installation's CA")
+        calls = move_calls()
+        serve_zone(public_zone())
+        Process.put(:asked, 0)
+
+        held = fn ->
+          asked = Process.get(:asked)
+          Process.put(:asked, asked + 1)
+
+          if asked == lost_at do
+            send(test, {:lost, length(calls.())})
+            {:error, "Another install took the Lease."}
+          else
+            :ok
+          end
+        end
+
+        assert Install.server(Keyword.put(opts, :held, held)) ==
+                 {:error,
+                  "Another install took the Lease. The install stopped before #{before}; " <>
+                    "what came before it stays."}
+
+        assert_received {:lost, made}
+
+        # After the no, the run only reads.
+        assert calls.()
+               |> Enum.drop(made)
+               |> Enum.all?(fn {_program, args} -> "get" in args or "history" in args end)
+      end
+    end
+
     # The console's certificate can take minutes: the release is read again before CoreDNS's rule.
     test "names the new host in the cluster only when the release is still at the mark read after the certificate",
          %{opts: opts, dir: dir} do
@@ -3503,6 +3673,39 @@ defmodule EhosPlatform.InstallTest do
                  &1
                )
              )
+    end
+
+    # ehos-tools T-58: Helm can wait for minutes, after which the CA may be another run's.
+    test "keeps the installation's CA when the Lease is lost after Helm", %{opts: opts} do
+      test = self()
+
+      refusals =
+        for lost_at <- 0..20 do
+          calls = public_calls(issuer: "")
+          serve_zone(public_zone())
+          Process.put(:asked, 0)
+
+          held = fn ->
+            asked = Process.get(:asked)
+            Process.put(:asked, asked + 1)
+            if asked == lost_at, do: {:error, "Lost."}, else: :ok
+          end
+
+          result = Install.server(Keyword.put(opts, :held, held))
+          send(test, {:made, lost_at, calls.()})
+          {lost_at, result}
+        end
+
+      assert [{lost_at, _refused}] =
+               Enum.filter(refusals, fn {_at, result} ->
+                 result ==
+                   {:error,
+                    "Lost. The install stopped before the removal of the installation's CA; " <>
+                      "what came before it stays."}
+               end)
+
+      assert_received {:made, ^lost_at, made}
+      refute Enum.any?(made, fn {_program, args} -> "clusterissuer/ehos-local-ca" in args end)
     end
 
     test "installs the chart with the ACME issuers and Let's Encrypt's roots once each record is right",
@@ -5262,6 +5465,46 @@ defmodule EhosPlatform.InstallTest do
              ]
     end
 
+    # ehos-tools T-58: the wait for one cluster can be long; the next is not restarted without the
+    # Lease.
+    test "restarts no further cluster once the Lease is lost", %{target: target} do
+      governance = "ehos-governance-db"
+      healthy = cnpg_json(cnpg_cluster(governance, "ehos-platform"))
+
+      calls =
+        mock_databases(
+          %{
+            "ehos-system" =>
+              {[cnpg_cluster(governance, "ehos-platform")], [instance_pod(governance, nil)]},
+            "ehos-data" =>
+              {[cnpg_cluster("shared", "ehos-platform")], [instance_pod("shared", nil)]}
+          },
+          %{governance => [{healthy, kubectl_list([instance_pod(governance, "ehos-platform")])}]}
+        )
+
+      Process.put(:held, [:ok, {:error, "Lost."}])
+
+      held = fn ->
+        [answer | rest] = Process.get(:held)
+        Process.put(:held, rest)
+        answer
+      end
+
+      assert Install.restart_outdated_databases(target, held: held) ==
+               {:error,
+                "Lost. The install stopped before the restart of PostgreSQL ehos-data/shared; " <>
+                  "what came before it stays."}
+
+      assert calls.() ==
+               on_cluster(
+                 database_list_steps(["ehos-system", "ehos-data"]) ++
+                   database_restart_steps("ehos-system", governance) ++
+                   database_poll_steps("ehos-system", governance),
+                 "ehos-trial",
+                 "/k"
+               )
+    end
+
     # Compared with the spec, never a version: a later upgrade restarts nothing.
     test "leaves a cluster whose pods run with its class, one that gives none, and one with no pod yet",
          %{target: target} do
@@ -6412,7 +6655,14 @@ defmodule EhosPlatform.InstallTest do
           ["get", "secret", "ehos-external-ledger" | _] ->
             {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
 
-          ["create", "-f", path, "-o", "jsonpath={.metadata.resourceVersion}"] ->
+          [
+            "create",
+            "-f",
+            path,
+            "--request-timeout=10s",
+            "-o",
+            "jsonpath={.metadata.resourceVersion}"
+          ] ->
             send(test, {:file, Jason.decode!(File.read!(path)), File.stat!(path).mode})
             {"Warning: a line first\n42", 0}
         end
@@ -6436,9 +6686,30 @@ defmodule EhosPlatform.InstallTest do
 
       assert get ==
                cluster ++
-                 ["get", "secret", "ehos-external-ledger", "-n", "ehos-data", "-o", "json"]
+                 [
+                   "get",
+                   "secret",
+                   "ehos-external-ledger",
+                   "-n",
+                   "ehos-data",
+                   "-o",
+                   "json",
+                   "--request-timeout=10s"
+                 ]
 
-      assert [_kubeconfig, _, _context, _, "create", "-f", path, "-o", _version] = create
+      assert [
+               _kubeconfig,
+               _,
+               _context,
+               _,
+               "create",
+               "-f",
+               path,
+               "--request-timeout=10s",
+               "-o",
+               _version
+             ] = create
+
       assert written == ExternalDatabases.secret("ledger", "ehos_manager", "s3cret")
       assert Bitwise.band(mode, 0o777) == 0o600
       refute File.exists?(path)
@@ -6523,65 +6794,107 @@ defmodule EhosPlatform.InstallTest do
                "The Secret ehos-data/ehos-external-ledger is there, and the installer did not make it for ledger"
     end
 
-    # eh-os D-192: the Secret goes with the entry, only when the installer made it.
-    # kubectl exits 0 and deletes nothing when the Secret lost the label since it was read.
-    test "delete_external_secret/2 says a Secret that changed since it was read is kept",
-         %{opts: opts} do
-      ours = ExternalDatabases.secret("ledger", "old", "old", "41")
-
-      stub(CommandRunnerMock, :run, fn "kubectl", args ->
-        case step(args) do
-          ["get", "secret" | _] -> {Jason.encode!(ours), 0}
-          ["delete" | _] -> {"No resources found\n", 0}
-        end
-      end)
-
-      assert Install.delete_external_secret(opts, "ledger") ==
-               {:ok, {:kept, "it changed while the installer deleted it"}}
-    end
-
-    test "delete_external_secret/2 deletes its own Secret, and keeps another or finds none",
+    # ehos-tools T-58: the delete names the uid and version read before the install, so a Secret
+    # another command wrote since is kept.
+    test "delete_external_secret/3 deletes its own Secret at the version read, and keeps another",
          %{opts: opts} do
       test = self()
-      ours = ExternalDatabases.secret("ledger", "old", "old", "41")
+
+      ours =
+        put_in(ExternalDatabases.secret("ledger", "old", "old", "41"), ["metadata", "uid"], "u-1")
+
       theirs = put_in(ours, ["metadata", "labels"], %{})
 
-      for {held, expected} <- [
-            {ours, {:ok, :deleted}},
-            {theirs,
-             {:ok, {:kept, "it does not have the label app.kubernetes.io/managed-by: ehosctl"}}},
-            {nil, {:ok, :absent}}
+      for {printed, expected} <- [
+            {{~s|{"kind": "Secret", "data": {"password": "b2xk"}}\n|, 0}, {:ok, :deleted}},
+            {{~s|Error from server (Conflict): Operation cannot be fulfilled on secrets "ehos-external-ledger": Precondition failed\n|,
+              1}, {:ok, {:kept, "it changed since ehosctl read it"}}},
+            {{~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1},
+             {:ok, :absent}},
+            # Cut off after the server answered: part of the Secret was printed, and is not said.
+            {{~s|{"kind": "Secret", "data": {"password": "b2xk"\nerror: unexpected EOF\n|, 1},
+             {:error, EhosPlatform.Failure.exited("kubectl", 1, "error: unexpected EOF")}},
+            {{"Unable to connect to the server: net/http: request canceled\n", 1},
+             {:error,
+              EhosPlatform.Failure.exited(
+                "kubectl",
+                1,
+                "Unable to connect to the server: net/http: request canceled"
+              )}}
           ] do
-        stub(CommandRunnerMock, :run, fn "kubectl", args ->
-          case step(args) do
-            ["get", "secret", "ehos-external-ledger" | _] when held == nil ->
-              {~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1}
+        expect(CommandRunnerMock, :run, fn "kubectl", args ->
+          path = value_of(args, "-f")
 
-            ["get", "secret", "ehos-external-ledger" | _] ->
-              {Jason.encode!(held), 0}
+          send(
+            test,
+            {:deleted, step(args) -- ["-f", path], path |> File.read!() |> Jason.decode!()}
+          )
 
-            ["delete" | _] = delete ->
-              send(test, {:deleted, delete})
-              {~s|secret "ehos-external-ledger" deleted\n|, 0}
-          end
+          printed
         end)
 
-        assert Install.delete_external_secret(opts, "ledger") == expected
+        assert Install.delete_external_secret(opts, "ledger", ours) == expected
+
+        assert_received {:deleted,
+                         [
+                           "delete",
+                           "--request-timeout=10s",
+                           "--raw",
+                           "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger"
+                         ],
+                         %{
+                           "apiVersion" => "v1",
+                           "kind" => "DeleteOptions",
+                           "preconditions" => %{"uid" => "u-1", "resourceVersion" => "41"}
+                         }}
       end
 
-      assert_received {:deleted,
-                       [
-                         "delete",
-                         "secret",
-                         "-n",
-                         "ehos-data",
-                         "--field-selector",
-                         "metadata.name=ehos-external-ledger",
-                         "-l",
-                         "app.kubernetes.io/managed-by=ehosctl"
-                       ]}
+      # Another's, or none, is not deleted: kubectl is not run.
+      assert Install.delete_external_secret(opts, "ledger", theirs) ==
+               {:ok, {:kept, "it does not have the label app.kubernetes.io/managed-by: ehosctl"}}
 
-      refute_received {:deleted, _again}
+      assert Install.delete_external_secret(opts, "ledger", nil) == {:ok, :absent}
+    end
+
+    # ehos-tools T-58: a run that lost the Lease after the install deletes nothing.
+    test "delete_external_secret/3 deletes nothing once the Lease is lost", %{opts: opts} do
+      ours =
+        put_in(ExternalDatabases.secret("ledger", "old", "old", "41"), ["metadata", "uid"], "u-1")
+
+      held = fn -> {:error, "Another install took the Lease."} end
+
+      assert Install.delete_external_secret(Keyword.put(opts, :held, held), "ledger", ours) ==
+               {:error,
+                "Another install took the Lease. The Secret ehos-data/ehos-external-ledger " <>
+                  "was not deleted."}
+    end
+
+    test "external_secret/2 reads the Secret without its data, or none", %{opts: opts} do
+      ours = ExternalDatabases.secret("ledger", "old", "old", "41")
+
+      for {printed, expected} <- [
+            {{Jason.encode!(ours), 0}, {:ok, Map.delete(ours, "data")}},
+            {{~s|Error from server (NotFound): secrets "ehos-external-ledger" not found\n|, 1},
+             {:ok, nil}}
+          ] do
+        expect(CommandRunnerMock, :run, fn "kubectl", args ->
+          assert [
+                   "get",
+                   "secret",
+                   "ehos-external-ledger",
+                   "-n",
+                   "ehos-data",
+                   "-o",
+                   "json",
+                   "--request-timeout=10s"
+                 ] ==
+                   step(args)
+
+          printed
+        end)
+
+        assert Install.external_secret(opts, "ledger") == expected
+      end
     end
 
     test "write_external_secret/4 refuses a Secret of that name it did not make, and writes nothing",
@@ -8374,10 +8687,21 @@ defmodule EhosPlatform.InstallTest do
        ]}
     ]
 
+  defp governance_restart?({_program, args}),
+    do: "rollout" in args and "restart" in args and "deployment/ehos-governance" in args
+
   # The governance plane restarted, waited for, and the restart no longer owed on each of `names`.
   defp restart_steps(names \\ ["ehos-smtp"]),
     do: [
-      {:kubectl, ["rollout", "restart", "deployment/ehos-governance", "-n", "ehos-system"]},
+      {:kubectl,
+       [
+         "rollout",
+         "restart",
+         "deployment/ehos-governance",
+         "-n",
+         "ehos-system",
+         "--request-timeout=10s"
+       ]},
       {:kubectl,
        [
          "rollout",
@@ -8390,7 +8714,15 @@ defmodule EhosPlatform.InstallTest do
        ]}
       | for name <- names do
           {:kubectl,
-           ["annotate", "secret", name, "-n", "ehos-system", "ehos.empowered.house/restart-"]}
+           [
+             "annotate",
+             "secret",
+             name,
+             "-n",
+             "ehos-system",
+             "ehos.empowered.house/restart-",
+             "--request-timeout=10s"
+           ]}
         end
     ]
 

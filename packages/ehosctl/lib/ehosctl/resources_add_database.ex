@@ -218,8 +218,21 @@ defmodule Ehosctl.ResourcesAddDatabase do
            ExternalDatabaseList.rendered(name, listed, installed, env, opts, "the database"),
          :ok <-
            ExternalDatabaseList.previewed(preview(entry, name, wanted), installed, kept[:mail]),
-         :ok <- asked(entry, name, version, parsed),
-         :ok <- Install.unmoved(installed, name, opts),
+         :ok <- asked(entry, name, version, parsed) do
+      # T-58: under the installation's Lease from the answer on, its Secret's check included.
+      Ehosctl.InstallLease.held(name, opts, fn lease ->
+        added_held(
+          parsed,
+          {name, entry, password},
+          {installed, wanted, kept},
+          Keyword.put(opts, :lease, lease)
+        )
+      end)
+    end
+  end
+
+  defp added_held(parsed, {name, entry, password}, {installed, wanted, kept}, opts) do
+    with :ok <- Install.unmoved(installed, name, opts),
          # A Secret of another's is refused before anything changes; this one is written by the
          # platform after its last read of the release before the cluster changes, at the version
          # read here: refused later, it would be left beside another command's entry.

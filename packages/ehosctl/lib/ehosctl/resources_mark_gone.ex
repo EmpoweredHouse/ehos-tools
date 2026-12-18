@@ -56,7 +56,7 @@ defmodule Ehosctl.ResourcesMarkGone do
       question: fn entry, name, version ->
         "Mark #{entry["name"]} gone, and install EHOS #{version} on #{name} again?"
       end,
-      done: &done/3
+      done: &done/4
     })
   end
 
@@ -95,7 +95,7 @@ defmodule Ehosctl.ResourcesMarkGone do
     ])
   end
 
-  defp done(entry, name, _opts) do
+  defp done(entry, name, _read, _opts) do
     database = Shell.word(entry["name"])
     installation = Shell.word(name)
 

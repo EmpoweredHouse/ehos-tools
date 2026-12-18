@@ -9,6 +9,7 @@ config :ehosctl, Ehosctl.GitHubApp, impl: Ehosctl.GitHubAppMock
 config :ehosctl, Ehosctl.Here, impl: Ehosctl.HereMock
 config :ehosctl, Ehosctl.Runner, impl: Ehosctl.RunnerMock
 config :ehosctl, Ehosctl.Browser, impl: Ehosctl.BrowserMock
+config :ehosctl, Ehosctl.ClusterLease, impl: Ehosctl.ClusterLeaseMock
 config :ehosctl, Ehosctl.Clock, impl: Ehosctl.ClockMock
 config :ehosctl, Ehosctl.FileSystem, impl: Ehosctl.FileSystemMock
 config :ehosctl, Ehosctl.Terminal, impl: Ehosctl.TerminalMock

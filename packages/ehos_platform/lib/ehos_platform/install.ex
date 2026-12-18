@@ -323,6 +323,16 @@ defmodule EhosPlatform.Install do
       change is not written over; also before a new host is named in the cluster. What came
       before is not undone. A change that starts after the last read is not seen: Helm has no
       compare-and-set. None: no check.
+    * `:held` — a function that answers `:ok` while the caller still holds the installation's
+      Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
+      it. It is asked before each step that changes the cluster: the pull credential, the removal
+      of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
+      the public certificates' accounts, the Secrets' write, the cluster's name, the console's
+      certificate, Helm, the removal of the installation's CA, and the restarts, again before each
+      PostgreSQL cluster's restart, the governance plane's restart and the removal of the
+      restart's marks; in a move, also before the console's `Certificate` for the new host is
+      applied and deleted.
+      A refusal there names the step it came before. None: nothing is asked.
     * `:dns` and `:certificate_log` — the `EhosPlatform.Dns` and `EhosPlatform.CertificateLog`
       the company's records are checked through, `EhosPlatform.DnsImpl` and
       `EhosPlatform.CertificateLogImpl` unless given.
@@ -386,15 +396,21 @@ defmodule EhosPlatform.Install do
          :ok <- allowed_with(allowed_domains, public),
          {:ok, smtp_password} <- smtp_password(target, opts),
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
+         # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
+         :ok <- held(opts, "the pull credential"),
          {:ok, registry_auth, pull_new?} <- credential(target, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
          {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
+         :ok <- held(opts, "the removal of an earlier Service"),
          :ok <- PublicCertificates.earlier_service_removed(target),
+         :ok <- held(opts, "the Traefik switch"),
          :ok <- switch_server(target, switch, opts),
+         :ok <- held(opts, "the prerequisites"),
          :ok <- prerequisites(target),
          # eh-os D-158: with public certificates, the installation's CA is not made for the
          # console's host.
+         :ok <- held(opts, "the installation's authority"),
          :ok <- own_authority(target, public),
          chart_opts =
            [
@@ -419,7 +435,7 @@ defmodule EhosPlatform.Install do
              allowed_domains: allowed_domains,
              external_databases: Keyword.get(opts, :external_databases),
              external_under_development: Keyword.get(opts, :external_under_development)
-           ] ++ mark_options(opts),
+           ] ++ mark_options(opts) ++ Keyword.take(opts, [:held]),
          {:ok, records} <- domain_records(target, public, chart_opts, opts),
          # What runs is recorded as soon as the chart serves the host, before a move removes
          # the installation's CA and waits for the addresses: a run stopped then leaves the
@@ -427,7 +443,7 @@ defmodule EhosPlatform.Install do
          record = fn -> recorded(dir, digest, host) end,
          # Written after the last read of the release before the cluster changes: refused later,
          # they would be left beside another command's release.
-         written = fn -> secrets_written(target, smtp_password, github_app, opts) end,
+         written = fn -> held_written(target, smtp_password, github_app, opts) end,
          seal_before = seal(target),
          switched =
            switch(
@@ -446,12 +462,14 @@ defmodule EhosPlatform.Install do
          # After what runs is recorded: a restart that fails leaves the record true, and the
          # Secret marked, so the next run restarts the plane again. The databases first, so the
          # plane restarts against a database that is up.
-         :ok <- restart_outdated_databases(target),
+         :ok <- held(opts, "the restarts"),
+         :ok <- restart_outdated_databases(target, Keyword.take(opts, [:held])),
          :ok <-
-           restart_for_secrets(target, [
-             {@smtp_secret, smtp_password},
-             {@github_app_secret, github_app}
-           ]),
+           restart_for_secrets(
+             target,
+             [{@smtp_secret, smtp_password}, {@github_app_secret, github_app}],
+             opts
+           ),
          {:ok, untold} <- told(dir) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
@@ -649,18 +667,27 @@ defmodule EhosPlatform.Install do
         # The certificate can take minutes: read again before the cluster names the new host.
         checked: fn ->
           with :ok <- unchanged_since(target, chart_opts), do: written.()
-        end
+        end,
+        held: &held(opts, &1)
       ] ++ Keyword.take(opts, [:certificate_timeout, :addresses_timeout])
     )
   end
 
-  defp switched(target, public, ca_file, chart_opts, {record, _written}, _opts) do
-    with :ok <- name_in_cluster(target),
+  defp switched(target, public, ca_file, chart_opts, {record, _written}, opts) do
+    with :ok <- held(opts, "the cluster's name"),
+         :ok <- name_in_cluster(target),
          :ok <- trust(target, public, ca_file),
          :ok <- chart(target, chart_opts),
          :ok <- record.(),
-         :ok <- if(public, do: Move.own_authority_removed(target), else: :ok),
+         :ok <- if(public, do: authority_removed(target, opts), else: :ok),
          do: {:ok, []}
+  end
+
+  # After Helm, which can wait for minutes: a run that lost the Lease meanwhile leaves the CA to the
+  # run that holds it.
+  defp authority_removed(target, opts) do
+    with :ok <- held(opts, "the removal of the installation's CA"),
+         do: Move.own_authority_removed(target)
   end
 
   # D-79: what runs, beside the installation's other files, so the next upgrade starts from it.
@@ -786,6 +813,18 @@ defmodule EhosPlatform.Install do
         ]),
       else: []
   end
+
+  defp held(opts, before) do
+    case Keyword.get(opts, :held) do
+      nil -> :ok
+      held -> still_held(held.(), before)
+    end
+  end
+
+  defp still_held(:ok, _before), do: :ok
+
+  defp still_held({:error, message}, before),
+    do: {:error, "#{message} The install stopped before #{before}; what came before it stays."}
 
   defp unchanged_since(target, opts) do
     case Keyword.fetch(opts, :expected_mark) do
@@ -991,6 +1030,11 @@ defmodule EhosPlatform.Install do
   defp domain_records(_target, nil, _chart_opts, _opts), do: {:ok, nil}
 
   defp domain_records(target, public, chart_opts, opts) do
+    with :ok <- held(opts, "the public certificates' accounts"),
+         do: accounted(target, public, chart_opts, opts)
+  end
+
+  defp accounted(target, public, chart_opts, opts) do
     case accounts(target, public, chart_opts) do
       {:ok, challenge, accounts} ->
         values = %{
@@ -2554,6 +2598,11 @@ defmodule EhosPlatform.Install do
   end
 
   # The Secrets this run was given, and the caller's (`:secrets_written`).
+  defp held_written(target, smtp_password, github_app, opts) do
+    with :ok <- held(opts, "the Secrets' write"),
+         do: secrets_written(target, smtp_password, github_app, opts)
+  end
+
   defp secrets_written(target, smtp_password, github_app, opts) do
     with :ok <- smtp_written(target, smtp_password),
          :ok <- github_app_written(target, github_app),
@@ -2569,9 +2618,9 @@ defmodule EhosPlatform.Install do
   # plane, or the old one would stay in use. A Secret is marked when written and unmarked once the
   # plane restarted, so a run that failed in between restarts it on the next, the value then kept.
   # One restart serves every Secret that owes one.
-  defp restart_for_secrets(target, decisions) do
+  defp restart_for_secrets(target, decisions, opts) do
     with {:ok, names} <- restarts_owed(target, decisions) do
-      restart_governance(target, names)
+      restart_governance(target, names, opts)
     end
   end
 
@@ -2599,18 +2648,23 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  defp restart_governance(_target, []), do: :ok
+  defp restart_governance(_target, [], _opts), do: :ok
 
-  defp restart_governance(target, names) do
+  # T-58: the rollout's wait can be long, and another run may have marked a Secret since: a run that
+  # lost the Lease meanwhile leaves the marks to it.
+  defp restart_governance(target, names, opts) do
     target.progress.(
       {:step, "Restarting the governance plane, so it reads #{restarted_for(names)}"}
     )
 
     deployment = "deployment/ehos-governance"
 
-    with :ok <- kubectl(target, ["rollout", "restart", deployment, "-n", @namespace]),
+    with :ok <- held(opts, "the governance plane's restart"),
          :ok <-
-           kubectl(target, ["rollout", "status", deployment, "-n", @namespace, "--timeout", "10m"]) do
+           kubectl(target, ["rollout", "restart", deployment, "-n", @namespace, @request_timeout]),
+         :ok <-
+           kubectl(target, ["rollout", "status", deployment, "-n", @namespace, "--timeout", "10m"]),
+         :ok <- held(opts, "the removal of the restart's marks") do
       unmarked(target, names)
     end
   end
@@ -2619,7 +2673,15 @@ defmodule EhosPlatform.Install do
 
   defp unmarked(target, [name | rest]) do
     with :ok <-
-           kubectl(target, ["annotate", "secret", name, "-n", @namespace, @restart_pending <> "-"]) do
+           kubectl(target, [
+             "annotate",
+             "secret",
+             name,
+             "-n",
+             @namespace,
+             @restart_pending <> "-",
+             @request_timeout
+           ]) do
       unmarked(target, rest)
     end
   end
@@ -2789,14 +2851,17 @@ defmodule EhosPlatform.Install do
   so a cluster whose pods match it is left as it is, and so is one that gives no class or is not
   healthy before its restart. A cluster of one instance is down until its new pod is ready: the
   console for the governance plane's, an instance's applications for theirs.
+
+  Options: `:held`, as `server/1` takes it, asked before each cluster's restart, since the wait for
+  the one before can be long.
   """
-  @spec restart_outdated_databases(t()) :: :ok | {:error, Failure.message()}
-  def restart_outdated_databases(%__MODULE__{} = target) do
+  @spec restart_outdated_databases(t(), keyword()) :: :ok | {:error, Failure.message()}
+  def restart_outdated_databases(%__MODULE__{} = target, opts \\ []) do
     with {:ok, outdated} <- target |> outdated_databases() |> or_not_listed() do
       {healthy, unhealthy} = Enum.split_with(outdated, &(elem(&1, 3) == @healthy))
       Enum.each(unhealthy, &leave_unhealthy(target, &1))
       announce_restarts(target, healthy)
-      restart_each(target, healthy)
+      restart_each(target, healthy, opts)
     end
   end
 
@@ -2890,14 +2955,21 @@ defmodule EhosPlatform.Install do
     )
   end
 
-  defp restart_each(target, outdated) do
-    Enum.reduce_while(outdated, :ok, fn database, :ok ->
-      case restart_database(target, database) do
+  defp restart_each(target, outdated, opts) do
+    Enum.reduce_while(outdated, :ok, fn {namespace, name, _class, _phase} = database, :ok ->
+      case held_restart(
+             target,
+             database,
+             held(opts, "the restart of PostgreSQL #{namespace}/#{name}")
+           ) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
   end
+
+  defp held_restart(target, database, :ok), do: restart_database(target, database)
+  defp held_restart(_target, _database, refused), do: refused
 
   # Asked again just before its restart: a cluster healthy when the clusters were listed may not
   # be once those before it have restarted.
@@ -4706,61 +4778,117 @@ defmodule EhosPlatform.Install do
   end
 
   @doc """
-  Deletes the Secret of the managing role of the database outside the installation `name`,
-  `ehos-external-<name>` in `ehos-data`, once it left the chart's list (eh-os D-192, T-29), through
-  the kubeconfig `tunnel` wrote. Only one the installer made for `name` is deleted, as
-  `write_external_secret/4` replaces one: another is kept, and the answer says why. Returns
-  `:deleted`, `:absent` when there is none, or `{:kept, why}`, as for one that changed between the
-  read and the delete.
-
-  Options as `installed/1`'s, and `:progress`.
+  The Secret of the managing role of the database outside the installation `name`, without its
+  data, or `nil` when there is none: read by `resources remove-database` before its install, for
+  `delete_external_secret/3`. Options as `installed/1`'s.
   """
-  @spec delete_external_secret(keyword(), String.t()) ::
-          {:ok, :deleted | :absent | {:kept, String.t()}} | {:error, Failure.message()}
-  def delete_external_secret(opts, name) do
-    secret = ExternalDatabases.secret_name(name)
-
+  @spec external_secret(keyword(), String.t()) :: {:ok, map() | nil} | {:error, Failure.message()}
+  def external_secret(opts, name) do
     with {:ok, target} <- tunnel_target(opts),
-         {:ok, held} <- held_external(target, secret) do
-      external_deleted(held, target, name)
-    end
+         {:ok, held} <- held_external(target, ExternalDatabases.secret_name(name)),
+         do: {:ok, held && Map.delete(held, "data")}
   end
 
-  defp external_deleted(nil, _target, _name), do: {:ok, :absent}
+  @doc """
+  Deletes the Secret of the managing role of the database outside the installation `name`,
+  `ehos-external-<name>` in `ehos-data`, once it left the chart's list (eh-os D-192, T-29), through
+  the kubeconfig `tunnel` wrote. `held` is the Secret `external_secret/2` read before the install,
+  and the delete names its uid and version as preconditions (ehos-tools T-58), so one that changed
+  since, such as another command's, is kept. Only one the installer made for `name` is deleted, as
+  `write_external_secret/4` replaces one: another is kept, and the answer says why. Returns
+  `:deleted`, `:absent` when there is none, or `{:kept, why}`.
 
-  defp external_deleted(held, target, name) do
-    secret = ExternalDatabases.secret_name(name)
+  Options as `installed/1`'s, `:progress`, and `:held` as `server/1` takes it, asked before the
+  delete.
+  """
+  @spec delete_external_secret(keyword(), String.t(), map() | nil) ::
+          {:ok, :deleted | :absent | {:kept, String.t()}} | {:error, Failure.message()}
+  def delete_external_secret(_opts, _name, nil), do: {:ok, :absent}
 
+  def delete_external_secret(opts, name, held) do
     case ExternalDatabases.holder(held, name) do
       :ours ->
-        target.progress.(
-          {:step, "Deleting the managing role of #{name} (#{@data_namespace}/#{secret})"}
-        )
-
-        # Narrowed to the installer's label, so a Secret of that name made by another between the
-        # read and the delete is not taken; kubectl then deletes nothing, and says so on stderr.
-        with {:ok, output} <-
-               kubectl_output(target, [
-                 "delete",
-                 "secret",
-                 "-n",
-                 @data_namespace,
-                 "--field-selector",
-                 "metadata.name=#{secret}",
-                 "-l",
-                 ExternalDatabases.made_by_installer()
-               ]),
-             do: deleted_said(output, secret)
+        with :ok <- secret_held(opts, name),
+             {:ok, target} <- tunnel_target(opts),
+             do: external_deleted(target, name, held)
 
       {:theirs, why} ->
         {:ok, {:kept, why}}
     end
   end
 
-  defp deleted_said(output, secret) do
-    if output =~ ~s|secret "#{secret}" deleted|,
-      do: {:ok, :deleted},
-      else: {:ok, {:kept, "it changed while the installer deleted it"}}
+  # The install is done by now: only the delete is left.
+  defp secret_held(opts, name) do
+    case Keyword.get(opts, :held, fn -> :ok end).() do
+      :ok ->
+        :ok
+
+      {:error, message} ->
+        {:error,
+         "#{message} The Secret #{@data_namespace}/#{ExternalDatabases.secret_name(name)} was " <>
+           "not deleted."}
+    end
+  end
+
+  defp external_deleted(target, name, held) do
+    secret = ExternalDatabases.secret_name(name)
+
+    target.progress.(
+      {:step, "Deleting the managing role of #{name} (#{@data_namespace}/#{secret})"}
+    )
+
+    options = %{
+      "apiVersion" => "v1",
+      "kind" => "DeleteOptions",
+      "preconditions" => %{
+        "uid" => get_in(held, ["metadata", "uid"]),
+        "resourceVersion" => get_in(held, ["metadata", "resourceVersion"])
+      }
+    }
+
+    with_private_json(secret, options, fn path ->
+      "kubectl"
+      |> target.runner.run(
+        kubectl_args(target, [
+          "delete",
+          "--request-timeout=10s",
+          "--raw",
+          "/api/v1/namespaces/#{@data_namespace}/secrets/#{secret}",
+          "-f",
+          path
+        ])
+      )
+      |> deleted_answer()
+    end)
+  end
+
+  # kubectl prints the Secret it deleted, with its data: never read, never said.
+  defp deleted_answer({_output, 0}), do: {:ok, :deleted}
+
+  defp deleted_answer({output, status}) when is_integer(status) do
+    cond do
+      output =~ "(NotFound)" -> {:ok, :absent}
+      output =~ "(Conflict)" -> {:ok, {:kept, "it changed since ehosctl read it"}}
+      true -> failure("kubectl", {errors_only(output), status})
+    end
+  end
+
+  defp deleted_answer(result), do: failure("kubectl", result)
+
+  # A delete cut off after the server answered may have printed part of the Secret, data with it:
+  # only kubectl's own error lines are said.
+  defp errors_only(output) do
+    output
+    |> String.split("\n")
+    |> Enum.filter(
+      &String.starts_with?(&1, [
+        "Error from server",
+        "error:",
+        "Unable to connect to the server",
+        "The connection to the server"
+      ])
+    )
+    |> Enum.join("\n")
   end
 
   defp external_written(nil, target, name, {username, password}) do
@@ -4799,9 +4927,15 @@ defmodule EhosPlatform.Install do
   # Only the version is printed, never the Secret, which holds the password. The runner merges
   # stderr, so a warning can come before it or after it, on its line too: the version is the
   # digits that start a line, as Kubernetes gives it.
+  # T-58: asked under the Lease, the write's request ends within 10 seconds, which the server is
+  # told too. That narrows the time in which it can land after the Lease expired; what keeps a late
+  # write from replacing another run's is the version it names, or `create`'s refusal of one there.
   defp written_version(target, args, done, name) do
     with {:ok, output} <-
-           kubectl_output(target, args ++ ["-o", "jsonpath={.metadata.resourceVersion}"]) do
+           kubectl_output(
+             target,
+             args ++ ["--request-timeout=10s", "-o", "jsonpath={.metadata.resourceVersion}"]
+           ) do
       case Regex.run(~r/^\d+/m, output) do
         [version] ->
           {:ok, {done, version}}
@@ -4818,7 +4952,16 @@ defmodule EhosPlatform.Install do
   # is in the answer, which is read, never said.
   defp held_external(target, name) do
     args =
-      kubectl_args(target, ["get", "secret", name, "-n", @data_namespace, "-o", "json"])
+      kubectl_args(target, [
+        "get",
+        "secret",
+        name,
+        "-n",
+        @data_namespace,
+        "-o",
+        "json",
+        "--request-timeout=10s"
+      ])
 
     "kubectl" |> target.runner.run(args) |> held_answer(name)
   end
@@ -4840,6 +4983,13 @@ defmodule EhosPlatform.Install do
   end
 
   defp held_answer(result, _name), do: failure("kubectl", result)
+
+  @doc """
+  The cluster `EhosPlatform.InstallLease` reads and writes the Lease in, through the kubeconfig
+  `ehosctl server tunnel` wrote. Options as `installed/1`'s.
+  """
+  @spec lease_target(keyword()) :: {:ok, t()} | {:error, Failure.message()}
+  def lease_target(opts), do: tunnel_target(opts)
 
   # The installation's cluster through the kubeconfig `tunnel` wrote, for a call that reads or
   # writes objects there, or renders `source`'s chart for its `host`. A call that renders nothing
@@ -4925,10 +5075,12 @@ defmodule EhosPlatform.Install do
   defp upgrade_chart(target, opts, values) do
     TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
       with {:ok, package} <- chart_reference(target, dir, opts[:registry_auth]),
+           :ok <- held(opts, "the console's certificate"),
            :ok <- adopt_console_certificate(target, package, values),
            :ok <- data_pull_credential(target, opts[:own_pull_credential?] not in [nil, false]),
            # Helm has no compare-and-set: the history is read again just before it writes.
-           :ok <- unchanged_since(target, opts) do
+           :ok <- unchanged_since(target, opts),
+           :ok <- held(opts, "Helm") do
         target.progress.({:step, "Installing EHOS and waiting until it is ready"})
 
         helm(

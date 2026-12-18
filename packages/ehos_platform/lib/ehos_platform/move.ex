@@ -170,18 +170,24 @@ defmodule EhosPlatform.Move do
   `:addresses_timeout`, in milliseconds, #{@certificate_timeout_ms} and #{@addresses_timeout_ms}
   unless given; `:moving_from`, the old host, by which `addresses/2` names an address;
   `:checked`, a function run after the certificate and before CoreDNS's rule changes, whose
-  refusal stops the move there (none: no check).
+  refusal stops the move there (none: no check); `:held`, a function of the step about to run,
+  asked before the console's `Certificate` is applied or deleted, before the cluster names the new
+  host and before the installation's CA is removed, whose refusal stops the move there (none: no question).
   """
   @spec run(Install.t(), keyword()) :: {:ok, [String.t()]} | {:error, Failure.message()}
   def run(%Install{} = target, opts) do
     render = Keyword.fetch!(opts, :render)
     chart = Keyword.fetch!(opts, :chart)
 
+    held = held(opts)
+
     with {:ok, rendered} <- render.(),
          :ok <- console_certificate(target, rendered, opts),
          :ok <- Keyword.get(opts, :checked, fn -> :ok end).(),
+         :ok <- held.("the cluster's name"),
          :ok <- Install.name_in_cluster(target),
          :ok <- chart.(),
+         :ok <- held.("the removal of the installation's CA"),
          :ok <- own_authority_removed(target),
          do: addresses(target, opts)
   end
@@ -192,18 +198,26 @@ defmodule EhosPlatform.Move do
   serves from another Secret. Once it is issued, the `Certificate` is deleted and its Secret kept,
   so the chart's `Certificate` of the same name finds the Secret current and issues nothing again.
   Not issued within `:certificate_timeout` milliseconds, it is deleted with its Secret, and the
-  move stops there, with what cert-manager says.
+  move stops there, with what cert-manager says. `:held`, as `run/2` takes it, is asked before the
+  `Certificate` is applied and before it is deleted.
   """
   @spec console_certificate(Install.t(), String.t(), keyword()) ::
           :ok | {:error, Failure.message()}
   def console_certificate(%Install{} = target, rendered, opts \\ []) do
     timeout = Keyword.get(opts, :certificate_timeout, @certificate_timeout_ms)
 
+    held = held(opts)
+
     with {:ok, certificate} <- certificate(rendered),
+         :ok <- held.("the console's certificate for the new host"),
          :ok <- announce(target),
          :ok <- apply_documents(target, [certificate]),
-         do: issued(target, wait(target, timeout), timeout)
+         waited = wait(target, timeout),
+         :ok <- held.("the removal of the console's Certificate"),
+         do: issued(target, waited, timeout)
   end
+
+  defp held(opts), do: Keyword.get(opts, :held, fn _before -> :ok end)
 
   defp announce(target) do
     target.progress.(

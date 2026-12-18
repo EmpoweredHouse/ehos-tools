@@ -2,7 +2,8 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
   @moduledoc """
   `ehosctl resources remove-database NAME`: takes a database outside the installation out of
   `dataResources.external`, installs the EHOS that runs again, and then deletes the Secret of its
-  managing role, `ehos-external-<name>` in `ehos-data`, when ehosctl made it (eh-os D-192, T-29).
+  managing role, `ehos-external-<name>` in `ehos-data`, when ehosctl made it (eh-os D-192, T-29),
+  at the version it read before the install (T-58).
   EHOS keeps the resource registered, not listed, and its data stays on the database.
 
   It runs as `Ehosctl.ExternalDatabaseList` says. EHOS's check before the upgrade refuses the
@@ -55,7 +56,8 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
         "Take #{entry["name"]} out of the list, install EHOS #{version} on #{name} again, and " <>
           "delete the Secret of its managing role?"
       end,
-      done: &done/3
+      before: &read/3,
+      done: &done/4
     })
   end
 
@@ -74,12 +76,23 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
     ])
   end
 
+  # T-58: read under the installation's Lease before the install, and deleted at that version, so
+  # the Secret of an addition by an older ehosctl, made since, is kept.
+  defp read(entry, name, opts) do
+    platform = Keyword.get(opts, :install, EhosPlatform.Install)
+
+    case platform.external_secret(Ehosctl.Install.platform_options(name, opts), entry["name"]) do
+      {:ok, held} -> {:ok, held}
+      {:error, message} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
+    end
+  end
+
   # After the install: the database is out of the list whatever happens to its Secret.
-  defp done(entry, name, opts) do
+  defp done(entry, name, held, opts) do
     database = entry["name"]
     out = "#{name} no longer lists the database #{database} outside the installation."
 
-    case secret_deleted(database, name, opts, out) do
+    case secret_deleted({database, held}, name, opts, out) do
       {:ok, :absent} ->
         {:ok,
          Output.lines([
@@ -95,14 +108,19 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
     end
   end
 
-  defp secret_deleted(database, name, opts, out) do
+  defp secret_deleted({database, held}, name, opts, out) do
     platform = Keyword.get(opts, :install, EhosPlatform.Install)
 
     deleted =
       platform.delete_external_secret(
         Ehosctl.Install.platform_options(name, opts) ++
-          [progress: &Ehosctl.PlatformReport.progress/1],
-        database
+          [
+            progress: &Ehosctl.PlatformReport.progress/1,
+            # T-58: the delete, too, waits for nothing once the Lease is lost.
+            held: fn -> Ehosctl.InstallLease.check(Keyword.fetch!(opts, :lease)) end
+          ],
+        database,
+        held
       )
 
     case deleted do
@@ -124,15 +142,30 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
            ""
          )
          |> Ehosctl.PlatformReport.failure()
-         |> Ehosctl.Failure.with_to_do(
-           "EHOS runs without the database. Delete the Secret once the server answers:",
-           [
-             "kubectl --kubeconfig #{kubeconfig(name, opts)} --context " <>
-               "#{Shell.word("ehos-" <> name)} -n #{ExternalDatabases.namespace()} delete " <>
-               "secret #{Shell.word(ExternalDatabases.secret_name(database))}"
-           ]
-         )}
+         |> Ehosctl.Failure.with_to_do(read_first(held), by_hand(name, database, opts))}
     end
+  end
+
+  # The Secret read before the install is the one to delete: one that changed since, such as one
+  # another command wrote for a database of the same name, is kept.
+  defp read_first(held) do
+    "EHOS runs without the database. Once the server answers and no other install runs, delete " <>
+      "the Secret only if the first command prints #{get_in(held, ["metadata", "uid"])} " <>
+      "#{get_in(held, ["metadata", "resourceVersion"])}, and run the second right after it:"
+  end
+
+  defp by_hand(name, database, opts) do
+    kubectl =
+      "kubectl --kubeconfig #{kubeconfig(name, opts)} --context " <>
+        "#{Shell.word("ehos-" <> name)} -n #{ExternalDatabases.namespace()}"
+
+    secret = Shell.word(ExternalDatabases.secret_name(database))
+
+    [
+      "#{kubectl} get secret #{secret} -o " <>
+        Shell.word("jsonpath={.metadata.uid} {.metadata.resourceVersion}"),
+      "#{kubectl} delete secret #{secret}"
+    ]
   end
 
   defp kubeconfig(name, opts),

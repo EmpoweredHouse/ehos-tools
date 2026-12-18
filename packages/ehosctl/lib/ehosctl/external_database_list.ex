@@ -43,7 +43,9 @@ defmodule Ehosctl.ExternalDatabaseList do
                                   {:ok, [map()]} | {:error, atom(), String.t()}),
           required(:preview) => (map(), String.t(), String.t() -> Output.text()),
           required(:question) => (map(), String.t(), String.t() -> String.t()),
-          required(:done) => (map(), String.t(), keyword() ->
+          optional(:before) => (map(), String.t(), keyword() ->
+                                  {:ok, term()} | {:error, atom(), term()}),
+          required(:done) => (map(), String.t(), term(), keyword() ->
                                 {:ok, String.t()} | {:error, atom(), term()}),
           optional(:absent) => (String.t(), String.t(), keyword() -> Ehosctl.Command.result())
         }
@@ -90,8 +92,25 @@ defmodule Ehosctl.ExternalDatabaseList do
          :ok <- Install.password_given(kept[:mail], installed.mail, env, true),
          :ok <- rendered(name, listed, installed, env, opts, "the list"),
          :ok <- previewed(change.preview.(entry, name, version), installed, kept[:mail]),
-         :ok <- asked(change.question.(entry, name, version), parsed),
-         :ok <- Install.unmoved(installed, name, opts),
+         :ok <- asked(change.question.(entry, name, version), parsed) do
+      # T-58: under the installation's Lease from the answer on, what `done` does included.
+      Ehosctl.InstallLease.held(name, opts, fn lease ->
+        changed_held(
+          change,
+          {name, entry},
+          {installed, wanted, kept},
+          Keyword.put(opts, :lease, lease)
+        )
+      end)
+    end
+  end
+
+  # What `before` reads, such as the Secret's version, is read under the Lease before the install.
+  defp changed_held(change, {name, entry}, {installed, wanted, kept}, opts) do
+    before = Map.get(change, :before, fn _entry, _name, _opts -> {:ok, nil} end)
+
+    with :ok <- Install.unmoved(installed, name, opts),
+         {:ok, read} <- before.(entry, name, opts),
          {:ok, done} <-
            Install.install(
              name,
@@ -101,7 +120,7 @@ defmodule Ehosctl.ExternalDatabaseList do
            ) do
       Install.warn_failed_before(installed)
 
-      with {:ok, said} <- change.done.(entry, name, opts),
+      with {:ok, said} <- change.done.(entry, name, read, opts),
            do: {:ok, %{done | text: Output.lines([said, "", done.text])}}
     end
   end

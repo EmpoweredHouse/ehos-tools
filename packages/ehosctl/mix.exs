@@ -124,6 +124,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.TokenStore.SecretService,
           Ehosctl.TokenStore.File,
           Ehosctl.FileLock,
+          Ehosctl.InstallLease,
           Ehosctl.PrivateFile,
           Ehosctl.TLS
         ],
@@ -233,6 +234,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.BrowserImpl,
           Ehosctl.Clock,
           Ehosctl.ClockImpl,
+          Ehosctl.ClusterLease,
+          Ehosctl.ClusterLeaseImpl,
           Ehosctl.FileSystem,
           Ehosctl.FileSystemImpl,
           Ehosctl.HTTP,
