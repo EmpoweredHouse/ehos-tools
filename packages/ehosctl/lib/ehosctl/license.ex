@@ -313,22 +313,25 @@ defmodule Ehosctl.License do
 
   # At a terminal, the company that the license in force names is offered as the legal name: the
   # company that the person declared at the registration.
-  defp legal_name(nil, true = ask?, opts),
-    do: checked_legal_name(typed(ask?, "Legal name of the company", declared(opts)), ask?)
+  defp legal_name(nil, true = ask?, opts) do
+    with {:ok, declared} <- declared(opts),
+         do: checked_legal_name(typed(ask?, "Legal name of the company", declared), ask?)
+  end
 
   defp legal_name(given, ask?, _opts), do: checked_legal_name(given, ask?)
 
-  # The offer only helps: a reading that fails offers nothing, and the person types the name.
+  # A refusal of the reading, or no answer, ends the command before any question: the request
+  # needs the same capability and the same installation, so it would fail the same way after the
+  # person typed every value. A reading that ehosctl cannot read only offers nothing.
   defp declared(opts) do
     installation = Keyword.fetch!(opts, :installation)
 
     with {:ok, body} <- Api.read(installation, @path, opts),
-         {:ok, reading} <- reading(body, installation) do
-      printable_org(reading["in_force"])
-    else
-      _unread -> nil
-    end
+         do: {:ok, offered(reading(body, installation))}
   end
+
+  defp offered({:ok, reading}), do: printable_org(reading["in_force"])
+  defp offered(_unreadable), do: nil
 
   defp printable_org(%{"org" => org}), do: if(Output.printable?(org), do: org)
   defp printable_org(nil), do: nil

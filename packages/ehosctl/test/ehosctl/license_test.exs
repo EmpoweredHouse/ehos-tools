@@ -537,7 +537,13 @@ defmodule Ehosctl.LicenseTest do
       )
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
-      assert enterprise_lines(stdout) =~ "Reason                   #{reason}\n"
+
+      assert enterprise_lines(stdout) ==
+               """
+               Enterprise request       closed with no license
+               Asked                    18 December 2026, 11:05 UTC
+               Reason                   #{reason}
+               """
     end
 
     test "shows no line for the request from an EHOS that does not report one",
@@ -631,9 +637,20 @@ defmodule Ehosctl.LicenseTest do
       assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise-request") == []
     end
 
-    test "at a terminal, asks with no offer when the reading fails",
+    test "at a terminal, stops before any question when EHOS refuses the reading",
          %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
+      mock_terminal_answers(["Kestrow\n", "PL\n", "\n", "y\n"])
+
+      assert {3, "", stderr} = ehosctl(~w(license request-enterprise), opts)
+      assert stderr =~ "No.\n"
+      refute stderr =~ "Legal name"
+      assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise-request") == []
+    end
+
+    test "at a terminal, asks with no offer when the reading cannot be read",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, %{"identifier" => "x", "state" => "gold"})
       api(provider, "POST", "/api/v1/license/enterprise-request", 201, @waiting)
       mock_terminal_answers(["Kestrow\n", "PL\n", "\n", "y\n"])
 
