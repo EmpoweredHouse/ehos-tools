@@ -617,6 +617,37 @@ defmodule Ehosctl.LicenseTest do
              ]
     end
 
+    test "at a terminal, says to type a value the person left empty",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, reading(nil, "unregistered"))
+      mock_terminal_answers(["\n"])
+
+      assert {2, "", stderr} = ehosctl(~w(license request-enterprise), opts)
+
+      assert stderr =~
+               "The request needs the legal name of the company. Type it when ehosctl asks, " <>
+                 "or give it with --legal-name.\n"
+
+      assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise-request") == []
+    end
+
+    test "at a terminal, asks with no offer when the reading fails",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
+      api(provider, "POST", "/api/v1/license/enterprise-request", 201, @waiting)
+      mock_terminal_answers(["Kestrow\n", "PL\n", "\n", "y\n"])
+
+      assert {0, _stdout, stderr} = ehosctl(~w(license request-enterprise), opts)
+      assert stderr =~ "Legal name of the company: Country"
+
+      assert json_requests(provider, "POST /api/v1/license/enterprise-request") == [
+               json_request("/api/v1/license/enterprise-request", %{
+                 "legal_name" => "Kestrow",
+                 "country" => "PL"
+               })
+             ]
+    end
+
     test "sends nothing when the person does not confirm", %{provider: provider, opts: opts} do
       mock_terminal_answers(["n\n"])
 

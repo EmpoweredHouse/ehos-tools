@@ -294,7 +294,8 @@ defmodule Ehosctl.License do
   # protocol's bounds, so that a value the license server would refuse is not sent.
   defp request(options, ask?, opts) do
     with {:ok, legal_name} <- legal_name(given(options[:legal_name]), ask?, opts),
-         {:ok, country} <- country(given(options[:country]) || typed(ask?, @ask_country, nil)),
+         {:ok, country} <-
+           country(given(options[:country]) || typed(ask?, @ask_country, nil), ask?),
          {:ok, contact} <- contact(given(options[:contact]) || typed(ask?, @ask_contact, nil)) do
       {:ok, maybe_put(%{"legal_name" => legal_name, "country" => country}, "contact", contact)}
     end
@@ -312,19 +313,20 @@ defmodule Ehosctl.License do
 
   # At a terminal, the company that the license in force names is offered as the legal name: the
   # company that the person declared at the registration.
-  defp legal_name(nil, true = ask?, opts) do
-    with {:ok, declared} <- declared(opts),
-         do: checked_legal_name(typed(ask?, "Legal name of the company", declared))
-  end
+  defp legal_name(nil, true = ask?, opts),
+    do: checked_legal_name(typed(ask?, "Legal name of the company", declared(opts)), ask?)
 
-  defp legal_name(given, _ask?, _opts), do: checked_legal_name(given)
+  defp legal_name(given, ask?, _opts), do: checked_legal_name(given, ask?)
 
+  # The offer only helps: a reading that fails offers nothing, and the person types the name.
   defp declared(opts) do
     installation = Keyword.fetch!(opts, :installation)
 
     with {:ok, body} <- Api.read(installation, @path, opts),
          {:ok, reading} <- reading(body, installation) do
-      {:ok, printable_org(reading["in_force"])}
+      printable_org(reading["in_force"])
+    else
+      _unread -> nil
     end
   end
 
@@ -346,10 +348,10 @@ defmodule Ehosctl.License do
 
   defp blank?(answer), do: is_nil(answer) or String.trim(answer) == ""
 
-  defp checked_legal_name(name) when name in [nil, ""],
-    do: lacking("the legal name of the company", "--legal-name")
+  defp checked_legal_name(name, ask?) when name in [nil, ""],
+    do: lacking("the legal name of the company", "--legal-name", ask?)
 
-  defp checked_legal_name(name) do
+  defp checked_legal_name(name, _ask?) do
     name = String.trim(name)
 
     cond do
@@ -367,10 +369,10 @@ defmodule Ehosctl.License do
     end
   end
 
-  defp country(code) when code in [nil, ""],
-    do: lacking("the country where the company is registered", "--country")
+  defp country(code, ask?) when code in [nil, ""],
+    do: lacking("the country where the company is registered", "--country", ask?)
 
-  defp country(code) do
+  defp country(code, _ask?) do
     code = code |> String.trim() |> String.upcase()
 
     if Regex.match?(~r/\A[A-Z]{2}\z/, code),
@@ -393,7 +395,12 @@ defmodule Ehosctl.License do
            "leave out --contact to use the email of the registration."}
   end
 
-  defp lacking(what, flag),
+  defp lacking(what, flag, true = _asked),
+    do:
+      {:error, :invalid,
+       "The request needs #{what}. Type it when ehosctl asks, or give it with #{flag}."}
+
+  defp lacking(what, flag, false = _asked),
     do:
       {:error, :invalid,
        "The request needs #{what}. Give it with #{flag}, or run the command at a terminal, " <>
