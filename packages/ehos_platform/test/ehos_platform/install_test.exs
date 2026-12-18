@@ -795,9 +795,7 @@ defmodule EhosPlatform.InstallTest do
         end
 
         assert Install.server(Keyword.put(opts, :held, held)) ==
-                 {:error,
-                  "Another install took the Lease. The install stopped before #{before}; " <>
-                    "what came before it stays."}
+                 {:error, stopped("Another install took the Lease.", before)}
 
         assert Process.get(:asked) == lost_at + 1
         assert_received {:lost, at}
@@ -1196,15 +1194,8 @@ defmodule EhosPlatform.InstallTest do
           {result, lost_at}
         end
 
-      restart =
-        {:error,
-         "Lost. The install stopped before the governance plane's restart; " <>
-           "what came before it stays."}
-
-      unmark =
-        {:error,
-         "Lost. The install stopped before the removal of the restart's marks; " <>
-           "what came before it stays."}
+      restart = {:error, stopped("Lost.", "the governance plane's restart")}
+      unmark = {:error, stopped("Lost.", "the removal of the restart's marks")}
 
       assert %{^restart => restart_at, ^unmark => unmark_at} = refused
       assert unmark_at == restart_at + 1
@@ -3056,9 +3047,7 @@ defmodule EhosPlatform.InstallTest do
         end
 
         assert Install.server(Keyword.put(opts, :held, held)) ==
-                 {:error,
-                  "Another install took the Lease. The install stopped before #{before}; " <>
-                    "what came before it stays."}
+                 {:error, stopped("Another install took the Lease.", before)}
 
         assert_received {:lost, made}
 
@@ -3698,10 +3687,7 @@ defmodule EhosPlatform.InstallTest do
 
       assert [{lost_at, _refused}] =
                Enum.filter(refusals, fn {_at, result} ->
-                 result ==
-                   {:error,
-                    "Lost. The install stopped before the removal of the installation's CA; " <>
-                      "what came before it stays."}
+                 result == {:error, stopped("Lost.", "the removal of the installation's CA")}
                end)
 
       assert_received {:made, ^lost_at, made}
@@ -5491,9 +5477,7 @@ defmodule EhosPlatform.InstallTest do
       end
 
       assert Install.restart_outdated_databases(target, held: held) ==
-               {:error,
-                "Lost. The install stopped before the restart of PostgreSQL ehos-data/shared; " <>
-                  "what came before it stays."}
+               {:error, stopped("Lost.", "the restart of PostgreSQL ehos-data/shared")}
 
       assert calls.() ==
                on_cluster(
@@ -9485,4 +9469,41 @@ defmodule EhosPlatform.InstallTest do
         program,
         printed
       )
+
+  # The refusal of a run that lost the Lease before `before`: after Helm, it names what did not
+  # run and is marked applied (ehos-tools#1700).
+  defp stopped(message, before) do
+    case left_after_helm(before) do
+      nil ->
+        "#{message} The install stopped before #{before}; what came before it stays."
+
+      left ->
+        EhosPlatform.Failure.applied(
+          "#{message} Helm installed the chart, and the install stopped before #{before}. " <>
+            "These steps did not run: #{left}. What came before them stays."
+        )
+    end
+  end
+
+  @restarts_left "the restarts this install needs, of each PostgreSQL whose pods do not match " <>
+                   "the chart and of the governance plane for the Secrets this install wrote"
+
+  defp left_after_helm("the removal of the installation's CA"),
+    do:
+      "the removal of the installation's CA, its issuer and the old host's admission policy, " <>
+        "and " <> @restarts_left
+
+  defp left_after_helm("the restarts"), do: @restarts_left
+  defp left_after_helm("the restart of PostgreSQL ehos-data/shared"), do: @restarts_left
+
+  defp left_after_helm("the governance plane's restart"),
+    do:
+      "the governance plane's restart, after which it reads the Secrets this install wrote, " <>
+        "and the removal of the restart's marks"
+
+  defp left_after_helm("the removal of the restart's marks"),
+    do:
+      "the removal of the restart's marks, so the next install restarts the governance plane again"
+
+  defp left_after_helm(_before_helm), do: nil
 end

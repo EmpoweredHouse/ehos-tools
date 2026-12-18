@@ -1884,7 +1884,9 @@ defmodule Ehosctl.Install do
   list Traefik's release has, and `:github_app_owner` and `:moved_image_prefix`, what `kept/3`
   gave (eh-os D-237): the owner goes to the chart with the app, and the moved prefix is said with
   the command that removes it. `:lease` is required: the installation's Lease the command holds
-  (`Ehosctl.InstallLease.held/3`, T-58), which the platform asks about before each step.
+  (`Ehosctl.InstallLease.held/3`, T-58), which the platform asks about before each step. A run
+  that lost it after Helm says to run the same install again, which does the steps left;
+  `:left_after_helm`, a sentence and its commands, adds what the command itself left then.
   """
   @spec install(String.t(), %{String.t() => String.t()}, String.t() | nil, keyword()) ::
           Ehosctl.Command.result()
@@ -1894,52 +1896,76 @@ defmodule Ehosctl.Install do
     install = Keyword.get(opts, :install, Platform)
     env = Ehosctl.SystemEnv.current().all()
 
-    case platform(
-           install.server(
-             platform_options(name, opts) ++
-               [
-                 source: %Source{chart: {:oci, wanted["chart"]}, modules: nil},
-                 digest: wanted["digest"],
-                 installed: Map.take(wanted, ["version", "image", "chart"]),
-                 host: host,
-                 sign_in: Keyword.get(opts, :sign_in),
-                 four_eyes: Keyword.get(opts, :four_eyes),
-                 mail: Keyword.get(opts, :mail),
-                 allowed_domains: Keyword.get(opts, :allowed_domains),
-                 allowed_image_prefixes: Keyword.get(opts, :allowed_image_prefixes),
-                 ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
-                 external_databases: Keyword.get(opts, :external_databases),
-                 external_under_development: Keyword.get(opts, :external_under_development),
-                 smtp_password: smtp_password(opts, env),
-                 github_app:
-                   with_owner(
-                     Keyword.get(opts, :github_app),
-                     Keyword.get(opts, :github_app_owner)
-                   ),
-                 token: env["GHCR_TOKEN"],
-                 username: env["GHCR_USERNAME"],
-                 # eh-os#823: a server running k3s's Traefik is switched over SSH first,
-                 # the one use of the passphrase here: read only then, so that a variable
-                 # for another installation warns only when it opens a state.
-                 # T-45: from the keychain, where `server import` kept it, when not set.
-                 passphrase: switch_passphrase(name, opts),
-                 switch_traefik: Keyword.get(opts, :switch_traefik, false),
-                 # eh-os D-158: an installation that has them keeps them without the flag.
-                 public_certificates: Keyword.get(opts, :public_certificates, false),
-                 skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
-                 ssh_key: Keyword.get(opts, :ssh_key),
-                 progress: &Ehosctl.PlatformReport.progress/1,
-                 held: fn -> Ehosctl.InstallLease.check(lease) end
-               ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
-           )
+    case install.server(
+           platform_options(name, opts) ++
+             [
+               source: %Source{chart: {:oci, wanted["chart"]}, modules: nil},
+               digest: wanted["digest"],
+               installed: Map.take(wanted, ["version", "image", "chart"]),
+               host: host,
+               sign_in: Keyword.get(opts, :sign_in),
+               four_eyes: Keyword.get(opts, :four_eyes),
+               mail: Keyword.get(opts, :mail),
+               allowed_domains: Keyword.get(opts, :allowed_domains),
+               allowed_image_prefixes: Keyword.get(opts, :allowed_image_prefixes),
+               ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
+               external_databases: Keyword.get(opts, :external_databases),
+               external_under_development: Keyword.get(opts, :external_under_development),
+               smtp_password: smtp_password(opts, env),
+               github_app:
+                 with_owner(
+                   Keyword.get(opts, :github_app),
+                   Keyword.get(opts, :github_app_owner)
+                 ),
+               token: env["GHCR_TOKEN"],
+               username: env["GHCR_USERNAME"],
+               # eh-os#823: a server running k3s's Traefik is switched over SSH first,
+               # the one use of the passphrase here: read only then, so that a variable
+               # for another installation warns only when it opens a state.
+               # T-45: from the keychain, where `server import` kept it, when not set.
+               passphrase: switch_passphrase(name, opts),
+               switch_traefik: Keyword.get(opts, :switch_traefik, false),
+               # eh-os D-158: an installation that has them keeps them without the flag.
+               public_certificates: Keyword.get(opts, :public_certificates, false),
+               skip_port_53_check: Keyword.get(opts, :skip_port_53_check, false),
+               ssh_key: Keyword.get(opts, :ssh_key),
+               progress: &Ehosctl.PlatformReport.progress/1,
+               held: fn -> Ehosctl.InstallLease.check(lease) end
+             ] ++ Keyword.take(opts, [:expected_mark, :secrets_written])
          ) do
       {:ok, report} ->
         home = Ehosctl.Server.home(opts)
         text = Ehosctl.PlatformReport.text(signed_in(report, name, home, opts))
         {:ok, %{text: with_removal(text, name, wanted["version"], opts), json: nil}}
 
-      {:error, kind, message} ->
-        {:error, kind, Failure.added(message, moved_left(name, wanted["version"], opts))}
+      {:error, message} ->
+        {:error, :failed,
+         message
+         |> Ehosctl.PlatformReport.failure()
+         |> Failure.added(moved_left(name, wanted["version"], opts))
+         |> finished_after_helm(EhosPlatform.Failure.applied?(message), name, wanted, opts)}
+    end
+  end
+
+  # ehos-tools#1700: a run that stopped after Helm left steps that the same install, run again,
+  # does; `:left_after_helm` adds what the command itself left, such as a Secret to delete.
+  defp finished_after_helm(failure, false, _name, _wanted, _opts), do: failure
+
+  defp finished_after_helm(failure, true, name, wanted, opts) do
+    again =
+      "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
+        EhosPlatform.Shell.word(wanted["version"])
+
+    advice = "Once no other install of #{name} runs, run the install again, which does them"
+
+    case Keyword.get(opts, :left_after_helm) do
+      nil ->
+        Failure.with_to_do(failure, advice <> ":", [again])
+
+      {then, commands} ->
+        Failure.with_to_do(failure, "#{advice}, with the first command. #{then}", [
+          again | commands
+        ])
     end
   end
 

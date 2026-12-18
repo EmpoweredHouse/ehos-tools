@@ -29,7 +29,9 @@ It holds the lock until it ends. While another install of the installation holds
 `install` changes nothing. The refusal says who holds the lock and until when: run `install` again
 once that install ended. If a computer whose clock is ahead of this one holds the lock, the refusal
 gives the `kubectl` command that deletes the lock. Run it only when you know that the install on
-that computer ended. If an older `ehosctl` installs or upgrades EHOS while `install` runs,
+that computer ended. If `install` loses the lock after Helm installed the chart, it stops before
+its next step, names the steps that did not run, and gives the command that installs the same
+version again, which does them. If an older `ehosctl` installs or upgrades EHOS while `install` runs,
 `install` does not write over it. It reads the release of
 EHOS again before it names a new host in the cluster, and just before it installs the chart. It
 stops there if the release changed. What `install` wrote before stays, such as the prerequisites,

@@ -61,6 +61,10 @@ Before `upgrade` changes anything:
   2 minutes at most. If a computer whose clock is ahead of this one holds the lock, the refusal
   gives the `kubectl` command that deletes the lock. Run it only when you know that the install on
   that computer ended.
+- If `upgrade` loses the lock after Helm installed the chart, it stops before its next step. It
+  names the steps that did not run, such as the restarts. Run `ehosctl install` with the version
+  it gives, once no other install runs: it does those steps. `upgrade` to the same version
+  changes nothing.
 - After it takes the lock, and again after a GitHub App is registered, `upgrade` reads the release of
   EHOS again. If another command installed or upgraded EHOS since the first read, `upgrade`
   changes nothing. Run it again: it then keeps the settings that the other command wrote.

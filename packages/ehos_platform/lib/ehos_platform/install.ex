@@ -823,8 +823,46 @@ defmodule EhosPlatform.Install do
 
   defp still_held(:ok, _before), do: :ok
 
-  defp still_held({:error, message}, before),
-    do: {:error, "#{message} The install stopped before #{before}; what came before it stays."}
+  defp still_held({:error, message}, before), do: {:error, stopped(message, before)}
+
+  # ehos-tools#1700: after Helm, what did not run is named, and the error is marked applied, so
+  # that the caller says how to finish it: the same install again does each of these steps.
+  defp stopped(message, before) do
+    case left_after_helm(before) do
+      nil ->
+        "#{message} The install stopped before #{before}; what came before it stays."
+
+      left ->
+        Failure.applied(
+          "#{message} Helm installed the chart, and the install stopped before #{before}. " <>
+            "These steps did not run: #{left}. What came before them stays."
+        )
+    end
+  end
+
+  defp left_after_helm("the removal of the installation's CA"),
+    do:
+      "the removal of the installation's CA, its issuer and the old host's admission policy, " <>
+        "and #{restarts_left()}"
+
+  defp left_after_helm("the restarts"), do: restarts_left()
+  defp left_after_helm("the restart of PostgreSQL " <> _cluster), do: restarts_left()
+
+  defp left_after_helm("the governance plane's restart"),
+    do:
+      "the governance plane's restart, after which it reads the Secrets this install wrote, " <>
+        "and the removal of the restart's marks"
+
+  defp left_after_helm("the removal of the restart's marks"),
+    do:
+      "the removal of the restart's marks, so the next install restarts the governance plane again"
+
+  defp left_after_helm(_before_helm), do: nil
+
+  defp restarts_left,
+    do:
+      "the restarts this install needs, of each PostgreSQL whose pods do not match the chart " <>
+        "and of the governance plane for the Secrets this install wrote"
 
   defp unchanged_since(target, opts) do
     case Keyword.fetch(opts, :expected_mark) do

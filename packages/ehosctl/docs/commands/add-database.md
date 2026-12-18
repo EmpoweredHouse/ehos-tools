@@ -182,6 +182,10 @@ installation from the question until the delete, as `add-database` does. EHOS re
 upgrade while a resource binding names the database, and `ehosctl` then deletes nothing. The data
 on the database stays.
 
+If the command loses the lock after Helm installed the chart, it stops before the Secret's delete.
+It then names the steps that did not run. It also gives the commands that finish them: the same
+install again, and the delete of the Secret it read, at the version it read.
+
 ## Next steps
 
 - [Bind a resource in an environment](env.md#bind-a-resource-in-an-environment)

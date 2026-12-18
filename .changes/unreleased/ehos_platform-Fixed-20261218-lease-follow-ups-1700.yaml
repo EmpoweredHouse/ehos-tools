@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    `EhosPlatform.Install` names the steps that did not run when the Lease is lost after Helm, such as the removal of the installation's CA and the restarts, and marks that error applied.
+time: 2026-12-18T11:00:03.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1700

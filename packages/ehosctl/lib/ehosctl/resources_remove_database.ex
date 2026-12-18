@@ -57,7 +57,8 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
           "delete the Secret of its managing role?"
       end,
       before: &read/3,
-      done: &done/4
+      done: &done/4,
+      left_after_helm: &left_after_helm/4
     })
   end
 
@@ -145,6 +146,22 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
          |> Ehosctl.Failure.with_to_do(read_first(held), by_hand(name, database, opts))}
     end
   end
+
+  # ehos-tools#1700: Helm took the database out of the list, and the run stopped before the delete,
+  # which takes only a Secret ehosctl made.
+  defp left_after_helm(_entry, _name, nil, _opts), do: nil
+
+  defp left_after_helm(entry, name, held, opts) do
+    if ExternalDatabases.holder(held, entry["name"]) == :ours,
+      do: secret_left(entry, name, held, opts)
+  end
+
+  defp secret_left(entry, name, held, opts),
+    do:
+      {"Then delete the Secret #{secret(entry["name"])} of its managing role only if the second " <>
+         "prints #{get_in(held, ["metadata", "uid"])} " <>
+         "#{get_in(held, ["metadata", "resourceVersion"])}, and run the third right after it:",
+       by_hand(name, entry["name"], opts)}
 
   # The Secret read before the install is the one to delete: one that changed since, such as one
   # another command wrote for a database of the same name, is kept.
