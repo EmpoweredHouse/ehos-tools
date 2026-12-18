@@ -293,10 +293,20 @@ defmodule Ehosctl.License do
   # The values of the request: from the flags, else typed at a terminal, then checked against the
   # protocol's bounds, so that a value the license server would refuse is not sent.
   defp request(options, ask?, opts) do
-    with {:ok, legal_name} <- legal_name(options[:legal_name], ask?, opts),
-         {:ok, country} <- country(options[:country] || typed(ask?, @ask_country, nil)),
-         {:ok, contact} <- contact(options[:contact] || typed(ask?, @ask_contact, nil)) do
+    with {:ok, legal_name} <- legal_name(given(options[:legal_name]), ask?, opts),
+         {:ok, country} <- country(given(options[:country]) || typed(ask?, @ask_country, nil)),
+         {:ok, contact} <- contact(given(options[:contact]) || typed(ask?, @ask_contact, nil)) do
       {:ok, maybe_put(%{"legal_name" => legal_name, "country" => country}, "contact", contact)}
+    end
+  end
+
+  # A flag's value trimmed, as EHOS trims it; one that is blank is not given.
+  defp given(nil), do: nil
+
+  defp given(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
     end
   end
 

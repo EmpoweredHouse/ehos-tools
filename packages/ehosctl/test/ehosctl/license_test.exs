@@ -657,6 +657,34 @@ defmodule Ehosctl.LicenseTest do
       assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise-request") == []
     end
 
+    test "reads a blank flag as not given, as EHOS does", %{provider: provider, opts: opts} do
+      assert ehosctl(
+               ["license", "request-enterprise", "--legal-name", "   ", "--country", "PL"],
+               opts
+             ) ==
+               {2, "",
+                "ehosctl: The request needs the legal name of the company. Give it with " <>
+                  "--legal-name, or run the command at a terminal, where ehosctl asks for it.\n"}
+
+      assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise-request") == []
+
+      api(provider, "POST", "/api/v1/license/enterprise-request", 201, @waiting)
+
+      assert {0, _stdout, ""} =
+               ehosctl(
+                 ~w(license request-enterprise --legal-name Kestrow --country PL --contact) ++
+                   [" "],
+                 opts
+               )
+
+      assert json_requests(provider, "POST /api/v1/license/enterprise-request") == [
+               json_request("/api/v1/license/enterprise-request", %{
+                 "legal_name" => "Kestrow",
+                 "country" => "PL"
+               })
+             ]
+    end
+
     test "refuses a value outside the protocol's bounds before anything is sent",
          %{provider: provider, opts: opts} do
       refused = [
