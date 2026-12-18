@@ -3,7 +3,7 @@ defmodule EhosPlatform.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.27.0"
+  @version "0.28.0"
 
   def project do
     [
