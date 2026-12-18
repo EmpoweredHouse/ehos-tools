@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    When a computer whose clock is ahead holds the lock of the installation, the refusal now gives the `kubectl` command that deletes the lock, to run once the install on that computer ended. Kubernetes refuses that delete once the other install renewed the lock again.
+time: 2026-12-18T11:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1694

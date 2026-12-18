@@ -88,7 +88,11 @@ defmodule Ehosctl.UpgradeTest do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
       File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
-      {:ok, %EhosPlatform.Report{outcome: "EHOS is running at https://ehos.acme.example.org."}}
+
+      Process.get(
+        {__MODULE__, :server},
+        {:ok, %EhosPlatform.Report{outcome: "EHOS is running at https://ehos.acme.example.org."}}
+      )
     end
   end
 
@@ -281,6 +285,26 @@ defmodule Ehosctl.UpgradeTest do
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.7.0")}]
+    end
+
+    # ehos-tools#1700: an upgrade to the version that runs refuses, so the same install is offered.
+    test "says to install the new version again when the Lease is lost after Helm", %{opts: opts} do
+      Process.put(
+        {Platform, :server},
+        {:error,
+         EhosPlatform.Failure.applied(
+           "Lost. Helm installed the chart, and the install stopped before the restarts."
+         )}
+      )
+
+      assert {1, _stdout, stderr} = ehosctl(~w(upgrade --yes), opts)
+
+      assert stderr ==
+               "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
+                 "restarts.\n" <>
+                 "What to do:\n" <>
+                 "  Once no other install of trial runs, run the install again, which does them:\n" <>
+                 "  ehosctl install --installation trial --version 0.7.0\n"
     end
 
     test "asks when a release on the way does not say whether it migrates", %{

@@ -36,7 +36,9 @@ defmodule Ehosctl.ExternalDatabaseList do
   and the installation, and gives the new list or a refusal; `preview` and `question` take the
   entry, the installation and the version that runs, and give what is printed before and asked;
   `done` takes the entry, the installation and the command's options, runs the command's step
-  after the install, and gives what it says or why it failed.
+  after the install, and gives what it says or why it failed. `left_after_helm` takes the entry,
+  the installation, what `before` read and the options, and gives what `done` would have done,
+  as a sentence and its commands, for an install that stopped after Helm, or `nil`.
   """
   @type change :: %{
           required(:listed) => ([map()], map(), String.t() ->
@@ -47,7 +49,9 @@ defmodule Ehosctl.ExternalDatabaseList do
                                   {:ok, term()} | {:error, atom(), term()}),
           required(:done) => (map(), String.t(), term(), keyword() ->
                                 {:ok, String.t()} | {:error, atom(), term()}),
-          optional(:absent) => (String.t(), String.t(), keyword() -> Ehosctl.Command.result())
+          optional(:absent) => (String.t(), String.t(), keyword() -> Ehosctl.Command.result()),
+          optional(:left_after_helm) => (map(), String.t(), term(), keyword() ->
+                                           {String.t(), [String.t()]} | nil)
         }
 
   @doc "The options of a command that changes an entry: the installation, and `--yes`."
@@ -108,6 +112,7 @@ defmodule Ehosctl.ExternalDatabaseList do
   # What `before` reads, such as the Secret's version, is read under the Lease before the install.
   defp changed_held(change, {name, entry}, {installed, wanted, kept}, opts) do
     before = Map.get(change, :before, fn _entry, _name, _opts -> {:ok, nil} end)
+    left = Map.get(change, :left_after_helm, fn _entry, _name, _read, _opts -> nil end)
 
     with :ok <- Install.unmoved(installed, name, opts),
          {:ok, read} <- before.(entry, name, opts),
@@ -116,7 +121,10 @@ defmodule Ehosctl.ExternalDatabaseList do
              name,
              wanted,
              installed.host,
-             opts |> Keyword.merge(kept) |> Keyword.put(:keep_smtp_password, true)
+             opts
+             |> Keyword.merge(kept)
+             |> Keyword.put(:keep_smtp_password, true)
+             |> maybe_put(:left_after_helm, left.(entry, name, read, opts))
            ) do
       Install.warn_failed_before(installed)
 
@@ -124,6 +132,9 @@ defmodule Ehosctl.ExternalDatabaseList do
            do: {:ok, %{done | text: Output.lines([said, "", done.text])}}
     end
   end
+
+  defp maybe_put(opts, _key, nil), do: opts
+  defp maybe_put(opts, key, value), do: Keyword.put(opts, key, value)
 
   @doc "`:ok` where someone can answer the question: standard input is a terminal, or `--yes`."
   @spec answerable(Optimus.ParseResult.t()) :: :ok | {:error, :invalid, String.t()}

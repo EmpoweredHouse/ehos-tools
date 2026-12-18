@@ -215,7 +215,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert {1, _stdout, stderr} =
                ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
 
-      kubeconfig = Path.join([opts[:home], "acme", "kubeconfig"])
+      kubeconfig = EhosPlatform.Shell.word(Path.join([opts[:home], "acme", "kubeconfig"]))
 
       assert stderr ==
                "ehosctl: acme no longer lists the database ledger outside the installation. " <>
@@ -223,13 +223,80 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "managing role:\nkubectl could not reach the cluster\n" <>
                  "What to do:\n" <>
                  "  EHOS runs without the database. Once the server answers and no other install " <>
-                 "runs, delete the Secret only if the first command prints 5f1c 41, and run the " <>
-                 "second right after it:\n" <>
-                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data get " <>
-                 "secret ehos-external-ledger -o " <>
-                 "'jsonpath={.metadata.uid} {.metadata.resourceVersion}'\n" <>
-                 "  kubectl --kubeconfig #{kubeconfig} --context ehos-acme -n ehos-data delete " <>
-                 "secret ehos-external-ledger\n"
+                 "runs, delete the Secret. Kubernetes refuses this delete once the Secret changed " <>
+                 "since ehosctl read it:\n" <>
+                 ~s[  printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
+                 ~s["preconditions":{"resourceVersion":"41","uid":"5f1c"}}' | kubectl ] <>
+                 "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
+                 "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger -f -\n"
+    end
+
+    # ehos-tools#1700: Helm took the database out of the list, and the run lost the Lease before
+    # the restarts: the Secret is not deleted, and the refusal says how to finish both.
+    test "says how to finish the install and delete the Secret when the Lease is lost after Helm",
+         %{opts: opts} do
+      Process.put(
+        {Platform, :secret},
+        {:ok,
+         %{
+           "metadata" => %{
+             "uid" => "5f1c",
+             "resourceVersion" => "41",
+             "labels" => %{"app.kubernetes.io/managed-by" => "ehosctl"},
+             "annotations" => %{"ehos.empowered.house/external-database" => "ledger"}
+           }
+         }}
+      )
+
+      Process.put(
+        {Platform, :server},
+        {:error,
+         EhosPlatform.Failure.applied(
+           "Lost. Helm installed the chart, and the install stopped before the restarts."
+         )}
+      )
+
+      assert {1, _stdout, stderr} =
+               ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
+
+      kubeconfig = EhosPlatform.Shell.word(Path.join([opts[:home], "acme", "kubeconfig"]))
+
+      assert stderr ==
+               "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
+                 "restarts.\n" <>
+                 "What to do:\n" <>
+                 "  Once no other install of acme runs, run the install again, which does them, " <>
+                 "with the first command. Then, once `ehosctl resources list --installation " <>
+                 "acme` no longer lists ledger, delete the Secret ehos-data/ehos-external-ledger " <>
+                 "of its managing role with the second. Kubernetes refuses that delete once the " <>
+                 "Secret changed since ehosctl read it:\n" <>
+                 "  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install " <>
+                 "--installation acme --version 0.30.0\n" <>
+                 ~s[  printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
+                 ~s["preconditions":{"resourceVersion":"41","uid":"5f1c"}}' | kubectl ] <>
+                 "--kubeconfig #{kubeconfig} --context ehos-acme delete --raw " <>
+                 "/api/v1/namespaces/ehos-data/secrets/ehos-external-ledger -f -\n"
+
+      refute_received {:delete_secret, _opts, _name, _held}
+    end
+
+    test "offers no delete of a Secret it did not make when the Lease is lost after Helm", %{
+      opts: opts
+    } do
+      Process.put(
+        {Platform, :server},
+        {:error, EhosPlatform.Failure.applied("Lost after Helm.")}
+      )
+
+      assert {1, _stdout, stderr} =
+               ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
+
+      assert stderr ==
+               "ehosctl: Lost after Helm.\n" <>
+                 "What to do:\n" <>
+                 "  Once no other install of acme runs, run the install again, which does them:\n" <>
+                 "  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install " <>
+                 "--installation acme --version 0.30.0\n"
     end
 
     # EHOS's check before the upgrade refuses while a resource binding names the database.

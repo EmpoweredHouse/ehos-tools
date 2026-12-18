@@ -11,6 +11,7 @@ defmodule Ehosctl.InstallLease do
   """
 
   alias Ehosctl.Refusal
+  alias EhosPlatform.Shell
 
   @duration 120
   @renew_every 30_000
@@ -43,7 +44,7 @@ defmodule Ehosctl.InstallLease do
     every = Keyword.get(opts, :renew_every, @renew_every)
     # The deadline counts from before the Lease is written, as the cluster's expiry does.
     at = clock().monotonic()
-    platform |> taken(holder(), name) |> working(platform, {name, every, at}, work)
+    platform |> taken(holder(), {name, opts}) |> working(platform, {name, every, at}, work)
   end
 
   # The `after` is entered as soon as the Lease is taken, so it is freed however the work ends.
@@ -81,9 +82,13 @@ defmodule Ehosctl.InstallLease do
     "#{id} #{user}@#{Ehosctl.OS.current().hostname()}"
   end
 
-  defp taken(platform, holder, name) do
+  defp taken(platform, holder, {name, opts}) do
     with {:ok, lease} <- read(platform, name),
-         {:ok, version} <- lease |> taking(clock().now()) |> written(platform, holder, name),
+         {:ok, version} <-
+           lease
+           |> taking(clock().now())
+           |> deletable(name, opts)
+           |> written(platform, holder, name),
          do: {:ok, version, holder}
   end
 
@@ -97,6 +102,25 @@ defmodule Ehosctl.InstallLease do
       ahead?(lease, now) -> {:refused, :clock, lease}
       true -> {:refused, :held, lease}
     end
+  end
+
+  # A Lease renewed ahead of this computer's clock cannot be shown to be live or dead from here:
+  # the refusal names the command that deletes it, for the person who knows its install ended,
+  # and only at the version this run read, so a renewal since keeps it.
+  defp deletable({:refused, :clock, lease}, name, opts),
+    do: {:refused, {:clock, delete_command(lease, name, opts)}, lease}
+
+  defp deletable(decision, _name, _opts), do: decision
+
+  defp delete_command(lease, name, opts) do
+    [namespace, lease_name] = String.split(EhosPlatform.InstallLease.place(), "/")
+    kubeconfig = Shell.word(Path.join([Ehosctl.Server.home(opts), name, "kubeconfig"]))
+
+    Ehosctl.KubectlDelete.command(
+      "kubectl --kubeconfig #{kubeconfig} --context #{Shell.word("ehos-" <> name)}",
+      "/apis/coordination.k8s.io/v1/namespaces/#{namespace}/leases/#{lease_name}",
+      %{"resourceVersion" => lease.version}
+    )
   end
 
   defp expired?(%{renewed: nil}, _now), do: true
@@ -148,13 +172,19 @@ defmodule Ehosctl.InstallLease do
          "#{until(lease)}. ehosctl changed nothing. Run the command again once that install " <>
          "ended."}
 
-  defp refused(:clock, lease, name),
+  defp refused({:clock, command}, lease, name),
     do:
       {:error, :refused,
-       "#{holder_said(lease)} renewed the Lease of #{name} at " <>
-         "#{Ehosctl.Output.date(lease.renewed)}, later than the clock of this computer. ehosctl " <>
-         "changed nothing. Set the clocks of both computers to the right time, then run the " <>
-         "command again."}
+       Ehosctl.Failure.new("ehosctl changed nothing.",
+         reason:
+           "#{holder_said(lease)} renewed the Lease of #{name} at " <>
+             "#{Ehosctl.Output.date(lease.renewed)}, later than the clock of this computer.",
+         advice:
+           "Set the clocks of both computers to the right time, then run the command again. If " <>
+             "the install on that computer ended without freeing the Lease, delete the Lease " <>
+             "first. Kubernetes refuses this delete once that install renewed the Lease again:",
+         to_do: [command]
+       )}
 
   defp holder_said(%{holder: nil}), do: "another run"
   defp holder_said(%{holder: holder}), do: Refusal.shown(holder)
@@ -217,9 +247,9 @@ defmodule Ehosctl.InstallLease do
     end
   end
 
-  # A renewal that went through with no answer holds the Lease from when it was written; one whose
-  # Lease still holds an earlier renewal only gives the version, and keeps the deadline it had.
-  # A Lease another run took is lost.
+  # A renewal that went through with no answer holds the Lease from when it was written. A Lease
+  # that still holds an earlier renewal of this run is renewed again at once, at the version read;
+  # until a write passes, the deadline stays where it was. A Lease another run took is lost.
   defp reread(state, spec, at) do
     case lease().read(state.platform) do
       {:ok, %{holder: holder} = lease} when holder == state.holder ->
@@ -234,7 +264,17 @@ defmodule Ehosctl.InstallLease do
   end
 
   defp own_read(state, lease, at, true), do: renewal_passed(state, lease.version, at)
-  defp own_read(state, lease, _at, false), do: {:ok, %{state | version: lease.version}}
+  defp own_read(state, lease, _at, false), do: renewed_again(state, lease.version)
+
+  # Once only: a write that fails again is tried at the next renewal.
+  defp renewed_again(state, version) do
+    at = clock().monotonic()
+
+    case lease().replace(state.platform, spec(state.holder), version) do
+      {:ok, version} -> renewal_passed(state, version, at)
+      _refused_or_failed -> {:ok, %{state | version: version}}
+    end
+  end
 
   defp written?(%{renewed: nil}, _spec), do: false
   defp written?(lease, spec), do: DateTime.compare(lease.renewed, spec.renewed) == :eq

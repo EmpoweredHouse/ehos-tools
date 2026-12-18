@@ -102,7 +102,10 @@ works. To change the value later, see
 7. It takes the lock of the installation, a Lease in the cluster. While another install of the
    installation holds it, from any computer, `ehosctl` refuses and writes nothing. The refusal
    says who holds the lock and until when. Run the command again once that install ended. The
-   lock is held until the command ends.
+   lock is held until the command ends. If a computer whose clock is ahead of this one holds the
+   lock, the refusal gives the `kubectl` command that deletes it. Run it only when you know that
+   the install on that computer ended. Kubernetes refuses the delete once that install renewed
+   the lock again.
 8. It reads the Helm release again. If another command installed or upgraded EHOS before this
    read, `ehosctl` refuses and writes nothing. Run the command again.
 9. It reads the Secret `ehos-external-<name>` in the namespace `ehos-data`. If `ehosctl` did not
@@ -179,6 +182,14 @@ did not change since the command read it, before the install. It holds the lock 
 installation from the question until the delete, as `add-database` does. EHOS refuses the
 upgrade while a resource binding names the database, and `ehosctl` then deletes nothing. The data
 on the database stays.
+
+If the command loses the lock after Helm installed the chart, it stops before the Secret's delete.
+It then names the steps that did not run. It also gives the commands that finish them:
+
+- The same install again, with `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` unset, because
+  this command writes neither.
+- A delete of the Secret. Run it only once `ehosctl resources list` no longer lists the database.
+  Kubernetes refuses the delete once the Secret changed since `ehosctl` read it.
 
 ## Next steps
 

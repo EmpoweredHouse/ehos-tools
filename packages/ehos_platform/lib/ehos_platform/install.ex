@@ -394,6 +394,8 @@ defmodule EhosPlatform.Install do
          {:ok, switch} <- traefik_switch(target, dir, opts),
          {:ok, public} <- public_certificates(target, dir, opts),
          :ok <- allowed_with(allowed_domains, public),
+         # ehos-tools#1700: a move that stops after Helm says what only the move run says.
+         opts = Keyword.put(opts, :moved_notice, moved_notice(public, host, ca_file, opts)),
          {:ok, smtp_password} <- smtp_password(target, opts),
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
@@ -463,7 +465,7 @@ defmodule EhosPlatform.Install do
          # Secret marked, so the next run restarts the plane again. The databases first, so the
          # plane restarts against a database that is up.
          :ok <- held(opts, "the restarts"),
-         :ok <- restart_outdated_databases(target, Keyword.take(opts, [:held])),
+         :ok <- restart_outdated_databases(target, Keyword.take(opts, [:held, :moved_notice])),
          :ok <-
            restart_for_secrets(
              target,
@@ -731,6 +733,23 @@ defmodule EhosPlatform.Install do
 
   defp moved(_target, _public, _ca_file), do: :ok
 
+  # What `moved/3` and the Next commands say, for a move that stopped after Helm: the run again
+  # finds the move done, and says none of it.
+  defp moved_notice(%{moving_from: host}, host, ca_file, opts),
+    do:
+      "The CA of the installation no longer signs the console: delete EHOSCTL_CA_PEM from each " <>
+        "repository of an application, with `#{ca_pem()}`, and give any other pipeline " <>
+        "#{ca_file} as EHOSCTL_CA_FILE. `#{listed(opts)}` lists the repositories."
+
+  defp moved_notice(%{moving_from: old}, host, ca_file, opts),
+    do:
+      "EHOS moved from #{old} to #{host}: each person must sign in again. In each repository " <>
+        "of an application, run `gh variable set EHOSCTL_URL --repo OWNER/REPOSITORY --body " <>
+        "https://#{host}` and `#{ca_pem()}`. `#{listed(opts)}` lists the repositories. Give " <>
+        "any other pipeline the new EHOSCTL_URL, and #{ca_file} as EHOSCTL_CA_FILE."
+
+  defp moved_notice(_public, _host, _ca_file, _opts), do: nil
+
   defp waiting_addresses(_target, []), do: :ok
 
   defp waiting_addresses(target, waiting) do
@@ -817,14 +836,54 @@ defmodule EhosPlatform.Install do
   defp held(opts, before) do
     case Keyword.get(opts, :held) do
       nil -> :ok
-      held -> still_held(held.(), before)
+      held -> still_held(held.(), before, Keyword.get(opts, :moved_notice))
     end
   end
 
-  defp still_held(:ok, _before), do: :ok
+  defp still_held(:ok, _before, _notice), do: :ok
 
-  defp still_held({:error, message}, before),
-    do: {:error, "#{message} The install stopped before #{before}; what came before it stays."}
+  defp still_held({:error, message}, before, notice),
+    do: {:error, stopped(message, before, notice)}
+
+  # ehos-tools#1700: after Helm, what did not run is named, and the error is marked applied, so
+  # that the caller says how to finish it: the same install again does each of these steps.
+  defp stopped(message, before, notice) do
+    case left_after_helm(before) do
+      nil ->
+        "#{message} The install stopped before #{before}; what came before it stays."
+
+      left ->
+        Failure.applied(
+          "#{message} Helm installed the chart, and the install stopped before #{before}. " <>
+            "These steps did not run: #{left}. What came before them stays." <>
+            if(notice, do: " #{notice}", else: "")
+        )
+    end
+  end
+
+  defp left_after_helm("the removal of the installation's CA"),
+    do:
+      "the removal of the installation's CA, its issuer and the old host's admission policy, " <>
+        "and #{restarts_left()}"
+
+  defp left_after_helm("the restarts"), do: restarts_left()
+  defp left_after_helm("the restart of PostgreSQL " <> _cluster), do: restarts_left()
+
+  defp left_after_helm("the governance plane's restart"),
+    do:
+      "the governance plane's restart, after which it reads the Secrets this install wrote, " <>
+        "and the removal of the restart's marks"
+
+  defp left_after_helm("the removal of the restart's marks"),
+    do:
+      "the removal of the restart's marks, so the next install restarts the governance plane again"
+
+  defp left_after_helm(_before_helm), do: nil
+
+  defp restarts_left,
+    do:
+      "the restarts this install needs, of each PostgreSQL whose pods do not match the chart " <>
+        "and of the governance plane for the Secrets this install wrote"
 
   defp unchanged_since(target, opts) do
     case Keyword.fetch(opts, :expected_mark) do
@@ -2853,7 +2912,9 @@ defmodule EhosPlatform.Install do
   console for the governance plane's, an instance's applications for theirs.
 
   Options: `:held`, as `server/1` takes it, asked before each cluster's restart, since the wait for
-  the one before can be long.
+  the one before can be long. It runs after Helm, so a no is said as an install that stopped after
+  Helm, and marked applied; `:moved_notice`, a sentence `server/1` gives for a move, is added to
+  it.
   """
   @spec restart_outdated_databases(t(), keyword()) :: :ok | {:error, Failure.message()}
   def restart_outdated_databases(%__MODULE__{} = target, opts \\ []) do

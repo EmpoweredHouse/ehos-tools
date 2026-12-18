@@ -81,15 +81,31 @@ defmodule Ehosctl.InstallLeaseTest do
 
     test "is refused while another run holds the Lease, with nothing run or written",
          %{opts: opts} do
+      kubectl =
+        "kubectl --kubeconfig #{EhosPlatform.Shell.word(Path.join(opts[:home], "acme/kubeconfig"))} " <>
+          "--context ehos-acme"
+
       for {renewed, refusal} <- [
             {DateTime.add(@now, -30),
              "Another install of acme runs: abc other@desk holds the installation's Lease " <>
                "until 17 December 2026, 10:01 UTC, unless it renews it. ehosctl changed nothing. " <>
                "Run the command again once that install ended."},
             {DateTime.add(@now, 600),
-             "abc other@desk renewed the Lease of acme at 17 December 2026, 10:10 UTC, later " <>
-               "than the clock of this computer. ehosctl changed nothing. Set the clocks of both " <>
-               "computers to the right time, then run the command again."}
+             Ehosctl.Failure.new("ehosctl changed nothing.",
+               reason:
+                 "abc other@desk renewed the Lease of acme at 17 December 2026, 10:10 UTC, " <>
+                   "later than the clock of this computer.",
+               advice:
+                 "Set the clocks of both computers to the right time, then run the command " <>
+                   "again. If the install on that computer ended without freeing the Lease, " <>
+                   "delete the Lease first. Kubernetes refuses this delete once that install " <>
+                   "renewed the Lease again:",
+               to_do: [
+                 ~s[printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
+                   ~s["preconditions":{"resourceVersion":"3"}}' | #{kubectl} delete --raw ] <>
+                   "/apis/coordination.k8s.io/v1/namespaces/ehos-system/leases/ehosctl-install -f -"
+               ]
+             )}
           ] do
         expect(ClusterLeaseMock, :read, fn _platform ->
           {:ok, %{holder: "abc other@desk", renewed: renewed, duration: 120, version: "3"}}
@@ -331,6 +347,63 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
+    # A renewal with no answer and no read, then a conflict whose read shows the Lease still
+    # this run's at an earlier renewal: a write at the version read renews it at once, well
+    # before the next renewal is due.
+    test "a renewal that meets this run's own Lease renews it again at once",
+         %{opts: opts, monotonic: monotonic} do
+      test = self()
+      calls = :counters.new(2, [])
+      conflict_at = :atomics.new(1, signed: true)
+
+      capture_io(:stderr, fn ->
+        InstallLease.held("acme", Keyword.put(opts, :renew_every, 2_000), fn lease ->
+          stub(ClockMock, :now, fn -> DateTime.add(@now, 30) end)
+
+          stub(ClusterLeaseMock, :replace, fn _platform, _spec, version ->
+            :counters.add(calls, 1, 1)
+
+            case :counters.get(calls, 1) do
+              1 ->
+                {:error, "no answer"}
+
+              2 ->
+                :atomics.put(monotonic, 1, 60_000)
+                :atomics.put(conflict_at, 1, System.monotonic_time(:millisecond))
+                :conflict
+
+              3 ->
+                after_conflict =
+                  System.monotonic_time(:millisecond) - :atomics.get(conflict_at, 1)
+
+                send(test, {:retried, version, after_conflict})
+                {:ok, "7"}
+
+              _later ->
+                :conflict
+            end
+          end)
+
+          stub(ClusterLeaseMock, :read, fn _platform ->
+            :counters.add(calls, 2, 1)
+
+            if :counters.get(calls, 2) == 2,
+              do: {:ok, %{holder: lease.holder, renewed: @now, duration: 120, version: "6"}},
+              else: {:error, "no answer"}
+          end)
+
+          assert_receive {:retried, "6", after_conflict}, 6_000
+          # The next renewal would write 2 seconds after the conflict.
+          assert after_conflict < 1_000
+          # The renewer records the renewal once the write answered, after the message.
+          renewed_at(lease, 60_000)
+          :atomics.put(monotonic, 1, 120_000)
+          assert InstallLease.check(lease) == :ok
+          @done
+        end)
+      end)
+    end
+
     test "a renewal another run took loses the Lease, and check/1 says so", %{opts: opts} do
       test = self()
 
@@ -381,6 +454,20 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
 
       assert_received {:replaced, nil, "4"}
+    end
+  end
+
+  defp renewed_at(lease, at, tries \\ 100) do
+    cond do
+      :atomics.get(lease.renewed, 1) == at ->
+        :ok
+
+      tries == 0 ->
+        flunk("the renewal was not recorded")
+
+      true ->
+        Process.sleep(5)
+        renewed_at(lease, at, tries - 1)
     end
   end
 
