@@ -499,7 +499,7 @@ defmodule Ehosctl.LicenseTest do
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
 
       assert enterprise_lines(stdout) ==
-               "Enterprise request       never asked. Ask for one with " <>
+               "Enterprise request       no request. Ask for one with " <>
                  "`ehosctl license request-enterprise --installation local`.\n"
 
       assert {0, json, ""} = ehosctl(~w(license show --json), opts)

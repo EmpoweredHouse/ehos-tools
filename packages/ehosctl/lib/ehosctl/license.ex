@@ -790,7 +790,7 @@ defmodule Ehosctl.License do
     do:
       labelled([
         {"Enterprise request",
-         "never asked." <>
+         "no request." <>
            Output.offered([
              " Ask for one with ",
              {:command, Config.command("ehosctl license request-enterprise", installation)},
