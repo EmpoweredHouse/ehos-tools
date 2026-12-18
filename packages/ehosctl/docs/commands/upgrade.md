@@ -58,7 +58,9 @@ Before `upgrade` changes anything:
   holds it until it ends. While another install of the installation holds it, from any computer,
   `upgrade` changes nothing and registers no GitHub App. The refusal says who holds the lock and
   until when. Run it again once that install ended. A run that stopped holds the lock for
-  2 minutes at most.
+  2 minutes at most. If a computer whose clock is ahead of this one holds the lock, the refusal
+  gives the `kubectl` command that deletes the lock. Run it only when you know that the install on
+  that computer ended.
 - After it takes the lock, and again after a GitHub App is registered, `upgrade` reads the release of
   EHOS again. If another command installed or upgraded EHOS since the first read, `upgrade`
   changes nothing. Run it again: it then keeps the settings that the other command wrote.

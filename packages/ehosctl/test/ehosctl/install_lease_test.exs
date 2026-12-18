@@ -81,6 +81,8 @@ defmodule Ehosctl.InstallLeaseTest do
 
     test "is refused while another run holds the Lease, with nothing run or written",
          %{opts: opts} do
+      kubeconfig = Path.join(opts[:home], "acme/kubeconfig")
+
       for {renewed, refusal} <- [
             {DateTime.add(@now, -30),
              "Another install of acme runs: abc other@desk holds the installation's Lease " <>
@@ -89,7 +91,10 @@ defmodule Ehosctl.InstallLeaseTest do
             {DateTime.add(@now, 600),
              "abc other@desk renewed the Lease of acme at 17 December 2026, 10:10 UTC, later " <>
                "than the clock of this computer. ehosctl changed nothing. Set the clocks of both " <>
-               "computers to the right time, then run the command again."}
+               "computers to the right time, then run the command again. If the install on that " <>
+               "computer ended without freeing the Lease, delete the Lease first, with: kubectl " <>
+               "--kubeconfig #{kubeconfig} --context ehos-acme -n ehos-system delete lease " <>
+               "ehosctl-install"}
           ] do
         expect(ClusterLeaseMock, :read, fn _platform ->
           {:ok, %{holder: "abc other@desk", renewed: renewed, duration: 120, version: "3"}}

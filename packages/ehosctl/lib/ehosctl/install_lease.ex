@@ -11,6 +11,7 @@ defmodule Ehosctl.InstallLease do
   """
 
   alias Ehosctl.Refusal
+  alias EhosPlatform.Shell
 
   @duration 120
   @renew_every 30_000
@@ -43,7 +44,7 @@ defmodule Ehosctl.InstallLease do
     every = Keyword.get(opts, :renew_every, @renew_every)
     # The deadline counts from before the Lease is written, as the cluster's expiry does.
     at = clock().monotonic()
-    platform |> taken(holder(), name) |> working(platform, {name, every, at}, work)
+    platform |> taken(holder(), {name, opts}) |> working(platform, {name, every, at}, work)
   end
 
   # The `after` is entered as soon as the Lease is taken, so it is freed however the work ends.
@@ -81,9 +82,13 @@ defmodule Ehosctl.InstallLease do
     "#{id} #{user}@#{Ehosctl.OS.current().hostname()}"
   end
 
-  defp taken(platform, holder, name) do
+  defp taken(platform, holder, {name, opts}) do
     with {:ok, lease} <- read(platform, name),
-         {:ok, version} <- lease |> taking(clock().now()) |> written(platform, holder, name),
+         {:ok, version} <-
+           lease
+           |> taking(clock().now())
+           |> deletable(name, opts)
+           |> written(platform, holder, name),
          do: {:ok, version, holder}
   end
 
@@ -97,6 +102,21 @@ defmodule Ehosctl.InstallLease do
       ahead?(lease, now) -> {:refused, :clock, lease}
       true -> {:refused, :held, lease}
     end
+  end
+
+  # A Lease renewed ahead of this computer's clock cannot be shown to be live or dead from here:
+  # the refusal names the command that deletes it, for the person who knows its install ended.
+  defp deletable({:refused, :clock, lease}, name, opts),
+    do: {:refused, {:clock, delete_command(name, opts)}, lease}
+
+  defp deletable(decision, _name, _opts), do: decision
+
+  defp delete_command(name, opts) do
+    [namespace, lease] = String.split(EhosPlatform.InstallLease.place(), "/")
+    kubeconfig = Shell.word(Path.join([Ehosctl.Server.home(opts), name, "kubeconfig"]))
+
+    "kubectl --kubeconfig #{kubeconfig} --context #{Shell.word("ehos-" <> name)} " <>
+      "-n #{namespace} delete lease #{lease}"
   end
 
   defp expired?(%{renewed: nil}, _now), do: true
@@ -148,13 +168,14 @@ defmodule Ehosctl.InstallLease do
          "#{until(lease)}. ehosctl changed nothing. Run the command again once that install " <>
          "ended."}
 
-  defp refused(:clock, lease, name),
+  defp refused({:clock, delete_command}, lease, name),
     do:
       {:error, :refused,
        "#{holder_said(lease)} renewed the Lease of #{name} at " <>
          "#{Ehosctl.Output.date(lease.renewed)}, later than the clock of this computer. ehosctl " <>
          "changed nothing. Set the clocks of both computers to the right time, then run the " <>
-         "command again."}
+         "command again. If the install on that computer ended without freeing the Lease, " <>
+         "delete the Lease first, with: #{delete_command}"}
 
   defp holder_said(%{holder: nil}), do: "another run"
   defp holder_said(%{holder: holder}), do: Refusal.shown(holder)
