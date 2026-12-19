@@ -440,7 +440,10 @@ defmodule Ehosctl.LicenseTest do
     "id" => "request-1",
     "state" => "waiting",
     "asked_at" => "2026-12-18T11:05:00Z",
-    "decide_by" => "2026-12-20T11:05:00Z"
+    "decide_by" => "2026-12-20T11:05:00Z",
+    "license_by" => nil,
+    "license" => nil,
+    "reason" => nil
   }
 
   @look_show "`ehosctl license show --installation local` shows the state of the request.\n"
@@ -862,9 +865,11 @@ defmodule Ehosctl.LicenseTest do
 
     test "says EHOS's words when the license server refuses or does not answer",
          %{provider: provider, opts: opts} do
+      # EHOS's sentence for the license server's refusal invalid_signature (eh-os
+      # `license_live.ex`, `refusal({:license_server, error})`).
       message =
-        "The license server did not answer as expected: it refused the request as " <>
-          "invalid_signature."
+        "The license server did not answer as expected: The license server refused the " <>
+          "signature of the installation. The licenses that the installation holds stay in force."
 
       api(provider, "POST", "/api/v1/license/enterprise-request", 502, %{
         "error" => "license_server",
