@@ -8,6 +8,8 @@ defmodule Ehosctl.LicenseTest do
   # EHOS's own sentences, as its API answers them (eh-os `docs/installation-api.md`).
   @forbidden "Reading and installing a license needs ehos.license.manage. Ask an administrator " <>
                "of EHOS for the role ehos.administrator."
+  @request_open "This installation has an open Enterprise request, so the license server " <>
+                  "refused another. The License page shows the open request."
   @sub "The license is for another installation. Ask EmpoweredHouse for a license for the " <>
          "identifier of this installation."
 
@@ -639,11 +641,15 @@ defmodule Ehosctl.LicenseTest do
 
     test "at a terminal, stops before any question when EHOS refuses the reading",
          %{provider: provider, opts: opts} do
-      api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
+      api(provider, "GET", "/api/v1/license", 403, %{
+        "error" => "forbidden",
+        "message" => @forbidden
+      })
+
       mock_terminal_answers(["Kestrow\n", "PL\n", "\n", "y\n"])
 
       assert {3, "", stderr} = ehosctl(~w(license request-enterprise), opts)
-      assert stderr =~ "No.\n"
+      assert stderr =~ "#{@forbidden}\n"
       refute stderr =~ "Legal name"
       assert FakeProvider.requests(provider, "POST /api/v1/license/enterprise-request") == []
     end
@@ -760,7 +766,7 @@ defmodule Ehosctl.LicenseTest do
 
     test "says the state of the open request when the installation has one",
          %{provider: provider, opts: opts} do
-      message = "The installation has an open Enterprise request."
+      message = @request_open
       open = Map.merge(@waiting, %{"state" => "accepted", "license_by" => "2026-12-22T09:00:00Z"})
 
       api(provider, "POST", "/api/v1/license/enterprise-request", 409, %{
@@ -783,14 +789,17 @@ defmodule Ehosctl.LicenseTest do
       assert %{"error" => %{"code" => "request_open", "enterprise_request" => ^open}} =
                Jason.decode!(json)
 
-      api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
+      api(provider, "GET", "/api/v1/license", 403, %{
+        "error" => "forbidden",
+        "message" => @forbidden
+      })
 
       assert ehosctl(flags, opts) == {1, "", "ehosctl: #{message}\n"}
     end
 
     test "says EHOS's sentence alone when the request the reading holds is no longer open",
          %{provider: provider, opts: opts} do
-      message = "The installation has an open Enterprise request."
+      message = @request_open
 
       api(provider, "POST", "/api/v1/license/enterprise-request", 409, %{
         "error" => "request_open",
@@ -814,13 +823,15 @@ defmodule Ehosctl.LicenseTest do
 
     test "says EHOS's refusal of a value, with the flag to check",
          %{provider: provider, opts: opts} do
-      for {code, flag} <- [
-            {"invalid_legal_name", "--legal-name"},
-            {"invalid_country", "--country"},
-            {"invalid_contact", "--contact"}
+      # EHOS's sentences (eh-os `license_live.ex`, `refusal/1`).
+      for {code, flag, message} <- [
+            {"invalid_legal_name", "--legal-name",
+             "Write the legal name of the company, from 1 to 200 bytes, with no control characters."},
+            {"invalid_country", "--country",
+             "Write the country as its code of 2 letters, such as PL."},
+            {"invalid_contact", "--contact",
+             "Write one email address of at most 254 ASCII characters, or leave the field empty."}
           ] do
-        message = "EHOS refused a value of the request."
-
         api(provider, "POST", "/api/v1/license/enterprise-request", 422, %{
           "error" => code,
           "message" => message
