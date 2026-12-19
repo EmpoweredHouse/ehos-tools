@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    An install no longer stops halfway when two renewals of the lock of the installation fail in a row while the lock is still its own: `ehosctl` renews the lock again at once.
-time: 2026-12-18T11:00:01.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1695
