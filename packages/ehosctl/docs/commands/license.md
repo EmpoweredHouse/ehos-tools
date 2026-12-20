@@ -37,8 +37,8 @@ command and records the refusal.
 - a table of each license that the installation holds;
 - the license server that the installation calls, if the chart names one;
 - the last registration;
-- the state of the last request for Enterprise, with its dates, and the Enterprise license or the
-  reason for the close;
+- the state of the last request for Enterprise, when it was asked, and the Enterprise license or
+  the reason for the close;
 - the content of the report: full, or only its minimum;
 - the last report, exactly as EHOS sent it.
 
