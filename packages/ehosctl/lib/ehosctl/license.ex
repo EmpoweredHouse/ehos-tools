@@ -499,15 +499,19 @@ defmodule Ehosctl.License do
     reading
   end
 
+  # The address and the code each have a line of their own, bold at a terminal, so that a person
+  # finds them at once and copies them whole.
   defp code_lines(registration, installation) do
     address = registration["verification_uri_complete"] || registration["verification_uri"]
 
-    """
-    Open #{Refusal.shown(address)}
-    and enter the code #{Refusal.shown(registration["user_code"])}. The code ends at
-    #{Output.date(registration["expires_at"])}.
-    """
-    |> Kernel.<>(
+    [
+      "Open the address, sign in and enter the code.\n\n",
+      Output.values([
+        {"Address", Refusal.shown(address)},
+        {"Code", Refusal.shown(registration["user_code"])},
+        {"Ends", Output.date(registration["expires_at"])}
+      ]),
+      "\n\n",
       Output.offered(
         [
           "Compare the installation identifier on that page with the one that ",
@@ -517,7 +521,7 @@ defmodule Ehosctl.License do
         "Compare the installation identifier on that page with the identifier of this " <>
           "installation."
       )
-    )
+    ]
   end
 
   defp waited(registration, true = _no_wait, json?, opts) do

@@ -514,7 +514,7 @@ defmodule Ehosctl.GovernedTest do
         capture_io(:stderr, fn -> assert governed(["whoami"], dir) == {0, "local at u1\n"} end)
 
       assert stderr ==
-               "Installation: local (u1), the current installation. This project has no link " <>
+               "Installation: local (u1), the current installation\nThis project has no link " <>
                  "to an installation: run `ehosctl link` to make one.\n"
     end
 

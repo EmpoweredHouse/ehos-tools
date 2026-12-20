@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl license register` prints the address, the code and the end of the code each on a line of its own, bold at a terminal, so you can find and copy them. Every command prints that a project has no link to an installation on a line of its own, under the installation it acts on.
+time: 2026-12-20T10:33:48.639739+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2607
