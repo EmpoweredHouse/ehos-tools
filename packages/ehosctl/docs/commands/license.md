@@ -64,7 +64,17 @@ identifier of this installation.
 The chart of EHOS must name the license server. If it names none, EHOS refuses the command, and you
 install each license from its file.
 
-1. Run `ehosctl license register`. `ehosctl` prints an address and a code.
+1. Run `ehosctl license register`. `ehosctl` prints an address and a code, and when the code
+   ends:
+
+   ```text
+   Open the address, sign in and enter the code.
+
+     Address   https://get-license.empowered.house/register?code=KQTR-WMZB
+     Code      KQTR-WMZB
+     Ends      16 December 2026, 10:15 UTC
+   ```
+
 2. Open the address, and sign in.
 3. Enter the code.
 4. Compare the identifier of the installation on that page with the one that

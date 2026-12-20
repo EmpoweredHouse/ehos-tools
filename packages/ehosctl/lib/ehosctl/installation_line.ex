@@ -28,14 +28,15 @@ defmodule Ehosctl.InstallationLine do
       iex> Ehosctl.InstallationLine.text("EHOSCTL_URL", "https://ehos.ci.example", :url)
       "Installation: https://ehos.ci.example, from EHOSCTL_URL"
 
-  In a repository, the line names the application, and says when the repository has no link,
-  that is when the installation is the current one, the only server or `trial`:
+  In a repository, the line names the application, and says on a line of its own when the
+  repository has no link, that is when the installation is the current one, the only server or
+  `trial`:
 
       iex> Ehosctl.InstallationLine.text("office", "https://ehos.example.com", :project, %{project: "github.com/acme/shop", application: "shop"})
       "Installation: office (https://ehos.example.com), from this project, for the application shop"
 
       iex> Ehosctl.InstallationLine.text("staging", "https://ehos.example.com", :current, %{project: "github.com/acme/shop", application: nil})
-      "Installation: staging (https://ehos.example.com), the current installation. This project has no link to an installation: run `ehosctl link` to make one."
+      "Installation: staging (https://ehos.example.com), the current installation\\nThis project has no link to an installation: run `ehosctl link` to make one."
   """
   @spec text(String.t(), String.t() | nil, from(), Ehosctl.Here.t()) :: String.t()
   def text(name, url, from, here \\ Ehosctl.Here.nowhere()),
@@ -54,11 +55,12 @@ defmodule Ehosctl.InstallationLine do
   defp unlinked(from, %{project: project})
        when is_binary(project) and from in [:current, :only, :default],
        do:
-         Ehosctl.Output.offered([
-           ". This project has no link to an installation: run ",
-           {:command, "ehosctl link"},
-           " to make one."
-         ])
+         "\n" <>
+           Ehosctl.Output.offered([
+             "This project has no link to an installation: run ",
+             {:command, "ehosctl link"},
+             " to make one."
+           ])
 
   defp unlinked(_from, _here), do: ""
 

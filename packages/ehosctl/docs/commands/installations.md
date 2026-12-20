@@ -34,13 +34,14 @@ server: give its name. [Servers](server.md#choose-the-installation) tells more.
 
 Before a command acts on an installation, it writes one line on stderr: the installation, and
 where the name came from. In the directory of an application, the line also names the
-application. In a project with no link, the line says so. `ehosctl login` does not write the line,
-because you give it the installation.
+application. In a project with no link, a second line says so. `ehosctl login` does not write
+the line, because you give it the installation.
 
 ```text
 Installation: staging (https://ehos.staging.example.com), from EHOSCTL_INSTALLATION
 Installation: office (https://ehos.office.example.com), from this project, for the application shop
-Installation: local (https://ehos.localhost), the current installation. This project has no link to an installation: run `ehosctl link` to make one.
+Installation: local (https://ehos.localhost), the current installation
+This project has no link to an installation: run `ehosctl link` to make one.
 Installation: office, the only server on this computer
 ```
 

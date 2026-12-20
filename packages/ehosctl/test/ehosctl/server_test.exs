@@ -165,7 +165,7 @@ defmodule Ehosctl.ServerTest do
       assert capture_io(:stderr, fn ->
                assert Ehosctl.Server.installation(nil, notes) == {:ok, "staging"}
              end) ==
-               "Installation: staging, the only server on this computer. This project has no " <>
+               "Installation: staging, the only server on this computer\nThis project has no " <>
                  "link to an installation: run `ehosctl link` to make one.\n"
     end
 
