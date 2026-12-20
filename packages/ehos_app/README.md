@@ -36,7 +36,7 @@ shop/
 ├── AGENTS.md, CLAUDE.md              the rules for coding agents, with nested ones for the contracts and the web layer
 ├── .claude/settings.json             enables the ehos-core and ehos-app plugins: /ehos-core:plan, /ehos-app:ship, …
 ├── .github/workflows/ci.yml          ehosctl verify, then the image by digest beside the manifest
-├── Dockerfile, rel/                  a release, built with a GitHub token as a build secret
+├── Dockerfile, rel/                  a release image, built with no build secret
 ├── test/harness_test.exs             keeps the docs honest: links, line budgets, no ADRs
 ├── .tool-versions                    the Erlang and Elixir everything was built with
 └── LICENSE                           Apache-2.0, the application's to change
@@ -374,7 +374,7 @@ The package is a Mix project of its own, under the Erlang and Elixir of the repo
 | Module | What it is |
 | --- | --- |
 | `Mix.Tasks.EhosApp.Install` | The installer. The files it writes are EEx templates in [`priv/templates/ehos_app.install/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app/priv/templates/ehos_app.install) |
-| `Mix.Tasks.EhosApp.Dockerfile` | The Dockerfile's build secret and Tailwind's fetch, which the installer runs after `phx.gen.release` |
+| `Mix.Tasks.EhosApp.Dockerfile` | Removes the build secret that an earlier version gave the Dockerfile, and fetches Tailwind with curl. The installer runs it after `phx.gen.release` |
 | `Mix.Tasks.EhosApp.UnlinkSkills` | Removes the links to the skills 0.3.0 to 0.8.1 copied, which Igniter cannot remove |
 | `EhosApp.Review`, `Mix.Tasks.EhosApp.Review` | The review gate every application has, and ehos-tools' own runs (ehos-tools T-17); `EhosApp.Env` is the environment it reads a pull request's description from, a behaviour a test replaces |
 | `EhosApp`, `EhosApp.Toolchain` | What a release produces and requires, for its `release.json`; the Erlang and Elixir `.tool-versions` records |
