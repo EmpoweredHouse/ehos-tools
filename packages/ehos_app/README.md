@@ -15,6 +15,45 @@ What the template writes about EHOS follows EHOS's
 [specification](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/ARCHITECTURE.md); what EHOS
 has not decided yet is listed below, under "What is decided, and what is not yet".
 
+## What a generated application gets
+
+`ehosctl init shop` creates `shop/`, a Phoenix 1.8 application with PostgreSQL, plus:
+
+```text
+shop/
+├── ehos.yaml                         what the application needs from EHOS, as ehos.yaml/v7
+├── lib/shop/domain.ex                the domain: its words, contexts and actors, named as EHOS names the application
+├── lib/shop/contracts/               a contract per business process, beside the rules for writing one
+├── ehos_contract.lock               the fields of every event and publication, so a change that breaks old rows or subscribers fails the gate
+├── lib/shop/application.ex           Repo → Oban → EhosContract → EhosContract.Auth → Health → SignIn → Endpoint
+├── lib/shop_web/health.ex            /health/live and /health/ready, on port 4001, which EHOS probes
+├── lib/shop_web/…                    sign-in through EHOS, and the routes to the contracts behind a credential check
+├── config/runtime.exs                the variables EHOS gives the application at start, and nothing else
+├── compose.yaml                      PostgreSQL 18 for development and the tests, which mix setup starts
+├── assets/                           Phoenix's assets, styled by the ehos_design dependency
+├── README.md, DEVELOPMENT.md         the quick start and everyday commands; the cycle, contract first, and deploying
+├── VISION.md, ARCHITECTURE.md, TESTING.md   what it is for, how it is built, how it is tested
+├── AGENTS.md, CLAUDE.md              the rules for coding agents, with nested ones for the contracts and the web layer
+├── .claude/settings.json             enables the ehos-core and ehos-app plugins: /ehos-core:plan, /ehos-app:ship, …
+├── .github/workflows/ci.yml          ehosctl verify, then the image by digest beside the manifest
+├── Dockerfile, rel/                  a release, built with a GitHub token as a build secret
+├── test/harness_test.exs             keeps the docs honest: links, line budgets, no ADRs
+├── .tool-versions                    the Erlang and Elixir everything was built with
+└── LICENSE                           Apache-2.0, the application's to change
+```
+
+### Ports and the database
+
+A generated application listens on ports 4000 (the endpoint) and 4001 (health), set in
+`config/config.exs` to match `ehos.yaml`. A new project uses in development the database
+`<name>_dev` at `postgres:postgres@localhost:5435`, a PostgreSQL that `compose.yaml` runs in
+Docker and `mix setup` starts. If `PGPORT` is set, Compose and `config/dev.exs` and
+`config/test.exs` use its port instead. A project from an earlier version keeps the database its
+configuration names. Nothing checks that the endpoint's ports are free: a port in use stops
+`mix phx.server`. To run two applications side by side, give the second other ports in its
+`config/dev.exs` alone, and another `PGPORT`; the ports in `ehos.yaml` and `config/config.exs`
+are what EHOS runs it on.
+
 ## On a new project
 
 `ehosctl init shop` is how an application is normally made
@@ -35,34 +74,6 @@ subdirectory, so `init` installs it through `Igniter.Util.Install.install/2`, wh
 dependency as Mix writes it, `sparse:` included, and runs the installers it declares, as
 `mix igniter.install` would. On the fresh project the installer writes everything in "What the
 installer does", below; a second run changes nothing.
-
-## Skills in Codex
-
-Applications use the `ehos-core`, `ehos-app` and `ehos-contract` marketplace plugins in both harnesses.
-The installer writes `.codex/config.toml` with Git commit pins and enabled plugin identities.
-It keeps Claude's `.claude/settings.json` integration and copies no skills into the application.
-
-Install Codex CLI 0.169.0 or later.
-Trust the application in Codex, run `mix ehos_app.codex.setup` from its root, then restart Codex.
-Setup refreshes the configured marketplaces, installs the plugins through Codex, and checks their versions and source commits.
-The names stay `ehos-core:plan`, `ehos-app:elixir` and `ehos-contract:change-contract`.
-Use the native loader, or read the exact installed file and its references from the path Codex provides.
-Generated guidance applies this fallback to nested skills and reviewers without waiving review or user-only invocation requirements.
-
-After review and commit, use `MIX_ENV=dev mix ehos_app.review record --harness codex`.
-Before opening the pull request, run `MIX_ENV=dev mix ehos_app.review check --harness codex`.
-These verify installed versions, enabled state, source repositories and clean marketplace checkouts at the pinned commits.
-They refuse when Codex is missing or its answers cannot be verified, and never consult Claude's cache.
-The check also requires a clean application tree and a review mark for its current commit.
-These are explicit commands; Claude's hook does not run in Codex.
-
-The installer moves the previous application plugin to the dedicated `ehos-app` marketplace.
-It preserves disabled plugins and unrelated settings. If a source or destination conflicts,
-the installer prints the settings to merge.
-After a pin update, preserve your other settings, run setup again, and restart the session.
-Codex's plugin cache is shared across projects; switching between different pins may require setup again.
-The check verifies Codex's reported installed version, not a signature of manually edited cache files.
-Existing application-owned skill copies remain untouched; reconcile duplicates before removing them.
 
 ## On an existing project, and running it again
 
@@ -115,45 +126,6 @@ match `mix.exs`, so the next `mix deps.get` takes the release's commit: read the
 `mix.lock` before committing it. A later ehos_contract reaches a project with a release of
 `ehos_app` that pins it; the two packages move together, since the verifier names the engine by
 git without a ref.
-
-## What a generated application gets
-
-`ehosctl init shop` creates `shop/`, a Phoenix 1.8 application with PostgreSQL, plus:
-
-```text
-shop/
-├── ehos.yaml                         what the application needs from EHOS, as ehos.yaml/v7
-├── lib/shop/domain.ex                the domain: its words, contexts and actors, named as EHOS names the application
-├── lib/shop/contracts/               a contract per business process, beside the rules for writing one
-├── ehos_contract.lock               the fields of every event and publication, so a change that breaks old rows or subscribers fails the gate
-├── lib/shop/application.ex           Repo → Oban → EhosContract → EhosContract.Auth → Health → SignIn → Endpoint
-├── lib/shop_web/health.ex            /health/live and /health/ready, on port 4001, which EHOS probes
-├── lib/shop_web/…                    sign-in through EHOS, and the routes to the contracts behind a credential check
-├── config/runtime.exs                the variables EHOS gives the application at start, and nothing else
-├── compose.yaml                      PostgreSQL 18 for development and the tests, which mix setup starts
-├── assets/                           Phoenix's assets, styled by the ehos_design dependency
-├── README.md, DEVELOPMENT.md         the quick start and everyday commands; the cycle, contract first, and deploying
-├── VISION.md, ARCHITECTURE.md, TESTING.md   what it is for, how it is built, how it is tested
-├── AGENTS.md, CLAUDE.md              the rules for coding agents, with nested ones for the contracts and the web layer
-├── .claude/settings.json             enables the ehos-core and ehos-app plugins: /ehos-core:plan, /ehos-app:ship, …
-├── .github/workflows/ci.yml          ehosctl verify, then the image by digest beside the manifest
-├── Dockerfile, rel/                  a release, built with a GitHub token as a build secret
-├── test/harness_test.exs             keeps the docs honest: links, line budgets, no ADRs
-├── .tool-versions                    the Erlang and Elixir everything was built with
-└── LICENSE                           Apache-2.0, the application's to change
-```
-
-### Ports and the database
-
-A generated application listens on ports 4000 (the endpoint) and 4001 (health), set in
-`config/config.exs` to match `ehos.yaml`. A new project uses in development the database
-`<name>_dev` at `postgres:postgres@localhost:5435`, a PostgreSQL that `compose.yaml` runs in
-Docker and `mix setup` starts. If `PGPORT` is set, Compose and `config/dev.exs` and
-`config/test.exs` use its port instead. A project from an earlier version keeps the database its
-configuration names. Nothing checks that the endpoint's ports are free: a port in use stops
-`mix phx.server`. To run two applications side by side, give the second other ports in its
-`config/dev.exs` alone, and another `PGPORT`; the ports in `ehos.yaml` and `config/config.exs`
-are what EHOS runs it on.
 
 ## What the installer does
 
@@ -299,6 +271,50 @@ and the comment says so. Each developer then also needs `ehos.application.regist
 preview's first deployment registers the application there. The generated `DEVELOPMENT.md` has the
 commands.
 
+## Use the skills in Codex
+
+A generated application uses three plugins in Claude Code and in Codex: `ehos-core`, `ehos-app`
+and `ehos-contract`. The installer copies no skills into the application. It keeps
+`.claude/settings.json` for Claude Code, and writes `.codex/config.toml` for Codex. That file pins
+each marketplace to a Git commit, and enables the plugins.
+
+To set up Codex for an application:
+
+1. Install Codex CLI 0.169.0 or later.
+2. Trust the application in Codex.
+3. Run `mix ehos_app.codex.setup` from the root of the application.
+4. Restart Codex.
+
+The setup refreshes the marketplaces, installs the plugins through Codex, and checks their
+versions and source commits. The skills keep their names, such as `ehos-core:plan`,
+`ehos-app:elixir` and `ehos-contract:change-contract`. If Codex cannot load a skill, read the
+installed file and its references from the path that Codex gives.
+
+The review gate has two commands for Codex. The hook of Claude Code does not run in Codex:
+
+```sh
+MIX_ENV=dev mix ehos_app.review record --harness codex   # after the review and the commit
+MIX_ENV=dev mix ehos_app.review check --harness codex    # before you open the pull request
+```
+
+Both commands check the installed versions, that the plugins are enabled, their source
+repositories, and that the marketplace checkouts are clean at the pinned commits. They refuse when
+Codex is missing or when they cannot verify its answers. They never read the cache of Claude Code.
+`check` also needs a clean tree and a review mark for the current commit. It checks the version
+that Codex reports. It does not check a signature of cache files that a person changed.
+
+When the installer runs on an existing application:
+
+- It moves the earlier plugin of the application to the marketplace `ehos-app`. It keeps disabled
+  plugins and other settings. If a source or a destination conflicts, it prints the settings to
+  merge.
+- It leaves skills that the application copied earlier as they are. Remove the duplicates
+  yourself.
+
+After a pin changes, keep your other settings, run the setup again, and restart the session. The
+plugin cache of Codex is shared by all projects, so a change to another pin can need the setup
+again.
+
 ## Using it without `ehosctl`
 
 In a Phoenix project with Igniter, for instance one from
@@ -345,11 +361,10 @@ and the release follows Phoenix. What is still open is in
   a fix in ehos_contract waits for both releases;
 - the harness links EHOS's own docs on `main`, since an application pins no version of EHOS.
 
-The skills, now the [`ehos-app`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/plugins/ehos-app/skills)
-plugin's, and the CodeRabbit configuration were copied from shugyo, an EmpoweredHouse application,
-at its commit `47f2b0c`, then adapted to an EHOS application. The copy and each adaptation are
-commits of their own, so `git log --follow` on a skill's file shows what came from shugyo and what
-changed. `elixir-anti-patterns-review` keeps its Apache-2.0 license and the Elixir Team's notices.
+The skills, now in the [`ehos-app`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/plugins/ehos-app/skills)
+plugin, and the CodeRabbit configuration came from an earlier EmpoweredHouse application, then
+were adapted to an EHOS application. `elixir-anti-patterns-review` keeps its Apache-2.0 license
+and the notices of the Elixir Team.
 
 ## Working on it
 
