@@ -304,9 +304,9 @@ production's own data and secrets. `ehosctl promote` and `approve` come with
   only replaces the value of a field named exactly `password`, `secret`, `token`, `authorization`
   or `cookie` with `"[REDACTED]"`.
 
-`ehosctl help <command>` explains each command, and the
-[`ehosctl` README](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/README.md)
-all of them, environments and people included.
+`ehosctl help <command>` explains each command, and
+[the commands of `ehosctl`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands.md)
+lists all of them, environments and people included.
 
 ## Who deploys, and joining the team
 

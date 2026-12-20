@@ -117,5 +117,5 @@ A Windows binary needs these changes:
 ## Next steps
 
 - [The golden path](golden-path.md): from an empty machine to a deployed application.
-- [`ehosctl`'s README](../packages/ehosctl/README.md): the commands, and the notes for
+- [`ehosctl`'s README](../packages/ehosctl/README.md): how to install it, and the notes for
   [Linux](../packages/ehosctl/README.md#linux), which apply in WSL too.

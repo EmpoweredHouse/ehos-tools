@@ -4,8 +4,9 @@ body: |-
     The README of a new application asks for one sentence on what the application does, in place of
       a comment that GitHub does not show, and says that the application can change its LICENSE. The
       section of the template in the README shows how to sign in, link the checkout and deploy the
-      newest build to an ephemeral environment, in place of a row that deployed an image by hand. An
-      upgrade rewrites that section.
+      newest build to an ephemeral environment, in place of a row that deployed an image by hand. The
+      section of the template in DEVELOPMENT.md links the page that lists the commands of `ehosctl`.
+      An upgrade rewrites both sections.
 time: 2026-12-21T09:00:00.000000Z
 custom:
     Breaking: "No"
