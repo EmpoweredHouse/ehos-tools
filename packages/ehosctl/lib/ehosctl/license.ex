@@ -14,7 +14,8 @@ defmodule Ehosctl.License do
   the registration ends; `refresh` has EHOS send its report now; `report on` and `report off` send
   the full report or only its minimum. `request-enterprise` prints the address of the license
   server's page where a person asks for an Enterprise license, which the installation signs for
-  that person (eh-os D-251), and `show` says the state of the last request. `--json` prints EHOS's answer, kept to the fields read.
+  that person (eh-os D-251), and `show` says the state of the last request. `--json` prints
+  EHOS's answer, kept to the fields read.
   """
 
   @behaviour Ehosctl.Command
@@ -276,9 +277,10 @@ defmodule Ehosctl.License do
       ])
   end
 
-  # A web address that a terminal prints as it is, so a person can copy it, and a browser opens.
+  # An https address, as EHOS takes only an https license server, that a terminal prints as it
+  # is: the page carries the token and the company's data, which plain http would show on the way.
   defp page?(%{"url" => url, "expires_at" => expires_at}) when is_binary(url),
-    do: Regex.match?(~r{\Ahttps?://[\x21-\x7E]+\z}, url) and time?(expires_at)
+    do: Regex.match?(~r{\Ahttps://[\x21-\x7E]+\z}, url) and time?(expires_at)
 
   defp page?(_body), do: false
 

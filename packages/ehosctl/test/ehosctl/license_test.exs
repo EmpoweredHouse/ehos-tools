@@ -656,14 +656,20 @@ defmodule Ehosctl.LicenseTest do
                {1, "", "ehosctl: #{message}\n"}
     end
 
-    test "prints no address that is not a web address or has a control character",
+    test "prints no address that is not https or has a control character",
          %{provider: provider, opts: opts} do
-      for url <- ["file:///etc/passwd", "https://get-license.example/enterprise#a\e[2J", 1] do
+      for url <- [
+            "file:///etc/passwd",
+            "http://get-license.example/enterprise#eyJhbGciOiJFZERTQSJ9.e30.c2ln",
+            "https://get-license.example/enterprise#a\e[2J",
+            1
+          ] do
         api(provider, "POST", "/api/v1/license/enterprise-page", 200, %{@page | "url" => url})
 
         assert {code, "", stderr} = ehosctl(~w(license request-enterprise --open), opts)
         assert code != 0
         refute stderr =~ "passwd"
+        refute stderr =~ "get-license"
         refute stderr =~ "\e[2J"
       end
     end
