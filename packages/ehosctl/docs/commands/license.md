@@ -16,7 +16,7 @@ cat kestrow.license | ehosctl license install -
 ehosctl license register
 ehosctl license refresh
 ehosctl license report off
-ehosctl license request-enterprise --open
+ehosctl license request-enterprise
 ```
 
 ## Before you start
@@ -106,8 +106,8 @@ EHOS first.
 Keep the address to yourself. Whoever opens it can ask for this installation.
 
 1. Run `ehosctl license request-enterprise`. `ehosctl` prints the address of a page on the
-   license server. With `--open`, `ehosctl` also opens the page in the browser.
-2. Open the address in a browser within 10 minutes. The address works one time. If it ends,
+   license server.
+2. Copy the address into a browser within 10 minutes. The address works one time. If it ends,
    run the command again.
 3. On the page, check the legal name of the company, and give the country and the address. If
    you want, give the tax number and an email to contact. Then send the request.

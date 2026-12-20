@@ -620,9 +620,8 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(~w(license request-enterprise), opts) == {0, @page_said, ""}
 
-      assert json_requests(provider, "POST /api/v1/license/enterprise-page") == [
-               json_request("/api/v1/license/enterprise-page", %{})
-             ]
+      assert [%{body: "", content_type: nil}] =
+               FakeProvider.requests(provider, "POST /api/v1/license/enterprise-page")
     end
 
     test "with --json, prints only the address and when it ends",
@@ -633,15 +632,7 @@ defmodule Ehosctl.LicenseTest do
       assert Jason.decode!(stdout) == @page
     end
 
-    test "with --open, opens the page in the browser, and prints its address",
-         %{provider: provider, opts: opts} do
-      api(provider, "POST", "/api/v1/license/enterprise-page", 200, @page)
-      expect(Ehosctl.BrowserMock, :open, fn @url, [wait: true] -> :ok end)
-
-      assert ehosctl(~w(license request-enterprise --open), opts) == {0, @page_said, ""}
-    end
-
-    test "says EHOS's words when EHOS refuses, and opens nothing",
+    test "says EHOS's words when EHOS refuses",
          %{provider: provider, opts: opts} do
       message =
         "The license in force allows no report, so EHOS sends nothing to the license server. " <>
@@ -652,24 +643,33 @@ defmodule Ehosctl.LicenseTest do
         "message" => message
       })
 
-      assert ehosctl(~w(license request-enterprise --open), opts) ==
-               {1, "", "ehosctl: #{message}\n"}
+      assert ehosctl(~w(license request-enterprise), opts) == {1, "", "ehosctl: #{message}\n"}
     end
 
-    test "prints no address that is not https or has a control character",
+    test "says to try again when a gateway answers, as nothing was changed",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/enterprise-page", 504, %{})
+
+      assert {_code, "", stderr} = ehosctl(~w(license request-enterprise), opts)
+      assert stderr =~ "Try again later."
+      refute stderr =~ "possibly made"
+    end
+
+    test "prints no address that is not https with a host, or has a control character",
          %{provider: provider, opts: opts} do
       for url <- [
             "file:///etc/passwd",
             "http://get-license.example/enterprise#eyJhbGciOiJFZERTQSJ9.e30.c2ln",
+            "https://#eyJhbGciOiJFZERTQSJ9.e30.c2ln",
             "https://get-license.example/enterprise#a\e[2J",
             1
           ] do
         api(provider, "POST", "/api/v1/license/enterprise-page", 200, %{@page | "url" => url})
 
-        assert {code, "", stderr} = ehosctl(~w(license request-enterprise --open), opts)
+        assert {code, "", stderr} = ehosctl(~w(license request-enterprise), opts)
         assert code != 0
         refute stderr =~ "passwd"
-        refute stderr =~ "get-license"
+        refute stderr =~ "eyJhbGci"
         refute stderr =~ "\e[2J"
       end
     end

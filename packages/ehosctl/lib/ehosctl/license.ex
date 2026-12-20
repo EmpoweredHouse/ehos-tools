@@ -21,8 +21,8 @@ defmodule Ehosctl.License do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
-  alias Ehosctl.Browser
   alias Ehosctl.Config
+  alias Ehosctl.HTTP
   alias Ehosctl.ManifestFile
   alias Ehosctl.Output
   alias Ehosctl.Refusal
@@ -122,9 +122,7 @@ defmodule Ehosctl.License do
               "on the license server. On that page, give the data of the company and send the " <>
               "request. The address works one time, for 10 minutes. ehosctl license show shows " <>
               "the state of the request.",
-          flags:
-            Output.json_flag() ++
-              [open: [long: "--open", help: "Open the page in the browser too."]]
+          flags: Output.json_flag()
         ],
         refresh: [
           name: "refresh",
@@ -228,22 +226,11 @@ defmodule Ehosctl.License do
     )
   end
 
-  def call([:request_enterprise], parsed, opts) do
+  def call([:request_enterprise], _parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    opts
-    |> Api.write(
-      {:post, @path <> "/enterprise-page", %{}},
-      [
-        status: 200,
-        key: nil,
-        valid?: &page?/1,
-        only: &Map.take(&1, ~w(url expires_at)),
-        look: @look
-      ],
-      &page_said(&1, installation)
-    )
-    |> opened(parsed.flags[:open])
+    with {:ok, page} <- page(installation, opts),
+         do: {:ok, %{text: page_said(page, installation), json: page}}
   end
 
   def call([:report], %{args: %{extent: extent}}, opts) do
@@ -261,7 +248,33 @@ defmodule Ehosctl.License do
     )
   end
 
-  # The address is a credential for 10 minutes: it goes to stdout, the only place it is written.
+  # The address changes nothing at EHOS but its audit record, and a new one is as good as one that
+  # never arrived, so a request that went unanswered is said as one to send again, as a read is.
+  defp page(installation, opts) do
+    case Api.answer(installation, :post, @path <> "/enterprise-page", :none, opts) do
+      {:ok, %{status: 200, body: %{} = body}} -> page_read(body, installation)
+      {:ok, answer} -> Api.refusal(answer, installation)
+      {:error, _kind, _message, :sent} = unanswered -> HTTP.unanswered_read(unanswered)
+      error -> error
+    end
+  end
+
+  # An https address with a host, as EHOS takes only an https license server, that a terminal
+  # prints as it is: the page carries the token and the company's data, which plain http would
+  # show on the way.
+  defp page_read(%{"url" => url, "expires_at" => expires_at} = body, installation)
+       when is_binary(url) do
+    if Regex.match?(~r{\Ahttps://[\x21-\x7E]+\z}, url) and host?(url) and time?(expires_at),
+      do: {:ok, Map.take(body, ~w(url expires_at))},
+      else: Api.unexpected(installation)
+  end
+
+  defp page_read(_body, installation), do: Api.unexpected(installation)
+
+  defp host?(url), do: URI.parse(url).host not in [nil, ""]
+
+  # The address is a credential for 10 minutes: it goes to stdout, the only place it is written,
+  # and to no program's arguments, which another user of the computer can read.
   defp page_said(page, installation) do
     """
     Open this address in a browser to ask EmpoweredHouse for an Enterprise license:
@@ -276,23 +289,6 @@ defmodule Ehosctl.License do
         " shows the state of the request."
       ])
   end
-
-  # An https address, as EHOS takes only an https license server, that a terminal prints as it
-  # is: the page carries the token and the company's data, which plain http would show on the way.
-  defp page?(%{"url" => url, "expires_at" => expires_at}) when is_binary(url),
-    do: Regex.match?(~r{\Ahttps://[\x21-\x7E]+\z}, url) and time?(expires_at)
-
-  defp page?(_body), do: false
-
-  # The browser is opened only when asked: its opener has the address among its arguments, which
-  # another user of the computer can read. It is waited for, as the binary halts when the command
-  # returns.
-  defp opened({:ok, %{json: %{"url" => url}}} = said, true = _open) do
-    :ok = Browser.current().open(url, wait: true)
-    said
-  end
-
-  defp opened(result, _open), do: result
 
   defp extent_said(%{"full" => true}), do: "EHOS sends the full report from now on."
 
