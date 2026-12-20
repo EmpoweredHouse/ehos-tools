@@ -186,6 +186,27 @@ defmodule Ehosctl.LicenseTest do
       assert {2, "", "ehosctl: " <> @sub <> "\n"} == ehosctl(["license", "install", file], opts)
     end
 
+    test "says how to send a report when EHOS takes the license only from the license server",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      # EHOS's sentence (eh-os `license_live.ex`, `refusal/1`) names the console's button.
+      message =
+        "EHOS takes this Enterprise license only from the license server, with the answer to a " <>
+          "report. Select Check now to send a report."
+
+      file = Path.join(tmp_dir, "online.license")
+      File.write!(file, "eyJ.token.sig")
+
+      api(provider, "POST", "/api/v1/license", 422, %{
+        "error" => "online_not_from_report",
+        "message" => message
+      })
+
+      assert ehosctl(["license", "install", file], opts) ==
+               {2, "",
+                "ehosctl: #{message} In ehosctl, run " <>
+                  "`ehosctl license refresh --installation local` to send a report.\n"}
+    end
+
     test "refuses a file it cannot read before anything is sent",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       missing = Path.join(tmp_dir, "missing.license")

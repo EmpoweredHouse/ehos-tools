@@ -183,7 +183,8 @@ defmodule Ehosctl.License do
           valid?: &license?/1,
           only: &Map.take(&1, @fields),
           # `Api.write` names the installation in its own advice.
-          look: @look
+          look: @look,
+          refused: &install_refused(&1, Keyword.fetch!(opts, :installation))
         ],
         &installed(&1, look)
       )
@@ -568,6 +569,17 @@ defmodule Ehosctl.License do
     do: match?({:ok, _datetime, _offset}, DateTime.from_iso8601(at))
 
   defp time?(_at), do: false
+
+  # EHOS's sentence names the console's button that sends a report; ehosctl names its command.
+  defp install_refused(%{"error" => "online_not_from_report"}, installation),
+    do:
+      Output.offered([
+        " In ehosctl, run ",
+        {:command, Config.command("ehosctl license refresh", installation)},
+        " to send a report."
+      ])
+
+  defp install_refused(_body, _installation), do: nil
 
   defp installed(license, look),
     do:

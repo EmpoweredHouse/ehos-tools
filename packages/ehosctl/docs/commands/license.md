@@ -59,6 +59,9 @@ If EHOS refuses the license, `ehosctl` prints the reason and what to do, in the 
 example, a license for another installation is refused: ask EmpoweredHouse for a license for the
 identifier of this installation.
 
+Some Enterprise licenses come only in the answer to a report. EHOS refuses such a license as a
+file. Run `ehosctl license refresh` to get it with a report.
+
 ## Register the installation
 
 The chart of EHOS must name the license server. If it names none, EHOS refuses the command, and you
