@@ -99,7 +99,9 @@ answer brings new licenses and revocations. If EmpoweredHouse gave you a new lic
 An Enterprise license turns on the Enterprise features. EmpoweredHouse issues it after it checks
 the legal name of the company and agrees the terms with you. The installation must be registered.
 Its license must allow a report: the state of the request and the Enterprise license come only in
-the answer to a report. If the license allows no report, EHOS gives no address of the page.
+the answer to a report. If the license allows no report, EHOS gives no address of the page. The
+command needs an EHOS newer than 0.45.0. If the installation runs EHOS 0.45.0 or older, upgrade
+EHOS first.
 
 Keep the address to yourself. Whoever opens it can ask for this installation.
 
@@ -107,8 +109,8 @@ Keep the address to yourself. Whoever opens it can ask for this installation.
    license server. With `--open`, `ehosctl` also opens the page in the browser.
 2. Open the address in a browser within 10 minutes. The address works one time. If it ends,
    run the command again.
-3. On the page, check the name of the company, give the country, the address and the tax number,
-   and send the request.
+3. On the page, check the legal name of the company, and give the country and the address. If
+   you want, give the tax number and an email to contact. Then send the request.
 
 The page then shows the date by which EmpoweredHouse promises a decision: 2 days after the
 request. If you give no contact, EmpoweredHouse writes to the email of the registration.
