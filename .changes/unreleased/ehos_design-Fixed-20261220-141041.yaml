@@ -1,6 +1,7 @@
 project: ehos_design
 kind: Fixed
-body: '`table_card/1` keeps 20rem of its sentence in a card narrower than 56rem, so actions too wide to fit beside it, such as 2 filters, take a line of their own under it instead of squeezing the sentence into a narrow column.'
+body: |-
+  `table_card/1` keeps 20rem of its sentence in a card narrower than 56rem, so actions too wide to fit beside it, such as 2 filters, take a line of their own under it instead of squeezing the sentence into a narrow column.
 time: 2026-12-20T14:10:41.607131+01:00
 custom:
     Breaking: "No"
