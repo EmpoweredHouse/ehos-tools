@@ -338,6 +338,26 @@ defmodule Ehosctl.LicenseTest do
                """
     end
 
+    test "with --json and stderr at a terminal, prints the address, the code and its end in bold on stderr",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+
+      assert {0, stdout, stderr} = ehosctl(~w(license register --no-wait --json), opts)
+      assert Jason.decode!(stdout) == @registration
+
+      assert stderr ==
+               """
+               Open the address, sign in and enter the code.
+
+                 \e[2mAddress\e[0m   \e[1mhttps://get-license.empowered.house/register?code=KQTR-WMZB\e[0m
+                 \e[2mCode   \e[0m   \e[1mKQTR-WMZB\e[0m
+                 \e[2mEnds   \e[0m   \e[1m16 December 2026, 10:15 UTC\e[0m
+
+               Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+               """
+    end
+
     test "with --no-wait, prints the code and does not wait", %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/license/register", 201, @registration)
 
