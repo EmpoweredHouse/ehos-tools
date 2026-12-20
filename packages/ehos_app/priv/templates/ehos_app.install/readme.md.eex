@@ -1,9 +1,11 @@
 # <%= @module %>
 
-<!-- One sentence: what this application does, and for whom. VISION.md holds the rest. -->
+> Replace this line with one sentence: what <%= @module %> does, and for whom.
+> [VISION.md](VISION.md) holds the rest.
 
 <%= @section %><%= if @license do %>
 ## License
 
-See [LICENSE](LICENSE).
+The application is licensed under the Apache License 2.0, in the name that [LICENSE](LICENSE)
+gives. If the application belongs to someone else, or takes another license, change LICENSE.
 <% end %>

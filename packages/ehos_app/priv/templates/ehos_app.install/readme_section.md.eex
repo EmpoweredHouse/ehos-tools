@@ -24,7 +24,7 @@ mix phx.server
 The application answers at [localhost:<%= @web_port %>](http://localhost:<%= @web_port %>), and
 its health checks at `localhost:<%= @health_port %>/health/ready`. People the company lets in
 sign in through EHOS; locally, at the `/dev/sign-in` address the terminal prints
-([DEVELOPMENT.md](DEVELOPMENT.md)), and the tests sign in with a test credential.
+([DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## Everyday commands
 
@@ -34,10 +34,24 @@ sign in through EHOS; locally, at the `/dev/sign-in` address the terminal prints
 | Check everything before a commit | `mix precommit` |
 | Check what CI checks, and have EHOS check `ehos.yaml` and the manifest | `ehosctl verify` |
 | See the domain and its contracts as a tree | `mix ehos_contract.view --details` |
-| Deploy a build | `ehosctl deploy <%= @ehos_name %> --env <env> --image <image> --manifest <file> [--graph <file>]…` |
 | See whether the template, the engine or EHOS has a newer release | `ehosctl versions` |
 
 How a change is made, built and deployed, step by step: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Deploy
+
+You need an installation of EHOS and an account on it. The first deployment of the application
+has more steps: [DEVELOPMENT.md](DEVELOPMENT.md), "Deploying", gives them. After it, CI registers
+a build for each commit on `main`. Sign in, link this checkout, and deploy the newest build:
+
+```sh
+ehosctl login https://<installation>        # once per installation; opens the browser
+ehosctl link                                # once per checkout
+ehosctl deploy <%= @ehos_name %> --env <%= @ehos_name %>-try --build latest --ref refs/heads/main
+```
+
+The deployment goes to an ephemeral environment, where people try it. Production takes a version
+only through a promotion that a person approves.
 
 ## Read next
 

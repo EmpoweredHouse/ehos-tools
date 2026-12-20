@@ -715,7 +715,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert lines_with(content(igniter, "README.md"), "ehosctl deploy my-shop") == [
-               "| Deploy a build | `ehosctl deploy my-shop --env <env> --image <image> --manifest <file> [--graph <file>]…` |"
+               "ehosctl deploy my-shop --env my-shop-try --build latest --ref refs/heads/main"
              ]
     end
 
@@ -870,7 +870,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert notices_with(install, "LICENSE is the Apache License 2.0") == [@license_notice]
-      assert lines_with(content(install, "README.md"), "LICENSE") == ["See [LICENSE](LICENSE)."]
+
+      assert lines_with(content(install, "README.md"), "LICENSE") == [
+               "The application is licensed under the Apache License 2.0, in the name that [LICENSE](LICENSE)",
+               "gives. If the application belongs to someone else, or takes another license, change LICENSE."
+             ]
 
       own = project_with("LICENSE", "MIT\n") |> run_installer()
       assert content(own, "LICENSE") == "MIT\n"
