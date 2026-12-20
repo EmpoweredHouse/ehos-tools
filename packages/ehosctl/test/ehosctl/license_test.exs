@@ -456,8 +456,10 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(~w(license report off), opts) ==
                {0,
-                "EHOS sends only the minimum of the report from now on: the identifier of the " <>
-                  "installation, the license and the version of EHOS.\n", ""}
+                "EHOS sends only the minimum of the report from now on. The minimum names the " <>
+                  "installation, the license and the version of EHOS. In an EHOS newer than " <>
+                  "0.45.0, the minimum also names the digest and the commit of the image " <>
+                  "that runs.\n", ""}
 
       api(provider, "PUT", "/api/v1/license/report", 200, @report)
 

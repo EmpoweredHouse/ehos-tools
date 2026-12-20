@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl license report` says that, in an EHOS newer than 0.45.0, the minimum of the report also names the digest and the commit of the image that runs.
+time: 2026-12-20T09:08:54.164592+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2662

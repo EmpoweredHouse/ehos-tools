@@ -131,10 +131,19 @@ The state comes in the answer to each report. Run `ehosctl license refresh` to s
 
 ## Send only the minimum of the report
 
-The full report gives the license, the version of EHOS, the number of applications, utility
-services and environments, and the Enterprise features in use. Run `ehosctl license report off` to
-send only the identifier of the installation, the license and the version of EHOS. The answer still brings licenses and revocations.
-Run `ehosctl license report on` to send the full report again. EHOS records each change.
+The minimum of the report gives these items:
+
+- the identifier of the installation and the license;
+- the version of EHOS;
+- the digest of the image that runs, and the commit that EmpoweredHouse built the image from.
+
+The full report also gives the number of applications, utility services and environments, and the
+Enterprise features in use. An installation that runs EHOS 0.45.0 or older sends no digest and no
+commit.
+
+Run `ehosctl license report off` to send only the minimum. The answer still brings licenses and
+revocations. Run `ehosctl license report on` to send the full report again. EHOS records each
+change.
 
 ## Next steps
 
