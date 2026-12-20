@@ -5,6 +5,11 @@ creates an application, checks it, deploys it and calls it. It also manages envi
 and roles, and installs EHOS on a server. It uses the same API and the same authorization as the
 console of EHOS.
 
+`ehosctl` is part of EHOS, with the application template `ehos_app` and the contract engine
+`ehos_contract`.
+The [README of ehos-tools](https://github.com/EmpoweredHouse/ehos-tools), in "Where ehos-tools
+fits in EHOS", tells what each repository does.
+
 `ehosctl init` needs no EHOS. It creates a Phoenix application that is ready for EHOS:
 
 ```sh

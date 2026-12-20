@@ -15,6 +15,11 @@ What the template writes about EHOS follows EHOS's
 [specification](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/ARCHITECTURE.md); what EHOS
 has not decided yet is listed below, under "What is decided, and what is not yet".
 
+`ehos_app` is part of EHOS. An application that it generates is created with `ehosctl`, describes
+its business with `ehos_contract`, and runs on the platform eh-os.
+The [README of ehos-tools](https://github.com/EmpoweredHouse/ehos-tools), in "Where ehos-tools
+fits in EHOS", tells what each repository does.
+
 ## What a generated application gets
 
 `ehosctl init shop` creates `shop/`, a Phoenix 1.8 application with PostgreSQL, plus:
