@@ -493,7 +493,8 @@ defmodule Ehosctl.License do
   defp extent_said(%{"full" => false}),
     do:
       "EHOS sends only the minimum of the report from now on. The minimum names the " <>
-        "installation, the license, the version of EHOS and the image that runs."
+        "installation, the license, the version of EHOS, and the digest and the commit of the " <>
+        "image that runs."
 
   defp readable(body, installation) do
     {:ok, reading} = reading(body, installation)

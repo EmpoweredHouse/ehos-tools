@@ -123,11 +123,11 @@ The minimum of the report gives these items:
 
 - the identifier of the installation and the license;
 - the version of EHOS;
-- the digest of the image that runs, and the commit that the image was built from.
+- the digest of the image that runs, and the commit that EmpoweredHouse built the image from.
 
 The full report also gives the number of applications, utility services and environments, and the
-Enterprise features in use. An installation from before the image and the commit were added does
-not send them.
+Enterprise features in use. An installation that runs EHOS 0.45.0 or older sends no digest and no
+commit.
 
 Run `ehosctl license report off` to send only the minimum. The answer still brings licenses and
 revocations. Run `ehosctl license report on` to send the full report again. EHOS records each
