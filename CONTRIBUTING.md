@@ -9,6 +9,26 @@ rules apply equally to people and to agents.
 Everything is in English: code, identifiers, comments, commit messages, pull requests and
 documentation.
 
+## Send your first pull request
+
+You do not need Claude Code to contribute. The maintainers use it, and the review gate in
+`.claude/settings.json` applies only inside Claude Code. For a pull request from outside the team:
+
+1. Run `mix check` in each package that you changed.
+2. CI's `changelog` check names each package whose shipped code you changed. A change to the code
+   of `ehos_platform` is a change to `ehosctl` too. For each package that the check names, do one
+   of these:
+   - If its users see the change, add a changelog fragment with
+     [changie](https://changie.dev): `changie new --projects <package>`.
+   - Otherwise, write `No changelog (<package>, …): <why>` on a line of its own in the
+     description.
+3. Fill in each section of the pull request template.
+4. In the section `## Review`, write what you checked. CI fails the pull request while this
+   section is empty. The comment in that section names two reviews that only the maintainers run:
+   replace it with your own text.
+
+The rest of this page is the full set of rules, for the maintainers and for each larger change.
+
 ## Where things are
 
 | Path | What |
@@ -28,7 +48,7 @@ documentation.
 | `plugins/ehos-dev/`, `.claude-plugin/` | `ehos-dev`, a Claude Code plugin in this repository's marketplace, with the skills eh-os, ehos-tools and ehos_contract share: `release` says how a changelog line is written and a component released, `stage-issue` how a planned piece of work is run through a GitHub issue, `pre-pr-review` how a change is reviewed before its pull request, `pull-request` how its description is written and it is opened, from the template every EHOS repository and application shares, `write-adr` how a decision record is written in eh-os and here, not in ehos_contract, which keeps dated amendments instead, `architecture` how eh-os's architecture pages are kept current with a change in any of the three, `elixir` how Elixir and its tests are written in the three, `elixir-anti-patterns-review` how their Elixir is reviewed for anti-patterns, `voice` how any text a person reads about EHOS is written, in the docs and the console: as technical documentation, with the sentence rules of ASD-STE100 and the words of the glossary of the component that owns each word, `diagrams` how a diagram in that documentation is drawn and generated with `ehos_diagrams`. All three enable it in `.claude/settings.json`, and Claude Code offers to install it from GitHub, at the tag their `ref` names, once the folder is trusted; a change to it is released by a tag `ehos-dev-vX.Y.Z` ("Versions and releases"). A machine without a GitHub SSH key sets `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` |
 | `packaging/homebrew/` | the draft Homebrew formula, published to a tap once the repository is public |
 | `packaging/acme-dns/` | acme-dns's image for amd64 and arm64, which its project publishes for amd64 alone; `.github/workflows/acme-dns.yml` builds it, scans both architectures and publishes it from `main`, for `ehos_platform`'s installer to pin by digest, `acme-dns-scan.yml` scans the pinned digest every week, Renovate (`.github/renovate.json5`, `renovate.yml`) opens the pull requests that move its pins (eh-os D-158, T-24), and `acme-dns-node.yml` runs acme-dns through the installer on k3s on an Ubuntu runner, whose resolver is a stub on `127.0.0.53`, on a pull request that changes acme-dns's manifest or how it is applied (T-25) |
-| `docs/` | why the stack is what it is (`research.md`), where the work stands (`spike.md`), and the decisions since (`adr/`, numbered `T-xx`) |
+| `docs/` | how `init` builds a project (`how-it-works.md`), the guides for a user (`golden-path.md`, `local-ehos.md`, `windows.md`), why the stack is what it is (`research.md`), the first spike (`spike.md`), and the decisions since (`adr/`, numbered `T-xx`) |
 
 Each package builds, tests and versions on its own. Nothing at the root is a Mix project.
 
@@ -54,8 +74,8 @@ decisions". **A follow-up**, labelled `follow-up`: what a review here left, or a
 doing other work. The `ehos-dev:triage-follow-ups` skill checks the open follow-ups against the
 code, closes the ones already settled on a maintainer's go, and groups the rest into fixes. **An
 issue of its own**, outside any step, such as a change to how the three repositories work together. A person outside
-the team opens an issue, usually with one of the forms in `.github/ISSUE_TEMPLATE/` (a bug, a
-feature, a question), which labels it, and a maintainer turns it into one of the three kinds or closes
+the team opens an issue, usually with one of the forms in `.github/ISSUE_TEMPLATE/` (a bug or a
+feature), which labels it, and a maintainer turns it into one of the three kinds or closes
 it. There are no milestones here; a step's issues here are linked from the eh-os step's issue.
 
 ## From an issue to `main`
@@ -302,6 +322,17 @@ changelog, on every pull request and every edit of its description, and on every
 | Job | Proves |
 | --- | --- |
 | `changelog` | for each of `ehosctl`, `ehos_app`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, `ehos_bus` and `ehos_release` whose shipped code the pull request changes (for `ehosctl`, what goes into the binary, as `build` reads it: its `lib/`, `config/`, `rel/`, `priv/`, `mix.exs`, `mix.lock` and `.tool-versions`, `ehos_platform`'s `lib/`, `priv/` and `mix.exs`, the files of `ehos_design` its sign-in page inlines, and `.github/workflows/ehos-service.yml`, which its tag releases; for `ehos_release`, also its `mix.lock` and `.tool-versions`, the root `.tool-versions`, which gives its Erlang and Elixir, and the release's three stages, `.github/workflows/ehos-release-*.yml`, and `ehos-pins.yml`, which its tag releases and which run it; for the others, their `lib/`, `priv/` and `mix.exs`), the pull request adds or changes a changie fragment in `.changes/unreleased/` whose `project` is that package, or the description has a line `No changelog (<package>, …): <why>` that names it; every package without one is named. A line `No changelog: <why>`, which names no package, passes only when one package is missing, so a reason for one package does not pass another. A change to `ehos_platform` is `ehosctl`'s too: a fragment of each, or a `No changelog (ehosctl, ehos_platform):`. And no released version's notes change, in a `packages/*/CHANGELOG.md` or a `.changes/<package>/X.Y.Z.md`, and no section is added above a changelog's released ones, unless the change is that package's release, which sets in `mix.exs` a version above every one released before it, and adds its section above the others (`mix review.changelog`, [#585](https://github.com/EmpoweredHouse/ehos-tools/issues/585)). Both read the pull request's merge commit against its base, what merging would make. On a push to `main`, only the released notes are checked, each commit the push adds against its first parent, which catches a release merged after a pull request's last run. A pull request that means to change released notes, such as one repairing them, fails too, and is merged over the failure with the reason in its description. And a commit that changes a plugin in `plugins/` fails when the version in its `plugin.json` already has the tag `<plugin>-v<version>`, unless the plugin is as the tag has it (`mix review.plugins`), on a pull request and on each commit a push to `main` adds; the checkout fetches the tags for it |
+
+[`.github/workflows/docs.yml`](.github/workflows/docs.yml) checks the pages that people read, on
+a pull request that changes a Markdown file. It reads the READMEs, the files of the community, the
+guides in `docs/` and the pages in the `docs/` of each package. It leaves out the decision records,
+which are not edited after they are accepted, the plugins, which change only under a new version,
+and the changelogs, which only a release writes. It is not a required check yet:
+
+| Job | Proves |
+| --- | --- |
+| `Markdown` | the pages pass markdownlint-cli2 with [`.markdownlint-cli2.jsonc`](.markdownlint-cli2.jsonc). Run it locally with `npx markdownlint-cli2` |
+| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. The links to eh-os are left out while it is private. Run it locally with `lychee --config lychee.toml '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
 
 [`.github/workflows/release-ehosctl.yml`](.github/workflows/release-ehosctl.yml) publishes
 `ehosctl` on its tag `vX.Y.Z`, which the release workflow makes. It builds and tests nothing:

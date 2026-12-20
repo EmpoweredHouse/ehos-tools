@@ -1,5 +1,10 @@
 # Spike: `ehosctl init`, 2026-09-24
 
+> **A record of the first spike, kept for contributors.** It describes `ehosctl` 0.1.0. What
+> `ehosctl` does now is in [its README](../packages/ehosctl/README.md) and its
+> [changelog](../packages/ehosctl/CHANGELOG.md). The section "Open: decisions this spike cannot
+> make" lists the guesses about EHOS that the template makes.
+
 What was built, what was measured on a real machine (macOS arm64), and what is still open. The
 reasons behind the stack are in [`research.md`](research.md). Linux and the CI that proves both
 platforms came after, in [Linux and CI](#linux-and-ci).
