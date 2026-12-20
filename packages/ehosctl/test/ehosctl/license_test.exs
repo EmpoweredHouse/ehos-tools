@@ -650,9 +650,20 @@ defmodule Ehosctl.LicenseTest do
          %{provider: provider, opts: opts} do
       api(provider, "POST", "/api/v1/license/enterprise-page", 504, %{})
 
-      assert {_code, "", stderr} = ehosctl(~w(license request-enterprise), opts)
-      assert stderr =~ "Try again later."
-      refute stderr =~ "possibly made"
+      assert ehosctl(~w(license request-enterprise), opts) ==
+               {5, "", "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later.\n"}
+    end
+
+    test "says to run the command again when EHOS does not answer",
+         %{provider: provider, opts: opts} do
+      Ehosctl.FakeHTTP.stub(provider.http, "POST", "/api/v1/license/enterprise-page", fn _conn ->
+        {:error, :unreachable, "#{provider.issuer} did not answer.", :sent}
+      end)
+
+      assert ehosctl(~w(license request-enterprise), opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} did not answer.\nWhat to do:\n  Check the network " <>
+                  "connection of this computer, then run the command again.\n"}
     end
 
     test "prints no address that is not https with a host, or has a control character",
