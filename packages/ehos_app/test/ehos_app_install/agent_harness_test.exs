@@ -872,12 +872,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert notices_with(install, "LICENSE is the Apache License 2.0") == [@license_notice]
 
       assert lines_with(content(install, "README.md"), "LICENSE") == [
-               "The application is licensed under the Apache License 2.0, in the name that [LICENSE](LICENSE)",
-               "gives. If the application belongs to someone else, or takes another license, change LICENSE."
+               "The terms are in [LICENSE](LICENSE). If the application belongs to someone other than the",
+               "holder that LICENSE names, or takes other terms, change LICENSE."
              ]
 
       own = project_with("LICENSE", "MIT\n") |> run_installer()
       assert content(own, "LICENSE") == "MIT\n"
+      refute content(own, "README.md") =~ "Apache"
       assert notices_with(own, "LICENSE is the Apache License 2.0") == []
     end
 

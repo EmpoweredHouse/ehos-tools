@@ -6,6 +6,6 @@
 <%= @section %><%= if @license do %>
 ## License
 
-The application is licensed under the Apache License 2.0, in the name that [LICENSE](LICENSE)
-gives. If the application belongs to someone else, or takes another license, change LICENSE.
+The terms are in [LICENSE](LICENSE). If the application belongs to someone other than the
+holder that LICENSE names, or takes other terms, change LICENSE.
 <% end %>
