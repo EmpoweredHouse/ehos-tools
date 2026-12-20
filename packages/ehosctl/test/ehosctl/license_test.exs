@@ -488,7 +488,6 @@ defmodule Ehosctl.LicenseTest do
     "reason" => nil
   }
 
-
   @waiting_lines """
   Enterprise request       waiting for a decision
   Asked                    18 December 2026, 11:05 UTC
