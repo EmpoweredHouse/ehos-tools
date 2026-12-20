@@ -23,7 +23,7 @@ EHOS is made of three repositories:
 | --- | --- | --- |
 | [eh-os](https://github.com/EmpoweredHouse/eh-os) | The platform: the console, the API and the Kubernetes operator that deploy, secure, record and connect the applications of a company. The repository is private for now. | Elastic License 2.0 |
 | ehos-tools, this repository | The tools to build on EHOS: `ehosctl`, the command-line tool; `ehos_app`, the application template; `ehos_design`, the design system. It also holds the libraries that EHOS and its applications share, listed below. | Apache License 2.0 |
-| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. It also holds `ehos_contract_auth`, which signs people in to an application. | Apache License 2.0 |
+| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. It also holds `ehos_contract_auth`, which verifies the credentials that EHOS issues, and signs people in to an application. | Apache License 2.0 |
 
 The three work together:
 
