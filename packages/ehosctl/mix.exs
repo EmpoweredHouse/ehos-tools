@@ -74,7 +74,8 @@ defmodule Ehosctl.MixProject do
       source_url_pattern:
         "https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/%{path}#L%{line}",
       extras:
-        ["README.md" | Enum.map(@command_pages, &"docs/commands/#{&1}.md")] ++ ["CHANGELOG.md"],
+        ["README.md", "docs/commands.md" | Enum.map(@command_pages, &"docs/commands/#{&1}.md")] ++
+          ["CHANGELOG.md"],
       groups_for_extras: [Commands: ~r{^docs/commands/}],
       # The fakes and cases the tests share are compiled in `test`, where the gate builds this,
       # and are no part of what ehosctl is. A way out's moduledoc still names the case its tests

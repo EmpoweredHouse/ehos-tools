@@ -7,6 +7,8 @@ defmodule Ehosctl.DocsTest do
   # test, since sharing one would make a package depend on another for its tests alone.
   use Ehosctl.Case, async: true
 
+  import ExUnit.CaptureIO
+
   setup_all do
     {:ok, modules} = :application.get_key(:ehosctl, :modules)
     %{modules: modules}
@@ -80,8 +82,8 @@ defmodule Ehosctl.DocsTest do
   end
 
   # `upgrade` was once a command the table left out.
-  test "every command has a row in the README's table of commands" do
-    readme = File.read!("README.md")
+  test "every command has a row in the table of commands" do
+    readme = File.read!("docs/commands.md")
 
     missing =
       for command <- Ehosctl.CLI.commands(),
@@ -93,5 +95,15 @@ defmodule Ehosctl.DocsTest do
           do: command.name()
 
     assert missing == []
+  end
+
+  test "the README shows the groups of commands as ehosctl --help prints them" do
+    help = capture_io(fn -> assert Ehosctl.CLI.main(["--help"]) == 0 end)
+    [_usage, groups] = String.split(help, "\nSTART:\n", parts: 2)
+
+    [_before, shown] = String.split(File.read!("README.md"), "<!-- ehosctl --help -->\n```text\n")
+    [shown, _after] = String.split(shown, "\n```\n<!-- /ehosctl --help -->")
+
+    assert shown == "START:\n" <> String.trim_trailing(groups)
   end
 end
