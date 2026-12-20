@@ -163,10 +163,10 @@ defmodule Ehosctl.License do
         report: [
           name: "report",
           about:
-            "Send the full report to the license server, or only its minimum: the identifier " <>
-              "of the installation, the license, the version of EHOS, and the digest and the " <>
-              "commit of the image that runs. The answer brings " <>
-              "licenses and revocations in both cases.",
+            "Send the full report to the license server, or only its minimum. The minimum " <>
+              "is the identifier of the installation, the license, the version of EHOS, and " <>
+              "the digest and the commit of the image that runs. The answer brings licenses " <>
+              "and revocations in both cases.",
           args: [
             extent: [
               value_name: "on|off",
@@ -492,9 +492,8 @@ defmodule Ehosctl.License do
 
   defp extent_said(%{"full" => false}),
     do:
-      "EHOS sends only the minimum of the report from now on: the identifier of the " <>
-        "installation, the license, the version of EHOS, and the digest and the commit of " <>
-        "the image that runs."
+      "EHOS sends only the minimum of the report from now on. The minimum names the " <>
+        "installation, the license, the version of EHOS and the image that runs."
 
   defp readable(body, installation) do
     {:ok, reading} = reading(body, installation)
