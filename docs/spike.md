@@ -127,9 +127,9 @@ Measured:
    An `ehosctl harness update` needs them made generic first, and a way to ship them (Igniter
    upgrade steps, or a Claude Code plugin).
 
-   **Built on 2026-10-02, on the model of shugyo's harness:** a lean `AGENTS.md`, `VISION.md` with
+   **Built on 2026-10-02, on the model of the harness of an earlier EmpoweredHouse application:** a lean `AGENTS.md`, `VISION.md` with
    what EHOS is, `ARCHITECTURE.md`, `TESTING.md`, nested `AGENTS.md` files for the contracts and
-   the web layer, four skills from shugyo, CodeRabbit, and `test/harness_test.exs`
+   the web layer, four skills from that application, CodeRabbit, and `test/harness_test.exs`
    ([packages/ehos_app](../packages/ehos_app/README.md#what-the-installer-does)). What EHOS
    requires is in sections the installer rewrites, so it reaches an application on an upgrade.
 
