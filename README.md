@@ -25,6 +25,9 @@ carries its own runtime, and mise installs the runtime of the project.
    mise use -g github:EmpoweredHouse/ehos-tools
    ```
 
+   If GitHub refuses mise, give mise a token, as
+   [A GitHub token for mise](packages/ehosctl/README.md#a-github-token-for-mise) says.
+
 2. Generate an application:
 
    ```sh
@@ -35,11 +38,10 @@ carries its own runtime, and mise installs the runtime of the project.
 
    ```text
    ✓ ehosctl created the application shop in shop/.
-     Directory      shop/
-     Erlang         28.5.0.10
-     Elixir         1.20.5-otp-28
-     Name in EHOS   shop
    ```
+
+   Under that line, it gives the directory, the Erlang and Elixir versions that the project pins,
+   and the name of the application in EHOS.
 
 3. Start Docker, then run the checks of the application:
 
