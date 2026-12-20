@@ -16,7 +16,7 @@ cat kestrow.license | ehosctl license install -
 ehosctl license register
 ehosctl license refresh
 ehosctl license report off
-ehosctl license request-enterprise --legal-name "Kestrow sp. z o.o." --country PL
+ehosctl license request-enterprise
 ```
 
 ## Before you start
@@ -99,24 +99,24 @@ answer brings new licenses and revocations. If EmpoweredHouse gave you a new lic
 An Enterprise license turns on the Enterprise features. EmpoweredHouse issues it after it checks
 the legal name of the company and agrees the terms with you. The installation must be registered.
 Its license must allow a report: the state of the request and the Enterprise license come only in
-the answer to a report. If the license allows no report, EHOS refuses the request.
+the answer to a report. If the license allows no report, EHOS gives no address of the page. The
+command needs an EHOS newer than 0.45.0. If the installation runs EHOS 0.45.0 or older, upgrade
+EHOS first.
 
-1. Run `ehosctl license request-enterprise`. At a terminal, `ehosctl` asks for the legal name of
-   the company, the country where it is registered and an email to contact. It offers the company
-   that you gave at the registration as the legal name.
-2. Read the question, and answer `y`. EHOS signs the request with the key of the installation, and
-   sends it to the license server.
+Keep the address to yourself. Whoever opens it can ask for this installation.
 
-`ehosctl` then prints the state of the request and the date by which EmpoweredHouse promises a
-decision: 2 days after the request. If you give no contact, EmpoweredHouse writes to the email of
-the registration.
+1. Run `ehosctl license request-enterprise`. `ehosctl` prints the address of a page on the
+   license server.
+2. Copy the address into a browser within 10 minutes. The address works one time. If it ends,
+   run the command again.
+3. On the page, check the legal name of the company, and give the country and the address. If
+   you want, give the tax number and an email to contact. Then send the request.
 
-In a script, give each value as a flag: `--legal-name`, `--country`, such as `PL`, and `--contact`,
-which you can leave out. `ehosctl` then sends the request without a question. At a terminal,
-`--yes` sends it without a question.
+The page then shows the date by which EmpoweredHouse promises a decision: 2 days after the
+request. If you give no contact, EmpoweredHouse writes to the email of the registration.
 
-The installation has one open request at most. If it has one, `ehosctl` refuses a new request and
-prints the state of the open one. You can ask again when the request is licensed or closed.
+The installation has one open request at most. If it has one, the page shows its state and no form.
+You can ask again when the request is licensed or closed.
 
 `ehosctl license show` shows the state of the request:
 
