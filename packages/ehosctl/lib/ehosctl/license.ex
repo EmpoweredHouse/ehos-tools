@@ -511,8 +511,8 @@ defmodule Ehosctl.License do
   defp enterprise_state(_request), do: :error
 
   # An EHOS before `terms_agreed` says that the terms are agreed by a `license_by`, as the
-  # protocol says.
-  defp terms_agreed(%{"terms_agreed" => agreed}), do: agreed
+  # protocol says; a `null` is no `terms_agreed` too.
+  defp terms_agreed(%{"terms_agreed" => agreed}) when not is_nil(agreed), do: agreed
   defp terms_agreed(request), do: is_binary(request["license_by"])
 
   defp state_fields?("licensed", %{"license" => license}) when is_binary(license),
