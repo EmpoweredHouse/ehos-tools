@@ -513,7 +513,7 @@ defmodule Ehosctl.License do
   # An EHOS before `terms_agreed` says that the terms are agreed by a `license_by`, as the
   # protocol says; a `null` is no `terms_agreed` too.
   defp terms_agreed(%{"terms_agreed" => agreed}) when not is_nil(agreed), do: agreed
-  defp terms_agreed(request), do: is_binary(request["license_by"])
+  defp terms_agreed(request), do: time?(request["license_by"])
 
   defp state_fields?("licensed", %{"license" => license}) when is_binary(license),
     do: Regex.match?(@request_token, license)

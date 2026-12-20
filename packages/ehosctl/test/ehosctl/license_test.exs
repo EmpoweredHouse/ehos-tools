@@ -575,6 +575,7 @@ defmodule Ehosctl.LicenseTest do
             {%{older | "state" => "accepted"}, @not_agreed_lines, false},
             {%{older | "state" => "accepted", "license_by" => "2026-12-22T09:00:00Z"},
              @agreed_lines, true},
+            {%{older | "state" => "accepted", "license_by" => ""}, @not_agreed_lines, false},
             {%{@waiting | "state" => "accepted", "terms_agreed" => nil}, @not_agreed_lines,
              false},
             {%{
