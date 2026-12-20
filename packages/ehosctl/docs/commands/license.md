@@ -60,7 +60,8 @@ example, a license for another installation is refused: ask EmpoweredHouse for a
 identifier of this installation.
 
 Some Enterprise licenses come only in the answer to a report. EHOS refuses such a license as a
-file. Run `ehosctl license refresh` to get it with a report.
+file. Run `ehosctl license refresh` to get it with a report. The installation must be registered
+with the license server, as the next section says.
 
 ## Register the installation
 

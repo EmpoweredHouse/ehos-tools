@@ -170,7 +170,8 @@ defmodule Ehosctl.License do
 
   def call([:install], %{args: %{file: file}}, opts) do
     read = [what: "license file", file_bytes: @file_bytes]
-    look = Config.command(@look, Keyword.fetch!(opts, :installation))
+    installation = Keyword.fetch!(opts, :installation)
+    look = Config.command(@look, installation)
 
     with {:ok, content} <- ManifestFile.read(file, read),
          {:ok, token} <- token(content, file) do
@@ -184,7 +185,7 @@ defmodule Ehosctl.License do
           only: &Map.take(&1, @fields),
           # `Api.write` names the installation in its own advice.
           look: @look,
-          refused: &install_refused(&1, Keyword.fetch!(opts, :installation))
+          refused: &install_refused(&1, installation)
         ],
         &installed(&1, look)
       )
