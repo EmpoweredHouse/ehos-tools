@@ -186,6 +186,27 @@ defmodule Ehosctl.LicenseTest do
       assert {2, "", "ehosctl: " <> @sub <> "\n"} == ehosctl(["license", "install", file], opts)
     end
 
+    test "says how to send a report when EHOS takes the license only from the license server",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      # EHOS's sentence (eh-os `license_live.ex`, `refusal/1`) names the console's button.
+      message =
+        "EHOS takes this Enterprise license only from the license server, with the answer to a " <>
+          "report. Select Check now to send a report."
+
+      file = Path.join(tmp_dir, "online.license")
+      File.write!(file, "eyJ.token.sig")
+
+      api(provider, "POST", "/api/v1/license", 422, %{
+        "error" => "online_not_from_report",
+        "message" => message
+      })
+
+      assert ehosctl(["license", "install", file], opts) ==
+               {2, "",
+                "ehosctl: #{message} In ehosctl, run " <>
+                  "`ehosctl license refresh --installation local` to send a report.\n"}
+    end
+
     test "refuses a file it cannot read before anything is sent",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       missing = Path.join(tmp_dir, "missing.license")
@@ -477,13 +498,15 @@ defmodule Ehosctl.LicenseTest do
     end
   end
 
-  # The state of an Enterprise request, as eh-os `docs/installation-api.md` gives it.
+  # The state of an Enterprise request, as eh-os `docs/installation-api.md` gives it. EHOS still
+  # passes on the license server's `decide_by` and `license_by`, which ehosctl does not show.
   @waiting %{
     "id" => "request-1",
     "state" => "waiting",
     "asked_at" => "2026-12-18T11:05:00Z",
     "decide_by" => "2026-12-20T11:05:00Z",
     "license_by" => nil,
+    "terms_agreed" => false,
     "license" => nil,
     "reason" => nil
   }
@@ -491,29 +514,33 @@ defmodule Ehosctl.LicenseTest do
   @waiting_lines """
   Enterprise request       waiting for a decision
   Asked                    18 December 2026, 11:05 UTC
-  Decision by              20 December 2026, 11:05 UTC
+  """
+
+  @agreed_lines """
+  Enterprise request       accepted, the terms are agreed
+  Asked                    18 December 2026, 11:05 UTC
+  """
+
+  @not_agreed_lines """
+  Enterprise request       accepted, the terms are not agreed yet
+  Asked                    18 December 2026, 11:05 UTC
   """
 
   describe "license show, with an Enterprise request" do
-    test "shows the state of the request, its dates, and the license or the reason",
+    test "shows the state of the request, when it was asked, and the license or the reason",
          %{provider: provider, opts: opts} do
       states = [
         {@waiting, @waiting_lines},
-        {%{@waiting | "state" => "accepted"},
-         """
-         Enterprise request       accepted, the terms are not agreed yet
-         Asked                    18 December 2026, 11:05 UTC
-         License by               set when the terms are agreed
-         """},
-        {Map.merge(@waiting, %{"state" => "accepted", "license_by" => "2026-12-22T09:00:00Z"}),
-         """
-         Enterprise request       accepted, the terms are agreed
-         Asked                    18 December 2026, 11:05 UTC
-         License by               22 December 2026, 09:00 UTC
-         """},
+        {%{@waiting | "state" => "accepted"}, @not_agreed_lines},
+        {Map.merge(@waiting, %{
+           "state" => "accepted",
+           "license_by" => "2026-12-22T09:00:00Z",
+           "terms_agreed" => true
+         }), @agreed_lines},
         {Map.merge(@waiting, %{
            "state" => "licensed",
            "license_by" => "2026-12-22T09:00:00Z",
+           "terms_agreed" => true,
            "license" => "license-3"
          }),
          """
@@ -537,6 +564,71 @@ defmodule Ehosctl.LicenseTest do
       end
     end
 
+    test "with --json, prints whether the terms are agreed, and no deadline",
+         %{provider: provider, opts: opts} do
+      accepted =
+        Map.merge(@waiting, %{
+          "state" => "accepted",
+          "license_by" => "2026-12-22T09:00:00Z",
+          "terms_agreed" => true
+        })
+
+      api(provider, "GET", "/api/v1/license", 200, asked(accepted))
+
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+
+      assert Map.fetch!(Jason.decode!(json), "enterprise_request") == %{
+               "id" => "request-1",
+               "state" => "accepted",
+               "asked_at" => "2026-12-18T11:05:00Z",
+               "terms_agreed" => true,
+               "license" => nil,
+               "reason" => nil
+             }
+    end
+
+    test "reads whether the terms are agreed from license_by, in a state from an older EHOS",
+         %{provider: provider, opts: opts} do
+      older = Map.delete(@waiting, "terms_agreed")
+
+      for {request, lines, agreed} <- [
+            {older, @waiting_lines, false},
+            {%{older | "state" => "accepted"}, @not_agreed_lines, false},
+            {%{older | "state" => "accepted", "license_by" => "2026-12-22T09:00:00Z"},
+             @agreed_lines, true},
+            {%{older | "state" => "accepted", "license_by" => ""}, @not_agreed_lines, false},
+            {%{@waiting | "state" => "accepted", "terms_agreed" => nil}, @not_agreed_lines,
+             false},
+            {%{
+               @waiting
+               | "state" => "accepted",
+                 "license_by" => "2026-12-22T09:00:00Z",
+                 "terms_agreed" => nil
+             }, @agreed_lines, true}
+          ] do
+        api(provider, "GET", "/api/v1/license", 200, asked(request))
+
+        assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+        assert enterprise_lines(stdout) == lines
+
+        assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+        assert get_in(Jason.decode!(json), ["enterprise_request", "terms_agreed"]) == agreed
+      end
+    end
+
+    test "reads a state that carries no deadline",
+         %{provider: provider, opts: opts} do
+      request =
+        @waiting
+        |> Map.drop(["decide_by", "license_by"])
+        |> Map.merge(%{"state" => "accepted", "terms_agreed" => true})
+
+      api(provider, "GET", "/api/v1/license", 200, asked(request))
+
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+      assert enterprise_lines(stdout) == @agreed_lines
+    end
+
     test "says that the installation never asked, and how to ask",
          %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/license", 200, asked(nil))
@@ -557,6 +649,7 @@ defmodule Ehosctl.LicenseTest do
             %{@waiting | "state" => "lost"},
             %{@waiting | "id" => "a b"},
             %{@waiting | "asked_at" => "yesterday"},
+            %{@waiting | "terms_agreed" => "yes"},
             %{@waiting | "state" => "licensed"},
             Map.merge(@waiting, %{"state" => "closed", "reason" => ""}),
             Map.merge(@waiting, %{"state" => "closed", "reason" => String.duplicate("a", 8001)})

@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    If EHOS refuses `ehosctl license install` because it takes the Enterprise license only in the answer to a report, `ehosctl` says to run `ehosctl license refresh`. EHOS's own sentence names a button of the console.
+time: 2026-12-21T00:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2727
