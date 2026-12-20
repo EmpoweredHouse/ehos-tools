@@ -651,7 +651,8 @@ defmodule Ehosctl.LicenseTest do
       api(provider, "POST", "/api/v1/license/enterprise-page", 504, %{})
 
       assert ehosctl(~w(license request-enterprise), opts) ==
-               {5, "", "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later.\n"}
+               {5, "",
+                "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later.\n"}
     end
 
     test "says to run the command again when EHOS does not answer",
