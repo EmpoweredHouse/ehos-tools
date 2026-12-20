@@ -287,8 +287,10 @@ To set up Codex for an application:
 
 The setup refreshes the marketplaces, installs the plugins through Codex, and checks their
 versions and source commits. The skills keep their names, such as `ehos-core:plan`,
-`ehos-app:elixir` and `ehos-contract:change-contract`. If Codex cannot load a skill, read the
-installed file and its references from the path that Codex gives.
+`ehos-app:elixir` and `ehos-contract:change-contract`. Load a skill with the native loader of
+Codex. If it cannot load a skill, read the installed file and its references from the path that
+Codex gives. The guidance that the installer writes applies this to nested skills and to reviewers
+too. It still asks for each review, and leaves to a person the skills that only a person starts.
 
 The review gate has two commands for Codex. The hook of Claude Code does not run in Codex:
 
