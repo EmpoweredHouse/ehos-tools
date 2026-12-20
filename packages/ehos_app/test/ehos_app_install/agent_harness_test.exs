@@ -715,7 +715,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert lines_with(content(igniter, "README.md"), "ehosctl deploy my-shop") == [
-               "ehosctl deploy my-shop --env my-shop-try --build latest --ref refs/heads/main"
+               "ehosctl deploy my-shop --env my-shop-try --create-env \\"
              ]
     end
 

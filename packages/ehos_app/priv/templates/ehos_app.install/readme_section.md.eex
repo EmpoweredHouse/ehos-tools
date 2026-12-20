@@ -47,11 +47,13 @@ a build for each commit on `main`. Sign in, link this checkout, and deploy the n
 ```sh
 ehosctl login https://<installation>        # once per installation; opens the browser
 ehosctl link                                # once per checkout
-ehosctl deploy <%= @ehos_name %> --env <%= @ehos_name %>-try --build latest --ref refs/heads/main
+ehosctl deploy <%= @ehos_name %> --env <%= @ehos_name %>-try --create-env \
+  --build latest --ref refs/heads/main
 ```
 
-The deployment goes to an ephemeral environment, where people try it. Production takes a version
-only through a promotion that a person approves.
+`--create-env` creates the ephemeral environment if EHOS has none of that name. The environment
+expires after the time that its environment template gives. People try the application there.
+Production takes a version only through a promotion that a person approves.
 
 ## Read next
 

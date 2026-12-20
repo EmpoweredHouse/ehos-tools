@@ -11,15 +11,15 @@ console of EHOS.
 ehosctl init shop
 ```
 
-With an installation of EHOS, you sign in once, then deploy the build that CI registered:
+With an installation of EHOS, the first deployment of an application has more steps. The
+[golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md) gives
+each step, from an empty machine to an application deployed and in use. After the first
+deployment, you deploy the newest build that CI registered to an ephemeral environment:
 
 ```sh
 ehosctl login https://ehos.example.com
-ehosctl deploy shop --env shop-try --build latest --ref refs/heads/main
+ehosctl deploy shop --env shop-try --create-env --build latest --ref refs/heads/main
 ```
-
-The [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md)
-gives each step from an empty machine to an application deployed and in use.
 
 ## Installing
 
