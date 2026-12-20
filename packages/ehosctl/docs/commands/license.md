@@ -65,7 +65,7 @@ The chart of EHOS must name the license server. If it names none, EHOS refuses t
 install each license from its file.
 
 1. Run `ehosctl license register`. `ehosctl` prints an address and a code, and when the code
-   ends:
+   ends. At a terminal, the address, the code and its end are bold:
 
    ```text
    Open the address, sign in and enter the code.
@@ -73,6 +73,8 @@ install each license from its file.
      Address   https://get-license.empowered.house/register?code=KQTR-WMZB
      Code      KQTR-WMZB
      Ends      16 December 2026, 10:15 UTC
+
+   Compare the installation identifier on that page with the one that `ehosctl license show` prints.
    ```
 
 2. Open the address, and sign in.
