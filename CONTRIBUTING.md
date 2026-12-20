@@ -332,7 +332,7 @@ and the changelogs, which only a release writes. It is not a required check yet:
 | Job | Proves |
 | --- | --- |
 | `Markdown` | the pages pass markdownlint-cli2 with [`.markdownlint-cli2.jsonc`](.markdownlint-cli2.jsonc). Run it locally with `npx markdownlint-cli2` |
-| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. The links to eh-os are left out while it is private. Run it locally with `lychee --config lychee.toml '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
+| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. The links to eh-os are left out while it is private. Run it locally with `lychee --include-fragments '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
 
 [`.github/workflows/release-ehosctl.yml`](.github/workflows/release-ehosctl.yml) publishes
 `ehosctl` on its tag `vX.Y.Z`, which the release workflow makes. It builds and tests nothing:

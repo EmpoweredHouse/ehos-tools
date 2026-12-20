@@ -1,4 +1,5 @@
-# The link check of the pages that people read (`.github/workflows/docs.yml`).
+# The link check of the pages that people read (`.github/workflows/docs.yml`). The workflow
+# passes `--include-fragments` on the command line: its type in this file changed in lychee 0.24.
 # eh-os is private for now, so its links cannot be checked from here.
 exclude = [
   "^https://github\\.com/(?i:empoweredhouse)/eh-os([/#?]|$)",
@@ -6,6 +7,5 @@ exclude = [
 ]
 # A released changelog is never edited, so a link that went stale there stays.
 exclude_path = ["CHANGELOG\\.md$"]
-include_fragments = true
 max_concurrency = 8
 accept = ["200..=299", "429"]
