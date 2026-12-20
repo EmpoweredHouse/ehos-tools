@@ -15,9 +15,9 @@ maintainers can do when a person breaks the rules.
 Send an email to [security@empowered.house](mailto:security@empowered.house). Describe what
 occurred, and add links to the comments that it concerns.
 
-You can also report a comment to GitHub: open its menu (**…**), select **Report content**, then
-**Report to GitHub support**. GitHub then decides the report. Do this if the breach concerns a
-maintainer.
+If the breach concerns a maintainer, report it to GitHub. Open the menu (**…**) of the comment,
+select **Report content**, then select **Report to GitHub support**. GitHub then decides the
+report.
 
 ## Next steps
 
