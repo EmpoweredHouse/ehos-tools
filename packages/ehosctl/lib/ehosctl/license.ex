@@ -37,8 +37,9 @@ defmodule Ehosctl.License do
   @states ~w(unregistered ce ee ee_lapsed)
   @registration_fields ~w(user_code verification_uri verification_uri_complete expires_at state)
   @registration_states ~w(pending registered denied expired failed)
-  # The state of an Enterprise request, in the bounds of eh-os `docs/licensing-protocol.md`.
-  @request_fields ~w(id state asked_at decide_by license_by license reason)
+  # The state of an Enterprise request, in the bounds of eh-os `docs/licensing-protocol.md`. Its
+  # `decide_by` and `license_by` are EmpoweredHouse's own targets, which ehosctl leaves out.
+  @request_fields ~w(id state asked_at terms_agreed license reason)
   @request_states ~w(waiting accepted licensed closed)
   @request_token ~r/\A[A-Za-z0-9._-]{1,128}\z/
   # The issuer writes 1000 bytes at most, and EHOS serves each control or format character in it
@@ -499,15 +500,20 @@ defmodule Ehosctl.License do
 
   defp enterprise_state(%{"id" => id, "state" => state} = request)
        when is_binary(id) and state in @request_states do
+    request = Map.put(request, "terms_agreed", terms_agreed(request))
+
     if Regex.match?(@request_token, id) and time?(request["asked_at"]) and
-         time?(request["decide_by"]) and
-         (is_nil(request["license_by"]) or time?(request["license_by"])) and
-         state_fields?(state, request),
+         is_boolean(request["terms_agreed"]) and state_fields?(state, request),
        do: {:ok, Map.take(request, @request_fields)},
        else: :error
   end
 
   defp enterprise_state(_request), do: :error
+
+  # An EHOS before `terms_agreed` says that the terms are agreed by a `license_by`, as the
+  # protocol says.
+  defp terms_agreed(%{"terms_agreed" => agreed}), do: agreed
+  defp terms_agreed(request), do: is_binary(request["license_by"])
 
   defp state_fields?("licensed", %{"license" => license}) when is_binary(license),
     do: Regex.match?(@request_token, license)
@@ -620,34 +626,27 @@ defmodule Ehosctl.License do
     labelled([
       {"Enterprise request", request_state(request)},
       {"Asked", Output.date(request["asked_at"])}
-      | request_dates(request)
+      | request_outcome(request)
     ])
   end
 
   defp request_state(%{"state" => "waiting"}), do: "waiting for a decision"
 
-  defp request_state(%{"state" => "accepted", "license_by" => at}) when is_binary(at),
+  defp request_state(%{"state" => "accepted", "terms_agreed" => true}),
     do: "accepted, the terms are agreed"
 
   defp request_state(%{"state" => "accepted"}), do: "accepted, the terms are not agreed yet"
   defp request_state(%{"state" => "licensed"}), do: "licensed"
   defp request_state(%{"state" => "closed"}), do: "closed with no license"
 
-  defp request_dates(%{"state" => "waiting"} = request),
-    do: [{"Decision by", Output.date(request["decide_by"])}]
-
-  defp request_dates(%{"state" => "accepted"} = request),
-    do: [{"License by", license_by(request["license_by"])}]
-
-  defp request_dates(%{"state" => "licensed"} = request),
+  defp request_outcome(%{"state" => "licensed"} = request),
     do: [{"Enterprise license", Refusal.shown(request["license"])}]
 
   # The issuer's sentence, with each control or format character shown as its code.
-  defp request_dates(%{"state" => "closed"} = request),
+  defp request_outcome(%{"state" => "closed"} = request),
     do: [{"Reason", Refusal.shown(request["reason"])}]
 
-  defp license_by(nil), do: "set when the terms are agreed"
-  defp license_by(at), do: Output.date(at)
+  defp request_outcome(_open), do: []
 
   defp labelled(lines),
     do:

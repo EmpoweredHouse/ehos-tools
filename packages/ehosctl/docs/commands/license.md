@@ -112,8 +112,7 @@ Keep the address to yourself. Whoever opens it can ask for this installation.
 3. On the page, check the legal name of the company, and give the country and the address. If
    you want, give the tax number and an email to contact. Then send the request.
 
-The page then shows the date by which EmpoweredHouse promises a decision: 2 days after the
-request. If you give no contact, EmpoweredHouse writes to the email of the registration.
+If you give no contact, EmpoweredHouse writes to the email of the registration.
 
 The installation has one open request at most. If it has one, the page shows its state and no form.
 You can ask again when the request is licensed or closed.
@@ -122,8 +121,9 @@ You can ask again when the request is licensed or closed.
 
 | State | What it means |
 | --- | --- |
-| waiting for a decision | EmpoweredHouse received the request. It promises a decision by the date shown. |
-| accepted | EmpoweredHouse accepted the request. When you agree the terms, it promises the license within 1 day. |
+| waiting for a decision | EmpoweredHouse received the request, and checks the legal name of the company. |
+| accepted, the terms are not agreed yet | EmpoweredHouse accepted the request, and writes to the contact to agree the terms. |
+| accepted, the terms are agreed | EmpoweredHouse agreed the terms with you, and issues the Enterprise license next. |
 | licensed | EmpoweredHouse issued the Enterprise license. The next report brings it, or run `ehosctl license refresh`. |
 | closed with no license | EmpoweredHouse closed the request. The reason says why. |
 
