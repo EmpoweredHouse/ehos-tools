@@ -8,7 +8,8 @@ ehos-tools holds `ehosctl`, the command-line tool for EHOS, and the Elixir templ
 that an EHOS application is built from. EHOS is a platform that deploys and governs the internal
 applications of a company, such as billing, approvals or equipment. An application on EHOS is a
 Phoenix project. Its business rules are contracts: the commands that people can give, and the
-events that follow.
+events that follow. The [glossary of ehos_contract](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/glossary.md)
+defines these words.
 
 > **Status: in use, before version 1.0.** Applications in production use were generated with
 > `ehosctl` and run on EHOS. Commands and the template can change between minor versions. Read the
@@ -16,20 +17,19 @@ events that follow.
 
 ## Where ehos-tools fits in EHOS
 
-EHOS is a platform for the software that a company builds and owns. It is made of three
-repositories:
+EHOS is made of three repositories:
 
 | Repository | What it holds | License |
 | --- | --- | --- |
 | [eh-os](https://github.com/EmpoweredHouse/eh-os) | The platform: the console, the API and the Kubernetes operator that deploy, secure, record and connect the applications of a company. The repository is private for now. | Elastic License 2.0 |
-| ehos-tools, this repository | The tools to build on EHOS: `ehosctl`, the command-line tool; `ehos_app`, the application template; `ehos_design`, the design system. | Apache License 2.0 |
-| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. | Apache License 2.0 |
+| ehos-tools, this repository | The tools to build on EHOS: `ehosctl`, the command-line tool; `ehos_app`, the application template; `ehos_design`, the design system. It also holds the libraries that EHOS and its applications share, listed below. | Apache License 2.0 |
+| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. It also holds `ehos_contract_auth`, which signs people in to an application. | Apache License 2.0 |
 
 The three work together:
 
 1. A developer generates an application with `ehosctl`, from the template `ehos_app`.
 2. The application describes its business as contracts, in `ehos_contract`.
-3. EHOS deploys the application, and applies what its contracts declare.
+3. EHOS deploys the application, and controls which person may give each command of its contracts.
 
 ## Get started
 
