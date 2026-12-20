@@ -6,6 +6,6 @@
 <%= @section %><%= if @license do %>
 ## License
 
-The terms are in [LICENSE](LICENSE). If the application belongs to someone other than the
-holder that LICENSE names, or takes other terms, change LICENSE.
+The terms are in [LICENSE](LICENSE). If they are not the terms that the application takes, change
+LICENSE.
 <% end %>

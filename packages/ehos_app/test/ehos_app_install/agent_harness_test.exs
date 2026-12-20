@@ -714,9 +714,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "ehosctl deploy my-shop --env my-shop-try --build latest --ref refs/heads/main"
              ]
 
-      assert lines_with(content(igniter, "README.md"), "ehosctl deploy my-shop") == [
-               "ehosctl deploy my-shop --env my-shop-try --create-env \\"
-             ]
+      assert content(igniter, "README.md") =~
+               "ehosctl deploy my-shop --env my-shop-try --create-env \\\n  --build latest --ref refs/heads/main\n"
     end
 
     # Before 0.9.0, ARCHITECTURE.md and TESTING.md were written once and never again.
@@ -872,8 +871,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert notices_with(install, "LICENSE is the Apache License 2.0") == [@license_notice]
 
       assert lines_with(content(install, "README.md"), "LICENSE") == [
-               "The terms are in [LICENSE](LICENSE). If the application belongs to someone other than the",
-               "holder that LICENSE names, or takes other terms, change LICENSE."
+               "The terms are in [LICENSE](LICENSE). If they are not the terms that the application takes, change",
+               "LICENSE."
              ]
 
       own = project_with("LICENSE", "MIT\n") |> run_installer()
