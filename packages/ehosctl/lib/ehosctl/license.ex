@@ -233,7 +233,13 @@ defmodule Ehosctl.License do
     opts
     |> Api.write(
       {:post, @path <> "/enterprise-page", %{}},
-      [status: 200, key: nil, valid?: &page?/1, only: &Map.take(&1, ~w(url expires_at)), look: @look],
+      [
+        status: 200,
+        key: nil,
+        valid?: &page?/1,
+        only: &Map.take(&1, ~w(url expires_at)),
+        look: @look
+      ],
       &page_said(&1, installation)
     )
     |> opened(parsed.flags[:open])
