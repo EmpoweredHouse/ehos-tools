@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Changed
 body: |-
-    `ehosctl license show` no longer shows a date for an Enterprise request: the lines "Decision by" and "License by" are gone, and `--json` leaves out `decide_by` and `license_by`. An accepted request says whether the terms are agreed, and `--json` gives it as `terms_agreed`. A state from an EHOS that does not send `terms_agreed`, or sends it as `null`, still reads: its terms are agreed when its `license_by` is a time.
+    `ehosctl license show` and `ehosctl license refresh` no longer show a date for an Enterprise request: the lines "Decision by" and "License by" are gone, and `--json` leaves out `decide_by` and `license_by`. An accepted request says whether the terms are agreed, and `--json` gives it as `terms_agreed`. A state from an EHOS that does not send `terms_agreed`, or sends it as `null`, still reads: its terms are agreed when its `license_by` is a time.
 time: 2026-12-20T23:40:46.379317+01:00
 custom:
     Breaking: "Yes"
