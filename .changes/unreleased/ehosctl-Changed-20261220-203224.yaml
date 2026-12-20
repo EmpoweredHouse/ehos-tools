@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl license request-enterprise` prints the address of a page on the license server, where you give the data of the company and send the request. `--open` opens the page in the browser. The flags `--legal-name`, `--country`, `--contact` and `--yes` are gone: EHOS no longer sends the request itself.
+time: 2026-12-20T20:32:24.293832+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1718
