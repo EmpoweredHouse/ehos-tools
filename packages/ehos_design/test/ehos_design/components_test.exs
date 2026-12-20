@@ -485,6 +485,12 @@ defmodule EhosDesign.ComponentsTest do
       assert count(html, "#orders .eh-card-head-text #orders-search") == 0
     end
 
+    test "keeps 20rem of its sentence in a narrow card, so wide actions go under it" do
+      [class] = attribute(card_with(%{}), "#orders .eh-card-head-text", "class")
+
+      assert "@max-4xl:min-w-[min(100%,20rem)]" in String.split(class)
+    end
+
     test "reads a nil query as an empty one, with no search at 8 rows or fewer" do
       assert count(card_with(%{count: 2, search: "search", query: nil}), "#orders-search") == 0
     end

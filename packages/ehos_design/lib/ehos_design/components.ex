@@ -941,7 +941,8 @@ defmodule EhosDesign.Components do
   rows to 8 or fewer, so it is not gone under the text typed. In a card narrower than 56rem the
   field takes the last line of the head, so that the sentence keeps about 40 characters on a line
   and the actions keep their place beside the title. In a card narrower than 28rem the actions
-  take a line of their own under the sentence too. The card's width decides, not the window's.
+  take a line of their own under the sentence too, and so do actions too wide to leave the
+  sentence 20rem beside them. The card's width decides, not the window's.
 
   A table in the body that wraps itself in a panel (a `<div>` with a border, a radius and a
   background, as Phoenix's generated `<.table>` does) loses that panel: the card is its panel.
@@ -983,9 +984,10 @@ defmodule EhosDesign.Components do
     >
       <%!-- Beside a field of 14rem and the actions, the sentence would get a column of a few
            words: in a card narrower than 56rem the field takes a line of its own, and in one
-           narrower than 28rem the actions do too. --%>
+           narrower than 28rem the actions do too. Actions wider than the card leaves beside
+           20rem of sentence, such as 2 filters, take a line of their own under the sentence. --%>
       <div class="eh-card-head @max-4xl:flex-wrap">
-        <div class="eh-card-head-text @max-4xl:basis-0">
+        <div class="eh-card-head-text @max-4xl:min-w-[min(100%,20rem)] @max-4xl:basis-0">
           <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
             {@title}
           </h2>
