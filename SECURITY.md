@@ -51,9 +51,9 @@ see
 - A problem in EHOS itself, the platform that `ehosctl` talks to. Report it to the
   [eh-os](https://github.com/EmpoweredHouse/eh-os) repository. While that repository is private,
   report the problem here, and the maintainers send it on.
-- A problem in the contract engine `ehos_contract`. Report it to the
-  [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) repository. While that
-  repository is private, report the problem here, and the maintainers send it on.
+- A problem in the contract engine `ehos_contract`. Report it privately in the
+  [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract/security/advisories/new)
+  repository.
 - A problem in a dependency, such as Phoenix, Igniter or Burrito. Report it to that project.
 
 ## Next steps

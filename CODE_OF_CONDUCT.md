@@ -18,8 +18,11 @@ maintainers can do when a person breaks the rules.
 
 Only the administrators of the repository see the report.
 
-If the breach concerns a maintainer, or the content is not a comment, select **Report to GitHub
-support** instead. GitHub then decides the report.
+If the breach occurred outside GitHub, or you do not want to report it on GitHub, send an email
+to [security@empowered.house](mailto:security@empowered.house).
+
+If the breach concerns a maintainer, select **Report to GitHub support** instead. GitHub then
+decides the report.
 
 ## Next steps
 

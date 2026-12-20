@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Question
+    url: https://github.com/EmpoweredHouse/ehos-tools/discussions
+    about: Ask how to do something with ehos-tools, or show what you built.
   - name: Security problem
     url: https://github.com/EmpoweredHouse/ehos-tools/security/advisories/new
     about: Report a vulnerability privately. Do not open a public issue for it.
