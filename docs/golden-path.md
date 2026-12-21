@@ -117,6 +117,9 @@ Next:
   mix setup
 ```
 
+To work on the application with Claude Code, start `claude` in `shop/` and trust the folder. Then
+run `MIX_ENV=dev mix ehos_app.review plugins`, and run the install commands that it prints.
+
 - **`shop already exists`:** `init` generates into a directory of its own and runs `git init`
   there; it does not generate into a repository you cloned
   ([#63](https://github.com/EmpoweredHouse/ehos-tools/issues/63)). Generate beside it, then push

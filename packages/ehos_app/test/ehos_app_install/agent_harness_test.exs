@@ -338,10 +338,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ## Execution discipline
 
              - **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, [docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.
-             - **A commit after every finished step**, each green under `mix precommit`, each small enough to
-               review on its own.
-             - **Before changing an established pattern, read the `git log` of the files it lives in.** The
-               design is often deliberate, and the commits say why.
+             - **A commit after every finished step**, each green under `mix precommit`, each small enough to review on its own.
+             - **Before changing an established pattern, read the `git log` of the files it lives in.** The design is often deliberate, and the commits say why.
              """
 
       assert lines_with(agents, "| Writing Elixir") == [
@@ -1032,7 +1030,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins": {
                  "ehos-app@ehos-app": true,
                  "ehos-core@ehos-app": true,
-                 "ehos-contract@ehos-contract": true
+                 "ehos-contract@ehos-contract": true,
+                 "ehos-app@ehos-tools": false
                },
              """
 
@@ -1235,7 +1234,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
                  "ehos-core@ehos-app" => true,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }
@@ -1277,6 +1277,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       written_by_09 =
         new_settings
+        |> String.replace(~s|,\n    "ehos-app@ehos-tools": false|, "")
         |> String.replace(~s|"ehos-app": {|, ~s|"ehos-tools": {|)
         |> String.replace(Install.plugin().ref, "ehos-app-v0.1.0")
         |> String.replace(~s|,\n        "path": ".claude-plugin/ehos-app.json"|, "")
@@ -1329,7 +1330,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
                  "ehos-core@ehos-app" => false,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }
@@ -1354,7 +1356,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "ehos-app@ehos-app" => true,
                  "ehos-core@ehos-app" => true,
                  "ehos-dev@ehos-tools" => false,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }
@@ -1378,7 +1381,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
                  "ehos-core@ehos-app" => true,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }
@@ -1402,7 +1406,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => true,
                  "ehos-core@ehos-app" => true,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }
@@ -1947,10 +1952,28 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "ehos-app@ehos-app" => true,
                  "ehos-core@ehos-app" => true,
                  "ehos-dev@ehos-tools" => true,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }
+    end
+
+    # T-59: the new project's settings turn the README's install for the user off, and the
+    # developer may turn it on again. Their `false` alone is what 0.9 wrote when they turned the
+    # plugin off, which the tests of the marketplace 0.9 named ehos-tools hold.
+    test "keeps the developer's ehos-app@ehos-tools turned on" do
+      settings = ~s|{"enabledPlugins": {"ehos-app@ehos-tools": true}}\n|
+      igniter = with_settings(settings)
+
+      assert settings(igniter)["enabledPlugins"] == %{
+               "ehos-app@ehos-tools" => true,
+               "ehos-app@ehos-app" => true,
+               "ehos-core@ehos-app" => true,
+               "ehos-contract@ehos-contract" => true
+             }
+
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged()
     end
 
     test "keeps a path the developer gave the ehos-app marketplace" do
@@ -2012,7 +2035,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "enabledPlugins" => %{
                  "ehos-app@ehos-app" => false,
                  "ehos-core@ehos-app" => false,
-                 "ehos-contract@ehos-contract" => true
+                 "ehos-contract@ehos-contract" => true,
+                 "ehos-app@ehos-tools" => false
                },
                "hooks" => review_hooks()
              }

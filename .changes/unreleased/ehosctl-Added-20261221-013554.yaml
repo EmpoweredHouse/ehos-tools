@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl init` ends by saying how to install the Claude Code plugins of the project: trust the folder in Claude Code, then run `MIX_ENV=dev mix ehos_app.review plugins`.'
+time: 2026-12-21T01:35:54.325209+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1726

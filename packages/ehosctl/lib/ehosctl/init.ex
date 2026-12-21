@@ -190,6 +190,16 @@ defmodule Ehosctl.Init do
         {:command, "ehosctl link"},
         " in it. Each command there then uses the installation you link."
       ]),
+      # `enabledPlugins` does not install a plugin, and the `ehos-app` marketplace is read from a
+      # file, which only a trusted folder's settings can add (T-16); the review task then prints
+      # this machine's install commands (T-53).
+      Output.offered([
+        "To work with Claude Code, start ",
+        {:command, "claude"},
+        " in the project and trust the folder. Then run ",
+        {:command, "MIX_ENV=dev mix ehos_app.review plugins"},
+        ": it prints the commands that install the plugins of the project."
+      ]),
       "",
       Output.next(["cd " <> Shell.word(name), "mix setup"])
     ])
