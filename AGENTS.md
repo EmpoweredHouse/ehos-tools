@@ -39,7 +39,9 @@ when it was built, so write every file for that reader.
 ehosctl init shop
   └─ mise exec erlang@<pin> elixir@<pin> --        (Ehosctl.Init, pins in Ehosctl.Template)
        ├─ mix archive.install … phx_new, igniter_new   into ehosctl's own archives directory
-       └─ mix igniter.new shop --with phx.new --install ehos_app@<pin>
+       ├─ mix igniter.new shop --with phx.new
+       ├─ narrow {:igniter, "~> 0.6"} to @igniter, then mix deps.update igniter
+       └─ Igniter.Util.Install.install/2 with ehos_app@<pin>
             └─ mix ehos_app.install                    (packages/ehos_app)
                  ├─ oban.install                        Oban's own installer
                  ├─ ehos_contract, ehos_contract_auth deps, config, migrations, supervision children
@@ -266,9 +268,8 @@ started by hand (`gh workflow run CI --ref <branch>`), never on its own for a pu
 T-34). A Linux binary can also be tried locally in Docker, since one Mac
 builds all four targets.
 
-A change to the installer alone needs no binary: `packages/ehos_app/README.md`, "Trying a
-change", has the steps. They are `init`'s: `mix igniter.new demo --with phx.new --yes`, narrow
-`mix.exs`'s `{:igniter, "~> 0.6"}` to `template.ex`'s `@igniter` and `mix deps.update igniter`,
-then `mix igniter.install ehos_app@path:<absolute path> --example --yes`. A single
-`igniter.new … --install ehos_app@path:…` fails at `mix deps.get`: every `igniter_new` writes
-`"~> 0.6"`, the lock takes the newest Igniter, and `ehos_app` accepts only `@igniter`'s.
+A change to the installer alone needs no binary: follow `packages/ehos_app/README.md`, "Trying a
+change". Do not use one `mix igniter.new … --install ehos_app@path:…`: it fails at
+`mix deps.get`. The pinned `igniter_new` writes `{:igniter, "~> 0.6"}`, so the lock takes the
+newest Igniter, and `ehos_app` requires one below 0.9. Like `init`, the README's steps narrow the
+requirement to `template.ex`'s `@igniter` before they install `ehos_app`.

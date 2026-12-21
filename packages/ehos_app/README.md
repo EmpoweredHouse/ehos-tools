@@ -383,29 +383,36 @@ does not inherit it.
 
 ### Trying a change
 
-A change to the installer alone needs a new project and nothing else. Do the steps that
-`ehosctl init` does:
+A change to the installer alone needs a new project and nothing else. The steps below are the
+Igniter steps of `ehosctl init`. The versions that they name are in
+`packages/ehosctl/lib/ehosctl/template.ex` of the checkout that you try.
 
-1. Generate the project without `ehos_app`:
+1. Install the generators at the versions in `@phx_new` and `@igniter_new`:
+
+   ```sh
+   mix archive.install hex phx_new <@phx_new> --force
+   mix archive.install hex igniter_new <@igniter_new> --force
+   ```
+
+2. Generate the project without `ehos_app`:
 
    ```sh
    cd "$(mktemp -d)"
-   mix igniter.new demo --with phx.new --yes
+   mix igniter.new demo --with phx.new --yes --no-installer-version-check
    cd demo
    ```
 
-2. In `mix.exs`, replace the requirement `"~> 0.6"` of `:igniter` with the one in `@igniter` of
-   [`packages/ehosctl/lib/ehosctl/template.ex`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/lib/ehosctl/template.ex). Then move the
-   lock to it:
+3. In `mix.exs`, replace the requirement `"~> 0.6"` of `:igniter` with the requirement in
+   `@igniter`. Then move the lock to it:
 
    ```sh
    mix deps.update igniter
    ```
 
-   `igniter.new` gives a project the newest Igniter, and `ehos_app` does not accept all of its
-   versions. If you skip this step, `mix deps.get` cannot resolve `ehos_app`.
+   `igniter.new` gives the project the newest Igniter. `ehos_app` requires an Igniter below 0.9.
+   If you skip this step, `mix deps.get` cannot resolve `ehos_app`.
 
-3. Install `ehos_app` and try the result:
+4. Install `ehos_app` and try the result:
 
    ```sh
    mix igniter.install ehos_app@path:<absolute path to packages/ehos_app> --example --yes
