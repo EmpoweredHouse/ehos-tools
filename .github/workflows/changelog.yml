@@ -81,6 +81,14 @@ jobs:
           FROM: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: mix review.plugins "$FROM" HEAD
 
+      # A page can break the diagrams' check by itself (a Mermaid block, a lost link), and a
+      # change to documentation alone starts no package's check in ci.yml. This job compiles
+      # packages/review on every pull request already, so the check costs a few seconds here.
+      - name: Each diagram in docs/img is current, and a page links it
+        if: ${{ !cancelled() }}
+        working-directory: packages/review
+        run: mix review.diagrams --check
+
       - id: filter
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4

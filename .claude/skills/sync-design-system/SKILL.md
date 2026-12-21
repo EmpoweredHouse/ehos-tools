@@ -65,9 +65,11 @@ All paths below are relative to `packages/ehos_design/`.
    checkout (`path:`) and, since a path dependency is not copied into `deps/`, its `app.css`
    import at the checkout's `priv/css/ehos_design.css` too. Run `mix assets.build`, look at a page
    in both themes (a generated example has one at `/design-system`) for anything a changed token
-   moved, and put both lines back.
-10. **Commit** the copies, `SOURCE.md`, the changelog and any change to the layer or the
-    components together, saying what changed in the design system. Consumers take it once a
+   moved, and put both lines back. A changed token or font also changes the repository's own
+   diagrams: run `mix review.diagrams` in `packages/review`, and look at `docs/img/` in both
+   themes. `DiagramsTest`, in that package's `mix check`, fails until you do.
+10. **Commit** the copies, `SOURCE.md`, the changelog, the diagrams in `docs/img/` and any change
+    to the layer or the components together, saying what changed in the design system. Consumers take it once a
     release of `ehos_design` is made from it, with the `ehos-dev:release` skill: its own pull
     request sets the version, and the tag `ehos_design-vX.Y.Z` on its merge commit is what
     consumers take. Ask before releasing.

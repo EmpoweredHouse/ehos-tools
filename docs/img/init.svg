@@ -85,7 +85,7 @@
   <circle class="badge" cx="792" cy="312" r="6"/>
   <text class="badget" x="792" y="315" text-anchor="middle">9</text>
   <text class="name" x="856" y="344" text-anchor="middle">git commit</text>
-  <text class="sub" x="856" y="364" text-anchor="middle">after mix format</text>
+  <text class="sub" x="856" y="364" text-anchor="middle">the first commit</text>
   <text class="sub" x="856" y="380" text-anchor="middle">on the branch main</text>
   <g class="key">
     <line class="rule" x1="40" y1="504" x2="960" y2="504"/>
@@ -116,7 +116,7 @@
     <text class="keyt" x="60" y="702">phx.gen.release writes the release and the Dockerfile.</text>
     <circle class="badge" cx="46" cy="720" r="6"/>
     <text class="badget" x="46" y="723" text-anchor="middle">9</text>
-    <text class="keyt" x="60" y="724">ehosctl formats the project, then makes its first commit, on the branch main.</text>
+    <text class="keyt" x="60" y="724">ehosctl formats the project through mise, then makes its first commit, on the branch main, with git alone.</text>
   </g>
   <g class="legend">
     <line class="rule" x1="40" y1="748" x2="960" y2="748"/>

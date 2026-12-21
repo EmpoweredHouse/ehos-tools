@@ -149,7 +149,9 @@ The pages of ehos-tools draw their diagrams with `ehos_diagrams`, in the colours
 project at its root, so this package is the host. A source is in `docs/diagrams/`, and
 `mix review.diagrams` writes it into `docs/img/`, with the tokens and fonts of
 `packages/ehos_design`. Commit the source, the output and the page together. `DiagramsTest`
-runs `--check`, so this package's `mix check` fails while an output is not current.
+runs `--check`, so this package's `mix check` fails while an output is not current. The
+`changelog` workflow also runs `mix review.diagrams --check` on every pull request, because a
+change to a page alone can fail it, and such a change starts no package's check.
 
 ## The plugins' check
 

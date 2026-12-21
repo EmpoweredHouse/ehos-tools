@@ -26,10 +26,12 @@ template in it, under the pinned Erlang and Elixir, then commits it](img/init.sv
 7. It writes the agent harness: `AGENTS.md`, the other docs, the plugin settings and a test
    that checks them.
 8. `mix phx.gen.release` writes the release and the Dockerfile.
-9. `ehosctl` formats the project, then makes its first commit, on the branch `main`.
+9. `ehosctl` formats the project through mise, then makes its first commit, on the branch
+   `main`, with git alone.
 
-`ehosctl` runs each command but the commit through `mise exec`, under the pinned Erlang and
-Elixir. mise installs them on the first run.
+First, `ehosctl` runs `mise install` for the pinned Erlang and Elixir. mise does nothing when
+they are installed. Then `ehosctl` runs each Mix command through `mise exec`, under these
+versions. Only the commit runs outside mise.
 
 Each release of `ehosctl` pins one application template:
 
