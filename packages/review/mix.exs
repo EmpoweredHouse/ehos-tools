@@ -18,6 +18,9 @@ defmodule Review.MixProject do
       # The gate is EhosApp.Review, every application's (T-17). By path: this package is never
       # released, and reviews the ehos_app beside it.
       {:ehos_app, path: "../ehos_app"},
+      # ehos-tools' own diagrams (Review.Diagrams): by path, as the generator beside it, with
+      # the tokens and fonts of packages/ehos_design read as files.
+      {:ehos_diagrams, path: "../ehos_diagrams", only: [:dev, :test]},
       {:hammox, "~> 1.0", only: :test},
       # ReleaseWorkflowTest reads the workflows as YAML, as eh-os's test of its own does.
       {:yaml_elixir, "~> 2.12", only: :test},

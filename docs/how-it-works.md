@@ -6,19 +6,32 @@ do before they trust them, and for a contributor.
 
 ## What `ehosctl init` does
 
-`ehosctl init shop` runs standard generators under a pinned toolchain, then runs the installer of
-the application template `ehos_app` in the new project:
+`ehosctl init shop` runs standard generators under a pinned toolchain, then installs the
+application template `ehos_app` in the new project:
 
-```mermaid
-flowchart LR
-  A["ehosctl init shop"] --> B["mise exec<br/>pinned Erlang + Elixir"]
-  B --> C["mix igniter.new<br/>--with phx.new"]
-  C --> D["phx.new<br/>Phoenix + Postgres"]
-  C --> E["mix ehos_app.install"]
-  E --> F["oban.install"]
-  E --> G["ehos_contract, ehos_design<br/>config · migrations · children"]
-  E --> H["ehos.yaml · docs · CI<br/>Dockerfile · plugin settings"]
-```
+![ehosctl init installs the generators, generates a Phoenix project and installs the application
+template in it, under the pinned Erlang and Elixir, then commits it](img/init.svg)
+
+1. `ehosctl` installs Hex and the generators `phx_new` and `igniter_new` into a directory of
+   its own.
+2. `mix igniter.new` generates the Phoenix project, with PostgreSQL, through `phx.new`.
+3. `ehosctl` installs the application template `ehos_app` in the new project, at the commit
+   that `ehosctl` pins.
+4. The application template runs the installer of Oban, which writes the config, the migration
+   and the supervision child of Oban.
+5. It adds `ehos_contract` and `ehos_contract_auth`, with their config, their migrations and
+   their supervision children.
+6. It writes `ehos.yaml`, the health endpoints, the runtime config, the CI workflow,
+   `.tool-versions` and the layer of `ehos_design`.
+7. It writes the agent harness: `AGENTS.md`, the other docs, the plugin settings and a test
+   that checks them.
+8. `mix phx.gen.release` writes the release and the Dockerfile.
+9. `ehosctl` formats the project through mise, then makes its first commit, on the branch
+   `main`, with git alone.
+
+First, `ehosctl` runs `mise install` for the pinned Erlang and Elixir. mise does nothing when
+they are installed. Then `ehosctl` runs each Mix command through `mise exec`, under these
+versions. Only the commit runs outside mise.
 
 Each release of `ehosctl` pins one application template:
 

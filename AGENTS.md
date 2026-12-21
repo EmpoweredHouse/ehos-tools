@@ -118,7 +118,9 @@ ehosctl init shop
   The gate is `EhosApp.Review`, every application's (T-17), with ehos-tools' marks and messages.
   CI's `changelog` check runs its `mix review.changelog`, which fails a change to a released
   version's section of a changelog, and its `mix review.plugins`, which fails a change to a plugin
-  in `plugins/` under a version already tagged.
+  in `plugins/` under a version already tagged. It also hosts the repository's own diagrams:
+  `mix review.diagrams` writes `docs/diagrams/*.svg` into `docs/img/` with `ehos_diagrams`, and
+  its `DiagramsTest` fails while one is not current.
 - `packages/ehos_app` is an Igniter installer. `Mix.Tasks.EhosApp.Install` holds the logic, and the
   files it writes are EEx templates under `priv/templates/ehos_app.install/`.
 - EHOS itself is not a dependency of any package. What the template says about EHOS comes from
