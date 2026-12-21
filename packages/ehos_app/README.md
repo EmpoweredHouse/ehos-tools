@@ -383,13 +383,46 @@ does not inherit it.
 
 ### Trying a change
 
-A change to the installer alone needs a new project and nothing else:
+A change to the installer alone needs a new project and nothing else. The steps below are close
+to what `ehosctl init` runs. The versions that they name are in
+`packages/ehosctl/lib/ehosctl/template.ex` of the checkout that you try. Run all the steps in one
+shell, under the Erlang and Elixir of that checkout's `.tool-versions`.
 
-```sh
-cd "$(mktemp -d)"
-mix igniter.new demo --with phx.new --install ehos_app@path:<absolute path to packages/ehos_app> --example --yes
-cd demo && mix setup && mix precommit
-```
+1. Install the generators at the versions in `@phx_new` and `@igniter_new`. The first command
+   gives the shell an empty archives directory, as `init` does, so your own archives stay as they
+   are:
+
+   ```sh
+   export MIX_ARCHIVES="$(mktemp -d)"
+   mix local.hex --force
+   mix archive.install hex phx_new <@phx_new> --force
+   mix archive.install hex igniter_new <@igniter_new> --force
+   ```
+
+2. Generate the project without `ehos_app`:
+
+   ```sh
+   cd "$(mktemp -d)"
+   mix igniter.new demo --with phx.new --yes --no-installer-version-check
+   cd demo
+   ```
+
+3. In `mix.exs`, replace the requirement `"~> 0.6"` of `:igniter` with the requirement in
+   `@igniter`. Then move the lock to it:
+
+   ```sh
+   mix deps.update igniter
+   ```
+
+   `igniter.new` gives the project the newest Igniter. `ehos_app` requires an Igniter below 0.9.
+   If you skip this step, `mix deps.get` cannot resolve `ehos_app`.
+
+4. Install `ehos_app` and try the result:
+
+   ```sh
+   mix igniter.install ehos_app@path:<absolute path to packages/ehos_app> --example --yes
+   mix setup && mix precommit
+   ```
 
 The path is written into the new project's `mix.exs`, so such a project is for trying the
 template, not for keeping. To try it as `ehosctl init` runs it, from a binary built from this
