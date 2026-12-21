@@ -16,7 +16,7 @@ one question: does deployed software still do what the company agreed? The engin
   Codex loads the same names from marketplace plugins. Trust this project, then run `mix ehos_app.codex.setup` and restart Codex.
   A missing Claude Skill tool is not a missing skill: use the installed path supplied by Codex, including for nested instructions.
   In Codex, these rules override Claude-specific skill directions. Keep `ship` and `review` user-invoked; append `--harness codex` to review `record` and `check` commands.
-- **After the code** (sign-in, an environment, deploy, promotion, the console), follow the [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md) and each command's page in [`packages/ehosctl/docs/commands/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl/docs/commands) (`/ehos-app:golden-path` maps them).
+- **After the code** (sign-in, an environment, deploy, promotion, the console), follow the [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md) and each command's page, which [the index of commands](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands.md) names (`/ehos-app:golden-path` maps them).
   Check `ehosctl <command> --help` or its page first: never guess a command or a flag.
 
 ## Before you change anything

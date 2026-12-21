@@ -29,24 +29,26 @@ the source, and they change with each release. Read the page before you answer o
 
 The [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md)
 goes from an empty machine to a deployed application that people use. It gives one command for
-each step, what it prints when it works, and what to do when it does not. Its steps, with the
-page of their commands in
-[`packages/ehosctl/docs/commands/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl/docs/commands):
+each step, what it prints when it works, and what to do when it does not. The list below gives
+its steps, numbered as the page numbers them, and the pages of their commands in
+[`packages/ehosctl/docs/commands/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl/docs/commands).
+[The index of commands](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands.md)
+names the page of every command, also the commands that the list does not name.
 
-1. An installation and an account on it: `server.md`, `install.md`, `server-invite.md`,
+0. An installation and an account on it: `server.md`, `install.md`, `server-invite.md`,
    `people.md`.
-2. Install `ehosctl`: the
+1. Install `ehosctl`: the
    [README of `ehosctl`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/README.md).
-3. Generate the application: `init.md`.
-4. The database and the gates: the generated `DEVELOPMENT.md`, and `verify.md`.
-5. The repository and CI: `github-actions.md`, `builds.md`.
-6. Sign in: `login.md`.
-7. Have EHOS check the application: `verify.md`.
-8. The environment and its database: `env.md`, `env-template.md`, `db.md`.
-9. Deploy a candidate and promote it: `apps.md`, `deploy.md`, `promotions.md`.
-10. Let people in: `role-bindings.md`.
-11. Use it: `call.md`.
-12. Later, new versions: `versions.md`, `upgrade.md`.
+2. Generate the application: `init.md`.
+3. The database and the gates: the generated `DEVELOPMENT.md`, and `verify.md`.
+4. The repository and CI: `github-actions.md`, `builds.md`.
+5. Sign in: `login.md`.
+6. Have EHOS check the application: `verify.md`.
+7. The environment and its database: `env.md`, `env-template.md`, `db.md`.
+8. Deploy a candidate and promote it: `apps.md`, `deploy.md`, `promotions.md`.
+9. Let people in: `role-bindings.md`.
+10. Use it: `call.md`.
+11. Later, new versions: `versions.md`, `upgrade.md`.
 
 After the first deployment, the generated `DEVELOPMENT.md` is the guide to the next change.
 
