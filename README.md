@@ -77,6 +77,24 @@ are the guide from here.
 `ehosctl` runs on macOS and Linux, on arm64 and x64. [`ehosctl`'s README](packages/ehosctl/README.md#installing)
 tells how to install it without mise, with asdf, or on Windows.
 
+## Build with an AI agent
+
+To get help from [Claude Code](https://code.claude.com/docs) before and after `ehosctl init`,
+install the `ehos-app` plugin:
+
+```sh
+claude plugin marketplace add EmpoweredHouse/ehos-tools
+claude plugin install ehos-app@ehos-tools
+```
+
+If Claude Code already has the marketplace `ehos-tools`, because you trusted eh-os, ehos-tools or
+ehos_contract in it, run only the second command.
+
+The agent then knows the order of the golden path, and the page of each step and each `ehosctl`
+command. It reads `ehosctl <command> --help` before it runs a command. In a generated application,
+the project's own settings use the version of the plugin that the template pins. `init` prints how
+to install it.
+
 ## Next steps
 
 - [The golden path](docs/golden-path.md): deploy the application to EHOS and use it, step by step.

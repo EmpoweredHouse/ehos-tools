@@ -3283,8 +3283,21 @@ if Code.ensure_loaded?(Igniter) do
     defp with_template(settings) do
       with {settings, kept} when is_map(settings) <- with_plugins(settings),
            %Jason.OrderedObject{} = settings <- with_review_gate(settings) do
-        {settings, kept}
+        {without_users_copy(settings), kept}
       end
+    end
+
+    # T-59: ehos-tools' README installs `ehos-app` for the user from the `ehos-tools` marketplace,
+    # and Claude Code merges `enabledPlugins` key by key with the project's value last, so this
+    # entry keeps that copy from loading beside the pinned `ehos-app@ehos-app`. An entry of the
+    # developer's for the same id, as T-16's fork of theirs, stays as they wrote it.
+    @users_copy "#{@plugin}@ehos-tools"
+    defp without_users_copy(settings) do
+      plugins = settings["enabledPlugins"]
+
+      if plugins[@users_copy] == nil,
+        do: put(settings, "enabledPlugins", put(plugins, @users_copy, false)),
+        else: settings
     end
 
     # The review gate (`mix ehos_app.review gate`, T-17), as a PreToolUse hook on Bash.
@@ -3403,12 +3416,23 @@ if Code.ensure_loaded?(Igniter) do
 
       object?(plugins) and
         ((plugins["#{plugin.name}@#{plugin.marketplace}"] == false and
-            not (former == true and former_marketplace?(settings, plugin))) or former == false)
+            not (former == true and former_marketplace?(settings, plugin))) or
+           former_off?(settings, plugin))
     end
 
     defp former_marketplace?(settings, %{former: former}) do
       marketplaces = settings["extraKnownMarketplaces"]
       object?(marketplaces) and readable_marketplace?(marketplaces[former.marketplace])
+    end
+
+    # The plugin turned off under its former name. `ehos-app@ehos-tools`, off, is also what the
+    # installer writes to keep the README's copy for the user out of the project (T-59), so for
+    # that id alone it counts as 0.9's decline only while the marketplace `ehos-tools` is there.
+    defp former_off?(settings, plugin) do
+      key = former_key(plugin)
+
+      key != nil and settings["enabledPlugins"][key] == false and
+        (key != @users_copy or former_marketplace?(settings, plugin))
     end
 
     defp plugin_names([name]), do: name
@@ -3437,7 +3461,7 @@ if Code.ensure_loaded?(Igniter) do
           {marketplace, kept} = marketplace(existing, plugin)
           key = "#{plugin.name}@#{plugin.marketplace}"
           # A plugin the developer turned off under its former marketplace stays off.
-          off? = plugins[former_key(plugin)] == false
+          off? = former_off?(settings, plugin)
           plugins = if plugins[key] == nil, do: put(plugins, key, !off?), else: plugins
 
           settings =

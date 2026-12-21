@@ -31,6 +31,7 @@ defmodule Ehosctl.InitTest do
 
   Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.
   When the repository has its origin remote, run `ehosctl link` in it. Each command there then uses the installation you link.
+  To work with Claude Code, start `claude` in the project and trust the folder. Then run `MIX_ENV=dev mix ehos_app.review plugins`: it prints the commands that install the plugins of the project.
 
   Next:
     cd shop
@@ -152,6 +153,7 @@ defmodule Ehosctl.InitTest do
 
            Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.
            When the repository has its origin remote, run `ehosctl link` in it. Each command there then uses the installation you link.
+           To work with Claude Code, start `claude` in the project and trust the folder. Then run `MIX_ENV=dev mix ehos_app.review plugins`: it prints the commands that install the plugins of the project.
 
            Next:
              cd my_shop

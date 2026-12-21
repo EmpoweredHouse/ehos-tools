@@ -127,6 +127,10 @@ Next:
 - **It used an older template than you expected:** each `ehosctl` generates the template it pins.
   `ehosctl versions` says whether a newer `ehosctl` is out.
 
+If your `ehosctl` is newer than this output, `init` also says how to work on the application with
+Claude Code: start `claude` in `shop/` and trust the folder. Then run `MIX_ENV=dev mix ehos_app.review plugins`, and run the
+install commands that it prints.
+
 ## 3 · The database, and the gates
 
 Start Docker, then set the project up. `mix setup` starts the project's PostgreSQL from

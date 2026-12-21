@@ -16,6 +16,8 @@ one question: does deployed software still do what the company agreed? The engin
   Codex loads the same names from marketplace plugins. Trust this project, then run `mix ehos_app.codex.setup` and restart Codex.
   A missing Claude Skill tool is not a missing skill: use the installed path supplied by Codex, including for nested instructions.
   In Codex, these rules override Claude-specific skill directions. Keep `ship` and `review` user-invoked; append `--harness codex` to review `record` and `check` commands.
+- **After the code** (sign-in, an environment, deploy, promotion, the console), follow the [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md) and each command's page, which [the index of commands](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands.md) names (`/ehos-app:golden-path` maps them).
+  Check `ehosctl <command> --help` or its page first: never guess a command or a flag.
 
 ## Before you change anything
 
@@ -89,10 +91,8 @@ gets none; a page or controller makes one context call and renders
 ## Execution discipline
 
 - **Beyond a small fix, a plan in phases** before any code (`/ehos-core:plan`, [docs/planning.md](docs/planning.md)), each phase stopping for the user's go or no-go.
-- **A commit after every finished step**, each green under `mix precommit`, each small enough to
-  review on its own.
-- **Before changing an established pattern, read the `git log` of the files it lives in.** The
-  design is often deliberate, and the commits say why.
+- **A commit after every finished step**, each green under `mix precommit`, each small enough to review on its own.
+- **Before changing an established pattern, read the `git log` of the files it lives in.** The design is often deliberate, and the commits say why.
 
 ## Docs rules
 
