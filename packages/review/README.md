@@ -6,8 +6,9 @@ reviewed, refuses to open a pull request from one that was not, and checks in CI
 request says what the review found
 ([T-03](../../docs/adr/0003-ci-checks-that-a-pull-request-records-its-authors-review.md)). It
 also holds CI's check that a pull request leaves released changelog sections as they were
-("The changelog check", below), and its check that a change to a plugin raises the plugin's
-version ("The plugins' check", below).
+("The changelog check", below), its check that a change to a plugin raises the plugin's
+version ("The plugins' check", below), and the generator of the repository's own diagrams
+("The diagrams of ehos-tools", below).
 
 It is a tool for working on this repository, never released and never depended on. The gate
 itself is `EhosApp.Review`, in [`packages/ehos_app`](../ehos_app), the one every application
@@ -50,6 +51,7 @@ repository.
 | `mix review gate` | Reads a Claude Code `PreToolUse` hook's input from standard input and decides it | With status 2, which makes Claude Code refuse the command and show why |
 | `mix review pull_request` | Reads a pull request's description from `PULL_REQUEST_BODY` and checks it records the review | With status 1, saying what is missing |
 | `mix review.changelog <from> <to>` | Checks that the commit `to` leaves the released versions' sections of every `packages/*/CHANGELOG.md` as `from` has them, unless it is that package's release | With status 1, naming each changelog, its line and the section it changes, or when git cannot compare the two commits |
+| `mix review.diagrams [--check]` | Writes each diagram of `docs/diagrams/` into `docs/img/`, or with `--check` checks that each is current | With status 1, naming each output that differs from its source, each rule a source breaks, each output that no page links, and each Mermaid block in a page |
 | `mix review.plugins <from> <to>` | Checks that each commit from `from` to `to` that changes a plugin in `plugins/` gives it a version with no tag yet | With status 1, naming each plugin, its commit and its tag, or when the repository has no tags, or git fails |
 
 ```sh
@@ -139,6 +141,15 @@ the reason in its description.
 cd packages/review
 mix review.changelog origin/main HEAD
 ```
+
+## The diagrams of ehos-tools
+
+The pages of ehos-tools draw their diagrams with `ehos_diagrams`, in the colours and fonts of
+`ehos_design`, light and dark, as the `ehos-dev:diagrams` skill says. The repository has no Mix
+project at its root, so this package is the host. A source is in `docs/diagrams/`, and
+`mix review.diagrams` writes it into `docs/img/`, with the tokens and fonts of
+`packages/ehos_design`. Commit the source, the output and the page together. `DiagramsTest`
+runs `--check`, so this package's `mix check` fails while an output is not current.
 
 ## The plugins' check
 
