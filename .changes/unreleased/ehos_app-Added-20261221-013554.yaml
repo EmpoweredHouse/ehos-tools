@@ -1,8 +1,0 @@
-project: ehos_app
-kind: Added
-body: |-
-    A new project's `AGENTS.md` tells the agent to follow the golden path and each `ehosctl` command's page after the code, and to check `ehosctl <command> --help` before it runs a command; its `.claude/settings.json` turns off `ehos-app@ehos-tools`, so that a copy of the plugin installed for the user, as ehos-tools' README says, does not load beside the pinned one.
-time: 2026-12-21T01:35:54.30324+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1726
