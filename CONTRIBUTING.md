@@ -334,7 +334,7 @@ pull request cannot merge. Both take about 20 seconds:
 | Job | Proves |
 | --- | --- |
 | `Markdown` | the pages pass markdownlint-cli2 with [`.markdownlint-cli2.jsonc`](.markdownlint-cli2.jsonc). Run it locally with `npx markdownlint-cli2` |
-| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. The links to eh-os are left out while it is private. A site that answers 429, too many requests, passes. A request that fails, for example for a timeout, gets up to 4 more tries, at least 2 seconds apart. If a site outside this repository is down for longer, `Links` fails: run the job again later, or remove the link if the site is gone. Run it locally with `lychee --include-fragments '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
+| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. The links to eh-os are left out while it is private. A link passes when its site answers 429, too many requests, or 502, 503 or 504, which a site answers while it is down. A request that times out or loses its connection gets up to 4 more tries, after 2, 4, 8 and 16 seconds. Any other failure fails `Links` at once, also a site that refuses the connection or a name that DNS does not find. If that site is down for a short time, run the job again. If the page is gone, change or remove the link. Run it locally with `lychee --include-fragments '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
 
 [`.github/workflows/release-ehosctl.yml`](.github/workflows/release-ehosctl.yml) publishes
 `ehosctl` on its tag `vX.Y.Z`, which the release workflow makes. It builds and tests nothing:

@@ -1,7 +1,9 @@
 # The link check of the pages that people read (`.github/workflows/docs.yml`). The workflow
 # passes `--include-fragments` on the command line: its type in this file changed in lychee 0.24.
-# It also passes `--max-retries` and `--retry-wait-time`, so that a short outage of a site outside
-# this repository does not fail the check, which the protection of main requires.
+# It also passes `--max-retries` and `--retry-wait-time`: lychee retries a timeout or a dropped
+# connection, but not a status code. So 429 and 502 to 504, which a site outside this repository
+# answers while it is overloaded or down, pass: the check, which the protection of main requires,
+# fails on a link that is wrong, not on an outage of another site.
 # eh-os is private for now, so its links cannot be checked from here.
 exclude = [
   "^https://github\\.com/(?i:empoweredhouse)/eh-os([/#?]|$)",
@@ -10,4 +12,4 @@ exclude = [
 # A released changelog is never edited, so a link that went stale there stays.
 exclude_path = ["CHANGELOG\\.md$"]
 max_concurrency = 8
-accept = ["200..=299", "429"]
+accept = ["200..=299", "429", "502..=504"]
