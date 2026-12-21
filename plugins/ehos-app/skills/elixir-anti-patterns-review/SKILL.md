@@ -66,6 +66,6 @@ file, one command at a time, following `TESTING.md`; use a unique `MIX_TEST_PART
 
 ## Source
 
-Adapted and condensed for Shugyo, then for EHOS applications, from [bekerk/elixir-anti-pattern-cc-skill](https://github.com/bekerk/elixir-anti-pattern-cc-skill/tree/034f99c6da971e604a668b12d68203879e4663ac/elixir-anti-patterns-review).
+Adapted and condensed for an earlier EmpoweredHouse application, then for EHOS applications, from [bekerk/elixir-anti-pattern-cc-skill](https://github.com/bekerk/elixir-anti-pattern-cc-skill/tree/034f99c6da971e604a668b12d68203879e4663ac/elixir-anti-patterns-review).
 The references retain the upstream Elixir Team notices; their examples and checks are modified
 for this application. Complete license terms are in [LICENSE](LICENSE).

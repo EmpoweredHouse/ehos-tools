@@ -1,8 +1,8 @@
 <!--
   SPDX-License-Identifier: Apache-2.0
   SPDX-FileCopyrightText: 2021 The Elixir Team
-  Modified: condensed and adapted for the Shugyo backend, then for EHOS applications, then for
-  EHOS's own libraries, CLI and platform.
+  Modified: condensed and adapted for an earlier EmpoweredHouse application, then for EHOS
+  applications, then for EHOS's own libraries, CLI and platform.
 -->
 
 # Process patterns

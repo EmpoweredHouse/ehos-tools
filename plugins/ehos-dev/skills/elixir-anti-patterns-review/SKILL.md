@@ -67,7 +67,7 @@ Never run `mix format` or `mix precommit` as a read-only step: they change files
 
 ## Source
 
-Adapted and condensed for Shugyo, then for EHOS applications, then for EHOS's own libraries,
-CLI and platform, from [bekerk/elixir-anti-pattern-cc-skill](https://github.com/bekerk/elixir-anti-pattern-cc-skill/tree/034f99c6da971e604a668b12d68203879e4663ac/elixir-anti-patterns-review).
+Adapted and condensed for an earlier EmpoweredHouse application, then for EHOS applications, then
+for EHOS's own libraries, CLI and platform, from [bekerk/elixir-anti-pattern-cc-skill](https://github.com/bekerk/elixir-anti-pattern-cc-skill/tree/034f99c6da971e604a668b12d68203879e4663ac/elixir-anti-patterns-review).
 The references keep the upstream Elixir Team notices; their examples and checks are modified for
 these repositories. The complete license terms are in [LICENSE](LICENSE).
