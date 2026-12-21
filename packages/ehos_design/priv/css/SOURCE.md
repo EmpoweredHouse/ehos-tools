@@ -67,7 +67,7 @@ EHOS console, and an application generated with `ehosctl init`, show it as their
 
 ## Not copied
 
-- The other marks of EmpoweredHouse, and the marks of Shugyo and EHOS.
+- The other marks of EmpoweredHouse, and the marks of its products and of EHOS.
 - The design system's README, brand book and claim system. Their visual rules are restated, for the
   EHOS console, in eh-os's `docs/DESIGN.md`; the copy and claims are not.
-- The Shugyo screens, their data and screenshots.
+- The screens of EmpoweredHouse's products, their data and screenshots.
