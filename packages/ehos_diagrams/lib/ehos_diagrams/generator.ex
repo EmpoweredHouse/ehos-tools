@@ -53,13 +53,11 @@ defmodule EhosDiagrams.Generator do
     out = Keyword.fetch!(config, :out)
     vocabulary = vocabulary(Keyword.fetch!(config, :vocabulary))
 
-    opts =
-      [generator: Keyword.get(config, :generator, "mix ehos_diagrams.gen")] ++
-        Keyword.take(config, [:record])
+    opts = Keyword.take(config, [:generator, :record])
 
     with {:ok, wanted} <-
            rendered(sources, out, design || EhosDiagrams.design(), vocabulary, opts),
-         :ok <- current(wanted, check?),
+         :ok <- current(wanted, check?, Keyword.get(opts, :generator, "mix ehos_diagrams.gen")),
          do: report(wanted, config, check?)
   end
 
@@ -98,16 +96,16 @@ defmodule EhosDiagrams.Generator do
     end
   end
 
-  defp current(_wanted, false), do: :ok
+  defp current(_wanted, false, _generator), do: :ok
 
-  defp current(wanted, true) do
+  defp current(wanted, true, generator) do
     case stale(wanted) do
       [] ->
         :ok
 
       stale ->
         {:error,
-         "#{Enum.join(stale, ", ")} differ from their sources. Run `mix ehos_diagrams.gen` and " <>
+         "#{Enum.join(stale, ", ")} differ from their sources. Run `#{generator}` and " <>
            "commit them."}
     end
   end
