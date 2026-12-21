@@ -132,8 +132,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   """
 
   @license_notice """
-  LICENSE is the Apache License 2.0, in the name of Empowered House PSA. If the application
-  belongs to someone else, or is to be licensed otherwise, change it before the first push.
+  LICENSE is the Apache License 2.0, with no copyright holder yet. Before the first push, replace
+  [name of copyright owner] in it with the person or company that owns the application. If the
+  application takes other terms, replace LICENSE.
   """
 
   # A new project, with the installer's notices before they are applied and its files after,
@@ -853,7 +854,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              }
     end
 
-    test "writes an Apache-2.0 LICENSE in the company's name, and keeps one of the project's own",
+    test "writes an Apache-2.0 LICENSE with a holder to fill in, and keeps one of the project's own",
          %{install: install} do
       license = content(install, "LICENSE")
 
@@ -863,7 +864,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert lines_with(license, "Copyright #{Date.utc_today().year}") == [
-               "   Copyright #{Date.utc_today().year} Empowered House PSA"
+               "   Copyright #{Date.utc_today().year} [name of copyright owner]"
              ]
 
       assert notices_with(install, "LICENSE is the Apache License 2.0") == [@license_notice]
@@ -877,6 +878,42 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert content(own, "LICENSE") == "MIT\n"
       refute content(own, "README.md") =~ "Apache"
       assert notices_with(own, "LICENSE is the Apache License 2.0") == []
+    end
+
+    test "writes the LICENSE in the name --license-holder gives, and keeps it on a second run" do
+      igniter = install(["--license-holder", " Acme Sp. z o.o. "])
+
+      assert lines_with(content(igniter, "LICENSE"), "Copyright #{Date.utc_today().year}") == [
+               "   Copyright #{Date.utc_today().year} Acme Sp. z o.o."
+             ]
+
+      assert notices_with(igniter, "LICENSE is the Apache License 2.0") == [
+               """
+               LICENSE is the Apache License 2.0, with Acme Sp. z o.o. as the copyright holder.
+               If the application takes other terms, change LICENSE before the first push.
+               """
+             ]
+
+      again =
+        igniter
+        |> apply_igniter!()
+        |> Igniter.compose_task("ehos_app.install", ["--license-holder", "Other"])
+
+      assert content(again, "LICENSE") == content(igniter, "LICENSE")
+      assert notices_with(again, "LICENSE is the Apache License 2.0") == []
+    end
+
+    test "takes a blank --license-holder as none, and refuses one of more than one line" do
+      assert lines_with(
+               content(install(["--license-holder", " "]), "LICENSE"),
+               "Copyright #{Date.utc_today().year}"
+             ) == [
+               "   Copyright #{Date.utc_today().year} [name of copyright owner]"
+             ]
+
+      assert install(["--license-holder", "Acme\nOther"]).issues == [
+               "--license-holder is the name of the copyright holder, on one line. Give it without a line break."
+             ]
     end
 
     test "ignores .plans/, once" do

@@ -211,8 +211,9 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   plugins move to the current marketplaces, and it gets `ehos-core`. Each other file stays, and
   the installer gives the lines to merge.
 - **`LICENSE`.** In a project with no `ehos.yaml` and no `LICENSE`, the installer writes the
-  Apache License 2.0 in the name of Empowered House PSA. It says to change the name when the
-  application belongs to someone else.
+  Apache License 2.0. The copyright holder is the person or company that `--license-holder`
+  names. Without the option, `LICENSE` has the placeholder `[name of copyright owner]`, and a
+  notice says to replace it. So no application gets a license in the name of another company.
 - **CodeRabbit and the template of a pull request.** The installer writes `.coderabbit.yaml` and
   `.github/pull_request_template.md` if they are missing. The AI review reads the same rules, and a
   pull request says how it was tested. A template that is still as an earlier version wrote it is

@@ -26,8 +26,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Dependencies do
   @previous_release_ref "190105d1fe87a7418cd1b92eadd29dba27edb3b3"
 
   @license_notice """
-  LICENSE is the Apache License 2.0, in the name of Empowered House PSA. If the application
-  belongs to someone else, or is to be licensed otherwise, change it before the first push.
+  LICENSE is the Apache License 2.0, with no copyright holder yet. Before the first push, replace
+  [name of copyright owner] in it with the person or company that owns the application. If the
+  application takes other terms, replace LICENSE.
   """
 
   # What the notice of a move says after the packages it names.

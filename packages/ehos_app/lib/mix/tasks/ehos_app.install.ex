@@ -78,6 +78,10 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
         router has the `:browser` and `:signed_in` pipelines, does not name `/entries` and the
         project has no `EntryLive` or `Entries` of its own, and a page at `/design-system` that
         shows the design system
+      * `--license-holder NAME` - the person or company that holds the copyright of a new
+        project, which its `LICENSE`, the Apache License 2.0, names. Without it, `LICENSE` has
+        the license's placeholder, `[name of copyright owner]`, to replace. A project that has a
+        `LICENSE`, or that the installer generated earlier, keeps what it has
     """
   end
 end
@@ -344,7 +348,7 @@ if Code.ensure_loaded?(Igniter) do
         # Oban ships its own installer. Composing it keeps its config, migration and
         # supervision child Oban's to change, rather than a copy of them here.
         installs: [{:oban, "~> 2.20"}],
-        schema: [example: :boolean],
+        schema: [example: :boolean, license_holder: :string],
         defaults: [example: false]
       }
     end
@@ -546,7 +550,7 @@ if Code.ensure_loaded?(Igniter) do
       end)
       |> retire_schema_copies()
       |> write_template("rel_env.sh", "rel/env.sh.eex", [])
-      |> license(generated?)
+      |> license(generated?, igniter.args.options[:license_holder])
       |> ci_workflow()
       |> tool_versions()
       |> design_system(app, endpoint)
@@ -3780,26 +3784,50 @@ if Code.ensure_loaded?(Igniter) do
         else: Igniter.add_task(igniter, "ehos_app.unlink_skills")
     end
 
-    # Apache-2.0, as ehos-tools and ehos_contract are, in the name of the company that owns
-    # EHOS's repositories, for a new project alone: one with a LICENSE of its own keeps it, and
-    # one generated earlier without any is not licensed by an upgrade.
-    @license_owner "Empowered House PSA"
+    # Apache-2.0, as ehos-tools and ehos_contract are, for a new project alone: one with a
+    # LICENSE of its own keeps it, and one generated earlier without any is not licensed by an
+    # upgrade. The holder is the one `--license-holder` names; without it, the placeholder of the
+    # license's appendix, so that no application is licensed in someone else's name.
+    @license_placeholder "[name of copyright owner]"
 
-    defp license(igniter, generated?) do
-      if generated? or Igniter.exists?(igniter, "LICENSE") do
-        igniter
-      else
-        igniter
-        |> write_template("license", "LICENSE",
-          year: Date.utc_today().year,
-          owner: @license_owner
-        )
-        |> Igniter.add_notice("""
-        LICENSE is the Apache License 2.0, in the name of #{@license_owner}. If the application
-        belongs to someone else, or is to be licensed otherwise, change it before the first push.
-        """)
+    defp license(igniter, generated?, holder) do
+      holder = license_holder(holder)
+
+      cond do
+        generated? or Igniter.exists?(igniter, "LICENSE") ->
+          igniter
+
+        String.contains?(holder, ["\n", "\r"]) ->
+          Igniter.add_issue(
+            igniter,
+            "--license-holder is the name of the copyright holder, on one line. Give it without a line break."
+          )
+
+        true ->
+          igniter
+          |> write_template("license", "LICENSE",
+            year: Date.utc_today().year,
+            owner: if(holder == "", do: @license_placeholder, else: holder)
+          )
+          |> Igniter.add_notice(license_notice(holder))
       end
     end
+
+    defp license_holder(nil), do: ""
+    defp license_holder(holder), do: String.trim(holder)
+
+    defp license_notice(""),
+      do: """
+      LICENSE is the Apache License 2.0, with no copyright holder yet. Before the first push, replace
+      #{@license_placeholder} in it with the person or company that owns the application. If the
+      application takes other terms, replace LICENSE.
+      """
+
+    defp license_notice(holder),
+      do: """
+      LICENSE is the Apache License 2.0, with #{holder} as the copyright holder.
+      If the application takes other terms, change LICENSE before the first push.
+      """
 
     # Whether the example's contract and its implementation, which `AGENTS.md` names, are there,
     # or this run writes them.
