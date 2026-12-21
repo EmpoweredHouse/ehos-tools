@@ -137,7 +137,8 @@ git without a ref.
 The installer makes about 50 changes to the project. [What the installer
 changes](docs/installer.md) lists each change, the file that it changes, and why. In short:
 
-- It adds `ehos_contract`, `ehos_contract_auth`, `ehos_design` and Oban, and configures them.
+- It adds `ehos_contract`, `ehos_contract_auth`, `ehos_design`, `ehos_bus` and Oban, and
+  configures them.
 - It signs people in through EHOS, and serves the health checks that EHOS probes.
 - It writes `ehos.yaml`, the release, the Dockerfile and the CI workflow.
 - It writes the docs, the rules for coding agents, and the tests that keep them correct.
