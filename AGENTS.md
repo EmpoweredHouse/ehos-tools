@@ -266,5 +266,9 @@ started by hand (`gh workflow run CI --ref <branch>`), never on its own for a pu
 T-34). A Linux binary can also be tried locally in Docker, since one Mac
 builds all four targets.
 
-A change to the installer alone needs no binary: run
-`mix igniter.new demo --with phx.new --install ehos_app@path:<absolute path> --example --yes`.
+A change to the installer alone needs no binary: `packages/ehos_app/README.md`, "Trying a
+change", has the steps. They are `init`'s: `mix igniter.new demo --with phx.new --yes`, narrow
+`mix.exs`'s `{:igniter, "~> 0.6"}` to `template.ex`'s `@igniter` and `mix deps.update igniter`,
+then `mix igniter.install ehos_app@path:<absolute path> --example --yes`. A single
+`igniter.new … --install ehos_app@path:…` fails at `mix deps.get`: every `igniter_new` writes
+`"~> 0.6"`, the lock takes the newest Igniter, and `ehos_app` accepts only `@igniter`'s.

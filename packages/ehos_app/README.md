@@ -383,13 +383,34 @@ does not inherit it.
 
 ### Trying a change
 
-A change to the installer alone needs a new project and nothing else:
+A change to the installer alone needs a new project and nothing else. Do the steps that
+`ehosctl init` does:
 
-```sh
-cd "$(mktemp -d)"
-mix igniter.new demo --with phx.new --install ehos_app@path:<absolute path to packages/ehos_app> --example --yes
-cd demo && mix setup && mix precommit
-```
+1. Generate the project without `ehos_app`:
+
+   ```sh
+   cd "$(mktemp -d)"
+   mix igniter.new demo --with phx.new --yes
+   cd demo
+   ```
+
+2. In `mix.exs`, replace the requirement `"~> 0.6"` of `:igniter` with the one in `@igniter` of
+   [`packages/ehosctl/lib/ehosctl/template.ex`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/lib/ehosctl/template.ex). Then move the
+   lock to it:
+
+   ```sh
+   mix deps.update igniter
+   ```
+
+   `igniter.new` gives a project the newest Igniter, and `ehos_app` does not accept all of its
+   versions. If you skip this step, `mix deps.get` cannot resolve `ehos_app`.
+
+3. Install `ehos_app` and try the result:
+
+   ```sh
+   mix igniter.install ehos_app@path:<absolute path to packages/ehos_app> --example --yes
+   mix setup && mix precommit
+   ```
 
 The path is written into the new project's `mix.exs`, so such a project is for trying the
 template, not for keeping. To try it as `ehosctl init` runs it, from a binary built from this
