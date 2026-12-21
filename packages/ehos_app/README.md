@@ -383,13 +383,18 @@ does not inherit it.
 
 ### Trying a change
 
-A change to the installer alone needs a new project and nothing else. The steps below are the
-Igniter steps of `ehosctl init`. The versions that they name are in
-`packages/ehosctl/lib/ehosctl/template.ex` of the checkout that you try.
+A change to the installer alone needs a new project and nothing else. The steps below are close
+to what `ehosctl init` runs. The versions that they name are in
+`packages/ehosctl/lib/ehosctl/template.ex` of the checkout that you try. Run all the steps in one
+shell, under the Erlang and Elixir of that checkout's `.tool-versions`.
 
-1. Install the generators at the versions in `@phx_new` and `@igniter_new`:
+1. Install the generators at the versions in `@phx_new` and `@igniter_new`. The first command
+   gives the shell an empty archives directory, as `init` does, so your own archives stay as they
+   are:
 
    ```sh
+   export MIX_ARCHIVES="$(mktemp -d)"
+   mix local.hex --force
    mix archive.install hex phx_new <@phx_new> --force
    mix archive.install hex igniter_new <@igniter_new> --force
    ```
