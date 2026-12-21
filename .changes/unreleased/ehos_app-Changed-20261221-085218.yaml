@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Changed
+body: |-
+    An upgrade moves the application to the `ehos-app` plugin 0.18.2, whose
+      `elixir-anti-patterns-review` skill names no earlier EmpoweredHouse product in its licence
+      notices. The `ehos-core` plugin stays at 0.3.1.
+time: 2026-12-21T08:52:18.893381+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1722
