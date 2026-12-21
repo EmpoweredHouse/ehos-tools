@@ -18,7 +18,8 @@ name of the OTP application, and `<App>` its module.
   The engine checks the contracts and runs them. The verifier checks the credentials that EHOS
   issues. See [Where the dependencies come from](#where-the-dependencies-come-from).
 - **The design system.** The installer adds `ehos_design` to `mix.exs`, from ehos-tools, at the
-  commit of its release. It is the default look of the application.
+  commit of its release, unless the developer declined the design system. It is the default look
+  of the application.
 - **The bus adapter.** The installer adds `ehos_bus` to `mix.exs`, from ehos-tools, at the commit
   of its release. The application publishes and takes integration events through it.
 - **Oban.** The installer runs the installer of Oban. The engine runs asynchronous handlers as
@@ -47,7 +48,7 @@ name of the OTP application, and `<App>` its module.
   - `ehos_contract.check`: the checks on the whole program that the compiler cannot make.
   - `ehos_contract.schema --check`, when the project has a contract or a lock. See
     [The schema lock](#the-schema-lock).
-  - `credo`, last, in a new project.
+  - `credo`, last, in a new project with no `test/support/mocks.ex`.
 
 ## Configuration
 
@@ -70,12 +71,17 @@ name of the OTP application, and `<App>` its module.
   [What EHOS gives the application](../README.md#what-ehos-gives-the-application). See
   [`config/runtime.exs`](#configruntimeexs).
 - **Logs.** If the project has no formatter of its own, `config/prod.exs` writes logs as JSON.
-  Each line holds the request ID and the correlation ID, and secrets are redacted.
+  Each line holds the request ID and the correlation ID. The values of the metadata keys
+  `password`, `secret`, `token`, `authorization` and `cookie` are redacted. A secret in the
+  message itself is not redacted, so do not log one.
 - **Redaction of values in logs.** The installer writes `<App>.LogRedaction` and its test, and
-  calls it first in `start/2`. The translator of the logger prints no value of a crashed process
-  (`config/config.exs`).
-- **A secure session cookie.** In production, the session cookie is `Secure`
-  (`config/prod.exs` and the endpoint).
+  calls it first in `start/2`. It removes the arguments from the stack frames in a log. The
+  translator of the logger prints the state and the last message of a crashed process as their
+  shape only (`config/config.exs`). The message of an exception, such as a `MatchError`, still
+  shows its value.
+- **A secure session cookie.** Where the endpoint has a `@session_options` list, the session
+  cookie is `Secure` in production (`config/prod.exs` and the endpoint). See
+  [Sign-in through EHOS](#sign-in-through-ehos).
 
 ## The database
 
@@ -84,8 +90,9 @@ name of the OTP application, and `<App>` its module.
 - **The migrations of the engine and the verifier.** The installer generates them in
   `priv/repo/migrations/`, after the migration of Oban. The two installers run in the same second,
   so the installer chooses the timestamps.
-- **Upgrade migrations.** If the tables of the engine are before version 8, the installer adds a
-  migration to version 8. It does the same for the verifier and its version 5.
+- **Upgrade migrations.** If the migrations of the project take the tables of the engine to a
+  version before 8, the installer adds a migration to version 8. It does the same for the
+  verifier and its version 5.
 - **The schema of Oban.** The installer gives the migration of Oban the schema of the application
   as its prefix. Oban names `public` unless it gets a prefix. EHOS gives the application a schema
   of its own, which it can use but not create.
@@ -100,7 +107,8 @@ The installer adds these children to `lib/<app>/application.ex`, after the repo 
 2. `EhosContract`. At start, the engine records the deployed version of the contracts.
 3. `EhosContract.Auth`. The key store loads the keys of EHOS from its table, then from EHOS.
 4. `<App>Web.Health`, a plug of its own on port 4001, in `lib/<app>_web/health.ex`, with its test.
-5. `<App>.SignIn`, and in development `EhosContract.Auth.Development`.
+5. `<App>.SignIn`, then `EhosContract.Auth.Development`, which starts only where `config/dev.exs`
+   turns it on.
 
 The installer moves the endpoint to the end of the children. The key store, the health checks and
 the sign-in start before the application serves a request. If the project has no tracing of its
@@ -125,8 +133,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   that the developer changed stays.
 - **The test of the home page.** The installer replaces the test of Phoenix
   (`test/<app>_web/controllers/page_controller_test.exs`) while it is still the test of Phoenix.
-- **The access page.** With the new home page, the installer writes `/access`. See
-  [The access page](#the-access-page).
+- **The access page.** With the new home page, the installer writes `/access`. It writes both
+  pages or neither. See [The access page](#the-access-page).
 - **The title.** The installer removes ` · Phoenix Framework` from the title in `root.html.heex`.
 - **The design system in the stylesheet.** The installer changes `assets/css/app.css`. See
   [The design system](#the-design-system).
@@ -141,7 +149,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 - **`ehos.yaml`.** The installer writes `ehos.yaml` at the root of the project, as
   `ehos.yaml/v7`. It says what the application needs from EHOS, never how. See
   [`ehos.yaml`](#ehosyaml).
-- **The seed.** The installer writes `<App>.Seed` and its test, one time. An ephemeral
+- **The seed.** The installer writes `<App>.Seed` and its test, one time, in a project with no
+  `ehos.yaml` or whose `ehos.yaml` moves from `v3`. An ephemeral
   environment starts with data to try. A production environment never gets it. See
   [The seed](#the-seed).
 
@@ -170,6 +179,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 - **`DEVELOPMENT.md`.** It holds the cycle of development, contract first, and how to run, build,
   deploy with `ehosctl` and keep the application current.
 - **`ARCHITECTURE.md` and `TESTING.md`.** Each starts with what every EHOS application shares.
+  A file that is still as an earlier version wrote it is replaced. Each other file gets the
+  section on top, with a notice that the parts below it that the section repeats can go.
 - **`README.md`.** The installer replaces the README of Phoenix with one that says what the
   application is built on, how to start it, and the everyday commands. Each other README gets the
   section of the installer on top.
@@ -189,13 +200,17 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   it runs `mix ehos_app.review gate`, which refuses a pull request from a commit that nobody
   reviewed.
 - **Codex.** If `.codex/config.toml` is missing, the installer writes it, with the same three
-  plugins at their commits. Each other file stays, and the installer gives the lines to merge.
+  plugins at their commits. A file that an earlier version wrote moves to the current
+  marketplaces, and gets `ehos-core`. Each other file stays, and the installer gives the lines to
+  merge.
 - **`LICENSE`.** In a project with no `ehos.yaml` and no `LICENSE`, the installer writes the
   Apache License 2.0 in the name of Empowered House PSA. It says to change the name when the
   application belongs to someone else.
 - **CodeRabbit and the template of a pull request.** The installer writes `.coderabbit.yaml` and
   `.github/pull_request_template.md` if they are missing. The AI review reads the same rules, and a
-  pull request says how it was tested.
+  pull request says how it was tested. A template that is still as an earlier version wrote it is
+  replaced. A template of the developer's with no `## Review` section gets a notice, because the
+  review workflow fails a pull request without it.
 - **`.plans/`.** The installer adds `.plans/` to `.gitignore`. The `plan` skill writes working
   plans there, which are history, not the current truth.
 
@@ -211,8 +226,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 - **Mocks and factories.** If the project has no `test/support/mocks.ex`, the installer adds
   Hammox and ExMachina, `test/support/mocks.ex` and `test/support/factories.ex`. See
   [Mocks and factories](#mocks-and-factories).
-- **Credo, the conventions test and the clock.** In a new project, the installer adds Credo with
-  `.credo.exs`, `test/conventions_test.exs` and `<App>.Clock`. See
+- **Credo, the conventions test and the clock.** In a new project with no `test/support/mocks.ex`,
+  the installer adds Credo with `.credo.exs`, `test/conventions_test.exs` and `<App>.Clock`. See
   [Mocks and factories](#mocks-and-factories).
 - **The clock of a drain.** If `test/support/mocks.ex` declares `<App>.ClockMock`, the installer
   names it in `config/test.exs` as the clock of `EhosContract.Testing.drain/1`. A test that fixes
@@ -222,7 +237,9 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 
 - **The page of the design system.** A page at `/design-system` shows type, colours, buttons, a
   form validated by a changeset and a table, in both themes. The installer writes
-  `lib/<app>_web/live/design_system_live.ex`, its route and its test.
+  `lib/<app>_web/live/design_system_live.ex`, its route and
+  `test/<app>_web/live/design_system_live_test.exs`. It writes no page where the developer
+  declined the design system.
 - **A domain, a contract and an API.** The tests, the check and the manifest have something to
   read on the first day. See [The example](#the-example).
 - **A page that issues a command.** The page at `/entries/new` records an entry as the person who
@@ -242,7 +259,7 @@ is in a subdirectory of its repository. So each dependency names its subdirector
   pinned, the installer moves it to the release. It asks first, unless `--yes`. If the developer
   declines, the installer changes nothing in the project.
 - If the project is on any other commit or source, it keeps it, with a warning. Then the project
-  gets no bus, no development sign-in and no seed setting.
+  gets no bus, no development sign-in, no seed setting and no clock for the drain.
 - If the project has `ehos_design` on a commit that an earlier version pinned, unchanged, the
   installer moves it to the commit of this release. It asks first, unless `--yes`. Any other
   `ehos_design` stays.
@@ -267,8 +284,10 @@ cross these areas. So the installer tells it how to add Boundary, and does not f
 In the block `if config_env() == :prod`, the installer adds each of these parts that is missing:
 
 - The variables of EHOS and the database: issuer, audience, authority, schema and certificates.
-- `DATABASE_CHANNEL_BINDING`: `require` by default, or `prefer` or `disable`. Any other value stops
-  the start. Channel binding ties the login to the TLS connection.
+- `DATABASE_CHANNEL_BINDING`: `require` by default. Channel binding ties the login to the TLS
+  connection. Use `prefer` or `disable` only for a database outside the installation whose
+  administrator chose it. `prefer` binds only when the server offers it. Any other value stops the
+  start.
 - `EHOS_BUS_URL`: the bus adapter, when the variable is set.
 - The client of the sign-in.
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the export of traces, when the variable is set.
@@ -304,17 +323,22 @@ the timers of process managers. Without the queue, these jobs wait and never run
 
 ## Sign-in through EHOS
 
-The installer does this where the project has an endpoint and a router with the pipeline
+In each project, `<App>.SignIn` (`lib/<app>/sign_in.ex`) starts `EhosContract.Auth.SignIn` where
+`config/runtime.exs` configures it. That is in a release only.
+
+The installer does the rest where the project has an endpoint and a router with the pipeline
 `:browser`. Elsewhere, it says to remove `sign_in` from `ehos.yaml`.
 
-- `<App>.SignIn` (`lib/<app>/sign_in.ex`) starts `EhosContract.Auth.SignIn` where
-  `config/runtime.exs` configures it. That is in a release only.
-- The endpoint encrypts the session cookie. The session holds the state, the nonce and the PKCE
-  verifier of the sign-in between the redirect and the callback.
+- Where the endpoint has a `@session_options` list, the installer encrypts the session cookie and
+  makes it `Secure` in production. Elsewhere, it gives a warning.
+- The session holds the state, the nonce and the PKCE verifier of the sign-in between the
+  redirect and the callback.
 - The router forwards `/auth/ehos` to `EhosContract.Auth.SignIn.Router`, and gets a pipeline
   `:signed_in`.
 - `lib/<app>_web/sign_in_components.ex` holds a link to sign in and a button to sign out. The
   root layout, which every page renders, shows them at the top.
+- A sign-in link that an earlier version put on the home page moves to the root layout. A link
+  that the developer moved stays.
 - `test/<app>_web/sign_in_test.exs` tests the sign-in.
 
 Development and tests have no EHOS. There, `/auth/ehos/sign-in` answers 503. Where the
@@ -345,8 +369,9 @@ their roles grant. The browser shows the sign-in through EHOS from end to end.
   land behind `:signed_in`.
 
 The installer writes no access page where the developer changed the home page. It also writes
-none where the project has an `AccessController`, an `AccessHTML`, an `<App>.Access` or a route at
-`/access`.
+none where the router has no pipeline `:signed_in`. The same is true where the project has an
+`AccessController`, an `AccessHTML`, an `<App>.Access` or a route at `/access`. In these cases the
+welcome page of Phoenix also stays, and the installer says why.
 
 ## The design system
 
@@ -367,19 +392,24 @@ says what to add.
 When the installer first adds the design system:
 
 - `assets/js/app.js` gives the LiveSocket the hooks of the components, from
-  `phoenix-colocated/ehos_design`. The hooks give the components their keyboard.
+  `phoenix-colocated/ehos_design`, where the project did not have `ehos_design` before. The hooks
+  give the components their keyboard.
 - `root.html.heex` preloads Albert Sans at 400 and 500, before the stylesheet. A first visit does
   not show the text in a fallback font and then move it.
 
 A later run does not change these files, so what the developer removed stays removed. If a file is
 not the file of Phoenix, the installer gives a notice with the lines to add.
 
-The icon of EmpoweredHouse replaces the favicon of Phoenix one time. This occurs while
-`priv/static/favicon.ico` is the file of Phoenix and the layout names no icon of its own:
+The icon of EmpoweredHouse replaces the favicon of Phoenix one time. This occurs only where all of
+these are true:
 
-- `root.html.heex` links the icon before the stylesheet.
-- The installer removes `favicon.ico` from `static_paths/0` in `lib/<app>_web.ex`, and deletes
-  `priv/static/favicon.ico`.
+- `ehos_design` is on the commit of this release, and the stylesheet imports its layer.
+- `priv/static/favicon.ico` is the file of Phoenix.
+- The layout names no icon of its own.
+
+Then `root.html.heex` links the icon before the stylesheet. Where `static_paths/0` in
+`lib/<app>_web.ex` is as Phoenix writes it, the installer removes `favicon.ico` from it and deletes
+`priv/static/favicon.ico`. Elsewhere, it leaves the file and gives a notice.
 
 The endpoint serves the static files of the design system with a cache of 1 day. Their headers
 stop a browser from running a script in an icon.
@@ -409,7 +439,8 @@ If the project has an `ehos.yaml`, the file keeps its keys:
 
 ## The seed
 
-The installer writes the seed one time. A seed that the project has is its own, and gets nothing.
+The installer writes the seed one time, in a project with no `ehos.yaml` or whose `ehos.yaml`
+moves from `v3`. A seed that the project has is its own, and gets nothing.
 
 - `<App>.Seed.run/0` runs `priv/repo/seeds.exs` with the repo and an Oban that runs no queue.
 - `<App>.Seed.add/2` records the steps of the profile that `EHOS_SEED_PROFILE` names. It records
@@ -430,11 +461,13 @@ developer writes it with the first step.
 
 The image is a release, as the Phoenix version of the project generates it.
 
-- The step `deps.get` is the step of Phoenix, with no build secret, since `ehos_contract` and
-  `ehos_design` are public.
-- The image fetches the executable of Tailwind with curl, and checks its SHA-256, before
-  `mix assets.setup`. The redirect of a GitHub release refuses the download of the `tailwind`
-  package.
+- The step `deps.get` is the step of Phoenix, with no build secret, since `ehos_contract`,
+  `ehos_design` and `ehos_bus` are public.
+- The image fetches the executable of Tailwind with curl before `mix assets.setup`. Without it,
+  `mix assets.setup` fetches it with the `:httpc` of Erlang, which the redirect of a GitHub
+  release makes fail.
+- The image checks the executable against the `sha256sums.txt` of the release. This finds a
+  damaged download, but not a release that was replaced on GitHub.
 
 A Dockerfile that the project has is the developer's. The installer changes only these steps, and
 only while they are the steps of Phoenix.
@@ -445,8 +478,9 @@ only while they are the steps of Phoenix.
   developer runs. mise installs `ehosctl` from its release.
 - It fetches with `--check-locked`, so it tests the commits that `mix.lock` names.
 - On `main`, it builds the image for amd64 and arm64 and pushes it to `ghcr.io` as one index, by
-  its digest.
-- On `main`, it also publishes the bundle of the same commit as the artifact `ehos-deployment`.
+  its digest. It does the same for a pull request of the repository, not of a bot, when the
+  repository names its installation of EHOS.
+- On `main` and on such a pull request, it also publishes the bundle of the same commit as the artifact `ehos-deployment`.
   The bundle is the manifest and each graph document, with `bundle.json`, as `ehosctl verify`
   writes it.
 - When the repository names its installation of EHOS, the workflow registers each build of `main`
@@ -462,8 +496,10 @@ workflow that the developer changed stays, with the diff to this version.
 `ehos_contract.lock` holds the fields of each event. A change that old rows cannot read fails
 before the merge, not on the first old row in production.
 
-- In a new project, the engine records the lock. The lock has value only when it is recorded
-  before an event changes.
+- In a project that had no engine before the run and has a contract, the engine records the lock.
+  With `--example`, the contract of the example counts. The lock has value only when it is
+  recorded before an event changes.
+- In a project with no contract, the installer says how to record the lock later.
 - The installer never records over a lock that the project has.
 - In a project that had the engine before the run, the installer tells the developer to record
   the lock when the project compiles.
@@ -502,7 +538,8 @@ A test replaces a way out with a mock that checks the types of the behaviour, ne
 - `DataCase` and `ConnCase` call `setup_mocks/1` and import the factories. If the installer cannot
   place these lines in a case, it says what to add.
 - In a new project, the installer also adds Credo with `.credo.exs`, `test/conventions_test.exs`,
-  and `<App>.Clock` (`lib/<app>/clock.ex`), the first way out, mocked in tests.
+  and `<App>.Clock` (`lib/<app>/clock.ex`), the first way out, mocked in tests. It adds the clock
+  only where the project has no `lib/<app>/clock.ex`.
 
 Credo, the conventions test and the clock ask something of the code. So a project made before gets
 a notice that says how to add them, and its first `mix precommit` does not fail. `ehosctl verify`
