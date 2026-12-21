@@ -87,6 +87,9 @@ claude plugin marketplace add EmpoweredHouse/ehos-tools
 claude plugin install ehos-app@ehos-tools
 ```
 
+If you work on eh-os, ehos-tools or ehos_contract, run only the second command. Your machine has
+the marketplace already, at the version that those repositories pin.
+
 The agent then knows the order of the golden path, and the page of each step and each `ehosctl`
 command. It reads `ehosctl <command> --help` before it runs a command. In a generated application,
 the project's own settings use the version of the plugin that the template pins. `init` prints how

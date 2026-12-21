@@ -84,8 +84,21 @@ step for the developer.
   record is revisited.
 - Bad, because 0.9 named the plugin `ehos-app@ehos-tools`, and the installer reads a `false` under
   that name as the developer's decline (T-16). Where the developer deletes the entry of
-  `ehos-app@ehos-app`, the next install writes it back turned off, not on. Where the entry is
-  there, nothing changes.
+  `ehos-app@ehos-app`, the next install writes it back turned off, not on, and
+  `ehos-core@ehos-app` with it where it is missing too. Where the entry is there, nothing changes.
+- Bad, because the copy the README installs follows the default branch of ehos-tools, not a
+  release tag: a skill merged and not yet released reaches the agent of every developer who
+  installed it, in every folder. There is no project before `init` to pin it from. The plugin
+  holds skills alone, with no hook or server, so it runs nothing outside Claude Code's own
+  permission prompts.
+- Bad, because a machine that works on eh-os, ehos-tools or ehos_contract has the marketplace
+  `ehos-tools` already, at the `ehos-dev` tag those repositories pin, and Claude Code keeps one
+  marketplace per name. Adding it again at the default branch would move those repositories off
+  their pin, and their review gate would refuse. The README tells such a reader to run the second
+  command alone.
+- Bad, because the copy installed for the user loads in eh-os, ehos-tools and ehos_contract too,
+  beside `ehos-dev`'s skills of the same names. ehos-tools' own settings turn it off in the same
+  pull request; eh-os and ehos_contract take the same line in a change of their own.
 - Bad, because `ehos-core@ehos-tools` installed for the user would still load beside
   `ehos-core@ehos-app`. The README installs only `ehos-app`; a second plugin it names takes an
   entry here too.
