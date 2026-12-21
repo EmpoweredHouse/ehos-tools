@@ -903,17 +903,22 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert notices_with(again, "LICENSE is the Apache License 2.0") == []
     end
 
-    test "takes a blank --license-holder as none, and refuses one of more than one line" do
-      assert lines_with(
-               content(install(["--license-holder", " "]), "LICENSE"),
-               "Copyright #{Date.utc_today().year}"
-             ) == [
+    test "takes a blank --license-holder as none" do
+      igniter = install(["--license-holder", " "])
+
+      assert lines_with(content(igniter, "LICENSE"), "Copyright #{Date.utc_today().year}") == [
                "   Copyright #{Date.utc_today().year} [name of copyright owner]"
              ]
 
-      assert install(["--license-holder", "Acme\nOther"]).issues == [
-               "--license-holder is the name of the copyright holder, on one line. Give it without a line break."
-             ]
+      assert notices_with(igniter, "LICENSE is the Apache License 2.0") == [@license_notice]
+    end
+
+    test "refuses a --license-holder of more than one line, and writes nothing" do
+      for holder <- ["Acme\nOther", "Acme\rOther"] do
+        assert install(["--license-holder", holder]).issues == [
+                 "--license-holder is the name of the copyright holder, on one line. Give it without a line break."
+               ]
+      end
     end
 
     test "ignores .plans/, once" do

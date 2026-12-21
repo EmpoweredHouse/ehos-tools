@@ -78,10 +78,11 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
         router has the `:browser` and `:signed_in` pipelines, does not name `/entries` and the
         project has no `EntryLive` or `Entries` of its own, and a page at `/design-system` that
         shows the design system
-      * `--license-holder NAME` - the person or company that holds the copyright of a new
-        project, which its `LICENSE`, the Apache License 2.0, names. Without it, `LICENSE` has
-        the license's placeholder, `[name of copyright owner]`, to replace. A project that has a
-        `LICENSE`, or that the installer generated earlier, keeps what it has
+      * `--license-holder NAME` - the person or company that holds the copyright of a project
+        with no `ehos.yaml` and no `LICENSE`, which the `LICENSE` it gets, the Apache License
+        2.0, names. Without it, `LICENSE` has the license's placeholder,
+        `[name of copyright owner]`, to replace. A project that has a `LICENSE`, or that the
+        installer generated earlier, keeps what it has
     """
   end
 end
@@ -3807,7 +3808,7 @@ if Code.ensure_loaded?(Igniter) do
           igniter
           |> write_template("license", "LICENSE",
             year: Date.utc_today().year,
-            owner: if(holder == "", do: @license_placeholder, else: holder)
+            owner: license_owner(holder)
           )
           |> Igniter.add_notice(license_notice(holder))
       end
@@ -3815,6 +3816,9 @@ if Code.ensure_loaded?(Igniter) do
 
     defp license_holder(nil), do: ""
     defp license_holder(holder), do: String.trim(holder)
+
+    defp license_owner(""), do: @license_placeholder
+    defp license_owner(holder), do: holder
 
     defp license_notice(""),
       do: """
