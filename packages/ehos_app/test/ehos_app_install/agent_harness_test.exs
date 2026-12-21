@@ -1976,6 +1976,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       igniter |> apply_igniter!() |> run_installer() |> assert_unchanged()
     end
 
+    # T-59's entry has the name 0.9 gave the plugin, but with no marketplace of that name it is no
+    # decline from 0.9: an entry the developer removed comes back on.
+    test "reads the template's ehos-app@ehos-tools, off, as no decline",
+         %{new_project: new_project} do
+      without_entries =
+        new_project
+        |> content(".claude/settings.json")
+        |> String.replace(~s|\n    "ehos-app@ehos-app": true,|, "")
+        |> String.replace(~s|\n    "ehos-core@ehos-app": true,|, "")
+
+      assert settings(with_settings(without_entries))["enabledPlugins"] == %{
+               "ehos-app@ehos-app" => true,
+               "ehos-core@ehos-app" => true,
+               "ehos-contract@ehos-contract" => true,
+               "ehos-app@ehos-tools" => false
+             }
+    end
+
     test "keeps a path the developer gave the ehos-app marketplace" do
       settings =
         ~s|{"extraKnownMarketplaces": {"ehos-app": {"source": {"source": "github", | <>

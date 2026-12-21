@@ -82,10 +82,9 @@ step for the developer.
   reports a plugin of a marketplace it does not know when that plugin is on; that it says nothing
   for one that is off is what the documentation implies, not what was run. If it reports one, this
   record is revisited.
-- Bad, because 0.9 named the plugin `ehos-app@ehos-tools`, and the installer reads a `false` under
-  that name as the developer's decline (T-16). Where the developer deletes the entry of
-  `ehos-app@ehos-app`, the next install writes it back turned off, not on, and
-  `ehos-core@ehos-app` with it where it is missing too. Where the entry is there, nothing changes.
+- Neutral: 0.9 gave the plugin the same id, `ehos-app@ehos-tools`, and the installer reads a
+  `false` under it as the developer's decline (T-16). It reads it so only while the project
+  declares a marketplace `ehos-tools`, so this entry is never taken for one.
 - Bad, because the copy the README installs follows the default branch of ehos-tools, not a
   release tag: a skill merged and not yet released reaches the agent of every developer who
   installed it, in every folder. There is no project before `init` to pin it from. The plugin
