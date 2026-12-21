@@ -6,8 +6,8 @@ body: |-
       section of the template in the README shows how to sign in, link the checkout and deploy the
       newest build to an ephemeral environment, in place of a row that deployed an image by hand. It
       shows the everyday commands, the docs and the parts that the application is built on as lists,
-      in place of tables. The
-      section of the template in DEVELOPMENT.md links the page that lists the commands of `ehosctl`.
+      in place of tables. The section of the template in DEVELOPMENT.md links the page that lists the
+      commands of `ehosctl`.
       An upgrade rewrites both sections.
 time: 2026-12-21T09:00:00.000000Z
 custom:

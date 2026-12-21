@@ -77,8 +77,8 @@ The installer comes from this repository's `packages/ehos_app`, at the commit th
 `ehos_app-vX.Y.Z` of the `ehosctl` release names. Igniter's `ehos_app@github:…` spec cannot name a
 subdirectory, so `init` installs it through `Igniter.Util.Install.install/2`, which takes a
 dependency as Mix writes it, `sparse:` included, and runs the installers it declares, as
-`mix igniter.install` would. On the fresh project the installer writes everything in "What the
-installer does", below; a second run changes nothing.
+`mix igniter.install` would. On the fresh project the installer makes every change that
+[What the installer changes](docs/installer.md) lists; a second run changes nothing.
 
 ## On an existing project, and running it again
 
@@ -166,7 +166,7 @@ written and the installer says so, rather than pinning the major version alone, 
 The generated `config/runtime.exs` reads these in production, and nothing else about EHOS
 ([eh-os D-56](https://github.com/empoweredhouse/eh-os/blob/main/docs/adr/0056-what-a-workload-is-given-at-start.md)):
 
-- `EHOS_ISSUER`, `EHOS_AUDIENCE`: `config :ehos_contract_auth, issuer:, audience:`: who issues the
+- `EHOS_ISSUER`, `EHOS_AUDIENCE`, read as `config :ehos_contract_auth, issuer:, audience:`: who issues the
   credentials the application accepts, and for which `<application>/<environment>`.
 - `EHOS_CA_FILE`: The authority that certifies EHOS's address, when it is the installation's own.
 - `DATABASE_URL`: The runtime role's connection, as Phoenix reads it. In the migrations, run before
@@ -187,7 +187,7 @@ The generated `config/runtime.exs` reads these in production, and nothing else a
   [applications:]`: the other applications the pages call as the person, by name, as JSON. EHOS
   gives it only when `ehos.yaml` declares `sign_in`; without it the application signs nobody in, and
   the three below are not read for it.
-- `EHOS_CLIENT_ID`: `config :ehos_contract_auth, sign_in: [client_id:]`: the client EHOS made for
+- `EHOS_CLIENT_ID`, read as `config :ehos_contract_auth, sign_in: [client_id:]`: the client EHOS made for
   this workload, given when `ehos.yaml` declares `sign_in`, and also when it reads the people
   ([eh-os
   D-81](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md))
@@ -195,9 +195,9 @@ The generated `config/runtime.exs` reads these in production, and nothing else a
   D-140](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)),
   which does not make it sign people in. Required with `EHOS_SIGN_IN_APPLICATIONS`: the release does
   not start without it.
-- `EHOS_CLIENT_KEY_FILE`: `sign_in: [client_key_file:]`: the client's key. Required with
+- `EHOS_CLIENT_KEY_FILE`, read as `sign_in: [client_key_file:]`: the client's key. Required with
   `EHOS_SIGN_IN_APPLICATIONS`: the release does not start without it.
-- `EHOS_SIGN_IN_ABSOLUTE`: `sign_in: [absolute_limit:]`: how long a session lasts from the person's
+- `EHOS_SIGN_IN_ABSOLUTE`, read as `sign_in: [absolute_limit:]`: how long a session lasts from the person's
   sign-in at EHOS, in seconds, the installation's ([eh-os
   D-113](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md));
   twelve hours when absent. A project an earlier version made is told to add it.

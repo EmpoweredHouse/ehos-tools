@@ -222,12 +222,12 @@ installs for the generated project comes from mise. Whether that is fast depends
 distribution:
 
 - Ubuntu 22.04, 24.04: precompiled, detected automatically. CI tests 24.04.
-- Ubuntu 20.04: compiled from source: builds.hex.pm has no build of the pinned Erlang for it.
+- Ubuntu 20.04: compiled from source, because builds.hex.pm has no build of the pinned Erlang for it.
 - Ubuntu 26.04: precompiled once you set `MISE_ERLANG_PRECOMPILED_OS=ubuntu-26.04`.
 - any other glibc distribution (Debian, Fedora, Arch, …): compiled from source with kerl on first
   use: several minutes, and it needs a C toolchain, `make`, `autoconf`, and the ncurses and OpenSSL
   headers.
-- musl (Alpine): not available: mise refuses to install Erlang there.
+- musl (Alpine): not available, because mise refuses to install Erlang there.
 
 Elixir is precompiled everywhere. Docker has to be running for `mix setup`, as on macOS: it starts
 the project's PostgreSQL.
