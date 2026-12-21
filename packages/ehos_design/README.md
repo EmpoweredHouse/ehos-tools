@@ -416,4 +416,4 @@ Apache-2.0, as the rest of ehos-tools
 SIL Open Font License 1.1, whose texts are beside them. The icon in `priv/static/ehos_design/icons/`
 is a mark of EmpoweredHouse, and the package's licence does not cover it. EmpoweredHouse lets the
 EHOS console, and an application generated with `ehosctl init`, show it as their browser icon. The
-other marks of EmpoweredHouse, and the marks of Shugyo and EHOS, are not in this package.
+other marks of EmpoweredHouse, and the marks of its products and of EHOS, are not in this package.
