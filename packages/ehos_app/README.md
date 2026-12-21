@@ -315,8 +315,9 @@ When the installer runs on an existing application:
 - It moves the earlier plugin of the application to the marketplace `ehos-app`. It keeps disabled
   plugins and other settings. If a source or a destination conflicts, it prints the settings to
   merge.
-- It leaves skills that the application copied earlier as they are. Remove the duplicates
-  yourself.
+- It removes each skill file that an earlier version copied into the application, if the file
+  is unchanged. It keeps a changed file and a file reached through a link, and lists them in a
+  notice. Delete them to use the skill of the plugin, or keep them as skills of the project.
 
 After a pin changes, keep your other settings, run the setup again, and restart the session. The
 plugin cache of Codex is shared by all projects, so a change to another pin can need the setup
