@@ -1,0 +1,11 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The installer writes the LICENSE of a project with no `ehos.yaml` and no LICENSE in the name
+      that `--license-holder` gives.
+      Without the option, LICENSE has the placeholder `[name of copyright owner]` in place of
+      Empowered House PSA, and a notice says to replace it.
+time: 2026-12-21T12:00:00.000000Z
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1724

@@ -320,6 +320,8 @@ mix run --no-start -e '{:ok, _} = Application.ensure_all_started(:rewrite); Igni
   entry, and the page that shows the design system.
 - `--yes`: Move `ehos_contract` and `ehos_contract_auth` to the release without asking, and accept
   Igniter's own questions.
+- `--license-holder NAME`: The person or company that holds the copyright of a project with no
+  `ehos.yaml` and no `LICENSE`. The `LICENSE` that the installer writes names it. Without it, `LICENSE` has the placeholder `[name of copyright owner]`.
 
 ## What is decided, and what is not yet
 
