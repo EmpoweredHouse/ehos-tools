@@ -702,7 +702,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert lines_with(content(new_project, "README.md"), "ehosctl verify") == [
-               "| Check what CI checks, and have EHOS check `ehos.yaml` and the manifest | `ehosctl verify` |"
+               "- `ehosctl verify` checks what CI checks, and has EHOS check `ehos.yaml` and the manifest."
              ]
     end
 
@@ -841,9 +841,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "  one; the engine's reference is `#{docs}`. `emit` refuses anything a contract"
                ],
                "README.md" => [
-                 "| [`ehos_contract`](https://github.com/EmpoweredHouse/ehos_contract) | " <>
-                   "The contract engine: the domain and contract DSLs, dispatch, the event log | " <>
-                   "`#{docs}`, and the rest of `docs/` beside it |"
+                 "- [`ehos_contract`](https://github.com/EmpoweredHouse/ehos_contract) is the contract " <>
+                   "engine: the domain and contract DSLs, dispatch, the event log. " <>
+                   "Read `#{docs}`, and the rest of `docs/` beside it."
                ],
                "lib/test/domain.ex" => [
                  "  and its roles `test.<actor>`. The vocabulary is in `#{docs}`.",

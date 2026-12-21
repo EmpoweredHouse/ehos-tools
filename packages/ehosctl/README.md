@@ -58,12 +58,14 @@ Homebrew is not one of them yet. The formula,
 [`packaging/homebrew/ehosctl.rb`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packaging/homebrew/ehosctl.rb),
 is in no tap yet.
 
-| Target | Platform | Status |
-| --- | --- | --- |
-| `macos_arm64` | macOS on Apple silicon | Supported. Tested end to end by hand; CI's end-to-end job runs on `macos-15` |
-| `macos_x64` | macOS on Intel | Supported. CI's end-to-end job runs on `macos-15-intel`, the last Intel image GitHub offers, which it retires in August 2027 |
-| `linux_arm64` | Linux on arm64 | Supported. Tested end to end in an Ubuntu 24.04 arm64 container; CI's end-to-end job runs on Ubuntu 24.04. Other distributions: see [Linux](#linux) |
-| `linux_x64` | Linux on x86_64 | Supported. CI's end-to-end job runs on Ubuntu 24.04. Other distributions: see [Linux](#linux) |
+- `macos_arm64`, macOS on Apple silicon: Supported. Tested end to end by hand; CI's end-to-end job
+  runs on `macos-15`.
+- `macos_x64`, macOS on Intel: Supported. CI's end-to-end job runs on `macos-15-intel`, the last
+  Intel image GitHub offers, which it retires in August 2027.
+- `linux_arm64`, Linux on arm64: Supported. Tested end to end in an Ubuntu 24.04 arm64 container;
+  CI's end-to-end job runs on Ubuntu 24.04. Other distributions: see [Linux](#linux).
+- `linux_x64`, Linux on x86_64: Supported. CI's end-to-end job runs on Ubuntu 24.04. Other
+  distributions: see [Linux](#linux).
 
 To run the code of a branch instead, [build it from source](#building-the-binary).
 
@@ -138,13 +140,16 @@ gives.
 
 ## Environment variables
 
-| Variable | Effect |
-| --- | --- |
-| `EHOSCTL_TEMPLATE_SOURCE` | Replaces the pinned `ehos_app` source, for working on the template: `path:/abs/path/to/packages/ehos_app` for a local checkout, or `ref:<commit, branch or tag>` for another ref of ehos-tools |
-| `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN` | The token `versions`, `changelog` and the update notice read GitHub's releases with |
-| `EHOSCTL_NO_UPDATE_NOTICE` | Set to anything, turns the update notice off |
-| `CI` | Set to anything but nothing, turns the update notice off |
-| `EHOSCTL_URL` | An installation's address, `https://host[:port]`, for a GitHub Actions job: commands talk to it with the job's own token, exchanged for each credential, and keep nothing ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)) |
+- `EHOSCTL_TEMPLATE_SOURCE`: Replaces the pinned `ehos_app` source, for working on the template:
+  `path:/abs/path/to/packages/ehos_app` for a local checkout, or `ref:<commit, branch or tag>` for
+  another ref of ehos-tools.
+- `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`: The token `versions`, `changelog` and the update notice
+  read GitHub's releases with.
+- `EHOSCTL_NO_UPDATE_NOTICE`: Set to anything, turns the update notice off.
+- `CI`: Set to anything but nothing, turns the update notice off.
+- `EHOSCTL_URL`: An installation's address, `https://host[:port]`, for a GitHub Actions job:
+  commands talk to it with the job's own token, exchanged for each credential, and keep nothing
+  ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)).
 
 ## More about installing
 
@@ -216,13 +221,13 @@ The binary runs on any x64 or arm64 Linux, since it carries its own runtime. The
 installs for the generated project comes from mise. Whether that is fast depends on the
 distribution:
 
-| Distribution | Erlang from mise |
-| --- | --- |
-| Ubuntu 22.04, 24.04 | precompiled, detected automatically. CI tests 24.04 |
-| Ubuntu 20.04 | compiled from source: builds.hex.pm has no build of the pinned Erlang for it |
-| Ubuntu 26.04 | precompiled once you set `MISE_ERLANG_PRECOMPILED_OS=ubuntu-26.04` |
-| any other glibc distribution (Debian, Fedora, Arch, …) | compiled from source with kerl on first use: several minutes, and it needs a C toolchain, `make`, `autoconf`, and the ncurses and OpenSSL headers |
-| musl (Alpine) | not available: mise refuses to install Erlang there |
+- Ubuntu 22.04, 24.04: precompiled, detected automatically. CI tests 24.04.
+- Ubuntu 20.04: compiled from source: builds.hex.pm has no build of the pinned Erlang for it.
+- Ubuntu 26.04: precompiled once you set `MISE_ERLANG_PRECOMPILED_OS=ubuntu-26.04`.
+- any other glibc distribution (Debian, Fedora, Arch, …): compiled from source with kerl on first
+  use: several minutes, and it needs a C toolchain, `make`, `autoconf`, and the ncurses and OpenSSL
+  headers.
+- musl (Alpine): not available: mise refuses to install Erlang there.
 
 Elixir is precompiled everywhere. Docker has to be running for `mix setup`, as on macOS: it starts
 the project's PostgreSQL.

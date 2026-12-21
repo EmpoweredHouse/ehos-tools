@@ -65,7 +65,7 @@ defmodule EhosApp.MixProject do
       # Not the changelog: its released sections link the repository's decision records by paths
       # relative to it, which a released section keeps and the generated reference would break.
       # The README links it on GitHub.
-      extras: ["README.md"],
+      extras: ["README.md", "docs/installer.md"],
       groups_for_modules: [
         Release: [EhosApp, EhosApp.Toolchain],
         "Review gate": [EhosApp.Review, EhosApp.Env, EhosApp.EnvImpl]
