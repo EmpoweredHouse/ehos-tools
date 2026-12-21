@@ -87,8 +87,8 @@ claude plugin marketplace add EmpoweredHouse/ehos-tools
 claude plugin install ehos-app@ehos-tools
 ```
 
-If you work on eh-os, ehos-tools or ehos_contract, run only the second command. Your machine has
-the marketplace already, at the version that those repositories pin.
+If Claude Code already has the marketplace `ehos-tools`, because you trusted eh-os, ehos-tools or
+ehos_contract in it, run only the second command.
 
 The agent then knows the order of the golden path, and the page of each step and each `ehosctl`
 command. It reads `ehosctl <command> --help` before it runs a command. In a generated application,

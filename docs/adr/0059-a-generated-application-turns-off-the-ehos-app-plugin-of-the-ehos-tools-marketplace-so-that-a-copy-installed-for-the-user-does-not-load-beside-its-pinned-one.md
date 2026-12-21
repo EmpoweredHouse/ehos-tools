@@ -82,19 +82,21 @@ step for the developer.
   reports a plugin of a marketplace it does not know when that plugin is on; that it says nothing
   for one that is off is what the documentation implies, not what was run. If it reports one, this
   record is revisited.
-- Neutral: 0.9 gave the plugin the same id, `ehos-app@ehos-tools`, and the installer reads a
+- Bad, because 0.9 gave the plugin the same id, `ehos-app@ehos-tools`, and the installer reads a
   `false` under it as the developer's decline (T-16). It reads it so only while the project
-  declares a marketplace `ehos-tools`, so this entry is never taken for one.
+  declares a marketplace `ehos-tools`. In a project that declares one, the installer cannot tell
+  this entry from 0.9's: if the developer deletes the entry of `ehos-app@ehos-app` there, the next
+  install writes it back turned off.
 - Bad, because the copy the README installs follows the default branch of ehos-tools, not a
   release tag: a skill merged and not yet released reaches the agent of every developer who
   installed it, in every folder. There is no project before `init` to pin it from. The plugin
   holds skills alone, with no hook or server, so it runs nothing outside Claude Code's own
   permission prompts.
-- Bad, because a machine that works on eh-os, ehos-tools or ehos_contract has the marketplace
-  `ehos-tools` already, at the `ehos-dev` tag those repositories pin, and Claude Code keeps one
-  marketplace per name. Adding it again at the default branch would move those repositories off
-  their pin, and their review gate would refuse. The README tells such a reader to run the second
-  command alone.
+- Bad, because a machine where Claude Code trusted eh-os, ehos-tools or ehos_contract has the
+  marketplace `ehos-tools` already, at an `ehos-dev` tag, and Claude Code keeps one marketplace
+  per name. What a second `claude plugin marketplace add` of that name does was not tried: if it
+  moves the marketplace to the default branch, the review gate of those repositories refuses
+  until the person moves it back. The README tells such a reader to run the second command alone.
 - Bad, because the copy installed for the user loads in eh-os, ehos-tools and ehos_contract too,
   beside `ehos-dev`'s skills of the same names. ehos-tools' own settings turn it off in the same
   pull request; eh-os and ehos_contract take the same line in a change of their own.
