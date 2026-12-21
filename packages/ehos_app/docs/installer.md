@@ -22,7 +22,8 @@ name of the OTP application, and `<App>` its module.
   design system, or `ehos_design` comes from another source, the installer does not change it. See
   [Where the dependencies come from](#where-the-dependencies-come-from).
 - **The bus adapter.** The installer adds `ehos_bus` to `mix.exs`, from ehos-tools, at the commit
-  of its release. The application publishes and takes integration events through it.
+  of its release. The application publishes and takes integration events through it. If the
+  project has `ehos_bus` already, the installer does not change it.
 - **Oban.** The installer runs the installer of Oban. The engine runs asynchronous handlers as
   Oban jobs. The setup of Oban stays the setup of Oban, except for the changes in
   [The database](#the-database).
@@ -176,7 +177,9 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 
 - **`AGENTS.md` and `CLAUDE.md`.** The installer moves the `AGENTS.md` of Phoenix to
   `docs/phoenix.md`. It writes a short `AGENTS.md` that starts with the section of EHOS, and a
-  `CLAUDE.md` that loads it. Coding agents read the rules of EHOS first.
+  `CLAUDE.md` that loads it. Coding agents read the rules of EHOS first. If an earlier version put
+  the section of EHOS above the rules of Phoenix, the rules stay. The installer says how to move
+  them.
 - **`VISION.md`.** It starts with a section on what EHOS is and where the application sits in it.
   Each change starts from the vision.
 - **`DEVELOPMENT.md`.** It holds the cycle of development, contract first, and how to run, build,
