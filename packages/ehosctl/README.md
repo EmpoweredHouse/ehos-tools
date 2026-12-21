@@ -1,22 +1,30 @@
 # ehosctl
 
-The command-line tool for [EHOS](https://github.com/empoweredhouse/eh-os).
+`ehosctl` is the command-line tool for [EHOS](https://github.com/EmpoweredHouse/eh-os). It
+creates an application, checks it, deploys it and calls it. It also manages environments, people
+and roles, and installs EHOS on a server. It uses the same API and the same authorization as the
+console of EHOS.
 
-`ehosctl` will be to EHOS what `gcloud` is to a cloud: one way in from the terminal, through the
-same API and the same authorization as the console. Its first command needs no EHOS at all. It
-creates a new application:
+`ehosctl` is part of EHOS, with the application template `ehos_app` and the contract engine
+`ehos_contract`.
+The [README of ehos-tools](https://github.com/EmpoweredHouse/ehos-tools), in "Where ehos-tools
+fits in EHOS", tells what each repository does.
+
+`ehosctl init` needs no EHOS. It creates a Phoenix application that is ready for EHOS:
 
 ```sh
 ehosctl init shop
 ```
 
-It signs you in to an installation of EHOS from the terminal (`login`, `whoami`, `logout`), says
-which roles you hold and which applications you may use (`roles`, `apps`), and calls those
-applications as you (`call`, `credential`), and checks an application as its CI does (`verify`).
-It deploys an application, prepares environments, lets people in, and makes the server an
-installation runs on; [Commands](#commands) lists them all. The way from an empty machine to an
-application deployed and in use, step by step, is the
-[golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md).
+With an installation of EHOS, the first deployment of an application has more steps. The
+[golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md) gives
+each step, from an empty machine to an application deployed and in use. After the first
+deployment, you deploy the newest build that CI registered to an ephemeral environment:
+
+```sh
+ehosctl login https://ehos.example.com
+ehosctl deploy shop --env shop-try --create-env --build latest --ref refs/heads/main
+```
 
 ## Installing
 
@@ -50,14 +58,102 @@ Homebrew is not one of them yet. The formula,
 [`packaging/homebrew/ehosctl.rb`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packaging/homebrew/ehosctl.rb),
 is in no tap yet.
 
-| Target | Platform | Status |
-| --- | --- | --- |
-| `macos_arm64` | macOS on Apple silicon | Supported. Tested end to end by hand; CI's end-to-end job runs on `macos-15` |
-| `macos_x64` | macOS on Intel | Supported. CI's end-to-end job runs on `macos-15-intel`, the last Intel image GitHub offers, which it retires in August 2027 |
-| `linux_arm64` | Linux on arm64 | Supported. Tested end to end in an Ubuntu 24.04 arm64 container; CI's end-to-end job runs on Ubuntu 24.04. Other distributions: see [Linux](#linux) |
-| `linux_x64` | Linux on x86_64 | Supported. CI's end-to-end job runs on Ubuntu 24.04. Other distributions: see [Linux](#linux) |
+- `macos_arm64`, macOS on Apple silicon: Supported. Tested end to end by hand; CI's end-to-end job
+  runs on `macos-15`.
+- `macos_x64`, macOS on Intel: Supported. CI's end-to-end job runs on `macos-15-intel`, the last
+  Intel image GitHub offers, which it retires in August 2027.
+- `linux_arm64`, Linux on arm64: Supported. Tested end to end in an Ubuntu 24.04 arm64 container;
+  CI's end-to-end job runs on Ubuntu 24.04. Other distributions: see [Linux](#linux).
+- `linux_x64`, Linux on x86_64: Supported. CI's end-to-end job runs on Ubuntu 24.04. Other
+  distributions: see [Linux](#linux).
 
 To run the code of a branch instead, [build it from source](#building-the-binary).
+
+## Commands
+
+`ehosctl --help` lists the commands in five groups:
+
+<!-- ehosctl --help -->
+```text
+START:
+    init            Create an application, or the files of a utility service.
+    verify          Check the application in this directory as its CI does.
+
+SIGN IN:
+    login           Sign in to an installation in your browser.
+    logout          Sign out of an installation.
+    whoami          Show who you are signed in as, and until when.
+    terminals       List your signed-in terminals, and sign one out.
+    assistants      List your sign-ins from AI assistants, and end one.
+    installations   List the installations this machine knows, and choose one.
+    link            Link this project to an installation, or show its link.
+    unlink          Remove the link of this project to an installation.
+    credential      Print a credential for an application.
+
+APPLICATIONS:
+    apps            List your applications, and register and review versions.
+    builds          Register and list the builds of an application.
+    deploy          Deploy a build to an environment.
+    promotions      List promotions, and show the review of one.
+    promote         Ask to promote a candidate to production, or withdraw it.
+    approve         Approve a promotion after you read its review.
+    refuse          Refuse a promotion, with a reason.
+    call            Run a command, make a recording, or ask a query.
+    logs            Print the logs of an application, or of EHOS.
+    secrets         List, set and delete the secrets of an application.
+    db              Open, list and end your data sessions.
+    domains         List, map and remove the domains of production applications.
+    mail            List, give and withdraw mail agreements.
+    services        List, give and withdraw service agreements.
+    env             List, create and remove environments.
+    resources       List the resources that environments can bind.
+    landscape       Show which applications publish and subscribe to each fact.
+    graph           List or print the graph documents of a deployment.
+
+PEOPLE AND ACCESS:
+    people          Invite, rename, disable and enable people.
+    agents          List and create your agents.
+    roles           List the roles that you and your agents hold.
+    role-bindings   List, bind and remove role bindings.
+    assistant-clients  List, add and remove AI assistant clients.
+    trusts          Let the GitHub Actions jobs of a repository deploy.
+    github          Link, list and remove your GitHub accounts.
+    audit           List the newest decisions in the audit record.
+    activity        List the decisions made in your name.
+
+INSTALLATION:
+    status          Show where the installation runs and what it uses.
+    versions        Show the version in use and the newest of each component.
+    license         Show, install and get the licenses of the installation.
+    changelog       Print what changed in the releases newer than yours.
+    doctor          Check that this machine has what the platform commands need.
+    server          Make, reach, read and remove the server of an installation.
+    install         Install a release of EHOS on the server.
+    upgrade         Move EHOS on the server to another release.
+```
+<!-- /ehosctl --help -->
+
+`ehosctl help COMMAND` prints the options of a command. [The commands of ehosctl](docs/commands.md)
+lists each command with its options and its plane, and links the page that describes it.
+[Output and exit codes](docs/commands/output.md) tells what a command prints, and what `--json`
+gives.
+
+## Environment variables
+
+- `EHOSCTL_TEMPLATE_SOURCE`: Replaces the pinned `ehos_app` source, for working on the template:
+  `path:/abs/path/to/packages/ehos_app` for a local checkout, or `ref:<commit, branch or tag>` for
+  another ref of ehos-tools.
+- `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`: The token `versions`, `changelog` and the update notice
+  read GitHub's releases with.
+- `EHOSCTL_NO_UPDATE_NOTICE`: Set to anything, turns the update notice off.
+- `CI`: Set to anything but nothing, turns the update notice off.
+- `EHOSCTL_URL`: An installation's address, `https://host[:port]`, for a GitHub Actions job:
+  commands talk to it with the job's own token, exchanged for each credential, and keep nothing
+  ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)).
+
+## More about installing
+
+These sections are for a machine where the two ways above are not enough.
 
 ### A GitHub token for mise
 
@@ -119,141 +215,24 @@ project, though, `mix` and `elixir` are then asdf's, even under `mise exec`. Ask
 tools first, for one command (`MISE_ACTIVATE_AGGRESSIVE=1 mise exec -- mix setup`) or for
 every `mise exec` in the shell (`export MISE_ACTIVATE_AGGRESSIVE=1`).
 
-## Commands
-
-Each command's page says what it does, what it needs and what it prints. `ehosctl help COMMAND`
-says the same in short.
-
-| Command | Plane | What it does | Described in |
-| --- | --- | --- | --- |
-| `ehosctl init NAME` | local | Create a new EHOS application in the directory `./NAME` | [`ehosctl init NAME`](docs/commands/init.md) |
-| `ehosctl installations list` | local | List the installations that this machine knows. A `*` marks the current one | [Installations](docs/commands/installations.md) |
-| `ehosctl installations use NAME` | local | Make an installation the current one | [Installations](docs/commands/installations.md) |
-| `ehosctl installations remove NAME` | local | Forget an installation, and the links of projects to it. This does not end its sign-in: run `ehosctl logout` first | [Installations](docs/commands/installations.md) |
-| `ehosctl link [--installation NAME] \| --show [--json]` | local | Link the project of this directory to an installation, or show its link. Each command in the project then uses that installation | [Link a project to an installation](docs/commands/installations.md#link-a-project-to-an-installation) |
-| `ehosctl unlink [--json]` | local | Remove the link of the project of this directory. Commands in the project then use the current installation | [Link a project to an installation](docs/commands/installations.md#link-a-project-to-an-installation) |
-| `ehosctl login [URL]` | governed | Sign in to an installation of EHOS in your browser. ehosctl adds the installation if it is new | [Signing in](docs/commands/login.md) |
-| `ehosctl whoami` | governed | Show who you are signed in as, and until when | [Signing in](docs/commands/login.md) |
-| `ehosctl logout` | governed | Sign out of an installation. EHOS ends the sign-in, and ehosctl removes it from this computer | [Signing in](docs/commands/login.md) |
-| `ehosctl terminals` | governed | List your terminals that are signed in with `ehosctl login`, the newest first | [Signing in](docs/commands/login.md) |
-| `ehosctl terminals sign-out ID` | governed | Sign out one of your terminals. Its commands stop within 10 minutes | [Signing in](docs/commands/login.md) |
-| `ehosctl assistants` | governed | Show your MCP addresses and the AI assistants that the installation lists, then list your sign-ins from AI assistants, with the client, the environment and what each may do | [Signing in](docs/commands/login.md) |
-| `ehosctl assistants end ID` | governed | End one of your sign-ins from AI assistants. The AI assistant stops within 10 minutes | [Signing in](docs/commands/login.md) |
-| `ehosctl roles [--app A] [--env E]` | governed | List the roles that you and your agents hold | [Your roles and applications](docs/commands/apps.md) |
-| `ehosctl apps` | governed | List the applications that you can use, where they are, and what you can do there | [Your roles and applications](docs/commands/apps.md) |
-| `ehosctl apps register \| show \| review` | governed | Register an application manifest as a version, show the versions of an application, and show what a version changes in an environment | [Your roles and applications](docs/commands/apps.md) |
-| `ehosctl apps history APP --env E` | governed | Show the deployments of an application in an environment, with how each ended and what came after it | [Your roles and applications](docs/commands/apps.md) |
-| `ehosctl apps sign-in list \| agree \| withdraw` | governed | List, give and withdraw sign-in agreements | [Sign-in, people, mail and service agreements](docs/commands/agreements.md) |
-| `ehosctl call APP CAPABILITY [FIELD…]` | governed | Call an application as you: run a command, make a recording, or ask a query | [Calling an application](docs/commands/call.md) |
-| `ehosctl credential APP` | governed | Print a credential for an application. A script or `curl` can send it to the application | [Calling an application](docs/commands/call.md) |
-| `ehosctl people list \| show \| invite \| rename \| disable \| enable \| reset-password \| resend-invitation \| sign-out` | governed | Manage the people of the company: list, invite, rename, disable and enable them, reset their passwords, send their invitations again, and sign out their terminals | [Managing people](docs/commands/people.md) |
-| `ehosctl people agreements \| agree \| withdraw` | governed | List, give and withdraw people agreements: which applications can read the people in an environment | [Sign-in, people, mail and service agreements](docs/commands/agreements.md) |
-| `ehosctl mail agreements \| agree \| withdraw` | governed | List, give and withdraw mail agreements: how far an application can send mail through EHOS in an environment | [Sign-in, people, mail and service agreements](docs/commands/agreements.md) |
-| `ehosctl services list \| agree \| withdraw \| agree-hosts \| withdraw-hosts` | governed | List, give and withdraw service agreements: which application can call a utility service in an environment, and the agreement of the application to the hosts outside that the service sends data to | [Sign-in, people, mail and service agreements](docs/commands/agreements.md#let-an-application-call-a-utility-service) |
-| `ehosctl deploy APP --env E --image I --manifest F [--graph G]… [--commit SHA] [--ref REF] [--no-wait]` | governed | Deploy an image by digest and its application manifest to an environment, and wait until the deployment is active. Each `--graph` adds one graph document, 512 at most | [Deploying](docs/commands/deploy.md) |
-| `ehosctl deploy APP --env E --build ID \| COMMIT \| --build latest --ref REF [--repository OWNER/NAME]` | governed | Deploy a build that the CI of the application registered, with its image, application manifest and graph documents, and wait as above | [Deploying](docs/commands/deploy.md) |
-| `ehosctl promotions APP \| --waiting` | governed | List the candidates and promotions of an application, or the promotions that wait for your approval | [Promotions](docs/commands/promotions.md) |
-| `ehosctl promotions show ID` | governed | Show the review of a promotion: what an approval puts in force in production, and what you must know before you decide | [Promotions](docs/commands/promotions.md) |
-| `ehosctl promote APP --candidate ID --env E [--replace ID] [--break REASON]` | governed | Ask for the promotion of a candidate to a production environment | [Promotions](docs/commands/promotions.md) |
-| `ehosctl promote --withdraw ID` | governed | Withdraw a promotion that waits. Production does not change | [Promotions](docs/commands/promotions.md) |
-| `ehosctl approve ID [--yes] [--no-wait]` | governed | Approve a promotion after you read its review, and wait until the deployment in production is active | [Promotions](docs/commands/promotions.md) |
-| `ehosctl refuse ID --reason TEXT` | governed | Refuse a promotion, with a reason. Production does not change | [Promotions](docs/commands/promotions.md) |
-| `ehosctl deploy APP --env E --image I --bundle DIR` | governed | Deploy an image with the application manifest, graph documents and assistant document of a bundle, in place of `--manifest` and `--graph`. ehosctl checks each file against `bundle.json` | [Deploying](docs/commands/deploy.md) |
-| `ehosctl builds register DIR --image I` | governed | Register an image and the bundle in DIR as a build of the application. In a GitHub Actions job, also state what the checkout says of the commit | [Builds](docs/commands/builds.md) |
-| `ehosctl builds list APP [--ref REF] [--limit N]` | governed | List the builds of an application, newest first, with their ref, commit and title | [Builds](docs/commands/builds.md) |
-| `ehosctl builds openapi SERVICE BUILD [--output FILE]` | governed | Download the OpenAPI file of a build of a utility service, as it came | [Builds](docs/commands/builds.md) |
-| `ehosctl deploy APP --env E (--manifest F \| --bundle D) --preview` | governed | Show what a deployment of an application manifest, or of a bundle, would do, and each reason that EHOS would refuse it. ehosctl deploys nothing | [Deploying](docs/commands/deploy.md) |
-| `ehosctl landscape [--env E]` | governed | Show the applications of an environment as one system: who publishes each fact and who subscribes to it. List the events of each publisher, in force or declared only, with their fields and readers. Without `--env`, list the environments whose landscape you can read | `ehosctl help landscape` |
-| `ehosctl graph APP DEPLOYMENT [--domain M \| --contract ID \| --process ID]` | governed | List the graph documents that a deployment carried, of its domains, contracts and process modules, or print one of them as JSON | `ehosctl help graph` |
-| `ehosctl env list \| show \| create \| extend \| remove \| bind \| unbind` | governed | List, create, extend and remove environments, and bind resources in them | [Environments and resources](docs/commands/env.md) |
-| `ehosctl env start-without-data ENVIRONMENT APPLICATION [--yes] [--json]` | governed | Start an application again without its data, after the administrator of a database outside the installation dropped the data on purpose. The next deployment makes the schema again, empty. Without a terminal and without `--yes`, ehosctl sends no change | [Environments and resources](docs/commands/env.md#start-an-application-again-without-its-data) |
-| `ehosctl env quota show \| set \| clear` | governed | Shows an environment's quota and limits, gives one that is not ephemeral its own within the installation's ceiling, and gives it back the installation's | [An environment's own quota](docs/commands/env-quota.md) |
-| `ehosctl env parked list \| deliver \| drop ENVIRONMENT [CONSUMER] (--sequence N \| --all) [--yes]` | governed | List the messages that an application did not take after 10 deliveries, and ask EHOS to deliver them again or drop them. `drop` asks first, unless `--yes` | [Messages an application did not take](docs/commands/env-parked.md) |
-| `ehosctl env template list \| show \| create \| update \| remove \| bind \| unbind` | governed | Lists, creates, changes and removes the templates ephemeral environments are made from, and names their resources | [Templates](docs/commands/env-template.md) |
-| `ehosctl env template role-entry list \| set \| remove TEMPLATE --app A` | governed | Lists, sets and removes the role entries that an environment template holds for an application: a person and a role of the application | [Templates](docs/commands/env-template.md#give-people-a-role-in-advance) |
-| `ehosctl env template people show \| agree \| withdraw TEMPLATE --app A` | governed | Shows, gives and withdraws a people agreement that an environment template holds for an application, given in advance | [Templates](docs/commands/env-template.md#give-a-people-agreement-in-advance) |
-| `ehosctl env template service-entry list \| set \| remove \| agree \| withdraw TEMPLATE [SERVICE] --app A` | governed | Lists, sets and removes the utility services that the ephemeral environments of an application get a copy of, and gives the application's agreement to their hosts outside | [Templates](docs/commands/env-template.md#copy-a-utility-service-into-the-ephemeral-environments-of-an-application) |
-| `ehosctl secrets list \| set \| rotate \| delete --app A (--env E \| --template T)` | governed | List, set, rotate and delete the secrets of an application. ehosctl never shows a value | [Secrets](docs/commands/secrets.md) |
-| `ehosctl db connect APP --env E [--write] [--ttl D]` | governed | Open a data session on the database of an application, and start `psql` on it. The data session ends when `psql` exits | [Data sessions](docs/commands/db.md) |
-| `ehosctl db tunnel APP --env E [--write] [--ttl D]` | governed | Open a data session, and show how another database client connects to it. Ctrl-C ends it | [Data sessions](docs/commands/db.md) |
-| `ehosctl db sessions APP --env E \| --mine` | governed | List the open data sessions of an application in an environment, or your own | [Data sessions](docs/commands/db.md) |
-| `ehosctl db end ID` | governed | End a data session now. Its connections close | [Data sessions](docs/commands/db.md) |
-| `ehosctl db trust-ca FINGERPRINT` | governed | Trust the new data CA or gateway CA of the installation, with the fingerprint that its administrator gave you | [Data sessions](docs/commands/db.md) |
-| `ehosctl resources list \| classify` | governed | List the resources that environments can bind, and set whether each serves production | [Environments and resources](docs/commands/env.md) |
-| `ehosctl role-bindings list \| bind \| unbind` | governed | Lists the role bindings where you manage them, with who granted one through an application and under which rule, and binds and removes roles | [Role bindings](docs/commands/role-bindings.md) |
-| `ehosctl trusts list \| add \| remove --app A` | governed | List, add and remove trusts. A trust lets the GitHub Actions jobs of a repository deploy to the ephemeral environments of an application | [Deploying from GitHub Actions](docs/commands/github-actions.md) |
-| `ehosctl github link \| list \| remove` | governed | Link your GitHub account by signing in with GitHub, list and remove your GitHub accounts | [Deploying from GitHub Actions](docs/commands/github-actions.md) |
-| `ehosctl people github list \| remove` | governed | List and remove the GitHub accounts that people linked | [Deploying from GitHub Actions](docs/commands/github-actions.md) |
-| `ehosctl logs APP --env E \| --platform [--deployment ID] [--since S] [--grep T] [--limit N] [--follow]` | governed | Print the logs of an application in an environment, or the logs of EHOS. The newest line is last. With `--follow`, print new lines when they come | `ehosctl help logs` |
-| `ehosctl audit [--limit N]` | governed | List the newest decisions in the audit record, allowed and refused, in each place where you can read it | [The audit record, your activity and your agents](docs/commands/audit.md) |
-| `ehosctl activity [--limit N]` | governed | List the decisions made in your name or in the name of your agents | [The audit record, your activity and your agents](docs/commands/audit.md) |
-| `ehosctl agents list \| create NAME` | governed | List and create your agents | [The audit record, your activity and your agents](docs/commands/audit.md) |
-| `ehosctl verify [--no-test] [--json]` | governed | Check the application in this directory as its CI does. If an installation is chosen, EHOS then checks its `ehos.yaml` and application manifest | [Checking an application](docs/commands/verify.md) |
-| `ehosctl status` | governed | Show where the installation runs, and the resources that it and its applications use now | [Where the installation runs, and what it uses](docs/commands/status.md) |
-| `ehosctl status domain [--check]` | governed | Show the DNS records that the installation needs at your DNS provider, their state, and what to change | [The DNS records of the installation](docs/commands/status.md#the-dns-records-of-the-installation) |
-| `ehosctl domains [--app A \| map DOMAIN --app A --env E [--entry N] \| show DOMAIN \| remove DOMAIN]` | governed | List, map, show and remove the domains of your company that show a production application | [Domains of your company](docs/commands/domains.md) |
-| `ehosctl assistant-clients [add NAME \| add URL [--on-computer] \| remove URL]` | governed | List, add and remove the AI assistant clients that people may sign in to EHOS from, and list a known AI assistant by its name | [AI assistant clients](docs/commands/assistant-clients.md) |
-| `ehosctl license show \| install FILE \| register \| refresh \| report on\|off` | governed | Show the identifier of the installation, its state and its licenses, install a license from a file, register with the license server, send the report now, and send the full report or only its minimum | [The license of the installation](docs/commands/license.md) |
-| `ehosctl versions` | governed | Show the version in use and the newest release of each EHOS component, if the installation accepts each, and the command that moves to the newest | [What is in use, and what is newer](docs/commands/versions.md) |
-| `ehosctl changelog COMPONENT [--since V] [--web]` | governed | Print what changed in the releases of a component that are newer than the version in use | [What is in use, and what is newer](docs/commands/versions.md) |
-| `ehosctl doctor [--installation N] [--gcp-project P] [--json]` | platform | Check that this machine has what the platform commands need: OpenTofu, Helm and kubectl at the versions of EHOS, ssh, a cloud account and a GitHub token. It installs nothing. With `--installation` or `EHOSCTL_INSTALLATION`, it also lists the installation administrators of that server | [The server under an installation](docs/commands/server.md) |
-| `ehosctl server up [--force] \| tunnel [--administrator NAME] [--close] \| status \| down [--force]` | platform | Make, reach, read and remove the server of an installation in Oracle Cloud, AWS, GCP or OVHcloud | [The server under an installation](docs/commands/server.md) |
-| `ehosctl install [--installation N] [--version V] [--host H] [--sign-in-absolute D] [--sign-in-idle D] [--four-eyes \| --no-four-eyes] [--smtp-host H] [--smtp-port P] [--smtp-username U] [--mail-from A] [--no-mail] [--switch-traefik [--ssh-key PATH]] [--allowed-domain D … \| --no-allowed-domains] [--allowed-image-prefix P … \| --remove-allowed-image-prefix P … \| --no-allowed-image-prefixes] [--github-app [--github-app-owner ORG]]` | platform | Install a release of EHOS on the server of an installation, through the tunnel to the server. ehosctl keeps the installation for `ehosctl login` | [Installing EHOS on the server](docs/commands/install.md) |
-| `ehosctl resources add-database NAME --host H --database D --version V --ca-file PATH --address-range CIDR … --username ROLE --password-file PATH \| - [--port P] [--administrator-role ROLE] [--channel-binding require \| prefer \| disable] [--yes] [--installation N]` | platform | Add a PostgreSQL database outside the installation as a resource, through the tunnel to the server. ehosctl writes the Secret of its managing role and installs the EHOS that runs again. Needs EHOS 0.30.0 or later. EHOS 0.30.0 and 0.31.0 take it only to develop EHOS, with `dataResources.externalUnderDevelopment` | [Adding a database outside the installation](docs/commands/add-database.md) |
-| `ehosctl resources mark-gone NAME [--yes] [--installation N]` | platform | Mark a database outside the installation gone for good, so the removal of an ephemeral environment bound to it drops nothing there. ehosctl installs the EHOS that runs again | [Adding a database outside the installation](docs/commands/add-database.md#mark-a-database-that-is-gone-for-good) |
-| `ehosctl resources remove-database NAME [--yes] [--installation N]` | platform | Take a database outside the installation out of the list, and delete the Secret of its managing role. EHOS refuses it while a resource binding names the database | [Adding a database outside the installation](docs/commands/add-database.md#take-a-database-out-of-the-list) |
-| `ehosctl resources prepare-sql --database D --username ROLE` | local | Print the SQL that prepares a PostgreSQL server outside the installation: the managing role and its database. ehosctl contacts nothing, and the SQL names no password | [Adding a database outside the installation](docs/commands/add-database.md#prepare-the-database) |
-| `ehosctl upgrade [--installation N] [--to V] [--github-app [--github-app-owner ORG]]` | platform | Move EHOS on the server of an installation to another release. ehosctl shows the release notes first | [Upgrading EHOS on the server](docs/commands/upgrade.md) |
-| `ehosctl server invite EMAIL [--installation N]` | platform | Print a link that signs a person in one time, within 15 minutes. It invites a new person. If the platform has no administrator, the person becomes it. The link is a password. The command goes through the tunnel that `ehosctl server tunnel` opens | [Inviting a person as the operator](docs/commands/server-invite.md) |
-| `ehosctl server admin add NAME --public-key FILE \| remove NAME \| list [--installation N] [--ssh-key PATH]` (`remove` also takes the account options of `up`) | platform | Add, remove and list the installation administrators of the server. Each one logs in with an SSH key of their own and has a ClusterRoleBinding of their own. ehosctl changes the server over SSH. It needs the state passphrase. Only remove needs a sign-in to the cloud account, for the SSH entry of the person | [The installation administrators of a server](docs/commands/server-admin.md) |
-| `ehosctl server allow [--installation N] [--name NAME] [--address BLOCK] … \| --remove ENTRY \| --list` | platform | Admit SSH to the server from the addresses of one installation administrator, or of another holder of a range, and change nothing else. Only the owner of the state changes the entries | [Admit SSH from the addresses of a person](docs/commands/server.md#admit-ssh-from-the-addresses-of-a-person) |
-| `ehosctl server admin key --installation N` | local | Make the SSH key of this person for one installation, if it is not there, and print its public key and fingerprint to send to the other installation administrator | [Giving an installation to another installation administrator in a file](docs/commands/server-export.md#make-the-key-of-the-person) |
-| `ehosctl server export [--installation N] --to KEY … \| --passphrase [--hand-over] [--output PATH] [--force] [--json]` | local | Write one file that holds a copy of the installation and its state passphrase, encrypted with age to the SSH key of another installation administrator. With `--hand-over`, they own the state, and `up` and `down` refuse here | [Giving an installation to another installation administrator in a file](docs/commands/server-export.md) |
-| `ehosctl server import FILE [--ssh-key PATH] [--force] [--json]` | local | Open a file that `server export` wrote, put the copy in `~/.ehos`, and keep the state passphrase in the system's keychain. A copy refuses `up` and `down` | [Giving an installation to another installation administrator in a file](docs/commands/server-export.md#import-the-file) |
-| `ehosctl server handover [--installation N] [--email EMAIL] [--json]` | local | Print what another installation administrator needs to take over the installation, and the commands that each of you runs. ehosctl contacts nothing, changes nothing and shows no secret | [Handing an installation to another installation administrator](docs/commands/server-handover.md) |
-| `ehosctl --version` | | Print the version, and on a second line the commit that it was built from. Then print what `ehosctl init` creates an application from: the version and commit of the application template `ehos_app`, Erlang, Elixir, `phx_new`, `igniter_new`, and the release of the contract engine that the application template pins |  |
-| `ehosctl --help` | | Print the version and the commands in five groups, with one sentence for each. `ehosctl help <command>` prints the detail of a command |  |
-
-Every command's help comes from its declaration, and is asked for in any of these ways:
-`ehosctl help init`, `ehosctl init --help`, `ehosctl init -h`. It ends with the command's plane:
-
-- **governed**: the command acts as you, through EHOS. EHOS decides and records each request. These
-  commands take `--installation` ([Installations](docs/commands/installations.md)).
-- **platform**: the command acts with an account that EHOS does not issue: an account of a cloud
-  provider, an SSH key or a kubeconfig.
-- **local**: the command works on this machine only, and needs no EHOS.
-
-What a command prints, `--json` and the exit codes are in
-[Output and exit codes](docs/commands/output.md).
-
-## Environment variables
-
-| Variable | Effect |
-| --- | --- |
-| `EHOSCTL_TEMPLATE_SOURCE` | Replaces the pinned `ehos_app` source, for working on the template: `path:/abs/path/to/packages/ehos_app` for a local checkout, or `ref:<commit, branch or tag>` for another ref of ehos-tools |
-| `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN` | The token `versions`, `changelog` and the update notice read GitHub's releases with |
-| `EHOSCTL_NO_UPDATE_NOTICE` | Set to anything, turns the update notice off |
-| `CI` | Set to anything but nothing, turns the update notice off |
-| `EHOSCTL_URL` | An installation's address, `https://host[:port]`, for a GitHub Actions job: commands talk to it with the job's own token, exchanged for each credential, and keep nothing ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)) |
-
-## Linux
+### Linux
 
 The binary runs on any x64 or arm64 Linux, since it carries its own runtime. The toolchain it
 installs for the generated project comes from mise. Whether that is fast depends on the
 distribution:
 
-| Distribution | Erlang from mise |
-| --- | --- |
-| Ubuntu 22.04, 24.04 | precompiled, detected automatically. CI tests 24.04 |
-| Ubuntu 20.04 | compiled from source: builds.hex.pm has no build of the pinned Erlang for it |
-| Ubuntu 26.04 | precompiled once you set `MISE_ERLANG_PRECOMPILED_OS=ubuntu-26.04` |
-| any other glibc distribution (Debian, Fedora, Arch, …) | compiled from source with kerl on first use: several minutes, and it needs a C toolchain, `make`, `autoconf`, and the ncurses and OpenSSL headers |
-| musl (Alpine) | not available: mise refuses to install Erlang there |
+- Ubuntu 22.04, 24.04: precompiled, detected automatically. CI tests 24.04.
+- Ubuntu 20.04: compiled from source, because builds.hex.pm has no build of the pinned Erlang for it.
+- Ubuntu 26.04: precompiled once you set `MISE_ERLANG_PRECOMPILED_OS=ubuntu-26.04`.
+- any other glibc distribution (Debian, Fedora, Arch, …): compiled from source with kerl on first
+  use: several minutes, and it needs a C toolchain, `make`, `autoconf`, and the ncurses and OpenSSL
+  headers.
+- musl (Alpine): not available, because mise refuses to install Erlang there.
 
 Elixir is precompiled everywhere. Docker has to be running for `mix setup`, as on macOS: it starts
 the project's PostgreSQL.
 
-## Windows
+### Windows
 
 No Windows binary of `ehosctl` is built. On Windows, try the Linux binary in WSL 2. Nobody has
 tested this yet. The steps, and why there is no Windows binary, are in
@@ -303,10 +282,12 @@ configuration is read from a temporary directory.
 [`AGENTS.md`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/AGENTS.md#trying-a-change-end-to-end)
 describes the end-to-end run, from the binary to a generated project passing `mix precommit`.
 
-`mix docs` builds the reference into `doc/` with ExDoc, the command pages above included. A new
+`mix docs` builds the reference into `doc/` with ExDoc, the command pages included. A new
 command is a module implementing `Ehosctl.Command`, added to `Ehosctl.CLI`'s list and, with its
-plane, to the list in `Ehosctl.CommandTest`, which fails until it is, and described in a page of
-`docs/commands/`.
+plane, to the list in `Ehosctl.CommandTest`, which fails until it is. It is described in a page of
+`docs/commands/`, and has a row in [`docs/commands.md`](docs/commands.md). `Ehosctl.DocsTest`
+fails while a command has no row there, or while the help in "Commands" above is not what
+`ehosctl --help` prints.
 
 Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 

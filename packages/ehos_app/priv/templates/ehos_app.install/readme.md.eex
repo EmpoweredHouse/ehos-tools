@@ -1,9 +1,11 @@
 # <%= @module %>
 
-<!-- One sentence: what this application does, and for whom. VISION.md holds the rest. -->
+> Replace this line with one sentence: what <%= @module %> does, and for whom.
+> [VISION.md](VISION.md) holds the rest.
 
 <%= @section %><%= if @license do %>
 ## License
 
-See [LICENSE](LICENSE).
+The terms are in [LICENSE](LICENSE). If they are not the terms that the application takes, change
+LICENSE.
 <% end %>

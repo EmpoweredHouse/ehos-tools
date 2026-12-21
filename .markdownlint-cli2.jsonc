@@ -1,0 +1,24 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD033": false,
+    "MD038": false,
+    "MD024": {
+      "siblings_only": true
+    },
+    "MD060": false
+  },
+  "globs": [
+    "*.md",
+    "docs/*.md",
+    "packages/*/*.md",
+    "packages/*/docs/**/*.md"
+  ],
+  "ignores": [
+    "**/CHANGELOG.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "packages/*/AGENTS.md"
+  ]
+}

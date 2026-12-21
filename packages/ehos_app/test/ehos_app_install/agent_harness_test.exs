@@ -702,7 +702,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert lines_with(content(new_project, "README.md"), "ehosctl verify") == [
-               "| Check what CI checks, and have EHOS check `ehos.yaml` and the manifest | `ehosctl verify` |"
+               "- `ehosctl verify` checks what CI checks, and has EHOS check `ehos.yaml` and the manifest."
              ]
     end
 
@@ -714,9 +714,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "ehosctl deploy my-shop --env my-shop-try --build latest --ref refs/heads/main"
              ]
 
-      assert lines_with(content(igniter, "README.md"), "ehosctl deploy my-shop") == [
-               "| Deploy a build | `ehosctl deploy my-shop --env <env> --image <image> --manifest <file> [--graph <file>]…` |"
-             ]
+      assert content(igniter, "README.md") =~
+               "ehosctl deploy my-shop --env my-shop-try --create-env \\\n  --build latest --ref refs/heads/main\n"
     end
 
     # Before 0.9.0, ARCHITECTURE.md and TESTING.md were written once and never again.
@@ -842,9 +841,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                  "  one; the engine's reference is `#{docs}`. `emit` refuses anything a contract"
                ],
                "README.md" => [
-                 "| [`ehos_contract`](https://github.com/EmpoweredHouse/ehos_contract) | " <>
-                   "The contract engine: the domain and contract DSLs, dispatch, the event log | " <>
-                   "`#{docs}`, and the rest of `docs/` beside it |"
+                 "- [`ehos_contract`](https://github.com/EmpoweredHouse/ehos_contract) is the contract " <>
+                   "engine: the domain and contract DSLs, dispatch, the event log. " <>
+                   "Read `#{docs}`, and the rest of `docs/` beside it."
                ],
                "lib/test/domain.ex" => [
                  "  and its roles `test.<actor>`. The vocabulary is in `#{docs}`.",
@@ -870,10 +869,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              ]
 
       assert notices_with(install, "LICENSE is the Apache License 2.0") == [@license_notice]
-      assert lines_with(content(install, "README.md"), "LICENSE") == ["See [LICENSE](LICENSE)."]
+
+      assert lines_with(content(install, "README.md"), "LICENSE") == [
+               "The terms are in [LICENSE](LICENSE). If they are not the terms that the application takes, change",
+               "LICENSE."
+             ]
 
       own = project_with("LICENSE", "MIT\n") |> run_installer()
       assert content(own, "LICENSE") == "MIT\n"
+      refute content(own, "README.md") =~ "Apache"
       assert notices_with(own, "LICENSE is the Apache License 2.0") == []
     end
 
