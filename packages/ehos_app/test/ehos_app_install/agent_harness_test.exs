@@ -1994,6 +1994,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              }
     end
 
+    # Only T-59's id needs its former marketplace to count as a decline: another plugin turned off
+    # under its former name stays off, also where the developer removed that marketplace.
+    test "keeps ehos-contract off where it was off under its former name, with no marketplace" do
+      settings = ~s|{"enabledPlugins": {"eh-os-contract@eh-os-contract": false}}\n|
+
+      assert settings(with_settings(settings))["enabledPlugins"]["ehos-contract@ehos-contract"] ==
+               false
+    end
+
     test "keeps a path the developer gave the ehos-app marketplace" do
       settings =
         ~s|{"extraKnownMarketplaces": {"ehos-app": {"source": {"source": "github", | <>

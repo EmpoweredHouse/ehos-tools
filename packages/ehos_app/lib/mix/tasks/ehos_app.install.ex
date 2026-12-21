@@ -3425,14 +3425,14 @@ if Code.ensure_loaded?(Igniter) do
       object?(marketplaces) and readable_marketplace?(marketplaces[former.marketplace])
     end
 
-    # The plugin turned off under its former name, while its former marketplace is there. Without
-    # that marketplace the entry is not 0.9's decline: `ehos-app@ehos-tools`, off, is also what the
-    # installer writes to keep the README's copy for the user out of the project (T-59).
+    # The plugin turned off under its former name. `ehos-app@ehos-tools`, off, is also what the
+    # installer writes to keep the README's copy for the user out of the project (T-59), so for
+    # that id alone it counts as 0.9's decline only while the marketplace `ehos-tools` is there.
     defp former_off?(settings, plugin) do
       key = former_key(plugin)
 
       key != nil and settings["enabledPlugins"][key] == false and
-        former_marketplace?(settings, plugin)
+        (key != @users_copy or former_marketplace?(settings, plugin))
     end
 
     defp plugin_names([name]), do: name
