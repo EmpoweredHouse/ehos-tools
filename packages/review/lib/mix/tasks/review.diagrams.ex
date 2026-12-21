@@ -21,8 +21,8 @@ defmodule Mix.Tasks.Review.Diagrams do
     {opts, _args} = OptionParser.parse!(args, strict: [check: :boolean])
     Mix.Task.run("compile")
 
-    # The repository's root, from this file, whatever the current directory.
-    root = Path.expand("../../../../..", __DIR__)
+    # The repository's root: two directories above this project's mix.exs.
+    root = Path.expand("../..", Path.dirname(Mix.Project.project_file()))
 
     case Review.Diagrams.run(root, opts[:check] == true) do
       {:ok, message} -> Mix.shell().info(message)

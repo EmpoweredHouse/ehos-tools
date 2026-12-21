@@ -28,11 +28,10 @@ each session and prints the commands that move the machine.
 
 ## Documentation alone
 
-Markdown that no code reads and that sets no rule a review or an agent follows: `README.md`,
-and `docs/` except `docs/adr/`, `docs/diagrams/` and `docs/img/`. `mix review.diagrams --check`
-also reads these pages: it fails on a page that adds a Mermaid block, drops the link to a
-diagram or links an image that does not exist, so `changelog.yml` runs it on every pull request.
-In `docs/adr/`, a fix of a typo or a link in a record is
+Markdown that no code reads but `mix review.diagrams --check`, and that sets no rule a review or
+an agent follows: `README.md`, and `docs/` except `docs/adr/`, `docs/diagrams/` and `docs/img/`.
+That check fails on a page that adds a Mermaid block, drops the link to a diagram or links an
+image that does not exist, and `changelog.yml` runs it on every pull request. In `docs/adr/`, a fix of a typo or a link in a record is
 documentation alone, and so is a row of the table of records in its `README.md`.
 
 Everything else is reviewed, though some of it starts no package's `check` job in CI. That is

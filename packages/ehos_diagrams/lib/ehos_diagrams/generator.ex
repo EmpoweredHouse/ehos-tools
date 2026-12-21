@@ -53,11 +53,13 @@ defmodule EhosDiagrams.Generator do
     out = Keyword.fetch!(config, :out)
     vocabulary = vocabulary(Keyword.fetch!(config, :vocabulary))
 
-    opts = Keyword.take(config, [:generator, :record])
+    opts =
+      [generator: Keyword.get(config, :generator, "mix ehos_diagrams.gen")] ++
+        Keyword.take(config, [:record])
 
     with {:ok, wanted} <-
            rendered(sources, out, design || EhosDiagrams.design(), vocabulary, opts),
-         :ok <- current(wanted, check?, Keyword.get(opts, :generator, "mix ehos_diagrams.gen")),
+         :ok <- current(wanted, check?, opts[:generator]),
          do: report(wanted, config, check?)
   end
 
