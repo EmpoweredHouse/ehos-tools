@@ -323,8 +323,17 @@ the timers of process managers. Without the queue, these jobs wait and never run
   project gave the queue a limit, the limit stays.
 - If `queues:` has another form, or is missing, or Oban is configured in more than one call, the
   installer changes nothing. It says why, and what to add.
-- These jobs also use the connections of the repo. A busy application can need a larger
-  `POOL_SIZE`.
+- These jobs also use the connections of the repo. Under EHOS, the repo reads its pool from
+  `POOL_SIZE`, which EHOS gives the container that serves the application.
+- EHOS sizes that pool so that 2 copies of the application fit the runtime connection limit of
+  its database role during a rollout. With the default limit of 20, the pool is 8.
+- For a larger pool, ask the installation administrator to raise
+  `environments.databaseRoles.runtimeConnectionLimit`. EHOS then restarts every application that
+  has a database, with a larger pool. All applications on a PostgreSQL instance share its
+  connections, 100 by default.
+- An application can also declare a secret `pool_size` in `ehos.yaml`, and give it a whole number
+  in each environment. The secret sets the pool of the serving container only. Keep 2 copies of
+  that pool, and 2 more connections for each, within the runtime connection limit.
 - `test/events_queue_test.exs` holds the queue. The installer writes it where the one call that
   configures Oban gives the queue, also in a project made before. The other tests do not see the
   queue, because `EhosContract.Testing.drain/1` runs the queue itself.
