@@ -534,6 +534,9 @@ version.
 - The settings of the project keep their keys and their order.
 - A marketplace on an earlier tag of its plugin moves to this tag. Any other `ref` stays.
 - A marketplace under an earlier name gets the current name.
+- The installer turns off `ehos-app@ehos-tools`, the copy that the README of ehos-tools installs
+  for the user, so that it does not load beside the pinned `ehos-app`. An entry of the project
+  for that plugin stays.
 - Copies of the skills that an earlier version wrote into `.agents/skills/` are removed while
   they are unchanged. A changed copy stays, with a notice.
 - `mix ehos_app.unlink_skills` removes the links in `.claude/skills/`, which Igniter cannot remove.
@@ -589,6 +592,8 @@ These decision records give the reasons for the changes on this page:
 - [T-15](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0015-an-application-s-skills-are-the-ehos-app-plugin-its-claude-code-settings-enable-not-copies-in-the-project.md)
   and [T-16](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0016-applications-take-the-ehos-app-plugin-from-a-marketplace-of-its-own-name.md):
   the skills are a plugin, from a marketplace of its own name.
+- [T-59](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0059-a-generated-application-turns-off-the-ehos-app-plugin-of-the-ehos-tools-marketplace-so-that-a-copy-installed-for-the-user-does-not-load-beside-its-pinned-one.md):
+  the copy of `ehos-app` that the README installs is off in an application.
 - [T-17](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0017-an-application-s-review-gate-is-ehos-app-s-tasks-a-hook-its-installer-writes-and-a-skill-an-assistant-runs.md):
   the review gate.
 - [T-20](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md):
