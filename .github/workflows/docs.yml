@@ -2,11 +2,12 @@
 # docs/ and the pages of each package's docs/. markdownlint-cli2 checks their Markdown with
 # `.markdownlint-cli2.jsonc`, and lychee checks their links with `lychee.toml`. The decision
 # records, the plugins and the changelogs are left out: CONTRIBUTING.md, "CI", says why.
+# The protection of main requires both jobs, so they run on every pull request: a required check
+# that a path filter skips never reports, and the pull request waits for it forever.
 name: Docs
 
 on:
   pull_request:
-    paths: ["**/*.md", ".markdownlint-cli2.jsonc", "lychee.toml", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -39,7 +40,7 @@ jobs:
         with:
           lycheeVersion: v0.24.2
           args: >-
-            --no-progress --include-fragments
+            --no-progress --include-fragments --max-retries 4 --retry-wait-time 2
             '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'
           fail: true
         env:
