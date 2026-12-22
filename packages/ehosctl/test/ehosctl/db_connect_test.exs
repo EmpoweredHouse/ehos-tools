@@ -128,6 +128,36 @@ defmodule Ehosctl.DbConnectTest do
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
     end
 
+    test "says when the session had already ended, and when ehosctl could not end it", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      opened =
+        "✓ Opened the data session #{@id} on ledger in staging, to read, until 28 October " <>
+          "2026, 13:00 UTC. psql starts.\n"
+
+      stub(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.RunnerMock, :foreground, fn @psql, [], _env -> 0 end)
+      answer_session(provider, session(host, data, gateway))
+
+      api(provider, "DELETE", "/api/v1/sessions/#{@id}", 409, %{"error" => "already_ended"})
+
+      assert ehosctl(["db", "connect", "ledger", "--env", "staging", "--ttl", "30m"], opts) ==
+               {0, "", opened <> "· The data session #{@id} had already ended.\n"}
+
+      api(provider, "DELETE", "/api/v1/sessions/#{@id}", 503, %{"error" => "unavailable"})
+
+      assert ehosctl(["db", "connect", "ledger", "--env", "staging", "--ttl", "30m"], opts) ==
+               {0, "",
+                opened <>
+                  "! ehosctl could not end the data session #{@id}. Run `ehosctl db end #{@id}`. " <>
+                  "EHOS ends it at its time in any case.\n"}
+    end
+
     test "starts psql in the schema EHOS names, quoted as an identifier", %{
       provider: provider,
       opts: opts,
