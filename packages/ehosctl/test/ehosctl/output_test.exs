@@ -452,7 +452,7 @@ defmodule Ehosctl.OutputTest do
       text = Output.lines([Output.outcome(:failed, "Not up."), Output.next(["ehosctl doctor"])])
 
       assert capture_io(fn -> Output.result(%{text: text, json: nil}, false) end) ==
-               "\e[31m✗\e[0m Not up.\nNext:\n  \e[36mehosctl doctor\e[0m\n"
+               "\e[31m✗\e[0m Not up.\n\nNext:\n  \e[36mehosctl doctor\e[0m\n"
     end
 
     test "escape what a server wrote before colouring it, so its own codes never reach a terminal" do
@@ -643,7 +643,7 @@ defmodule Ehosctl.OutputTest do
         ])
 
       assert text |> Output.render(false) |> IO.chardata_to_string() ==
-               "  Node   a\n         b\n! Slow.\n  one\n  two"
+               "  Node   a\n         b\n\n! Slow.\n  one\n  two"
     end
 
     test "put back the tags around an inner tag where it ends" do
@@ -651,6 +651,144 @@ defmodule Ehosctl.OutputTest do
 
       assert text |> Output.render(true) |> IO.chardata_to_string() ==
                "\e[33ma \e[1mb\e[0m\e[33m c\e[0m"
+    end
+  end
+
+  describe "fields/1" do
+    test "print a record's labels at the left edge, its values aligned across groups, each group under its heading" do
+      text =
+        Output.fields([
+          [{"Holder", "Acme"}, {"Expires", "30 October 2027"}],
+          {"Limits", [{"Applications", "10"}, {"Note", "Ask the vendor\nfor more."}]}
+        ])
+
+      assert shown(text) == """
+             Holder         Acme
+             Expires        30 October 2027
+
+             Limits
+             Applications   10
+             Note           Ask the vendor
+                            for more.\
+             """
+    end
+
+    test "dim the labels and bold the headings on a terminal, the values plain and escaped" do
+      text = Output.fields([{"Node", [{"State", "ready\e[2J"}]}])
+
+      assert text |> Output.render(true) |> IO.chardata_to_string() ==
+               ~s(\e[1mNode\e[0m\n\e[2mState\e[0m   "ready\\u{1B}[2J")
+    end
+
+    test "leave out a group with no fields, and print nothing for no group" do
+      assert shown(Output.fields([{"Limits", []}, [{"Holder", "Acme"}], []])) ==
+               "Holder   Acme"
+
+      assert shown(Output.fields([])) == ""
+
+      assert Output.lines([Output.outcome(:done, "Done."), Output.fields([])]) |> shown() ==
+               "✓ Done."
+    end
+  end
+
+  describe "mentioned/1" do
+    test "write a command a sentence refers to between backquotes" do
+      sentence = [
+        "The tunnel stays open until ",
+        {:command, "ehosctl server tunnel --close"},
+        "."
+      ]
+
+      assert Output.mentioned(sentence) ==
+               "The tunnel stays open until `ehosctl server tunnel --close`."
+    end
+
+    test "leave out a sentence whose command a shell or a terminal would misread, or say another" do
+      for command <- [
+            "ehosctl env remove 'x\e[2J'",
+            "ehosctl env remove '-x'",
+            "ehosctl env remove #{EhosPlatform.Shell.word("a`b")}"
+          ] do
+        sentence = [" It stays until ", {:command, command}, "."]
+
+        assert Output.mentioned(sentence) == ""
+        assert Output.mentioned(sentence, " It stays.") == " It stays."
+      end
+    end
+  end
+
+  describe "next/2" do
+    test "print the commands under Next: and leave the fallback out while one is left" do
+      assert shown(Output.next(["ehosctl env list"], "Open the console.")) ==
+               "Next:\n  ehosctl env list"
+    end
+
+    test "print the fallback under Next: when no command is left to paste" do
+      named = "ehosctl env remove 'x\e' --installation office"
+
+      assert shown(Output.next([named], "Open the console.")) == "Next:\n  Open the console."
+      assert shown(Output.next([], "Open the console.")) == "Next:\n  Open the console."
+    end
+
+    test "leave out a fallback that introduced the commands, as what to do leaves it out" do
+      named = "ehosctl env remove 'x\e' --installation office"
+
+      assert shown(Output.next([named], "To remove it, run:")) == ""
+      assert shown(Output.next([], "To remove it, run:")) == ""
+    end
+  end
+
+  describe "lines/1" do
+    test "put an empty line before Next: and before each warning, never two" do
+      text =
+        Output.lines([
+          Output.outcome(:done, "Done."),
+          Output.values([{"Address", "203.0.113.10"}]),
+          Output.warning("Slow.", "It took long."),
+          Output.warning("Late."),
+          "",
+          Output.next(["ehosctl env list"])
+        ])
+
+      assert shown(text) == """
+             ✓ Done.
+               Address   203.0.113.10
+
+             ! Slow.
+               It took long.
+
+             ! Late.
+
+             Next:
+               ehosctl env list\
+             """
+    end
+
+    test "put no empty line before Next: or a warning that is the first line" do
+      assert shown(Output.lines([Output.next(["ehosctl env list"])])) ==
+               "Next:\n  ehosctl env list"
+
+      assert shown(Output.lines([nil, Output.warning("Late."), Output.outcome(:done, "Done.")])) ==
+               "! Late.\n✓ Done."
+    end
+
+    test "collapse two empty lines a caller wrote into one" do
+      assert shown(Output.lines(["a", "", "", "b"])) == "a\n\nb"
+    end
+
+    test "read Next: by the shape next/1 builds, not by a value that starts a part with its word" do
+      named = "Next:"
+
+      assert shown(Output.lines([Output.outcome(:done, "Done."), [named, " is a name."]])) ==
+               "✓ Done.\nNext: is a name."
+
+      assert shown(Output.lines(["a", Output.next([], "Open the console.")])) ==
+               "a\n\nNext:\n  Open the console."
+    end
+
+    test "read a warning by its tag, not by a line that starts with an exclamation mark" do
+      assert shown(Output.lines([Output.outcome(:warning, "Done late."), "! not a warning"])) ==
+               "! Done late.\n! not a warning"
     end
   end
 

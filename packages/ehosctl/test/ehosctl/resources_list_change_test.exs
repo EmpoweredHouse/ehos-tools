@@ -110,7 +110,11 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "acme, which runs EHOS 0.30.0:"
 
       assert stdout =~ "✓ acme marks the database ledger outside the installation gone for good."
-      assert stdout =~ "ehosctl resources remove-database ledger --installation acme"
+
+      assert stdout =~
+               "Once the resource shows no binding, take it out of the list.\n\nNext:\n  " <>
+                 "ehosctl resources show ledger --installation acme\n  " <>
+                 "ehosctl resources remove-database ledger --installation acme\n"
 
       listed = [listed("audit"), Map.put(listed("ledger"), "gone", true)]
       assert_received {:render, render}
