@@ -1,7 +1,7 @@
 defmodule Ehosctl.People do
   @moduledoc """
   `ehosctl people list | show | invite | rename | disable | enable | reset-password |
-  resend-invitation | sign-out`: the
+  resend-invitation | sign-out | mailbox-code`: the
   company's people, through EHOS's API (eh-os
   [`docs/people-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/people-api.md),
   [D-80](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
@@ -26,6 +26,11 @@ defmodule Ehosctl.People do
   `confirmation_required` and says what the invitation changes, ehosctl prints that and asks, and
   invites with `"confirm": true` on a yes, or at once with `--yes`. `resend-invitation` has EHOS
   mail such a person the invitation link of their application again, which binds nothing.
+
+  `mailbox-code` gives a person a code that stands in for their mailbox once, for the purpose
+  `--for` names (eh-os D-257): today a change of their email address when they lost the old
+  mailbox. It is the one command that prints a secret: the people manager tells it to the person,
+  and EHOS shows it only in that answer.
 
   `ehosctl people agreements | agree | withdraw`: the applications that may read the people, in
   each environment, as the people page agrees (`Ehosctl.Agreements`).
@@ -75,7 +80,8 @@ defmodule Ehosctl.People do
     [
       about:
         "Manage the people of the company: list, invite, rename, disable and enable them. " <>
-          "Also reset their passwords, send their invitations again, " <>
+          "Also reset their passwords, send their invitations again, give them codes in " <>
+          "place of a lost mailbox, " <>
           "sign out their terminals, agree to applications that read them, and remove " <>
           "their GitHub accounts.",
       subcommands:
@@ -189,6 +195,24 @@ defmodule Ehosctl.People do
                 "stop within 10 minutes.",
             args: [person: person],
             flags: Output.json_flag()
+          ],
+          "mailbox-code": [
+            name: "mailbox-code",
+            about:
+              "Give a person a code in place of their mailbox. Tell the code to the person " <>
+                "yourself. It works one time, within 1 hour.",
+            args: [person: person],
+            options: [
+              for: [
+                long: "--for",
+                value_name: "PURPOSE",
+                required: true,
+                help:
+                  "What the code is for. email-change: the person confirms a change of their " <>
+                    "email address without their present mailbox."
+              ]
+            ],
+            flags: Output.json_flag()
           ]
         ] ++ Agreements.people_spec() ++ GitHubAccounts.people_spec()
     ]
@@ -294,6 +318,24 @@ defmodule Ehosctl.People do
     end
   end
 
+  # eh-os D-257: the answer holds the code, which is printed once. A new code ends the one before,
+  # so running it again is safe and is what ehosctl says when an answer is lost.
+  def call([:"mailbox-code"], parsed, opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    with {:ok, purpose} <- code_purpose(parsed.options.for),
+         {:ok, %{"id" => id}} <- find(installation, parsed.args.person, :manage, opts) do
+      installation
+      |> Api.answer(
+        :post,
+        "/api/v1/people/" <> Api.segment(id) <> "/mailbox-codes",
+        %{purpose: purpose},
+        opts
+      )
+      |> code_given(installation)
+    end
+  end
+
   defp manage(parsed, opts, method, suffix, body, said) do
     installation = Keyword.fetch!(opts, :installation)
 
@@ -392,6 +434,56 @@ defmodule Ehosctl.People do
 
   defp invite_answered(%{status: 201}, at), do: done_unread(at)
   defp invite_answered(answer, at), do: unanswered_write(answer, at)
+
+  @purposes %{"email-change" => "email_change"}
+
+  defp code_purpose(given) do
+    case Map.fetch(@purposes, given) do
+      {:ok, purpose} -> {:ok, purpose}
+      :error -> {:error, :invalid, "--for must be #{Enum.join(Map.keys(@purposes), " or ")}."}
+    end
+  end
+
+  defp code_given(
+         {:ok,
+          %{
+            status: 201,
+            body: %{"person" => person, "purpose" => purpose, "code" => code} = body
+          }},
+         installation
+       )
+       when is_binary(code) and is_binary(purpose) do
+    with true <- person?(person),
+         expires_at when is_binary(expires_at) <- body["expires_at"] do
+      person = only_person(person)
+
+      {:ok,
+       %{
+         text:
+           "Tell this code to #{label(person)} yourself, for example by telephone: " <>
+             "#{Refusal.shown(code)}\nIt works one time, until #{Output.date(expires_at)}. " <>
+             "With it, they confirm a change of their email address without their present " <>
+             "mailbox. EHOS does not show it again.",
+         json: %{person: person, purpose: purpose, code: code, expires_at: expires_at}
+       }}
+    else
+      _unread -> code_unread(installation)
+    end
+  end
+
+  defp code_given({:ok, %{status: 201}}, installation), do: code_unread(installation)
+  defp code_given({:ok, answer}, installation), do: Api.refusal(answer, installation)
+  defp code_given(error, _installation), do: error
+
+  defp code_unread(installation) do
+    {:error, kind, message} = Api.unexpected(installation)
+
+    {:error, kind,
+     Failure.added(
+       message,
+       " Run the command again for a new code: a new code ends the code before it."
+     )}
+  end
 
   # Someone who has not joined is mailed an invitation link instead (eh-os D-163).
   defp reset_sent(%{"state" => "invited"} = person),
