@@ -3937,9 +3937,13 @@ defmodule EhosPlatform.Server do
     end
   end
 
-  # A server that refused the key answered: the address is admitted, and the key is the cause
-  # (ehos-tools#656).
-  defp ssh_hint(server, output) do
+  @doc """
+  What to do when `ssh` to the server failed after printing `output`, on a line of its own: the
+  key's hint when the server refused the key, which shows that the address is admitted; else the
+  blocks SSH admits, and how to admit this machine's addresses.
+  """
+  @spec ssh_hint(t(), String.t()) :: String.t()
+  def ssh_hint(server, output) do
     if output =~ "Permission denied (publickey",
       do: key_hint(server),
       else: address_hint(server)

@@ -787,15 +787,24 @@ defmodule EhosPlatform.Server.Administrators do
   @doc """
   What the server holds, read in one SSH command: `authorized_keys` with its SHA-256, the
   bindings, the roles and the CSRs.
+
+  An `ssh` that could not reach the server says what to do, as `EhosPlatform.Server.ssh_hint/2`
+  does: this read is the first SSH of each command that works on the administrators, and of
+  `tunnel`.
   """
   @spec read(Server.t(), String.t()) :: {:ok, state()} | {:error, Failure.message()}
-  def read(server, address) do
+  def read(server, address), do: read(server, address, &Server.ssh_hint(server, &1))
+
+  # A read again right after a write has no hint: SSH reached the server a moment before, and the
+  # caller's own sentence goes on after the message.
+  defp read(server, address, hint) do
     case Server.on_server(server, address, @read_script) do
       {output, 0} ->
         parse_state(output)
 
       {output, 255} ->
-        {:error, Failure.printed("`ssh` could not reach #{address}.", "ssh", output)}
+        {:error,
+         Failure.printed("`ssh` could not reach #{address}." <> hint.(output), "ssh", output)}
 
       {output, status} when is_integer(status) ->
         {:error,
@@ -1777,7 +1786,7 @@ defmodule EhosPlatform.Server.Administrators do
   # else `:changed`, and `change/4` reads and plans again, from a file that holds none of this
   # write's own change when the agent wrote back the file it read before.
   defp confirmed(:moved, server, address, contents) do
-    case read(server, address) do
+    case read(server, address, fn _output -> "" end) do
       {:ok, state} ->
         kept(state, contents)
 
