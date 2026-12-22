@@ -170,10 +170,10 @@ defmodule Ehosctl.AssistantsTest do
       {0, stdout, ""} = ehosctl(["assistants"], opts)
 
       assert stdout == """
-             Add the MCP address of an environment to an AI assistant to connect it to that environment:
              ENVIRONMENT  MCP ADDRESS
              production   https://mcp.example.com/
              staging      https://mcp.example.com/staging
+             Add the MCP address of an environment to an AI assistant to connect it to that environment.
 
              You can sign in to EHOS from these AI assistants:
              AI ASSISTANT       KIND                     CLIENT URL

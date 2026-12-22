@@ -111,7 +111,7 @@ defmodule Ehosctl.GitHubAccountsTest do
                "name a GitHub user. Try again later."},
             {"no_github_app", 1,
              "This installation has no GitHub App, so no one can link a GitHub account. Ask " <>
-               "the installation administrator to run ehosctl upgrade --github-app."},
+               "the installation administrator to run `ehosctl upgrade --github-app`."},
             {"a_later_one", 1, "EHOS did not link a GitHub account (a_later_one)."}
           ] do
         started(provider, "#{provider.issuer}/github-accounts?attempt=#{@attempt}")
@@ -146,14 +146,14 @@ defmodule Ehosctl.GitHubAccountsTest do
         "error" => "no_github_app",
         "message" =>
           "This installation has no GitHub App, so no one can link a GitHub account. Ask the " <>
-            "installation administrator to run ehosctl upgrade --github-app."
+            "installation administrator to run `ehosctl upgrade --github-app`."
       })
 
       assert ehosctl(["github", "link"], opts) ==
                {1, "",
                 "ehosctl: This installation has no GitHub App, so no one can link a GitHub " <>
-                  "account. Ask the installation administrator to run ehosctl upgrade " <>
-                  "--github-app.\n"}
+                  "account. Ask the installation administrator to run `ehosctl upgrade " <>
+                  "--github-app`.\n"}
 
       api(provider, "POST", @attempts, 429, %{
         "error" => "too_many_attempts",

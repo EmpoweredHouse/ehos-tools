@@ -240,8 +240,10 @@ defmodule Ehosctl.Assistants do
         }
       end)
 
-    "Add the MCP address of an environment to an AI assistant to connect it to that " <>
-      "environment:\n" <> Output.table(rows, ["ENVIRONMENT", "MCP ADDRESS"])
+    # The table first, so the first line says what the command shows (T-60).
+    Output.table(rows, ["ENVIRONMENT", "MCP ADDRESS"]) <>
+      "\nAdd the MCP address of an environment to an AI assistant to connect it to that " <>
+      "environment."
   end
 
   defp listed([]),

@@ -52,7 +52,9 @@ defmodule Ehosctl.EnvParkedTest do
 
       {0, stdout, ""} = ehosctl(["env", "parked", "list", "staging"], opts)
 
-      assert stdout =~ "staging: 1 message parked, of all applications there"
+      assert stdout =~
+               "Environment   staging\nParked        1 message, of all applications there\n"
+
       assert stdout =~ "office_sledger"
       assert stdout =~ "event-5"
 

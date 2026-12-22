@@ -125,7 +125,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             ! No installation is chosen, so ehosctl cannot show what an installation accepts. Run `ehosctl login`, or name an installation with --installation.
+             ! No installation is chosen, so ehosctl cannot show what an installation accepts.
+               Name one with --installation, or sign in to one:
+                 ehosctl login
 
              #{table}
              To move:

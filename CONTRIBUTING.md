@@ -249,8 +249,10 @@ test is written: Hammox's mocks, its name, its layout, `==` on the whole answer,
   A test runs a command through `ehosctl/2` (`packages/ehosctl/test/support/case.ex`), which fails
   when the text breaks a rule of `Ehosctl.Shapes`. `Ehosctl.CommandTest` fails a command that no
   test runs that way. `Ehosctl.ConventionsTest` fails a module that builds the text by hand, with
-  `Output.offered/2`, `String.pad_trailing/2` or `IO.puts`. Each check lists its exemptions: the
-  ones for good, each with its reason, and the ones a later change of the command removes.
+  `String.pad_trailing/2` or `IO.puts`. A command to run goes under `Next:` or an error's
+  `What to do:`, and `Output.mentioned/2` writes a command that a sentence only refers to. Each
+  check lists its exemptions: the ones for good, each with its reason, and the ones a later change
+  of the command removes.
 - **Beyond the suite.** An end-to-end run, from the binary to a generated project passing
   `mix precommit`, is how a change to `ehosctl` or `ehos_app` is verified. `AGENTS.md` has the commands.
   Its result goes into the pull request.

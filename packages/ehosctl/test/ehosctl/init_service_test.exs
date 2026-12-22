@@ -200,7 +200,7 @@ defmodule Ehosctl.InitServiceTest do
     assert ehosctl(["init", "--service", "invoice-pdf"], opts) ==
              {2, "",
               "ehosctl: #{service} holds mix.exs, so it is the directory of an application.\n" <>
-                "  ehosctl init --service makes the repository of a utility service, which has " <>
+                "  With --service, ehosctl makes the repository of a utility service, which has " <>
                 "no Elixir project.\n" <>
                 "What to do:\n" <>
                 "  To make an application, run init without --service:\n" <>

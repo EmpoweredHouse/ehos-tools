@@ -25,9 +25,9 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "ledger"], opts)
 
       assert stdout == """
-             Promotions of ledger. Four eyes is on: the person who deployed a candidate or asked for its promotion does not approve it.
-
-             To production: deployed to an ephemeral environment > candidate > [promotion asked for] > approved > in production Production runs a promoted version.
+             Application     ledger
+             Four eyes       On: the person who deployed a candidate or asked for its promotion does not approve it.
+             To production   deployed to an ephemeral environment > candidate > [promotion asked for] > approved > in production. Production runs a promoted version.
 
              Candidates:
              CANDIDATE                             ENVIRONMENT  #{String.pad_trailing("IMAGE", String.length(@image) + 2)}DEPLOYED BY      TRY IT
@@ -39,7 +39,9 @@ defmodule Ehosctl.PromotionsTest do
              PROMOTION                             TO          FROM        STATE      ASKED BY         DECIDED BY
              #{@promotion}  production  ledger-try  requested  ada@example.com  <none>
              #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
-             Run `ehosctl promotions show PROMOTION` to read the review of one.
+
+             Next:
+               ehosctl promotions show PROMOTION --installation local
              """
     end
 
@@ -51,9 +53,9 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "ledger"], opts)
 
       assert stdout == """
-             Promotions of ledger. Four eyes is on: the person who deployed a candidate or asked for its promotion does not approve it.
-
-             To production: deployed to an ephemeral environment > candidate > [promotion asked for] > approved > in production Production runs a promoted version.
+             Application     ledger
+             Four eyes       On: the person who deployed a candidate or asked for its promotion does not approve it.
+             To production   deployed to an ephemeral environment > candidate > [promotion asked for] > approved > in production. Production runs a promoted version.
 
              Candidates:
              CANDIDATE                             ENVIRONMENT  #{String.pad_trailing("IMAGE", String.length(@image) + 2)}DEPLOYED BY      TRY IT
@@ -65,7 +67,9 @@ defmodule Ehosctl.PromotionsTest do
              PROMOTION                             TO          FROM        STATE      ASKED BY         DECIDED BY
              #{@promotion}  production  ledger-try  requested  ada@example.com  <none>
              #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
-             Run `ehosctl promotions show PROMOTION` to read the review of one.
+
+             Next:
+               ehosctl promotions show PROMOTION --installation local
              """
     end
 
@@ -98,13 +102,14 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "ledger"], opts)
 
       assert stdout == """
-             Promotions of ledger. Four eyes is off: the person who deployed a candidate or asked for its promotion can approve it.
+             Application     ledger
+             Four eyes       Off: the person who deployed a candidate or asked for its promotion can approve it.
+             To production   EHOS shows the state of production only to a person who can deploy, register or approve there.
 
-             To production: EHOS shows the state of production only to a person who can deploy, register or approve there.
+             · No candidates.
+               A candidate shows here when a deployment of ledger is active in an ephemeral environment.
 
-             No candidates. A candidate shows here when a deployment of ledger is active in an ephemeral environment.
-
-             No promotions of ledger yet.
+             · No promotions of ledger yet.
              """
     end
 
@@ -171,7 +176,9 @@ defmodule Ehosctl.PromotionsTest do
              Promotions that wait for your approval, oldest first:
              PROMOTION                             APPLICATION  TO          FROM        ASKED
              #{@promotion}  ledger       production  ledger-try  12 November 2026, 08:00 UTC
-             Run `ehosctl promotions show PROMOTION` to read the review of one.
+
+             Next:
+               ehosctl promotions show PROMOTION --installation local
              """
 
       {0, json, ""} = ehosctl(["promotions", "--waiting", "--json"], opts)
@@ -182,7 +189,7 @@ defmodule Ehosctl.PromotionsTest do
       api(provider, "GET", "/api/v1/promotions", 200, %{"promotions" => []})
 
       assert ehosctl(["promotions", "--waiting"], opts) ==
-               {0, "No promotion waits for your approval.\n", ""}
+               {0, "· No promotion waits for your approval.\n", ""}
     end
   end
 

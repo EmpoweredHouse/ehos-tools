@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    A command that you run next is no longer inside a sentence. `builds list` and `promotions` give it under `Next:`. When EHOS refuses a request, the command that helps is under `What to do:` after the refusal: in `services agree-hosts` and `env template service-entry agree` when the hosts changed, `env template remove`, `promote`, `license install`, `license register`, `resources check`, `deploy` and `db connect`. These commands now also name the installation with `--installation`. `versions` gives `ehosctl login` apart from its warning when no installation is chosen. `promotions` shows the application, four eyes and the way to production as aligned fields, and an empty list starts with `·`, also in `promotions --waiting` and `env parked list`. `env parked list` shows the environment and the number of parked messages as fields. `assistants` shows the table of MCP addresses before the sentence about it. With `--json`, the `message` of these refusals gives the command in other words, for example "To see it, run: `ehosctl resources show db --installation office`.", and the error has a new list `what_to_do` with the command. The `kind` and the `code` of the error do not change.
+time: 2026-12-23T12:00:00.00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754

@@ -25,19 +25,11 @@ defmodule Ehosctl.Shapes do
   @exempt [
     ~w(approve),
     ~w(apps review),
-    ~w(assistant-clients remove),
-    ~w(assistants),
-    ~w(db connect),
-    ~w(env parked list),
-    ~w(github link),
-    ~w(init),
     ~w(install),
     ~w(login),
-    ~w(promotions),
     ~w(promotions show),
     ~w(resources add-database),
     ~w(resources mark-gone),
-    ~w(resources prepare-sql),
     ~w(resources remove-database),
     ~w(server export),
     ~w(server handover),
@@ -54,7 +46,9 @@ defmodule Ehosctl.Shapes do
     # A credential a script reads whole: `$(ehosctl credential shop)`.
     ["credential"],
     # Each line as its application wrote it.
-    ["logs"]
+    ["logs"],
+    # A SQL script a person pipes to psql: `ehosctl resources prepare-sql … | psql`.
+    ["resources", "prepare-sql"]
   ]
 
   # Commands whose answer, without --json too, is a document as another wrote it: printed whole as

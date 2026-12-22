@@ -74,7 +74,7 @@ defmodule Ehosctl.Db do
       do: :ok,
       else:
         {:error, :invalid,
-         Failure.new("ehosctl db connect starts psql on your terminal, and finds none.",
+         Failure.new("ehosctl starts psql on your terminal to connect, and finds none.",
            advice: "Connect another client through a tunnel:",
            to_do: [tunnel]
          )}
@@ -90,7 +90,7 @@ defmodule Ehosctl.Db do
       nil when command == :connect ->
         {:error, :failed,
          Failure.new(
-           "ehosctl db connect needs psql, the client of PostgreSQL, version 16 or later.",
+           "ehosctl needs psql, the client of PostgreSQL, version 16 or later, to connect.",
            advice: "Install psql, or connect another client through a tunnel:",
            to_do: [tunnel]
          )}

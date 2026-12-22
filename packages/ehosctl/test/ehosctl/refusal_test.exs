@@ -73,7 +73,7 @@ defmodule Ehosctl.RefusalTest do
     "github_unavailable" =>
       "EHOS did not link a GitHub account. GitHub did not answer in time, or did not name a GitHub user. Try again later.",
     "no_github_app" =>
-      "This installation has no GitHub App, so no one can link a GitHub account. Ask the installation administrator to run ehosctl upgrade --github-app.",
+      "This installation has no GitHub App, so no one can link a GitHub account. Ask the installation administrator to run `ehosctl upgrade --github-app`.",
     "not_permitted" =>
       "EHOS did not link a GitHub account. Your account is disabled, or it no longer opens the console. Ask a person who manages people.",
     "not_yours" =>

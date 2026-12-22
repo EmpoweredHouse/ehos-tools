@@ -331,7 +331,7 @@ defmodule Ehosctl.Refusal do
   defp sentence("no_github_app", _ctx),
     do:
       "This installation has no GitHub App, so no one can link a GitHub account. Ask the " <>
-        "installation administrator to run ehosctl upgrade --github-app."
+        "installation administrator to run `ehosctl upgrade --github-app`."
 
   defp sentence("too_many_attempts", _ctx),
     do: "You started 10 links in the last minute. Try again in 1 minute."
