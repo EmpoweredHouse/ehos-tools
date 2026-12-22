@@ -72,6 +72,7 @@ defmodule Ehosctl.ServerExportTest do
                 ✓ ehosctl wrote a copy of the installation office.
                   File        ehos-office-2026-12-03.age
                   Opened by   #{AuthorizedKeys.fingerprint(key)} (ssh-ed25519)
+
                 ! The file holds the state passphrase.
                   Anyone who opens it can change or remove the server. Only the private key of each person given to --to opens it. If one of those keys leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
                 The person imports it on their computer:

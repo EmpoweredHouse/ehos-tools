@@ -18,10 +18,22 @@ defmodule Ehosctl.Output do
   own exit code.
 
   The words are built from a few shapes, each a function here
-  ([T-28](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0028-ehosctl-says-everything-in-a-few-shared-shapes-built-as-tagged-data-and-colours-them-only-on-a-terminal-without-no-color.md)):
-  `outcome/2`, `values/1`, `next/1`, `warning/2`, `what_to_do/1`, `progress/1`,
-  `tool_output/2` and `list/1`, put together with `lines/1`; `printed/2` frames what another
-  program prints as it runs. They are `t:text/0`: strings and
+  ([T-28](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0028-ehosctl-says-everything-in-a-few-shared-shapes-built-as-tagged-data-and-colours-them-only-on-a-terminal-without-no-color.md),
+  amended by [T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)):
+
+  - `outcome/2`: what a command did, after `✓`, `✗`, `!` or `·`; `·` also says that there is
+    nothing to show, as an empty list does;
+  - `values/1`: a few values under an outcome;
+  - `fields/1`: a record, such as a licence or a person, in groups;
+  - `table/2` and `list/1`: rows with columns, and a list of more than two items;
+  - `next/1` and `next/2`: the commands to run next, or a sentence when none is left;
+  - `mentioned/2`: a sentence that only refers to a command;
+  - `warning/2`, and `what_to_do/2` under an error;
+  - `progress/1` and `tool_output/2` on stderr; `printed/2` frames what another program prints
+    as it runs.
+
+  `lines/1` puts them together, with an empty line above `Next:` and each warning. The text is
+  for a person: a script reads `--json` and the exit code. The shapes are `t:text/0`: strings and
   Owl's tags. `render/2` escapes every string first, as `shown_lines/1` does, and only then
   colours the tags, so what a server wrote can never carry a code of its own to the terminal.
   A device is coloured only when it is a terminal and `NO_COLOR` is not set; JSON never is.
@@ -46,7 +58,9 @@ defmodule Ehosctl.Output do
   @typedoc "A warning's head, and its explanation or `nil`."
   @type warning :: {text(), text() | nil}
 
-  @typedoc "How an outcome ended: done, failed, done with a warning, or nothing changed."
+  @typedoc """
+  How an outcome ended: done, failed, done with a warning, or nothing changed or nothing to show.
+  """
   @type ending :: :done | :failed | :warning | :unchanged
 
   @type kind :: :failed | :invalid | :refused | :not_signed_in | :unreachable
@@ -171,8 +185,13 @@ defmodule Ehosctl.Output do
 
   @doc """
   What a command did, in one short sentence after a marker that does not need colour to be
-  read: `✓` done, `✗` failed, `!` done with a warning, `·` nothing changed. On a terminal the
-  marker is green, red, yellow or dim.
+  read: `✓` done, `✗` failed, `!` done with a warning, `·` nothing changed or nothing to show,
+  such as an empty list. On a terminal the marker is green, red, yellow or dim.
+
+      iex> Ehosctl.Output.outcome(:unchanged, "No decisions.")
+      ...> |> Ehosctl.Output.render(false)
+      ...> |> IO.chardata_to_string()
+      "· No decisions."
 
       iex> Ehosctl.Output.outcome(:done, "The server ehos-office is up.")
       ...> |> Ehosctl.Output.render(false)
@@ -215,6 +234,63 @@ defmodule Ehosctl.Output do
       ]
     end)
     |> Enum.intersperse("\n")
+  end
+
+  @typedoc """
+  A group of `fields/1`: its labels and values, after a heading when it has one.
+  """
+  @type field_group :: [{String.t(), text()}] | {String.t(), [{String.t(), text()}]}
+
+  @doc """
+  A record a command shows, such as a licence or a person: each label at the left edge, dim on a
+  terminal, and its value plain, aligned with every other value of the record. A value of
+  several lines keeps its lines under its first. An empty line separates two groups, and a group
+  given as `{heading, fields}` starts with its heading, bold on a terminal. A group with no field
+  is left out. For a few values under an outcome, use `values/1`.
+
+      iex> Ehosctl.Output.fields([
+      ...>   [{"Holder", "Acme"}, {"Expires", "30 October 2027"}],
+      ...>   {"Limits", [{"Applications", "10"}]}
+      ...> ])
+      ...> |> Ehosctl.Output.render(false)
+      ...> |> IO.chardata_to_string()
+      "Holder         Acme\\nExpires        30 October 2027\\n\\nLimits\\nApplications   10"
+  """
+  @spec fields([field_group()]) :: text()
+  def fields(groups) do
+    groups =
+      for group <- groups, {heading, [_ | _] = pairs} <- [headed(group)], do: {heading, pairs}
+
+    width =
+      groups
+      |> Enum.flat_map(fn {_heading, pairs} -> pairs end)
+      |> Enum.map(fn {label, _value} -> String.length(label) end)
+      |> Enum.max(fn -> 0 end)
+
+    groups
+    |> Enum.map(fn {heading, pairs} ->
+      [heading_line(heading) | Enum.map(pairs, &field_line(&1, width))]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.intersperse("\n")
+    end)
+    |> Enum.intersperse("\n\n")
+  end
+
+  defp headed({heading, pairs}), do: {heading, pairs}
+  defp headed(pairs), do: {nil, pairs}
+
+  defp heading_line(nil), do: nil
+  defp heading_line(heading), do: Owl.Data.tag(heading, :bright)
+
+  defp field_line({label, value}, width) do
+    [first | rest] = value_lines(value)
+    under = String.duplicate(" ", width + 3)
+
+    [
+      Owl.Data.tag(String.pad_trailing(label, width), :faint),
+      "   ",
+      first | Enum.map(rest, &["\n", under, &1])
+    ]
   end
 
   # An empty list has no line, and a value still takes one.
@@ -281,6 +357,26 @@ defmodule Ehosctl.Output do
   """
   @spec next([String.t()]) :: text()
   def next(commands), do: commands("Next:", commands)
+
+  @doc """
+  The commands a person runs next, as `next/1` gives them, or `otherwise`, a sentence of what to
+  do that is no command, under `Next:` when no command is left to paste. A sentence that ends in a
+  colon introduces the commands, and is left out with them, as `what_to_do/2` leaves it out
+  (`Ehosctl.Failure.pasted/2`).
+
+      iex> Ehosctl.Output.next(["ehosctl env remove '-x'"], "Remove it in the console.")
+      ...> |> Ehosctl.Output.render(false)
+      ...> |> IO.chardata_to_string()
+      "Next:\\n  Remove it in the console."
+  """
+  @spec next([String.t()], String.t()) :: text()
+  def next(commands, otherwise) when is_binary(otherwise) do
+    case Failure.pasted(otherwise, commands) do
+      {_otherwise, [_ | _] = pasted} -> next(pasted)
+      {nil, []} -> []
+      {otherwise, []} -> ["Next:", "\n  ", otherwise]
+    end
+  end
 
   @doc """
   The commands that fix an error, to put under its first line, in the shape `next/1` has, after
@@ -368,7 +464,24 @@ defmodule Ehosctl.Output do
       " Remove it."
   """
   @spec offered(offer(), String.t()) :: String.t()
-  def offered(parts, otherwise \\ "") when is_list(parts) do
+  def offered(parts, otherwise \\ ""), do: spanned(parts, otherwise)
+
+  @doc """
+  A sentence that only refers to a command, such as what closes a tunnel or what an earlier step
+  ran, with the command between backquotes, or `otherwise`, as `offered/2` checks them. A
+  command a person runs now goes under `next/1` instead, or a warning's commands
+  ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)).
+
+      iex> Ehosctl.Output.mentioned(["It stays open until ", {:command, "ehosctl server tunnel --close"}, "."])
+      "It stays open until `ehosctl server tunnel --close`."
+
+      iex> Ehosctl.Output.mentioned(["It stays until ", {:command, "ehosctl env remove '-x'"}, "."], "It stays.")
+      "It stays."
+  """
+  @spec mentioned(offer(), String.t()) :: String.t()
+  def mentioned(parts, otherwise \\ ""), do: spanned(parts, otherwise)
+
+  defp spanned(parts, otherwise) when is_list(parts) do
     sentence = Enum.map_join(parts, &written/1)
     if Enum.all?(parts, &offerable?/1) and printable?(sentence), do: sentence, else: otherwise
   end
@@ -581,22 +694,42 @@ defmodule Ehosctl.Output do
 
   @doc """
   `parts`, each on its own line, those that are `nil` or `[]` left out, as a `next/1` with no
-  command left is; `""` is an empty line between two parts, and none is kept at the end.
+  command left is; `""` is an empty line between two parts. A `next/1` and a `warning/2` get an
+  empty line above them, unless they are the first line. Two empty lines together become one, and
+  none is kept at the end.
 
-      iex> Ehosctl.Output.lines([Ehosctl.Output.outcome(:unchanged, "Nothing to do."), nil, "", "Bye."])
+      iex> Ehosctl.Output.lines([
+      ...>   Ehosctl.Output.outcome(:done, "Signed in."),
+      ...>   nil,
+      ...>   Ehosctl.Output.next(["ehosctl status"])
+      ...> ])
       ...> |> Ehosctl.Output.render(false)
       ...> |> IO.chardata_to_string()
-      "· Nothing to do.\\n\\nBye."
+      "✓ Signed in.\\n\\nNext:\\n  ehosctl status"
   """
   @spec lines([text() | nil]) :: text()
   def lines(parts) do
     parts
     |> Enum.reject(&(&1 in [nil, []]))
-    |> Enum.reverse()
+    |> Enum.reduce([], &kept/2)
     |> Enum.drop_while(&(&1 == ""))
     |> Enum.reverse()
     |> Enum.intersperse("\n")
   end
+
+  # T-60: a part is told by the data `next/1` and `warning/2` build, never by its text, which a
+  # server may have written.
+  defp set_apart?(["Next:" | _commands]), do: true
+  defp set_apart?([%Owl.Tag{data: ["! " | _head]} | _explanation]), do: true
+  defp set_apart?(_part), do: false
+
+  # Builds the lines backwards. A part set apart gets an empty line above it unless it is first
+  # or one is there, and an empty line after another is dropped.
+  defp kept("", ["" | _lines] = lines), do: lines
+  defp kept(part, lines), do: [part | gap(set_apart?(part), lines)]
+
+  defp gap(true, [above | _lines] = lines) when above != "", do: ["" | lines]
+  defp gap(_set_apart?, lines), do: lines
 
   @doc """
   `text` as a terminal may print it: every string escaped as `shown_lines/1` escapes it, and

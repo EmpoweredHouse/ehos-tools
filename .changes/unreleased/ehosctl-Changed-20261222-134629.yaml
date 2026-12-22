@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server export` prints an empty line above its warning, so the warning stands apart from the values of the copy.
+time: 2026-12-22T13:46:29.275114+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754
