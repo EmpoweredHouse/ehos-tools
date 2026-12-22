@@ -28,16 +28,27 @@ defmodule Ehosctl.ShapesTest do
   test "judges no document call or graph prints as JSON, and judges what else they print" do
     rows = ~s([\n  {\n    "amount": 100\n  }\n]\n)
 
-    assert Shapes.exemption(~w(call ledger ledger.entries), rows) == {:permanent, ~w(call)}
+    assert Shapes.exemption(~w(call ledger ledger.entries), rows) == {:document, ~w(call)}
 
     assert Shapes.exemption(~w(graph office 0b9e --domain Office), ~s({"kind": "domain"}\n)) ==
-             {:permanent, ~w(graph)}
+             {:document, ~w(graph)}
 
     assert Shapes.exemption(~w(call ledger ledger.record_entry), "✓ Done: ledger.record_entry.\n") ==
              {nil, ~w(call)}
 
     assert Shapes.exemption(~w(call ledger ledger.entries), "[not json\n") == {nil, ~w(call)}
     assert Shapes.exemption(~w(whoami), rows) == {nil, ~w(whoami)}
+  end
+
+  test "judges stderr beside a document call prints as JSON" do
+    rows = ~s([\n  {\n    "amount": 100\n  }\n]\n)
+    argv = ~w(call ledger ledger.entries)
+
+    assert Ehosctl.Case.assert_shaped(argv, {rows, ""}) == :ok
+
+    assert_raise ExUnit.AssertionError, ~r/a block on stderr starts in no shape: Late\./, fn ->
+      Ehosctl.Case.assert_shaped(argv, {rows, "Late.\n"})
+    end
   end
 
   test "takes questions with their defaults on stderr, and no other line with brackets" do

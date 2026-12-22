@@ -203,18 +203,19 @@ defmodule Ehosctl.Shapes do
 
   @doc """
   The exemption from the rules of what `argv` printed on `stdout`, with its command's path
-  (`path/1`): for good, under `--json`, which is for scripts, for a path with every path under
-  it, or for a command that printed a document another wrote as one JSON document; or until a
-  change moves the command, by its path itself.
+  (`path/1`): for good, under `--json`, which is for scripts, or for a path with every path under
+  it; for stdout alone, when a command printed a document another wrote as one JSON document
+  (`:document`); or until a change moves the command, by its path itself.
   """
-  @spec exemption([String.t()], String.t()) :: {:permanent | :until_moved | nil, [String.t()]}
+  @spec exemption([String.t()], String.t()) ::
+          {:permanent | :document | :until_moved | nil, [String.t()]}
   def exemption(argv, stdout) do
     path = path(argv)
 
     cond do
       "--json" in argv -> {:permanent, path}
       Enum.any?(@permanent, &List.starts_with?(path, &1)) -> {:permanent, path}
-      path in @documents and document?(stdout) -> {:permanent, path}
+      path in @documents and document?(stdout) -> {:document, path}
       path in @exempt -> {:until_moved, path}
       true -> {nil, path}
     end
