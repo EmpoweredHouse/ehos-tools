@@ -147,15 +147,15 @@ defmodule Ehosctl.ServicesTest do
 
       assert ehosctl(["services", "list", "invoice-pdf", "--env", "production"], opts) ==
                {0,
-                "No callers of invoice-pdf in production. An application shows here when its " <>
-                  "deployment there asks to call invoice-pdf.\n", ""}
+                "· No callers of invoice-pdf in production.\n  An application shows here when " <>
+                  "its deployment there asks to call invoice-pdf.\n", ""}
 
       api(provider, "GET", @list, 200, listed("office", "application", []))
 
       assert ehosctl(["services", "list", "office", "--env", "production"], opts) ==
                {0,
-                "No utility services for office in production. A utility service shows here " <>
-                  "when the deployment of office there asks to call it.\n", ""}
+                "· No utility services for office in production.\n  A utility service shows " <>
+                  "here when the deployment of office there asks to call it.\n", ""}
     end
 
     test "--json prints the fields the API holds, and no other", %{provider: provider, opts: opts} do
@@ -216,8 +216,8 @@ defmodule Ehosctl.ServicesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Agreed: office can call invoice-pdf in production. EHOS starts the pods of " <>
-                  "office again with the address of invoice-pdf.\n", ""}
+                "✓ Agreed: office can call invoice-pdf in production.\n  EHOS starts the pods " <>
+                  "of office again with the address of invoice-pdf.\n", ""}
 
       {0, stdout, ""} = ehosctl(args ++ ["--json"], opts)
       assert JSON.decode!(stdout) == agreed
@@ -240,9 +240,9 @@ defmodule Ehosctl.ServicesTest do
                opts
              ) ==
                {0,
-                "Withdrew the service agreement: office cannot open a new connection to " <>
-                  "invoice-pdf in production. EHOS starts the pods of office again without the " <>
-                  "address.\n", ""}
+                "✓ Withdrew the service agreement: office cannot open a new connection to " <>
+                  "invoice-pdf in production.\n  EHOS starts the pods of office again without " <>
+                  "the address.\n", ""}
     end
 
     test "each refusal is printed in EHOS's words, with its kind's exit code",
@@ -325,9 +325,9 @@ defmodule Ehosctl.ServicesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Agreed for office to the hosts of invoice-pdf in production. While office " <>
-                  "asks, it can call invoice-pdf, and EHOS starts its pods again with the " <>
-                  "address.\n", ""}
+                "✓ Agreed for office to the hosts of invoice-pdf in production.\n  While " <>
+                  "office asks, it can call invoice-pdf, and EHOS starts its pods again with " <>
+                  "the address.\n", ""}
 
       {0, stdout, ""} = ehosctl(args ++ ["--json"], opts)
       assert JSON.decode!(stdout) == agreed
@@ -371,9 +371,9 @@ defmodule Ehosctl.ServicesTest do
                opts
              ) ==
                {0,
-                "Withdrew the agreement of office to the hosts of invoice-pdf in production. " <>
-                  "office cannot open a new connection to invoice-pdf, and EHOS starts its pods " <>
-                  "again without the address.\n", ""}
+                "✓ Withdrew the agreement of office to the hosts of invoice-pdf in " <>
+                  "production.\n  office cannot open a new connection to invoice-pdf, and EHOS " <>
+                  "starts its pods again without the address.\n", ""}
 
       assert requests(provider, "DELETE " <> @side_path) == [request(@side_path)]
     end

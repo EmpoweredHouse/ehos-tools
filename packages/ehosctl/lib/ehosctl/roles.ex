@@ -63,8 +63,11 @@ defmodule Ehosctl.Roles do
 
   defp text([], name),
     do:
-      "You and your agents hold no roles in #{name} that match. A role shows here after " <>
-        "someone binds it to you or to one of your agents."
+      Output.outcome(
+        :unchanged,
+        "You and your agents hold no roles in #{name} that match.",
+        "A role shows here after someone binds it to you or to one of your agents."
+      )
 
   # Columns as `ehosctl installations list` prints them: no borders.
   @columns ["ROLE", "HELD BY", "APPLICATION", "ENVIRONMENT", "NOTE"]

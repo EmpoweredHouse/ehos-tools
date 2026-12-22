@@ -217,8 +217,11 @@ defmodule Ehosctl.Secrets do
           refused: &in_use/1
         ],
         fn secret ->
-          "Deleted #{Refusal.shown(secret["name"])} of #{Refusal.shown(app)} " <>
-            "#{shown(place)}, and all its versions."
+          Output.outcome(
+            :done,
+            "Deleted #{Refusal.shown(secret["name"])} of #{Refusal.shown(app)} " <>
+              "#{shown(place)}, and all its versions."
+          )
         end
       )
     end
@@ -360,13 +363,17 @@ defmodule Ehosctl.Secrets do
   defp set_said(%{"secret" => secret, "rotated" => rotated}, app, place) do
     rolled =
       case length(rotated) do
-        0 -> ""
-        1 -> " 1 deployment rolls to it."
-        n -> " #{n} deployments roll to it."
+        0 -> nil
+        1 -> "1 deployment rolls to it."
+        n -> "#{n} deployments roll to it."
       end
 
-    "Set #{Refusal.shown(secret["name"])} of #{Refusal.shown(app)} #{shown(place)}: " <>
-      "version #{secret["version"]}." <> rolled
+    Output.outcome(
+      :done,
+      "Set #{Refusal.shown(secret["name"])} of #{Refusal.shown(app)} #{shown(place)}: " <>
+        "version #{secret["version"]}.",
+      rolled
+    )
   end
 
   # A deletion asks first, unless --yes; where nobody can answer, as in a job or a pipe, it is
@@ -437,8 +444,15 @@ defmodule Ehosctl.Secrets do
 
   defp table(app, place, []),
     do:
-      "#{Refusal.shown(app)} has no secrets #{shown(place)}. A secret shows here when a person " <>
-        "sets it with `ehosctl secrets set`."
+      Output.outcome(
+        :unchanged,
+        "#{Refusal.shown(app)} has no secrets #{shown(place)}.",
+        Output.mentioned([
+          "A secret shows here when a person sets it with ",
+          {:command, "ehosctl secrets set"},
+          "."
+        ])
+      )
 
   defp table(_app, _place, secrets) do
     secrets

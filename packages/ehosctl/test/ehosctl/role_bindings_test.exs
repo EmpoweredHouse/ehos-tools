@@ -141,7 +141,7 @@ defmodule Ehosctl.RoleBindingsTest do
       other = "11111111-2222-4333-8444-555555555555"
 
       assert ehosctl(~w(role-bindings list --to #{other}), opts) ==
-               {0, "They hold no role in the places where you manage role bindings.\n", ""}
+               {0, "· They hold no role in the places where you manage role bindings.\n", ""}
     end
 
     test "a binding that leaves out where it holds reads as null there",
@@ -330,7 +330,7 @@ defmodule Ehosctl.RoleBindingsTest do
                 """, ""}
 
       api(provider, "GET", "/api/v1/role-bindings/roles", 200, %{"roles" => []})
-      assert ehosctl(~w(role-bindings roles), opts) == {0, "No platform roles.\n", ""}
+      assert ehosctl(~w(role-bindings roles), opts) == {0, "· No platform roles.\n", ""}
     end
 
     test "an answer that is not a list of roles is not printed as one",
@@ -647,7 +647,7 @@ defmodule Ehosctl.RoleBindingsTest do
       })
 
       assert ehosctl(["role-bindings", "unbind", String.upcase(@binding)], opts) ==
-               {0, "Removed the role binding ledger.clerk, #{@binding}.\n", ""}
+               {0, "✓ Removed the role binding ledger.clerk, #{@binding}.\n", ""}
     end
 
     test "an unbinding EHOS says it did of another binding is not taken for this one",

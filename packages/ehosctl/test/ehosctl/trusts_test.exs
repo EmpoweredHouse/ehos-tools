@@ -65,7 +65,7 @@ defmodule Ehosctl.TrustsTest do
 
       assert ehosctl(["trusts", "list", "--app", "ledger", "--removed"], opts) ==
                {0,
-                "ledger trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+                "· ledger trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
                 ""}
 
       assert FakeProvider.requests(provider, "GET #{@path}") == [
@@ -231,7 +231,7 @@ defmodule Ehosctl.TrustsTest do
                 """,
                 """
                 ! This installation has no GitHub App, so no one can link a GitHub account.
-                  EHOS refuses each job of this repository until the job's GitHub account is linked. Ask the installation administrator to run ehosctl upgrade --github-app.
+                  EHOS refuses each job of this repository until the job's GitHub account is linked. Ask the installation administrator to run `ehosctl upgrade --github-app`.
                 """}
     end
 
@@ -318,7 +318,7 @@ defmodule Ehosctl.TrustsTest do
 
       assert ehosctl(["trusts", "remove", String.upcase(@trust), "--app", "ledger"], opts) ==
                {0,
-                "Removed the trust of acme/ledger in ledger. EHOS refuses its next job, and " <>
+                "✓ Removed the trust of acme/ledger in ledger.\n  EHOS refuses its next job, and " <>
                   "each credential that EHOS already gave it.\n", ""}
     end
 

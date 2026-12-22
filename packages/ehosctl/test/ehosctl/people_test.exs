@@ -150,8 +150,9 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "list"], opts) ==
                {0,
-                "No people match. A person shows here after a people manager invites them. " <>
-                  "Change --state or --q to see other people.\n", ""}
+                "· No people match.\n" <>
+                  "  A person shows here after a people manager invites them. Change --state " <>
+                  "or --q to see other people.\n", ""}
 
       assert ehosctl(["people", "list", "--limit", "0"], opts) ==
                {2, "", "ehosctl: --limit must be a whole number of 1 or more.\n"}
@@ -274,7 +275,7 @@ defmodule Ehosctl.PeopleTest do
       end)
 
       assert ehosctl(["people", "invite", "alan@example.com", "--name", "Alan"], opts) ==
-               {0, "Invited alan@example.com. EHOS mailed a sign-in link to them.\n", ""}
+               {0, "✓ Invited alan@example.com.\n  EHOS mailed a sign-in link to them.\n", ""}
 
       assert requests(provider, "POST /api/v1/people") == [
                post_people(~S({"name":"Alan","email":"alan@example.com"}))
@@ -305,9 +306,9 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "invite", "ada@example.com"], opts) ==
                {0,
-                "Invited Ada Lovelace <ada@example.com>. This installation does not send mail, so " <>
-                  "EHOS sent no sign-in link. To give them a link, a people manager invites " <>
-                  "them again in the console.\n", ""}
+                "! Invited Ada Lovelace <ada@example.com>.\n" <>
+                  "  This installation does not send mail, so EHOS sent no sign-in link. To " <>
+                  "give them a link, a people manager invites them again in the console.\n", ""}
     end
 
     test "each refusal exits with its kind's code", %{provider: provider, opts: opts} do
@@ -342,7 +343,7 @@ defmodule Ehosctl.PeopleTest do
       stub_confirmation(provider)
       mock_terminal_answer("y\n")
 
-      assert {0, "Invited alan@example.com. EHOS mailed a sign-in link to them.\n", stderr} =
+      assert {0, "✓ Invited alan@example.com.\n  EHOS mailed a sign-in link to them.\n", stderr} =
                ehosctl(["people", "invite", "alan@example.com"], opts)
 
       # After the installation's name, which a terminal is shown first.
@@ -383,7 +384,7 @@ defmodule Ehosctl.PeopleTest do
       stub_confirmation(provider)
 
       assert ehosctl(["people", "invite", "alan@example.com", "--yes"], opts) ==
-               {0, "Invited alan@example.com. EHOS mailed a sign-in link to them.\n", ""}
+               {0, "✓ Invited alan@example.com.\n  EHOS mailed a sign-in link to them.\n", ""}
 
       assert invite_bodies(provider) == [%{"email" => "alan@example.com", "confirm" => true}]
     end
@@ -397,7 +398,8 @@ defmodule Ehosctl.PeopleTest do
       end)
 
       assert ehosctl(["people", "resend-invitation", "7a2d-alan"], opts) ==
-               {0, "EHOS sent alan@example.com the invitation link of their application again.\n",
+               {0,
+                "✓ EHOS sent alan@example.com the invitation link of their application again.\n",
                 ""}
 
       {0, stdout, ""} = ehosctl(["people", "resend-invitation", "7a2d-alan", "--json"], opts)
@@ -442,7 +444,7 @@ defmodule Ehosctl.PeopleTest do
       end)
 
       assert ehosctl(["people", "rename", "grace@example.com", "Grace Hopper"], opts) ==
-               {0, "Renamed grace@example.com to Grace Hopper.\n", ""}
+               {0, "✓ Renamed grace@example.com to Grace Hopper.\n", ""}
 
       assert requests(provider, "GET /api/v1/people") == [
                get_people(%{
@@ -468,7 +470,7 @@ defmodule Ehosctl.PeopleTest do
       end)
 
       assert ehosctl(["people", "rename", "6f1c-ada", ""], opts) ==
-               {0, "Removed the name of ada@example.com.\n", ""}
+               {0, "✓ Removed the name of ada@example.com.\n", ""}
 
       assert requests(provider, "PATCH /api/v1/people/6f1c-ada") == [
                %{
@@ -492,7 +494,7 @@ defmodule Ehosctl.PeopleTest do
       end)
 
       assert ehosctl(["people", "rename", "6f1c-ada", "  "], opts) ==
-               {0, "Removed the name of ada@example.com.\n", ""}
+               {0, "✓ Removed the name of ada@example.com.\n", ""}
     end
 
     test "disable and enable", %{provider: provider, opts: opts} do
@@ -506,8 +508,9 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "disable", "ada@example.com"], opts) ==
                {0,
-                "Disabled Ada Lovelace <ada@example.com>. Their sign-in has ended, and each " <>
-                  "credential that they hold stops working within 10 minutes.\n", ""}
+                "✓ Disabled Ada Lovelace <ada@example.com>.\n" <>
+                  "  Their sign-in has ended, and each credential that they hold stops working " <>
+                  "within 10 minutes.\n", ""}
 
       {0, stdout, ""} = ehosctl(["people", "enable", "grace@example.com", "--json"], opts)
       assert JSON.decode!(stdout) == %{"person" => %{@grace | "state" => "joined"}}
@@ -530,8 +533,8 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "reset-password", "ada@example.com"], opts) ==
                {0,
-                "EHOS sent Ada Lovelace <ada@example.com> a link that sets a new password. " <>
-                  "Their password works until they set a new one.\n", ""}
+                "✓ EHOS sent Ada Lovelace <ada@example.com> a link that sets a new password.\n" <>
+                  "  Their password works until they set a new one.\n", ""}
 
       {0, stdout, ""} = ehosctl(["people", "reset-password", "6f1c-ada", "--json"], opts)
       assert JSON.decode!(stdout) == %{"person" => @ada, "delivery" => "mailed"}
@@ -550,8 +553,8 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "reset-password", "6f1c-ada"], opts) ==
                {0,
-                "EHOS sent Ada Lovelace <ada@example.com> a new invitation link. They have not " <>
-                  "joined yet.\n", ""}
+                "✓ EHOS sent Ada Lovelace <ada@example.com> a new invitation link.\n" <>
+                  "  They have not joined yet.\n", ""}
     end
 
     test "reset-password prints each refusal in EHOS's words", %{provider: provider, opts: opts} do
@@ -733,10 +736,14 @@ defmodule Ehosctl.PeopleTest do
                opts
              ) ==
                {0,
-                "Tell this code to Ada Lovelace <ada@example.com> yourself, for example by " <>
-                  "telephone: ABCDE-FGHJK\nIt works one time, until 22 December 2026, 15:30 UTC. With " <>
-                  "it, they confirm a change of their email address without their present " <>
-                  "mailbox. EHOS does not show it again.\n", ""}
+                """
+                ✓ EHOS made a code for Ada Lovelace <ada@example.com>.
+                  Code          ABCDE-FGHJK
+                  Works until   22 December 2026, 15:30 UTC
+
+                Tell the code to them yourself, for example by telephone. EHOS does not show it again.
+                It works one time. With it, they confirm a change of their email address without their present mailbox.
+                """, ""}
 
       {0, stdout, ""} =
         ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "email-change", "--json"], opts)
@@ -825,8 +832,8 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "sign-out", "GRACE@example.com"], opts) ==
                {0,
-                "Signed out all terminals of Grace <grace@example.com>. 2 terminals were signed " <>
-                  "in. Their commands stop within 10 minutes.\n", ""}
+                "✓ Signed out all terminals of Grace <grace@example.com>.\n" <>
+                  "  2 terminals were signed in. Their commands stop within 10 minutes.\n", ""}
 
       assert requests(provider, "GET /api/v1/people") == [
                get_people(%{
@@ -847,14 +854,16 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "sign-out", "6f1c-ada"], opts) ==
                {0,
-                "Signed out all terminals of the person 6f1c-ada. 1 terminal was signed in. Its " <>
-                  "commands stop within 10 minutes.\n", ""}
+                "✓ Signed out all terminals of the person 6f1c-ada.\n" <>
+                  "  1 terminal was signed in. Its commands stop within 10 minutes.\n", ""}
 
       sign_out_answers(provider, fn _ -> {200, %{"signed_out" => 0}} end)
 
       assert ehosctl(["people", "sign-out", "alan@example.com"], opts) ==
-               {0, "Signed out all terminals of alan@example.com. No terminal was signed in.\n",
-                ""}
+               {0, "· No terminal of alan@example.com was signed in.\n", ""}
+
+      assert ehosctl(["people", "sign-out", "6f1c-ada"], opts) ==
+               {0, "· No terminal of the person 6f1c-ada was signed in.\n", ""}
 
       assert ehosctl(["people", "sign-out", "6f1c-ada", "--json"], opts) ==
                {0, ~s({"signed_out":0}\n), ""}
@@ -868,6 +877,7 @@ defmodule Ehosctl.PeopleTest do
              ]
 
       assert requests(provider, "DELETE /api/v1/people/6f1c-ada/terminals") == [
+               sign_out_request("6f1c-ada"),
                sign_out_request("6f1c-ada"),
                sign_out_request("6f1c-ada")
              ]

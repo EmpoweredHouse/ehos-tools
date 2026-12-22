@@ -736,6 +736,25 @@ defmodule Ehosctl.OutputTest do
       assert shown(Output.next([named], "To remove it, run:")) == ""
       assert shown(Output.next([], "To remove it, run:")) == ""
     end
+
+    test "print nothing, not an empty Next:, when no command is left and the fallback is empty" do
+      named = "ehosctl env remove 'x\e' --installation office"
+
+      assert shown(Output.next([], "")) == ""
+      assert shown(Output.next([named], "")) == ""
+    end
+  end
+
+  describe "outcome/3" do
+    test "indent the explanation under the outcome, each of its lines" do
+      assert shown(Output.outcome(:unchanged, "No terminals.", "One shows here.\nAfter login.")) ==
+               "· No terminals.\n  One shows here.\n  After login."
+    end
+
+    test "leave out an explanation that is nil or empty" do
+      assert shown(Output.outcome(:done, "Removed.", nil)) == "✓ Removed."
+      assert shown(Output.outcome(:done, "Removed.", "")) == "✓ Removed."
+    end
   end
 
   describe "lines/1" do

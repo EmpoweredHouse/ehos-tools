@@ -116,7 +116,7 @@ defmodule Ehosctl.AssistantClients do
 
       {:ok,
        %{
-         text: table(clients) <> not_listed(known, installation),
+         text: Output.lines([table(clients) | not_listed(known, installation)]),
          json:
            %{assistant_clients: clients}
            |> maybe_put(:known_assistants, known)
@@ -254,16 +254,28 @@ defmodule Ehosctl.AssistantClients do
   defp older(_body), do: nil
 
   defp added(client),
-    do: "Listed #{Refusal.shown(client["url"])}. People can now sign in to EHOS from it."
+    do:
+      Output.outcome(
+        :done,
+        "Listed #{Refusal.shown(client["url"])}.",
+        "People can now sign in to EHOS from it."
+      )
 
   defp added(client, name),
     do:
-      "Listed #{Refusal.shown(name)} at #{Refusal.shown(client["url"])}. People can now sign " <>
-        "in to EHOS from it."
+      Output.outcome(
+        :done,
+        "Listed #{Refusal.shown(name)} at #{Refusal.shown(client["url"])}.",
+        "People can now sign in to EHOS from it."
+      )
 
   defp removed(client),
     do:
-      "Removed #{Refusal.shown(client["url"])}. EHOS ends each sign-in from it within 10 minutes."
+      Output.outcome(
+        :done,
+        "Removed #{Refusal.shown(client["url"])}.",
+        "EHOS ends each sign-in from it within 10 minutes."
+      )
 
   # What a listed client is (eh-os `docs/installation-api.md`); fields a later EHOS adds are
   # dropped. `listed_by` is null when the person who listed it is gone.
@@ -322,8 +334,15 @@ defmodule Ehosctl.AssistantClients do
 
   defp table([]),
     do:
-      "No AI assistant clients. A client shows here when an administrator lists it with " <>
-        "ehosctl assistant-clients add."
+      Output.outcome(
+        :unchanged,
+        "No AI assistant clients.",
+        Output.mentioned([
+          "A client shows here when an administrator lists it with ",
+          {:command, "ehosctl assistant-clients add"},
+          "."
+        ])
+      )
 
   defp table(clients) do
     clients
@@ -341,12 +360,20 @@ defmodule Ehosctl.AssistantClients do
   @known_columns ["NAME", "AI ASSISTANT", "KIND", "HOST"]
 
   # The known assistants not listed yet, after the table, and how to list one.
-  defp not_listed(nil, _installation), do: ""
+  defp not_listed(nil, _installation), do: []
 
   defp not_listed(known, installation) do
     case Enum.reject(known, & &1["listed"]) do
-      [] -> ""
-      unlisted -> "\n\n" <> unlisted_table(unlisted) <> "\n" <> to_list(unlisted, installation)
+      [] ->
+        []
+
+      unlisted ->
+        [
+          "",
+          unlisted_table(unlisted),
+          host_not_named(Enum.all?(unlisted, & &1["host_named"])),
+          Output.next([Config.command("ehosctl assistant-clients add NAME", installation)])
+        ]
     end
   end
 
@@ -365,20 +392,11 @@ defmodule Ehosctl.AssistantClients do
       Output.table(rows, @known_columns)
   end
 
-  defp to_list(unlisted, installation) do
-    command = Config.command("ehosctl assistant-clients add NAME", installation)
-
-    Output.offered(
-      ["List one with ", {:command, command}, "."],
-      "List one with ehosctl assistant-clients add."
-    ) <> host_not_named(Enum.all?(unlisted, & &1["host_named"]))
-  end
-
-  defp host_not_named(true), do: ""
+  defp host_not_named(true), do: nil
 
   defp host_not_named(false),
     do:
-      "\nIf the installation does not name the host, the operator adds the host to the chart " <>
+      "If the installation does not name the host, the operator adds the host to the chart " <>
         "value governance.assistants.clientHosts. Then an administrator can list the AI assistant."
 
   defp host(true), do: "named"

@@ -238,7 +238,12 @@ defmodule Ehosctl.EnvParked do
   end
 
   defp shown(name, nil),
-    do: "EHOS could not read the messages parked in #{Refusal.shown(name)}. Try again later."
+    do:
+      Output.outcome(
+        :warning,
+        "EHOS could not read the messages parked in #{Refusal.shown(name)}.",
+        "Try again later."
+      )
 
   defp shown(name, parked) do
     Output.lines(

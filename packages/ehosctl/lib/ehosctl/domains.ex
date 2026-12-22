@@ -237,18 +237,35 @@ defmodule Ehosctl.Domains do
 
   defp listed([], nil, _installation),
     do:
-      "No domain is mapped. A domain shows here when a person maps it with `ehosctl domains " <>
-        "map` or on the Domains page of the console."
+      Output.outcome(
+        :unchanged,
+        "No domain is mapped.",
+        Output.mentioned([
+          "A domain shows here when a person maps it with ",
+          {:command, "ehosctl domains map"},
+          " or on the Domains page of the console."
+        ])
+      )
 
-  defp listed([], app, installation),
-    do:
-      "No domain is mapped to #{Refusal.shown(app)}. A domain shows here when a person maps it " <>
-        "with `ehosctl domains map` or on the Domains tab of the application in the console." <>
-        Output.offered([
-          " If the name is not an application of the installation, ",
+  defp listed([], app, installation) do
+    explanation =
+      [
+        Output.mentioned([
+          "A domain shows here when a person maps it with ",
+          {:command, "ehosctl domains map"},
+          " or on the Domains tab of the application in the console."
+        ]),
+        Output.mentioned([
+          "If the name is not an application of the installation, ",
           {:command, Config.command("ehosctl apps", installation)},
           " lists the applications."
         ])
+      ]
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.join("\n")
+
+    Output.outcome(:unchanged, "No domain is mapped to #{Refusal.shown(app)}.", explanation)
+  end
 
   defp listed(domains, _app, installation), do: listed(domains, installation)
 
@@ -282,7 +299,7 @@ defmodule Ehosctl.Domains do
   defp not_active(domain, installation),
     do:
       "A domain that is not active does not show its application yet. " <>
-        Output.offered(
+        Output.mentioned(
           [
             {:command, "ehosctl domains show #{Shell.word(domain)}"},
             " says what to change, as does #{console(installation, domain)}."
@@ -290,26 +307,30 @@ defmodule Ehosctl.Domains do
           "#{console_capital(installation, domain)} says what to change."
         )
 
-  defp mapped(mapping, installation),
-    do:
-      "Mapped #{Refusal.shown(mapping["name"])} to #{place(mapping)}.\n\n" <>
-        "Make this DNS record at the DNS provider of the domain:\n\n" <>
-        record_table(mapping["record"]) <>
-        "\n\nEHOS checks the record, then gets a certificate for the domain. " <>
-        Output.offered(
-          [
-            {:command, "ehosctl domains show #{Shell.word(mapping["name"])}"},
-            " shows the state, as does #{console(installation, mapping["name"])}."
-          ],
-          "#{console_capital(installation, mapping["name"])} shows the state."
-        ) <>
-        " The guide says how to make a record: " <>
-        @guide
+  defp mapped(mapping, installation) do
+    name = mapping["name"]
+
+    Output.lines([
+      Output.outcome(:done, "Mapped #{Refusal.shown(name)} to #{place(mapping)}."),
+      "",
+      "Make this DNS record at the DNS provider of the domain:",
+      "",
+      record_table(mapping["record"]),
+      "",
+      "EHOS checks the record, then gets a certificate for the domain. " <>
+        "#{console_capital(installation, name)} shows the state. " <>
+        "The guide says how to make a record: " <> @guide,
+      Output.next(["ehosctl domains show #{Shell.word(name)}"])
+    ])
+  end
 
   defp removed(mapping),
     do:
-      "Removed the mapping of #{Refusal.shown(mapping["name"])} to #{place(mapping)}. You can " <>
-        "remove its DNS record at the DNS provider of the domain."
+      Output.outcome(
+        :done,
+        "Removed the mapping of #{Refusal.shown(mapping["name"])} to #{place(mapping)}.",
+        "You can remove its DNS record at the DNS provider of the domain."
+      )
 
   defp shown(mapping, installation) do
     name = mapping["name"]

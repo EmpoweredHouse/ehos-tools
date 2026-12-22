@@ -98,7 +98,8 @@ defmodule Ehosctl.EnvParkedTest do
       api(provider, "GET", @path, 200, environment(nil))
 
       assert ehosctl(["env", "parked", "list", "staging"], opts) ==
-               {0, "EHOS could not read the messages parked in staging. Try again later.\n", ""}
+               {0, "! EHOS could not read the messages parked in staging.\n  Try again later.\n",
+                ""}
     end
 
     test "says an answer it cannot read was not what was asked", %{

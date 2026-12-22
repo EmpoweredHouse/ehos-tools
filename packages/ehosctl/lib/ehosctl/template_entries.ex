@@ -205,10 +205,16 @@ defmodule Ehosctl.TemplateEntries do
           look: look(place)
         ],
         fn entry ->
-          "Set the role entry #{Refusal.shown(entry["role"])} for #{person.shown} on " <>
-            "#{where(place)}: role entry #{Refusal.shown(entry["id"])}. The ephemeral " <>
-            "environments of #{Refusal.shown(app)} that EHOS makes from " <>
-            "#{Refusal.shown(template)} from now on give #{person.shown} this role."
+          Output.lines([
+            Output.outcome(
+              :done,
+              "Set the role entry #{Refusal.shown(entry["role"])} for #{person.shown} on " <>
+                "#{where(place)}.",
+              "The ephemeral environments of #{Refusal.shown(app)} that EHOS makes from " <>
+                "#{Refusal.shown(template)} from now on give #{person.shown} this role."
+            ),
+            Output.values([{"Role entry", Refusal.shown(entry["id"])}])
+          ])
         end
       )
     end
@@ -230,9 +236,13 @@ defmodule Ehosctl.TemplateEntries do
         look: look(place)
       ],
       fn entry ->
-        "Removed the role entry #{Refusal.shown(entry["role"])}, #{Refusal.shown(entry["id"])}, " <>
-          "from #{where(place)}. The ephemeral environments that EHOS makes from " <>
-          "#{Refusal.shown(template)} from now on do not get it. #{kept()}"
+        Output.outcome(
+          :done,
+          "Removed the role entry #{Refusal.shown(entry["role"])}, " <>
+            "#{Refusal.shown(entry["id"])}, from #{where(place)}.",
+          "The ephemeral environments that EHOS makes from #{Refusal.shown(template)} from " <>
+            "now on do not get it. #{kept()}"
+        )
       end
     )
   end
@@ -253,17 +263,23 @@ defmodule Ehosctl.TemplateEntries do
   defp run(:people, :agree, {app, template} = place, _parsed, opts),
     do:
       decide(opts, :post, place, fn %{"people_agreement" => agreement} ->
-        agreement_said(agreement, place) <>
-          " The ephemeral environments of #{Refusal.shown(app)} that EHOS makes " <>
-          "from #{Refusal.shown(template)} from now on get a people agreement."
+        Output.outcome(
+          :done,
+          held_said(agreement, place),
+          "The ephemeral environments of #{Refusal.shown(app)} that EHOS makes " <>
+            "from #{Refusal.shown(template)} from now on get a people agreement."
+        )
       end)
 
   defp run(:people, :withdraw, {_app, template} = place, _parsed, opts),
     do:
       decide(opts, :delete, place, fn _answer ->
-        "Withdrew the people agreement from #{where(place)}. The ephemeral environments that " <>
-          "EHOS makes from #{Refusal.shown(template)} from now on get no people " <>
-          "agreement from it. #{kept()}"
+        Output.outcome(
+          :done,
+          "Withdrew the people agreement from #{where(place)}.",
+          "The ephemeral environments that EHOS makes from #{Refusal.shown(template)} from " <>
+            "now on get no people agreement from it. #{kept()}"
+        )
       end)
 
   # EHOS answers a people agreement given or withdrawn as it answers `GET`, with the application
@@ -372,15 +388,19 @@ defmodule Ehosctl.TemplateEntries do
 
   defp agreement_said(nil, {app, template} = place),
     do:
-      "The environment template #{Refusal.shown(template)} holds no people agreement for " <>
-        "#{Refusal.shown(app)}." <>
-        Output.offered([
-          " Run ",
-          {:command, "ehosctl env template people agree #{shown_place(place)}"},
-          " to give one in advance."
-        ])
+      Output.lines([
+        Output.outcome(
+          :unchanged,
+          "The environment template #{Refusal.shown(template)} holds no people agreement " <>
+            "for #{Refusal.shown(app)}.",
+          "A people agreement shows here when a person gives one in advance."
+        ),
+        Output.next(["ehosctl env template people agree #{shown_place(place)}"])
+      ])
 
-  defp agreement_said(agreement, {app, template}),
+  defp agreement_said(agreement, place), do: Output.outcome(:done, held_said(agreement, place))
+
+  defp held_said(agreement, {app, template}),
     do:
       "The environment template #{Refusal.shown(template)} holds a people agreement for " <>
         "#{Refusal.shown(app)}, given in advance by " <>
@@ -389,15 +409,18 @@ defmodule Ehosctl.TemplateEntries do
 
   defp table([], {app, template}),
     do:
-      "The environment template #{Refusal.shown(template)} holds no role entries for " <>
-        "#{Refusal.shown(app)}." <>
-        Output.offered([
-          " Run ",
-          {:command,
-           "ehosctl env template role-entry set #{Shell.word(template)} ROLE " <>
-             "--app #{Shell.word(app)} --to WHO"},
-          " to add one."
+      Output.lines([
+        Output.outcome(
+          :unchanged,
+          "The environment template #{Refusal.shown(template)} holds no role entries for " <>
+            "#{Refusal.shown(app)}.",
+          "A role entry shows here when a person sets one."
+        ),
+        Output.next([
+          "ehosctl env template role-entry set #{Shell.word(template)} ROLE " <>
+            "--app #{Shell.word(app)} --to WHO"
         ])
+      ])
 
   defp table(entries, _place) do
     entries

@@ -54,6 +54,7 @@ defmodule Ehosctl.License do
   # end as expired, ends the wait first. The workstation's wall clock is not compared with the
   # license server's.
   @wait_ms :timer.minutes(65)
+  @answered "EHOS sent the report, and the license server answered."
 
   @impl Ehosctl.Command
   def name, do: :license
@@ -226,7 +227,7 @@ defmodule Ehosctl.License do
         only: &refresh_readable(&1, installation),
         look: @look
       ],
-      &(refreshed_said(&1) <> "\n\n" <> shown(&1, installation))
+      &Output.lines([refreshed_said(&1), "", shown(&1, installation)])
     )
   end
 
@@ -280,27 +281,36 @@ defmodule Ehosctl.License do
   # The address is a credential for 10 minutes: it goes to stdout, the only place it is written,
   # and to no program's arguments, which another user of the computer can read.
   defp page_said(page, installation) do
-    """
-    Open this address in a browser to ask EmpoweredHouse for an Enterprise license:
-
-        #{page["url"]}
-
-    The address works one time, until #{Output.date(page["expires_at"])}. Do not give it to another
-    person: whoever opens it can ask for this installation.
-    """ <>
-      Output.offered([
+    Output.lines([
+      Output.outcome(
+        :done,
+        "Got the address of a page to ask EmpoweredHouse for an Enterprise license.",
+        "Open the address in a browser. It works one time, until " <>
+          "#{Output.date(page["expires_at"])}.\nDo not give it to another person: whoever " <>
+          "opens it can ask for this installation."
+      ),
+      "",
+      Output.values([{"Address", page["url"]}]),
+      "",
+      Output.mentioned([
         {:command, Config.command(@look, installation)},
         " shows the state of the request."
       ])
+    ])
   end
 
-  defp extent_said(%{"full" => true}), do: "EHOS sends the full report from now on."
+  defp extent_said(%{"full" => true}),
+    do: Output.outcome(:done, "EHOS sends the full report from now on.")
 
   defp extent_said(%{"full" => false}),
     do:
-      "EHOS sends only the minimum of the report from now on. The minimum names the " <>
-        "installation, the license and the version of EHOS. In an EHOS newer than 0.45.0, " <>
-        "the minimum also names the digest and the commit of the image that runs."
+      Output.outcome(
+        :done,
+        "EHOS sends only the minimum of the report from now on.",
+        "The minimum names the installation, the license and the version of EHOS. In an EHOS " <>
+          "newer than 0.45.0, the minimum also names the digest and the commit of the image " <>
+          "that runs."
+      )
 
   defp readable(body, installation) do
     {:ok, reading} = reading(body, installation)
@@ -338,54 +348,74 @@ defmodule Ehosctl.License do
   defp refreshed?(%{"refreshed" => _malformed}, _reading), do: false
   defp refreshed?(_older, _reading), do: true
 
-  defp refreshed_said(%{"refreshed" => refreshed} = reading) do
-    [
-      refreshed["report"] == "answered" &&
-        "EHOS sent the report, and the license server answered.",
-      refreshed["registration"] &&
-        registration_now(refreshed["registration"], reading["registration"])
-    ]
-    |> Enum.filter(& &1)
-    |> case do
-      [] -> "The license server sent nothing new."
-      sentences -> Enum.join(sentences, " ")
-    end
+  # What the refresh did first, and the state of the registration under it, when it has one.
+  defp refreshed_said(%{"refreshed" => %{"report" => "answered"} = refreshed} = reading),
+    do:
+      Output.outcome(
+        :done,
+        @answered,
+        refreshed["registration"] &&
+          Enum.join(registration_now(refreshed["registration"], reading["registration"]), " ")
+      )
+
+  defp refreshed_said(%{"refreshed" => %{"registration" => state}} = reading)
+       when is_binary(state) do
+    [head | explanation] = registration_now(state, reading["registration"])
+    Output.outcome(registration_ending(state), head, Enum.join(explanation, " "))
   end
 
-  defp refreshed_said(_reading), do: "EHOS sent the report, and the license server answered."
+  defp refreshed_said(%{"refreshed" => _nothing}),
+    do: Output.outcome(:unchanged, "The license server sent nothing new.")
 
+  defp refreshed_said(_reading), do: Output.outcome(:done, @answered)
+
+  # The sentences of the state of a registration, the first one its outcome.
   defp registration_now("pending", registration),
-    do:
+    do: [
       "The license server has not sent the license for the code " <>
-        "#{Refusal.shown(registration["user_code"])} yet. Enter the code on the license " <>
-        "server. EHOS asks for the license again at the interval that the license server sets."
+        "#{Refusal.shown(registration["user_code"])} yet.",
+      "Enter the code on the license server.",
+      "EHOS asks for the license again at the interval that the license server sets."
+    ]
 
-  defp registration_now("registered", _registration), do: "The installation is registered."
-  defp registration_now(state, _registration), do: registration_ended(state)
+  defp registration_now("registered", _registration), do: ["The installation is registered."]
+  defp registration_now(state, _registration), do: [registration_ended(state)]
+
+  defp registration_ending("pending"), do: :unchanged
+  defp registration_ending("registered"), do: :done
+  defp registration_ending(_ended), do: :warning
 
   # The address and the code each have a line of their own, bold at a terminal, so that a person
   # finds them at once and copies them whole.
   defp code_lines(registration, installation) do
     address = registration["verification_uri_complete"] || registration["verification_uri"]
 
-    [
-      "Open the address, sign in and enter the code.\n\n",
+    Output.lines([
+      Output.outcome(
+        :done,
+        "Started the registration of the installation.",
+        "Open the address, sign in and enter the code."
+      ),
+      "",
       Output.values([
         {"Address", Refusal.shown(address)},
         {"Code", Refusal.shown(registration["user_code"])},
         {"Ends", Output.date(registration["expires_at"])}
       ]),
-      "\n\n",
-      Output.offered(
-        [
-          "Compare the installation identifier on that page with the one that ",
-          {:command, Config.command("ehosctl license show", installation)},
-          " prints."
-        ],
-        "Compare the installation identifier on that page with the identifier of this " <>
-          "installation."
-      )
-    ]
+      "",
+      [
+        "  ",
+        Output.mentioned(
+          [
+            "Compare the installation identifier on that page with the one that ",
+            {:command, Config.command("ehosctl license show", installation)},
+            " prints."
+          ],
+          "Compare the installation identifier on that page with the identifier of this " <>
+            "installation."
+        )
+      ]
+    ])
   end
 
   defp waited(registration, true = _no_wait, json?, opts) do
@@ -440,8 +470,11 @@ defmodule Ehosctl.License do
       {:ok,
        %{
          text:
-           "The installation is registered.\n\n" <>
-             shown(reading, Keyword.fetch!(opts, :installation)),
+           Output.lines([
+             Output.outcome(:done, "The installation is registered."),
+             "",
+             shown(reading, Keyword.fetch!(opts, :installation))
+           ]),
          json: reading
        }}
 
@@ -639,17 +672,21 @@ defmodule Ehosctl.License do
 
   defp install_refused(_body, _installation), do: nil
 
-  defp installed(license, look),
-    do:
-      "Installed the #{edition(license["edition"])} license for #{Refusal.shown(license["org"])}." <>
-        in_force(license["in_force"], look)
+  defp installed(license, look) do
+    said =
+      "Installed the #{edition(license["edition"])} license for #{Refusal.shown(license["org"])}."
 
-  defp in_force(true, _look), do: " It is in force."
+    in_force(license["in_force"], said, look)
+  end
 
-  defp in_force(false, look),
+  defp in_force(true, said, _look), do: Output.outcome(:done, said, "It is in force.")
+
+  defp in_force(false, said, look),
     do:
-      " It is not in force now." <>
-        Output.offered([" ", {:command, look}, " shows the license in force."])
+      Output.lines([
+        Output.outcome(:warning, said, "It is not in force now."),
+        Output.next([look])
+      ])
 
   defp shown(reading, installation) do
     """
@@ -767,7 +804,14 @@ defmodule Ehosctl.License do
 
   defp table([]),
     do:
-      "No licenses. A license shows here when an administrator installs one with ehosctl license install."
+      Output.mentioned(
+        [
+          "No licenses. A license shows here when an administrator installs one with ",
+          {:command, "ehosctl license install"},
+          "."
+        ],
+        "No licenses."
+      )
 
   defp table(licenses) do
     licenses
