@@ -773,6 +773,9 @@ defmodule Ehosctl.PeopleTest do
         {409, "mail_required",
          "EHOS did not give a code. This installation does not send email, so the person " <>
            "cannot change their email address.", 1},
+        {409, "no_change",
+         "EHOS did not give a code. The person has no change of email address that waits for " <>
+           "their present mailbox. Ask them to ask for the change first.", 1},
         {404, "not_found", "That person no longer exists.", 1}
       ]
 
