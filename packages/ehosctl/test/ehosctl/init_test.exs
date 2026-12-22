@@ -63,6 +63,35 @@ defmodule Ehosctl.InitTest do
                 "well, or leave them out.\n"}
   end
 
+  test "--license-holder reaches the installer, and the command that runs init again",
+       %{tmp_dir: dir} do
+    {3, "", stderr, ran} =
+      init(["shop"], archives: dir, license_holder: "Acme Ltd", status: failing_at("run"))
+
+    assert ran == Enum.take(runs("shop", dir, "Acme Ltd"), 8)
+    assert String.ends_with?(stderr, "\n  ehosctl init shop --license-holder='Acme Ltd'\n")
+  end
+
+  # The installer refuses a line break too, but Igniter then still answers `:ok`.
+  test "refuses a --license-holder that is blank or not on one line, and runs nothing" do
+    for holder <- ["", " ", "Acme\nLtd", "Acme\r", "Acme\e[2J"] do
+      assert ehosctl(["init", "shop", "--license-holder", holder], []) ==
+               {2, "",
+                "ehosctl: --license-holder is the name of the copyright holder, on one line. " <>
+                  "Give a name with no line break and no control character, or leave out the " <>
+                  "option.\n"}
+    end
+  end
+
+  test "refuses --license-holder with --service, and writes nothing", %{tmp_dir: dir} do
+    assert ehosctl(["init", "shop", "--service", "--license-holder", "Acme"], dir: dir) ==
+             {2, "",
+              "ehosctl: --license-holder is for an application. ehosctl writes no LICENSE for a " <>
+                "utility service. Leave out --license-holder, or leave out --service.\n"}
+
+    assert File.ls!(dir) == []
+  end
+
   test "runs every step under the pinned toolchain, with archives kept apart, and says each",
        %{tmp_dir: dir} do
     assert init(["shop"], archives: dir) ==
@@ -479,7 +508,7 @@ defmodule Ehosctl.InitTest do
   end
 
   # Every program `init` runs for the application `name`, with archives in `archives`, in order.
-  defp runs(name, archives) do
+  defp runs(name, archives, license_holder \\ nil) do
     tools = ["erlang@#{Template.erlang()}", "elixir@#{Template.elixir()}"]
     exec = ["exec" | tools] ++ ["--"]
     tools_first = {"MISE_ACTIVATE_AGGRESSIVE", "1"}
@@ -515,7 +544,8 @@ defmodule Ehosctl.InitTest do
       {"/bin/mise", ["-C", name | exec] ++ ["mix", "deps.update", "igniter"], with_archives},
       {"/bin/mise",
        ["-C", name | exec] ++
-         ["mix", "run", "--no-start", "-e", Template.install_expression(dep)], with_archives},
+         ["mix", "run", "--no-start", "-e", Template.install_expression(dep, license_holder)],
+       with_archives},
       {"/bin/mise", exec ++ ["mix", "local.hex", "--force", "--if-missing"], [tools_first]},
       {"/bin/mise", ["trust", "#{name}/.tool-versions"], []},
       # Formatted before the first commit, so CI's `mix format` gate passes as generated

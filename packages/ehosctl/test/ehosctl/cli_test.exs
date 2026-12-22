@@ -291,7 +291,7 @@ defmodule Ehosctl.CLITest do
     Create a new EHOS application in the directory NAME. With --service, write the files of the utility service NAME in this directory.
 
     USAGE:
-        ehosctl init [--service] [--port PORT] [--health-port PORT] [--ready PATH] [--live PATH] [--memory MEMORY] NAME
+        ehosctl init [--service] [--license-holder HOLDER] [--port PORT] [--health-port PORT] [--ready PATH] [--live PATH] [--memory MEMORY] NAME
 
     ARGS:
 
@@ -310,16 +310,20 @@ defmodule Ehosctl.CLITest do
 
     OPTIONS:
 
-        --port               With --service, the port of the API, from 1024. The
-                             default is 8080.
-        --health-port        With --service, the port of the health check, from
-                             1024. The default is 8081.
-        --ready              With --service, the path that answers when the service
-                             is ready. The default is /ready.
-        --live               With --service, the path that answers while the service
-                             is alive. The default is /live.
-        --memory             With --service, the memory the service needs, such as
-                             512Mi. The default is 256Mi.
+        --license-holder        The person or company that holds the copyright of
+                                the application. Its LICENSE, the Apache License
+                                2.0, names this holder. Without the option, LICENSE
+                                has a placeholder to replace.
+        --port                  With --service, the port of the API, from 1024. The
+                                default is 8080.
+        --health-port           With --service, the port of the health check, from
+                                1024. The default is 8081.
+        --ready                 With --service, the path that answers when the
+                                service is ready. The default is /ready.
+        --live                  With --service, the path that answers while the
+                                service is alive. The default is /live.
+        --memory                With --service, the memory the service needs, such
+                                as 512Mi. The default is 256Mi.
 
     Plane: local. This command works on this machine only, and needs no EHOS.
 

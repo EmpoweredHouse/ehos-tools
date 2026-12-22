@@ -111,25 +111,60 @@ defmodule Ehosctl.Init do
               "that exists."
         ]
       ],
-      options: Ehosctl.InitService.options()
+      options:
+        [
+          license_holder: [
+            long: "--license-holder",
+            value_name: "HOLDER",
+            help:
+              "The person or company that holds the copyright of the application. Its LICENSE, " <>
+                "the Apache License 2.0, names this holder. Without the option, LICENSE has a " <>
+                "placeholder to replace."
+          ]
+        ] ++ Ehosctl.InitService.options()
     ]
   end
 
   @impl Ehosctl.Command
   # Past `run/2`'s own help: the name Optimus read is a name, `-h` after `--` included.
-  def call([], %Optimus.ParseResult{args: %{name: name}, flags: %{service: true}} = parsed, opts),
-    do: Ehosctl.InitService.create(name, parsed.options, opts)
+  def call([], %Optimus.ParseResult{args: %{name: name}, flags: %{service: true}} = parsed, opts) do
+    case Map.pop(parsed.options, :license_holder) do
+      {nil, options} ->
+        Ehosctl.InitService.create(name, options, opts)
+
+      {_holder, _options} ->
+        {:error, :invalid,
+         "--license-holder is for an application. ehosctl writes no LICENSE for a utility " <>
+           "service. Leave out --license-holder, or leave out --service."}
+    end
+  end
 
   def call([], %Optimus.ParseResult{args: %{name: name}, options: options}, opts) do
+    {holder, options} = Map.pop(options, :license_holder)
+
     case for({option, value} when value != nil <- options, do: option) do
       [] ->
-        create([name], opts)
+        with :ok <- check_holder(holder),
+             do: create([name], Keyword.put(opts, :license_holder, holder))
 
       given ->
         {:error, :invalid,
          "#{Enum.map_join(Enum.sort(given), " and ", &"--#{String.replace(to_string(&1), "_", "-")}")} " <>
            for_a_service(length(given))}
     end
+  end
+
+  # Checked before any step: the installer refuses a line break too, but Igniter then still answers
+  # `:ok`, so `init` would report an application that has no `ehos_app`.
+  defp check_holder(nil), do: :ok
+
+  defp check_holder(holder) do
+    if String.trim(holder) != "" and Shell.printable?(holder),
+      do: :ok,
+      else:
+        {:error, :invalid,
+         "--license-holder is the name of the copyright holder, on one line. Give a name with no " <>
+           "line break and no control character, or leave out the option."}
   end
 
   defp for_a_service(1), do: "is for a utility service. Give --service as well, or leave it out."
@@ -160,7 +195,11 @@ defmodule Ehosctl.Init do
          {:ok, git} <- find_git(),
          0 <-
            name
-           |> steps(mise, Keyword.get_lazy(opts, :archives, &archives_dir/0), git: git, dep: dep)
+           |> steps(mise, Keyword.get_lazy(opts, :archives, &archives_dir/0),
+             git: git,
+             dep: dep,
+             license_holder: opts[:license_holder]
+           )
            |> Enum.reject(&satisfied?/1)
            |> run_steps() do
       Output.result(%{text: created(name), json: nil}, false)
@@ -206,14 +245,16 @@ defmodule Ehosctl.Init do
   end
 
   @doc """
-  The commands `init` runs, in order. `opts` name git's executable (`:git`) and the
-  `ehos_app` dependency to install (`:dep`, by default `Ehosctl.Template.install_dep/0`'s).
+  The commands `init` runs, in order. `opts` name git's executable (`:git`), the
+  `ehos_app` dependency to install (`:dep`, by default `Ehosctl.Template.install_dep/0`'s) and
+  the holder that the project's LICENSE names (`:license_holder`, by default none).
   """
   @spec steps(String.t(), String.t(), Path.t(), keyword()) :: [step]
   def steps(name, mise, archives, opts \\ []) do
     env = [{"MIX_ARCHIVES", archives}]
     git = Keyword.get(opts, :git, "git")
     dep = Keyword.get_lazy(opts, :dep, fn -> elem(Template.install_dep(), 1) end)
+    holder = opts[:license_holder]
 
     # Once generation has started the directory exists, and a second `init` refuses it,
     # so a failure from here on says what is left behind. After generation the project
@@ -221,7 +262,7 @@ defmodule Ehosctl.Init do
     left_behind =
       Failure.new(" #{name}/ can be half generated.",
         advice: "Remove #{name}/, then run the command again:",
-        to_do: ["ehosctl init " <> Shell.word(name)]
+        to_do: ["ehosctl init " <> Shell.word(name) <> again(holder)]
       )
 
     [
@@ -313,7 +354,7 @@ defmodule Ehosctl.Init do
       step_in(
         name,
         mise,
-        ["mix", "run", "--no-start", "-e", Template.install_expression(dep)],
+        ["mix", "run", "--no-start", "-e", Template.install_expression(dep, holder)],
         env,
         "Installing ehos_app in #{name}/",
         left_behind
@@ -361,6 +402,10 @@ defmodule Ehosctl.Init do
       )
     ] ++ first_commit(name, git)
   end
+
+  # The option as the person gave it, for the command that runs `init` again.
+  defp again(nil), do: ""
+  defp again(holder), do: " --license-holder=" <> Shell.word(holder)
 
   # What `igniter.new` would have committed, had it run last. The first branch is `main`, not
   # `init.defaultBranch`, whose default is still `master` in the git most Linux distributions

@@ -51,7 +51,7 @@ defmodule Ehosctl.Template do
   @template_version version
   # The ehos_contract release that `ehos_app` @template_version pins (T-11), said by `--version`;
   # `Ehosctl.TemplateTest` holds it to that commit's installer.
-  @ehos_contract_version "0.22.0"
+  @ehos_contract_version "0.23.0"
 
   @phx_new_args "--database postgres"
 
@@ -181,13 +181,26 @@ defmodule Ehosctl.Template do
   The Elixir `init` runs in the new project, with `mix run --no-start`, to install `dep`
   and run its installer with `--example`. `mix run --no-start` starts no application,
   and Igniter's own Mix tasks start `:rewrite` before they use it.
+
+  `license_holder` is the copyright holder that the project's LICENSE names, or `nil` for the
+  placeholder that the installer writes.
   """
-  @spec install_expression({:ehos_app, keyword()} | {:ehos_app, String.t(), keyword()}) ::
-          String.t()
-  def install_expression(dep) do
+  @spec install_expression(
+          {:ehos_app, keyword()} | {:ehos_app, String.t(), keyword()},
+          String.t() | nil
+        ) :: String.t()
+  def install_expression(dep, license_holder \\ nil) do
+    argv = ["--example", "--yes" | license_holder(license_holder)]
+
+    # `inspect/1` alone cuts a long string short, which is another expression.
     "{:ok, _} = Application.ensure_all_started(:rewrite); " <>
-      "Igniter.Util.Install.install([#{inspect(dep)}], [\"--example\", \"--yes\"])"
+      "Igniter.Util.Install.install([#{inspect(dep)}], " <>
+      "#{inspect(argv, limit: :infinity, printable_limit: :infinity)})"
   end
+
+  # One element: `OptionParser` reads a separate value that starts with `-` as another option.
+  defp license_holder(nil), do: []
+  defp license_holder(holder), do: ["--license-holder=" <> holder]
 
   defp github_opts(ref), do: [github: @template_repo, sparse: "packages/ehos_app"] ++ ref
 end

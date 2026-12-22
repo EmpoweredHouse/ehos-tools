@@ -315,6 +315,24 @@ defmodule Ehosctl.TemplateTest do
                  ~s|Igniter.Util.Install.install([{:ehos_app, [path: "/abs/ehos_app", | <>
                  ~s|override: true]}], ["--example", "--yes"])|
     end
+
+    # `inspect/1` cuts a string of more than 4096 bytes short, and `OptionParser` reads a
+    # separate value that starts with `-` as an option.
+    test "gives the installer the license holder whole, as one argument" do
+      dep = {:ehos_app, path: "/abs/ehos_app", override: true}
+
+      for holder <- [
+            "Acme Sp. z o.o.",
+            "-Acme",
+            ~S(A "quoted" \ #{:name} Łódź),
+            String.duplicate("a", 5000)
+          ] do
+        {:ok, {_block, _, [_started, {_install, _, [_deps, argv]}]}} =
+          dep |> Template.install_expression(holder) |> Code.string_to_quoted()
+
+        assert argv == ["--example", "--yes", "--license-holder=" <> holder]
+      end
+    end
   end
 
   defp git(args), do: System.cmd("git", args, stderr_to_stdout: true)
