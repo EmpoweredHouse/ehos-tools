@@ -229,6 +229,8 @@ defmodule Ehosctl.Doctor do
   defp administrators_json(name, {:error, _kind, message}),
     do: %{installation: name, error: text_of(message)}
 
+  # A refusal of `Ehosctl.Server`, such as a name with no server here, is a failure, not text.
+  defp text_of(%Ehosctl.Failure{} = failure), do: text_of(to_string(failure))
   defp text_of(message), do: message |> Output.render(false) |> IO.chardata_to_string()
 
   # `require_auth`, which `ehosctl db connect` gives psql, came with libpq 16.

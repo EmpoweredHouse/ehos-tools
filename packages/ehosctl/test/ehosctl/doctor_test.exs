@@ -365,6 +365,21 @@ defmodule Ehosctl.DoctorTest do
   end
 
   # eh-os#1836: doctor read the server only with --installation.
+  test "says that it cannot read the administrators of an installation with no server here", %{
+    tmp_dir: home
+  } do
+    stub_home(with_oci(home))
+
+    assert {0, stdout, ""} = ehosctl(~w(doctor --installation nowhere), [])
+
+    assert stdout |> String.split("\n\n") |> List.last() ==
+             "Installation administrators of nowhere:\n! ehosctl could not read them: This " <>
+               "computer has no server for the installation nowhere, or for another " <>
+               "installation in #{Path.join(home, ".ehos")}. Make one, where PROVIDER is one " <>
+               "of aws, gcp, oci, ovh: `ehosctl server up --provider PROVIDER --installation " <>
+               "nowhere`.\n"
+  end
+
   test "without --installation, reads the administrators of the installation that " <>
          "EHOSCTL_INSTALLATION names",
        %{tmp_dir: home} do
