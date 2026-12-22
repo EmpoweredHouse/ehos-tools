@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Changed
-body: '`ehosctl` prints a table at the left edge, as the text around it, with no space before each line. `verify` still indents its table of gates by two spaces.'
+body: |-
+    `ehosctl` prints a table at the left edge, as the text around it, with no space before each line. `verify` still indents its table of gates by two spaces.
 time: 2026-12-22T15:44:00.64+01:00
 custom:
     Breaking: "No"

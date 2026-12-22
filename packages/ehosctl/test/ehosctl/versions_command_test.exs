@@ -1763,7 +1763,7 @@ defmodule Ehosctl.VersionsCommandTest do
         ["ehos.yaml", "ehos.yaml/v2", "yes"]
       ])
 
-  # The table of components as `versions` prints it under its header: each row after a space,
+  # The table of components as `versions` prints it under its header: each row at the left edge,
   # each column as wide as its widest cell and two spaces from the next, no space at a line's end.
   # A row given short is one whose last columns do not apply (a document's, or a component with
   # no release), which the table says as n/a.

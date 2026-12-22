@@ -60,9 +60,9 @@ defmodule Ehosctl.ValuesTest do
   describe "a command's output" do
     test "passes with dates through Output.date/1, and none or a name none as a value" do
       stdout = """
-       NAME     SEED PROFILE  SET AT
-       sandbox  none          16 October 2026, 14:02 UTC
-       free     <none>        <none>
+      NAME     SEED PROFILE  SET AT
+      sandbox  none          16 October 2026, 14:02 UTC
+      free     <none>        <none>
       """
 
       assert Case.refute_raw_values(["env", "template", "list"], stdout, "") == :ok
