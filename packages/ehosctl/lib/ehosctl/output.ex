@@ -22,7 +22,7 @@ defmodule Ehosctl.Output do
   amended by [T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)):
 
   - `outcome/2`: what a command did, after `✓`, `✗`, `!` or `·`; `·` also says that there is
-    nothing to show, as an empty list does;
+    nothing to show, as an empty list does; `outcome/3` indents an explanation under it;
   - `values/1`: a few values under an outcome;
   - `fields/1`: a record, such as a licence or a person, in groups;
   - `table/2` and `list/1`: rows with columns, and a list of more than two items;
@@ -210,6 +210,20 @@ defmodule Ehosctl.Output do
   end
 
   @doc """
+  An outcome, as `outcome/2` gives it, with `explanation` indented under it, as a warning's is:
+  what an empty list shows and how an item gets there, or what follows from a write. An
+  explanation that is `nil` or empty is left out.
+
+      iex> Ehosctl.Output.outcome(:unchanged, "No decisions.", "A decision shows here when EHOS makes one.")
+      ...> |> Ehosctl.Output.render(false)
+      ...> |> IO.chardata_to_string()
+      "· No decisions.\\n  A decision shows here when EHOS makes one."
+  """
+  @spec outcome(ending(), text(), text() | nil) :: text()
+  def outcome(ending, sentence, explanation),
+    do: [outcome(ending, sentence) | indented(explanation)]
+
+  @doc """
   Values a person looks for, one on each line, under an outcome: an address, an id, a
   fingerprint, a path, an expiry. The labels are aligned, and a value of several lines keeps
   its lines under its first. On a terminal the label is dim and the value bold.
@@ -367,7 +381,7 @@ defmodule Ehosctl.Output do
   The commands a person runs next, as `next/1` gives them, or `otherwise`, a sentence of what to
   do that is no command, under `Next:` when no command is left to paste, by the rule of
   `what_to_do/2` (`Ehosctl.Failure.pasted/2`). A sentence that ends in a colon introduces
-  commands, and is left out when none follows, also when none was given.
+  commands, and is left out when none follows, also when none was given; so is an empty one.
 
       iex> Ehosctl.Output.next(["ehosctl env remove '-x'"], "Remove it in the console.")
       ...> |> Ehosctl.Output.render(false)
@@ -386,7 +400,9 @@ defmodule Ehosctl.Output do
   # A sentence that introduces commands says nothing when none follows, whether none was given
   # or none was left.
   defp fallback(otherwise) do
-    if String.ends_with?(otherwise, ":"), do: [], else: ["Next:", ["\n  ", otherwise]]
+    if otherwise == "" or String.ends_with?(otherwise, ":"),
+      do: [],
+      else: ["Next:", ["\n  ", otherwise]]
   end
 
   @doc """
@@ -520,7 +536,7 @@ defmodule Ehosctl.Output do
   def warning(head, explanation \\ nil),
     do: [Owl.Data.tag(["! ", head], :yellow) | indented(explanation)]
 
-  defp indented(nil), do: []
+  defp indented(empty) when empty in [nil, ""], do: []
 
   defp indented(text),
     do:
