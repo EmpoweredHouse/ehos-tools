@@ -98,6 +98,10 @@ answer brings new licenses and revocations. If EmpoweredHouse gave you a new lic
 `ehosctl license refresh` to get it now. If the license server does not answer within 10 seconds,
 `ehosctl` says so, and the licenses that the installation holds stay in force.
 
+While a registration waits, `ehosctl license refresh` first has EHOS ask the license server for
+the license of that registration. `ehosctl` then says whether the code still waits, or how the
+registration ended, and whether EHOS sent the report.
+
 ## Ask for an Enterprise license
 
 An Enterprise license turns on the Enterprise features. EmpoweredHouse issues it after it checks

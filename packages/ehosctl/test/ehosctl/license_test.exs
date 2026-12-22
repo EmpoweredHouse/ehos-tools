@@ -454,6 +454,110 @@ defmodule Ehosctl.LicenseTest do
                {0, "EHOS sent the report, and the license server answered.\n\n" <> @shown, ""}
     end
 
+    test "says what EHOS did: the license of the registration came, then the report went",
+         %{provider: provider, opts: opts} do
+      refreshed = %{"registration" => "registered", "report" => "answered"}
+
+      api(
+        provider,
+        "POST",
+        "/api/v1/license/refresh",
+        200,
+        Map.put(registered(), "refreshed", refreshed)
+      )
+
+      assert ehosctl(~w(license refresh), opts) ==
+               {0,
+                "EHOS sent the report, and the license server answered. The installation is " <>
+                  "registered.\n\n" <> @shown, ""}
+
+      api(
+        provider,
+        "POST",
+        "/api/v1/license/refresh",
+        200,
+        Map.put(registered(), "refreshed", Map.put(refreshed, "later", true))
+      )
+
+      # A field that a later EHOS adds is left out, as in the rest of the reading.
+      assert {0, json, ""} = ehosctl(~w(license refresh --json), opts)
+      assert JSON.decode!(json)["refreshed"] == refreshed
+    end
+
+    test "says that the code still waits, and sends no report while no license is in force",
+         %{provider: provider, opts: opts} do
+      api(
+        provider,
+        "POST",
+        "/api/v1/license/refresh",
+        200,
+        Map.put(reading(@registration, "unregistered"), "refreshed", %{
+          "registration" => "pending",
+          "report" => "none"
+        })
+      )
+
+      assert {0, stdout, ""} = ehosctl(~w(license refresh), opts)
+
+      assert String.starts_with?(
+               stdout,
+               "The license server has not sent the license for the code KQTR-WMZB yet. Enter " <>
+                 "the code on the license server. EHOS asks for the license again at the " <>
+                 "interval that the license server sets.\n\n"
+             )
+    end
+
+    test "says that the code ended, and that nothing else came",
+         %{provider: provider, opts: opts} do
+      api(
+        provider,
+        "POST",
+        "/api/v1/license/refresh",
+        200,
+        Map.put(reading(%{@registration | "state" => "expired"}, "unregistered"), "refreshed", %{
+          "registration" => "expired",
+          "report" => "none"
+        })
+      )
+
+      assert {0, "The code ended before someone entered it.\n\n" <> _shown, ""} =
+               ehosctl(~w(license refresh), opts)
+
+      api(
+        provider,
+        "POST",
+        "/api/v1/license/refresh",
+        200,
+        Map.put(registered(), "refreshed", %{"registration" => nil, "report" => "none"})
+      )
+
+      assert {0, "The license server sent nothing new.\n\n" <> _shown, ""} =
+               ehosctl(~w(license refresh), opts)
+    end
+
+    test "refuses an answer whose refreshed is malformed, or disagrees with its registration",
+         %{provider: provider, opts: opts} do
+      for refreshed <- [
+            "x",
+            nil,
+            %{"registration" => nil},
+            %{"registration" => "lost", "report" => "none"},
+            %{"registration" => "pending", "report" => "sent"},
+            %{"registration" => "registered", "report" => "none"}
+          ] do
+        api(
+          provider,
+          "POST",
+          "/api/v1/license/refresh",
+          200,
+          Map.put(reading(@registration, "unregistered"), "refreshed", refreshed)
+        )
+
+        assert {code, "", "ehosctl: " <> _unexpected} = ehosctl(~w(license refresh), opts)
+        assert code != 0
+      end
+    end
+
     test "says EHOS's words when the license server does not answer",
          %{provider: provider, opts: opts} do
       message =
