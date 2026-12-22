@@ -1194,8 +1194,24 @@ defmodule Ehosctl.EnvResourcesTest do
         }
       })
 
-      assert {2, "", "ehosctl: shared-1 is a database in the installation." <> _} =
-               ehosctl(["resources", "check", "shared-1"], opts)
+      assert ehosctl(["resources", "check", "shared-1"], opts) ==
+               {2, "",
+                "ehosctl: shared-1 is a database in the installation. EHOS checks only a " <>
+                  "database outside the installation this way.\nWhat to do:\n" <>
+                  "  To see it, run:\n  ehosctl resources show shared-1 --installation local\n"}
+
+      {2, "", stderr} = ehosctl(["resources", "check", "shared-1", "--json"], opts)
+
+      assert JSON.decode!(stderr) == %{
+               "error" => %{
+                 "kind" => "invalid",
+                 "message" =>
+                   "shared-1 is a database in the installation. EHOS checks only a database " <>
+                     "outside the installation this way. To see it, run: `ehosctl resources " <>
+                     "show shared-1 --installation local`.",
+                 "what_to_do" => ["ehosctl resources show shared-1 --installation local"]
+               }
+             }
     end
 
     test "check offers no command to paste for a name from EHOS that a shell would expand",
