@@ -694,8 +694,7 @@ defmodule Ehosctl.Doctor do
     do: "found, but `psql --version` says no version that ehosctl can read."
 
   # The verdict first, then each part of the machine, each with its mark: `✓` when it is there,
-  # `✗` when its lack leaves the machine not ready, and `·` when it lacks something that only a
-  # later command needs.
+  # `✗` when its lack leaves the machine not ready, and `·` when the machine is ready without it.
   defp text(report) do
     tools =
       Enum.map(report.tools, &tool_field(&1, :failed)) ++
@@ -772,11 +771,16 @@ defmodule Ehosctl.Doctor do
   defp next(false, options) do
     given =
       for {option, flag} <- [installation: "--installation", gcp_project: "--gcp-project"],
-          value = options[option],
+          value = given(option, options[option]),
           do: "#{flag} #{Shell.word(value)}"
 
     Output.next([Enum.join(["ehosctl doctor" | given], " ")])
   end
+
+  defp given(:gcp_project, project) when is_binary(project),
+    do: if(Regex.match?(@project_id, project), do: project)
+
+  defp given(_option, value), do: value
 
   defp tool_field(tool, lacking) do
     said =

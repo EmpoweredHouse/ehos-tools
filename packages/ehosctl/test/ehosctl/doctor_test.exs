@@ -309,8 +309,14 @@ defmodule Ehosctl.DoctorTest do
              ehosctl doctor
            """
 
-    assert {1, output, ""} = ehosctl(["doctor", "--gcp-project", "shop-1"], [])
-    assert output =~ ~r/\n\nNext:\n  ehosctl doctor --gcp-project shop-1\n\z/
+    assert {1, output, _stderr} =
+             ehosctl(["doctor", "--installation", "it's", "--gcp-project", "shop-1"], [])
+
+    assert output |> String.split("\n\n") |> List.last() ==
+             "Next:\n  ehosctl doctor --installation 'it'\\''s' --gcp-project shop-1\n"
+
+    assert {1, output, ""} = ehosctl(["doctor", "--gcp-project", "Not A Project"], [])
+    assert output |> String.split("\n\n") |> List.last() == "Next:\n  ehosctl doctor\n"
   end
 
   test "with --installation, reads its administrators, and counts them in no verdict", %{
