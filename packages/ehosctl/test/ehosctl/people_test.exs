@@ -712,6 +712,105 @@ defmodule Ehosctl.PeopleTest do
     end
   end
 
+  describe "people mailbox-code" do
+    # eh-os D-257: a code a people manager tells a person, in place of a mailbox they lost.
+    test "prints the code once, with when it expires, and asks for its purpose",
+         %{provider: provider, opts: opts} do
+      serve_people(provider, [@ada])
+
+      FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/mailbox-codes", fn _ ->
+        {201,
+         %{
+           "person" => @ada,
+           "purpose" => "email_change",
+           "code" => "ABCDE-FGHJK",
+           "expires_at" => "2026-12-22T15:30:00Z"
+         }}
+      end)
+
+      assert ehosctl(
+               ["people", "mailbox-code", "ada@example.com", "--for", "email-change"],
+               opts
+             ) ==
+               {0,
+                "Tell this code to Ada Lovelace <ada@example.com> yourself, for example by " <>
+                  "telephone: ABCDE-FGHJK\nIt works one time, until 22 December 2026, 15:30 UTC. With " <>
+                  "it, they confirm a change of their email address without their present " <>
+                  "mailbox. EHOS does not show it again.\n", ""}
+
+      {0, stdout, ""} =
+        ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "email-change", "--json"], opts)
+
+      assert JSON.decode!(stdout) == %{
+               "person" => @ada,
+               "purpose" => "email_change",
+               "code" => "ABCDE-FGHJK",
+               "expires_at" => "2026-12-22T15:30:00Z"
+             }
+
+      assert requests(provider, "POST /api/v1/people/6f1c-ada/mailbox-codes") == [
+               post_code("6f1c-ada"),
+               post_code("6f1c-ada")
+             ]
+    end
+
+    test "refuses a purpose it does not know, and sends nothing",
+         %{provider: provider, opts: opts} do
+      assert {2, "", stderr} =
+               ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "anything"], opts)
+
+      assert stderr =~ "--for must be email-change."
+      assert requests(provider, "POST /api/v1/people/6f1c-ada/mailbox-codes") == []
+    end
+
+    test "prints each refusal in EHOS's words", %{provider: provider, opts: opts} do
+      cases = [
+        {409, "self", "You cannot give yourself a code. Ask another person who manages people.",
+         1},
+        {403, "platform_administrator",
+         "You cannot give a code to an administrator of the platform. Ask another " <>
+           "administrator of the platform.", 3},
+        {409, "mail_required",
+         "EHOS did not give a code. This installation does not send email, so the person " <>
+           "cannot change their email address.", 1},
+        {404, "not_found", "That person no longer exists.", 1}
+      ]
+
+      for {status, code, sentence, exit_code} <- cases do
+        FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/mailbox-codes", fn _ ->
+          {status, %{"error" => code, "message" => sentence}}
+        end)
+
+        assert ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "email-change"], opts) ==
+                 {exit_code, "", "ehosctl: #{sentence}\n"}
+      end
+    end
+
+    test "an answer that never came says that running it again ends the code before",
+         %{provider: provider, opts: opts} do
+      Ehosctl.FakeHTTP.stub(provider.http, "POST", "/api/v1/people/:id/mailbox-codes", fn _conn ->
+        {:error, :unreachable, "#{provider.issuer} did not answer.", :sent}
+      end)
+
+      assert ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "email-change"], opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} did not answer. Run the command again for a new " <>
+                  "code: a new code ends the code before it.\n"}
+    end
+
+    test "an answer it cannot read says that running it again ends the code before",
+         %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/mailbox-codes", fn _ ->
+        {201, %{"person" => @ada, "purpose" => "email_change"}}
+      end)
+
+      assert ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "email-change"], opts) ==
+               {1, "",
+                "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. Run " <>
+                  "the command again for a new code: a new code ends the code before it.\n"}
+    end
+  end
+
   describe "people sign-out" do
     setup %{provider: provider} do
       serve_people(provider, [@ada, @alan, @grace])
@@ -837,7 +936,7 @@ defmodule Ehosctl.PeopleTest do
                {0,
                 """
                 ehosctl #{Ehosctl.version()}
-                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
+                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, give them codes in place of a lost mailbox, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
 
                 USAGE:
                     ehosctl people
@@ -865,6 +964,9 @@ defmodule Ehosctl.PeopleTest do
                     sign-out                 Sign out all terminals of a person. The person
                                              stays enabled. Their commands stop within 10
                                              minutes.
+                    mailbox-code             Give a person a code in place of their mailbox.
+                                             Tell the code to the person yourself. It works one
+                                             time, within 1 hour.
                     agreements               List the applications that ask to read the people
                                              in an environment, and the people agreements.
                     agree                    Agree that an application can read the people in an
@@ -939,6 +1041,14 @@ defmodule Ehosctl.PeopleTest do
 
   defp post_person(path),
     do: %{path: path, query: %{}, body: "{}", content_type: "application/json"}
+
+  defp post_code(id),
+    do: %{
+      path: "/api/v1/people/#{id}/mailbox-codes",
+      query: %{},
+      body: ~s({"purpose":"email_change"}),
+      content_type: "application/json"
+    }
 
   defp sign_out_request(id),
     do: %{path: "/api/v1/people/#{id}/terminals", query: %{}, body: "", content_type: nil}

@@ -1,7 +1,8 @@
 # Managing people
 
 `ehosctl people` lists, invites, renames, disables and enables the people of the company, resets
-their passwords, sends invitations again and signs out their terminals. These commands do what the people page of the
+their passwords, sends invitations again, gives codes in place of a lost mailbox and signs out
+their terminals. These commands do what the people page of the
 console does, through the API of EHOS. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page, and
@@ -17,10 +18,11 @@ ehosctl people disable 6f1c…
 ehosctl people reset-password ada@example.com
 ehosctl people resend-invitation alan@example.com
 ehosctl people sign-out ada@example.com
+ehosctl people mailbox-code ada@example.com --for email-change
 ```
 
 `list` and `show` need `ehos.people.read`. `invite`, `rename`, `disable`, `enable`,
-`reset-password`, `resend-invitation` and `sign-out` need `ehos.people.manage`. EHOS records each of these commands, as
+`reset-password`, `resend-invitation`, `sign-out` and `mailbox-code` need `ehos.people.manage`. EHOS records each of these commands, as
 it records the actions in the console.
 
 ## Name a person
@@ -82,6 +84,25 @@ invited them. Use it when the first mail did not arrive or its link expired.
 
 Do not run the command again when the answer does not arrive. EHOS possibly mailed the link, and
 each run mails another one. Ask the person first.
+
+## Give a code in place of a lost mailbox
+
+A person who changes their email address confirms the change from the present address and from the
+new address. If the person cannot open the present mailbox, give them a code with `mailbox-code`.
+The person enters the code on their profile page in the console.
+
+```sh
+ehosctl people mailbox-code ada@example.com --for email-change
+```
+
+`--for` names what the code is for. `email-change` is the only value today.
+
+- `ehosctl` prints the code once. EHOS does not show it again. Tell it to the person yourself, for
+  example by telephone, after you make sure that it is them.
+- The code works one time, within 1 hour. A new code ends the code before it.
+- EHOS refuses a code for yourself. Ask another people manager.
+- Only another administrator of the platform gives a code to an administrator of the platform.
+- If the installation does not send mail, or the person is disabled, EHOS refuses the code.
 
 ## Reset the password of a person
 
