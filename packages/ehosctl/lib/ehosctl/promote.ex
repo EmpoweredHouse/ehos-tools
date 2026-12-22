@@ -249,11 +249,13 @@ defmodule Ehosctl.Promote do
   defp request_refused(_body, _app, _installation), do: nil
 
   # The id is EHOS's: said only where the option it is given in could be pasted.
-  defp replace(word) do
-    if Output.pastable?("ehosctl promote --replace #{word}"),
-      do: " To withdraw it and ask for yours, run the command again with --replace #{word}.",
-      else: ""
-  end
+  defp replace(word),
+    do:
+      Output.mentioned([
+        " To withdraw it and ask for yours, run the command again with ",
+        {:command, "--replace #{word}"},
+        "."
+      ])
 
   ## Withdrawing a promotion
 

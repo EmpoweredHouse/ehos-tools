@@ -111,18 +111,24 @@ defmodule Ehosctl.PromoteTest do
                {1, "",
                 "ehosctl: Another person's request for a promotion waits there.\n" <>
                   "Promotion #{@waiting} waits there. To withdraw it and ask for yours, run the " <>
-                  "command again with --replace #{@waiting}.\nWhat to do:\n  To read it, run:\n" <>
+                  "command again with `--replace #{@waiting}`.\nWhat to do:\n  To read it, run:\n" <>
                   "  ehosctl promotions show #{@waiting} --installation local\n"}
 
       {1, "", stderr} = ehosctl(promote(["--json"]), opts)
 
-      assert %{
+      assert JSON.decode!(stderr) == %{
                "error" => %{
+                 "kind" => "failed",
                  "code" => "already_requested",
+                 "message" =>
+                   "Another person's request for a promotion waits there.\nPromotion " <>
+                     "#{@waiting} waits there. To withdraw it and ask for yours, run the command " <>
+                     "again with `--replace #{@waiting}`. To read it, run: `ehosctl promotions " <>
+                     "show #{@waiting} --installation local`.",
                  "waiting" => @waiting,
                  "what_to_do" => ["ehosctl promotions show #{@waiting} --installation local"]
                }
-             } = JSON.decode!(stderr)
+             }
     end
 
     test "leaves out the commands to read and replace the request that waits when EHOS names it with a character a terminal acts on",

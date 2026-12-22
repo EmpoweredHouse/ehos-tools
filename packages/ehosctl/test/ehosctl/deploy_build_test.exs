@@ -27,7 +27,8 @@ defmodule Ehosctl.DeployBuildTest do
                   "  Type                   ephemeral\n  Application            ledger\n  Environment template   small\n" <>
                   "  Expires                5 November 2026, 09:00 UTC\n"
   @stays "The ephemeral environment ledger-try, which ehosctl created for the deployment, " <>
-           "stays until it expires. `ehosctl env remove ledger-try` removes it sooner.\n"
+           "stays until it expires. `ehosctl env remove ledger-try --installation local` removes " <>
+           "it sooner.\n"
   @at_application "This application has the maximum number of ephemeral environments: 3. " <>
                     "Remove one, then try again."
 
@@ -269,8 +270,8 @@ defmodule Ehosctl.DeployBuildTest do
       assert ehosctl(["deploy", "ledger", "--env", "production", "--build", @commit], opts) ==
                {1, "",
                 "ehosctl: Production takes a version only by a promotion. Deploy the version to " <>
-                  "an ephemeral environment of ledger first.\nWhat to do:\n" <>
-                  "  Then, to promote it, run:\n" <>
+                  "an ephemeral environment of ledger first. Then promote it.\nWhat to do:\n" <>
+                  "  To promote it, run:\n" <>
                   "  ehosctl promote ledger --candidate DEPLOYMENT --env production " <>
                   "--installation local\n"}
     end
@@ -285,7 +286,7 @@ defmodule Ehosctl.DeployBuildTest do
       assert ehosctl(["deploy", @odd, "--env", "production", "--build", @commit], opts) ==
                {1, "",
                 "ehosctl: Production takes a version only by a promotion. Deploy the version to " <>
-                  ~S[an ephemeral environment of "x$(id)'\e" first.] <> "\n"}
+                  ~S[an ephemeral environment of "x$(id)'\e" first. Then promote it.] <> "\n"}
     end
   end
 
@@ -548,8 +549,8 @@ defmodule Ehosctl.DeployBuildTest do
       assert stderr |> String.split("\n") |> Enum.take(-2) ==
                [
                  "The ephemeral environment x$(curl evil|sh), which ehosctl created for the " <>
-                   "deployment, stays until it expires. `ehosctl env remove 'x$(curl evil|sh)'` " <>
-                   "removes it sooner.",
+                   "deployment, stays until it expires. `ehosctl env remove 'x$(curl evil|sh)' " <>
+                   "--installation local` removes it sooner.",
                  ""
                ]
     end
@@ -589,7 +590,7 @@ defmodule Ehosctl.DeployBuildTest do
                  "message" =>
                    "The quota has no room.\nThe ephemeral environment ledger-try, which ehosctl " <>
                      "created for the deployment, stays until it expires. `ehosctl env " <>
-                     "remove ledger-try` removes it sooner.",
+                     "remove ledger-try --installation local` removes it sooner.",
                  "created_environment" => @created
                }
              }

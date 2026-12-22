@@ -502,7 +502,7 @@ defmodule Ehosctl.Deploy do
         {:ok, %{text: text, json: with_created(body, created)}}
 
       error ->
-        created_error(error, created, nothing_deployed?(sent))
+        created_error(error, created, nothing_deployed?(sent), installation)
     end
   end
 
@@ -513,31 +513,31 @@ defmodule Ehosctl.Deploy do
   # stay, with how to remove it, only when nothing was deployed there: a deployment that went
   # unanswered, or that a gateway answered, may have been, and one decided and then superseded or
   # failed was, and another may run there now.
-  defp created_error(error, nil, _nothing_deployed?), do: error
+  defp created_error(error, nil, _nothing_deployed?, _installation), do: error
 
-  defp created_error(error, %{"name" => name} = created, true) do
+  defp created_error(error, %{"name" => name} = created, true, installation) do
     error
-    |> created_error(created, false)
+    |> created_error(created, false, installation)
     |> Refusal.added(
       "\nThe ephemeral environment #{Refusal.shown(name)}, which ehosctl created for the " <>
-        "deployment, stays until it expires." <> remove_it(name)
+        "deployment, stays until it expires." <> remove_it(name, installation)
     )
   end
 
-  defp created_error({:error, kind, message}, created, false),
+  defp created_error({:error, kind, message}, created, false, _installation),
     do: {:error, kind, message, %{"created_environment" => created}}
 
-  defp created_error({:error, kind, message, refusal}, created, false),
+  defp created_error({:error, kind, message, refusal}, created, false, _installation),
     do: {:error, kind, message, Map.put(refusal, "created_environment", created)}
 
   # The name is EHOS's: quoted for a shell, and no command at all where the line would be printed
   # in double quotes, which let a shell expand what the single quotes kept. Only mentioned: what
   # to do about the refusal itself, when EHOS's sentence gives it, comes under it.
-  defp remove_it(name),
+  defp remove_it(name, installation),
     do:
       Output.mentioned([
         " ",
-        {:command, "ehosctl env remove #{Shell.word(name)}"},
+        {:command, Config.command("ehosctl env remove #{Shell.word(name)}", installation)},
         " removes it sooner."
       ])
 
@@ -638,8 +638,9 @@ defmodule Ehosctl.Deploy do
     answer
     |> Api.refusal(installation)
     |> Refusal.added(
-      Failure.new(" Deploy the version to an ephemeral environment of #{app} first.",
-        advice: "Then, to promote it, run:",
+      Failure.new(
+        " Deploy the version to an ephemeral environment of #{app} first. Then promote it.",
+        advice: "To promote it, run:",
         to_do: [
           Config.command(
             "ehosctl promote #{Shell.word(application)} --candidate DEPLOYMENT " <>
@@ -727,7 +728,7 @@ defmodule Ehosctl.Deploy do
 
     case Deployments.follow(installation, {application, env}, body, json?, opts) do
       code when is_integer(code) -> code
-      error -> created_error(error, body["created_environment"], false)
+      error -> created_error(error, body["created_environment"], false, installation)
     end
   end
 
