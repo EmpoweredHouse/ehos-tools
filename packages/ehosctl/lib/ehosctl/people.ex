@@ -358,6 +358,8 @@ defmodule Ehosctl.People do
     end
   end
 
+  @new_code " Run the command again for a new code: a new code ends the code before it."
+
   @mailed_maybe " EHOS possibly mailed the link. Ask the person before you run the command " <>
                   "again: each run mails another link, and EHOS refuses a fourth in one hour."
 
@@ -473,16 +475,17 @@ defmodule Ehosctl.People do
 
   defp code_given({:ok, %{status: 201}}, installation), do: code_unread(installation)
   defp code_given({:ok, answer}, installation), do: Api.refusal(answer, installation)
+
+  # The request was sent, and EHOS may have given a code that nobody read.
+  defp code_given({:error, kind, message, :sent}, _installation),
+    do: {:error, kind, Failure.added(message, @new_code)}
+
   defp code_given(error, _installation), do: error
 
   defp code_unread(installation) do
     {:error, kind, message} = Api.unexpected(installation)
 
-    {:error, kind,
-     Failure.added(
-       message,
-       " Run the command again for a new code: a new code ends the code before it."
-     )}
+    {:error, kind, Failure.added(message, @new_code)}
   end
 
   # Someone who has not joined is mailed an invitation link instead (eh-os D-163).

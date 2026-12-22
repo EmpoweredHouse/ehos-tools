@@ -786,6 +786,18 @@ defmodule Ehosctl.PeopleTest do
       end
     end
 
+    test "an answer that never came says that running it again ends the code before",
+         %{provider: provider, opts: opts} do
+      Ehosctl.FakeHTTP.stub(provider.http, "POST", "/api/v1/people/:id/mailbox-codes", fn _conn ->
+        {:error, :unreachable, "#{provider.issuer} did not answer.", :sent}
+      end)
+
+      assert ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "email-change"], opts) ==
+               {5, "",
+                "ehosctl: #{provider.issuer} did not answer. Run the command again for a new " <>
+                  "code: a new code ends the code before it.\n"}
+    end
+
     test "an answer it cannot read says that running it again ends the code before",
          %{provider: provider, opts: opts} do
       FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/mailbox-codes", fn _ ->
