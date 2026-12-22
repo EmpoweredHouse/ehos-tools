@@ -129,8 +129,9 @@ defmodule Ehosctl.License do
           name: "refresh",
           about:
             "Send the report of the installation to the license server now, and keep the " <>
-              "licenses and revocations that the answer brings. If the license server does not " <>
-              "answer, the licenses that the installation holds stay in force.",
+              "licenses and revocations that the answer brings. While a registration waits, " <>
+              "EHOS first asks for its license. If the license server does not answer, the " <>
+              "licenses that the installation holds stay in force.",
           flags: Output.json_flag()
         ],
         report: [
@@ -221,11 +222,11 @@ defmodule Ehosctl.License do
       [
         status: 200,
         key: nil,
-        valid?: &match?({:ok, _reading}, reading(&1, installation)),
-        only: &readable(&1, installation),
+        valid?: &refresh_valid?(&1, installation),
+        only: &refresh_readable(&1, installation),
         look: @look
       ],
-      &("EHOS sent the report, and the license server answered.\n\n" <> shown(&1, installation))
+      &(refreshed_said(&1) <> "\n\n" <> shown(&1, installation))
     )
   end
 
@@ -305,6 +306,62 @@ defmodule Ehosctl.License do
     {:ok, reading} = reading(body, installation)
     reading
   end
+
+  # An EHOS newer than 0.46.0 says what the refresh did beside the reading; an older one sent the
+  # report whenever it answered 200.
+  defp refresh_readable(%{"refreshed" => refreshed} = body, installation),
+    do:
+      Map.put(
+        readable(body, installation),
+        "refreshed",
+        Map.take(refreshed, ~w(registration report))
+      )
+
+  defp refresh_readable(body, installation), do: readable(body, installation)
+
+  defp refresh_valid?(body, installation) do
+    case reading(body, installation) do
+      {:ok, reading} -> refreshed?(body, reading)
+      _unexpected -> false
+    end
+  end
+
+  # The state that `refreshed` names is the registration's in the reading as ehosctl checked it,
+  # which has none when EHOS sends no report.
+  defp refreshed?(
+         %{"refreshed" => %{"registration" => registration, "report" => report}},
+         reading
+       )
+       when report in ["answered", "none"],
+       do: is_nil(registration) or registration == get_in(reading, ["registration", "state"])
+
+  defp refreshed?(%{"refreshed" => _malformed}, _reading), do: false
+  defp refreshed?(_older, _reading), do: true
+
+  defp refreshed_said(%{"refreshed" => refreshed} = reading) do
+    [
+      refreshed["report"] == "answered" &&
+        "EHOS sent the report, and the license server answered.",
+      refreshed["registration"] &&
+        registration_now(refreshed["registration"], reading["registration"])
+    ]
+    |> Enum.filter(& &1)
+    |> case do
+      [] -> "The license server sent nothing new."
+      sentences -> Enum.join(sentences, " ")
+    end
+  end
+
+  defp refreshed_said(_reading), do: "EHOS sent the report, and the license server answered."
+
+  defp registration_now("pending", registration),
+    do:
+      "The license server has not sent the license for the code " <>
+        "#{Refusal.shown(registration["user_code"])} yet. Enter the code on the license " <>
+        "server. EHOS asks for the license again at the interval that the license server sets."
+
+  defp registration_now("registered", _registration), do: "The installation is registered."
+  defp registration_now(state, _registration), do: registration_ended(state)
 
   # The address and the code each have a line of their own, bold at a terminal, so that a person
   # finds them at once and copies them whole.
