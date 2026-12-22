@@ -112,7 +112,7 @@ defmodule Ehosctl.Changelog do
            Output.outcome(
              :done,
              "The newest release of #{component} is #{newest.version}.",
-             "If the browser does not open its notes, go to this address:"
+             "If the browser does not open the notes, go to this address:"
            ),
            Output.values([{"Address", newest.url}])
          ]),

@@ -132,7 +132,8 @@ The version in use is the version of `ehosctl` itself, the version that the inst
 `ehos`, and the version that `mix.lock` locks for the others. If `changelog` cannot find it, it says
 why and asks for `--since <version>`, and exits with 2.
 
-- `--web` opens the page of the newest release in the browser and prints its address.
+- `--web` names the newest release and opens its page in the browser. If the browser does not
+  open, open the address that it prints.
 - `--json` gives the releases as data, and how many it left out as `left_out`.
 
 ## The update notice
