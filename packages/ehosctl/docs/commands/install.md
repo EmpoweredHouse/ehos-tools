@@ -49,6 +49,26 @@ installation.
 [A token for the cluster](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster)
 says how to make it.
 
+## Give the server enough CPU and memory
+
+EHOS needs a server with at least 2 CPUs and 4952 MiB of memory. A server that a provider sells
+with 6 GB of memory has enough. `install` and `upgrade` read what the nodes of the cluster have.
+If it is less, they show a warning and continue.
+
+On a smaller server, these problems can occur:
+
+- With fewer CPUs, Kubernetes can leave a deployment of an application waiting.
+- With less memory, the memory can run out during an upgrade or a deployment. Kubernetes then stops
+  pods.
+
+The warning gives the size that the server needs. For a server on Oracle Cloud, it also gives the
+command that changes the size, such as
+`ehosctl server up --memory-gb 6 --installation acme`. That command stops the server and starts it
+again. The console and each application do not answer during that time.
+
+This minimum is for one application and its environments. Each application or environment that you
+add needs more memory. `install` does not calculate how much.
+
 ## Choose the address of the console
 
 By default, the host of the console is `ehos.<address>.sslip.io`, from the address of the server.
