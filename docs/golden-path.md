@@ -362,7 +362,9 @@ shows what its roles grant, and it needs `ehos.application.register` besides
 `ehos.application.deploy`. `deploy` then
 waits, for at most ten minutes, while EHOS makes the application's schema and roles, runs its
 migrations and starts it, and seeds it (`priv/repo/seeds.exs`, since this environment is
-ephemeral). It works when it ends like this and exits 0:
+ephemeral). The seed of an application from `ehos_app` 0.49.0 or later needs EHOS 0.42.0 or later.
+On an earlier EHOS it fails, and the environment does not start. The deployment works when it ends
+like this and exits 0:
 
 ```text
 ==> Waiting until the deployment is active, for at most 10 minutes

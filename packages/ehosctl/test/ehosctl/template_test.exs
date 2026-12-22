@@ -296,7 +296,7 @@ defmodule Ehosctl.TemplateTest do
     end
   end
 
-  describe "install_expression/1" do
+  describe "install_expression/2" do
     test "passes the pinned version's requirement to Igniter with the commit" do
       {:ok, {:ehos_app, _requirement, opts} = dep} = Template.install_dep()
 
@@ -314,6 +314,24 @@ defmodule Ehosctl.TemplateTest do
                "{:ok, _} = Application.ensure_all_started(:rewrite); " <>
                  ~s|Igniter.Util.Install.install([{:ehos_app, [path: "/abs/ehos_app", | <>
                  ~s|override: true]}], ["--example", "--yes"])|
+    end
+
+    # `inspect/1` cuts a string of more than 4096 bytes short, and `OptionParser` reads a
+    # separate value that starts with `-` as an option.
+    test "gives the installer the license holder whole, as one argument" do
+      dep = {:ehos_app, path: "/abs/ehos_app", override: true}
+
+      for holder <- [
+            "Acme Sp. z o.o.",
+            "-Acme",
+            ~S(A "quoted" \ #{:name} Łódź),
+            String.duplicate("a", 5000)
+          ] do
+        {:ok, {_block, _, [_started, {_install, _, [_deps, argv]}]}} =
+          dep |> Template.install_expression(holder) |> Code.string_to_quoted()
+
+        assert argv == ["--example", "--yes", "--license-holder=" <> holder]
+      end
     end
   end
 

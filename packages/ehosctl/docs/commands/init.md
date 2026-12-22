@@ -19,6 +19,19 @@ defines the words of this page.
 
 `init` refuses a directory that already exists.
 
+## Name the copyright holder
+
+The new application gets a `LICENSE`, the Apache License 2.0. Give the person or company that holds
+the copyright with `--license-holder`:
+
+```sh
+ehosctl init shop --license-holder "Acme Ltd"
+```
+
+`LICENSE` then names Acme Ltd. The name is on one line. Without the option, `LICENSE` has the
+placeholder `[name of copyright owner]`. Replace it before the first push. If the application takes
+other terms, replace `LICENSE`.
+
 ## What init runs
 
 `init` says each step on stderr, after `==>`. What the step prints follows that line on stderr,
@@ -52,7 +65,7 @@ says what that means for the generated project.
    [`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_app/README.md)
    from `packages/ehos_app` of ehos-tools, at the pinned commit. It runs its installer, and the
    installer of Oban with it. `mix igniter.new --install` cannot name a subdirectory, so `init` does
-   not use it.
+   not use it. If you give `--license-holder`, `init` passes it to the installer.
 5. `mix local.hex --if-missing`, for the pinned Elixir. So the first `mix` command of the project
    does not stop to ask for Hex.
 6. `mise trust NAME/.tool-versions`. So `cd NAME` puts the pinned toolchain on the path.
@@ -82,8 +95,8 @@ hold all the pins. So one release of `ehosctl` always generates the same project
 | `phx_new` | 1.8.18 |
 | `igniter_new` | 0.5.35 |
 | `igniter` | ~> 0.8.6, the requirement that `init` gives the project |
-| `ehos_app` | [`packages/ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/2aa8ad78a5041c3d02b7c246558a604e050a967e/packages/ehos_app) of ehos-tools at `2aa8ad7`, the commit the tag `ehos_app-v0.48.0` names |
-| `ehos_contract` | 0.22.0, which `ehos_app` 0.48.0 pins ([T-11](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md)) |
+| `ehos_app` | [`packages/ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/b4e6c4b6c6c36e77fc02c8e985f2bc622698bfdb/packages/ehos_app) of ehos-tools at `b4e6c4b`, the commit the tag `ehos_app-v0.51.0` names |
+| `ehos_contract` | 0.23.0, which `ehos_app` 0.51.0 pins ([T-11](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md)) |
 
 ## Where it writes
 
@@ -138,7 +151,8 @@ so. If `ehos.yaml` exists, `init` asks for no value. So you can run `init --serv
 a file that you removed. `init` refuses a directory that holds `mix.exs`, because that is the
 directory of an application. It also refuses a `.github` or `.github/workflows` that is a link,
 because it writes no file outside the repository. Without `--service`, `init` refuses the options
-of a utility service.
+of a utility service. With `--service`, `init` refuses `--license-holder`, because a utility
+service gets no `LICENSE`.
 
 `init` writes no `Dockerfile`, because the language of the service is your choice. EHOS runs the
 image as it is. Make sure that the image:
