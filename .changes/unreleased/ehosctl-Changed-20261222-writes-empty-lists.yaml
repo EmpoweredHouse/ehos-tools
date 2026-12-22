@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Changed
 body: |-
-    A command that changes something in EHOS starts its words with `✓`, or with `·` when nothing changed, and puts what follows from the change on the lines under it. An empty list starts with `·` and a short sentence, with the explanation under it, and the command that adds an item under `Next:` where there is one. This applies to the `people`, `services`, `mail`, `apps sign-in`, `env`, `env template`, `secrets`, `trusts`, `domains`, `role-bindings`, `roles`, `terminals`, `assistants`, `assistant-clients`, `github`, `db`, `audit`, `builds`, `resources` and `license` commands. `--json` and the exit codes do not change.
+    A command that changes something starts its words with a mark. `✓` says that it changed it, `·` that nothing changed, and `!` that it changed it with a warning. What follows from the change is on the lines under that first line. An empty list starts with `·` and a short sentence, with the explanation under it. Where a command adds an item, that command is under `Next:`. This applies to the `people`, `services`, `mail`, `apps sign-in`, `env`, `env template`, `secrets`, `trusts`, `domains`, `role-bindings`, `roles`, `terminals`, `assistants`, `assistant-clients`, `github`, `db`, `audit`, `activity`, `builds`, `resources` and `license` commands. The JSON of a result and the exit codes do not change. Three errors change under `--json`. If an id is not an account's, `github remove` and `people github remove` give the command that lists the ids in `what_to_do`. If no CA has the fingerprint, `db trust-ca` gives other words.
 time: 2026-12-22T18:00:00.00+01:00
 custom:
     Breaking: "No"
