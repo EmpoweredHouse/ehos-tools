@@ -333,9 +333,10 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
     `Shell.word/1`, which quotes every value that starts with `-`, and never quote an option of the
     command. A command printed as a program ran it (`init`'s steps) writes its own options
     unquoted.
-  - It is printed only through `Output.next/1` or `what_to_do/2`, or, in a sentence, through
-    `Output.offered/2`, whose caller gives each command as `{:command, command}` apart from the
-    words, never between backquotes of its own: a backquote in a value shown in the words would
+  - It is printed only through `Output.next/1` or `what_to_do/2` (an `Ehosctl.Failure`'s
+    `to_do`, which a refusal hook of `Api.write/4` may give through `Refusal.added/2`), or, in a
+    sentence that only refers to it, through `Output.mentioned/2`, whose caller gives each command
+    as `{:command, command}` apart from the words, never between backquotes of its own: a backquote in a value shown in the words would
     move where the command starts. These leave it out when a value is not `Output.printable?/1`:
     `Output.render` prints a line with such a value in double quotes, where a shell expands the
     `$(…)` that `Shell.word` kept in single quotes, and doubles the `\` of `'\''`. A `look:` is
