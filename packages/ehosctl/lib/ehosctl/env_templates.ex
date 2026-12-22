@@ -286,7 +286,7 @@ defmodule Ehosctl.EnvTemplates do
         :done,
         "The environment template #{Refusal.shown(parsed.args.template)} now gives " <>
           "#{Refusal.shown(binding["resource"])} for #{Refusal.shown(binding["kind"])}.",
-        binding |> Ehosctl.Resources.outside_note() |> String.trim_leading()
+        Ehosctl.Resources.outside_note(binding)
       )
     end)
   end

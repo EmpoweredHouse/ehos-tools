@@ -138,7 +138,11 @@ defmodule Ehosctl.Terminals do
       Output.outcome(
         :unchanged,
         "No terminal is signed in.",
-        "A terminal shows here after you run `ehosctl login` on it."
+        Output.mentioned([
+          "A terminal shows here after you run ",
+          {:command, "ehosctl login"},
+          " on it."
+        ])
       )
 
   defp table(terminals) do

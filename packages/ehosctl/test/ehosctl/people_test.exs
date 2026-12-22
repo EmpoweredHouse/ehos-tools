@@ -860,9 +860,7 @@ defmodule Ehosctl.PeopleTest do
       sign_out_answers(provider, fn _ -> {200, %{"signed_out" => 0}} end)
 
       assert ehosctl(["people", "sign-out", "alan@example.com"], opts) ==
-               {0,
-                "· Signed out all terminals of alan@example.com.\n" <>
-                  "  No terminal was signed in.\n", ""}
+               {0, "· alan@example.com had no terminal signed in.\n", ""}
 
       assert ehosctl(["people", "sign-out", "6f1c-ada", "--json"], opts) ==
                {0, ~s({"signed_out":0}\n), ""}

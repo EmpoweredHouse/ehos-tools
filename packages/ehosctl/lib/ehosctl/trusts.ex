@@ -39,7 +39,8 @@ defmodule Ehosctl.Trusts do
 
   @repository ~r/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}\z/
 
-  # EHOS's warnings, each as its head and its explanation.
+  # EHOS's warnings, each as its head and its explanation, given to `Output.mentioned/2` where it
+  # refers to a command.
   @warnings %{
     "pull_requests" =>
       {"The trust accepts pull requests.",
@@ -58,8 +59,12 @@ defmodule Ehosctl.Trusts do
          "pull request, so EHOS would refuse each run of a pull request."},
     "no_github_app" =>
       {"This installation has no GitHub App, so no one can link a GitHub account.",
-       "EHOS refuses each job of this repository until the job's GitHub account is linked. Ask " <>
-         "the installation administrator to run `ehosctl upgrade --github-app`."}
+       [
+         "EHOS refuses each job of this repository until the job's GitHub account is linked. " <>
+           "Ask the installation administrator to run ",
+         {:command, "ehosctl upgrade --github-app"},
+         "."
+       ]}
   }
 
   @impl Ehosctl.Command
@@ -307,11 +312,14 @@ defmodule Ehosctl.Trusts do
   defp ids(_repo, _options, _opts),
     do: {:error, :invalid, "--owner-id and --repo-id go together. Give both, or neither."}
 
+  defp explained({head, parts}) when is_list(parts), do: {head, Output.mentioned(parts)}
+  defp explained(warning), do: warning
+
   # What the trust accepts, as values, and EHOS's warnings after it (`Ehosctl.Output.result/2`).
   defp added(trust, app) do
     warnings =
       for code <- trust["warnings"],
-          do: Map.get(@warnings, code, {"EHOS warns: #{Refusal.shown(code)}.", nil})
+          do: explained(Map.get(@warnings, code, {"EHOS warns: #{Refusal.shown(code)}.", nil}))
 
     {Output.lines([
        Output.outcome(

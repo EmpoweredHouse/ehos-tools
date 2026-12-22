@@ -388,7 +388,7 @@ defmodule Ehosctl.Env do
           "Bound #{Refusal.shown(binding["resource"])} in " <>
             "#{Refusal.shown(parsed.args.environment)} #{whose(binding)}: resource binding " <>
             "#{Refusal.shown(binding["id"])}.",
-          binding |> Ehosctl.Resources.outside_note() |> String.trim_leading()
+          Ehosctl.Resources.outside_note(binding)
         )
       end
     )

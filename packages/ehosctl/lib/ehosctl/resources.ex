@@ -257,14 +257,13 @@ defmodule Ehosctl.Resources do
   end
 
   @doc """
-  What a binding to a database outside the installation means, as a sentence that starts with a
-  space, to follow what `ehosctl env bind` and `env template bind` say (eh-os D-170); `""` for any
-  other binding.
+  What a binding to a database outside the installation means, as sentences to put under what
+  `ehosctl env bind` and `env template bind` say (eh-os D-170); `""` for any other binding.
   """
   @spec outside_note(map()) :: String.t()
   def outside_note(%{"provider" => "external", "resource" => resource}),
     do:
-      " #{Refusal.shown(resource)} is a database outside the installation. EHOS opens no data " <>
+      "#{Refusal.shown(resource)} is a database outside the installation. EHOS opens no data " <>
         "session there, and a role binding of a role that grants ehos.data.read or " <>
         "ehos.data.write gives no way to its data. The administrator of the database gives a person a way in through its provider."
 
