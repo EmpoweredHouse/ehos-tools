@@ -33,10 +33,10 @@ defmodule Ehosctl.GraphTest do
   @listed """
   Deployment #{@id} of office in staging, active.
 
-   KIND      NAME              DOMAIN  MODULE
-   domain    <none>            office  Office.Domain
-   contract  office.invoicing  office  Office.Domain
-   process   office.month_end  office  Office.Domain
+  KIND      NAME              DOMAIN  MODULE
+  domain    <none>            office  Office.Domain
+  contract  office.invoicing  office  Office.Domain
+  process   office.month_end  office  Office.Domain
 
   Print one with --domain and its MODULE, or --contract or --process and its NAME as the ID.
   """
@@ -166,8 +166,8 @@ defmodule Ehosctl.GraphTest do
       assert stdout == """
              Deployment #{@id} of office in staging, active.
 
-              KIND      NAME         DOMAIN  MODULE
-              contract  "evil\\e[2J"  d       M
+             KIND      NAME         DOMAIN  MODULE
+             contract  "evil\\e[2J"  d       M
 
              Print one with --domain and its MODULE, or --contract or --process and its NAME as the ID.
              """

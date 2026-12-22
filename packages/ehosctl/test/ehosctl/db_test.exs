@@ -312,8 +312,8 @@ defmodule Ehosctl.DbTest do
 
       assert stdout ==
                """
-                ID                                    APPLICATION  ENVIRONMENT  LEVEL  STATE  OPENED                      EXPIRES
-                #{@session_id}  ledger       staging      read   open   28 October 2026, 12:00 UTC  28 October 2026, 13:00 UTC
+               ID                                    APPLICATION  ENVIRONMENT  LEVEL  STATE  OPENED                      EXPIRES
+               #{@session_id}  ledger       staging      read   open   28 October 2026, 12:00 UTC  28 October 2026, 13:00 UTC
                """
                |> String.split("\n")
                |> Enum.map_join("\n", &String.trim_trailing/1)

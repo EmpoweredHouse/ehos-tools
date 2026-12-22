@@ -30,15 +30,15 @@ defmodule Ehosctl.PromotionsTest do
              To production: deployed to an ephemeral environment > candidate > [promotion asked for] > approved > in production Production runs a promoted version.
 
              Candidates:
-              CANDIDATE                             ENVIRONMENT  #{String.pad_trailing("IMAGE", String.length(@image) + 2)}DEPLOYED BY      TRY IT
-              #{@candidate}  ledger-try   #{@image}  ada@example.com  https://ledger-try.example.com
+             CANDIDATE                             ENVIRONMENT  #{String.pad_trailing("IMAGE", String.length(@image) + 2)}DEPLOYED BY      TRY IT
+             #{@candidate}  ledger-try   #{@image}  ada@example.com  https://ledger-try.example.com
              Where each came from:
                #{@candidate}: from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
              Promotions, newest first:
-              PROMOTION                             TO          FROM        STATE      ASKED BY         DECIDED BY
-              #{@promotion}  production  ledger-try  requested  ada@example.com  <none>
-              #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
+             PROMOTION                             TO          FROM        STATE      ASKED BY         DECIDED BY
+             #{@promotion}  production  ledger-try  requested  ada@example.com  <none>
+             #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
              Run `ehosctl promotions show PROMOTION` to read the review of one.
              """
     end
@@ -56,15 +56,15 @@ defmodule Ehosctl.PromotionsTest do
              To production: deployed to an ephemeral environment > candidate > [promotion asked for] > approved > in production Production runs a promoted version.
 
              Candidates:
-              CANDIDATE                             ENVIRONMENT  #{String.pad_trailing("IMAGE", String.length(@image) + 2)}DEPLOYED BY      TRY IT
-              #{@candidate}  ledger-try   #{@image}  ada@example.com  <none>
+             CANDIDATE                             ENVIRONMENT  #{String.pad_trailing("IMAGE", String.length(@image) + 2)}DEPLOYED BY      TRY IT
+             #{@candidate}  ledger-try   #{@image}  ada@example.com  <none>
              Where each came from:
                #{@candidate}: from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
              Promotions, newest first:
-              PROMOTION                             TO          FROM        STATE      ASKED BY         DECIDED BY
-              #{@promotion}  production  ledger-try  requested  ada@example.com  <none>
-              #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
+             PROMOTION                             TO          FROM        STATE      ASKED BY         DECIDED BY
+             #{@promotion}  production  ledger-try  requested  ada@example.com  <none>
+             #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
              Run `ehosctl promotions show PROMOTION` to read the review of one.
              """
     end
@@ -169,8 +169,8 @@ defmodule Ehosctl.PromotionsTest do
 
       assert stdout == """
              Promotions that wait for your approval, oldest first:
-              PROMOTION                             APPLICATION  TO          FROM        ASKED
-              #{@promotion}  ledger       production  ledger-try  12 November 2026, 08:00 UTC
+             PROMOTION                             APPLICATION  TO          FROM        ASKED
+             #{@promotion}  ledger       production  ledger-try  12 November 2026, 08:00 UTC
              Run `ehosctl promotions show PROMOTION` to read the review of one.
              """
 

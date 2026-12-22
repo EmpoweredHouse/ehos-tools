@@ -139,9 +139,9 @@ defmodule Ehosctl.EnvResourcesTest do
       {0, stdout, ""} = ehosctl(["env", "list"], opts)
 
       assert stdout == """
-              NAME        TYPE        APPLICATION  TEMPLATE  EXPIRES
-              staging     ephemeral   <none>       <none>    never
-              production  production  <none>       <none>    never
+             NAME        TYPE        APPLICATION  TEMPLATE  EXPIRES
+             staging     ephemeral   <none>       <none>    never
+             production  production  <none>       <none>    never
              """
 
       {0, json, ""} = ehosctl(["env", "list", "--json"], opts)
@@ -162,8 +162,8 @@ defmodule Ehosctl.EnvResourcesTest do
                Type   ephemeral
                This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
-              KIND      RESOURCE  FOR      SCHEMA  USED  ID
-              postgres  shared-1  default  <none>  no    b-1
+             KIND      RESOURCE  FOR      SCHEMA  USED  ID
+             postgres  shared-1  default  <none>  no    b-1
              """
     end
 
@@ -216,14 +216,14 @@ defmodule Ehosctl.EnvResourcesTest do
                Type   ephemeral
                This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
-              KIND      RESOURCE  FOR      SCHEMA  USED  ID
-              postgres  shared-1  default  <none>  no    b-1
+             KIND      RESOURCE  FOR      SCHEMA  USED  ID
+             postgres  shared-1  default  <none>  no    b-1
 
              Events taken here:
-              APPLICATION  EVENT                      CONSUMER                       WAITING  NOT ACKNOWLEDGED  DELIVERED AGAIN  OLDEST WAITS SINCE          STATE
-              office       billing.invoice_issued.v1  office.ledger:inbox:invoices   3        1                 7                4 December 2026, 10:00 UTC  stuck
-              office       billing.invoice_issued.v1  office.audit:inbox:invoices    0        0                 0                <none>                      taking
-              office       billing.invoice_issued.v1  office.archive:inbox:invoices  0        0                 0                <none>                      missed messages by 4 December 2026, 09:00 UTC
+             APPLICATION  EVENT                      CONSUMER                       WAITING  NOT ACKNOWLEDGED  DELIVERED AGAIN  OLDEST WAITS SINCE          STATE
+             office       billing.invoice_issued.v1  office.ledger:inbox:invoices   3        1                 7                4 December 2026, 10:00 UTC  stuck
+             office       billing.invoice_issued.v1  office.audit:inbox:invoices    0        0                 0                <none>                      taking
+             office       billing.invoice_issued.v1  office.archive:inbox:invoices  0        0                 0                <none>                      missed messages by 4 December 2026, 09:00 UTC
 
                missed messages: the stream dropped a message that the application did not acknowledge. Reset the relay of the publisher, so that it publishes its log again.
                stuck: the oldest message waits for an acknowledgement for 5 minutes or more. Read the logs of the application.
@@ -283,10 +283,10 @@ defmodule Ehosctl.EnvResourcesTest do
                Type   ephemeral
                This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
-              KIND      RESOURCE  FOR      SCHEMA         USED  ID
-              postgres  shared-1  ledger   ehos_ledger_s  no    b-2
-              postgres  shared-1  default  <none>         no    b-3
-              postgres  shared-1  default  <none>         no
+             KIND      RESOURCE  FOR      SCHEMA         USED  ID
+             postgres  shared-1  ledger   ehos_ledger_s  no    b-2
+             postgres  shared-1  default  <none>         no    b-3
+             postgres  shared-1  default  <none>         no
              """
 
       # --json keeps what EHOS answered.
@@ -589,13 +589,13 @@ defmodule Ehosctl.EnvResourcesTest do
       {0, stdout, ""} = ehosctl(~w(env list), opts)
 
       assert stdout == """
-              NAME          TYPE        APPLICATION  TEMPLATE  EXPIRES
-              ledger-pr-12  ephemeral   ledger       small     17 October 2026, 15:00 UTC
-              production    production  <none>       <none>    never
-              ledger-pr-13  ephemeral   ledger       <none>    when EHOS says
-              ledger-pr-14  ephemeral   ledger       <none>    when EHOS says
-              older         ephemeral   <none>       <none>    never
-              blank         ephemeral   <none>       <none>    never
+             NAME          TYPE        APPLICATION  TEMPLATE  EXPIRES
+             ledger-pr-12  ephemeral   ledger       small     17 October 2026, 15:00 UTC
+             production    production  <none>       <none>    never
+             ledger-pr-13  ephemeral   ledger       <none>    when EHOS says
+             ledger-pr-14  ephemeral   ledger       <none>    when EHOS says
+             older         ephemeral   <none>       <none>    never
+             blank         ephemeral   <none>       <none>    never
              """
 
       assert ehosctl(~w(env show ledger-pr-12), opts) ==
@@ -773,10 +773,10 @@ defmodule Ehosctl.EnvResourcesTest do
                 """
                 ehosctl: #{@at_application}
                 These ephemeral environments count toward the maximum of 3:
-                 ENVIRONMENT   APPLICATION  EXPIRES                     BUILD
-                 ledger-pr-12  ledger       5 November 2026, 09:00 UTC  pull request #12: Rooms by floor
-                 ledger-main   ledger       5 November 2026, 10:00 UTC  refs/heads/main
-                 ledger-ada    ledger       5 November 2026, 11:00 UTC  <none>
+                ENVIRONMENT   APPLICATION  EXPIRES                     BUILD
+                ledger-pr-12  ledger       5 November 2026, 09:00 UTC  pull request #12: Rooms by floor
+                ledger-main   ledger       5 November 2026, 10:00 UTC  refs/heads/main
+                ledger-ada    ledger       5 November 2026, 11:00 UTC  <none>
                 2 more that you can read also count. Run `ehosctl env list` to see all of them.
                 Run `ehosctl env remove ENVIRONMENT` to remove one.
                 """}
@@ -829,9 +829,9 @@ defmodule Ehosctl.EnvResourcesTest do
                 """
                 ehosctl: #{@at_installation}
                 These ephemeral environments count toward the maximum of 6:
-                 ENVIRONMENT    APPLICATION  EXPIRES                     BUILD
-                 billing-pr-3   billing      5 November 2026, 08:00 UTC  <none>
-                 release-check  <none>       never                       <none>
+                ENVIRONMENT    APPLICATION  EXPIRES                     BUILD
+                billing-pr-3   billing      5 November 2026, 08:00 UTC  <none>
+                release-check  <none>       never                       <none>
                 1 more that you can read also counts. Run `ehosctl env list` to see all of them.
                 Other applications can hold ephemeral environments that you cannot remove. A person with the role ehos.platform_operator can remove any of them.
                 Run `ehosctl env remove ENVIRONMENT` to remove one.
@@ -895,8 +895,8 @@ defmodule Ehosctl.EnvResourcesTest do
                 """
                 ehosctl: #{@at_application}
                 These ephemeral environments count toward the maximum of 3:
-                 ENVIRONMENT   APPLICATION  EXPIRES  BUILD
-                 ledger-pr-12  ledger       never    pull request #12: "Rooms\\e[2J by floor"
+                ENVIRONMENT   APPLICATION  EXPIRES  BUILD
+                ledger-pr-12  ledger       never    pull request #12: "Rooms\\e[2J by floor"
                 Run `ehosctl env remove ENVIRONMENT` to remove one.
                 """}
     end
@@ -921,8 +921,8 @@ defmodule Ehosctl.EnvResourcesTest do
       {0, stdout, ""} = ehosctl(["resources", "list"], opts)
 
       assert stdout == """
-              NAME      KIND      PROVIDER             WHERE   VERSION  SERVES  CHECK
-              shared-1  postgres  In the installation  <none>  18       <none>  <none>
+             NAME      KIND      PROVIDER             WHERE   VERSION  SERVES  CHECK
+             shared-1  postgres  In the installation  <none>  18       <none>  <none>
              """
 
       assert ehosctl(["resources", "classify", "shared-1", "non_production"], opts) ==
@@ -942,8 +942,8 @@ defmodule Ehosctl.EnvResourcesTest do
       {0, stdout, ""} = ehosctl(["resources", "list"], opts)
 
       assert stdout == """
-              NAME        KIND      PROVIDER                  WHERE                             VERSION  SERVES                   CHECK
-              billing-db  postgres  Outside the installation  billing-db.example.com:5432/ehos  17       production environments  Does not pass, 18 November 2026, 10:42 UTC
+             NAME        KIND      PROVIDER                  WHERE                             VERSION  SERVES                   CHECK
+             billing-db  postgres  Outside the installation  billing-db.example.com:5432/ehos  17       production environments  Does not pass, 18 November 2026, 10:42 UTC
              """
 
       {0, json, ""} = ehosctl(["resources", "list", "--json"], opts)
@@ -1036,12 +1036,12 @@ defmodule Ehosctl.EnvResourcesTest do
                 ✓ reachable: The server answers.
                 ✗ certificate: The certificate does not verify.
 
-                 GROUP                         MEMBERS  LISTED
-                 ehos_ledger_production_read   1        ana
-                 ehos_ledger_production_write  0        (needs ehos.resource.manage)
+                GROUP                         MEMBERS  LISTED
+                ehos_ledger_production_read   1        ana
+                ehos_ledger_production_write  0        (needs ehos.resource.manage)
 
-                 ENVIRONMENT  APPLICATION  SCHEMA
-                 production   ledger       ehos_ledger_production
+                ENVIRONMENT  APPLICATION  SCHEMA
+                production   ledger       ehos_ledger_production
                 """, ""}
     end
 
@@ -1068,12 +1068,12 @@ defmodule Ehosctl.EnvResourcesTest do
                 ✓ reachable: The server answers.
                 ✗ certificate: The certificate does not verify.
 
-                 GROUP                         MEMBERS  LISTED
-                 ehos_ledger_production_read   1        <none>
-                 ehos_ledger_production_write  0        (needs ehos.resource.manage)
+                GROUP                         MEMBERS  LISTED
+                ehos_ledger_production_read   1        <none>
+                ehos_ledger_production_write  0        (needs ehos.resource.manage)
 
-                 ENVIRONMENT  APPLICATION  SCHEMA
-                 production   ledger       ehos_ledger_production
+                ENVIRONMENT  APPLICATION  SCHEMA
+                production   ledger       ehos_ledger_production
                 """, ""}
     end
 

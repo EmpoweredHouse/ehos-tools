@@ -75,8 +75,8 @@ defmodule Ehosctl.DeployTest do
 
   """
   @needs_bound """
-   NEEDS     ASKS FOR       BOUND TO
-   database  postgresql 17  shared-1, PostgreSQL 17, schema ledger
+  NEEDS     ASKS FOR       BOUND TO
+  database  postgresql 17  shared-1, PostgreSQL 17, schema ledger
 
   """
 
@@ -1304,8 +1304,8 @@ defmodule Ehosctl.DeployTest do
                   @register_held <>
                   @grows <>
                   ~S"""
-                   NEEDS     ASKS FOR    BOUND TO
-                   database  postgresql  cannot be bound: "no resource\e[2J"
+                  NEEDS     ASKS FOR    BOUND TO
+                  database  postgresql  cannot be bound: "no resource\e[2J"
 
                   """ <> to_deploy(file), ""}
     end
@@ -1543,9 +1543,9 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(file, """
                 This deployment signs people in to ledger through EHOS. Its workload becomes a client of sign-in in staging.
-                 ITS PAGES CALL  CREDENTIALS FOR IT
-                 journal (new)   none until a person who can deploy journal in staging agrees
-                 payroll         agreed by its side
+                ITS PAGES CALL  CREDENTIALS FOR IT
+                journal (new)   none until a person who can deploy journal in staging agrees
+                payroll         agreed by its side
 
                 This deployment asks to read the people of the company. EHOS gives ledger a key to identify itself in staging. ledger reads the people only after a person who manages people agrees there.
 
@@ -1779,8 +1779,8 @@ defmodule Ehosctl.DeployTest do
                 ) <>
                   @grows <>
                   """
-                   NEEDS     ASKS FOR    BOUND TO
-                   database  postgresql  cannot be bound: staging has no resource bound for a postgresql database
+                  NEEDS     ASKS FOR    BOUND TO
+                  database  postgresql  cannot be bound: staging has no resource bound for a postgresql database
 
                   EHOS would refuse the deployment, for these reasons:
                     - needs.database: staging has no resource bound for a postgresql database

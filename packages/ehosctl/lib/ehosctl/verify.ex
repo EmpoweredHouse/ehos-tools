@@ -549,7 +549,7 @@ defmodule Ehosctl.Verify do
     |> Enum.map(&%{"GATE" => name(&1.gate), "RESULT" => result(&1), "TIME" => time(&1)})
     |> Output.table(~w(GATE RESULT TIME))
     |> String.split("\n")
-    |> Enum.map_join("\n", &(" " <> &1))
+    |> Enum.map_join("\n", &("  " <> &1))
   end
 
   defp result(%{result: :passed}), do: "✓ passed"

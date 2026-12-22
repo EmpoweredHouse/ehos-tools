@@ -75,10 +75,10 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["apps", "sign-in", "list", "tax", "--env", "production"], opts) ==
                {0,
                 """
-                 PAGES OF  AGREEMENT                AGREED                       BY
-                 ledger    agreed                   11 October 2026, 14:02 UTC   ada@example.com
-                 shop      asks                     <none>                       <none>
-                 old       agreed, no longer asked  1 September 2026, 08:00 UTC  <none>
+                PAGES OF  AGREEMENT                AGREED                       BY
+                ledger    agreed                   11 October 2026, 14:02 UTC   ada@example.com
+                shop      asks                     <none>                       <none>
+                old       agreed, no longer asked  1 September 2026, 08:00 UTC  <none>
                 """, ""}
 
       path = "/api/v1/applications/tax/environments/production/sign-in"
@@ -93,8 +93,8 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["apps", "sign-in", "list", "tax", "--env", "production"], opts) ==
                {0,
                 ~S"""
-                 PAGES OF       AGREEMENT  AGREED                      BY
-                 "led\e[2Jger"  agreed     11 October 2026, 14:02 UTC  "ada\u202E@example.com"
+                PAGES OF       AGREEMENT  AGREED                      BY
+                "led\e[2Jger"  agreed     11 October 2026, 14:02 UTC  "ada\u202E@example.com"
                 """, ""}
     end
 
@@ -413,10 +413,10 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["people", "agreements"], opts) ==
                {0,
                 """
-                 APPLICATION  ENVIRONMENT  AGREEMENT                AGREED                      BY
-                 ledger       production   agreed                   11 October 2026, 14:02 UTC  ada@example.com
-                 shop         staging      asks                     <none>                      <none>
-                 ledger       production   agreed, no longer asked  11 October 2026, 14:02 UTC  <none>
+                APPLICATION  ENVIRONMENT  AGREEMENT                AGREED                      BY
+                ledger       production   agreed                   11 October 2026, 14:02 UTC  ada@example.com
+                shop         staging      asks                     <none>                      <none>
+                ledger       production   agreed, no longer asked  11 October 2026, 14:02 UTC  <none>
                 """, ""}
     end
 
@@ -433,9 +433,9 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["people", "agreements"], opts) ==
                {0,
                 """
-                 APPLICATION  ENVIRONMENT  AGREEMENT  AGREED                      BY               FROM TEMPLATE
-                 ledger       production   agreed     11 October 2026, 14:02 UTC  ada@example.com  <none>
-                 ledger       ledger-pr-7  agreed     11 October 2026, 14:02 UTC  ada@example.com  previews, not while a pipeline's deployment is in force or failed after the active one
+                APPLICATION  ENVIRONMENT  AGREEMENT  AGREED                      BY               FROM TEMPLATE
+                ledger       production   agreed     11 October 2026, 14:02 UTC  ada@example.com  <none>
+                ledger       ledger-pr-7  agreed     11 October 2026, 14:02 UTC  ada@example.com  previews, not while a pipeline's deployment is in force or failed after the active one
                 """, ""}
 
       {0, stdout, ""} = ehosctl(["people", "agreements", "--json"], opts)
@@ -570,10 +570,10 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["mail", "agreements"], opts) ==
                {0,
                 """
-                 APPLICATION  ENVIRONMENT  ASKS                                                              AGREEMENT                                                       AGREED                      BY
-                 ledger       production   to any address, with replies to billing.example.com, example.com  only to the people of the company, with replies to example.com  11 October 2026, 14:02 UTC  ada@example.com
-                 shop         staging      only to the people of the company                                 not agreed                                                      <none>                      <none>
-                 ledger       production   no longer asks                                                    only to the people of the company, with replies to example.com  11 October 2026, 14:02 UTC  <none>
+                APPLICATION  ENVIRONMENT  ASKS                                                              AGREEMENT                                                       AGREED                      BY
+                ledger       production   to any address, with replies to billing.example.com, example.com  only to the people of the company, with replies to example.com  11 October 2026, 14:02 UTC  ada@example.com
+                shop         staging      only to the people of the company                                 not agreed                                                      <none>                      <none>
+                ledger       production   no longer asks                                                    only to the people of the company, with replies to example.com  11 October 2026, 14:02 UTC  <none>
                 """, ""}
     end
 
@@ -609,8 +609,8 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["mail", "agreements"], opts) ==
                {0,
                 ~S"""
-                 APPLICATION  ENVIRONMENT  ASKS                                                AGREEMENT                                                       AGREED                      BY
-                 ledger       production   to any address, with replies to "ex\e[2Jample.com"  only to the people of the company, with replies to example.com  11 October 2026, 14:02 UTC  ada@example.com
+                APPLICATION  ENVIRONMENT  ASKS                                                AGREEMENT                                                       AGREED                      BY
+                ledger       production   to any address, with replies to "ex\e[2Jample.com"  only to the people of the company, with replies to example.com  11 October 2026, 14:02 UTC  ada@example.com
                 """, ""}
     end
 

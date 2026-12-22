@@ -1781,7 +1781,7 @@ defmodule Ehosctl.VersionsCommandTest do
         |> Enum.zip(widths)
         |> Enum.map_join("  ", fn {cell, width} -> String.pad_trailing(cell, width) end)
 
-      String.trim_trailing(" " <> line) <> "\n"
+      String.trim_trailing(line) <> "\n"
     end)
   end
 

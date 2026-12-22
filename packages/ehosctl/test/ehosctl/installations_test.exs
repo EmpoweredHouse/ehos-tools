@@ -26,9 +26,9 @@ defmodule Ehosctl.InstallationsTest do
       {0, stdout, ""} = ehosctl(["installations", "list"], config_dir: dir)
 
       assert stdout == """
-              CURRENT  NAME     URL                               CA
-              *        local    http://ehos.localhost             system
-                       staging  https://ehos.staging.example.com  own
+             CURRENT  NAME     URL                               CA
+             *        local    http://ehos.localhost             system
+                      staging  https://ehos.staging.example.com  own
              """
     end
 

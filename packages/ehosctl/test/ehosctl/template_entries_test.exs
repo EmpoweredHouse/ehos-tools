@@ -63,9 +63,9 @@ defmodule Ehosctl.TemplateEntriesTest do
       assert ehosctl(args, opts) ==
                {0,
                 """
-                 PERSON           ROLE             SET BY             SET AT                      ID
-                 ada@example.com  office.reviewer  grace@example.com  6 November 2026, 10:00 UTC  #{@entry}
-                 ada@example.com  office.clerk     <none>             6 November 2026, 10:00 UTC  e-2
+                PERSON           ROLE             SET BY             SET AT                      ID
+                ada@example.com  office.reviewer  grace@example.com  6 November 2026, 10:00 UTC  #{@entry}
+                ada@example.com  office.clerk     <none>             6 November 2026, 10:00 UTC  e-2
                 """, ""}
 
       {0, json, ""} = ehosctl(args ++ ["--json"], opts)

@@ -157,7 +157,11 @@ defmodule Ehosctl.Output do
 
   @doc """
   `rows`, maps from each of `columns` to its text, as a table without borders whose columns are
-  in the order of `columns`, as kubectl prints one.
+  in the order of `columns`, as kubectl prints one. It starts at the left edge, as a person's
+  text does (T-60).
+
+      iex> Ehosctl.Output.table([%{"NAME" => "shop", "STATE" => "running"}], ~w(NAME STATE))
+      "NAME  STATE\\nshop  running"
   """
   @spec table([%{String.t() => String.t()}], [String.t()]) :: String.t()
   def table(rows, columns) do
@@ -173,7 +177,8 @@ defmodule Ehosctl.Output do
     |> Owl.Data.to_chardata()
     |> IO.chardata_to_string()
     |> String.split("\n")
-    |> Enum.map_join("\n", &String.trim_trailing/1)
+    # Owl's padding_x pads a cell on both sides, so every line starts with one space.
+    |> Enum.map_join("\n", &(&1 |> String.replace_prefix(" ", "") |> String.trim_trailing()))
   end
 
   @markers %{

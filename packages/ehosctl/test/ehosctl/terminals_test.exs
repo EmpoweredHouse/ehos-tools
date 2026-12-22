@@ -31,9 +31,9 @@ defmodule Ehosctl.TerminalsTest do
       {0, stdout, ""} = ehosctl(["terminals"], opts)
 
       assert stdout == """
-              SIGNED IN                    LAST USED                    ENDS BY                      ID
-              22 November 2026, 09:00 UTC  22 November 2026, 09:05 UTC  29 November 2026, 09:00 UTC  fam-this
-              9 October 2026, 07:15 UTC    10 October 2026, 16:02 UTC   13 October 2026, 16:02 UTC   fam-older
+             SIGNED IN                    LAST USED                    ENDS BY                      ID
+             22 November 2026, 09:00 UTC  22 November 2026, 09:05 UTC  29 November 2026, 09:00 UTC  fam-this
+             9 October 2026, 07:15 UTC    10 October 2026, 16:02 UTC   13 October 2026, 16:02 UTC   fam-older
              """
     end
 
@@ -63,8 +63,8 @@ defmodule Ehosctl.TerminalsTest do
       {0, stdout, ""} = ehosctl(["terminals"], opts)
 
       assert stdout == ~S"""
-              SIGNED IN                  LAST USED                   ENDS BY                     ID
-              9 October 2026, 07:15 UTC  10 October 2026, 16:02 UTC  13 October 2026, 16:02 UTC  "fam\e[2J"
+             SIGNED IN                  LAST USED                   ENDS BY                     ID
+             9 October 2026, 07:15 UTC  10 October 2026, 16:02 UTC  13 October 2026, 16:02 UTC  "fam\e[2J"
              """
     end
 
