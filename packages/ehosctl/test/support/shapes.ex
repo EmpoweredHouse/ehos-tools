@@ -15,7 +15,8 @@ defmodule Ehosctl.Shapes do
 
   The commands that break a rule today are `@exempt`, by their path, until a change moves them
   onto the shapes; `@permanent` are the ones whose text stays outside the shapes, each with its
-  reason.
+  reason, and `@documents` the ones that print a document another wrote as JSON, for good when
+  they do.
   """
 
   # The commands that break a rule today, by their path: each later phase of ehos-tools#1754
@@ -29,8 +30,6 @@ defmodule Ehosctl.Shapes do
     ~w(apps show),
     ~w(assistant-clients remove),
     ~w(assistants),
-    ~w(call),
-    ~w(changelog),
     ~w(db connect),
     ~w(db tunnel),
     ~w(doctor),
@@ -40,20 +39,13 @@ defmodule Ehosctl.Shapes do
     ~w(env show),
     ~w(env template show),
     ~w(github link),
-    ~w(graph),
     ~w(init),
     ~w(install),
-    ~w(installations list),
-    ~w(installations remove),
-    ~w(installations use),
     ~w(landscape),
-    ~w(link),
     ~w(login),
     ~w(people show),
-    ~w(promote),
     ~w(promotions),
     ~w(promotions show),
-    ~w(refuse),
     ~w(resources add-database),
     ~w(resources mark-gone),
     ~w(resources prepare-sql),
@@ -67,10 +59,8 @@ defmodule Ehosctl.Shapes do
     ~w(server up),
     ~w(status),
     ~w(status domain),
-    ~w(unlink),
     ~w(upgrade),
-    ~w(versions),
-    ~w(whoami)
+    ~w(versions)
   ]
 
   # Text that is not a result in the shapes, for good.
@@ -81,6 +71,15 @@ defmodule Ehosctl.Shapes do
     ["credential"],
     # Each line as its application wrote it.
     ["logs"]
+  ]
+
+  # Commands whose answer, without --json too, is a document as another wrote it: printed whole as
+  # JSON, for good, when it is one, and judged otherwise, as their outcomes are.
+  @documents [
+    # The rows of an application's query: a person reads its fields, a program pipes them.
+    ["call"],
+    # A graph document as EHOS keeps it, which a program reads as it is.
+    ["graph"]
   ]
 
   @doc """
@@ -203,20 +202,28 @@ defmodule Ehosctl.Shapes do
   defp walk(node, [], path), do: {node, path}
 
   @doc """
-  The exemption from the rules of what `argv` printed, with its command's path (`path/1`): for
-  good, under `--json`, which is for scripts, or for a path with every path under it; or until a
+  The exemption from the rules of what `argv` printed on `stdout`, with its command's path
+  (`path/1`): for good, under `--json`, which is for scripts, for a path with every path under
+  it, or for a command that printed a document another wrote as one JSON document; or until a
   change moves the command, by its path itself.
   """
-  @spec exemption([String.t()]) :: {:permanent | :until_moved | nil, [String.t()]}
-  def exemption(argv) do
+  @spec exemption([String.t()], String.t()) :: {:permanent | :until_moved | nil, [String.t()]}
+  def exemption(argv, stdout) do
     path = path(argv)
 
     cond do
       "--json" in argv -> {:permanent, path}
       Enum.any?(@permanent, &List.starts_with?(path, &1)) -> {:permanent, path}
+      path in @documents and document?(stdout) -> {:permanent, path}
       path in @exempt -> {:until_moved, path}
       true -> {nil, path}
     end
+  end
+
+  # A JSON array or object, alone on stdout.
+  defp document?(stdout) do
+    text = String.trim(stdout)
+    String.starts_with?(text, ["[", "{"]) and match?({:ok, _document}, JSON.decode(text))
   end
 
   @doc """

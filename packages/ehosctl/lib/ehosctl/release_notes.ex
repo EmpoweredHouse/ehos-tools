@@ -8,31 +8,10 @@ defmodule Ehosctl.ReleaseNotes do
   alias Ehosctl.Output
 
   @doc """
-  Releases of `component` with their notes as `Ehosctl.GitHub.notes/2` read them, each under its
-  version, its date and its page, in the order given: as `changelog` prints them.
-  """
-  @spec printed(GitHub.component(), [{GitHub.release(), {:ok, String.t()} | GitHub.error()}]) ::
-          String.t()
-  def printed(component, read) do
-    Enum.map_join(read, "\n\n", fn {release, notes} ->
-      published = if release.published_at, do: " (#{Output.date(release.published_at)})"
-
-      heading = "# #{component} #{release.version}#{published}\n#{release.url}"
-
-      body =
-        case notes do
-          {:ok, notes} -> shown(notes)
-          {:error, _kind, message} -> "ehosctl cannot read the notes of this release. #{message}"
-        end
-
-      heading <> "\n\n" <> body
-    end)
-  end
-
-  @doc """
-  Releases of `component` with their notes, as `upgrade` prints them before its question: each
-  under a line that names its version, its date and its page, its lines indented and dim on a
-  terminal, so that they are not read as ehosctl's own (`Ehosctl.Output.tool_output/2`).
+  Releases of `component` with their notes, as `changelog` prints them and `upgrade` before its
+  question: each under a line that names its version, its date and its page, its lines indented
+  and dim on a terminal, so that they are not read as ehosctl's own
+  (`Ehosctl.Output.tool_output/2`).
   """
   @spec framed(GitHub.component(), [{GitHub.release(), {:ok, String.t()} | GitHub.error()}]) ::
           Output.text()
@@ -69,8 +48,4 @@ defmodule Ehosctl.ReleaseNotes do
     |> String.split("\n")
     |> Enum.map_join("\n", &if(String.trim(&1) == "", do: "", else: "  " <> &1))
   end
-
-  # Notes are Markdown written by people, printed as they are, but a line a terminal would act
-  # on is printed quoted with its escapes.
-  defp shown(notes), do: notes |> String.trim() |> Ehosctl.Output.shown_lines()
 end

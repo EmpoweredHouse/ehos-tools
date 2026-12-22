@@ -210,7 +210,7 @@ defmodule Ehosctl.Case do
   """
   @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
   def assert_shaped(argv, {stdout, stderr}) do
-    {exemption, path} = Ehosctl.Shapes.exemption(argv)
+    {exemption, path} = Ehosctl.Shapes.exemption(argv, stdout)
     broken = if exemption == :permanent, do: [], else: Ehosctl.Shapes.broken(stdout, stderr)
 
     case exemption do

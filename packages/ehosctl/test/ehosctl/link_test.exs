@@ -29,9 +29,9 @@ defmodule Ehosctl.LinkTest do
     test "links the project to the installation --installation names", %{tmp_dir: dir} do
       assert ehosctl(["link", "--installation", "staging"], config_dir: dir) ==
                {0,
-                "The project github.com/acme/shop is linked to the installation staging. Each " <>
-                  "command in this project uses staging, unless you name another installation.\n",
-                ""}
+                "✓ The project github.com/acme/shop is linked to the installation staging.\n  " <>
+                  "Each command in this project uses staging, unless you name another " <>
+                  "installation.\n", ""}
 
       assert {:ok, %Config{current: "local", links: %{@shop => "staging"}}} = Config.read(dir)
     end
@@ -108,7 +108,7 @@ defmodule Ehosctl.LinkTest do
           config
         end)
 
-      assert {0, "The project github.com/acme/shop is linked to the installation staging." <> _,
+      assert {0, "✓ The project github.com/acme/shop is linked to the installation staging." <> _,
               ""} = ehosctl(["link"], config_dir: dir)
 
       assert Task.await(holder) == :ok
@@ -139,8 +139,8 @@ defmodule Ehosctl.LinkTest do
 
       assert ehosctl(["link", "--show"], config_dir: dir) ==
                {0,
-                "Project: github.com/acme/shop\nInstallation: staging, linked\nApplication: shop\n",
-                ""}
+                "Project        github.com/acme/shop\nInstallation   staging, linked\n" <>
+                  "Application    shop\n", ""}
 
       {0, stdout, ""} = ehosctl(["link", "--show", "--json"], config_dir: dir)
 
@@ -154,16 +154,16 @@ defmodule Ehosctl.LinkTest do
     test "shows that the project has no link, and which installation it uses", %{tmp_dir: dir} do
       assert ehosctl(["link", "--show"], config_dir: dir) ==
                {0,
-                "Project: github.com/acme/shop\nInstallation: none linked. Commands here use " <>
-                  "the current installation, local.\nApplication: not known. ehosctl knows it " <>
-                  "after `ehosctl verify` ran in the application's directory.\n", ""}
+                "Project        github.com/acme/shop\nInstallation   none linked. Commands here " <>
+                  "use the current installation, local.\nApplication    not known. ehosctl " <>
+                  "knows it after `ehosctl verify` ran in the application's directory.\n", ""}
 
       assert ehosctl(["link", "--show"], config_dir: Path.join(dir, "none")) ==
                {0,
-                "Project: github.com/acme/shop\nInstallation: none linked. Commands here use " <>
-                  "the current installation, and no installation is current.\nApplication: not " <>
-                  "known. ehosctl knows it after `ehosctl verify` ran in the application's " <>
-                  "directory.\n", ""}
+                "Project        github.com/acme/shop\nInstallation   none linked. Commands here " <>
+                  "use the current installation, and no installation is current.\n" <>
+                  "Application    not known. ehosctl knows it after `ehosctl verify` ran in the " <>
+                  "application's directory.\n", ""}
     end
 
     test "takes no --installation, and changes nothing", %{tmp_dir: dir} do
@@ -187,8 +187,8 @@ defmodule Ehosctl.LinkTest do
 
       assert ehosctl(["unlink"], config_dir: dir) ==
                {0,
-                "The project github.com/acme/shop is no longer linked to the installation " <>
-                  "staging. Commands in this project use the current installation.\n", ""}
+                "✓ The project github.com/acme/shop is no longer linked to the installation " <>
+                  "staging.\n  Commands in this project use the current installation.\n", ""}
 
       assert {:ok, %Config{links: %{"github.com/acme/notes" => "staging"}}} = Config.read(dir)
     end
@@ -209,7 +209,7 @@ defmodule Ehosctl.LinkTest do
 
       assert ehosctl(["unlink"], config_dir: dir) ==
                {0,
-                "The project github.com/acme/shop has no link to an installation. ehosctl " <>
+                "· The project github.com/acme/shop has no link to an installation.\n  ehosctl " <>
                   "changed nothing.\n", ""}
 
       assert Task.await(holder) == :ok

@@ -51,7 +51,7 @@ defmodule Ehosctl.Unlink do
   defp unlinked(nil, project, _dir) do
     {:ok,
      %{
-       text: "The project #{project} has no link to an installation. ehosctl changed nothing.",
+       text: text(nil, project),
        json: %{project: project, removed: nil}
      }}
   end
@@ -70,10 +70,18 @@ defmodule Ehosctl.Unlink do
 
   # What the lock found: another command may have removed the link since the first read.
   defp text(nil, project),
-    do: "The project #{project} has no link to an installation. ehosctl changed nothing."
+    do:
+      Output.outcome(
+        :unchanged,
+        "The project #{project} has no link to an installation.",
+        "ehosctl changed nothing."
+      )
 
   defp text(removed, project),
     do:
-      "The project #{project} is no longer linked to the installation #{removed}. Commands " <>
-        "in this project use the current installation."
+      Output.outcome(
+        :done,
+        "The project #{project} is no longer linked to the installation #{removed}.",
+        "Commands in this project use the current installation."
+      )
 end

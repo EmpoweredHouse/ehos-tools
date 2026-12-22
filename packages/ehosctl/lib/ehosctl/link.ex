@@ -85,8 +85,11 @@ defmodule Ehosctl.Link do
       {:ok,
        %{
          text:
-           "The project #{project} is linked to the installation #{name}. Each command in " <>
-             "this project uses #{name}, unless you name another installation.",
+           Output.outcome(
+             :done,
+             "The project #{project} is linked to the installation #{name}.",
+             "Each command in this project uses #{name}, unless you name another installation."
+           ),
          json: %{project: project, installation: name}
        }}
     end
@@ -133,14 +136,17 @@ defmodule Ehosctl.Link do
 
     application =
       here.application ||
-        Output.offered([
+        Output.mentioned([
           "not known. ehosctl knows it after ",
           {:command, "ehosctl verify"},
           " ran in the application's directory."
         ])
 
     %{
-      text: "Project: #{project}\nInstallation: #{installation}\nApplication: #{application}",
+      text:
+        Output.fields([
+          [{"Project", project}, {"Installation", installation}, {"Application", application}]
+        ]),
       json: %{project: project, installation: linked, application: here.application}
     }
   end

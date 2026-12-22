@@ -84,7 +84,15 @@ Give the credential to `curl` on its standard input, with `-H @-`, as the exampl
 this page does. Do not put it on the command line of `curl`. Other users of the machine can read
 a command line with `ps` while the command runs.
 
-## Read the answer as JSON
+## Read the answer
+
+Without `--json`, `call` says what the application did:
+
+- For a command or a recording, `✓` and the id of the command, with the identity and the events
+  that the application recorded.
+- `·` if the application already ran a command with the same idempotency key. It recorded nothing
+  again.
+- For a query, the rows as JSON, as the application sent them, or `·` if it returned no rows.
 
 With `--json`, `call` prints the answer of the application as it came: the receipt of a command,
 or the `rows` or `row` of a query.

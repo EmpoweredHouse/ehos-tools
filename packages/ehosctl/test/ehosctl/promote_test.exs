@@ -30,8 +30,11 @@ defmodule Ehosctl.PromoteTest do
         )
 
       assert stdout == """
-             You asked for the promotion of candidate #{@candidate} to production: promotion #{@promotion} is requested.
-             A person who can approve promotions in production approves or refuses it. Run `ehosctl promotions show #{@promotion}` to read its review.
+             ✓ Promotion #{@promotion} is requested.
+               You asked for the promotion of candidate #{@candidate} to production. A person who can approve promotions in production approves or refuses it.
+
+             Next:
+               ehosctl promotions show #{@promotion}
              """
 
       assert json_requests(provider, "POST " <> @path) == [
@@ -47,8 +50,9 @@ defmodule Ehosctl.PromoteTest do
 
       assert ehosctl(promote(), opts) ==
                {0,
-                ~S|You asked for the promotion of candidate 1f0c2b3a-0000-4000-8000-000000000001 to production: promotion "x$(id)'\e" is requested.| <>
-                  "\nA person who can approve promotions in production approves or refuses it.\n",
+                ~S|✓ Promotion "x$(id)'\e" is requested.| <>
+                  "\n  You asked for the promotion of candidate #{@candidate} to production. " <>
+                  "A person who can approve promotions in production approves or refuses it.\n",
                 ""}
     end
 
@@ -61,10 +65,9 @@ defmodule Ehosctl.PromoteTest do
 
         assert ehosctl(promote(), opts) ==
                  {0,
-                  "You asked for the promotion of candidate #{@candidate} to production: " <>
-                    "promotion #{id} is requested.\n" <>
-                    "A person who can approve promotions in production approves or refuses it.\n",
-                  ""}
+                  "✓ Promotion #{id} is requested.\n  You asked for the promotion of candidate " <>
+                    "#{@candidate} to production. A person who can approve promotions in " <>
+                    "production approves or refuses it.\n", ""}
       end
     end
 
@@ -265,7 +268,7 @@ defmodule Ehosctl.PromoteTest do
       api(provider, "POST", @withdraw, 200, %{"promotion" => promotion("withdrawn")})
 
       assert ehosctl(["promote", "--withdraw", String.upcase(@promotion)], opts) ==
-               {0, "Promotion #{@promotion} is withdrawn. Production did not change.\n", ""}
+               {0, "✓ Promotion #{@promotion} is withdrawn.\n  Production did not change.\n", ""}
 
       assert json_requests(provider, "POST " <> @withdraw) == [json_request(@withdraw, %{})]
 

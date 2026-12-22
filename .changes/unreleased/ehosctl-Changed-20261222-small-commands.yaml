@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    More commands start their words with a mark and put the explanation under the first line: `whoami`, `link`, `unlink`, `installations`, `promote`, `refuse`, `approve` (after it approves), `call` (for a command, a recording and a query with no rows), `graph` and `changelog`. `link --show` and `graph` show their values in aligned fields, with the label first. `installations use` gives `ehosctl unlink` under `Next:` when a link of the project wins over the current installation, and `promote` gives the command that shows the promotion under `Next:`. `changelog` first says how many releases are newer, and then gives the notes of each, indented under a line with its version, its date and its address. `changelog --web` says that it opened the page, with the address under it. The rows of a query that `call` prints, and the graph document that `graph` prints, stay JSON as they came. The JSON of a result and the exit codes do not change.
+time: 2026-12-22T21:00:00.00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754

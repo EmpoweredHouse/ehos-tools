@@ -151,24 +151,28 @@ defmodule Ehosctl.Graph do
   defp text_or_nil?(value), do: is_nil(value) or is_binary(value)
 
   defp shown(answer) do
-    heading =
-      "Deployment #{Refusal.shown(answer["deployment"])} of " <>
-        "#{Refusal.shown(answer["application"])} in #{Refusal.shown(answer["environment"])}, " <>
-        "#{Refusal.shown(answer["state"])}."
+    later = answer["later_active"] && Refusal.shown(answer["later_active"])
 
-    later =
-      answer["later_active"] &&
-        "A later deployment is active there: #{Refusal.shown(answer["later_active"])}."
+    deployment =
+      Output.fields([
+        [
+          {"Deployment", Refusal.shown(answer["deployment"])},
+          {"Application", Refusal.shown(answer["application"])},
+          {"Environment", Refusal.shown(answer["environment"])},
+          {"State", Refusal.shown(answer["state"])}
+        ] ++ if(later, do: [{"Later active", later}], else: [])
+      ])
 
-    [heading, later, documents(answer["documents"])]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join("\n\n")
+    Output.lines([deployment, "", documents(answer["documents"])])
   end
 
   defp documents([]),
     do:
-      "This deployment carried no graph documents. A deployment carries them when its build, " <>
-        "its bundle or its --graph options hold them."
+      Output.outcome(
+        :unchanged,
+        "No graph documents.",
+        "A deployment carries them when its build, its bundle or its --graph options hold them."
+      )
 
   defp documents(documents) do
     rows =
@@ -182,7 +186,10 @@ defmodule Ehosctl.Graph do
         }
       end)
 
-    Output.table(rows, ["KIND", "NAME", "DOMAIN", "MODULE"]) <>
-      "\n\nPrint one with --domain and its MODULE, or --contract or --process and its NAME as the ID."
+    Output.lines([
+      Output.table(rows, ["KIND", "NAME", "DOMAIN", "MODULE"]),
+      "",
+      "Print one with --domain and its MODULE, or --contract or --process and its NAME as the ID."
+    ])
   end
 end

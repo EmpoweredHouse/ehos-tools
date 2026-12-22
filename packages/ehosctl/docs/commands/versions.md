@@ -122,7 +122,8 @@ that it read in part under `tags_listed_in_part`.
 ## See what changed in newer releases
 
 `ehosctl changelog <component>` prints the notes of each release that is newer than the version in
-use, newest first, each under its version. The component is `ehosctl`, `ehos`, `ehos_app`,
+use, newest first. It first says how many releases are newer, then gives the notes of each under a
+line with its version, its date and its address. The component is `ehosctl`, `ehos`, `ehos_app`,
 `ehos_design` or `ehos_contract`. The notes are the section of the changelog of the release, from
 the `notes.md` that the release attaches, else its description. `changelog` prints at most the 50
 newest, and says how many older ones it left out.

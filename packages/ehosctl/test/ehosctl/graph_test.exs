@@ -31,7 +31,10 @@ defmodule Ehosctl.GraphTest do
   }
 
   @listed """
-  Deployment #{@id} of office in staging, active.
+  Deployment    #{@id}
+  Application   office
+  Environment   staging
+  State         active
 
   KIND      NAME              DOMAIN  MODULE
   domain    <none>            office  Office.Domain
@@ -80,11 +83,14 @@ defmodule Ehosctl.GraphTest do
       {0, stdout, ""} = ehosctl(["graph", "office", @id], opts)
 
       assert stdout == """
-             Deployment #{@id} of office in staging, superseded.
+             Deployment     #{@id}
+             Application    office
+             Environment    staging
+             State          superseded
+             Later active   later-id
 
-             A later deployment is active there: later-id.
-
-             This deployment carried no graph documents. A deployment carries them when its build, its bundle or its --graph options hold them.
+             · No graph documents.
+               A deployment carries them when its build, its bundle or its --graph options hold them.
              """
     end
 
@@ -164,7 +170,10 @@ defmodule Ehosctl.GraphTest do
       {0, stdout, ""} = ehosctl(["graph", "office", @id], opts)
 
       assert stdout == """
-             Deployment #{@id} of office in staging, active.
+             Deployment    #{@id}
+             Application   office
+             Environment   staging
+             State         active
 
              KIND      NAME         DOMAIN  MODULE
              contract  "evil\\e[2J"  d       M

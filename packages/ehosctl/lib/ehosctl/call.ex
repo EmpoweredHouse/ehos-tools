@@ -462,30 +462,41 @@ defmodule Ehosctl.Call do
   defp maybe_done(error, _request), do: error
 
   defp text(%{"command_id" => id} = receipt, capability) do
-    head =
-      if receipt["duplicate"] == true,
-        do:
-          "The application already ran a command with this idempotency key, as " <>
-            "#{shown(id)}. It recorded nothing again.",
-        else: "Done: #{Refusal.shown(capability)}, as #{shown(id)}."
-
     identity =
       if receipt["identity"] in [nil, false, "", [], %{}],
         do: [],
-        else: ["  identity: #{shown(receipt["identity"])}"]
+        else: [{"Identity", shown(receipt["identity"])}]
 
     events =
       for %{"type" => type} = event <- List.wrap(receipt["events"]),
-          do: "  event: #{shown(type)} at position #{shown(event["position"])}"
+          do: {"Event", "#{shown(type)} at position #{shown(event["position"])}"}
 
-    Enum.join([head | identity ++ events], "\n")
+    Output.lines([
+      ran(receipt["duplicate"] == true, id, capability),
+      Output.values(identity ++ events)
+    ])
   end
 
-  defp text(%{"rows" => []}, _capability), do: "The query returned no rows."
-  defp text(%{"row" => nil}, _capability), do: "The query returned no row."
+  defp text(%{"rows" => []}, _capability),
+    do: Output.outcome(:unchanged, "The query returned no rows.")
+
+  defp text(%{"row" => nil}, _capability),
+    do: Output.outcome(:unchanged, "The query returned no row.")
+
   defp text(%{"rows" => rows}, _capability), do: Output.pretty_json(rows)
   defp text(%{"row" => row}, _capability), do: Output.pretty_json(row)
   defp text(body, _capability), do: Output.pretty_json(body)
+
+  defp ran(true, id, _capability),
+    do:
+      Output.outcome(
+        :unchanged,
+        "The application already ran a command with this idempotency key, as #{shown(id)}.",
+        "It recorded nothing again."
+      )
+
+  defp ran(false, id, capability),
+    do: Output.outcome(:done, "Done: #{Refusal.shown(capability)}, as #{shown(id)}.")
 
   defp shown(value) when is_binary(value), do: Refusal.shown(value)
   # What is not text is shown as the application sent it: a unit's identity is an object of its
