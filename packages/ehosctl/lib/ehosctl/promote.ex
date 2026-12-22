@@ -30,6 +30,7 @@ defmodule Ehosctl.Promote do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.PromotionReview
@@ -181,11 +182,11 @@ defmodule Ehosctl.Promote do
         look: "ehosctl promotions #{Shell.word(app)}",
         refused: &request_refused(&1, app)
       ],
-      &requested(&1, options.env)
+      &requested(&1, options.env, Keyword.fetch!(opts, :installation))
     )
   end
 
-  defp requested(promotion, env) do
+  defp requested(promotion, env, installation) do
     id = Refusal.shown(promotion["id"])
     env = Refusal.shown(env)
 
@@ -197,7 +198,9 @@ defmodule Ehosctl.Promote do
           "#{Refusal.shown(promotion["candidate_id"])} to #{env}. A person who can approve " <>
           "promotions in #{env} approves or refuses it."
       ),
-      Output.next(["ehosctl promotions show #{Shell.word(promotion["id"])}"])
+      Output.next([
+        Config.command("ehosctl promotions show #{Shell.word(promotion["id"])}", installation)
+      ])
     ])
   end
 

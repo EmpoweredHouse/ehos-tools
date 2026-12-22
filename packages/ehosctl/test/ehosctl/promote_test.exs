@@ -34,7 +34,7 @@ defmodule Ehosctl.PromoteTest do
                You asked for the promotion of candidate #{@candidate} to production. A person who can approve promotions in production approves or refuses it.
 
              Next:
-               ehosctl promotions show #{@promotion}
+               ehosctl promotions show #{@promotion} --installation local
              """
 
       assert json_requests(provider, "POST " <> @path) == [
