@@ -374,7 +374,7 @@ defmodule Ehosctl.Output do
     case Failure.pasted(otherwise, commands) do
       {_otherwise, [_ | _] = pasted} -> next(pasted)
       {nil, []} -> []
-      {otherwise, []} -> ["Next:", "\n  ", otherwise]
+      {otherwise, []} -> ["Next:", ["\n  ", otherwise]]
     end
   end
 
@@ -417,6 +417,7 @@ defmodule Ehosctl.Output do
 
   defp pasted(commands), do: Enum.filter(commands, &pastable?/1)
 
+  # `lines/1` knows `next/1` and `next/2` by this shape, under `Next:`.
   defp command_line(command), do: ["\n  ", Owl.Data.tag(command, :cyan)]
 
   @doc """
@@ -717,9 +718,10 @@ defmodule Ehosctl.Output do
     |> Enum.intersperse("\n")
   end
 
-  # T-60: a part is told by the data `next/1` and `warning/2` build, never by its text, which a
-  # server may have written.
-  defp set_apart?(["Next:" | _commands]), do: true
+  # T-60: a part is told by the lists `next/1` and `warning/2` build, never by its text. A string
+  # a server wrote is one leaf: it can start a part, but not make the list after `Next:`, nor a
+  # tag, which only ehosctl's code makes.
+  defp set_apart?(["Next:", ["\n  ", _line] | _lines]), do: true
   defp set_apart?([%Owl.Tag{data: ["! " | _head]} | _explanation]), do: true
   defp set_apart?(_part), do: false
 

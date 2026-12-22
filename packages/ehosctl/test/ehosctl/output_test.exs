@@ -775,6 +775,16 @@ defmodule Ehosctl.OutputTest do
       assert shown(Output.lines(["a", "", "", "b"])) == "a\n\nb"
     end
 
+    test "read Next: by the shape next/1 builds, not by a value that starts a part with its word" do
+      named = "Next:"
+
+      assert shown(Output.lines([Output.outcome(:done, "Done."), [named, " is a name."]])) ==
+               "✓ Done.\nNext: is a name."
+
+      assert shown(Output.lines(["a", Output.next([], "Open the console.")])) ==
+               "a\n\nNext:\n  Open the console."
+    end
+
     test "read a warning by its tag, not by a line that starts with an exclamation mark" do
       assert shown(Output.lines([Output.outcome(:warning, "Done late."), "! not a warning"])) ==
                "! Done late.\n! not a warning"
