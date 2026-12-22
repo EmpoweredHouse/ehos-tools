@@ -926,7 +926,7 @@ defmodule Ehosctl.RoleBindings do
 
   defp bound(_role), do: nil
 
-  defp capabilities([]), do: "none"
+  defp capabilities([]), do: "no capability"
 
   # One capability on each line: its name and what it grants, each on one line.
   defp capabilities(granted),

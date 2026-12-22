@@ -383,7 +383,7 @@ defmodule Ehosctl.Domains do
     ]
 
   defp checked(%{"check" => nil} = mapping),
-    do: [{"Last check", "none yet"} | next_check(mapping["next_check_at"])]
+    do: [{"Last check", "not checked yet"} | next_check(mapping["next_check_at"])]
 
   defp checked(%{"check" => check, "record" => record} = mapping),
     do: [

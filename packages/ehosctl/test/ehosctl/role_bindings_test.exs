@@ -323,7 +323,7 @@ defmodule Ehosctl.RoleBindingsTest do
                 """
                 ehos.application_administrator
                 Description    Runs an application.
-                Capabilities   none
+                Capabilities   no capability
                 """, ""}
 
       api(provider, "GET", "/api/v1/role-bindings/roles", 200, %{"roles" => []})

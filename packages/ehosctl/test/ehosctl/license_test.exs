@@ -762,7 +762,7 @@ defmodule Ehosctl.LicenseTest do
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
 
-      assert enterprise_lines(stdout) == "Enterprise request        none\n"
+      assert enterprise_lines(stdout) == "Enterprise request        never asked\n"
 
       assert String.ends_with?(
                stdout,

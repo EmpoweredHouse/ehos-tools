@@ -143,7 +143,7 @@ defmodule Ehosctl.InstallationDomain do
   # A key EHOS leaves out reads as null, as `reading?/1` accepts it.
   defp checked(reading), do: checked(reading["checked_at"], reading["checked_by"])
 
-  defp checked(nil, _by), do: "none yet"
+  defp checked(nil, _by), do: "not checked yet"
   defp checked(at, nil), do: "#{date(at)}, the daily check of EHOS"
   defp checked(at, by), do: "#{date(at)}, asked by #{Refusal.shown(by)}"
 

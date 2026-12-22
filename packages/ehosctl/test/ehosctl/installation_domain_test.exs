@@ -134,7 +134,7 @@ defmodule Ehosctl.InstallationDomainTest do
     })
 
     {1, stdout, ""} = ehosctl(~w(status domain), opts)
-    assert stdout =~ "Last check     none yet\n"
+    assert stdout =~ "Last check     not checked yet\n"
 
     assert stdout =~
              "\n\n! The check did not get an answer.\n  No name server of client.example answered.\n"
@@ -165,7 +165,7 @@ defmodule Ehosctl.InstallationDomainTest do
 
     api(provider, "GET", @path, 200, Map.drop(@right, ["checked_at", "checked_by"]))
     {0, stdout, ""} = ehosctl(~w(status domain), opts)
-    assert stdout =~ "Last check     none yet\n"
+    assert stdout =~ "Last check     not checked yet\n"
   end
 
   test "checks the records first with --check", %{provider: provider, opts: opts} do

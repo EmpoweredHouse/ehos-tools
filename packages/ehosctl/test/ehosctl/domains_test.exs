@@ -435,7 +435,7 @@ defmodule Ehosctl.DomainsTest do
 
       {1, stdout, ""} = ehosctl(~w(domains show ledger.client.example), opts)
 
-      assert stdout =~ "Last check   none yet\nNext check   8 November 2026, 10:03 UTC\n"
+      assert stdout =~ "Last check   not checked yet\nNext check   8 November 2026, 10:03 UTC\n"
     end
 
     test "says EHOS's refusal, and refuses a name that leaves its place in the path", %{

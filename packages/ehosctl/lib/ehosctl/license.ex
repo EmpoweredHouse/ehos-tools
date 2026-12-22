@@ -45,7 +45,6 @@ defmodule Ehosctl.License do
   # The issuer writes 1000 bytes at most, and EHOS serves each control or format character in it
   # as `<U+XXXX>`, 8 bytes for 1, so the reason EHOS serves can be 8 times longer.
   @max_reason 8_000
-  # The column of the values in `show`.
   # How often `register` reads the registration while it waits.
   @poll_ms 5_000
   # How long `register` waits at most, on this computer's monotonic clock: longer than the hour a
@@ -720,7 +719,7 @@ defmodule Ehosctl.License do
   defp online_fields(_reading), do: []
 
   defp enterprise_fields(reading) when not is_map_key(reading, "enterprise_request"), do: []
-  defp enterprise_fields(%{"enterprise_request" => nil}), do: [{"Enterprise request", "none"}]
+  defp enterprise_fields(%{"enterprise_request" => nil}), do: [{"Enterprise request", "never asked"}]
 
   defp enterprise_fields(%{"enterprise_request" => request}),
     do: [
