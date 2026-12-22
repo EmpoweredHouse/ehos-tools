@@ -207,7 +207,8 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehosctl", "--web"], opts)
 
     assert stdout ==
-             "✓ ehosctl opened the notes of ehosctl 0.10.0 in your browser.\n  Address   #{url}\n"
+             "✓ The newest release of ehosctl is 0.10.0.\n  If the browser does not open its " <>
+               "notes, go to this address:\n  Address   #{url}\n"
   end
 
   test "--json gives the releases as data", %{opts: opts} do

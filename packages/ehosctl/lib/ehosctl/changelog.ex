@@ -108,9 +108,11 @@ defmodule Ehosctl.Changelog do
      %{
        text:
          Output.lines([
+           # The opener says nothing of whether a browser opened (`Ehosctl.Browser.open/2`).
            Output.outcome(
              :done,
-             "ehosctl opened the notes of #{component} #{newest.version} in your browser."
+             "The newest release of #{component} is #{newest.version}.",
+             "If the browser does not open its notes, go to this address:"
            ),
            Output.values([{"Address", newest.url}])
          ]),
