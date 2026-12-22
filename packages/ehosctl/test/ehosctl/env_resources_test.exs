@@ -172,9 +172,10 @@ defmodule Ehosctl.EnvResourcesTest do
       # A binding with no schema says so, rather than leaving the cell empty, which reads as not
       # known.
       assert stdout == """
-             staging
-               Type   ephemeral
-               This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
+             Environment   staging
+             Type          ephemeral
+
+             This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
              KIND      RESOURCE  FOR      SCHEMA  USED  ID
              postgres  shared-1  default  <none>  no    b-1
@@ -226,9 +227,10 @@ defmodule Ehosctl.EnvResourcesTest do
       {0, stdout, ""} = ehosctl(["env", "show", "staging"], opts)
 
       assert stdout == """
-             staging
-               Type   ephemeral
-               This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
+             Environment   staging
+             Type          ephemeral
+
+             This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
              KIND      RESOURCE  FOR      SCHEMA  USED  ID
              postgres  shared-1  default  <none>  no    b-1
@@ -259,9 +261,10 @@ defmodule Ehosctl.EnvResourcesTest do
         {0, stdout, ""} = ehosctl(["env", "show", "staging"], opts)
 
         assert stdout == """
-               staging
-                 Type   ephemeral
-                 This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
+               Environment   staging
+               Type          ephemeral
+
+               This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
                No resource bindings.
 
@@ -293,9 +296,10 @@ defmodule Ehosctl.EnvResourcesTest do
       {0, stdout, ""} = ehosctl(["env", "show", "staging"], opts)
 
       assert stdout == """
-             staging
-               Type   ephemeral
-               This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
+             Environment   staging
+             Type          ephemeral
+
+             This version of EHOS gives it no application and no expiry, so it does not expire. Remove it when nobody uses it.
 
              KIND      RESOURCE  FOR      SCHEMA         USED  ID
              postgres  shared-1  ledger   ehos_ledger_s  no    b-2
@@ -615,13 +619,13 @@ defmodule Ehosctl.EnvResourcesTest do
 
       assert ehosctl(~w(env show ledger-pr-12), opts) ==
                {0,
-                "ledger-pr-12\n" <>
-                  values([
-                    {"Type", "ephemeral"},
-                    {"Application", "ledger"},
-                    {"Environment template", "small"},
-                    {"Expires", "17 October 2026, 15:00 UTC"}
-                  ]) <> no_bindings("ledger-pr-12"), ""}
+                fields([
+                  {"Environment", "ledger-pr-12"},
+                  {"Type", "ephemeral"},
+                  {"Application", "ledger"},
+                  {"Environment template", "small"},
+                  {"Expires", "17 October 2026, 15:00 UTC"}
+                ]) <> no_bindings("ledger-pr-12"), ""}
 
       # Empty is said as not given, as the list says it: no `from ` with nothing after it.
       api(provider, "GET", "/api/v1/environments/ledger-pr-14", 200, %{
@@ -630,19 +634,21 @@ defmodule Ehosctl.EnvResourcesTest do
 
       assert ehosctl(~w(env show ledger-pr-14), opts) ==
                {0,
-                "ledger-pr-14\n" <>
-                  values([
-                    {"Type", "ephemeral"},
-                    {"Application", "ledger"},
-                    {"Expires", "when EHOS says"}
-                  ]) <> no_bindings("ledger-pr-14"), ""}
+                fields([
+                  {"Environment", "ledger-pr-14"},
+                  {"Type", "ephemeral"},
+                  {"Application", "ledger"},
+                  {"Expires", "when EHOS says"}
+                ]) <> no_bindings("ledger-pr-14"), ""}
 
       api(provider, "GET", "/api/v1/environments/blank", 200, %{
         "environment" => Map.put(blank, "bindings", [])
       })
 
       assert ehosctl(~w(env show blank), opts) ==
-               {0, "blank\n  Type   ephemeral\n" <> no_expiry() <> no_bindings("blank"), ""}
+               {0,
+                fields([{"Environment", "blank"}, {"Type", "ephemeral"}]) <>
+                  "\n" <> String.trim_leading(no_expiry()) <> no_bindings("blank"), ""}
     end
 
     test "says when an EHOS older than D-98 made one for no application, with no expiry",
@@ -1036,7 +1042,7 @@ defmodule Ehosctl.EnvResourcesTest do
 
       assert stdout =~
                """
-                 Check      Does not pass, 18 November 2026, 10:42 UTC
+               Check      Does not pass, 18 November 2026, 10:42 UTC
 
                ! The chart no longer lists this resource.
                  EHOS keeps it for its resource bindings and refuses a new one.
@@ -1053,12 +1059,12 @@ defmodule Ehosctl.EnvResourcesTest do
       assert ehosctl(["resources", "show", "billing-db"], opts) ==
                {0,
                 """
-                  Resource   billing-db
-                  Provider   Outside the installation
-                  Where      billing-db.example.com:5432/ehos
-                  Version    PostgreSQL 17
-                  Serves     <none>
-                  Check      Does not pass, 18 November 2026, 10:42 UTC
+                Resource   billing-db
+                Provider   Outside the installation
+                Where      billing-db.example.com:5432/ehos
+                Version    PostgreSQL 17
+                Serves     <none>
+                Check      Does not pass, 18 November 2026, 10:42 UTC
 
                 EHOS takes no backup of this database and does not restore it. Backups and restore are its provider's and the administrator's. EHOS opens no data session on it, and does not decide or record who reaches its data: the administrator of the database does.
 
@@ -1085,12 +1091,12 @@ defmodule Ehosctl.EnvResourcesTest do
       assert ehosctl(["resources", "show", "billing-db"], opts) ==
                {0,
                 """
-                  Resource   billing-db
-                  Provider   Outside the installation
-                  Where      billing-db.example.com:5432/ehos
-                  Version    PostgreSQL 17
-                  Serves     production environments
-                  Check      Does not pass, 18 November 2026, 10:42 UTC
+                Resource   billing-db
+                Provider   Outside the installation
+                Where      billing-db.example.com:5432/ehos
+                Version    PostgreSQL 17
+                Serves     production environments
+                Check      Does not pass, 18 November 2026, 10:42 UTC
 
                 EHOS takes no backup of this database and does not restore it. Backups and restore are its provider's and the administrator's. EHOS opens no data session on it, and does not decide or record who reaches its data: the administrator of the database does.
 
@@ -1572,6 +1578,15 @@ defmodule Ehosctl.EnvResourcesTest do
 
     Enum.map_join(pairs, fn {label, value} ->
       "  #{String.pad_trailing(label, width + 3)}#{value}\n"
+    end)
+  end
+
+  # A record as `Ehosctl.Output.fields/1` aligns it.
+  defp fields(pairs) do
+    width = pairs |> Enum.map(&String.length(elem(&1, 0))) |> Enum.max()
+
+    Enum.map_join(pairs, fn {label, value} ->
+      "#{String.pad_trailing(label, width + 3)}#{value}\n"
     end)
   end
 

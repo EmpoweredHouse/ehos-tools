@@ -414,7 +414,7 @@ defmodule Ehosctl.Resources do
 
   defp shown_text(resource) do
     Output.lines([
-      Output.values(
+      Output.fields([
         [
           {"Resource", Refusal.shown(resource["name"])},
           {"Provider", provider_text(resource["provider"])},
@@ -429,7 +429,7 @@ defmodule Ehosctl.Resources do
           label in ["Where", "Version", "Check"] and
             value in [Output.none(), "PostgreSQL #{Output.none()}"]
         end)
-      ),
+      ]),
       unlisted(resource),
       outside(resource),
       lines_text(resource["check"]),

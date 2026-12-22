@@ -140,11 +140,16 @@ defmodule Ehosctl.EnvQuota do
 
   defp shown(env) do
     whose =
-      if env["type"] == "ephemeral", do: ", its environment template's when it was made", else: ""
+      if env["type"] == "ephemeral",
+        do: ", with the quota and limits of its environment template when it was made",
+        else: ""
 
-    Output.lines([
-      "#{Refusal.shown(env["name"])}, #{Refusal.shown(env["type"])}#{whose}",
-      Output.values(values(env))
+    Output.fields([
+      [
+        {"Environment", Refusal.shown(env["name"])},
+        {"Type", "#{Refusal.shown(env["type"])}#{whose}"}
+        | values(env)
+      ]
     ])
   end
 

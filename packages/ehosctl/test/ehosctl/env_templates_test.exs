@@ -103,11 +103,11 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "show", "sandbox"], opts) ==
                {0,
                 """
-                sandbox, the default of the installation
-                Seed profile: demo
-                Quota: limits.memory 4Gi, pods 10
-                Limits: Container: default memory 512Mi; max memory 1Gi
-                Secret defaults: this installation does not say them
+                Environment template   sandbox, the default of the installation
+                Seed profile           demo
+                Quota                  limits.memory 4Gi, pods 10
+                Limits                 Container: default memory 512Mi; max memory 1Gi
+                Secret defaults        this installation does not say them
 
                 KIND      RESOURCE
                 postgres  trial
@@ -125,13 +125,16 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "show", "bare"], opts) ==
                {0,
                 """
-                bare
-                Seed profile: <none>
-                Quota: the installation's
-                Limits: the installation's
-                Secret defaults: this installation does not say them
+                Environment template   bare
+                Seed profile           <none>
+                Quota                  the installation's
+                Limits                 the installation's
+                Secret defaults        this installation does not say them
 
-                No resources. An environment made from it gets no resource until you run `ehosctl env template bind bare RESOURCE`.
+                No resources. An environment made from it gets no resource until you bind one.
+
+                Next:
+                  ehosctl env template bind bare RESOURCE
                 """, ""}
     end
 
@@ -144,11 +147,11 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "show", "bare"], opts) ==
                {0,
                 ~S"""
-                "x$(id)'\e"
-                Seed profile: <none>
-                Quota: the installation's
-                Limits: the installation's
-                Secret defaults: this installation does not say them
+                Environment template   "x$(id)'\e"
+                Seed profile           <none>
+                Quota                  the installation's
+                Limits                 the installation's
+                Secret defaults        this installation does not say them
 
                 No resources. An environment made from it gets no resource until you bind one.
                 """, ""}
@@ -572,13 +575,13 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "show", "ledger-pr-1"], opts) ==
                {0,
                 """
-                ledger-pr-1
-                  Type                   ephemeral
-                  Application            ledger
-                  Environment template   sandbox
-                  Expires                25 October 2026, 10:00 UTC
-                  Quota                  pods 6
-                  Limits                 the installation's
+                Environment            ledger-pr-1
+                Type                   ephemeral
+                Application            ledger
+                Environment template   sandbox
+                Expires                25 October 2026, 10:00 UTC
+                Quota                  pods 6
+                Limits                 the installation's
 
                 No resource bindings.
 
@@ -610,12 +613,13 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "show", "ledger-pr-1"], opts) ==
                {0,
                 """
-                ledger-pr-1
-                  Type                   ephemeral
-                  Application            ledger
-                  Environment template   sandbox
-                  Expires                25 October 2026, 10:00 UTC
-                  It has no role bindings and no people agreement from the environment template.
+                Environment            ledger-pr-1
+                Type                   ephemeral
+                Application            ledger
+                Environment template   sandbox
+                Expires                25 October 2026, 10:00 UTC
+
+                It has no role bindings and no people agreement from the environment template.
 
                 No resource bindings.
 
@@ -631,11 +635,11 @@ defmodule Ehosctl.EnvTemplatesTest do
   # What `env template show sandbox` prints of `@sandbox` with its secret defaults said as `said`.
   defp sandbox_shown(said) do
     """
-    sandbox, the default of the installation
-    Seed profile: <none>
-    Quota: the installation's
-    Limits: the installation's
-    Secret defaults: #{said}
+    Environment template   sandbox, the default of the installation
+    Seed profile           <none>
+    Quota                  the installation's
+    Limits                 the installation's
+    Secret defaults        #{said}
 
     KIND      RESOURCE
     postgres  trial

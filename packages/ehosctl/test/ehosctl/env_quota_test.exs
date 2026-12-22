@@ -36,9 +36,10 @@ defmodule Ehosctl.EnvQuotaTest do
       {0, stdout, ""} = ehosctl(["env", "quota", "show", "production"], opts)
 
       assert stdout == """
-             production, production
-               Quota    the installation's
-               Limits   the installation's
+             Environment   production
+             Type          production
+             Quota         the installation's
+             Limits        the installation's
              """
 
       own = %{@production | "quota" => @quota, "limits" => @limits}
@@ -47,10 +48,11 @@ defmodule Ehosctl.EnvQuotaTest do
       {0, stdout, ""} = ehosctl(["env", "quota", "show", "production"], opts)
       # Its own stands over the installation's, so a key it leaves out is not read as unbounded.
       assert stdout == """
-             production, production
-               Quota (over the installation's)    limits.memory 8Gi, requests.memory 8Gi
-               Limits (over the installation's)   Container: default memory 1Gi
-                                                  Pod: max memory 4Gi
+             Environment                        production
+             Type                               production
+             Quota (over the installation's)    limits.memory 8Gi, requests.memory 8Gi
+             Limits (over the installation's)   Container: default memory 1Gi
+                                                Pod: max memory 4Gi
              """
 
       # --json keeps the quota and limits, and nothing a script was not promised.
@@ -76,10 +78,10 @@ defmodule Ehosctl.EnvQuotaTest do
       {0, stdout, ""} = ehosctl(["env", "show", "production"], opts)
 
       assert stdout == """
-             production
-               Type                              production
-               Quota (over the installation's)   limits.memory 8Gi, requests.memory 8Gi
-               Limits                            the installation's
+             Environment                       production
+             Type                              production
+             Quota (over the installation's)   limits.memory 8Gi, requests.memory 8Gi
+             Limits                            the installation's
 
              No resource bindings.
 
@@ -101,9 +103,10 @@ defmodule Ehosctl.EnvQuotaTest do
       {0, stdout, ""} = ehosctl(["env", "quota", "show", "ledger-pr-1"], opts)
 
       assert stdout == """
-             ledger-pr-1, ephemeral, its environment template's when it was made
-               Quota    limits.memory 8Gi, requests.memory 8Gi
-               Limits   the installation's
+             Environment   ledger-pr-1
+             Type          ephemeral, with the quota and limits of its environment template when it was made
+             Quota         limits.memory 8Gi, requests.memory 8Gi
+             Limits        the installation's
              """
     end
 

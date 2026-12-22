@@ -526,10 +526,9 @@ defmodule Ehosctl.Apps do
   end
 
   defp shown(%{"application" => app, "versions" => versions, "environments" => envs}) do
-    Enum.join(
-      [Refusal.shown(app), "", in_force(app, envs)] ++
-        sources(envs) ++ ["", "Versions, newest first:", listed(versions)],
-      "\n"
+    Output.lines(
+      [Output.fields([[{"Application", Refusal.shown(app)}]]), "", in_force(app, envs)] ++
+        sources(envs) ++ ["", "Versions, newest first:", listed(versions)]
     )
   end
 

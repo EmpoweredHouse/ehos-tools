@@ -1166,7 +1166,7 @@ defmodule Ehosctl.VersionsTest do
   # What `apps show ledger` prints: the environments' table and what is said under it, then the
   # versions.
   defp shown(environments, versions \\ @shown_versions),
-    do: "ledger\n\n" <> environments <> "\n" <> versions
+    do: "Application   ledger\n\n" <> environments <> "\n" <> versions
 
   # What `apps show ledger --json` prints.
   defp printed_show(environments, versions \\ @printed_versions),
