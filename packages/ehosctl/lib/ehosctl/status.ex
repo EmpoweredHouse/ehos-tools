@@ -206,36 +206,40 @@ defmodule Ehosctl.Status do
   defp only_measure(measure), do: Map.take(measure, ~w(cpu_millicores memory_bytes))
 
   defp shown(reading) do
-    [
-      described(reading["installation"]),
-      ehos(reading["ehos"]),
-      four_eyes(reading["four_eyes"]),
-      channel_binding(reading["database_channel_binding"]),
-      unread(reading),
-      nodes(reading["nodes"]),
-      environments(reading["environments"], reading["quotas"]),
-      applications(reading["environments"])
-    ]
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.join("\n\n")
+    Output.lines(
+      [
+        Output.fields([
+          described(reading["installation"]) ++
+            ehos(reading["ehos"]) ++ four_eyes(reading["four_eyes"])
+        ]),
+        channel_binding(reading["database_channel_binding"])
+        | unread(reading)
+      ] ++
+        Enum.flat_map(
+          [
+            nodes(reading["nodes"]),
+            environments(reading["environments"], reading["quotas"]),
+            applications(reading["environments"])
+          ],
+          &["", &1]
+        )
+    )
   end
 
+  # The name, or `<none>` when EHOS gives none, and each other field EHOS gave: always the console.
   defp described(description) do
-    name = said(description["name"], "This installation")
-
-    where =
-      case {description["provider"], description["region"]} do
-        {nil, nil} -> ""
-        {provider, nil} -> " on #{Refusal.shown(provider)}"
-        {nil, region} -> " in #{Refusal.shown(region)}"
-        {provider, region} -> " on #{Refusal.shown(provider)}, #{Refusal.shown(region)}"
-      end
-
-    size = if description["size"], do: "\nSize: #{Refusal.shown(description["size"])}", else: ""
-    "#{name}#{where}, at #{Refusal.shown(description["console"])}#{size}"
+    [
+      {"Provider", description["provider"]},
+      {"Region", description["region"]},
+      {"Console", description["console"]},
+      {"Size", description["size"]}
+    ]
+    |> Enum.reject(fn {_label, value} -> is_nil(value) end)
+    |> Enum.map(fn {label, value} -> {label, Refusal.shown(value)} end)
+    |> then(&[{"Installation", Refusal.named(description["name"])} | &1])
   end
 
-  defp ehos(nil), do: ""
+  defp ehos(nil), do: []
 
   defp ehos(ehos) do
     commit = if ehos["commit"], do: ", commit #{Refusal.shown(ehos["commit"])}", else: ""
@@ -249,54 +253,62 @@ defmodule Ehosctl.Status do
           ", installed #{Output.date(at)}"
       end
 
-    "EHOS #{Refusal.shown(ehos["version"])}#{commit}#{installed}"
+    [{"EHOS", "#{Refusal.shown(ehos["version"])}#{commit}#{installed}"}]
   end
 
   # eh-os D-128: whether a promotion needs a second person, and since when a starting server found
   # it changed to that (eh-os#749).
-  defp four_eyes(nil), do: ""
+  defp four_eyes(nil), do: []
 
   defp four_eyes(%{"on" => on} = four_eyes) do
     since = if four_eyes["since"], do: ", since #{Output.date(four_eyes["since"])}", else: ""
 
-    if on,
-      do: "Four eyes on promotions: on#{since}. The person who deployed or asked cannot approve.",
-      else:
-        "Four eyes on promotions: off#{since}. The person who deployed or asked can approve. " <>
-          "EHOS records it as a self-approval."
+    said =
+      if on,
+        do: "on#{since}. The person who deployed or asked cannot approve.",
+        else:
+          "off#{since}. The person who deployed or asked can approve. EHOS records it as a " <>
+            "self-approval."
+
+    [{"Four eyes", said}]
   end
 
   # eh-os D-240: said only when the installer lowered it; `require` leaves nothing open to say.
   defp channel_binding("prefer"),
     do:
-      "Database channel binding: prefer, not require. A person on the path to the database of " <>
-        "EHOS who holds a certificate that EHOS trusts for it can take the password, and with " <>
-        "some certificates pass the sign-in on. " <> @lowered_by_installer
+      Output.warning(
+        "Database channel binding: prefer, not require.",
+        "A person on the path to the database of EHOS who holds a certificate that EHOS trusts " <>
+          "for it can take the password, and with some certificates pass the sign-in on. " <>
+          @lowered_by_installer
+      )
 
   defp channel_binding("disable"),
     do:
-      "Database channel binding: disable. A person on the path to the database of EHOS can " <>
-        "take the password, or pass the sign-in on. If TLS is off, any person there can; with " <>
-        "TLS, a person who holds a certificate that EHOS trusts for it. " <> @lowered_by_installer
+      Output.warning(
+        "Database channel binding: disable.",
+        "A person on the path to the database of EHOS can take the password, or pass the " <>
+          "sign-in on. If TLS is off, any person there can; with TLS, a person who holds a " <>
+          "certificate that EHOS trusts for it. " <> @lowered_by_installer
+      )
 
-  defp channel_binding(_require_or_unsaid), do: ""
-
-  defp said(nil, otherwise), do: otherwise
-  defp said(value, _otherwise), do: Refusal.shown(value)
+  defp channel_binding(_require_or_unsaid), do: nil
 
   defp unread(reading) do
     [
-      is_nil(reading["nodes"]) && "EHOS could not list the nodes of the cluster.",
-      reading["quotas"] == "unavailable" && "EHOS could not list the quotas of the environments.",
+      is_nil(reading["nodes"]) && Output.warning("EHOS could not list the nodes of the cluster."),
+      reading["quotas"] == "unavailable" &&
+        Output.warning("EHOS could not list the quotas of the environments."),
       reading["usage"] == "unavailable" &&
-        "The metrics API of the cluster did not answer, so ehosctl does not show the use now. " <>
+        Output.warning(
+          "The metrics API of the cluster did not answer, so ehosctl does not show the use now.",
           "A cluster without metrics-server has no metrics API."
+        )
     ]
-    |> Enum.filter(&is_binary/1)
-    |> Enum.join("\n")
+    |> Enum.filter(& &1)
   end
 
-  defp nodes(nil), do: ""
+  defp nodes(nil), do: nil
   defp nodes([]), do: "The cluster has no nodes."
 
   defp nodes(nodes) do

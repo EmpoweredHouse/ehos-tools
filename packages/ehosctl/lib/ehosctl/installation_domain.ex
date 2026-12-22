@@ -111,40 +111,46 @@ defmodule Ehosctl.InstallationDomain do
 
   defp shown(%{"public_certificates" => false} = reading, _installation),
     do:
-      "EHOS at #{Refusal.shown(reading["host"])} uses the certificate authority of the " <>
-        "installation, so it needs no DNS records of your company."
+      Output.outcome(
+        :unchanged,
+        "EHOS at #{Refusal.shown(reading["host"])} uses the certificate authority of the " <>
+          "installation, so it needs no DNS records of your company."
+      )
 
   defp shown(reading, installation) do
-    [
-      "DNS records of #{Refusal.shown(reading["host"])}#{zone(reading)}",
-      checked(reading),
+    Output.lines([
+      Output.fields([
+        [{"Domain", Refusal.shown(reading["host"])} | zone(reading)] ++
+          [{"Last check", checked(reading)}]
+      ]),
       error(reading["error"]),
       "",
       records_table(reading["records"]),
       advice(reading),
       addresses(reading["addresses"]),
       footer(right?(reading), installation)
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join("\n")
+    ])
   end
 
   defp zone(%{"zone" => zone, "servers" => [_ | _] = servers}) when is_binary(zone),
-    do:
-      ", in the zone #{Refusal.shown(zone)}, at the name servers " <>
-        Enum.map_join(servers, ", ", &Refusal.shown/1) <> "."
+    do: [
+      {"Zone", Refusal.shown(zone)},
+      {"Name servers", Enum.map_join(servers, ", ", &Refusal.shown/1)}
+    ]
 
-  defp zone(_reading), do: "."
+  defp zone(_reading), do: []
 
   # A key EHOS leaves out reads as null, as `reading?/1` accepts it.
   defp checked(reading), do: checked(reading["checked_at"], reading["checked_by"])
 
-  defp checked(nil, _by), do: "EHOS has not checked the records yet."
-  defp checked(at, nil), do: "Last check: #{date(at)}, the daily check of EHOS."
-  defp checked(at, by), do: "Last check: #{date(at)}, asked by #{Refusal.shown(by)}."
+  defp checked(nil, _by), do: "not checked yet"
+  defp checked(at, nil), do: "#{date(at)}, the daily check of EHOS"
+  defp checked(at, by), do: "#{date(at)}, asked by #{Refusal.shown(by)}"
 
   defp error(nil), do: nil
-  defp error(error), do: "The check did not get an answer: #{Refusal.shown(error)}"
+
+  defp error(error),
+    do: Output.warning("The check did not get an answer.", Refusal.shown(error))
 
   defp records_table([]), do: "EHOS gives no records."
 

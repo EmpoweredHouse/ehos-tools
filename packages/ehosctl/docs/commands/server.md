@@ -78,8 +78,11 @@ such as the build script of a dependency.
 
 ## Check this machine before the first server
 
-Run `ehosctl doctor` before the first `up`. It checks what `up` needs, prints a line for each item,
-and changes nothing:
+Run `ehosctl doctor` before the first `up`. It checks what `up` needs and changes nothing. It
+prints if this machine is ready first, then a line for each item. After the name of the item, a
+line has `✓` when the item is there, `✗` when the machine is not ready without it, and `·` when the
+machine is ready without it. `up` needs one cloud account: if doctor finds none, each account has
+`✗`. The items are:
 
 - OpenTofu, Helm and kubectl at the versions that EHOS is tested with, and `ssh`.
 - The cloud accounts that it can see, one line for each provider.

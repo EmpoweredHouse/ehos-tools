@@ -280,23 +280,20 @@ defmodule Ehosctl.RoleBindingsTest do
 
       assert stdout == """
              ehos.application_administrator
-             Runs an application.
-             Includes ehos.log_reader, ehos.registrar.
-             CAPABILITY               GRANTS
-             ehos.application.deploy  Deploy the application.
-             ehos.secret.manage       Manage its secrets.
+             Description    Runs an application.
+             Includes       ehos.log_reader, ehos.registrar
+             Capabilities   ehos.application.deploy: Deploy the application.
+                            ehos.secret.manage: Manage its secrets.
 
              ehos.people_reader
-             Sees the people.
-             You can bind it only at the whole platform.
-             CAPABILITY        GRANTS
-             ehos.people.read  Read the people.
+             Description    Sees the people.
+             Can be bound   only at the whole platform
+             Capabilities   ehos.people.read: Read the people.
 
              ehos.process_owner
-             Approves a promotion.
-             In an environment, you can bind it only in production.
-             CAPABILITY            GRANTS
-             ehos.release.approve  Approve a promotion.
+             Description    Approves a promotion.
+             Can be bound   in an environment, only in production
+             Capabilities   ehos.release.approve: Approve a promotion.
              """
 
       {0, json, ""} = ehosctl(~w(role-bindings roles --json), opts)
@@ -312,7 +309,7 @@ defmodule Ehosctl.RoleBindingsTest do
 
       {0, stdout, ""} = ehosctl(~w(role-bindings roles), opts)
 
-      assert stdout =~ ~S(ehos.x      "Deploy.\n\e]52;c;eA==\a")
+      assert stdout =~ ~S(ehos.x: "Deploy.\n\e]52;c;eA==\a")
       refute stdout =~ "\e"
     end
 
@@ -325,8 +322,8 @@ defmodule Ehosctl.RoleBindingsTest do
                {0,
                 """
                 ehos.application_administrator
-                Runs an application.
-                It grants no capability.
+                Description    Runs an application.
+                Capabilities   no capability
                 """, ""}
 
       api(provider, "GET", "/api/v1/role-bindings/roles", 200, %{"roles" => []})

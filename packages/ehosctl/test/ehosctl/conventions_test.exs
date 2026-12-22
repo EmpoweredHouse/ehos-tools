@@ -33,7 +33,6 @@ defmodule Ehosctl.ConventionsTest do
   @hand_built_until_moved %{
     Ehosctl.Builds => [{Ehosctl.Output, :offered}],
     Ehosctl.CLI => [{Ehosctl.Output, :offered}],
-    Ehosctl.Db => [{IO, :puts}],
     Ehosctl.Deploy => [{Ehosctl.Output, :offered}],
     Ehosctl.Deployments => [{Ehosctl.Output, :offered}],
     Ehosctl.EnvTemplates => [{Ehosctl.Output, :offered}],
@@ -41,7 +40,7 @@ defmodule Ehosctl.ConventionsTest do
     Ehosctl.Init => [{Ehosctl.Output, :offered}, {IO, :puts}],
     Ehosctl.Install => [{Ehosctl.Output, :offered}],
     Ehosctl.InstallationLine => [{Ehosctl.Output, :offered}, {IO, :puts}],
-    Ehosctl.License => [{Ehosctl.Output, :offered}, {String, :pad_trailing}],
+    Ehosctl.License => [{Ehosctl.Output, :offered}],
     Ehosctl.People => [{IO, :puts}],
     Ehosctl.Resources => [{Ehosctl.Output, :offered}],
     Ehosctl.ResourcesPrepareSql => [{IO, :puts}],

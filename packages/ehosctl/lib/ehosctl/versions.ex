@@ -842,9 +842,14 @@ defmodule Ehosctl.Versions do
     {chosen, installation} = report.installation
 
     head =
+      Output.fields([
+        installation_fields(chosen, installation) ++
+          if(report.project, do: [{"Application", Refusal.shown(report.dir)}], else: [])
+      ])
+
+    notes =
       [
-        installation_line(chosen, installation),
-        report.project && "Application: #{Refusal.shown(report.dir)}",
+        installation_note(chosen),
         report.project_note &&
           "ehosctl could not read the mix.lock of the application: #{report.project_note}",
         Enum.map(report.github, &"ehosctl could not read GitHub: #{&1}"),
@@ -868,6 +873,7 @@ defmodule Ehosctl.Versions do
       ]
       |> List.flatten()
       |> Enum.filter(&is_binary/1)
+      |> Enum.map(&Output.warning/1)
 
     known = known_reason(installation)
 
@@ -909,29 +915,33 @@ defmodule Ehosctl.Versions do
           row.move,
           do: "  #{row.component} to #{row.newest.version}: #{row.move}"
 
-    [
-      Enum.join(head, "\n"),
-      table,
-      section("Why:", Enum.filter(why, &is_binary/1)),
-      section("To move:", moves)
-    ]
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.join("\n\n")
+    Output.lines(
+      [head | notes] ++
+        [
+          "",
+          table,
+          "",
+          section("Why:", Enum.filter(why, &is_binary/1)),
+          "",
+          section("To move:", moves)
+        ]
+    )
   end
 
-  defp installation_line(nil, _installation),
+  defp installation_note(nil),
     do:
       "No installation is chosen, so ehosctl cannot show what an installation accepts. Run " <>
         "`ehosctl login`, or name an installation with --installation."
 
-  defp installation_line({name, %{"url" => url}}, %{} = described),
-    do: "Installation: #{name} (#{Refusal.shown(url)}), EHOS #{Api.running(described)}"
+  defp installation_note(_chosen), do: nil
 
-  defp installation_line({name, %{"url" => url}}, {:unknown, why}),
-    do: "Installation: #{name} (#{Refusal.shown(url)}). #{sentence(why)}."
+  defp installation_fields(nil, _installation), do: []
 
-  # The first letter raised, and the rest as it is, which `String.capitalize/1` would lower.
-  defp sentence(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
+  defp installation_fields({name, %{"url" => url}}, %{} = described),
+    do: [{"Installation", "#{name} (#{Refusal.shown(url)})"}, {"EHOS", Api.running(described)}]
+
+  defp installation_fields({name, %{"url" => url}}, {:unknown, why}),
+    do: [{"Installation", "#{name} (#{Refusal.shown(url)})"}, {"EHOS", "not known: #{why}."}]
 
   defp known_reason({:unknown, why}), do: why
   defp known_reason(_described), do: nil
@@ -954,7 +964,7 @@ defmodule Ehosctl.Versions do
 
   defp reason(_what, _verdict, _known), do: nil
 
-  defp section(_title, []), do: ""
+  defp section(_title, []), do: nil
   defp section(title, lines), do: Enum.join([title | lines], "\n")
 
   defp json(report) do

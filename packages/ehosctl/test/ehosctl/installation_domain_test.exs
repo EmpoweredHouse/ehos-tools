@@ -78,8 +78,10 @@ defmodule Ehosctl.InstallationDomainTest do
     assert ehosctl(~w(status domain), opts) ==
              {1,
               """
-              DNS records of ehos.client.example, in the zone client.example, at the name servers ns1.dns.example.
-              Last check: 6 November 2026, 10:00 UTC, asked by admin@client.example.
+              Domain         ehos.client.example
+              Zone           client.example
+              Name servers   ns1.dns.example
+              Last check     6 November 2026, 10:00 UTC, asked by admin@client.example
 
               NAME                 TYPE  VALUE                      STATE
               ehos.client.example  A     203.0.113.10               other value
@@ -110,8 +112,10 @@ defmodule Ehosctl.InstallationDomainTest do
     assert ehosctl(~w(status domain), opts) ==
              {0,
               """
-              DNS records of ehos.client.example, in the zone client.example, at the name servers ns1.dns.example.
-              Last check: 6 November 2026, 10:00 UTC, the daily check of EHOS.
+              Domain         ehos.client.example
+              Zone           client.example
+              Name servers   ns1.dns.example
+              Last check     6 November 2026, 10:00 UTC, the daily check of EHOS
 
               NAME                 TYPE  VALUE                      STATE
               ehos.client.example  CAA   0 issue "letsencrypt.org"  there
@@ -130,10 +134,10 @@ defmodule Ehosctl.InstallationDomainTest do
     })
 
     {1, stdout, ""} = ehosctl(~w(status domain), opts)
-    assert stdout =~ "EHOS has not checked the records yet.\n"
+    assert stdout =~ "Last check     not checked yet\n"
 
     assert stdout =~
-             "The check did not get an answer: No name server of client.example answered.\n"
+             "\n\n! The check did not get an answer.\n  No name server of client.example answered.\n"
 
     assert stdout =~ "not checked\n"
     assert stdout =~ "later\n"
@@ -157,11 +161,11 @@ defmodule Ehosctl.InstallationDomainTest do
   test "reads a reading without who checked or when", %{provider: provider, opts: opts} do
     api(provider, "GET", @path, 200, Map.delete(@right, "checked_by"))
     {0, stdout, ""} = ehosctl(~w(status domain), opts)
-    assert stdout =~ "Last check: 6 November 2026, 10:00 UTC, the daily check of EHOS.\n"
+    assert stdout =~ "Last check     6 November 2026, 10:00 UTC, the daily check of EHOS\n"
 
     api(provider, "GET", @path, 200, Map.drop(@right, ["checked_at", "checked_by"]))
     {0, stdout, ""} = ehosctl(~w(status domain), opts)
-    assert stdout =~ "EHOS has not checked the records yet.\n"
+    assert stdout =~ "Last check     not checked yet\n"
   end
 
   test "checks the records first with --check", %{provider: provider, opts: opts} do
@@ -202,7 +206,7 @@ defmodule Ehosctl.InstallationDomainTest do
 
     assert ehosctl(~w(status domain), opts) ==
              {0,
-              "EHOS at ehos.client.example uses the certificate authority of the installation, " <>
+              "· EHOS at ehos.client.example uses the certificate authority of the installation, " <>
                 "so it needs no DNS records of your company.\n", ""}
   end
 

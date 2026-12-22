@@ -125,7 +125,7 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             No installation is chosen, so ehosctl cannot show what an installation accepts. Run `ehosctl login`, or name an installation with --installation.
+             ! No installation is chosen, so ehosctl cannot show what an installation accepts. Run `ehosctl login`, or name an installation with --installation.
 
              #{table}
              To move:
@@ -148,7 +148,8 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "yes", "99.0.0", "yes"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              To move:
@@ -169,7 +170,8 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              To move:
@@ -188,7 +190,8 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "no", "99.0.0", "no"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              Why:
@@ -205,7 +208,8 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "no", "99.0.0", "no"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              Why:
@@ -223,7 +227,8 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "yes", "99.0.0", "unknown"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              Why:
@@ -258,7 +263,8 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "yes", "99.0.0", "unknown"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              Why:
@@ -279,8 +285,10 @@ defmodule Ehosctl.VersionsCommandTest do
 
       assert stdout ==
                """
-               Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-               ehosctl could not read GitHub: GitHub does not show the releases in EmpoweredHouse/eh-os without a token, because the repository is private. Of the repositories of releases, only this one needs a token. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read it, for example to the output of `gh auth token`.
+               Installation   local (#{provider.issuer})
+               EHOS           0.5.0-dev (1a000cc)
+
+               ! ehosctl could not read GitHub: GitHub does not show the releases in EmpoweredHouse/eh-os without a token, because the repository is private. Of the repositories of releases, only this one needs a token. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read it, for example to the output of `gh auth token`.
 
                """ <>
                  table([
@@ -302,8 +310,10 @@ defmodule Ehosctl.VersionsCommandTest do
 
       assert stdout ==
                """
-               Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-               ehosctl could not read GitHub: https://api.github.com did not answer. Check the network connection of this computer, then run the command again.
+               Installation   local (#{provider.issuer})
+               EHOS           0.5.0-dev (1a000cc)
+
+               ! ehosctl could not read GitHub: https://api.github.com did not answer. Check the network connection of this computer, then run the command again.
 
                """ <>
                  table([
@@ -367,8 +377,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -416,8 +427,9 @@ defmodule Ehosctl.VersionsCommandTest do
         assert {repository, pin, stdout} ==
                  {repository, pin,
                   """
-                  Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-                  Application: #{dir}
+                  Installation   local (#{provider.issuer})
+                  EHOS           0.5.0-dev (1a000cc)
+                  Application    #{dir}
 
                   #{table}
                   Why:
@@ -440,8 +452,9 @@ defmodule Ehosctl.VersionsCommandTest do
 
       assert stdout ==
                """
-               Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-               Application: #{dir}
+               Installation   local (#{provider.issuer})
+               EHOS           0.5.0-dev (1a000cc)
+               Application    #{dir}
 
                #{former_table("743e91d (tag v0.2.1), 738 commits behind 0.3.0", "0.3.0")}
                Why:
@@ -495,8 +508,9 @@ defmodule Ehosctl.VersionsCommandTest do
         assert {pin, stdout} ==
                  {pin,
                   """
-                  Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-                  Application: #{dir}
+                  Installation   local (#{provider.issuer})
+                  EHOS           0.5.0-dev (1a000cc)
+                  Application    #{dir}
 
                   #{former_table(in_use, "0.16.0")}
                   Why:
@@ -544,8 +558,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -584,8 +599,9 @@ defmodule Ehosctl.VersionsCommandTest do
           "`mix ehos_app.install` again."
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -662,8 +678,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -715,8 +732,9 @@ defmodule Ehosctl.VersionsCommandTest do
         assert {release, stdout} ==
                  {release,
                   """
-                  Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-                  Application: #{dir}
+                  Installation   local (#{provider.issuer})
+                  EHOS           0.5.0-dev (1a000cc)
+                  Application    #{dir}
 
                   #{table}
                   Why:
@@ -772,8 +790,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -825,9 +844,11 @@ defmodule Ehosctl.VersionsCommandTest do
           "`mix ehos_app.install` again."
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
-             ehosctl could not read the tags of EmpoweredHouse/ehos-tools on GitHub, so it shows a locked commit that only a tag names as a commit: GitHub refused the request because the limit of requests is reached (HTTP 403). Try again later.
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
+
+             ! ehosctl could not read the tags of EmpoweredHouse/ehos-tools on GitHub, so it shows a locked commit that only a tag names as a commit: GitHub refused the request because the limit of requests is reached (HTTP 403). Try again later.
 
              #{table}
              Why:
@@ -924,9 +945,11 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
-             GitHub listed only the first 1000 tags of EmpoweredHouse/ehos-tools. ehosctl shows a locked commit that only a later tag names as a commit.
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
+
+             ! GitHub listed only the first 1000 tags of EmpoweredHouse/ehos-tools. ehosctl shows a locked commit that only a later tag names as a commit.
 
              #{table}
              Why:
@@ -1003,8 +1026,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -1046,8 +1070,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -1123,8 +1148,9 @@ defmodule Ehosctl.VersionsCommandTest do
         assert {in_use, stdout} ==
                  {in_use,
                   """
-                  Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-                  Application: #{dir}
+                  Installation   local (#{provider.issuer})
+                  EHOS           0.5.0-dev (1a000cc)
+                  Application    #{dir}
 
                   #{table}
                   Why:
@@ -1180,8 +1206,9 @@ defmodule Ehosctl.VersionsCommandTest do
         assert {releases, stdout} ==
                  {releases,
                   """
-                  Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-                  Application: #{dir}
+                  Installation   local (#{provider.issuer})
+                  EHOS           0.5.0-dev (1a000cc)
+                  Application    #{dir}
 
                   #{table}
                   Why:
@@ -1223,8 +1250,9 @@ defmodule Ehosctl.VersionsCommandTest do
         assert {requirement, stdout} ==
                  {requirement,
                   """
-                  Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-                  Application: #{dir}
+                  Installation   local (#{provider.issuer})
+                  EHOS           0.5.0-dev (1a000cc)
+                  Application    #{dir}
 
                   #{table}
                   Why:
@@ -1267,8 +1295,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -1312,8 +1341,9 @@ defmodule Ehosctl.VersionsCommandTest do
 
       assert stdout ==
                """
-               Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-               Application: #{dir}
+               Installation   local (#{provider.issuer})
+               EHOS           0.5.0-dev (1a000cc)
+               Application    #{dir}
 
                """ <>
                  table([
@@ -1395,8 +1425,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -1439,8 +1470,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -1476,8 +1508,10 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             GitHub listed only the first 1000 releases of EmpoweredHouse/eh-os, the newest it published. ehosctl does not show older ones.
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+
+             ! GitHub listed only the first 1000 releases of EmpoweredHouse/eh-os, the newest it published. ehosctl does not show older ones.
 
              #{table}
              To move:
@@ -1517,7 +1551,8 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "yes", "99.0.0", "yes"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
 
              #{table}
              To move:
@@ -1552,8 +1587,9 @@ defmodule Ehosctl.VersionsCommandTest do
         ])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             Application: #{dir}
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+             Application    #{dir}
 
              #{table}
              Why:
@@ -1609,8 +1645,10 @@ defmodule Ehosctl.VersionsCommandTest do
       table = table([["ehosctl", version_said(), "yes", "99.0.0", "yes"], @ehos_row])
 
       assert stdout == """
-             Installation: local (#{provider.issuer}), EHOS 0.5.0-dev (1a000cc)
-             ehosctl could not read the mix.lock of the application: mix.lock holds something other than Elixir terms.
+             Installation   local (#{provider.issuer})
+             EHOS           0.5.0-dev (1a000cc)
+
+             ! ehosctl could not read the mix.lock of the application: mix.lock holds something other than Elixir terms.
 
              #{table}
              To move:
@@ -1646,7 +1684,8 @@ defmodule Ehosctl.VersionsCommandTest do
       ])
 
     assert stdout == """
-           Installation: local (#{provider.issuer}). Local has no GET /api/v1, which says what it accepts: its EHOS is older than this ehosctl.
+           Installation   local (#{provider.issuer})
+           EHOS           not known: local has no GET /api/v1, which says what it accepts: its EHOS is older than this ehosctl.
 
            #{table}
            To move:
@@ -1669,7 +1708,8 @@ defmodule Ehosctl.VersionsCommandTest do
       ])
 
     assert stdout == """
-           Installation: local (#{provider.issuer}). Local did not say what it accepts: Your sign-in has expired. Run `ehosctl login`.
+           Installation   local (#{provider.issuer})
+           EHOS           not known: local did not say what it accepts: Your sign-in has expired. Run `ehosctl login`.
 
            #{table}
            To move:

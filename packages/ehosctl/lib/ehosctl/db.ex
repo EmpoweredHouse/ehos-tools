@@ -116,16 +116,16 @@ defmodule Ehosctl.Db do
   end
 
   defp said(nil), do: :ok
-  defp said(sentence), do: IO.puts(:stderr, "ehosctl: " <> sentence)
+  defp said(sentence), do: Output.aside("ehosctl: " <> sentence)
 
   defp run(:connect, psql, session, app, env, level) do
-    IO.puts(:stderr, opened(session, app, env, level) <> " psql starts.")
+    Output.aside(Output.outcome(:done, opened(session, app, env, level) <> " psql starts."))
     Ehosctl.Runner.current().foreground(psql, [], DataSession.libpq(session))
   end
 
   defp run(:tunnel, sleep, session, app, env, level) do
     terminal? = Ehosctl.Terminal.current().input_terminal?()
-    IO.puts(opened(session, app, env, level) <> "\n\n" <> connection(session))
+    Output.result(%{text: opened_tunnel(session, app, env, level), json: nil}, false)
     seconds = max(DateTime.diff(session.expires_at, Ehosctl.Clock.current().now()), 1)
     wait(terminal?, sleep, seconds, session.id)
     0
@@ -150,15 +150,33 @@ defmodule Ehosctl.Db do
       "Opened the data session #{session.id} on #{app} in #{env}, to #{level}, until " <>
         "#{Output.date(session.expires_at)}." <> with_role_binding(session)
 
+  defp opened_tunnel(session, app, env, level),
+    do:
+      Output.lines([
+        Output.outcome(
+          :done,
+          "Opened the data session #{session.id} on #{app} in #{env}, to #{level}, until " <>
+            "#{Output.date(session.expires_at)}.",
+          role_binding_end(session)
+        ),
+        "",
+        connection(session)
+      ])
+
   # eh-os D-203: in production, the session ends no later than the role binding it is held
   # through, a few seconds before its end, and it names no one who can extend it.
-  defp with_role_binding(%{ends_with_role_binding: true}),
+  defp with_role_binding(%{ends_with_role_binding: true} = session),
+    do: " " <> role_binding_end(session)
+
+  defp with_role_binding(_session), do: ""
+
+  defp role_binding_end(%{ends_with_role_binding: true}),
     do:
-      " Your role binding there sets this end: the data session ends shortly before the role " <>
+      "Your role binding there sets this end: the data session ends shortly before the role " <>
         "binding ends. If a person who manages role bindings there extends the role binding, a " <>
         "new data session can last longer."
 
-  defp with_role_binding(_session), do: ""
+  defp role_binding_end(_session), do: nil
 
   # It names the password file, which only the person can read, and never prints the password:
   # standard output may go to a file or a log, which keeps it beyond the session, and a terminal
@@ -172,33 +190,44 @@ defmodule Ehosctl.Db do
     options = DataSession.options(database)
     root_cert = session.files.root_cert
 
-    """
-    Connect a database client to it with these values:
-
-      Host          #{database.host}
-      Address       127.0.0.1
-      Port          #{port}
-      Database      #{database.name}
-      User          #{database.user}
-      Password      in the password file #{session.files.passfile}
-      CA            #{root_cert}#{schema_line(database)}
-      Options       #{options}
-
-    libpq:  host=#{database.host} hostaddr=127.0.0.1 port=#{port} dbname=#{database.name} user=#{database.user} sslmode=verify-full sslrootcert=#{DataSession.quoted(root_cert)} passfile=#{DataSession.quoted(session.files.passfile)} channel_binding=require options=#{DataSession.quoted(options)}
-    JDBC:   jdbc:postgresql://127.0.0.1:#{port}/#{database.name}?user=#{database.user}&sslmode=verify-ca&sslrootcert=#{URI.encode_www_form(root_cert)}&channelBinding=require#{current_schema(database)}
-
-    The client must verify the server against the CA and require channel binding: libpq 13 or
-    later, pgjdbc 42.7.12 or later. libpq also checks the host. A client that cannot give the host
-    apart from the address, such as JDBC, checks the CA alone (verify-ca). Give it the options too.
-
-    Press Ctrl-C to end the data session. Without a terminal, it lasts until its end.
-    """
-    |> String.trim_trailing()
+    Output.lines([
+      Output.fields([
+        {"Connect a database client to it with these values",
+         [
+           {"Host", database.host},
+           {"Address", "127.0.0.1"},
+           {"Port", port},
+           {"Database", database.name},
+           {"User", database.user},
+           {"Password", "in the password file #{session.files.passfile}"},
+           {"CA", root_cert}
+         ] ++ schema_field(database) ++ [{"Options", options}]},
+        [
+          {"libpq",
+           "host=#{database.host} hostaddr=127.0.0.1 port=#{port} dbname=#{database.name} " <>
+             "user=#{database.user} sslmode=verify-full " <>
+             "sslrootcert=#{DataSession.quoted(root_cert)} " <>
+             "passfile=#{DataSession.quoted(session.files.passfile)} channel_binding=require " <>
+             "options=#{DataSession.quoted(options)}"},
+          {"JDBC",
+           "jdbc:postgresql://127.0.0.1:#{port}/#{database.name}?user=#{database.user}" <>
+             "&sslmode=verify-ca&sslrootcert=#{URI.encode_www_form(root_cert)}" <>
+             "&channelBinding=require#{current_schema(database)}"}
+        ]
+      ]),
+      "",
+      "The client must verify the server against the CA and require channel binding: libpq 13 " <>
+        "or later, pgjdbc 42.7.12 or later. libpq also checks the host. A client that cannot " <>
+        "give the host apart from the address, such as JDBC, checks the CA alone (verify-ca). " <>
+        "Give it the options too.",
+      "",
+      "Press Ctrl-C to end the data session. Without a terminal, it lasts until its end."
+    ])
   end
 
   # An EHOS older than 0.32 names no schema.
-  defp schema_line(%{schema: nil}), do: ""
-  defp schema_line(%{schema: schema}), do: "\n  Schema        #{schema}"
+  defp schema_field(%{schema: nil}), do: []
+  defp schema_field(%{schema: schema}), do: [{"Schema", schema}]
 
   # pgjdbc gives currentSchema to PostgreSQL as the search_path, which folds a name it does not
   # find quoted to lower case.
@@ -352,7 +381,7 @@ defmodule Ehosctl.Db do
       try do
         run(command, program, session, app, env, level)
       after
-        IO.puts(:stderr, DataSession.close(session, opts))
+        Output.aside(DataSession.close(session, opts))
       end
     end
   end

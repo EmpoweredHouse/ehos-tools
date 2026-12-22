@@ -48,12 +48,13 @@ defmodule Ehosctl.DeploymentHistoryTest do
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           In force in production: deployment 1f0c2b3a-000 of ledger, active.
-             image:     #{@other}
-             manifest:  sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
-             promotion: #{@promotion}
-             deployed:  21 October 2026, 08:00 UTC by ada@example.com
-             address:   https://ledger.example.com
+           In force in production
+           Deployment   1f0c2b3a-000 of ledger, active
+           Image        #{@other}
+           Manifest     sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+           Promotion    #{@promotion}
+           Deployed     21 October 2026, 08:00 UTC by ada@example.com
+           Address      https://ledger.example.com
 
            Before it, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME                                                     AFTER IT
@@ -103,11 +104,12 @@ defmodule Ehosctl.DeploymentHistoryTest do
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           In force in production: deployment 1f0c2b3a-000 of ledger, active.
-             image:     #{@other}
-             manifest:  sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
-             deployed:  21 October 2026, 08:00 UTC by ada@example.com
-             address:   https://ledger.example.com
+           In force in production
+           Deployment   1f0c2b3a-000 of ledger, active
+           Image        #{@other}
+           Manifest     sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+           Deployed     21 October 2026, 08:00 UTC by ada@example.com
+           Address      https://ledger.example.com
 
            Before it, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME     AFTER IT
@@ -138,16 +140,15 @@ defmodule Ehosctl.DeploymentHistoryTest do
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           No deployment of ledger is in force in production.
-
-           No deployments of ledger are listed. A deployment shows here when a person or a pipeline deploys ledger there.
+           · No deployments of ledger are listed in production.
+             A deployment shows here when a person or a pipeline deploys ledger there.
            """
 
     history(provider, nil, [deployment(@failed, "withdrawn", @image, %{})])
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           No deployment of ledger is in force in production.
+           · No deployment of ledger is in force in production.
 
            Its deployments, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME    AFTER IT
@@ -177,11 +178,12 @@ defmodule Ehosctl.DeploymentHistoryTest do
 
     # The failure is cut short as `apps show` cuts it; `--json` has it whole.
     assert stdout == """
-           In force in production: deployment 1f0c2b3a-000 of ledger, active.
-             image:     #{@other}
-             manifest:  sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
-             deployed:  21 October 2026, 08:00 UTC by ada@example.com
-             address:   https://ledger.example.com
+           In force in production
+           Deployment   1f0c2b3a-000 of ledger, active
+           Image        #{@other}
+           Manifest     sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+           Deployed     21 October 2026, 08:00 UTC by ada@example.com
+           Address      https://ledger.example.com
 
            Before it, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME                                                               AFTER IT

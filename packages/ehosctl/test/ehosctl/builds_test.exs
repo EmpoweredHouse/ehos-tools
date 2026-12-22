@@ -22,7 +22,7 @@ defmodule Ehosctl.BuildsTest do
   # A value with what a shell expands, a quote that ends a word, and a character a terminal acts on.
   @odd "x$(id)'\e"
   # How a build from GitHub's token is printed.
-  @source "  source: from GitHub's token: example/ledger, branch main, commit #{@commit}, " <>
+  @source "  Source   from GitHub's token: example/ledger, branch main, commit #{@commit}, " <>
             "run 51001 (attempt 1)"
 
   setup %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
@@ -47,8 +47,8 @@ defmodule Ehosctl.BuildsTest do
 
       assert stdout == """
              ✓ Registered build #{@id} of ledger.
-               image:  #{@image}
-               stated: nothing
+               Image    #{@image}
+               Stated   nothing
 
              Next:
                ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -67,8 +67,8 @@ defmodule Ehosctl.BuildsTest do
                {0,
                 """
                 ✓ Registered build #{@id} of ledger.
-                  image:  #{@image}
-                  stated: nothing
+                  Image    #{@image}
+                  Stated   nothing
 
                 Next:
                   ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -94,8 +94,8 @@ defmodule Ehosctl.BuildsTest do
                {0,
                 """
                 ✓ Registered build #{@id} of ledger.
-                  image:  #{@image}
-                  stated: nothing
+                  Image    #{@image}
+                  Stated   nothing
 
                 Next:
                   ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -126,8 +126,8 @@ defmodule Ehosctl.BuildsTest do
                  {0,
                   """
                   ✓ Registered build #{@id} of ledger.
-                    image:  #{@image}
-                    stated: nothing
+                    Image    #{@image}
+                    Stated   nothing
 
                   Next:
                     ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -159,8 +159,8 @@ defmodule Ehosctl.BuildsTest do
                {0,
                 """
                 ✓ Registered build #{@id} of ledger.
-                  image:  #{@image}
-                  stated: nothing
+                  Image    #{@image}
+                  Stated   nothing
 
                 Next:
                   ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -325,9 +325,9 @@ defmodule Ehosctl.BuildsTest do
 
       assert stdout == """
              ✓ Registered build #{@id} of ledger.
-               image:  #{@image}
+               Image    #{@image}
              #{@source}
-               stated: nothing
+               Stated   nothing
 
              Next:
                ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -356,9 +356,9 @@ defmodule Ehosctl.BuildsTest do
 
       assert stdout == """
              ✓ Registered build #{@id} of ledger.
-               image:  #{@image}
+               Image    #{@image}
              #{@source}
-               stated: the commit's title, its author, its time, 1 commit before it
+               Stated   the commit's title, its author, its time, 1 commit before it
 
              Next:
                ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -384,9 +384,9 @@ defmodule Ehosctl.BuildsTest do
 
       assert stdout == """
              · This run registered build #{@id} of ledger before, with this image and bundle.
-               image:  #{@image}
+               Image    #{@image}
              #{@source}
-               stated: nothing
+               Stated   nothing
 
              Next:
                ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
@@ -404,8 +404,8 @@ defmodule Ehosctl.BuildsTest do
                {0,
                 """
                 ✓ Registered build "x$(id)'\\e" of ledger.
-                  image:  #{@image}
-                  stated: nothing
+                  Image    #{@image}
+                  Stated   nothing
                 """, ""}
     end
 
@@ -446,8 +446,8 @@ defmodule Ehosctl.BuildsTest do
 
       assert stdout == """
              ✓ Registered build #{@id} of ledger.
-               image:  #{@image}
-               stated: nothing
+               Image    #{@image}
+               Stated   nothing
 
              Next:
                ehosctl deploy ledger --env ENVIRONMENT --build #{@id}

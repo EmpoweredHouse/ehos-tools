@@ -335,26 +335,26 @@ defmodule Ehosctl.Domains do
   defp shown(mapping, installation) do
     name = mapping["name"]
 
-    [
-      "#{Refusal.shown(name)}: #{state(mapping["state"])}",
-      "Shows #{place(mapping)}. Mapped by #{Refusal.shown(mapping["mapped_by"])}, " <>
-        "#{date(mapping["mapped_at"])}.",
+    Output.lines([
+      Output.fields([
+        [
+          {"Domain", Refusal.shown(name)},
+          {"State", state(mapping["state"])},
+          {"Shows", place(mapping)},
+          {"Mapped", "#{date(mapping["mapped_at"])}, by #{Refusal.shown(mapping["mapped_by"])}"}
+        ],
+        {"The DNS record at the DNS provider of the domain", record_fields(mapping["record"])},
+        checked(mapping)
+      ]),
       "",
-      "The DNS record at the DNS provider of the domain:",
-      "",
-      record_table(mapping["record"]),
-      "",
-      checked(mapping),
       named_by(mapping),
-      if(active?(mapping),
-        do: nil,
-        else:
-          "\n#{console_capital(installation, name)} shows the same. The guide says how to make " <>
+      "",
+      if(not active?(mapping),
+        do:
+          "#{console_capital(installation, name)} shows the same. The guide says how to make " <>
             "a record: " <> @guide
       )
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join("\n")
+    ])
   end
 
   defp place(mapping),
@@ -375,16 +375,24 @@ defmodule Ehosctl.Domains do
         ~w(NAME TYPE VALUE)
       )
 
+  defp record_fields(record),
+    do: [
+      {"Name", Refusal.shown(record["name"])},
+      {"Type", Refusal.shown(record["type"])},
+      {"Value", Refusal.shown(record["value"])}
+    ]
+
   defp checked(%{"check" => nil} = mapping),
-    do: "EHOS has not checked the record yet." <> next_check(mapping["next_check_at"])
+    do: [{"Last check", "not checked yet"} | next_check(mapping["next_check_at"])]
 
   defp checked(%{"check" => check, "record" => record} = mapping),
-    do:
-      "Last check, #{date(mapping["checked_at"])}: #{check_said(check, record)}" <>
-        next_check(mapping["next_check_at"])
+    do: [
+      {"Last check", "#{date(mapping["checked_at"])}: #{check_said(check, record)}"}
+      | next_check(mapping["next_check_at"])
+    ]
 
-  defp next_check(nil), do: ""
-  defp next_check(at), do: " Next check: #{date(at)}."
+  defp next_check(nil), do: []
+  defp next_check(at), do: [{"Next check", date(at)}]
 
   defp check_said(%{"outcome" => "agrees"}, _record), do: "the record is correct."
 
@@ -453,7 +461,7 @@ defmodule Ehosctl.Domains do
 
   defp named_by(%{"named_by" => [_ | _] = named, "entry" => entry} = mapping),
     do:
-      "\nApplications that name #{Refusal.shown(mapping["application"])} in " <>
+      "Applications that name #{Refusal.shown(mapping["application"])} in " <>
         "#{Refusal.shown(mapping["environment"])}: " <>
         Enum.map_join(named, ", ", &Refusal.shown/1) <>
         ". They reach it at its own address, which does not answer while the entry " <>

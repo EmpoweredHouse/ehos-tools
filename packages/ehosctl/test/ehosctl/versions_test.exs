@@ -1158,7 +1158,7 @@ defmodule Ehosctl.VersionsTest do
 
       assert ehosctl(["apps"], opts) ==
                {0,
-                "No applications in local. An application shows here when you have a role " <>
+                "· No applications in local.\n  An application shows here when you have a role " <>
                   "binding to one of its roles.\n", ""}
     end
   end
@@ -1166,7 +1166,7 @@ defmodule Ehosctl.VersionsTest do
   # What `apps show ledger` prints: the environments' table and what is said under it, then the
   # versions.
   defp shown(environments, versions \\ @shown_versions),
-    do: "ledger\n\n" <> environments <> "\n" <> versions
+    do: "Application   ledger\n\n" <> environments <> "\n" <> versions
 
   # What `apps show ledger --json` prints.
   defp printed_show(environments, versions \\ @printed_versions),

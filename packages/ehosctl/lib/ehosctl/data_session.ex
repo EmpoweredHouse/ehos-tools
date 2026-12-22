@@ -265,7 +265,7 @@ defmodule Ehosctl.DataSession do
     do: with_end(error, finish(installation, id, opts))
 
   # An error after which the session could not be ended says so, and how to end it.
-  defp with_end(error, {:ended, _sentence}), do: error
+  defp with_end(error, {ended, _sentence}) when ended in [:ended, :already_ended], do: error
   defp with_end(error, {:not_ended, sentence}), do: Refusal.added(error, " " <> sentence)
 
   @doc """
@@ -333,13 +333,17 @@ defmodule Ehosctl.DataSession do
 
   @doc """
   Ends what `open/6` and `listen/3` started: closes the listener, which closes each tunnel, ends
-  the session at EHOS, and removes its files. Returns the sentence that says how the session
-  ended, for stderr.
+  the session at EHOS, and removes its files. Returns the outcome that says how the session
+  ended, for stderr: `✓` when ehosctl ended it, `·` when it had already ended, and `!` when
+  ehosctl could not end it.
   """
-  @spec close(t(), keyword()) :: String.t()
+  @spec close(t(), keyword()) :: Output.text()
   def close(%__MODULE__{} = session, opts) do
-    {_ended, sentence} = closing(session, opts)
-    sentence
+    case closing(session, opts) do
+      {:ended, sentence} -> Output.outcome(:done, sentence)
+      {:already_ended, sentence} -> Output.outcome(:unchanged, sentence)
+      {:not_ended, sentence} -> Output.outcome(:warning, sentence)
+    end
   end
 
   defp closing(session, opts) do
@@ -355,7 +359,7 @@ defmodule Ehosctl.DataSession do
         {:ended, "Ended the data session #{id}."}
 
       {:ok, %{status: 409, body: %{"error" => "already_ended"}}} ->
-        {:ended, "The data session #{id} had already ended."}
+        {:already_ended, "The data session #{id} had already ended."}
 
       _other ->
         {:not_ended,

@@ -71,8 +71,8 @@ defmodule Ehosctl.DbConnectTest do
       assert {code, stdout} == {0, ""}
 
       assert stderr ==
-               "Opened the data session #{@id} on ledger in staging, to read, until 28 " <>
-                 "October 2026, 13:00 UTC. psql starts.\nEnded the data session #{@id}.\n"
+               "✓ Opened the data session #{@id} on ledger in staging, to read, until 28 " <>
+                 "October 2026, 13:00 UTC. psql starts.\n✓ Ended the data session #{@id}.\n"
 
       [%{body: body}] = json_requests(provider, "POST #{@sessions}")
       assert Map.keys(body) == ["level", "publicKey", "ttl", "verifier"]
@@ -126,6 +126,36 @@ defmodule Ehosctl.DbConnectTest do
       refute File.exists?(env["PGPASSFILE"])
       refute File.exists?(env["PGSSLROOTCERT"])
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
+    end
+
+    test "says when the session had already ended, and when ehosctl could not end it", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      opened =
+        "✓ Opened the data session #{@id} on ledger in staging, to read, until 28 October " <>
+          "2026, 13:00 UTC. psql starts.\n"
+
+      stub(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.RunnerMock, :foreground, fn @psql, [], _env -> 0 end)
+      answer_session(provider, session(host, data, gateway))
+
+      api(provider, "DELETE", "/api/v1/sessions/#{@id}", 409, %{"error" => "already_ended"})
+
+      assert ehosctl(["db", "connect", "ledger", "--env", "staging", "--ttl", "30m"], opts) ==
+               {0, "", opened <> "· The data session #{@id} had already ended.\n"}
+
+      api(provider, "DELETE", "/api/v1/sessions/#{@id}", 503, %{"error" => "unavailable"})
+
+      assert ehosctl(["db", "connect", "ledger", "--env", "staging", "--ttl", "30m"], opts) ==
+               {0, "",
+                opened <>
+                  "! ehosctl could not end the data session #{@id}. Run `ehosctl db end #{@id}`. " <>
+                  "EHOS ends it at its time in any case.\n"}
     end
 
     test "starts psql in the schema EHOS names, quoted as an identifier", %{
@@ -435,10 +465,19 @@ defmodule Ehosctl.DbConnectTest do
           "extends the role binding, a new data session can last longer."
 
       assert ehosctl(["db", "connect", "ledger", "--env", "production"], opts) ==
-               {0, "", said <> " psql starts.\nEnded the data session #{@id}.\n"}
+               {0, "", "✓ " <> said <> " psql starts.\n✓ Ended the data session #{@id}.\n"}
 
       {0, stdout, _stderr} = ehosctl(["db", "tunnel", "ledger", "--env", "production"], opts)
-      assert [^said, "" | _connection] = String.split(stdout, "\n")
+
+      assert [
+               "✓ Opened the data session #{@id} on ledger in production, to read, until 28 " <>
+                 "October 2026, 12:39 UTC.",
+               "  Your role binding there sets this end: the data session ends shortly before " <>
+                 "the role binding ends. If a person who manages role bindings there extends " <>
+                 "the role binding, a new data session can last longer.",
+               ""
+               | _connection
+             ] = String.split(stdout, "\n")
     end
 
     test "says EHOS's refusal when the role binding ends in less than a minute, and opens nothing",
@@ -561,32 +600,31 @@ defmodule Ehosctl.DbConnectTest do
       # A terminal shows the announcement of the installation, then the end of the session: the
       # password stays in the password file, never on a screen that a recording or a share shows
       # (ehos-tools#1014).
-      [_installation, "Ended the data session " <> _ended, ""] = String.split(stderr, "\n")
+      [_installation, "\e[32m✓\e[0m Ended the data session " <> _ended, ""] =
+        String.split(stderr, "\n")
+
       [_all, passfile] = Regex.run(~r/Password +in the password file (\S+)/, stdout)
       [_all, root_cert] = Regex.run(~r/CA +(\S+)/, stdout)
 
       assert stdout ==
                """
-               Opened the data session #{@id} on ledger in staging, to read, until 28 October 2026, 13:00 UTC.
+               ✓ Opened the data session #{@id} on ledger in staging, to read, until 28 October 2026, 13:00 UTC.
 
-               Connect a database client to it with these values:
+               Connect a database client to it with these values
+               Host       ehos-ledger-rw.ehos-data.svc
+               Address    127.0.0.1
+               Port       54321
+               Database   apps
+               User       ehos_s_abc
+               Password   in the password file #{passfile}
+               CA         #{root_cert}
+               Schema     Ledger_Staging
+               Options    -c statement_timeout=5min -c lock_timeout=5s -c idle_in_transaction_session_timeout=1min -c search_path="Ledger_Staging"
 
-                 Host          ehos-ledger-rw.ehos-data.svc
-                 Address       127.0.0.1
-                 Port          54321
-                 Database      apps
-                 User          ehos_s_abc
-                 Password      in the password file #{passfile}
-                 CA            #{root_cert}
-                 Schema        Ledger_Staging
-                 Options       -c statement_timeout=5min -c lock_timeout=5s -c idle_in_transaction_session_timeout=1min -c search_path="Ledger_Staging"
+               libpq      host=ehos-ledger-rw.ehos-data.svc hostaddr=127.0.0.1 port=54321 dbname=apps user=ehos_s_abc sslmode=verify-full sslrootcert='#{root_cert}' passfile='#{passfile}' channel_binding=require options='-c statement_timeout=5min -c lock_timeout=5s -c idle_in_transaction_session_timeout=1min -c search_path="Ledger_Staging"'
+               JDBC       jdbc:postgresql://127.0.0.1:54321/apps?user=ehos_s_abc&sslmode=verify-ca&sslrootcert=#{URI.encode_www_form(root_cert)}&channelBinding=require&currentSchema=%22Ledger_Staging%22
 
-               libpq:  host=ehos-ledger-rw.ehos-data.svc hostaddr=127.0.0.1 port=54321 dbname=apps user=ehos_s_abc sslmode=verify-full sslrootcert='#{root_cert}' passfile='#{passfile}' channel_binding=require options='-c statement_timeout=5min -c lock_timeout=5s -c idle_in_transaction_session_timeout=1min -c search_path="Ledger_Staging"'
-               JDBC:   jdbc:postgresql://127.0.0.1:54321/apps?user=ehos_s_abc&sslmode=verify-ca&sslrootcert=#{URI.encode_www_form(root_cert)}&channelBinding=require&currentSchema=%22Ledger_Staging%22
-
-               The client must verify the server against the CA and require channel binding: libpq 13 or
-               later, pgjdbc 42.7.12 or later. libpq also checks the host. A client that cannot give the host
-               apart from the address, such as JDBC, checks the CA alone (verify-ca). Give it the options too.
+               The client must verify the server against the CA and require channel binding: libpq 13 or later, pgjdbc 42.7.12 or later. libpq also checks the host. A client that cannot give the host apart from the address, such as JDBC, checks the CA alone (verify-ca). Give it the options too.
 
                Press Ctrl-C to end the data session. Without a terminal, it lasts until its end.
                """
@@ -611,7 +649,7 @@ defmodule Ehosctl.DbConnectTest do
       {microseconds, {0, _stdout, stderr}} =
         :timer.tc(fn -> ehosctl(["db", "tunnel", "ledger", "--env", "staging"], opts) end)
 
-      assert stderr == "Ended the data session #{@id}.\n"
+      assert stderr == "✓ Ended the data session #{@id}.\n"
       assert microseconds in 1_000_000..4_000_000
     end
 
@@ -636,7 +674,7 @@ defmodule Ehosctl.DbConnectTest do
 
       assert stderr ==
                "ehosctl: The data gateway closed a connection: you no longer hold a role that " <>
-                 "gives this data session, so EHOS ended it.\nEnded the data session #{@id}.\n"
+                 "gives this data session, so EHOS ended it.\n✓ Ended the data session #{@id}.\n"
 
       # The output goes to a file or a log: it names the password file, not the password.
       [_all, passfile] = Regex.run(~r/Password +in the password file (\S+)/, stdout)

@@ -643,45 +643,39 @@ defmodule Ehosctl.EnvTemplates do
       end)
 
   defp shown(template) do
-    head =
+    name =
       Refusal.shown(template["name"]) <>
         if(template["default"], do: ", the default of the installation", else: "")
 
-    resources =
-      case template["bindings"] do
-        [] ->
-          Output.offered(
-            [
-              "No resources. An environment made from it gets no resource until you run ",
-              {:command, "ehosctl env template bind #{Shell.word(template["name"])} RESOURCE"},
-              "."
-            ],
-            "No resources. An environment made from it gets no resource until you bind one."
-          )
+    record =
+      Output.fields([
+        [
+          {"Environment template", name},
+          {"Seed profile", Refusal.named(template["seed_profile"])},
+          {"Quota", quota_said(template["quota"])},
+          {"Limits", limits_said(template["limits"])},
+          {"Secret defaults", secret_defaults_said(template["secret_defaults"])}
+        ]
+      ])
 
-        bindings ->
+    case template["bindings"] do
+      [] ->
+        Output.lines([
+          record,
+          "",
+          "No resources. An environment made from it gets no resource until you bind one.",
+          Output.next(["ehosctl env template bind #{Shell.word(template["name"])} RESOURCE"])
+        ])
+
+      bindings ->
+        table =
           bindings
           |> Enum.map(
             &%{"KIND" => Refusal.shown(&1["kind"]), "RESOURCE" => Refusal.shown(&1["resource"])}
           )
           |> Output.table(["KIND", "RESOURCE"])
-      end
 
-    Enum.join(
-      [
-        head,
-        "Seed profile: " <> Refusal.named(template["seed_profile"]),
-        "Quota: " <> quota_said(template["quota"]),
-        "Limits: " <> indented(limits_said(template["limits"]))
-      ] ++
-        secret_defaults_line(template["secret_defaults"]) ++
-        ["", resources],
-      "\n"
-    )
+        Output.lines([record, "", table])
+    end
   end
-
-  defp secret_defaults_line(kept), do: ["Secret defaults: " <> secret_defaults_said(kept)]
-
-  # Each item after the first starts its own line, under the first's.
-  defp indented(text), do: String.replace(text, "\n", "\n        ")
 end

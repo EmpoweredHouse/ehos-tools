@@ -329,15 +329,18 @@ defmodule Ehosctl.DomainsTest do
       assert ehosctl(~w(domains show ledger.client.example), opts) ==
                {1,
                 """
-                ledger.client.example: waiting for DNS
-                Shows ledger in production, entry web. Mapped by admin@client.example, 8 November 2026, 10:00 UTC.
+                Domain       ledger.client.example
+                State        waiting for DNS
+                Shows        ledger in production, entry web
+                Mapped       8 November 2026, 10:00 UTC, by admin@client.example
 
-                The DNS record at the DNS provider of the domain:
+                The DNS record at the DNS provider of the domain
+                Name         ledger.client.example
+                Type         CNAME
+                Value        edge.ehos.client.example.
 
-                NAME                   TYPE   VALUE
-                ledger.client.example  CNAME  edge.ehos.client.example.
-
-                Last check, 8 November 2026, 10:01 UTC: the name servers give a CNAME to old.example. Change it to the value of the record above. Next check: 8 November 2026, 10:03 UTC.
+                Last check   8 November 2026, 10:01 UTC: the name servers give a CNAME to old.example. Change it to the value of the record above.
+                Next check   8 November 2026, 10:03 UTC
 
                 Applications that name ledger in production: billing. They reach it at its own address, which does not answer while the entry web is mapped.
 
@@ -383,7 +386,7 @@ defmodule Ehosctl.DomainsTest do
         api(provider, "GET", "/api/v1/domains/ledger.client.example", 200, mapping)
 
         {1, stdout, ""} = ehosctl(~w(domains show ledger.client.example), opts)
-        assert stdout =~ "Last check, 8 November 2026, 10:01 UTC: #{said}", said
+        assert stdout =~ "Last check   8 November 2026, 10:01 UTC: #{said}\n", said
       end
     end
 
@@ -409,7 +412,7 @@ defmodule Ehosctl.DomainsTest do
         })
 
         {1, stdout, ""} = ehosctl(~w(domains show ledger.client.example), opts)
-        assert stdout =~ "Last check, 8 November 2026, 10:01 UTC: #{said}", said
+        assert stdout =~ "Last check   8 November 2026, 10:01 UTC: #{said}\n", said
       end
     end
 
@@ -420,8 +423,8 @@ defmodule Ehosctl.DomainsTest do
       api(provider, "GET", "/api/v1/domains/shop.client.example", 200, @active)
 
       {0, stdout, ""} = ehosctl(~w(domains show shop.client.example), opts)
-      assert stdout =~ "shop.client.example: active\n"
-      assert stdout =~ "Last check, 8 November 2026, 10:01 UTC: the record is correct.\n"
+      assert stdout =~ "State        active\n"
+      assert stdout =~ "Last check   8 November 2026, 10:01 UTC: the record is correct.\n"
       refute stdout =~ "The guide"
 
       api(provider, "GET", "/api/v1/domains/ledger.client.example", 200, %{
@@ -432,8 +435,7 @@ defmodule Ehosctl.DomainsTest do
 
       {1, stdout, ""} = ehosctl(~w(domains show ledger.client.example), opts)
 
-      assert stdout =~
-               "EHOS has not checked the record yet. Next check: 8 November 2026, 10:03 UTC.\n"
+      assert stdout =~ "Last check   not checked yet\nNext check   8 November 2026, 10:03 UTC\n"
     end
 
     test "says EHOS's refusal, and refuses a name that leaves its place in the path", %{

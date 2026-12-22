@@ -526,10 +526,9 @@ defmodule Ehosctl.Apps do
   end
 
   defp shown(%{"application" => app, "versions" => versions, "environments" => envs}) do
-    Enum.join(
-      [Refusal.shown(app), "", in_force(app, envs)] ++
-        sources(envs) ++ ["", "Versions, newest first:", listed(versions)],
-      "\n"
+    Output.lines(
+      [Output.fields([[{"Application", Refusal.shown(app)}]]), "", in_force(app, envs)] ++
+        sources(envs) ++ ["", "Versions, newest first:", listed(versions)]
     )
   end
 
@@ -659,29 +658,30 @@ defmodule Ehosctl.Apps do
 
   defp text([], name),
     do:
-      "No applications in #{name}. An application shows here when you have a role binding to " <>
-        "one of its roles."
+      Output.outcome(
+        :unchanged,
+        "No applications in #{name}.",
+        "An application shows here when you have a role binding to one of its roles."
+      )
 
-  defp text(applications, _name), do: Enum.map_join(applications, "\n\n", &entry/1)
+  defp text(applications, _name), do: applications |> Enum.map(&entry/1) |> Output.fields()
 
+  # An application in an environment, with what it grants, a capability on each line.
   defp entry(entry) do
-    heading =
-      "#{Refusal.shown(entry["application"])} in #{Refusal.shown(entry["environment"])}, " <>
-        "at #{entry["address"]}\n  roles: " <>
-        Enum.map_join(entry["roles"], ", ", &Refusal.shown/1)
+    {"#{Refusal.shown(entry["application"])} in #{Refusal.shown(entry["environment"])}",
+     [
+       {"Address", entry["address"]},
+       {"Roles", Enum.map_join(entry["roles"], ", ", &Refusal.shown/1)},
+       {"Grants", grants(entry["capabilities"])}
+     ]}
+  end
 
-    case entry["capabilities"] do
-      [] ->
-        heading <>
-          "\n  grants nothing: the application no longer has the role, or no version is in " <>
-          "force there"
+  defp grants([]),
+    do: "nothing: the application no longer has the role, or no version is in force there"
 
-      capabilities ->
-        width = capabilities |> Enum.map(&String.length(Refusal.shown(&1["name"]))) |> Enum.max()
-
-        lines = Enum.map(capabilities, &capability_line(&1, width))
-        Enum.join([heading | lines], "\n")
-    end
+  defp grants(capabilities) do
+    width = capabilities |> Enum.map(&String.length(Refusal.shown(&1["name"]))) |> Enum.max()
+    Enum.map_join(capabilities, "\n", &capability_line(&1, width))
   end
 
   defp capability_line(capability, width) do
@@ -694,7 +694,7 @@ defmodule Ehosctl.Apps do
         else: "#{label} (needs a later ehosctl)"
 
     String.trim_trailing(
-      "  #{String.pad_trailing(Refusal.shown(capability["kind"]), 7)}  #{name}  #{label}"
+      "#{String.pad_trailing(Refusal.shown(capability["kind"]), 7)}  #{name}  #{label}"
     )
   end
 end

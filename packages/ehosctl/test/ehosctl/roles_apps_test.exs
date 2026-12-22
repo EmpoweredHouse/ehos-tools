@@ -216,14 +216,16 @@ defmodule Ehosctl.RolesAppsTest do
       assert {code, stderr} == {0, ""}
 
       assert stdout == """
-             ledger in staging, at #{app.address}
-               roles: ledger.clerk
-               command  ledger.record_entry  Record an entry
-               query    ledger.balance       Balance
+             ledger in staging
+             Address   #{app.address}
+             Roles     ledger.clerk
+             Grants    command  ledger.record_entry  Record an entry
+                       query    ledger.balance       Balance
 
-             ledger in production, at #{app.address}
-               roles: ledger.clerk
-               grants nothing: the application no longer has the role, or no version is in force there
+             ledger in production
+             Address   #{app.address}
+             Roles     ledger.clerk
+             Grants    nothing: the application no longer has the role, or no version is in force there
              """
 
       {code, stdout, stderr} = ehosctl(["apps", "--json"], opts)
@@ -241,7 +243,7 @@ defmodule Ehosctl.RolesAppsTest do
     test "says when no role is bound in an application", %{opts: opts} do
       assert ehosctl(["apps"], opts) ==
                {0,
-                "No applications in local. An application shows here when you have a role " <>
+                "· No applications in local.\n  An application shows here when you have a role " <>
                   "binding to one of its roles.\n", ""}
     end
 
@@ -255,10 +257,11 @@ defmodule Ehosctl.RolesAppsTest do
       assert {code, stderr} == {0, ""}
 
       assert stdout == """
-             ledger in staging, at #{app.address}
-               roles: ledger.clerk
-               query    ledger.balance  Balance
-               subscription  ledger.watch    Watch (needs a later ehosctl)
+             ledger in staging
+             Address   #{app.address}
+             Roles     ledger.clerk
+             Grants    query    ledger.balance  Balance
+                       subscription  ledger.watch    Watch (needs a later ehosctl)
              """
 
       dots = %{"name" => "..", "label" => "Up", "kind" => "command"}

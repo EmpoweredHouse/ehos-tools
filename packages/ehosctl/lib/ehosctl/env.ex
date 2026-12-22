@@ -1001,8 +1001,13 @@ defmodule Ehosctl.Env do
     env = worded(env)
     values = env_values(env) ++ resources_given(env)
 
+    # What the values leave out is a sentence of its own under the record, which `env create`
+    # indents under its outcome.
     head =
-      Output.lines([Refusal.shown(env["name"]), Output.values(values)] ++ left_out_lines(env))
+      Output.lines([
+        Output.fields([[{"Environment", Refusal.shown(env["name"])} | values]]),
+        "" | Enum.map(left_out_lines(env), &String.trim_leading/1)
+      ])
 
     # The command offered stays the last thing printed.
     {bindings, next} = bindings_text(env, installation)
