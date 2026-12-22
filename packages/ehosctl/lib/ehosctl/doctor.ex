@@ -765,7 +765,8 @@ defmodule Ehosctl.Doctor do
     do:
       Output.outcome(:failed, "Not ready.", "Install or set what is missing, then run it again.")
 
-  # The same run again, with the options the person gave, so it reads what this one read.
+  # The same run again, with the options the person gave, so it reads what this one read, and a
+  # placeholder for a GCP project that it could not use.
   defp next(true, _options), do: nil
 
   defp next(false, options) do

@@ -574,7 +574,7 @@ defmodule Ehosctl.License do
   end
 
   # An EHOS before Enterprise requests has no `enterprise_request`; one after has it, `null` when the
-  # installation never asked. A state outside the protocol's bounds is read as none, as the protocol
+  # installation has no request. A state outside the protocol's bounds is read as none, as the protocol
   # says: it only informs, and the rest of the reading stays.
   defp enterprise(%{"enterprise_request" => request}),
     do: %{"enterprise_request" => kept_request(request)}
@@ -730,7 +730,7 @@ defmodule Ehosctl.License do
       | request_outcome(request)
     ]
 
-  # An installation that reports and never asked for an Enterprise license can ask for one.
+  # An installation that reports and has no request that ehosctl can read can ask for one.
   defp ask_enterprise(%{"enterprise_request" => nil}, installation),
     do: Output.next([Config.command("ehosctl license request-enterprise", installation)])
 
