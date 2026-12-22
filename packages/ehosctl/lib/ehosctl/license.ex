@@ -222,7 +222,7 @@ defmodule Ehosctl.License do
       [
         status: 200,
         key: nil,
-        valid?: &(match?({:ok, _reading}, reading(&1, installation)) and refreshed?(&1)),
+        valid?: &refresh_valid?(&1, installation),
         only: &refresh_readable(&1, installation),
         look: @look
       ],
@@ -319,13 +319,24 @@ defmodule Ehosctl.License do
 
   defp refresh_readable(body, installation), do: readable(body, installation)
 
-  # The state that `refreshed` names is the registration's in the same reading.
-  defp refreshed?(%{"refreshed" => %{"registration" => registration, "report" => report}} = body)
-       when report in ["answered", "none"],
-       do: is_nil(registration) or registration == get_in(body, ["registration", "state"])
+  defp refresh_valid?(body, installation) do
+    case reading(body, installation) do
+      {:ok, reading} -> refreshed?(body, reading)
+      _unexpected -> false
+    end
+  end
 
-  defp refreshed?(%{"refreshed" => _malformed}), do: false
-  defp refreshed?(_older), do: true
+  # The state that `refreshed` names is the registration's in the reading as ehosctl checked it,
+  # which has none when EHOS sends no report.
+  defp refreshed?(
+         %{"refreshed" => %{"registration" => registration, "report" => report}},
+         reading
+       )
+       when report in ["answered", "none"],
+       do: is_nil(registration) or registration == get_in(reading, ["registration", "state"])
+
+  defp refreshed?(%{"refreshed" => _malformed}, _reading), do: false
+  defp refreshed?(_older, _reading), do: true
 
   defp refreshed_said(%{"refreshed" => refreshed} = reading) do
     [

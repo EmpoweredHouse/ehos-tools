@@ -556,6 +556,21 @@ defmodule Ehosctl.LicenseTest do
         assert {code, "", "ehosctl: " <> _unexpected} = ehosctl(~w(license refresh), opts)
         assert code != 0
       end
+
+      # A reading with no report carries no registration that ehosctl checked, so a state that
+      # refreshed names has nothing to agree with.
+      api(
+        provider,
+        "POST",
+        "/api/v1/license/refresh",
+        200,
+        reading(%{@registration | "state" => "lost"}, "unregistered")
+        |> Map.delete("report")
+        |> Map.put("refreshed", %{"registration" => "lost", "report" => "none"})
+      )
+
+      assert {code, "", "ehosctl: " <> _unexpected} = ehosctl(~w(license refresh), opts)
+      assert code != 0
     end
 
     test "says EHOS's words when the license server does not answer",
