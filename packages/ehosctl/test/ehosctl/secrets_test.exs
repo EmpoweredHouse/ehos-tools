@@ -48,7 +48,7 @@ defmodule Ehosctl.SecretsTest do
       {0, stdout, ""} = ehosctl(~w(secrets list --app ledger --template small), opts)
 
       assert stdout ==
-               "ledger has no secrets as the default of the environment template small. A secret " <>
+               "· ledger has no secrets as the default of the environment template small.\n  A secret " <>
                  "shows here when a person sets it with `ehosctl secrets set`.\n"
     end
 
@@ -97,7 +97,7 @@ defmodule Ehosctl.SecretsTest do
       # Neither output holds the value.
       assert ehosctl(~w(secrets set smtp_password --app ledger --env ledger-try), opts) ==
                {0,
-                "Set smtp_password of ledger in ledger-try: version 3. 2 deployments roll to it.\n",
+                "✓ Set smtp_password of ledger in ledger-try: version 3.\n  2 deployments roll to it.\n",
                 ""}
 
       # `echo` ends with one line break, which is not part of the value.
@@ -139,7 +139,7 @@ defmodule Ehosctl.SecretsTest do
 
       # With no deployment to roll, none is named.
       assert stdout ==
-               "Set signing_key of ledger as the default of the environment template small: " <>
+               "✓ Set signing_key of ledger as the default of the environment template small: " <>
                  "version 1.\n"
 
       assert sent_values(provider, "PUT #{@template_path}/signing_key") == [
@@ -159,7 +159,7 @@ defmodule Ehosctl.SecretsTest do
 
       assert ehosctl(~w(secrets rotate smtp_password --app ledger --env ledger-try), opts) ==
                {0,
-                "Set smtp_password of ledger in ledger-try: version 1. 1 deployment rolls to it.\n",
+                "✓ Set smtp_password of ledger in ledger-try: version 1.\n  1 deployment rolls to it.\n",
                 ""}
 
       assert sent_values(provider, "PUT #{@env_path}/smtp_password") == ["zażółć €"]
@@ -190,7 +190,7 @@ defmodule Ehosctl.SecretsTest do
 
       assert ehosctl(~w(secrets set signing_key --app ledger --env ledger-try), opts) ==
                {0,
-                "Set signing_key of ledger in ledger-try: version 4. 1 deployment rolls to it.\n",
+                "✓ Set signing_key of ledger in ledger-try: version 4.\n  1 deployment rolls to it.\n",
                 ""}
 
       assert sent_values(provider, "PUT #{@env_path}/signing_key") == ["line one\nline two", "v"]
@@ -399,12 +399,12 @@ defmodule Ehosctl.SecretsTest do
                announced(provider) <>
                  "Delete smtp_password of ledger in ledger-try, and all its versions? [y/N] "
 
-      assert stdout == "Deleted smtp_password of ledger in ledger-try, and all its versions.\n"
+      assert stdout == "✓ Deleted smtp_password of ledger in ledger-try, and all its versions.\n"
 
       mock_no_question()
 
       assert ehosctl(~w(secrets delete smtp_password --app ledger --env ledger-try --yes), opts) ==
-               {0, "Deleted smtp_password of ledger in ledger-try, and all its versions.\n",
+               {0, "✓ Deleted smtp_password of ledger in ledger-try, and all its versions.\n",
                 announced(provider)}
 
       deleted = %{path: "#{@env_path}/smtp_password", query: %{}, body: "", content_type: nil}

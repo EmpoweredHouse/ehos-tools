@@ -264,20 +264,29 @@ defmodule Ehosctl.People do
     # What EHOS kept, which says whether the name was removed: a blank one is.
     manage(parsed, opts, :patch, "", %{name: name}, fn person ->
       if person["name"] in [nil, ""],
-        do: "Removed the name of #{label(person)}.",
-        else: "Renamed #{Refusal.shown(person["email"])} to #{Refusal.shown(person["name"])}."
+        do: Output.outcome(:done, "Removed the name of #{label(person)}."),
+        else:
+          Output.outcome(
+            :done,
+            "Renamed #{Refusal.shown(person["email"])} to #{Refusal.shown(person["name"])}."
+          )
     end)
   end
 
   def call([:disable], parsed, opts),
     do:
       manage(parsed, opts, :post, "/disable", nil, fn person ->
-        "Disabled #{label(person)}. Their sign-in has ended, and each credential that they " <>
-          "hold stops working within 10 minutes."
+        Output.outcome(
+          :done,
+          "Disabled #{label(person)}.",
+          "Their sign-in has ended, and each credential that they hold stops working within " <>
+            "10 minutes."
+        )
       end)
 
   def call([:enable], parsed, opts),
-    do: manage(parsed, opts, :post, "/enable", nil, &"Enabled #{label(&1)}.")
+    do:
+      manage(parsed, opts, :post, "/enable", nil, &Output.outcome(:done, "Enabled #{label(&1)}."))
 
   # eh-os D-207: like a reset, each run mails another link and counts against a limit.
   def call([:"resend-invitation"], parsed, opts) do
@@ -392,7 +401,11 @@ defmodule Ehosctl.People do
   defp mailed(error, _installation, _said), do: error
 
   defp resent(person),
-    do: "EHOS sent #{label(person)} the invitation link of their application again."
+    do:
+      Output.outcome(
+        :done,
+        "EHOS sent #{label(person)} the invitation link of their application again."
+      )
 
   # eh-os D-207: EHOS says what inviting a person an application invited changes; ehosctl prints
   # it, asks, and invites again with "confirm": true on a yes. A request with --yes confirmed
@@ -462,10 +475,18 @@ defmodule Ehosctl.People do
       {:ok,
        %{
          text:
-           "Tell this code to #{label(person)} yourself, for example by telephone: " <>
-             "#{Refusal.shown(code)}\nIt works one time, until #{Output.date(expires_at)}. " <>
-             "With it, they confirm a change of their email address without their present " <>
-             "mailbox. EHOS does not show it again.",
+           Output.lines([
+             Output.outcome(:done, "EHOS made a code for #{label(person)}."),
+             Output.values([
+               {"Code", Refusal.shown(code)},
+               {"Works until", Output.date(expires_at)}
+             ]),
+             "",
+             "Tell the code to them yourself, for example by telephone. EHOS does not show it " <>
+               "again.",
+             "It works one time. With it, they confirm a change of their email address without " <>
+               "their present mailbox."
+           ]),
          json: %{person: person, purpose: purpose, code: code, expires_at: expires_at}
        }}
     else
@@ -490,12 +511,20 @@ defmodule Ehosctl.People do
 
   # Someone who has not joined is mailed an invitation link instead (eh-os D-163).
   defp reset_sent(%{"state" => "invited"} = person),
-    do: "EHOS sent #{label(person)} a new invitation link. They have not joined yet."
+    do:
+      Output.outcome(
+        :done,
+        "EHOS sent #{label(person)} a new invitation link.",
+        "They have not joined yet."
+      )
 
   defp reset_sent(person),
     do:
-      "EHOS sent #{label(person)} a link that sets a new password. Their password works " <>
-        "until they set a new one."
+      Output.outcome(
+        :done,
+        "EHOS sent #{label(person)} a link that sets a new password.",
+        "Their password works until they set a new one."
+      )
 
   # EHOS said that it mailed the link, with something ehosctl cannot read.
   defp reset_unread(installation) do
@@ -539,9 +568,22 @@ defmodule Ehosctl.People do
     done = "Signed out all terminals of #{named(person)}."
 
     case count do
-      0 -> done <> " No terminal was signed in."
-      1 -> done <> " 1 terminal was signed in. Its commands stop within 10 minutes."
-      n -> done <> " #{n} terminals were signed in. Their commands stop within 10 minutes."
+      0 ->
+        Output.outcome(:unchanged, done, "No terminal was signed in.")
+
+      1 ->
+        Output.outcome(
+          :done,
+          done,
+          "1 terminal was signed in. Its commands stop within 10 minutes."
+        )
+
+      n ->
+        Output.outcome(
+          :done,
+          done,
+          "#{n} terminals were signed in. Their commands stop within 10 minutes."
+        )
     end
   end
 
@@ -688,12 +730,16 @@ defmodule Ehosctl.People do
   defp person?(_person), do: false
 
   defp invited(person, "mailed"),
-    do: "Invited #{label(person)}. EHOS mailed a sign-in link to them."
+    do: Output.outcome(:done, "Invited #{label(person)}.", "EHOS mailed a sign-in link to them.")
 
   defp invited(person, "none"),
     do:
-      "Invited #{label(person)}. This installation does not send mail, so EHOS sent no " <>
-        "sign-in link. To give them a link, a people manager invites them again in the console."
+      Output.outcome(
+        :warning,
+        "Invited #{label(person)}.",
+        "This installation does not send mail, so EHOS sent no sign-in link. To give them a " <>
+          "link, a people manager invites them again in the console."
+      )
 
   defp label(%{"name" => name, "email" => email}) when is_binary(name) and name != "",
     do: "#{Refusal.shown(name)} <#{Refusal.shown(email)}>"
@@ -716,8 +762,12 @@ defmodule Ehosctl.People do
 
   defp table([], _more?),
     do:
-      "No people match. A person shows here after a people manager invites them. " <>
-        "Change --state or --q to see other people."
+      Output.outcome(
+        :unchanged,
+        "No people match.",
+        "A person shows here after a people manager invites them. Change --state or --q to " <>
+          "see other people."
+      )
 
   defp table(people, more?) do
     rows =

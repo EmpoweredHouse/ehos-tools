@@ -388,7 +388,7 @@ defmodule Ehosctl.Db do
           only: &Map.take(&1, ["id", "state"]),
           look: @look
         ],
-        fn _session -> "Ended the data session #{id}." end
+        fn _session -> Output.outcome(:done, "Ended the data session #{id}.") end
       )
     end
   end
@@ -461,13 +461,25 @@ defmodule Ehosctl.Db do
 
   defp sessions_text(:mine, []),
     do:
-      "You have no open data sessions. A data session shows here when you open one with " <>
-        "`ehosctl db connect` or `ehosctl db tunnel`."
+      Output.outcome(
+        :unchanged,
+        "You have no open data sessions.",
+        Output.mentioned([
+          "A data session shows here when you open one with ",
+          {:command, "ehosctl db connect"},
+          " or ",
+          {:command, "ehosctl db tunnel"},
+          "."
+        ])
+      )
 
   defp sessions_text({app, env}, []),
     do:
-      "#{Refusal.shown(app)} has no open data sessions in #{Refusal.shown(env)}. A data " <>
-        "session shows here when a person opens one there."
+      Output.outcome(
+        :unchanged,
+        "#{Refusal.shown(app)} has no open data sessions in #{Refusal.shown(env)}.",
+        "A data session shows here when a person opens one there."
+      )
 
   defp sessions_text(_where, sessions) do
     sessions
@@ -530,9 +542,11 @@ defmodule Ehosctl.Db do
       do: {:ok, found, offered[found]},
       else:
         {:error, :failed,
-         "Neither the data CA nor the gateway CA that #{name} gives has the fingerprint " <>
-           "#{fingerprint}. ehosctl trusts nothing new. Check the fingerprint with the " <>
-           "administrator of the installation."}
+         Failure.new(
+           "Neither the data CA nor the gateway CA that #{name} gives has the fingerprint " <>
+             "#{fingerprint}. ehosctl keeps the CAs it trusted before.",
+           advice: "Check the fingerprint with the administrator of the installation."
+         )}
   end
 
   # A kept CA `ehosctl` cannot read is replaced too: this is how the person mends it.
@@ -548,8 +562,16 @@ defmodule Ehosctl.Db do
 
     text =
       if already?,
-        do: "ehosctl already trusts the #{DataCa.label(kind)} of #{name} with this fingerprint.",
-        else: "ehosctl now trusts the #{DataCa.label(kind)} of #{name} with this fingerprint."
+        do:
+          Output.outcome(
+            :unchanged,
+            "ehosctl already trusts the #{DataCa.label(kind)} of #{name} with this fingerprint."
+          ),
+        else:
+          Output.outcome(
+            :done,
+            "ehosctl now trusts the #{DataCa.label(kind)} of #{name} with this fingerprint."
+          )
 
     %{
       text: text,

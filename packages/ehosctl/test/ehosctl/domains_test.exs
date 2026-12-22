@@ -172,7 +172,7 @@ defmodule Ehosctl.DomainsTest do
 
       assert ehosctl(~w(domains), opts) ==
                {0,
-                "No domain is mapped. A domain shows here when a person maps it with " <>
+                "· No domain is mapped.\n  A domain shows here when a person maps it with " <>
                   "`ehosctl domains map` or on the Domains page of the console.\n", ""}
     end
 
@@ -213,10 +213,11 @@ defmodule Ehosctl.DomainsTest do
 
       assert ehosctl(~w(domains --app books), opts) ==
                {0,
-                "No domain is mapped to books. A domain shows here when a person maps it with " <>
-                  "`ehosctl domains map` or on the Domains tab of the application in the " <>
-                  "console. If the name is not an application of the installation, `ehosctl " <>
-                  "apps --installation local` lists the applications.\n", ""}
+                "· No domain is mapped to books.\n" <>
+                  "  A domain shows here when a person maps it with `ehosctl domains map` or " <>
+                  "on the Domains tab of the application in the console.\n" <>
+                  "  If the name is not an application of the installation, `ehosctl apps " <>
+                  "--installation local` lists the applications.\n", ""}
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read", %{
@@ -250,14 +251,17 @@ defmodule Ehosctl.DomainsTest do
              ) ==
                {0,
                 """
-                Mapped ledger.client.example to ledger in production, entry web.
+                ✓ Mapped ledger.client.example to ledger in production, entry web.
 
                 Make this DNS record at the DNS provider of the domain:
 
                 NAME                   TYPE   VALUE
                 ledger.client.example  CNAME  edge.ehos.client.example.
 
-                EHOS checks the record, then gets a certificate for the domain. `ehosctl domains show ledger.client.example` shows the state, as does the console at #{provider.issuer}/domains/ledger.client.example. The guide says how to make a record: #{@guide}
+                EHOS checks the record, then gets a certificate for the domain. The console at #{provider.issuer}/domains/ledger.client.example shows the state. The guide says how to make a record: #{@guide}
+
+                Next:
+                  ehosctl domains show ledger.client.example
                 """, ""}
 
       assert json_requests(provider, "POST /api/v1/domains") == [
@@ -276,7 +280,7 @@ defmodule Ehosctl.DomainsTest do
       assert ehosctl(~w(domains map ledger.client.example --app ledger --env production), opts) ==
                {0,
                 """
-                Mapped "x$(id)'\\e" to ledger in production, entry web.
+                ✓ Mapped "x$(id)'\\e" to ledger in production, entry web.
 
                 Make this DNS record at the DNS provider of the domain:
 
@@ -456,8 +460,9 @@ defmodule Ehosctl.DomainsTest do
 
       assert ehosctl(~w(domains remove ledger.client.example --yes), opts) ==
                {0,
-                "Removed the mapping of ledger.client.example to ledger in production, entry " <>
-                  "web. You can remove its DNS record at the DNS provider of the domain.\n", ""}
+                "✓ Removed the mapping of ledger.client.example to ledger in production, " <>
+                  "entry web.\n  You can remove its DNS record at the DNS provider of the " <>
+                  "domain.\n", ""}
 
       assert length(
                FakeProvider.requests(provider, "DELETE /api/v1/domains/ledger.client.example")

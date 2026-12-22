@@ -21,7 +21,6 @@ defmodule Ehosctl.Audit do
   @default_limit 100
   @max_limit 10_000
   @page 500
-  @none_match "No decisions match. Give another --app, --env or --outcome to see more."
 
   @impl Ehosctl.Command
   def name, do: :audit
@@ -124,7 +123,14 @@ defmodule Ehosctl.Audit do
     end
   end
 
-  defp shown([], query, _more) when map_size(query) > 0, do: @none_match
+  defp shown([], query, _more) when map_size(query) > 0,
+    do:
+      Output.outcome(
+        :unchanged,
+        "No decisions match.",
+        "Give another --app, --env or --outcome to see more."
+      )
+
   defp shown(rows, _query, more), do: table(rows, more)
 
   defp narrowed_by_ehos(rows, query, opts) do
@@ -171,9 +177,14 @@ defmodule Ehosctl.Audit do
   Rows as a table, newest first, saying when older ones remain beyond `limit`, the limit they were
   read to, or `false` when none do.
   """
-  @spec table([map()], pos_integer() | false) :: String.t()
+  @spec table([map()], pos_integer() | false) :: Output.text()
   def table([], _more),
-    do: "No decisions. A decision shows here when EHOS allows or refuses an action."
+    do:
+      Output.outcome(
+        :unchanged,
+        "No decisions.",
+        "A decision shows here when EHOS allows or refuses an action."
+      )
 
   def table(rows, more) do
     table =

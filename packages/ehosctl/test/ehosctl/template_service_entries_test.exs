@@ -81,9 +81,10 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(~w(env template service-entry list sandbox --app office), opts) ==
                {0,
-                "The environment template sandbox holds no service entries for office. Run " <>
-                  "`ehosctl env template service-entry set sandbox SERVICE --app office " <>
-                  "--source ENVIRONMENT` to add one.\n", ""}
+                "· The environment template sandbox holds no service entries for office.\n" <>
+                  "  A service entry shows here when a person sets one.\n\nNext:\n" <>
+                  "  ehosctl env template service-entry set sandbox SERVICE --app office " <>
+                  "--source ENVIRONMENT\n", ""}
     end
 
     test "says there is none without the command to add one when the environment template's name holds a character a terminal acts on",
@@ -96,8 +97,8 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(["env", "template", "service-entry", "list", @odd, "--app", "office"], opts) ==
                {0,
-                ~S|The environment template "x$(id)'\e" holds no service entries for office.| <>
-                  "\n", ""}
+                ~S|· The environment template "x$(id)'\e" holds no service entries for office.| <>
+                  "\n  A service entry shows here when a person sets one.\n", ""}
     end
 
     test "takes no list of another application", %{provider: provider, opts: opts} do
@@ -133,8 +134,8 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Set the service entry invoice-pdf on the environment template sandbox for " <>
-                  "office, copied from production. An EHOS that copies services copies " <>
+                "✓ Set the service entry invoice-pdf on the environment template sandbox for " <>
+                  "office, copied from production.\n  An EHOS that copies services copies " <>
                   "invoice-pdf into the ephemeral environments of office that it makes from " <>
                   "sandbox. The service names hosts outside the installation, so the entry " <>
                   "copies nothing until a person who may approve the releases of office runs " <>
@@ -159,9 +160,9 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Set the service entry " <>
+                "✓ Set the service entry " <>
                   ~S["x$(id)'\e"] <>
-                  " on the environment template sandbox for office, copied from production. An " <>
+                  " on the environment template sandbox for office, copied from production.\n  An " <>
                   "EHOS that copies services copies " <>
                   ~S["x$(id)'\e"] <>
                   " into the ephemeral environments of office that it makes from sandbox. The " <>
@@ -219,8 +220,8 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(~w(env template service-entry remove sandbox invoice-pdf --app office), opts) ==
                {0,
-                "Removed the service entry invoice-pdf from the environment template sandbox " <>
-                  "for office. A copy that EHOS made already stays until the next deployment of " <>
+                "✓ Removed the service entry invoice-pdf from the environment template sandbox " <>
+                  "for office.\n  A copy that EHOS made already stays until the next deployment of " <>
                   "office there.\n", ""}
     end
   end
@@ -236,8 +237,8 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Agreed for office to the hosts of invoice-pdf on the environment template " <>
-                  "sandbox: api.office.example.org:443. The copies in its ephemeral environments " <>
+                "✓ Agreed for office to the hosts of invoice-pdf on the environment template " <>
+                  "sandbox: api.office.example.org:443.\n  The copies in its ephemeral environments " <>
                   "can send data to these hosts.\n", ""}
 
       assert json_requests(provider, "PUT " <> @side) == [
@@ -285,8 +286,8 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
                opts
              ) ==
                {0,
-                "Withdrew the agreement of office to the hosts of invoice-pdf on the environment " <>
-                  "template sandbox. The service names hosts outside the " <>
+                "✓ Withdrew the agreement of office to the hosts of invoice-pdf on the environment " <>
+                  "template sandbox.\n  The service names hosts outside the " <>
                   "installation, so the entry copies nothing until a person who may approve the " <>
                   "releases of office runs `ehosctl env template service-entry agree sandbox " <>
                   "invoice-pdf --app office --host …`.\n", ""}

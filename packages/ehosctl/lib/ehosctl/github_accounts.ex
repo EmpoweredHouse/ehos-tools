@@ -30,8 +30,8 @@ defmodule Ehosctl.GitHubAccounts do
   @look_all "ehosctl people github list"
   @again "ehosctl github link"
 
-  @linked "EHOS linked your GitHub account. A GitHub Actions job that it starts deploys on " <>
-            "your behalf."
+  @linked "EHOS linked your GitHub account."
+  @on_behalf "A GitHub Actions job that it starts deploys on your behalf."
   # How often the attempt is read, and how long past its `expires_at`: EHOS gives an attempt
   # that GitHub answers late its outcome then, so a last read after the expiry can still see it.
   @poll_ms 3_000
@@ -266,7 +266,7 @@ defmodule Ehosctl.GitHubAccounts do
     do:
       {:ok,
        %{
-         text: [@linked <> "\n\n", mine_text(accounts, opts)],
+         text: Output.lines([linked_outcome(), "", mine_text(accounts, opts)]),
          json: %{attempt: attempt, accounts: accounts},
          warnings: revoke_warning(attempt)
        }}
@@ -279,19 +279,18 @@ defmodule Ehosctl.GitHubAccounts do
     do:
       {:ok,
        %{
-         text: @linked,
+         text:
+           Output.lines([
+             linked_outcome(),
+             Output.next([offered(@look, opts)], "List your GitHub accounts again.")
+           ]),
          json: %{attempt: attempt, accounts: nil},
          warnings:
            revoke_warning(attempt) ++
-             [
-               {"ehosctl could not list your GitHub accounts.",
-                Failure.sentence(message) <>
-                  Output.offered(
-                    [" Run ", {:command, offered(@look, opts)}, " to see them."],
-                    " List them again to see them."
-                  )}
-             ]
+             [{"ehosctl could not list your GitHub accounts.", Failure.sentence(message)}]
        }}
+
+  defp linked_outcome, do: Output.outcome(:done, @linked, @on_behalf)
 
   defp revoke_warning(%{"revoke_failed" => true}),
     do: [{"GitHub may still hold your authorization.", @revoke}]
@@ -311,8 +310,11 @@ defmodule Ehosctl.GitHubAccounts do
           look: look
         ],
         fn account ->
-          "Removed #{Refusal.shown(account["login"])}. EHOS refuses the next run of the " <>
-            "account."
+          Output.outcome(
+            :done,
+            "Removed #{Refusal.shown(account["login"])}.",
+            "EHOS refuses the next run of the account."
+          )
         end
       )
     end
@@ -331,11 +333,10 @@ defmodule Ehosctl.GitHubAccounts do
   defp an_id(id, look, opts) when Api.is_nameless(id),
     do:
       {:error, :invalid,
-       "#{Refusal.shown(id)} is not the id of an account." <>
-         Output.offered(
-           [" Run ", {:command, offered(look, opts)}, " to see the ids."],
-           " List the accounts to see the ids."
-         )}
+       Failure.new("#{Refusal.shown(id)} is not the id of an account.",
+         advice: "See the ids:",
+         to_do: [offered(look, opts)]
+       )}
 
   defp an_id(_id, _look, _opts), do: :ok
 
@@ -374,9 +375,14 @@ defmodule Ehosctl.GitHubAccounts do
 
   defp mine_text([], opts),
     do:
-      "You have no GitHub account." <>
-        Output.offered([" Link one with ", {:command, offered(@again, opts)}, "."]) <>
-        " EHOS refuses a GitHub Actions job that an account not linked starts."
+      Output.lines([
+        Output.outcome(
+          :unchanged,
+          "You have no GitHub account.",
+          "EHOS refuses a GitHub Actions job that an account not linked starts."
+        ),
+        Output.next([offered(@again, opts)])
+      ])
 
   defp mine_text(accounts, _opts) do
     accounts
@@ -394,12 +400,15 @@ defmodule Ehosctl.GitHubAccounts do
 
   defp all_text([], opts),
     do:
-      "No person has a GitHub account linked." <>
-        Output.offered([
-          " An account shows here after its person runs ",
+      Output.outcome(
+        :unchanged,
+        "No person has a GitHub account linked.",
+        Output.mentioned([
+          "An account shows here after its person runs ",
           {:command, offered(@again, opts)},
           "."
         ])
+      )
 
   defp all_text(accounts, _opts) do
     accounts

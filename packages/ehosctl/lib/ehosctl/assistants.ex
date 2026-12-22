@@ -85,7 +85,7 @@ defmodule Ehosctl.Assistants do
 
       {:ok,
        %{
-         text: about_text(about) <> table(sign_ins),
+         text: Output.lines(about_text(about) ++ [table(sign_ins)]),
          json:
            (about || %{})
            |> Map.put("assistant_sign_ins", sign_ins)
@@ -118,8 +118,11 @@ defmodule Ehosctl.Assistants do
         look: "ehosctl assistants"
       ],
       fn _count ->
-        "Ended the sign-in #{Refusal.shown(id)}. The AI assistant cannot renew it, so it " <>
-          "stops within 10 minutes."
+        Output.outcome(
+          :done,
+          "Ended the sign-in #{Refusal.shown(id)}.",
+          "The AI assistant cannot renew it, so it stops within 10 minutes."
+        )
       end
     )
   end
@@ -203,22 +206,30 @@ defmodule Ehosctl.Assistants do
 
   defp time?(_at), do: false
 
-  defp about_text(nil), do: ""
+  @sign_ins "Your sign-ins from AI assistants:"
+
+  defp about_text(nil), do: []
 
   defp about_text(%{"mcp_server" => false}),
-    do:
-      "The installation does not run the MCP server, so an AI assistant cannot connect to " <>
-        "EHOS.\n\nYour sign-ins from AI assistants:\n"
+    do: [
+      Output.outcome(
+        :unchanged,
+        "The installation does not run the MCP server, so an AI assistant cannot connect to EHOS."
+      ),
+      "",
+      @sign_ins
+    ]
 
   defp about_text(%{"addresses" => addresses, "assistants" => assistants}),
-    do:
-      addresses(addresses) <>
-        "\n\n" <> listed(assistants) <> "\n\nYour sign-ins from AI assistants:\n"
+    do: [addresses(addresses), "", listed(assistants), "", @sign_ins]
 
   defp addresses([]),
     do:
-      "You have no MCP address. You get the MCP address of an environment when you have a " <>
-        "role binding there."
+      Output.outcome(
+        :unchanged,
+        "You have no MCP address.",
+        "You get the MCP address of an environment when you have a role binding there."
+      )
 
   defp addresses(addresses) do
     rows =
@@ -235,8 +246,15 @@ defmodule Ehosctl.Assistants do
 
   defp listed([]),
     do:
-      "The installation lists no AI assistant, so you cannot sign in from one. An " <>
-        "administrator lists one with ehosctl assistant-clients add."
+      Output.outcome(
+        :unchanged,
+        "The installation lists no AI assistant, so you cannot sign in from one.",
+        Output.mentioned([
+          "An administrator lists one with ",
+          {:command, "ehosctl assistant-clients add"},
+          "."
+        ])
+      )
 
   defp listed(assistants) do
     rows =
@@ -259,8 +277,11 @@ defmodule Ehosctl.Assistants do
 
   defp table([]),
     do:
-      "No AI assistant is signed in. A sign-in shows here after you sign in to EHOS from an " <>
-        "AI assistant."
+      Output.outcome(
+        :unchanged,
+        "No AI assistant is signed in.",
+        "A sign-in shows here after you sign in to EHOS from an AI assistant."
+      )
 
   defp table(sign_ins) do
     sign_ins

@@ -55,7 +55,7 @@ defmodule Ehosctl.GitHubActionsTest do
        %{provider: provider, given: given, opts: opts, tmp_dir: tmp_dir} do
     assert ehosctl(["trusts", "list", "--app", "ledger"], opts) ==
              {0,
-              "ledger trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· ledger trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     # GitHub's token is for EHOS's issuer, and the exchange names the application's trust.
@@ -83,12 +83,12 @@ defmodule Ehosctl.GitHubActionsTest do
        %{provider: provider, given: given, opts: opts} do
     assert ehosctl(["trusts", "list", "--app", "ledger"], opts) ==
              {0,
-              "ledger trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· ledger trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     assert ehosctl(["trusts", "list", "--app", "ledger"], opts) ==
              {0,
-              "ledger trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· ledger trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     assert exchanges(provider) == [exchange(provider, 1, "ledger")]
@@ -98,12 +98,12 @@ defmodule Ehosctl.GitHubActionsTest do
 
     assert ehosctl(["trusts", "list", "--app", "other"], opts) ==
              {0,
-              "other trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· other trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     assert ehosctl(["trusts", "list", "--app", "other"], opts) ==
              {0,
-              "other trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· other trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     assert exchanges(provider) == [
@@ -126,14 +126,14 @@ defmodule Ehosctl.GitHubActionsTest do
 
     assert ehosctl(["trusts", "list", "--app", "ledger"], opts) ==
              {0,
-              "ledger trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· ledger trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     stub_env(job)
 
     assert ehosctl(["trusts", "list", "--app", "ledger", "--installation", name], opts) ==
              {0,
-              "ledger trusts no GitHub repository. A trust shows here when a person adds it with `ehosctl trusts add`.\n",
+              "· ledger trusts no GitHub repository.\n  A trust shows here when a person adds it with `ehosctl trusts add`.\n",
               ""}
 
     assert asked(given) == []

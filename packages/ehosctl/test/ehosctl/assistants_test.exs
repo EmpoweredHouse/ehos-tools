@@ -105,8 +105,8 @@ defmodule Ehosctl.AssistantsTest do
 
       assert ehosctl(["assistants"], opts) ==
                {0,
-                "No AI assistant is signed in. A sign-in shows here after you sign in to EHOS " <>
-                  "from an AI assistant.\n", ""}
+                "· No AI assistant is signed in.\n" <>
+                  "  A sign-in shows here after you sign in to EHOS from an AI assistant.\n", ""}
 
       assert ehosctl(["assistants", "--json"], opts) ==
                {0, ~s({"assistant_sign_ins":[]}\n), ""}
@@ -214,12 +214,15 @@ defmodule Ehosctl.AssistantsTest do
       assert ehosctl(["assistants"], opts) ==
                {0,
                 """
-                You have no MCP address. You get the MCP address of an environment when you have a role binding there.
+                · You have no MCP address.
+                  You get the MCP address of an environment when you have a role binding there.
 
-                The installation lists no AI assistant, so you cannot sign in from one. An administrator lists one with ehosctl assistant-clients add.
+                · The installation lists no AI assistant, so you cannot sign in from one.
+                  An administrator lists one with `ehosctl assistant-clients add`.
 
                 Your sign-ins from AI assistants:
-                No AI assistant is signed in. A sign-in shows here after you sign in to EHOS from an AI assistant.
+                · No AI assistant is signed in.
+                  A sign-in shows here after you sign in to EHOS from an AI assistant.
                 """, ""}
     end
 
@@ -232,10 +235,11 @@ defmodule Ehosctl.AssistantsTest do
       assert ehosctl(["assistants"], opts) ==
                {0,
                 """
-                The installation does not run the MCP server, so an AI assistant cannot connect to EHOS.
+                · The installation does not run the MCP server, so an AI assistant cannot connect to EHOS.
 
                 Your sign-ins from AI assistants:
-                No AI assistant is signed in. A sign-in shows here after you sign in to EHOS from an AI assistant.
+                · No AI assistant is signed in.
+                  A sign-in shows here after you sign in to EHOS from an AI assistant.
                 """, ""}
     end
 
@@ -315,8 +319,8 @@ defmodule Ehosctl.AssistantsTest do
 
       assert ehosctl(["assistants", "end", "fam-older"], opts) ==
                {0,
-                "Ended the sign-in fam-older. The AI assistant cannot renew it, so it stops " <>
-                  "within 10 minutes.\n", ""}
+                "✓ Ended the sign-in fam-older.\n" <>
+                  "  The AI assistant cannot renew it, so it stops within 10 minutes.\n", ""}
 
       assert ehosctl(["assistants", "end", "fam/older", "--json"], opts) ==
                {0, ~s({"ended":1}\n), ""}

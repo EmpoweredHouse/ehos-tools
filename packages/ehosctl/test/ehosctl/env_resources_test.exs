@@ -148,6 +148,20 @@ defmodule Ehosctl.EnvResourcesTest do
       assert JSON.decode!(json) == %{"environments" => [@staging, production]}
     end
 
+    test "says that there are no environments, and how one gets there", %{
+      provider: provider,
+      opts: opts
+    } do
+      api(provider, "GET", "/api/v1/environments", 200, %{"environments" => []})
+
+      assert ehosctl(["env", "list"], opts) ==
+               {0,
+                """
+                · No environments.
+                  An environment shows here when a person creates it with `ehosctl env create`.
+                """, ""}
+    end
+
     test "shows an environment with its bindings", %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/environments/staging", 200, %{
         "environment" => Map.put(@staging, "bindings", [@binding])
@@ -300,12 +314,12 @@ defmodule Ehosctl.EnvResourcesTest do
 
       assert ehosctl(["env", "bind", "staging", "shared-1"], opts) ==
                {0,
-                "Bound shared-1 in staging as the default for postgres: resource binding b-3.\n",
+                "✓ Bound shared-1 in staging as the default for postgres: resource binding b-3.\n",
                 ""}
 
       assert ehosctl(["env", "bind", "staging", "shared-1", "--application", "ledger"], opts) ==
                {0,
-                "Bound shared-1 in staging for the application ledger: resource binding b-4.\n",
+                "✓ Bound shared-1 in staging for the application ledger: resource binding b-4.\n",
                 ""}
     end
 
@@ -324,7 +338,8 @@ defmodule Ehosctl.EnvResourcesTest do
              ]
 
       assert ehosctl(["env", "remove", "staging", "--confirm", "staging"], opts) ==
-               {0, "Removed the environment staging. The operator deletes its namespace.\n", ""}
+               {0, "✓ Removed the environment staging.\n  The operator deletes its namespace.\n",
+                ""}
 
       assert json_requests(provider, "DELETE /api/v1/environments/staging") == [
                json_request("/api/v1/environments/staging", %{"confirm" => "staging"})
@@ -350,16 +365,16 @@ defmodule Ehosctl.EnvResourcesTest do
 
       assert ehosctl(["env", "bind", "staging", "shared-1"], opts) ==
                {0,
-                "Bound shared-1 in staging as the default for postgres: resource binding b-1.\n",
+                "✓ Bound shared-1 in staging as the default for postgres: resource binding b-1.\n",
                 ""}
 
       assert ehosctl(["env", "bind", "staging", "shared-1", "--application", "ledger"], opts) ==
                {0,
-                "Bound shared-1 in staging for the application ledger, schema ehos_ledger_staging: " <>
+                "✓ Bound shared-1 in staging for the application ledger, schema ehos_ledger_staging: " <>
                   "resource binding b-2.\n", ""}
 
       assert ehosctl(["env", "unbind", "staging", "b-1"], opts) ==
-               {0, "Removed the resource binding b-1 from staging.\n", ""}
+               {0, "✓ Removed the resource binding b-1 from staging.\n", ""}
     end
 
     test "unbinds an id given in upper case, which EHOS answers in lower case",
@@ -369,7 +384,7 @@ defmodule Ehosctl.EnvResourcesTest do
       })
 
       assert ehosctl(["env", "unbind", "staging", "AB-1"], opts) ==
-               {0, "Removed the resource binding AB-1 from staging.\n", ""}
+               {0, "✓ Removed the resource binding AB-1 from staging.\n", ""}
     end
 
     test "--json prints only what a binding is, whatever else EHOS sends",
@@ -662,7 +677,8 @@ defmodule Ehosctl.EnvResourcesTest do
       mock_typed("ledger-pr-12\n")
 
       assert ehosctl(~w(env remove ledger-pr-12 --app ledger), opts) ==
-               {0, "Removed the environment ledger-pr-12. The operator deletes its namespace.\n",
+               {0,
+                "✓ Removed the environment ledger-pr-12.\n  The operator deletes its namespace.\n",
                 announced(provider) <> "Type ledger-pr-12 to remove the environment: "}
 
       assert json_requests(provider, "DELETE " <> path) == [
@@ -926,13 +942,27 @@ defmodule Ehosctl.EnvResourcesTest do
              """
 
       assert ehosctl(["resources", "classify", "shared-1", "non_production"], opts) ==
-               {0, "shared-1 now serves non-production environments.\n", ""}
+               {0, "✓ shared-1 now serves non-production environments.\n", ""}
 
       assert json_requests(provider, "POST /api/v1/resources/shared-1/classify") == [
                json_request("/api/v1/resources/shared-1/classify", %{
                  "serves" => "non_production"
                })
              ]
+    end
+
+    test "says that there are no resources, and how one gets there", %{
+      provider: provider,
+      opts: opts
+    } do
+      api(provider, "GET", "/api/v1/resources", 200, %{"resources" => []})
+
+      assert ehosctl(["resources", "list"], opts) ==
+               {0,
+                """
+                · No resources.
+                  A resource shows here when an installation administrator registers it.
+                """, ""}
     end
 
     test "lists a database outside the installation with where it is and its check",
@@ -1258,8 +1288,8 @@ defmodule Ehosctl.EnvResourcesTest do
     @question "Start ledger in production again without data? The next deployment makes the " <>
                 "schema ehos_ledger_production again, empty. Do this only after the " <>
                 "administrator of the database dropped the data on purpose. You cannot undo it."
-    @started "The next deployment of ledger in production makes its schema again, empty.\n" <>
-               "Next: deploy a new version of ledger to production, so its migrations run in the " <>
+    @started "✓ The next deployment of ledger in production makes its schema again, empty.\n\n" <>
+               "Next:\n  Deploy a new version of ledger to production, so its migrations run in the " <>
                "new schema.\n"
 
     setup %{provider: provider} do

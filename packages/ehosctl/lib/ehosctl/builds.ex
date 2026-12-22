@@ -182,8 +182,11 @@ defmodule Ehosctl.Builds do
       {:ok,
        %{
          text:
-           "Wrote #{Refusal.shown(file)}, the OpenAPI file of build #{build} of " <>
-             "#{Refusal.shown(app)}, #{byte_size(bytes)} bytes, as the bundle held it.",
+           Output.outcome(
+             :done,
+             "Wrote #{Refusal.shown(file)}, the OpenAPI file of build #{build} of " <>
+               "#{Refusal.shown(app)}, #{byte_size(bytes)} bytes, as the bundle held it."
+           ),
          json: %{application: app, build: build, file: file, bytes: byte_size(bytes)}
        }}
     end
@@ -456,27 +459,29 @@ defmodule Ehosctl.Builds do
   defp registration(status, build, app, stated) do
     said =
       if status == 201,
-        do: "Registered build #{Refusal.shown(build["id"])} of #{Refusal.shown(app)}.",
+        do:
+          Output.outcome(
+            :done,
+            "Registered build #{Refusal.shown(build["id"])} of #{Refusal.shown(app)}."
+          ),
         else:
-          "This run registered build #{Refusal.shown(build["id"])} of #{Refusal.shown(app)} " <>
-            "before, with this image and bundle."
+          Output.outcome(
+            :unchanged,
+            "This run registered build #{Refusal.shown(build["id"])} of " <>
+              "#{Refusal.shown(app)} before, with this image and bundle."
+          )
 
-    Enum.join(
+    Output.lines(
       [said, "  image:  #{Refusal.shown(build["image"])}"] ++
         from(build) ++
-        ["  stated: #{stated_line(stated)}"] ++
         [
-          Output.offered([
-            "Deploy it with ",
-            {:command,
-             "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <>
-               Shell.word(build["id"])},
-            "."
+          "  stated: #{stated_line(stated)}",
+          Output.next([
+            "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <>
+              Shell.word(build["id"])
           ])
-        ],
-      "\n"
+        ]
     )
-    |> String.trim_trailing("\n")
   end
 
   defp from(build) do
@@ -593,8 +598,15 @@ defmodule Ehosctl.Builds do
 
   defp listed(app, ref, []),
     do:
-      "No builds of #{Refusal.shown(app)}#{on(ref)}. A build shows here when the pipeline of " <>
-        "the application, or a person, runs `ehosctl builds register`."
+      Output.outcome(
+        :unchanged,
+        "No builds of #{Refusal.shown(app)}#{on(ref)}.",
+        Output.mentioned([
+          "A build shows here when the pipeline of the application, or a person, runs ",
+          {:command, "ehosctl builds register"},
+          "."
+        ])
+      )
 
   defp listed(app, ref, builds) do
     rows =

@@ -50,8 +50,8 @@ defmodule Ehosctl.TerminalsTest do
 
       assert ehosctl(["terminals"], opts) ==
                {0,
-                "No terminal is signed in. A terminal shows here after you run `ehosctl login` on it.\n",
-                ""}
+                "· No terminal is signed in.\n" <>
+                  "  A terminal shows here after you run `ehosctl login` on it.\n", ""}
 
       assert ehosctl(["terminals", "--json"], opts) == {0, ~s({"terminals":[]}\n), ""}
     end
@@ -136,8 +136,8 @@ defmodule Ehosctl.TerminalsTest do
 
       assert ehosctl(["terminals", "sign-out", "fam-older"], opts) ==
                {0,
-                "Signed out the terminal fam-older. It cannot renew its sign-in, so its " <>
-                  "commands stop within 10 minutes.\n", ""}
+                "✓ Signed out the terminal fam-older.\n" <>
+                  "  It cannot renew its sign-in, so its commands stop within 10 minutes.\n", ""}
 
       assert ehosctl(["terminals", "sign-out", "fam/older", "--json"], opts) ==
                {0, ~s({"signed_out":1}\n), ""}

@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    A command that changes something in EHOS starts its words with `✓`, or with `·` when nothing changed, and puts what follows from the change on the lines under it. An empty list starts with `·` and a short sentence, with the explanation under it, and the command that adds an item under `Next:` where there is one. This applies to the `people`, `services`, `mail`, `apps sign-in`, `env`, `env template`, `secrets`, `trusts`, `domains`, `role-bindings`, `roles`, `terminals`, `assistants`, `assistant-clients`, `github`, `db`, `audit`, `builds`, `resources` and `license` commands. `--json` and the exit codes do not change.
+time: 2026-12-22T18:00:00.00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754

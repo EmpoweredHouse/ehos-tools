@@ -87,7 +87,10 @@ defmodule Ehosctl.LicenseTest do
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
       assert stdout =~ "State                    unregistered: no license is installed\n"
-      assert stdout =~ "No licenses. A license shows here when an administrator installs one"
+
+      assert stdout =~
+               "No licenses. A license shows here when an administrator installs one with " <>
+                 "`ehosctl license install`."
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read",
@@ -115,7 +118,7 @@ defmodule Ehosctl.LicenseTest do
       api(provider, "POST", "/api/v1/license", 201, @ee)
 
       assert ehosctl(["license", "install", file], opts) ==
-               {0, "Installed the Enterprise license for Kestrow. It is in force.\n", ""}
+               {0, "✓ Installed the Enterprise license for Kestrow.\n  It is in force.\n", ""}
 
       assert json_requests(provider, "POST /api/v1/license") == [
                json_request("/api/v1/license", %{"license" => "eyJ.token.sig"})
@@ -130,8 +133,8 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(["license", "install", file], opts) ==
                {0,
-                "Installed the Enterprise license for Kestrow. It is not in force now. " <>
-                  "`ehosctl license show --installation local` shows the license in force.\n", ""}
+                "! Installed the Enterprise license for Kestrow.\n  It is not in force now.\n\n" <>
+                  "Next:\n  ehosctl license show --installation local\n", ""}
     end
 
     test "reads the license from stdin with -", %{provider: provider, opts: opts} do
@@ -139,7 +142,7 @@ defmodule Ehosctl.LicenseTest do
       mock_stdin("eyJ.token.sig\r\n")
 
       assert ehosctl(~w(license install -), opts) ==
-               {0, "Installed the Community license for Kestrow. It is in force.\n", ""}
+               {0, "✓ Installed the Community license for Kestrow.\n  It is in force.\n", ""}
 
       assert json_requests(provider, "POST /api/v1/license") == [
                json_request("/api/v1/license", %{"license" => "eyJ.token.sig"})
@@ -250,13 +253,14 @@ defmodule Ehosctl.LicenseTest do
   end
 
   @code_lines """
-  Open the address, sign in and enter the code.
+  ✓ Started the registration of the installation.
+    Open the address, sign in and enter the code.
 
     Address   https://get-license.empowered.house/register?code=KQTR-WMZB
     Code      KQTR-WMZB
     Ends      16 December 2026, 10:15 UTC
 
-  Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+    Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
   """
 
   @again " Run `ehosctl license register --installation local` to get a new code.\n"
@@ -324,7 +328,7 @@ defmodule Ehosctl.LicenseTest do
       answer_in_turn(provider, [reading(@registration, "unregistered"), registered()])
 
       assert ehosctl(~w(license register), opts) ==
-               {0, "The installation is registered.\n\n" <> @shown,
+               {0, "✓ The installation is registered.\n\n" <> @shown,
                 @code_lines <>
                   "==> Waiting until someone enters the code on the license server\n"}
     end
@@ -347,13 +351,14 @@ defmodule Ehosctl.LicenseTest do
 
       assert stdout ==
                """
-               Open the address, sign in and enter the code.
+               \e[32m✓\e[0m Started the registration of the installation.
+                 Open the address, sign in and enter the code.
 
                  \e[2mAddress\e[0m   \e[1mhttps://get-license.empowered.house/register?code=KQTR-WMZB\e[0m
                  \e[2mCode   \e[0m   \e[1mKQTR-WMZB\e[0m
                  \e[2mEnds   \e[0m   \e[1m16 December 2026, 10:15 UTC\e[0m
 
-               Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+                 Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
                """
     end
 
@@ -367,13 +372,14 @@ defmodule Ehosctl.LicenseTest do
 
       assert stderr ==
                """
-               Open the address, sign in and enter the code.
+               \e[32m✓\e[0m Started the registration of the installation.
+                 Open the address, sign in and enter the code.
 
                  \e[2mAddress\e[0m   \e[1mhttps://get-license.empowered.house/register?code=KQTR-WMZB\e[0m
                  \e[2mCode   \e[0m   \e[1mKQTR-WMZB\e[0m
                  \e[2mEnds   \e[0m   \e[1m16 December 2026, 10:15 UTC\e[0m
 
-               Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+                 Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
                """
     end
 
@@ -451,7 +457,7 @@ defmodule Ehosctl.LicenseTest do
       api(provider, "POST", "/api/v1/license/refresh", 200, registered())
 
       assert ehosctl(~w(license refresh), opts) ==
-               {0, "EHOS sent the report, and the license server answered.\n\n" <> @shown, ""}
+               {0, "✓ EHOS sent the report, and the license server answered.\n\n" <> @shown, ""}
     end
 
     test "says what EHOS did: the license of the registration came, then the report went",
@@ -468,8 +474,8 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(~w(license refresh), opts) ==
                {0,
-                "EHOS sent the report, and the license server answered. The installation is " <>
-                  "registered.\n\n" <> @shown, ""}
+                "✓ EHOS sent the report, and the license server answered.\n" <>
+                  "  The installation is registered.\n\n" <> @shown, ""}
 
       api(
         provider,
@@ -501,9 +507,9 @@ defmodule Ehosctl.LicenseTest do
 
       assert String.starts_with?(
                stdout,
-               "The license server has not sent the license for the code KQTR-WMZB yet. Enter " <>
-                 "the code on the license server. EHOS asks for the license again at the " <>
-                 "interval that the license server sets.\n\n"
+               "· The license server has not sent the license for the code KQTR-WMZB yet.\n" <>
+                 "  Enter the code on the license server. EHOS asks for the license again at " <>
+                 "the interval that the license server sets.\n\n"
              )
     end
 
@@ -520,7 +526,7 @@ defmodule Ehosctl.LicenseTest do
         })
       )
 
-      assert {0, "The code ended before someone entered it.\n\n" <> _shown, ""} =
+      assert {0, "! The code ended before someone entered it.\n\n" <> _shown, ""} =
                ehosctl(~w(license refresh), opts)
 
       api(
@@ -531,7 +537,7 @@ defmodule Ehosctl.LicenseTest do
         Map.put(registered(), "refreshed", %{"registration" => nil, "report" => "none"})
       )
 
-      assert {0, "The license server sent nothing new.\n\n" <> _shown, ""} =
+      assert {0, "· The license server sent nothing new.\n\n" <> _shown, ""} =
                ehosctl(~w(license refresh), opts)
     end
 
@@ -594,15 +600,16 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(~w(license report off), opts) ==
                {0,
-                "EHOS sends only the minimum of the report from now on. The minimum names the " <>
-                  "installation, the license and the version of EHOS. In an EHOS newer than " <>
+                "✓ EHOS sends only the minimum of the report from now on.\n" <>
+                  "  The minimum names the installation, the license and the version of EHOS. " <>
+                  "In an EHOS newer than " <>
                   "0.45.0, the minimum also names the digest and the commit of the image " <>
                   "that runs.\n", ""}
 
       api(provider, "PUT", "/api/v1/license/report", 200, @report)
 
       assert ehosctl(~w(license report on), opts) ==
-               {0, "EHOS sends the full report from now on.\n", ""}
+               {0, "✓ EHOS sends the full report from now on.\n", ""}
 
       assert json_requests(provider, "PUT /api/v1/license/report") == [
                json_request("/api/v1/license/report", %{"report" => "off"}),
@@ -816,12 +823,12 @@ defmodule Ehosctl.LicenseTest do
   @page %{"url" => @url, "expires_at" => "2026-12-20T11:15:00Z"}
 
   @page_said """
-  Open this address in a browser to ask EmpoweredHouse for an Enterprise license:
+  ✓ Got the address of a page to ask EmpoweredHouse for an Enterprise license.
+    Open the address in a browser. It works one time, until 20 December 2026, 11:15 UTC.
+    Do not give it to another person: whoever opens it can ask for this installation.
 
-      #{@url}
+    Address   #{@url}
 
-  The address works one time, until 20 December 2026, 11:15 UTC. Do not give it to another
-  person: whoever opens it can ask for this installation.
   `ehosctl license show --installation local` shows the state of the request.
   """
 

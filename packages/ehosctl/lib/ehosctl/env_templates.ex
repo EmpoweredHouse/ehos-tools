@@ -235,13 +235,14 @@ defmodule Ehosctl.EnvTemplates do
       body = if parsed.flags.default, do: Map.put(body, :default, true), else: body
 
       write(opts, {:post, "/api/v1/environment-templates", body}, 201, name, fn template ->
-        "Created the environment template #{Refusal.shown(template["name"])}" <>
-          "#{default_said(template)}." <>
-          Output.offered([
-            " Give it resources with ",
-            {:command, "ehosctl env template bind #{Shell.word(template["name"])} RESOURCE"},
-            "."
-          ])
+        Output.lines([
+          Output.outcome(
+            :done,
+            "Created the environment template #{Refusal.shown(template["name"])}" <>
+              "#{default_said(template)}."
+          ),
+          Output.next(["ehosctl env template bind #{Shell.word(template["name"])} RESOURCE"])
+        ])
       end)
     end
   end
@@ -267,8 +268,11 @@ defmodule Ehosctl.EnvTemplates do
     end
 
     write(opts, {:delete, path(parsed), nil}, 200, "template", removed, in_use, fn template ->
-      "Removed the environment template #{Refusal.shown(template["name"])}. The environments " <>
-        "made from it keep what they got from it."
+      Output.outcome(
+        :done,
+        "Removed the environment template #{Refusal.shown(template["name"])}.",
+        "The environments made from it keep what they got from it."
+      )
     end)
   end
 
@@ -278,9 +282,12 @@ defmodule Ehosctl.EnvTemplates do
     bound = {&(binding?(&1) and &1["resource"] == parsed.args.resource), &only_binding/1}
 
     write(opts, {:post, path(parsed) <> "/bindings", body}, 201, "binding", bound, fn binding ->
-      "The environment template #{Refusal.shown(parsed.args.template)} now gives " <>
-        "#{Refusal.shown(binding["resource"])} for #{Refusal.shown(binding["kind"])}." <>
-        Ehosctl.Resources.outside_note(binding)
+      Output.outcome(
+        :done,
+        "The environment template #{Refusal.shown(parsed.args.template)} now gives " <>
+          "#{Refusal.shown(binding["resource"])} for #{Refusal.shown(binding["kind"])}.",
+        binding |> Ehosctl.Resources.outside_note() |> String.trim_leading()
+      )
     end)
   end
 
@@ -290,8 +297,11 @@ defmodule Ehosctl.EnvTemplates do
     unbound = {&same_kind?(&1, kind), &Map.take(&1, ["kind"])}
 
     write(opts, {:delete, path, nil}, 200, "binding", unbound, fn _ ->
-      "The environment template #{Refusal.shown(template)} now gives no resource for " <>
-        "#{Refusal.shown(kind)}."
+      Output.outcome(
+        :done,
+        "The environment template #{Refusal.shown(template)} now gives no resource for " <>
+          "#{Refusal.shown(kind)}."
+      )
     end)
   end
 
@@ -302,8 +312,11 @@ defmodule Ehosctl.EnvTemplates do
 
   defp update(body, parsed, opts) do
     write(opts, {:patch, path(parsed), body}, 200, parsed.args.template, fn template ->
-      "Changed the environment template #{Refusal.shown(template["name"])}" <>
-        "#{default_said(template)}."
+      Output.outcome(
+        :done,
+        "Changed the environment template #{Refusal.shown(template["name"])}" <>
+          "#{default_said(template)}."
+      )
     end)
   end
 
@@ -578,8 +591,14 @@ defmodule Ehosctl.EnvTemplates do
 
   defp table([]),
     do:
-      "No environment templates. Run `ehosctl env template create TEMPLATE` " <>
-        "to create one."
+      Output.lines([
+        Output.outcome(
+          :unchanged,
+          "No environment templates.",
+          "An environment template shows here when a person creates one."
+        ),
+        Output.next(["ehosctl env template create TEMPLATE"])
+      ])
 
   defp table(templates) do
     # An installation older than eh-os#988 says no template's secret defaults: no column for them.

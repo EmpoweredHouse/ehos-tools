@@ -30,6 +30,23 @@ defmodule Ehosctl.EnvTemplatesTest do
   end
 
   describe "env template list and show" do
+    test "says that there are no templates, and the command that creates one", %{
+      provider: provider,
+      opts: opts
+    } do
+      api(provider, "GET", @path, 200, %{"templates" => []})
+
+      assert ehosctl(["env", "template", "list"], opts) ==
+               {0,
+                """
+                · No environment templates.
+                  An environment template shows here when a person creates one.
+
+                Next:
+                  ehosctl env template create TEMPLATE
+                """, ""}
+    end
+
     test "lists the templates, and --json prints them", %{provider: provider, opts: opts} do
       sandbox = %{@sandbox | "seed_profile" => "demo"}
       small = %{@sandbox | "name" => "small", "default" => false, "quota" => %{"pods" => "4"}}
@@ -263,8 +280,8 @@ defmodule Ehosctl.EnvTemplatesTest do
 
       assert ehosctl(argv, opts) ==
                {0,
-                "Created the environment template sandbox, the default of the installation. " <>
-                  "Give it resources with `ehosctl env template bind sandbox RESOURCE`.\n", ""}
+                "✓ Created the environment template sandbox, the default of the installation.\n" <>
+                  "\nNext:\n  ehosctl env template bind sandbox RESOURCE\n", ""}
 
       assert json_requests(provider, "POST " <> @path) == [
                json_request(@path, %{
@@ -284,7 +301,7 @@ defmodule Ehosctl.EnvTemplatesTest do
       })
 
       assert ehosctl(["env", "template", "create", @odd], opts) ==
-               {0, ~S|Created the environment template "x$(id)'\e".| <> "\n", ""}
+               {0, ~S|✓ Created the environment template "x$(id)'\e".| <> "\n", ""}
     end
 
     test "quotes for a shell the template's name in the command to give resources",
@@ -295,8 +312,8 @@ defmodule Ehosctl.EnvTemplatesTest do
 
       assert ehosctl(["env", "template", "create", "x$(id)'y"], opts) ==
                {0,
-                "Created the environment template x$(id)'y. Give it resources with " <>
-                  "`ehosctl env template bind 'x$(id)'\\''y' RESOURCE`.\n", ""}
+                "✓ Created the environment template x$(id)'y.\n\nNext:\n" <>
+                  "  ehosctl env template bind 'x$(id)'\\''y' RESOURCE\n", ""}
     end
 
     test "sends only what is given, and '' gives a field back", %{
@@ -319,7 +336,8 @@ defmodule Ehosctl.EnvTemplatesTest do
                ],
                opts
              ) ==
-               {0, "Changed the environment template sandbox, the default of the installation.\n",
+               {0,
+                "✓ Changed the environment template sandbox, the default of the installation.\n",
                 ""}
 
       assert json_requests(provider, "PATCH " <> @path <> "/sandbox") == [
@@ -348,7 +366,8 @@ defmodule Ehosctl.EnvTemplatesTest do
                ],
                opts
              ) ==
-               {0, "Changed the environment template sandbox, the default of the installation.\n",
+               {0,
+                "✓ Changed the environment template sandbox, the default of the installation.\n",
                 ""}
 
       assert json_requests(provider, "PATCH " <> @path <> "/sandbox") == [
@@ -436,8 +455,8 @@ defmodule Ehosctl.EnvTemplatesTest do
 
       assert ehosctl(["env", "template", "remove", "small"], opts) ==
                {0,
-                "Removed the environment template small. The environments made from it keep what they got from it.\n",
-                ""}
+                "✓ Removed the environment template small.\n" <>
+                  "  The environments made from it keep what they got from it.\n", ""}
     end
 
     test "binds and unbinds a resource by its kind", %{provider: provider, opts: opts} do
@@ -450,14 +469,14 @@ defmodule Ehosctl.EnvTemplatesTest do
       })
 
       assert ehosctl(["env", "template", "bind", "sandbox", "trial"], opts) ==
-               {0, "The environment template sandbox now gives trial for postgres.\n", ""}
+               {0, "✓ The environment template sandbox now gives trial for postgres.\n", ""}
 
       assert json_requests(provider, "POST " <> @path <> "/sandbox/bindings") == [
                json_request(@path <> "/sandbox/bindings", %{"resource" => "trial"})
              ]
 
       assert ehosctl(["env", "template", "unbind", "sandbox", "postgres"], opts) ==
-               {0, "The environment template sandbox now gives no resource for postgres.\n", ""}
+               {0, "✓ The environment template sandbox now gives no resource for postgres.\n", ""}
     end
 
     test "says a template holding secrets is not removed", %{provider: provider, opts: opts} do

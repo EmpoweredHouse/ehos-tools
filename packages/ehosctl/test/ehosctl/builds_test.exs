@@ -46,10 +46,12 @@ defmodule Ehosctl.BuildsTest do
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
 
       assert stdout == """
-             Registered build #{@id} of ledger.
+             ✓ Registered build #{@id} of ledger.
                image:  #{@image}
                stated: nothing
-             Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
@@ -64,10 +66,12 @@ defmodule Ehosctl.BuildsTest do
       assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
                {0,
                 """
-                Registered build #{@id} of ledger.
+                ✓ Registered build #{@id} of ledger.
                   image:  #{@image}
                   stated: nothing
-                Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+                Next:
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
                 """, ""}
 
       assert registered(provider) == [
@@ -89,10 +93,12 @@ defmodule Ehosctl.BuildsTest do
       assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
                {0,
                 """
-                Registered build #{@id} of ledger.
+                ✓ Registered build #{@id} of ledger.
                   image:  #{@image}
                   stated: nothing
-                Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+                Next:
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
                 """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(v1)]]
@@ -119,10 +125,12 @@ defmodule Ehosctl.BuildsTest do
         assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
                  {0,
                   """
-                  Registered build #{@id} of ledger.
+                  ✓ Registered build #{@id} of ledger.
                     image:  #{@image}
                     stated: nothing
-                  Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+                  Next:
+                    ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
                   """, ""}
       end
 
@@ -150,10 +158,12 @@ defmodule Ehosctl.BuildsTest do
       assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
                {0,
                 """
-                Registered build #{@id} of ledger.
+                ✓ Registered build #{@id} of ledger.
                   image:  #{@image}
                   stated: nothing
-                Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+                Next:
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
                 """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       v2 =
@@ -314,11 +324,13 @@ defmodule Ehosctl.BuildsTest do
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
 
       assert stdout == """
-             Registered build #{@id} of ledger.
+             ✓ Registered build #{@id} of ledger.
                image:  #{@image}
              #{@source}
                stated: nothing
-             Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
@@ -343,11 +355,13 @@ defmodule Ehosctl.BuildsTest do
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
 
       assert stdout == """
-             Registered build #{@id} of ledger.
+             ✓ Registered build #{@id} of ledger.
                image:  #{@image}
              #{@source}
                stated: the commit's title, its author, its time, 1 commit before it
-             Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
              """
 
       stated = %{
@@ -369,11 +383,13 @@ defmodule Ehosctl.BuildsTest do
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
 
       assert stdout == """
-             This run registered build #{@id} of ledger before, with this image and bundle.
+             · This run registered build #{@id} of ledger before, with this image and bundle.
                image:  #{@image}
              #{@source}
                stated: nothing
-             Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
              """
 
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
@@ -387,7 +403,7 @@ defmodule Ehosctl.BuildsTest do
       assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
                {0,
                 """
-                Registered build "x$(id)'\\e" of ledger.
+                ✓ Registered build "x$(id)'\\e" of ledger.
                   image:  #{@image}
                   stated: nothing
                 """, ""}
@@ -429,10 +445,12 @@ defmodule Ehosctl.BuildsTest do
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
 
       assert stdout == """
-             Registered build #{@id} of ledger.
+             ✓ Registered build #{@id} of ledger.
                image:  #{@image}
                stated: nothing
-             Deploy it with `ehosctl deploy ledger --env ENVIRONMENT --build #{@id}`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
              """
 
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
@@ -569,7 +587,7 @@ defmodule Ehosctl.BuildsTest do
       {0, stdout, ""} = ehosctl(["builds", "list", "ledger", "--ref", "refs/heads/main"], opts)
 
       assert stdout ==
-               "No builds of ledger on refs/heads/main. A build shows here when the pipeline of " <>
+               "· No builds of ledger on refs/heads/main.\n  A build shows here when the pipeline of " <>
                  "the application, or a person, runs `ehosctl builds register`.\n"
 
       answer(provider, "GET", 200, %{
@@ -621,7 +639,7 @@ defmodule Ehosctl.BuildsTest do
 
       assert ehosctl(["builds", "openapi", "ledger", @id], opts) ==
                {0,
-                "Wrote ledger-openapi.yaml, the OpenAPI file of build #{@id} of ledger, 15 " <>
+                "✓ Wrote ledger-openapi.yaml, the OpenAPI file of build #{@id} of ledger, 15 " <>
                   "bytes, as the bundle held it.\n", ""}
 
       assert File.read!(Path.join(tmp_dir, "ledger-openapi.yaml")) == "openapi: 3.1.0\n"

@@ -175,7 +175,11 @@ defmodule Ehosctl.Resources do
           {:ok,
            %{
              text:
-               "#{Refusal.shown(resource["name"])} now serves #{serves_text(resource["serves"])}.",
+               Output.outcome(
+                 :done,
+                 "#{Refusal.shown(resource["name"])} now serves " <>
+                   "#{serves_text(resource["serves"])}."
+               ),
              json: %{resource: resource}
            }}
         else
@@ -531,7 +535,12 @@ defmodule Ehosctl.Resources do
   defp serves_text(other), do: Refusal.shown(other)
 
   defp table([]),
-    do: "No resources. A resource shows here when an installation administrator registers it."
+    do:
+      Output.outcome(
+        :unchanged,
+        "No resources.",
+        "A resource shows here when an installation administrator registers it."
+      )
 
   defp table(resources) do
     resources

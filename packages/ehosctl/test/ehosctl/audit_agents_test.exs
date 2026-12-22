@@ -140,7 +140,8 @@ defmodule Ehosctl.AuditAgentsTest do
       serve(provider, "/api/v1/audit", [])
 
       assert ehosctl(["audit", "--outcome", "allowed"], opts) ==
-               {0, "No decisions match. Give another --app, --env or --outcome to see more.\n",
+               {0,
+                "· No decisions match.\n  Give another --app, --env or --outcome to see more.\n",
                 ""}
 
       assert ehosctl(["audit", "--app", "ledger", "--env", "staging"], opts) ==

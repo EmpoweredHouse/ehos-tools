@@ -331,11 +331,14 @@ defmodule Ehosctl.Agreements do
 
       case action do
         :agree ->
-          "Agreed: #{pages} can get credentials for #{where}."
+          Output.outcome(:done, "Agreed: #{pages} can get credentials for #{where}.")
 
         :withdraw ->
-          "Withdrew the sign-in agreement: #{pages} get no more credentials for #{where}. " <>
+          Output.outcome(
+            :done,
+            "Withdrew the sign-in agreement: #{pages} get no more credentials for #{where}.",
             "A credential already issued expires within 10 minutes."
+          )
       end
     end)
   end
@@ -409,11 +412,14 @@ defmodule Ehosctl.Agreements do
 
     case action do
       :agree ->
-        "Agreed: #{app} can now read the people in #{env}."
+        Output.outcome(:done, "Agreed: #{app} can now read the people in #{env}.")
 
       :withdraw ->
-        "Withdrew the people agreement: EHOS refuses the next reading of the people by #{app} " <>
-          "in #{env}."
+        Output.outcome(
+          :done,
+          "Withdrew the people agreement: EHOS refuses the next reading of the people by " <>
+            "#{app} in #{env}."
+        )
     end
   end
 
@@ -470,8 +476,11 @@ defmodule Ehosctl.Agreements do
     }
 
     write_mail(opts, {:post, path, asked}, expected, fn agreement ->
-      "Agreed: in #{Refusal.shown(env)}, #{Refusal.shown(app)} can #{mail_asked(agreement)}, " <>
-        "as far as its deployment there asks."
+      Output.outcome(
+        :done,
+        "Agreed: in #{Refusal.shown(env)}, #{Refusal.shown(app)} can #{mail_asked(agreement)}, " <>
+          "as far as its deployment there asks."
+      )
     end)
   end
 
@@ -485,8 +494,11 @@ defmodule Ehosctl.Agreements do
     }
 
     write_mail(opts, {:delete, path, nil}, expected, fn _agreement ->
-      "Withdrew the mail agreement: EHOS refuses the next message of #{Refusal.shown(app)} " <>
-        "in #{Refusal.shown(env)}."
+      Output.outcome(
+        :done,
+        "Withdrew the mail agreement: EHOS refuses the next message of #{Refusal.shown(app)} " <>
+          "in #{Refusal.shown(env)}."
+      )
     end)
   end
 
@@ -570,12 +582,19 @@ defmodule Ehosctl.Agreements do
 
       case action do
         :agree ->
-          "Agreed: #{app} can call #{service} in #{env}. EHOS starts the pods of #{app} " <>
-            "again with the address of #{service}."
+          Output.outcome(
+            :done,
+            "Agreed: #{app} can call #{service} in #{env}.",
+            "EHOS starts the pods of #{app} again with the address of #{service}."
+          )
 
         :withdraw ->
-          "Withdrew the service agreement: #{app} cannot open a new connection to #{service} " <>
-            "in #{env}. EHOS starts the pods of #{app} again without the address."
+          Output.outcome(
+            :done,
+            "Withdrew the service agreement: #{app} cannot open a new connection to " <>
+              "#{service} in #{env}.",
+            "EHOS starts the pods of #{app} again without the address."
+          )
       end
     end)
   end
@@ -586,19 +605,26 @@ defmodule Ehosctl.Agreements do
 
     case action do
       :agree_hosts ->
-        "Agreed for #{app} to the hosts of #{service} in #{env}. While #{app} asks, it can " <>
-          "call #{service}, and EHOS starts its pods again with the address."
+        Output.outcome(
+          :done,
+          "Agreed for #{app} to the hosts of #{service} in #{env}.",
+          "While #{app} asks, it can call #{service}, and EHOS starts its pods again with the " <>
+            "address."
+        )
 
       :withdraw_hosts ->
-        "Withdrew the agreement of #{app} to the hosts of #{service} in #{env}. #{app} cannot " <>
-          "open a new connection to #{service}, and EHOS starts its pods again without the " <>
-          "address."
+        Output.outcome(
+          :done,
+          "Withdrew the agreement of #{app} to the hosts of #{service} in #{env}.",
+          "#{app} cannot open a new connection to #{service}, and EHOS starts its pods again " <>
+            "without the address."
+        )
     end
   end
 
   # EHOS says to read the hosts again; the command that reads them.
   defp side_refused(%{"error" => "hosts_changed"}, look),
-    do: Output.offered([" ", {:command, look}, " lists them."])
+    do: Output.mentioned([" ", {:command, look}, " lists them."])
 
   defp side_refused(_body, _look), do: nil
 
@@ -762,8 +788,12 @@ defmodule Ehosctl.Agreements do
 
   defp sign_in_table([], app, env),
     do:
-      "No sign-in agreements for #{Refusal.shown(app)} in #{Refusal.shown(env)}. An " <>
-        "application shows here when its pages ask for credentials for #{Refusal.shown(app)}."
+      Output.outcome(
+        :unchanged,
+        "No sign-in agreements for #{Refusal.shown(app)} in #{Refusal.shown(env)}.",
+        "An application shows here when its pages ask for credentials for " <>
+          "#{Refusal.shown(app)}."
+      )
 
   defp sign_in_table(requests, _app, _env) do
     requests
@@ -773,13 +803,21 @@ defmodule Ehosctl.Agreements do
 
   defp services_table([], name, "service", env),
     do:
-      "No callers of #{Refusal.shown(name)} in #{Refusal.shown(env)}. An application shows " <>
-        "here when its deployment there asks to call #{Refusal.shown(name)}."
+      Output.outcome(
+        :unchanged,
+        "No callers of #{Refusal.shown(name)} in #{Refusal.shown(env)}.",
+        "An application shows here when its deployment there asks to call " <>
+          "#{Refusal.shown(name)}."
+      )
 
   defp services_table([], name, _application, env),
     do:
-      "No utility services for #{Refusal.shown(name)} in #{Refusal.shown(env)}. A utility " <>
-        "service shows here when the deployment of #{Refusal.shown(name)} there asks to call it."
+      Output.outcome(
+        :unchanged,
+        "No utility services for #{Refusal.shown(name)} in #{Refusal.shown(env)}.",
+        "A utility service shows here when the deployment of #{Refusal.shown(name)} there " <>
+          "asks to call it."
+      )
 
   # The tab's words for each state, and, on an application's side, the variable it reads the
   # address in.
@@ -873,8 +911,12 @@ defmodule Ehosctl.Agreements do
 
   defp people_table([]),
     do:
-      "No people agreements. An application shows here when its deployment in an environment " <>
-        "asks to read the people."
+      Output.outcome(
+        :unchanged,
+        "No people agreements.",
+        "An application shows here when its deployment in an environment asks to read the " <>
+          "people."
+      )
 
   defp people_table(requests) do
     templated? = Enum.any?(requests, &is_binary(&1["from_template"]))
@@ -899,8 +941,12 @@ defmodule Ehosctl.Agreements do
 
   defp mail_table([]),
     do:
-      "No mail agreements. An application shows here when its deployment in an environment " <>
-        "asks to send mail through EHOS."
+      Output.outcome(
+        :unchanged,
+        "No mail agreements.",
+        "An application shows here when its deployment in an environment asks to send mail " <>
+          "through EHOS."
+      )
 
   # The Installation page's words, without its "Send mail through EHOS" that every cell would
   # repeat: what each asks, or that it no longer does, and the agreement.

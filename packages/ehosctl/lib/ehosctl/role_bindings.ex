@@ -247,8 +247,11 @@ defmodule Ehosctl.RoleBindings do
         look: @look
       ],
       fn binding ->
-        "Removed the role binding #{Refusal.shown(binding["role"])}, " <>
-          "#{Refusal.shown(binding["id"])}."
+        Output.outcome(
+          :done,
+          "Removed the role binding #{Refusal.shown(binding["role"])}, " <>
+            "#{Refusal.shown(binding["id"])}."
+        )
       end
     )
   end
@@ -771,8 +774,10 @@ defmodule Ehosctl.RoleBindings do
 
   defp table([]),
     do:
-      "No role bindings in the places where you manage them. " <>
-        "Run `ehosctl role-bindings bind ROLE --to WHO` to add one."
+      Output.lines([
+        Output.outcome(:unchanged, "No role bindings in the places where you manage them."),
+        Output.next(["ehosctl role-bindings bind ROLE --to WHO"])
+      ])
 
   defp table(bindings) do
     now = Ehosctl.Clock.current().now()
@@ -804,7 +809,14 @@ defmodule Ehosctl.RoleBindings do
   end
 
   defp table([], nil), do: table([])
-  defp table([], _holder), do: "They hold no role in the places where you manage role bindings."
+
+  defp table([], _holder),
+    do:
+      Output.outcome(
+        :unchanged,
+        "They hold no role in the places where you manage role bindings."
+      )
+
   defp table(bindings, _holder), do: table(bindings)
 
   # A key left out reads as null, as `listed?/1` read it.
@@ -889,7 +901,7 @@ defmodule Ehosctl.RoleBindings do
 
   # Each role in EHOS's words: what it is for, what it includes, where it can be bound, and each
   # capability that it grants.
-  defp described([]), do: "No platform roles."
+  defp described([]), do: Output.outcome(:unchanged, "No platform roles.")
   defp described(roles), do: Enum.map_join(roles, "\n\n", &described_role/1)
 
   defp described_role(role) do

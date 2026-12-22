@@ -238,9 +238,13 @@ defmodule Ehosctl.DbTest do
       new_gateway: new_gateway
     } do
       assert ehosctl(["db", "trust-ca", new_gateway.key_sha256], opts) ==
-               {0, "ehosctl now trusts the gateway CA of local with this fingerprint.\n", ""}
+               {0, "✓ ehosctl now trusts the gateway CA of local with this fingerprint.\n", ""}
 
       assert kept_cas(opts) == %{data: stored(data), gateway: stored(new_gateway)}
+
+      assert ehosctl(["db", "trust-ca", new_gateway.key_sha256], opts) ==
+               {0, "· ehosctl already trusts the gateway CA of local with this fingerprint.\n",
+                ""}
 
       {0, stdout, ""} = ehosctl(["db", "trust-ca", new_gateway.key_sha256, "--json"], opts)
 
@@ -278,8 +282,9 @@ defmodule Ehosctl.DbTest do
       assert ehosctl(["db", "trust-ca", typed], opts) ==
                {1, "",
                 "ehosctl: Neither the data CA nor the gateway CA that local gives has the " <>
-                  "fingerprint #{typed}. ehosctl trusts nothing new. Check the fingerprint " <>
-                  "with the administrator of the installation.\n"}
+                  "fingerprint #{typed}. ehosctl keeps the CAs it trusted before.\n" <>
+                  "What to do:\n  Check the fingerprint with the administrator of the " <>
+                  "installation.\n"}
 
       assert kept_cas(opts) == %{data: stored(data), gateway: stored(gateway)}
     end
@@ -330,8 +335,8 @@ defmodule Ehosctl.DbTest do
 
       assert ehosctl(["db", "sessions", "--mine"], opts) ==
                {0,
-                "You have no open data sessions. A data session shows here when you open one " <>
-                  "with `ehosctl db connect` or `ehosctl db tunnel`.\n", ""}
+                "· You have no open data sessions.\n  A data session shows here when you open " <>
+                  "one with `ehosctl db connect` or `ehosctl db tunnel`.\n", ""}
     end
 
     test "says EHOS's refusal in its words", %{provider: provider, opts: opts} do
@@ -374,7 +379,7 @@ defmodule Ehosctl.DbTest do
       })
 
       assert ehosctl(["db", "end", @session_id], opts) ==
-               {0, "Ended the data session #{@session_id}.\n", ""}
+               {0, "✓ Ended the data session #{@session_id}.\n", ""}
 
       {0, json, ""} = ehosctl(["db", "end", @session_id, "--json"], opts)
       assert JSON.decode!(json) == %{"session" => %{"id" => @session_id, "state" => "ended"}}
@@ -389,7 +394,7 @@ defmodule Ehosctl.DbTest do
       })
 
       assert ehosctl(["db", "end", String.upcase(@session_id)], opts) ==
-               {0, "Ended the data session #{@session_id}.\n", ""}
+               {0, "✓ Ended the data session #{@session_id}.\n", ""}
     end
 
     test "says EHOS's refusal of a session that already ended", %{provider: provider, opts: opts} do

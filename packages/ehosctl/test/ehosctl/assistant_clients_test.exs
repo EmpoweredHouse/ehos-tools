@@ -100,8 +100,10 @@ defmodule Ehosctl.AssistantClientsTest do
                 NAME         AI ASSISTANT  KIND                     HOST
                 claude-code  Claude Code   program on the computer  named
                 chatgpt      ChatGPT       web                      not named
-                List one with `ehosctl assistant-clients add NAME --installation local`.
                 If the installation does not name the host, the operator adds the host to the chart value governance.assistants.clientHosts. Then an administrator can list the AI assistant.
+
+                Next:
+                  ehosctl assistant-clients add NAME --installation local
                 """, ""}
 
       {0, json, ""} = ehosctl(~w(assistant-clients --json), opts)
@@ -118,8 +120,9 @@ defmodule Ehosctl.AssistantClientsTest do
 
       assert ehosctl(~w(assistant-clients), opts) ==
                {0,
-                "No AI assistant clients. A client shows here when an administrator lists it " <>
-                  "with ehosctl assistant-clients add.\n", ""}
+                "· No AI assistant clients.\n" <>
+                  "  A client shows here when an administrator lists it with " <>
+                  "`ehosctl assistant-clients add`.\n", ""}
 
       api(provider, "GET", "/api/v1/assistant-clients", 200, %{
         "assistant_clients" => [],
@@ -171,8 +174,9 @@ defmodule Ehosctl.AssistantClientsTest do
 
       assert ehosctl(~w(assistant-clients), opts) ==
                {0,
-                "No AI assistant clients. A client shows here when an administrator lists it " <>
-                  "with ehosctl assistant-clients add.\n", ""}
+                "· No AI assistant clients.\n" <>
+                  "  A client shows here when an administrator lists it with " <>
+                  "`ehosctl assistant-clients add`.\n", ""}
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read", %{
@@ -203,8 +207,8 @@ defmodule Ehosctl.AssistantClientsTest do
 
       assert ehosctl(["assistant-clients", "add", "claude-code"], opts) ==
                {0,
-                "Listed claude-code at #{@computer["url"]}. People can now sign in to EHOS " <>
-                  "from it.\n", ""}
+                "✓ Listed claude-code at #{@computer["url"]}.\n" <>
+                  "  People can now sign in to EHOS from it.\n", ""}
 
       assert json_requests(provider, "POST /api/v1/assistant-clients") == [
                json_request("/api/v1/assistant-clients", %{"known" => "claude-code"})
@@ -280,7 +284,8 @@ defmodule Ehosctl.AssistantClientsTest do
                ["assistant-clients", "add", @computer["url"], "--on-computer"],
                opts
              ) ==
-               {0, "Listed #{@computer["url"]}. People can now sign in to EHOS from it.\n", ""}
+               {0, "✓ Listed #{@computer["url"]}.\n  People can now sign in to EHOS from it.\n",
+                ""}
 
       assert json_requests(provider, "POST /api/v1/assistant-clients") == [
                json_request("/api/v1/assistant-clients", %{
@@ -333,7 +338,8 @@ defmodule Ehosctl.AssistantClientsTest do
       api(provider, "DELETE", "/api/v1/assistant-clients/#{@web["id"]}", 200, @web)
 
       assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
-               {0, "Removed #{@url}. EHOS ends each sign-in from it within 10 minutes.\n", ""}
+               {0, "✓ Removed #{@url}.\n  EHOS ends each sign-in from it within 10 minutes.\n",
+                ""}
 
       assert length(
                FakeProvider.requests(provider, "DELETE /api/v1/assistant-clients/#{@web["id"]}")
@@ -350,7 +356,8 @@ defmodule Ehosctl.AssistantClientsTest do
       api(provider, "DELETE", "/api/v1/assistant-clients/#{@web["id"]}", 200, @web)
 
       assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
-               {0, "Removed #{@url}. EHOS ends each sign-in from it within 10 minutes.\n", ""}
+               {0, "✓ Removed #{@url}.\n  EHOS ends each sign-in from it within 10 minutes.\n",
+                ""}
     end
 
     test "says when no client has the URL, and removes nothing", %{provider: provider, opts: opts} do

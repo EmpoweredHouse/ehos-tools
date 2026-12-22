@@ -59,7 +59,7 @@ defmodule Ehosctl.Trusts do
     "no_github_app" =>
       {"This installation has no GitHub App, so no one can link a GitHub account.",
        "EHOS refuses each job of this repository until the job's GitHub account is linked. Ask " <>
-         "the installation administrator to run ehosctl upgrade --github-app."}
+         "the installation administrator to run `ehosctl upgrade --github-app`."}
   }
 
   @impl Ehosctl.Command
@@ -270,8 +270,11 @@ defmodule Ehosctl.Trusts do
         look: look(app)
       ],
       fn trust ->
-        "Removed the trust of #{Refusal.shown(trust["repository"])} in #{Refusal.shown(app)}. " <>
+        Output.outcome(
+          :done,
+          "Removed the trust of #{Refusal.shown(trust["repository"])} in #{Refusal.shown(app)}.",
           "EHOS refuses its next job, and each credential that EHOS already gave it."
+        )
       end
     )
   end
@@ -357,8 +360,15 @@ defmodule Ehosctl.Trusts do
 
   defp table(app, []),
     do:
-      "#{Refusal.shown(app)} trusts no GitHub repository. A trust shows here when a person " <>
-        "adds it with `ehosctl trusts add`."
+      Output.outcome(
+        :unchanged,
+        "#{Refusal.shown(app)} trusts no GitHub repository.",
+        Output.mentioned([
+          "A trust shows here when a person adds it with ",
+          {:command, "ehosctl trusts add"},
+          "."
+        ])
+      )
 
   defp table(_app, trusts) do
     trusts

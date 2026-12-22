@@ -181,7 +181,7 @@ ehosctl: staging gives a gateway CA with another key than the one ehosctl keeps,
 `ehosctl` keeps that CA. It then prints:
 
 ```text
-ehosctl now trusts the gateway CA of staging with this fingerprint.
+✓ ehosctl now trusts the gateway CA of staging with this fingerprint.
 ```
 
 If no CA has the fingerprint, `ehosctl` keeps the old CA and exits with 1.

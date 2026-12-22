@@ -353,8 +353,11 @@ defmodule Ehosctl.Env do
         "environment",
         {&environment?/1, &only_environment/1},
         fn env ->
-          "Removed the environment #{Refusal.shown(env["name"])}. The operator deletes its " <>
-            "namespace."
+          Output.outcome(
+            :done,
+            "Removed the environment #{Refusal.shown(env["name"])}.",
+            "The operator deletes its namespace."
+          )
         end
       )
     end
@@ -380,9 +383,13 @@ defmodule Ehosctl.Env do
       fn binding ->
         binding = worded(binding)
 
-        "Bound #{Refusal.shown(binding["resource"])} in #{Refusal.shown(parsed.args.environment)} " <>
-          "#{whose(binding)}: resource binding #{Refusal.shown(binding["id"])}." <>
-          Ehosctl.Resources.outside_note(binding)
+        Output.outcome(
+          :done,
+          "Bound #{Refusal.shown(binding["resource"])} in " <>
+            "#{Refusal.shown(parsed.args.environment)} #{whose(binding)}: resource binding " <>
+            "#{Refusal.shown(binding["id"])}.",
+          binding |> Ehosctl.Resources.outside_note() |> String.trim_leading()
+        )
       end
     )
   end
@@ -396,7 +403,10 @@ defmodule Ehosctl.Env do
     unbound = {&same_id?(&1, id), &Map.take(&1, ["id"])}
 
     write({opts, env}, :delete, path, nil, 200, "binding", unbound, fn _ ->
-      "Removed the resource binding #{Refusal.shown(id)} from #{Refusal.shown(env)}."
+      Output.outcome(
+        :done,
+        "Removed the resource binding #{Refusal.shown(id)} from #{Refusal.shown(env)}."
+      )
     end)
   end
 
@@ -806,9 +816,18 @@ defmodule Ehosctl.Env do
 
   defp started(env, app),
     do:
-      "The next deployment of #{Refusal.shown(app)} in #{Refusal.shown(env)} makes its schema " <>
-        "again, empty.\nNext: deploy a new version of #{Refusal.shown(app)} to " <>
-        "#{Refusal.shown(env)}, so its migrations run in the new schema."
+      Output.lines([
+        Output.outcome(
+          :done,
+          "The next deployment of #{Refusal.shown(app)} in #{Refusal.shown(env)} makes its " <>
+            "schema again, empty."
+        ),
+        Output.next(
+          [],
+          "Deploy a new version of #{Refusal.shown(app)} to #{Refusal.shown(env)}, so its " <>
+            "migrations run in the new schema."
+        )
+      ])
 
   # Forgetting the data cannot be undone, so it asks first, unless --yes; where nobody can answer,
   # as in a job or a pipe, it changes nothing.
@@ -944,8 +963,15 @@ defmodule Ehosctl.Env do
 
   defp table([]),
     do:
-      "No environments. An environment shows here when a person creates it with " <>
-        "`ehosctl env create`."
+      Output.outcome(
+        :unchanged,
+        "No environments.",
+        Output.mentioned([
+          "An environment shows here when a person creates it with ",
+          {:command, "ehosctl env create"},
+          "."
+        ])
+      )
 
   defp table(envs) do
     envs

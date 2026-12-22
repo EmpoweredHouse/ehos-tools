@@ -103,8 +103,8 @@ defmodule Ehosctl.AgreementsTest do
 
       assert ehosctl(["apps", "sign-in", "list", "tax", "--env", "production"], opts) ==
                {0,
-                "No sign-in agreements for tax in production. An application shows here when " <>
-                  "its pages ask for credentials for tax.\n", ""}
+                "· No sign-in agreements for tax in production.\n  An application shows here " <>
+                  "when its pages ask for credentials for tax.\n", ""}
     end
 
     test "--json prints only the fields a request holds", %{provider: provider, opts: opts} do
@@ -128,8 +128,8 @@ defmodule Ehosctl.AgreementsTest do
 
       assert ehosctl(["apps", "sign-in", "list", "tax", "--env", "pre prod/1"], opts) ==
                {0,
-                "No sign-in agreements for tax in pre prod/1. An application shows here when " <>
-                  "its pages ask for credentials for tax.\n", ""}
+                "· No sign-in agreements for tax in pre prod/1.\n  An application shows here " <>
+                  "when its pages ask for credentials for tax.\n", ""}
 
       path = "/api/v1/applications/tax/environments/pre%20prod%2F1/sign-in"
       assert requests(provider, "GET " <> path) == [request(path)]
@@ -183,7 +183,8 @@ defmodule Ehosctl.AgreementsTest do
       api(provider, "POST", @sign_in_client, 200, answer)
 
       assert ehosctl(["apps", "sign-in", "agree", "tax", "ledger", "--env", "production"], opts) ==
-               {0, "Agreed: the pages of ledger can get credentials for tax in production.\n", ""}
+               {0, "✓ Agreed: the pages of ledger can get credentials for tax in production.\n",
+                ""}
 
       api(provider, "POST", @sign_in_client, 200, Map.put(answer, "agreement_id", "x"))
 
@@ -215,8 +216,8 @@ defmodule Ehosctl.AgreementsTest do
                opts
              ) ==
                {0,
-                "Withdrew the sign-in agreement: the pages of ledger get no more credentials " <>
-                  "for tax in production. A credential already issued expires within 10 " <>
+                "✓ Withdrew the sign-in agreement: the pages of ledger get no more credentials " <>
+                  "for tax in production.\n  A credential already issued expires within 10 " <>
                   "minutes.\n", ""}
 
       {0, stdout, ""} =
@@ -447,8 +448,8 @@ defmodule Ehosctl.AgreementsTest do
 
       assert ehosctl(["people", "agreements"], opts) ==
                {0,
-                "No people agreements. An application shows here when its deployment in an environment " <>
-                  "asks to read the people.\n", ""}
+                "· No people agreements.\n  An application shows here when its deployment in " <>
+                  "an environment asks to read the people.\n", ""}
     end
 
     test "--json prints only the fields a request holds", %{provider: provider, opts: opts} do
@@ -493,11 +494,11 @@ defmodule Ehosctl.AgreementsTest do
       api(provider, "DELETE", @people, 200, %{agreed | "agreed" => false})
 
       assert ehosctl(["people", "agree", "ledger", "--env", "production"], opts) ==
-               {0, "Agreed: ledger can now read the people in production.\n", ""}
+               {0, "✓ Agreed: ledger can now read the people in production.\n", ""}
 
       assert ehosctl(["people", "withdraw", "ledger", "--env", "production"], opts) ==
                {0,
-                "Withdrew the people agreement: EHOS refuses the next reading of the people by " <>
+                "✓ Withdrew the people agreement: EHOS refuses the next reading of the people by " <>
                   "ledger in production.\n", ""}
 
       {0, stdout, ""} =
@@ -582,8 +583,8 @@ defmodule Ehosctl.AgreementsTest do
 
       assert ehosctl(["mail", "agreements"], opts) ==
                {0,
-                "No mail agreements. An application shows here when its deployment in an environment " <>
-                  "asks to send mail through EHOS.\n", ""}
+                "· No mail agreements.\n  An application shows here when its deployment in an " <>
+                  "environment asks to send mail through EHOS.\n", ""}
     end
 
     test "--json prints only the fields a request holds", %{provider: provider, opts: opts} do
@@ -678,7 +679,7 @@ defmodule Ehosctl.AgreementsTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Agreed: in production, ledger can send mail through EHOS to any address, with " <>
+                "✓ Agreed: in production, ledger can send mail through EHOS to any address, with " <>
                   "replies to billing.example.com, example.com, as far as its deployment there " <>
                   "asks.\n", ""}
 
@@ -704,7 +705,7 @@ defmodule Ehosctl.AgreementsTest do
                opts
              ) ==
                {0,
-                "Agreed: in production, ledger can send mail through EHOS only to the people of " <>
+                "✓ Agreed: in production, ledger can send mail through EHOS only to the people of " <>
                   "the company, as far as its deployment there asks.\n", ""}
 
       path = "/api/v1/applications/ledger/environments/production/mail"
@@ -728,7 +729,7 @@ defmodule Ehosctl.AgreementsTest do
 
       assert ehosctl(["mail", "withdraw", "ledger", "--env", "production"], opts) ==
                {0,
-                "Withdrew the mail agreement: EHOS refuses the next message of ledger in " <>
+                "✓ Withdrew the mail agreement: EHOS refuses the next message of ledger in " <>
                   "production.\n", ""}
 
       {0, stdout, ""} =

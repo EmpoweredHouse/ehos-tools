@@ -72,13 +72,14 @@ install each license from its file.
    ends. At a terminal, the address, the code and its end are bold:
 
    ```text
-   Open the address, sign in and enter the code.
+   ✓ Started the registration of the installation.
+     Open the address, sign in and enter the code.
 
      Address   https://get-license.empowered.house/register?code=KQTR-WMZB
      Code      KQTR-WMZB
      Ends      16 December 2026, 10:15 UTC
 
-   Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+     Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
    ```
 
 2. Open the address, and sign in.

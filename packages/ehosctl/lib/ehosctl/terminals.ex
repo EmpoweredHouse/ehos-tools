@@ -110,8 +110,11 @@ defmodule Ehosctl.Terminals do
         look: "ehosctl terminals"
       ],
       fn _count ->
-        "Signed out the terminal #{Refusal.shown(id)}. It cannot renew its sign-in, so its " <>
-          "commands stop within 10 minutes."
+        Output.outcome(
+          :done,
+          "Signed out the terminal #{Refusal.shown(id)}.",
+          "It cannot renew its sign-in, so its commands stop within 10 minutes."
+        )
       end
     )
   end
@@ -131,7 +134,12 @@ defmodule Ehosctl.Terminals do
   @columns ["SIGNED IN", "LAST USED", "ENDS BY", "ID"]
 
   defp table([]),
-    do: "No terminal is signed in. A terminal shows here after you run `ehosctl login` on it."
+    do:
+      Output.outcome(
+        :unchanged,
+        "No terminal is signed in.",
+        "A terminal shows here after you run `ehosctl login` on it."
+      )
 
   defp table(terminals) do
     terminals

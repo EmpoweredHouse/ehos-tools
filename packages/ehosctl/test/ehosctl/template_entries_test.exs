@@ -86,9 +86,10 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(~w(env template role-entry list sandbox --app office), opts) ==
                {0,
-                "The environment template sandbox holds no role entries for office. Run " <>
-                  "`ehosctl env template role-entry set sandbox ROLE --app office --to WHO` to " <>
-                  "add one.\n", ""}
+                "· The environment template sandbox holds no role entries for office.\n" <>
+                  "  A role entry shows here when a person sets one.\n\nNext:\n" <>
+                  "  ehosctl env template role-entry set sandbox ROLE --app office --to WHO\n",
+                ""}
     end
 
     test "says there is none without the command to add one when the environment template's name holds a character a terminal acts on",
@@ -107,8 +108,8 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(["env", "template", "role-entry", "list", @odd, "--app", "office"], opts) ==
                {0,
-                ~S|The environment template "x$(id)'\e" holds no role entries for office.| <>
-                  "\n", ""}
+                ~S|· The environment template "x$(id)'\e" holds no role entries for office.| <>
+                  "\n  A role entry shows here when a person sets one.\n", ""}
     end
 
     test "takes no list of another application or environment template",
@@ -149,10 +150,10 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Set the role entry office.reviewer for ada@example.com on the environment " <>
-                  "template sandbox for office: role entry #{@entry}. The ephemeral " <>
-                  "environments of office that EHOS makes from sandbox from now on give " <>
-                  "ada@example.com this role.\n", ""}
+                "✓ Set the role entry office.reviewer for ada@example.com on the environment " <>
+                  "template sandbox for office.\n  The ephemeral environments of office that " <>
+                  "EHOS makes from sandbox from now on give ada@example.com this role.\n" <>
+                  "  Role entry   #{@entry}\n", ""}
 
       assert json_requests(provider, "POST " <> @entries) == [
                json_request(@entries, %{"person" => @ada, "role" => "office.reviewer"})
@@ -169,9 +170,10 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Set the role entry office.reviewer for #{@ada} on the environment template " <>
-                  "sandbox for office: role entry #{@entry}. The ephemeral environments of " <>
-                  "office that EHOS makes from sandbox from now on give #{@ada} this role.\n", ""}
+                "✓ Set the role entry office.reviewer for #{@ada} on the environment template " <>
+                  "sandbox for office.\n  The ephemeral environments of office that EHOS makes " <>
+                  "from sandbox from now on give #{@ada} this role.\n" <>
+                  "  Role entry   #{@entry}\n", ""}
 
       assert FakeProvider.requests(provider, "GET /api/v1/role-bindings/principals") == []
     end
@@ -238,8 +240,8 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "Removed the role entry office.reviewer, #{@entry}, from the environment " <>
-                  "template sandbox for office. The ephemeral environments that EHOS makes from " <>
+                "✓ Removed the role entry office.reviewer, #{@entry}, from the environment " <>
+                  "template sandbox for office.\n  The ephemeral environments that EHOS makes from " <>
                   "sandbox from now on do not get it. The environments made already keep what " <>
                   "they got.\n", ""}
 
@@ -319,7 +321,7 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(args, opts) ==
                {0,
-                "The environment template sandbox holds a people agreement for office, given " <>
+                "✓ The environment template sandbox holds a people agreement for office, given " <>
                   "in advance by ada@example.com on 6 November 2026, 10:00 UTC.\n", ""}
 
       {0, json, ""} = ehosctl(args ++ ["--json"], opts)
@@ -340,9 +342,9 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(~w(env template people show sandbox --app office), opts) ==
                {0,
-                "The environment template sandbox holds no people agreement for office. Run " <>
-                  "`ehosctl env template people agree sandbox --app office` to give one in " <>
-                  "advance.\n", ""}
+                "· The environment template sandbox holds no people agreement for office.\n" <>
+                  "  A people agreement shows here when a person gives one in advance.\n\n" <>
+                  "Next:\n  ehosctl env template people agree sandbox --app office\n", ""}
     end
 
     test "says there is none without the command to give one when the environment template's name holds a character a terminal acts on",
@@ -355,8 +357,8 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(["env", "template", "people", "show", @odd, "--app", "office"], opts) ==
                {0,
-                ~S[The environment template "x$(id)'\e" holds no people agreement for office.] <>
-                  "\n", ""}
+                ~S[· The environment template "x$(id)'\e" holds no people agreement for office.] <>
+                  "\n  A people agreement shows here when a person gives one in advance.\n", ""}
     end
 
     test "gives and withdraws the people agreement", %{provider: provider, opts: opts} do
@@ -371,15 +373,15 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(~w(env template people agree sandbox --app office), opts) ==
                {0,
-                "The environment template sandbox holds a people agreement for office, given " <>
-                  "in advance by ada@example.com on 6 November 2026, 10:00 UTC. The ephemeral " <>
+                "✓ The environment template sandbox holds a people agreement for office, given " <>
+                  "in advance by ada@example.com on 6 November 2026, 10:00 UTC.\n  The ephemeral " <>
                   "environments of office that EHOS makes from sandbox from now on get a people " <>
                   "agreement.\n", ""}
 
       assert ehosctl(~w(env template people withdraw sandbox --app office), opts) ==
                {0,
-                "Withdrew the people agreement from the environment template sandbox for " <>
-                  "office. The ephemeral environments that EHOS makes from sandbox from now on " <>
+                "✓ Withdrew the people agreement from the environment template sandbox for " <>
+                  "office.\n  The ephemeral environments that EHOS makes from sandbox from now on " <>
                   "get no people agreement from it. The environments made already keep what " <>
                   "they got.\n", ""}
 
@@ -403,8 +405,8 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       assert ehosctl(~w(env template people agree sandbox --app office), opts) ==
                {0,
-                "The environment template sandbox holds a people agreement for office, given " <>
-                  "in advance by grace@example.com on 1 November 2026, 08:30 UTC. The ephemeral " <>
+                "✓ The environment template sandbox holds a people agreement for office, given " <>
+                  "in advance by grace@example.com on 1 November 2026, 08:30 UTC.\n  The ephemeral " <>
                   "environments of office that EHOS makes from sandbox from now on get a people " <>
                   "agreement.\n", ""}
     end

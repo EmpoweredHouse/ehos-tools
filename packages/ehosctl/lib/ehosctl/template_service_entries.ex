@@ -192,10 +192,14 @@ defmodule Ehosctl.TemplateServiceEntries do
         look: look(place)
       ],
       fn entry ->
-        "Set the service entry #{Refusal.shown(service)} on #{where(place)}, copied from " <>
-          "#{Refusal.shown(source)}. An EHOS that copies services copies " <>
-          "#{Refusal.shown(service)} into the ephemeral environments of #{Refusal.shown(app)} " <>
-          "that it makes from #{Refusal.shown(template)}. #{side_said(entry, place)}"
+        Output.outcome(
+          :done,
+          "Set the service entry #{Refusal.shown(service)} on #{where(place)}, copied from " <>
+            "#{Refusal.shown(source)}.",
+          "An EHOS that copies services copies #{Refusal.shown(service)} into the ephemeral " <>
+            "environments of #{Refusal.shown(app)} that it makes from " <>
+            "#{Refusal.shown(template)}. #{side_said(entry, place)}"
+        )
       end
     )
   end
@@ -215,9 +219,12 @@ defmodule Ehosctl.TemplateServiceEntries do
         look: look(place)
       ],
       fn _answer ->
-        "Removed the service entry #{Refusal.shown(service)} from #{where(place)}. A copy " <>
-          "that EHOS made already stays until the next deployment of #{Refusal.shown(app)} " <>
-          "there."
+        Output.outcome(
+          :done,
+          "Removed the service entry #{Refusal.shown(service)} from #{where(place)}.",
+          "A copy that EHOS made already stays until the next deployment of " <>
+            "#{Refusal.shown(app)} there."
+        )
       end
     )
   end
@@ -259,20 +266,27 @@ defmodule Ehosctl.TemplateServiceEntries do
 
   defp side_decided(:agree, entry, {app, template}),
     do:
-      "Agreed for #{Refusal.shown(app)} to the hosts of #{Refusal.shown(entry["service"])} " <>
-        "on the environment template #{Refusal.shown(template)}: " <>
-        "#{hosts(entry["application_hosts"])}. The copies in its ephemeral environments can " <>
-        "send data to these hosts."
+      Output.outcome(
+        :done,
+        "Agreed for #{Refusal.shown(app)} to the hosts of #{Refusal.shown(entry["service"])} " <>
+          "on the environment template #{Refusal.shown(template)}: " <>
+          "#{hosts(entry["application_hosts"])}.",
+        "The copies in its ephemeral environments can send data to these hosts."
+      )
 
   defp side_decided(:withdraw, entry, {app, template} = place),
     do:
-      "Withdrew the agreement of #{Refusal.shown(app)} to the hosts of " <>
-        "#{Refusal.shown(entry["service"])} on the environment template " <>
-        "#{Refusal.shown(template)}. #{side_said(entry, place)}"
+      Output.outcome(
+        :done,
+        "Withdrew the agreement of #{Refusal.shown(app)} to the hosts of " <>
+          "#{Refusal.shown(entry["service"])} on the environment template " <>
+          "#{Refusal.shown(template)}.",
+        side_said(entry, place)
+      )
 
   # EHOS says to read the hosts again; the command that reads them.
   defp side_refused(%{"error" => "hosts_changed"}, place),
-    do: Output.offered([" ", {:command, look(place)}, " lists them."])
+    do: Output.mentioned([" ", {:command, look(place)}, " lists them."])
 
   defp side_refused(_body, _place), do: nil
 
@@ -284,7 +298,7 @@ defmodule Ehosctl.TemplateServiceEntries do
 
   defp side_said(%{"application_side" => "waiting", "service" => service}, {app, template}),
     do:
-      Output.offered(
+      Output.mentioned(
         [
           "The service names hosts outside the installation, so the entry copies nothing " <>
             "until a person who may approve the releases of #{Refusal.shown(app)} runs ",
@@ -345,15 +359,18 @@ defmodule Ehosctl.TemplateServiceEntries do
 
   defp table([], {app, template}),
     do:
-      "The environment template #{Refusal.shown(template)} holds no service entries for " <>
-        "#{Refusal.shown(app)}." <>
-        Output.offered([
-          " Run ",
-          {:command,
-           "ehosctl env template service-entry set #{Shell.word(template)} SERVICE " <>
-             "--app #{Shell.word(app)} --source ENVIRONMENT"},
-          " to add one."
+      Output.lines([
+        Output.outcome(
+          :unchanged,
+          "The environment template #{Refusal.shown(template)} holds no service entries for " <>
+            "#{Refusal.shown(app)}.",
+          "A service entry shows here when a person sets one."
+        ),
+        Output.next([
+          "ehosctl env template service-entry set #{Shell.word(template)} SERVICE " <>
+            "--app #{Shell.word(app)} --source ENVIRONMENT"
         ])
+      ])
 
   defp table(entries, _place) do
     entries

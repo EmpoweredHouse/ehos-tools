@@ -31,16 +31,12 @@ defmodule Ehosctl.ConventionsTest do
   # Modules that call them today, until the phase of ehos-tools#1754 that moves them: each phase
   # takes off the ones it moves, and the list ends empty.
   @hand_built_until_moved %{
-    Ehosctl.Agreements => [{Ehosctl.Output, :offered}],
-    Ehosctl.AssistantClients => [{Ehosctl.Output, :offered}],
     Ehosctl.Builds => [{Ehosctl.Output, :offered}],
     Ehosctl.CLI => [{Ehosctl.Output, :offered}],
     Ehosctl.Db => [{IO, :puts}],
     Ehosctl.Deploy => [{Ehosctl.Output, :offered}],
     Ehosctl.Deployments => [{Ehosctl.Output, :offered}],
-    Ehosctl.Domains => [{Ehosctl.Output, :offered}],
     Ehosctl.EnvTemplates => [{Ehosctl.Output, :offered}],
-    Ehosctl.GitHubAccounts => [{Ehosctl.Output, :offered}],
     Ehosctl.GitHubActions => [{Ehosctl.Output, :offered}],
     Ehosctl.Init => [{Ehosctl.Output, :offered}, {IO, :puts}],
     Ehosctl.Install => [{Ehosctl.Output, :offered}],
@@ -54,8 +50,6 @@ defmodule Ehosctl.ConventionsTest do
     Ehosctl.ResourcesPrepareSql => [{IO, :puts}],
     Ehosctl.RoleBindings => [{IO, :puts}],
     Ehosctl.Server => [{Ehosctl.Output, :offered}],
-    Ehosctl.TemplateEntries => [{Ehosctl.Output, :offered}],
-    Ehosctl.TemplateServiceEntries => [{Ehosctl.Output, :offered}],
     Ehosctl.Versions => [{Ehosctl.Output, :offered}]
   }
 
