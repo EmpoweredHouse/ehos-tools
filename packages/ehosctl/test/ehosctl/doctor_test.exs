@@ -308,6 +308,9 @@ defmodule Ehosctl.DoctorTest do
            Next:
              ehosctl doctor
            """
+
+    assert {1, output, ""} = ehosctl(["doctor", "--gcp-project", "shop-1"], [])
+    assert output =~ ~r/\n\nNext:\n  ehosctl doctor --gcp-project shop-1\n\z/
   end
 
   test "with --installation, reads its administrators, and counts them in no verdict", %{

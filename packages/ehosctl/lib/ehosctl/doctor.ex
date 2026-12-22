@@ -58,6 +58,7 @@ defmodule Ehosctl.Doctor do
   alias Ehosctl.PlatformReport
   alias Ehosctl.PlatformRunner
   alias EhosPlatform.Server.Provider
+  alias EhosPlatform.Shell
   alias EhosPlatform.Tools
 
   # A configuration file read is a few kilobytes; anything far larger is not one.
@@ -127,7 +128,8 @@ defmodule Ehosctl.Doctor do
     {administrators_text, administrators_json} = administrators(parsed, opts)
 
     output = %{
-      text: Output.lines(text(report) ++ administrators_text ++ [next(report.ready)]),
+      text:
+        Output.lines(text(report) ++ administrators_text ++ [next(report.ready, parsed.options)]),
       json: Map.merge(report, administrators_json)
     }
 
@@ -762,8 +764,17 @@ defmodule Ehosctl.Doctor do
     do:
       Output.outcome(:failed, "Not ready.", "Install or set what is missing, then run it again.")
 
-  defp next(true), do: nil
-  defp next(false), do: Output.next(["ehosctl doctor"])
+  # The same run again, with the options the person gave, so it reads what this one read.
+  defp next(true, _options), do: nil
+
+  defp next(false, options) do
+    given =
+      for {option, flag} <- [installation: "--installation", gcp_project: "--gcp-project"],
+          value = options[option],
+          do: "#{flag} #{Shell.word(value)}"
+
+    Output.next([Enum.join(["ehosctl doctor" | given], " ")])
+  end
 
   defp tool_field(tool, lacking) do
     said =
