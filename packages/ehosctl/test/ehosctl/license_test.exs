@@ -756,13 +756,13 @@ defmodule Ehosctl.LicenseTest do
       assert enterprise_lines(stdout) == @agreed_lines
     end
 
-    test "says that the installation never asked, and how to ask",
+    test "says that the installation has no request, and how to ask",
          %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/license", 200, asked(nil))
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
 
-      assert enterprise_lines(stdout) == "Enterprise request        never asked\n"
+      assert enterprise_lines(stdout) == "Enterprise request        no request\n"
 
       assert String.ends_with?(
                stdout,
@@ -788,6 +788,10 @@ defmodule Ehosctl.LicenseTest do
 
         assert {0, json, ""} = ehosctl(~w(license show --json), opts)
         assert Map.fetch!(Jason.decode!(json), "enterprise_request") == nil
+
+        # Read as none, it is no request, which does not say that the installation never asked.
+        assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+        assert enterprise_lines(stdout) == "Enterprise request        no request\n"
       end
     end
 

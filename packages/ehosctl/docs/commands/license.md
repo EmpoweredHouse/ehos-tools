@@ -42,8 +42,8 @@ command and records the refusal.
 - a table of each license that the installation holds;
 - the last report, exactly as EHOS sent it.
 
-If the installation never asked for an Enterprise license, `ehosctl` prints the command that asks
-for one under `Next:`.
+If the installation has no request for an Enterprise license, `ehosctl` prints the command that
+asks for one under `Next:`.
 
 The license in force is the newest Enterprise license whose period includes the current time. If
 there is none, it is the newest Community license.
