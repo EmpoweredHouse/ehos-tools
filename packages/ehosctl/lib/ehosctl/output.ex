@@ -360,9 +360,9 @@ defmodule Ehosctl.Output do
 
   @doc """
   The commands a person runs next, as `next/1` gives them, or `otherwise`, a sentence of what to
-  do that is no command, under `Next:` when no command is left to paste. A sentence that ends in a
-  colon introduces the commands, and is left out with them, as `what_to_do/2` leaves it out
-  (`Ehosctl.Failure.pasted/2`).
+  do that is no command, under `Next:` when no command is left to paste, by the rule of
+  `what_to_do/2` (`Ehosctl.Failure.pasted/2`). A sentence that ends in a colon introduces
+  commands, and is left out when none follows, also when none was given.
 
       iex> Ehosctl.Output.next(["ehosctl env remove '-x'"], "Remove it in the console.")
       ...> |> Ehosctl.Output.render(false)
@@ -374,8 +374,14 @@ defmodule Ehosctl.Output do
     case Failure.pasted(otherwise, commands) do
       {_otherwise, [_ | _] = pasted} -> next(pasted)
       {nil, []} -> []
-      {otherwise, []} -> ["Next:", ["\n  ", otherwise]]
+      {otherwise, []} -> fallback(otherwise)
     end
+  end
+
+  # A sentence that introduces commands says nothing when none follows, whether none was given
+  # or none was left.
+  defp fallback(otherwise) do
+    if String.ends_with?(otherwise, ":"), do: [], else: ["Next:", ["\n  ", otherwise]]
   end
 
   @doc """

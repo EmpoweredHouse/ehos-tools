@@ -734,6 +734,7 @@ defmodule Ehosctl.OutputTest do
       named = "ehosctl env remove 'x\e' --installation office"
 
       assert shown(Output.next([named], "To remove it, run:")) == ""
+      assert shown(Output.next([], "To remove it, run:")) == ""
     end
   end
 
