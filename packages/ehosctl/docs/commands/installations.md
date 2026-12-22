@@ -41,7 +41,7 @@ the line, because you give it the installation.
 Installation: staging (https://ehos.staging.example.com), from EHOSCTL_INSTALLATION
 Installation: office (https://ehos.office.example.com), from this project, for the application shop
 Installation: local (https://ehos.localhost), the current installation
-This project has no link to an installation: run `ehosctl link` to make one.
+This project has no link to an installation; `ehosctl link` makes one.
 Installation: office, the only server on this computer
 ```
 

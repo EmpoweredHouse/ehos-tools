@@ -22,6 +22,7 @@ defmodule Ehosctl.License do
 
   alias Ehosctl.Api
   alias Ehosctl.Config
+  alias Ehosctl.Failure
   alias Ehosctl.HTTP
   alias Ehosctl.ManifestFile
   alias Ehosctl.Output
@@ -437,7 +438,7 @@ defmodule Ehosctl.License do
     clock = Ehosctl.Clock.current()
 
     if clock.monotonic() > deadline do
-      {:error, :failed, "Nobody entered the code in time." <> again(opts)}
+      {:error, :failed, again("Nobody entered the code in time.", opts)}
     else
       clock.sleep(@poll_ms)
       read_registration(code, deadline, opts)
@@ -457,8 +458,11 @@ defmodule Ehosctl.License do
   defp ended(%{"user_code" => other}, code, _reading, {_deadline, opts}) when other != code,
     do:
       {:error, :failed,
-       "Someone started another registration of this installation, so this code no longer " <>
-         "counts." <> again(opts), %{"code" => "replaced"}}
+       again(
+         "Someone started another registration of this installation, so this code no longer " <>
+           "counts.",
+         opts
+       ), %{"code" => "replaced"}}
 
   defp ended(%{"state" => "pending"}, code, _reading, {deadline, opts}),
     do: polled(code, deadline, opts)
@@ -477,7 +481,7 @@ defmodule Ehosctl.License do
        }}
 
   defp ended(%{"state" => state}, _code, _reading, {_deadline, opts}),
-    do: {:error, :failed, registration_ended(state) <> again(opts), %{"code" => state}}
+    do: {:error, :failed, again(registration_ended(state), opts), %{"code" => state}}
 
   defp ended(nil, _code, _reading, {_deadline, opts}),
     do: Api.unexpected(Keyword.fetch!(opts, :installation))
@@ -490,14 +494,12 @@ defmodule Ehosctl.License do
   defp registration_ended(_failed),
     do: "The license server refused the registration, or sent a license that EHOS refused."
 
-  defp again(opts),
+  defp again(said, opts),
     do:
-      Output.offered([
-        " Run ",
-        {:command,
-         Config.command("ehosctl license register", Keyword.fetch!(opts, :installation))},
-        " to get a new code."
-      ])
+      Failure.new(said,
+        advice: "To get a new code, run:",
+        to_do: [Config.command("ehosctl license register", Keyword.fetch!(opts, :installation))]
+      )
 
   defp token(content, file) do
     case String.trim(content) do
@@ -662,11 +664,10 @@ defmodule Ehosctl.License do
   # EHOS's sentence names the console's button that sends a report; ehosctl names its command.
   defp install_refused(%{"error" => "online_not_from_report"}, installation),
     do:
-      Output.offered([
-        " In ehosctl, run ",
-        {:command, Config.command("ehosctl license refresh", installation)},
-        " to send a report."
-      ])
+      Failure.new("",
+        advice: "To send a report from ehosctl, run:",
+        to_do: [Config.command("ehosctl license refresh", installation)]
+      )
 
   defp install_refused(_body, _installation), do: nil
 

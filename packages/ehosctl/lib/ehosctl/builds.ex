@@ -206,7 +206,9 @@ defmodule Ehosctl.Builds do
            Api.read(installation, path(app) <> query(query), opts),
          true <- Enum.all?(builds, &build?/1) || Api.unexpected(installation) do
       builds = Enum.map(builds, &kept/1)
-      {:ok, %{text: listed(app, ref, builds), json: %{application: app, builds: builds}}}
+
+      {:ok,
+       %{text: listed(app, ref, builds, installation), json: %{application: app, builds: builds}}}
     else
       {:ok, _body} -> Api.unexpected(installation)
       error -> error
@@ -595,7 +597,7 @@ defmodule Ehosctl.Builds do
   defp put_kept(map, _key, nil), do: map
   defp put_kept(map, key, value), do: Map.put(map, key, value)
 
-  defp listed(app, ref, []),
+  defp listed(app, ref, [], _installation),
     do:
       Output.outcome(
         :unchanged,
@@ -607,7 +609,7 @@ defmodule Ehosctl.Builds do
         ])
       )
 
-  defp listed(app, ref, builds) do
+  defp listed(app, ref, builds, installation) do
     rows =
       Enum.map(builds, fn build ->
         %{
@@ -619,19 +621,17 @@ defmodule Ehosctl.Builds do
         }
       end)
 
-    Enum.join(
-      [
-        "Builds of #{Refusal.shown(app)}#{on(ref)}, newest first:",
-        Output.table(rows, ["BUILD", "REGISTERED", "REF", "COMMIT", "TITLE"]),
-        Output.offered([
-          "Deploy one with ",
-          {:command, "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build BUILD"},
-          "."
-        ])
-      ],
-      "\n"
-    )
-    |> String.trim_trailing("\n")
+    Output.lines([
+      "Builds of #{Refusal.shown(app)}#{on(ref)}, newest first:",
+      Output.table(rows, ["BUILD", "REGISTERED", "REF", "COMMIT", "TITLE"]),
+      "",
+      Output.next([
+        Config.command(
+          "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build BUILD",
+          installation
+        )
+      ])
+    ])
   end
 
   defp on(nil), do: ""

@@ -252,7 +252,7 @@ defmodule Ehosctl.GitHubActions do
 
         app ->
           "a repository that #{Refusal.shown(app)} trusts, an application of that name" <>
-            Output.offered([
+            Output.mentioned([
               " (",
               {:command, "ehosctl trusts list --app #{Shell.word(app)}"},
               ")"

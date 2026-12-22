@@ -531,13 +531,14 @@ defmodule Ehosctl.Deploy do
     do: {:error, kind, message, Map.put(refusal, "created_environment", created)}
 
   # The name is EHOS's: quoted for a shell, and no command at all where the line would be printed
-  # in double quotes, which let a shell expand what the single quotes kept.
+  # in double quotes, which let a shell expand what the single quotes kept. Only mentioned: what
+  # to do about the refusal itself, when EHOS's sentence gives it, comes under it.
   defp remove_it(name),
     do:
-      Output.offered([
-        " Run ",
+      Output.mentioned([
+        " ",
         {:command, "ehosctl env remove #{Shell.word(name)}"},
-        " to remove it."
+        " removes it sooner."
       ])
 
   defp nothing_deployed?({:error, _kind, _message, :sent}), do: false
@@ -618,11 +619,10 @@ defmodule Ehosctl.Deploy do
     answer
     |> Api.refusal(installation)
     |> Refusal.added(
-      Output.offered([
-        " Run ",
-        {:command, "ehosctl builds list #{Shell.word(application)}"},
-        " to see the builds of the application."
-      ])
+      Failure.new("",
+        advice: "To see the builds of the application, run:",
+        to_do: [Config.command("ehosctl builds list #{Shell.word(application)}", installation)]
+      )
     )
   end
 
@@ -638,17 +638,16 @@ defmodule Ehosctl.Deploy do
     answer
     |> Api.refusal(installation)
     |> Refusal.added(
-      " Deploy the version to an ephemeral environment of #{app} first." <>
-        Output.offered(
-          [
-            " Then run ",
-            {:command,
-             "ehosctl promote #{Shell.word(application)} --candidate DEPLOYMENT " <>
-               "--env #{Shell.word(env)}"},
-            "."
-          ],
-          " Then promote it."
-        )
+      Failure.new(" Deploy the version to an ephemeral environment of #{app} first.",
+        advice: "Then, to promote it, run:",
+        to_do: [
+          Config.command(
+            "ehosctl promote #{Shell.word(application)} --candidate DEPLOYMENT " <>
+              "--env #{Shell.word(env)}",
+            installation
+          )
+        ]
+      )
     )
   end
 
@@ -860,17 +859,18 @@ defmodule Ehosctl.Deploy do
     answer
     |> Api.refusal(installation)
     |> Refusal.added(
-      " --create-env reads the environment first, which a pipeline's credential cannot." <>
-        Output.offered(
-          [
-            " In a GitHub Actions job, run ",
-            {:command,
-             "ehosctl env create #{Shell.word(env)} --app #{Shell.word(application)}#{template}"},
-            " if the environment does not exist, then deploy without --create-env."
-          ],
-          " In a GitHub Actions job, create the environment with `ehosctl env create` if it " <>
-            "does not exist, then deploy without --create-env."
-        )
+      Failure.new(
+        " --create-env reads the environment first, which a pipeline's credential cannot. In a " <>
+          "GitHub Actions job, create the environment if it does not exist, then deploy " <>
+          "without --create-env.",
+        advice: "To create it, run:",
+        to_do: [
+          Config.command(
+            "ehosctl env create #{Shell.word(env)} --app #{Shell.word(application)}#{template}",
+            installation
+          )
+        ]
+      )
     )
   end
 

@@ -368,7 +368,7 @@ defmodule Ehosctl.Versions do
       accepted: :not_applicable,
       judge: fn _release, _json -> :not_applicable end,
       move: fn release, _json ->
-        Output.offered(
+        Output.mentioned(
           [
             "The operator upgrades EHOS: ",
             {:command, "ehosctl upgrade --to #{EhosPlatform.Shell.word(release.version)}"},

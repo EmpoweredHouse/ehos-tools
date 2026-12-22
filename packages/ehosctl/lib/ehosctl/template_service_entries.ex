@@ -23,6 +23,8 @@ defmodule Ehosctl.TemplateServiceEntries do
   """
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
+  alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.Refusal
   alias EhosPlatform.Shell
@@ -250,7 +252,8 @@ defmodule Ehosctl.TemplateServiceEntries do
           &(entry?(&1) and &1["service"] == service and decided?(action, &1, parsed.options)),
         only: &Map.take(&1, @entry_fields),
         look: look(place),
-        refused: &side_refused(&1, place)
+        refused:
+          &side_refused(&1, Config.command(look(place), Keyword.fetch!(opts, :installation)))
       ],
       fn entry -> side_decided(action, entry, place) end
     )
@@ -285,10 +288,10 @@ defmodule Ehosctl.TemplateServiceEntries do
       )
 
   # EHOS says to read the hosts again; the command that reads them.
-  defp side_refused(%{"error" => "hosts_changed"}, place),
-    do: Output.mentioned([" ", {:command, look(place)}, " lists them."])
+  defp side_refused(%{"error" => "hosts_changed"}, look),
+    do: Failure.new("", advice: "To list them, run:", to_do: [look])
 
-  defp side_refused(_body, _place), do: nil
+  defp side_refused(_body, _look), do: nil
 
   defp side_said(%{"application_side" => "not_needed"}, _place),
     do: "The service names no host outside the installation, so no other agreement is needed."

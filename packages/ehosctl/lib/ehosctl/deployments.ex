@@ -461,8 +461,10 @@ defmodule Ehosctl.Deployments do
 
   defp look(id, command),
     do:
-      " EHOS decided deployment #{Refusal.shown(id)}." <>
-        Output.offered([" Run ", {:command, command}, " to see its state."])
+      Failure.new(" EHOS decided deployment #{Refusal.shown(id)}.",
+        advice: "To see its state, run:",
+        to_do: [command]
+      )
 
   defp history?(%{"application" => app, "environment" => env} = body, app, env),
     do:

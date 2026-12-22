@@ -493,8 +493,8 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "remove", "small"], opts) ==
                {1, "",
                 "ehosctl: The template holds an application's secret as a default; delete " <>
-                  "those first. Run `ehosctl env template show small` to see the " <>
-                  "applications that keep them.\n"}
+                  "those first.\nWhat to do:\n  To see the applications that keep them, run:\n" <>
+                  "  ehosctl env template show small --installation local\n"}
     end
 
     test "leaves out the command to see the applications that keep secrets when the template's name holds a character a terminal acts on",

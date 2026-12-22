@@ -180,7 +180,7 @@ defmodule Ehosctl.Promote do
         valid?: &(PromotionReview.promotion?(&1) and &1["candidate_id"] == options.candidate),
         only: &PromotionReview.kept_promotion/1,
         look: "ehosctl promotions #{Shell.word(app)}",
-        refused: &request_refused(&1, app)
+        refused: &request_refused(&1, app, Keyword.fetch!(opts, :installation))
       ],
       &requested(&1, options.env, Keyword.fetch!(opts, :installation))
     )
@@ -205,23 +205,24 @@ defmodule Ehosctl.Promote do
   end
 
   # What to do after each refusal of a request, with the fields `--json` keeps beside its code.
-  defp request_refused(%{"error" => "already_requested", "waiting" => waiting}, _app)
+  defp request_refused(
+         %{"error" => "already_requested", "waiting" => waiting},
+         _app,
+         installation
+       )
        when is_binary(waiting) do
     word = Shell.word(waiting)
 
-    {"\nPromotion #{Refusal.shown(waiting)} waits there." <>
-       Output.mentioned([
-         " Run ",
-         {:command, "ehosctl promotions show #{word}"},
-         " to read it. To withdraw it and ask for yours, run the command again with " <>
-           "--replace #{word}."
-       ]), %{"waiting" => waiting}}
+    {Failure.new("\nPromotion #{Refusal.shown(waiting)} waits there." <> replace(word),
+       advice: "To read it, run:",
+       to_do: [Config.command("ehosctl promotions show #{word}", installation)]
+     ), %{"waiting" => waiting}}
   end
 
-  defp request_refused(%{"error" => "already_requested"}, _app),
+  defp request_refused(%{"error" => "already_requested"}, _app, _installation),
     do: {" Ask for the promotion again.", %{"waiting" => nil}}
 
-  defp request_refused(%{"error" => "would_be_refused", "refusals" => refusals}, _app)
+  defp request_refused(%{"error" => "would_be_refused", "refusals" => refusals}, _app, _inst)
        when is_list(refusals) do
     refusals = Enum.filter(refusals, &is_binary/1)
 
@@ -236,16 +237,23 @@ defmodule Ehosctl.Promote do
     {more, %{"refusals" => refusals}}
   end
 
-  defp request_refused(%{"error" => code}, app)
+  defp request_refused(%{"error" => code}, app, installation)
        when code in ["not_a_candidate", "not_production"],
        do:
-         Output.mentioned([
-           " Run ",
-           {:command, "ehosctl promotions #{Shell.word(app)}"},
-           " to see the candidates of the application and its production environments."
-         ])
+         Failure.new("",
+           advice:
+             "To see the candidates of the application and its production environments, run:",
+           to_do: [Config.command("ehosctl promotions #{Shell.word(app)}", installation)]
+         )
 
-  defp request_refused(_body, _app), do: nil
+  defp request_refused(_body, _app, _installation), do: nil
+
+  # The id is EHOS's: said only where the option it is given in could be pasted.
+  defp replace(word) do
+    if Output.pastable?("ehosctl promote --replace #{word}"),
+      do: " To withdraw it and ask for yours, run the command again with --replace #{word}.",
+      else: ""
+  end
 
   ## Withdrawing a promotion
 

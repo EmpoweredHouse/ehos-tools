@@ -31,6 +31,8 @@ defmodule Ehosctl.Agreements do
   """
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
+  alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.Refusal
   alias EhosPlatform.Shell
@@ -563,7 +565,7 @@ defmodule Ehosctl.Agreements do
         valid?: &(Map.take(&1, @side_answer) == expected),
         only: &Map.take(&1, @side_answer),
         look: look,
-        refused: &side_refused(&1, look)
+        refused: &side_refused(&1, Config.command(look, Keyword.fetch!(opts, :installation)))
       ],
       fn _answer -> side_decided(action, service, app, env) end
     )
@@ -624,7 +626,7 @@ defmodule Ehosctl.Agreements do
 
   # EHOS says to read the hosts again; the command that reads them.
   defp side_refused(%{"error" => "hosts_changed"}, look),
-    do: Output.mentioned([" ", {:command, look}, " lists them."])
+    do: Failure.new("", advice: "To list them, run:", to_do: [look])
 
   defp side_refused(_body, _look), do: nil
 

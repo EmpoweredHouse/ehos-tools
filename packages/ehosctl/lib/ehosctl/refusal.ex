@@ -112,12 +112,22 @@ defmodule Ehosctl.Refusal do
 
   @doc """
   `error` with `more` added to its message, keeping what it carries for `--json`, and added to the
-  sentence it carries for `--json` where it has one (`Ehosctl.AtCount`).
+  sentence it carries for `--json` where it has one (`Ehosctl.AtCount`). `more` may be an
+  `Ehosctl.Failure`: its words are added, and its advice and commands become what to do
+  ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)).
 
       iex> Ehosctl.Refusal.added({:error, :failed, "Refused.", %{"code" => "in_use"}}, " Look.")
       {:error, :failed, "Refused. Look.", %{"code" => "in_use"}}
+
+      iex> Ehosctl.Refusal.added({:error, :failed, "Refused."},
+      ...>   Ehosctl.Failure.new("", advice: "To see it, run:", to_do: ["ehosctl env show x"]))
+      {:error, :failed,
+       Ehosctl.Failure.new("Refused.", advice: "To see it, run:", to_do: ["ehosctl env show x"])}
   """
-  @spec added(error(), String.t()) :: error()
+  @spec added(error(), String.t() | Failure.t()) :: error()
+  def added(error, %Failure{said: said, advice: advice, to_do: to_do}),
+    do: error |> added(said) |> updated(&Failure.with_to_do(&1, advice, to_do))
+
   def added({:error, kind, message}, more), do: {:error, kind, Failure.added(message, more)}
 
   def added({:error, kind, message, %{"message" => said} = refusal}, more),

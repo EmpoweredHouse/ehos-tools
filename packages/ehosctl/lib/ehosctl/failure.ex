@@ -155,7 +155,7 @@ defmodule Ehosctl.Failure do
   end
 
   # A sentence writes each command between backquotes, so a command that holds one is left out
-  # as well, as `Ehosctl.Output.offered/2` leaves it out, with the advice that introduced it.
+  # as well, as `Ehosctl.Output.mentioned/2` leaves it out, with the advice that introduced it.
   defp spanned(advice, to_do) do
     {advice, commands} = pasted(advice, to_do)
 

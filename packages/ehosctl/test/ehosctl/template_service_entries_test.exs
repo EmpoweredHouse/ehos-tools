@@ -257,8 +257,10 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
 
       assert ehosctl(args, opts) ==
                {1, "",
-                "ehosctl: The hosts sent are not the hosts the service names now in its source. " <>
-                  "`ehosctl env template service-entry list sandbox --app office` lists them.\n"}
+                "ehosctl: The hosts sent are not the hosts the service names now in its source." <>
+                  "\nWhat to do:\n  To list them, run:\n" <>
+                  "  ehosctl env template service-entry list sandbox --app office " <>
+                  "--installation local\n"}
     end
 
     test "says the hosts changed, without the command to read them, when the environment template's name holds a character a terminal acts on",

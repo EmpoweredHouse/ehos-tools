@@ -468,40 +468,32 @@ defmodule Ehosctl.Output do
   def pastable?(command) when is_binary(command), do: EhosPlatform.Shell.pastable?(command)
 
   @typedoc """
-  A sentence that offers commands to paste: ehosctl's words and values shown with
+  A sentence that names commands: ehosctl's words and values shown with
   `Ehosctl.Refusal.shown/1`, and each command as `{:command, command}`, whose values are quoted
   with `EhosPlatform.Shell.word/1`.
   """
   @type offer :: [String.t() | {:command, String.t()}]
 
   @doc """
-  The sentence `parts` make, each command between backquotes, or `otherwise`, a sentence without
-  the commands, when the sentence is not `printable?/1` or a command is not `pastable?/1` or holds
-  a backquote. Each value in a command is quoted with `EhosPlatform.Shell.word/1`, never with
-  `Ehosctl.Refusal.shown/1`, which quotes for a terminal and not for a shell. The commands are
-  given apart from the words, so a backquote in a value shown in the words never moves where a
-  command starts or ends.
+  A sentence that only refers to a command, such as what closes a tunnel, what an earlier step
+  ran, or what a person runs later or only if something holds. The sentence `parts` make, each
+  command between backquotes, or `otherwise`, a sentence without the commands, when the sentence
+  is not `printable?/1` or a command is not `pastable?/1` or holds a backquote. Each value in a
+  command is quoted with `EhosPlatform.Shell.word/1`, never with `Ehosctl.Refusal.shown/1`,
+  which quotes for a terminal and not for a shell. The commands are given apart from the words,
+  so a backquote in a value shown in the words never moves where a command starts or ends.
 
-      iex> Ehosctl.Output.offered([" Run ", {:command, "ehosctl env remove 'x$(id)'"}, " to remove it."])
-      " Run `ehosctl env remove 'x$(id)'` to remove it."
-
-      iex> Ehosctl.Output.offered([" Run ", {:command, "ehosctl env remove 'x\\e[2J'"}, "."])
-      ""
-
-      iex> Ehosctl.Output.offered([" Run ", {:command, "ehosctl env remove '-x'"}, "."], " Remove it.")
-      " Remove it."
-  """
-  @spec offered(offer(), String.t()) :: String.t()
-  def offered(parts, otherwise \\ ""), do: spanned(parts, otherwise)
-
-  @doc """
-  A sentence that only refers to a command, such as what closes a tunnel or what an earlier step
-  ran, with the command between backquotes, or `otherwise`, as `offered/2` checks them. A
-  command a person runs now goes under `next/1` instead, or a warning's commands
+  A command a person runs now goes under `next/1` instead, or a warning's or an error's commands
   ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)).
 
       iex> Ehosctl.Output.mentioned(["It stays open until ", {:command, "ehosctl server tunnel --close"}, "."])
       "It stays open until `ehosctl server tunnel --close`."
+
+      iex> Ehosctl.Output.mentioned(["It stays until ", {:command, "ehosctl env remove 'x$(id)'"}, "."])
+      "It stays until `ehosctl env remove 'x$(id)'`."
+
+      iex> Ehosctl.Output.mentioned(["It stays until ", {:command, "ehosctl env remove 'x\\e[2J'"}, "."])
+      ""
 
       iex> Ehosctl.Output.mentioned(["It stays until ", {:command, "ehosctl env remove '-x'"}, "."], "It stays.")
       "It stays."
@@ -1061,7 +1053,7 @@ defmodule Ehosctl.Output do
 
   # A character a terminal acts on, or that hides or reorders the text around it. A line with one
   # is printed in double quotes, its backslashes doubled, so that what it says is read back
-  # exactly; no line ehosctl offers to paste is one (`offered/1`, `Ehosctl.Failure.pasted/2`),
+  # exactly; no line ehosctl offers to paste is one (`mentioned/2`, `Ehosctl.Failure.pasted/2`),
   # since a shell would expand the `$(…)` that a command's single quotes had kept.
   @acted_on ~r/[\p{Cc}\p{Zl}\p{Zp}]|(?!\x{200C}|\x{200D})\p{Cf}/u
 

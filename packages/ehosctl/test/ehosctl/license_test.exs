@@ -206,8 +206,8 @@ defmodule Ehosctl.LicenseTest do
 
       assert ehosctl(["license", "install", file], opts) ==
                {2, "",
-                "ehosctl: #{message} In ehosctl, run " <>
-                  "`ehosctl license refresh --installation local` to send a report.\n"}
+                "ehosctl: #{message}\nWhat to do:\n  To send a report from ehosctl, run:\n" <>
+                  "  ehosctl license refresh --installation local\n"}
     end
 
     test "refuses a file it cannot read before anything is sent",
@@ -263,7 +263,12 @@ defmodule Ehosctl.LicenseTest do
     Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
   """
 
-  @again " Run `ehosctl license register --installation local` to get a new code.\n"
+  @again [
+    "What to do:",
+    "  To get a new code, run:",
+    "  ehosctl license register --installation local",
+    ""
+  ]
 
   @shown """
   Installation identifier   installation-id
@@ -406,9 +411,8 @@ defmodule Ehosctl.LicenseTest do
 
       assert {1, "", stderr} = ehosctl(~w(license register), opts)
 
-      assert stderr |> String.split("\n") |> Enum.at(-2) ==
-               "ehosctl: A person refused the registration on the license server." <>
-                 String.trim_trailing(@again)
+      assert stderr |> String.split("\n") |> Enum.take(-5) ==
+               ["ehosctl: A person refused the registration on the license server." | @again]
     end
 
     test "stops when another registration replaced this one", %{provider: provider, opts: opts} do
@@ -418,9 +422,11 @@ defmodule Ehosctl.LicenseTest do
 
       assert {1, "", stderr} = ehosctl(~w(license register), opts)
 
-      assert stderr |> String.split("\n") |> Enum.at(-2) ==
+      assert stderr |> String.split("\n") |> Enum.take(-5) == [
                "ehosctl: Someone started another registration of this installation, so this " <>
-                 "code no longer counts." <> String.trim_trailing(@again)
+                 "code no longer counts."
+               | @again
+             ]
     end
 
     test "stops after 65 minutes on this computer's clock, whatever time the code ends",
@@ -431,8 +437,8 @@ defmodule Ehosctl.LicenseTest do
 
       assert {1, "", stderr} = ehosctl(~w(license register), opts)
 
-      assert stderr |> String.split("\n") |> Enum.at(-2) ==
-               "ehosctl: Nobody entered the code in time." <> String.trim_trailing(@again)
+      assert stderr |> String.split("\n") |> Enum.take(-5) ==
+               ["ehosctl: Nobody entered the code in time." | @again]
 
       assert length(FakeProvider.requests(provider, "GET /api/v1/license")) == 781
     end

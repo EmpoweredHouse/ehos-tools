@@ -224,7 +224,7 @@ defmodule Ehosctl.Init do
       ]),
       "",
       "Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.",
-      Output.offered([
+      Output.mentioned([
         "When the repository has its origin remote, run ",
         {:command, "ehosctl link"},
         " in it. Each command there then uses the installation you link."
@@ -232,7 +232,7 @@ defmodule Ehosctl.Init do
       # `enabledPlugins` does not install a plugin, and the `ehos-app` marketplace is read from a
       # file, which only a trusted folder's settings can add (T-16); the review task then prints
       # this machine's install commands (T-53).
-      Output.offered([
+      Output.mentioned([
         "To work with Claude Code, start ",
         {:command, "claude"},
         " in the project and trust the folder. Then run ",

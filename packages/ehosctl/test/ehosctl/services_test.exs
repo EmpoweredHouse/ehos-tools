@@ -410,7 +410,8 @@ defmodule Ehosctl.ServicesTest do
          "invoice-pdf sends data to no host outside the installation in production, so its " <>
            "service agreements need no agreement of the application.", "", 1},
         {"POST", agree, 409, "hosts_changed", changed,
-         " `ehosctl services list office --env production` lists them.", 1},
+         "\nWhat to do:\n  To list them, run:\n" <>
+           "  ehosctl services list office --env production --installation local", 1},
         {"DELETE", withdraw, 403, "forbidden",
          "You cannot agree for office in production. Ask a person who manages role bindings " <>
            "for a role that grants ehos.release.approve for office there.", "", 3},

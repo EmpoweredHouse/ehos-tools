@@ -31,6 +31,8 @@ defmodule Ehosctl.EnvTemplates do
   """
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
+  alias Ehosctl.Failure
   alias Ehosctl.ManifestFile
   alias Ehosctl.Output
   alias Ehosctl.Refusal
@@ -257,11 +259,15 @@ defmodule Ehosctl.EnvTemplates do
   defp run(:remove, parsed, opts) do
     removed = {&same_name?(&1, parsed.args.template), &Map.take(&1, ["name"])}
     # EHOS's refusal says secrets hold it, not whose: `show` names them (eh-os#988).
-    show = "ehosctl env template show #{Shell.word(parsed.args.template)}"
+    show =
+      Config.command(
+        "ehosctl env template show #{Shell.word(parsed.args.template)}",
+        Keyword.fetch!(opts, :installation)
+      )
 
     in_use = fn
       %{"error" => "in_use"} ->
-        Output.offered([" Run ", {:command, show}, " to see the applications that keep them."])
+        Failure.new("", advice: "To see the applications that keep them, run:", to_do: [show])
 
       _other ->
         nil
