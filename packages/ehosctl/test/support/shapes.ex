@@ -195,7 +195,10 @@ defmodule Ehosctl.Shapes do
       )
 
       # As `mix test` fails a run: once it has finished, so `mix check` runs its other steps.
-      System.at_exit(fn _status -> exit({:shutdown, 1}) end)
+      System.at_exit(fn _status ->
+        IO.puts(:stderr, "Exempt commands that broke no rule are listed above (Ehosctl.Shapes).")
+        exit({:shutdown, 1})
+      end)
     end
 
     :ok
@@ -214,7 +217,7 @@ defmodule Ehosctl.Shapes do
     do: [seed =~ ~r/\A\d+\z/ | how_tests_run(args)]
 
   defp how_tests_run([arg | args]),
-    do: [arg in ~w(--warnings-as-errors --trace --cover --slowest) | how_tests_run(args)]
+    do: [arg in ~w(--warnings-as-errors --trace --cover) | how_tests_run(args)]
 
   defp how_tests_run([]), do: []
 
@@ -381,7 +384,7 @@ defmodule Ehosctl.Shapes do
     |> Enum.chunk_by(&(&1 == ""))
     |> Enum.reject(&(hd(&1) == ""))
     |> Enum.map(&hd/1)
-    |> Enum.reject(&(&1 =~ @stderr_starts or &1 =~ ~r/\A([^\n]*\[[^\]]*\]: )+\z/u))
+    |> Enum.reject(&(&1 =~ @stderr_starts or &1 =~ ~r/\A(?:[^\[\n]*\[[^\]\n]*\]: )+\z/u))
     |> Enum.map(&"a block on stderr starts in no shape: #{&1}")
   end
 end
