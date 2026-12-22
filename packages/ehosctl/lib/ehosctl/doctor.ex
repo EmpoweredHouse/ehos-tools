@@ -777,8 +777,12 @@ defmodule Ehosctl.Doctor do
     Output.next([Enum.join(["ehosctl doctor" | given], " ")])
   end
 
+  # A project that is not a GCP project ID stays a placeholder: without it, the rerun would read
+  # the project that GOOGLE_CLOUD_PROJECT names instead.
+  defp given(:gcp_project, ""), do: nil
+
   defp given(:gcp_project, project) when is_binary(project),
-    do: if(Regex.match?(@project_id, project), do: project)
+    do: if(Regex.match?(@project_id, project), do: project, else: "PROJECT")
 
   defp given(_option, value), do: value
 
