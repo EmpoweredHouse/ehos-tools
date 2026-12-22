@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    If `ssh` cannot reach the server, `ehosctl server tunnel`, `ehosctl server admin` and `ehosctl doctor` now say the addresses that SSH admits and how to admit this machine. If the server refuses the key, they say which key to give. Before, they said only that `ssh` could not reach the server.
+time: 2026-12-22T12:35:33.038608+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#157

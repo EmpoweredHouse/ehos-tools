@@ -4565,6 +4565,35 @@ defmodule EhosPlatform.ServerTest do
       refute File.exists?(Path.join(dir, "kubeconfig"))
     end
 
+    # A network that leaves through two addresses, of which `allow` admitted one: the first SSH,
+    # which reads the administrators, times out, and says what SSH admits.
+    test "says which blocks SSH admits when the first SSH does not reach the server",
+         %{opts: opts, dir: dir} do
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        ~s({"ssh_from": ["198.51.100.4/32", "192.0.2.0/24"]})
+      )
+
+      mock_tofu()
+
+      mock_tunnel(
+        administrators: {"ssh: connect to host #{@address} port 22: Operation timed out\n", 255}
+      )
+
+      assert Server.tunnel(opts) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "`ssh` could not reach #{@address}.\nSSH is admitted from 198.51.100.4/32, " <>
+                      "192.0.2.0/24 only. " <> @address_hint,
+                  tool_output: [
+                    {"ssh", "ssh: connect to host #{@address} port 22: Operation timed out\n"}
+                  ]
+                }}
+
+      refute Enum.any?(drain(), &match?({:tunnel, _script, _log, _args}, &1))
+    end
+
     # ehosctl 0.49.0's handover gave a person the private key alone: ssh-keygen reads its public
     # key, and a key it cannot read without a passphrase is refused with the command that helps.
     test "reads the public key from the private key when the .pub is missing", %{
@@ -5554,6 +5583,31 @@ defmodule EhosPlatform.ServerTest do
         refute_received :opened
         File.cp!(opts[:ssh_key] <> ".own", opts[:ssh_key] <> ".pub")
       end
+    end
+
+    # SSH reached the server after the read, to read the CAs and open the tunnel: the read's hint,
+    # to admit this machine, would not help.
+    test "keeps a certificate without the hint when the read of the administrators does not reach the server",
+         %{opts: opts, dir: dir, ca: ca, server_ca: server_ca} do
+      record_administrator(dir, "ada", "1a2b3c4d")
+      mock_tofu()
+      mock_cluster(ca, server_ca)
+      assert {:ok, _issued} = Server.tunnel(opts)
+      _calls = cluster_calls()
+      assert_received :opened
+
+      timed_out = "ssh: connect to host #{@address} port 22: Operation timed out"
+      mock_cluster(ca, server_ca, & &1, administrators: {timed_out, 255})
+
+      assert {:ok, %Report{warnings: [kept]}} = Server.tunnel(opts)
+
+      assert kept ==
+               {"The tunnel uses the certificate of ada (ehos-administrator:ada:1a2b3c4d) that " <>
+                  "the kubeconfig holds, because ehosctl could not read the installation " <>
+                  "administrators of ehos-trial.",
+                "`ssh` could not reach #{@address}. The certificate works until it expires, or " <>
+                  "until an installation administrator removes ada. Run the command again when " <>
+                  "the cluster answers.\nssh: #{timed_out}"}
     end
 
     # CodeRabbit on #1130: the fingerprint recorded with the administrator is the one of the key

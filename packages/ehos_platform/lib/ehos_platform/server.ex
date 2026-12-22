@@ -1262,8 +1262,11 @@ defmodule EhosPlatform.Server do
 
   defp kept_for({:error, _unread}, _server, _user, message), do: {:error, message}
 
+  # The read's hint, after its first line, is left out: the tunnel reached the server over SSH
+  # after the read, so admitting this machine or giving another key would not help.
   defp kept_certificate(true, server, kept, message) do
     {said, printed} = Failure.parts(message)
+    [said | _hint] = String.split(said, "\n", parts: 2)
 
     {:ok, server,
      [
@@ -3937,9 +3940,13 @@ defmodule EhosPlatform.Server do
     end
   end
 
-  # A server that refused the key answered: the address is admitted, and the key is the cause
-  # (ehos-tools#656).
-  defp ssh_hint(server, output) do
+  @doc """
+  What to do when `ssh` to the server failed after printing `output`, on a line of its own: the
+  key's hint when the server refused the key, which shows that the address is admitted; else the
+  blocks SSH admits, and how to admit this machine's addresses.
+  """
+  @spec ssh_hint(t(), String.t()) :: String.t()
+  def ssh_hint(server, output) do
     if output =~ "Permission denied (publickey",
       do: key_hint(server),
       else: address_hint(server)

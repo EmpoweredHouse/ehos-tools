@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    If `ssh` cannot reach the server, the error of `EhosPlatform.Server.Administrators.read/2` now says the addresses that SSH admits and how to admit this machine, or, if the server refused the key, which key to give. `EhosPlatform.Server.ssh_hint/2`, which gives that advice, is now public. `ehosctl server tunnel`, `ehosctl server admin` and `ehosctl doctor` show it.
+time: 2026-12-22T12:35:33.038608+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#157
