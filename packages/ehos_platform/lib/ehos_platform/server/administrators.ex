@@ -450,7 +450,7 @@ defmodule EhosPlatform.Server.Administrators do
        ) do
     server.clock.sleep(@pause)
 
-    case read(server, address) do
+    case reread(server, address) do
       {:ok, state} -> keys_gone(state, server, name, plan)
       {:error, message} -> {:error, done_before(message, plan.steps)}
     end
@@ -582,7 +582,7 @@ defmodule EhosPlatform.Server.Administrators do
   defp read_first(server, address, name) do
     with :ok <- addable(name),
          {:ok, context} <- context(server),
-         {:ok, state} <- read(server, address),
+         {:ok, state} <- reread(server, address),
          do: {:ok, state, context}
   end
 
@@ -789,14 +789,15 @@ defmodule EhosPlatform.Server.Administrators do
   bindings, the roles and the CSRs.
 
   An `ssh` that could not reach the server says what to do, as `EhosPlatform.Server.ssh_hint/2`
-  does: this read is the first SSH of each command that works on the administrators, and of
-  `tunnel`.
+  does: `tunnel`, `admin add`, `admin remove` and `admin list` read the server first.
   """
   @spec read(Server.t(), String.t()) :: {:ok, state()} | {:error, Failure.message()}
   def read(server, address), do: read(server, address, &Server.ssh_hint(server, &1))
 
-  # A read again right after a write has no hint: SSH reached the server a moment before, and the
-  # caller's own sentence goes on after the message.
+  # A read after SSH reached the server a moment before, as after a write or in `up`, gives no
+  # hint: what it says to do, to admit this machine or give another key, would not help.
+  defp reread(server, address), do: read(server, address, fn _output -> "" end)
+
   defp read(server, address, hint) do
     case Server.on_server(server, address, @read_script) do
       {output, 0} ->
@@ -1633,8 +1634,12 @@ defmodule EhosPlatform.Server.Administrators do
   defp change(server, address, planner, state \\ nil),
     do: attempt(%{server: server, address: address, planner: planner, first: nil}, 1, state)
 
+  defp attempt(run, 1, nil) do
+    with {:ok, state} <- read(run.server, run.address), do: attempt(run, 1, state)
+  end
+
   defp attempt(run, attempt, nil) do
-    with {:ok, state} <- read(run.server, run.address), do: attempt(run, attempt, state)
+    with {:ok, state} <- reread(run.server, run.address), do: attempt(run, attempt, state)
   end
 
   defp attempt(run, attempt, state) do
@@ -1786,7 +1791,7 @@ defmodule EhosPlatform.Server.Administrators do
   # else `:changed`, and `change/4` reads and plans again, from a file that holds none of this
   # write's own change when the agent wrote back the file it read before.
   defp confirmed(:moved, server, address, contents) do
-    case read(server, address, fn _output -> "" end) do
+    case reread(server, address) do
       {:ok, state} ->
         kept(state, contents)
 

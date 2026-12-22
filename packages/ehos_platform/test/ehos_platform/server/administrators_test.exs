@@ -8,6 +8,7 @@ defmodule EhosPlatform.Server.AdministratorsTest do
   alias EhosPlatform.EnvMock
   alias EhosPlatform.Failure
   alias EhosPlatform.Report
+  alias EhosPlatform.Server
   alias EhosPlatform.Server.Administrators
   alias EhosPlatform.Server.AuthorizedKeys
   alias EhosPlatform.Source
@@ -1491,6 +1492,89 @@ defmodule EhosPlatform.Server.AdministratorsTest do
                   "instance and of the project in GCP.\nBefore this, ehosctl changed the server: " <>
                   "wrote authorized_keys. Run " <>
                   "the command again to finish."}
+    end
+
+    # A network that leaves through more than one address: the first SSH of a command says what
+    # SSH admits, and how to admit this machine.
+    test "add says which blocks SSH admits when its first SSH does not reach the server", %{
+      opts: opts,
+      public_key: public_key
+    } do
+      File.write!(
+        Path.join([opts[:home], "trial", "server.tfvars.json"]),
+        Jason.encode!(%{
+          "ssh_public_key" => "#{line(@shared)} operator",
+          "ssh_from" => ["198.51.100.4/32"]
+        })
+      )
+
+      timed_out = "ssh: connect to host #{@address} port 22: Operation timed out\n"
+      mock_server(read: {timed_out, 255})
+
+      assert Administrators.add("bob", public_key, opts) ==
+               {:error,
+                Failure.new(
+                  "`ssh` could not reach #{@address}.\nSSH is admitted from 198.51.100.4/32 " <>
+                    "only. If this machine's public address changed since SSH admitted it, run " <>
+                    "`ehosctl server allow`. It admits the current addresses of this machine " <>
+                    "for your name, and changes nothing else. A network can also reach the " <>
+                    "internet through more than one address, and SSH may leave through one " <>
+                    "that was not seen: give each of them to `allow` with `--address`, as " <>
+                    "`<address>/32`, or the range your provider assigns from, /16 or narrower",
+                  "ssh",
+                  timed_out
+                )}
+
+      assert [{:ssh, _read, []}] = calls()
+    end
+
+    # SSH reached the server a moment before: admitting this machine would not help.
+    test "add says no more than that ssh could not reach the server when it reads again after a write",
+         %{opts: opts, public_key: public_key} do
+      timed_out = "ssh: connect to host #{@address} port 22: Operation timed out\n"
+      expect(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_server(
+        read: [read_output("#{line(@ada)} ehos-administrator:ada:1a2b3c4d\n"), {timed_out, 255}],
+        write: 76
+      )
+
+      assert Administrators.add("bob", public_key, Keyword.put(opts, :clock, ClockMock)) ==
+               {:error, Failure.new("`ssh` could not reach #{@address}.", "ssh", timed_out)}
+
+      assert [{:ssh, _read, []}, {:sh, _refused, _written}, {:ssh, _read_again, []}] = calls()
+    end
+
+    test "remove on GCP says no more than that ssh could not reach the server when it reads again after the removal",
+         %{opts: opts} do
+      File.write!(Path.join([opts[:home], "trial", "installation.json"]), ~s({"provider": "gcp"}))
+      timed_out = "ssh: connect to host #{@address} port 22: Operation timed out\n"
+
+      keys =
+        "#{line(@ada)} ehos-administrator:ada:1a2b3c4d\n#{line(@bob)} ehos-administrator:bob:2b3c4d5e\n"
+
+      expect(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_server(read: [read_output(keys, [binding("ada", "1a2b3c4d")]), {timed_out, 255}])
+
+      assert Administrators.remove("bob", Keyword.put(opts, :clock, ClockMock)) ==
+               {:error,
+                Failure.new(
+                  "`ssh` could not reach #{@address}.\nBefore this, ehosctl changed the server: " <>
+                    "wrote authorized_keys. Run the command again to finish.",
+                  "ssh",
+                  timed_out
+                )}
+    end
+
+    # In `up`, SSH reached the server a moment before the read.
+    test "first says no more than that ssh could not reach the server", %{opts: opts} do
+      timed_out = "ssh: connect to host #{@address} port 22: Operation timed out\n"
+      mock_server(read: {timed_out, 255})
+      {:ok, server, address} = Server.connect(opts)
+
+      assert Administrators.first(server, address, "ada", :none) ==
+               {:error, Failure.new("`ssh` could not reach #{@address}.", "ssh", timed_out)}
     end
 
     # eh-os#1836: a remove that stops between the two leaves a binding that the person cannot reach
