@@ -81,14 +81,17 @@ defmodule Ehosctl.EnvParkedTest do
 
       {0, stdout, ""} = ehosctl(["env", "parked", "list", "staging"], opts)
 
-      assert stdout =~ "! The store of parked messages is full."
+      assert stdout =~ "of all applications there\n\n! The store of parked messages is full."
       assert stdout =~ ~r/drop +office_sledger +each one/
       assert stdout =~ "Lost: the stream dropped these messages"
       refute stdout =~ "did not see"
 
       api(provider, "GET", @path, 200, environment(parked(%{"unseen" => 4})))
       {0, stdout, ""} = ehosctl(["env", "parked", "list", "staging"], opts)
-      assert stdout =~ "! The operator did not see 4 messages in time to park them."
+
+      assert stdout =~
+               "of all applications there\n\n" <>
+                 "! The operator did not see 4 messages in time to park them."
     end
 
     test "says when EHOS could not read them", %{provider: provider, opts: opts} do

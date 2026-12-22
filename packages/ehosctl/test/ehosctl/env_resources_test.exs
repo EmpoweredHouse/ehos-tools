@@ -997,6 +997,24 @@ defmodule Ehosctl.EnvResourcesTest do
       assert stdout =~ ~r/production +ledger +ehos_ledger_production/
     end
 
+    test "shows a resource the chart no longer lists with its warning apart from its values",
+         %{provider: provider, opts: opts} do
+      unlisted = %{@shown | "listed" => false}
+      api(provider, "GET", "/api/v1/resources/billing-db", 200, %{"resource" => unlisted})
+
+      {0, stdout, ""} = ehosctl(["resources", "show", "billing-db"], opts)
+
+      assert stdout =~
+               """
+                 Check      Does not pass, 18 November 2026, 10:42 UTC
+
+               ! The chart no longer lists this resource.
+                 EHOS keeps it for its resource bindings and refuses a new one.
+
+               EHOS takes no backup of this database\
+               """
+    end
+
     test "shows a resource not classified yet with <none> as what it serves",
          %{provider: provider, opts: opts} do
       unclassified = %{@shown | "serves" => nil}

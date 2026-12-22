@@ -1013,6 +1013,8 @@ defmodule Ehosctl.ServerExportTest do
 
       {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
 
+      assert stdout =~ ~r/\S\n\n! The state passphrase is not kept on this computer\./
+
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
