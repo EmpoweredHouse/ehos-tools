@@ -296,7 +296,7 @@ defmodule Ehosctl.TemplateTest do
     end
   end
 
-  describe "install_expression/1" do
+  describe "install_expression/2" do
     test "passes the pinned version's requirement to Igniter with the commit" do
       {:ok, {:ehos_app, _requirement, opts} = dep} = Template.install_dep()
 

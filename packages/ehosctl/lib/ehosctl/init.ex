@@ -259,10 +259,16 @@ defmodule Ehosctl.Init do
     # Once generation has started the directory exists, and a second `init` refuses it,
     # so a failure from here on says what is left behind. After generation the project
     # is complete, and a failure says which setup step to finish by hand.
+    again = "ehosctl init " <> Shell.word(name) <> holder_option(holder)
+
+    # `Failure` leaves out a command that is not safe to paste, such as one whose holder has a
+    # backslash, and with it advice that ends in a colon.
     left_behind =
       Failure.new(" #{name}/ can be half generated.",
-        advice: "Remove #{name}/, then run the command again:",
-        to_do: ["ehosctl init " <> Shell.word(name) <> again(holder)]
+        advice:
+          "Remove #{name}/, then run the command again" <>
+            if(Shell.pastable?(again), do: ":", else: "."),
+        to_do: [again]
       )
 
     [
@@ -404,8 +410,8 @@ defmodule Ehosctl.Init do
   end
 
   # The option as the person gave it, for the command that runs `init` again.
-  defp again(nil), do: ""
-  defp again(holder), do: " --license-holder=" <> Shell.word(holder)
+  defp holder_option(nil), do: ""
+  defp holder_option(holder), do: " --license-holder=" <> Shell.word(holder)
 
   # What `igniter.new` would have committed, had it run last. The first branch is `main`, not
   # `init.defaultBranch`, whose default is still `master` in the git most Linux distributions

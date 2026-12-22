@@ -63,13 +63,27 @@ defmodule Ehosctl.InitTest do
                 "well, or leave them out.\n"}
   end
 
-  test "--license-holder reaches the installer, and the command that runs init again",
-       %{tmp_dir: dir} do
-    {3, "", stderr, ran} =
-      init(["shop"], archives: dir, license_holder: "Acme Ltd", status: failing_at("run"))
+  test "--license-holder reaches the installer from the command line", %{tmp_dir: dir} do
+    stub_programs(status: 0)
 
-    assert ran == Enum.take(runs("shop", dir, "Acme Ltd"), 8)
-    assert String.ends_with?(stderr, "\n  ehosctl init shop --license-holder='Acme Ltd'\n")
+    assert {0, @created, _stderr} =
+             ehosctl(["init", "shop", "--license-holder", "Acme Ltd"], archives: dir)
+
+    assert ran() == runs("shop", dir, "Acme Ltd")
+  end
+
+  test "a failure keeps --license-holder in the command that runs init again", %{tmp_dir: dir} do
+    opts = [archives: dir, status: failing_at("run")]
+
+    {3, "", stderr, _ran} = init(["shop"], [license_holder: "Acme Ltd"] ++ opts)
+
+    assert stderr =~
+             "  Remove shop/, then run the command again:\n" <>
+               "  ehosctl init shop --license-holder='Acme Ltd'\n"
+
+    # A command with a backslash is not offered, since fish reads one in another way.
+    {3, "", stderr, _ran} = init(["shop"], [license_holder: ~S(A\B)] ++ opts)
+    assert String.ends_with?(stderr, "  Remove shop/, then run the command again.\n")
   end
 
   # The installer refuses a line break too, but Igniter then still answers `:ok`.
@@ -446,6 +460,17 @@ defmodule Ehosctl.InitTest do
   # step's arguments; mise and git are where `:mise` and `:git` say, `nil` for none. Hex's install
   # for the generators prints a line, as Mix does.
   defp init(argv, opts) do
+    stub_programs(opts)
+    opts = Keyword.drop(opts, [:status, :mise, :git])
+
+    {{code, stdout}, stderr} =
+      with_io(:stderr, fn -> with_io(fn -> Ehosctl.Init.run(argv, opts) end) end)
+
+    {code, stdout, stderr, ran()}
+  end
+
+  # Every program is found and answers `opts[:status]`, and `ran/0` gives what ran.
+  defp stub_programs(opts) do
     parent = self()
     status = Keyword.get(opts, :status, 0)
 
@@ -466,13 +491,6 @@ defmodule Ehosctl.InitTest do
     }
 
     stub(Ehosctl.OSMock, :find_executable, &Map.get(found, &1))
-
-    opts = Keyword.drop(opts, [:status, :mise, :git])
-
-    {{code, stdout}, stderr} =
-      with_io(:stderr, fn -> with_io(fn -> Ehosctl.Init.run(argv, opts) end) end)
-
-    {code, stdout, stderr, ran()}
   end
 
   # What `init` says on stderr for `shop` before the step `step`, the generators' archives
