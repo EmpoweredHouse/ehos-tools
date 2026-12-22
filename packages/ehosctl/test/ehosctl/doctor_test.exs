@@ -571,6 +571,18 @@ defmodule Ehosctl.DoctorTest do
              ghcr_token: "not set",
              ready: false
            }
+
+    stub_home(empty)
+
+    assert {1, output, ""} = ehosctl(["doctor"], [])
+
+    assert output |> String.split("\n\n") |> Enum.at(2) == """
+           Cloud accounts
+           Oracle Cloud   ✗ #{oci_none(empty).detail}
+           AWS            ✗ no profile default in ~/.aws
+           GCP            ✗ no application credentials
+           OVHcloud       ✗ no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE\
+           """
   end
 
   test "a FIFO or a device where ~/.oci/config should be is not read", %{tmp_dir: home} do

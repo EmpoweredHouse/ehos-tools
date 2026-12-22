@@ -697,11 +697,14 @@ defmodule Ehosctl.Doctor do
       Enum.map(report.tools, &tool_field(&1, :failed)) ++
         [{"ssh", marked(report.ssh == "found", :failed, report.ssh)}]
 
+    # `server up` needs one account, any of them: with none found, each line is what is missing.
+    lacking = if Enum.any?(report.accounts, &(&1.state == "found")), do: :unchanged, else: :failed
+
     accounts =
       for account <- report.accounts,
           do:
             {provider_name(account.provider),
-             marked(account.state == "found", :unchanged, account.detail)}
+             marked(account.state == "found", lacking, account.detail)}
 
     policies =
       for policy <- report.gcp_policies,
