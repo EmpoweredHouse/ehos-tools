@@ -287,12 +287,12 @@ defmodule Ehosctl.RoleBindingsTest do
 
              ehos.people_reader
              Description    Sees the people.
-             Bound          only at the whole platform
+             Can be bound   only at the whole platform
              Capabilities   ehos.people.read: Read the people.
 
              ehos.process_owner
              Description    Approves a promotion.
-             Bound          in an environment, only in production
+             Can be bound   in an environment, only in production
              Capabilities   ehos.release.approve: Approve a promotion.
              """
 

@@ -719,7 +719,9 @@ defmodule Ehosctl.License do
   defp online_fields(_reading), do: []
 
   defp enterprise_fields(reading) when not is_map_key(reading, "enterprise_request"), do: []
-  defp enterprise_fields(%{"enterprise_request" => nil}), do: [{"Enterprise request", "never asked"}]
+
+  defp enterprise_fields(%{"enterprise_request" => nil}),
+    do: [{"Enterprise request", "never asked"}]
 
   defp enterprise_fields(%{"enterprise_request" => request}),
     do: [

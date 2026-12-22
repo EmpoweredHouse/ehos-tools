@@ -919,10 +919,10 @@ defmodule Ehosctl.RoleBindings do
   defp includes([]), do: nil
   defp includes(names), do: {"Includes", Enum.map_join(names, ", ", &Refusal.shown/1)}
 
-  defp bound(%{"platform_only" => true}), do: {"Bound", "only at the whole platform"}
+  defp bound(%{"platform_only" => true}), do: {"Can be bound", "only at the whole platform"}
 
   defp bound(%{"production_only" => true}),
-    do: {"Bound", "in an environment, only in production"}
+    do: {"Can be bound", "in an environment, only in production"}
 
   defp bound(_role), do: nil
 
