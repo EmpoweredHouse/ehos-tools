@@ -1,6 +1,7 @@
 defmodule Ehosctl.RefusalTest do
   use Ehosctl.Case, async: true
 
+  alias Ehosctl.Failure
   alias Ehosctl.Refusal
 
   doctest Ehosctl.Refusal
@@ -206,6 +207,33 @@ defmodule Ehosctl.RefusalTest do
     assert Refusal.added({:error, :failed, "At the count.\nThe list.", refusal}, " Look.") ==
              {:error, :failed, "At the count.\nThe list. Look.",
               %{"code" => "too_many_ephemeral", "message" => "At the count. Look."}}
+  end
+
+  test "the commands added to a refusal reach the sentence --json prints of it too" do
+    refusal = %{"code" => "too_many_ephemeral", "message" => "At the count."}
+    more = Failure.new(" Look.", advice: "To see them, run:", to_do: ["ehosctl env list"])
+
+    assert Refusal.added({:error, :failed, "At the count.\nThe list.", refusal}, more) ==
+             {:error, :failed,
+              Failure.new("At the count.\nThe list. Look.",
+                advice: "To see them, run:",
+                to_do: ["ehosctl env list"]
+              ),
+              %{
+                "code" => "too_many_ephemeral",
+                "message" => "At the count. Look. To see them, run: `ehosctl env list`."
+              }}
+  end
+
+  test "an error that already says what to do keeps its commands, and says the added ones" do
+    expired = Failure.new("Expired.", to_do: ["ehosctl login --installation office"])
+    more = Failure.new(" Decided.", advice: "To see its state, run:", to_do: ["ehosctl apps"])
+
+    assert Refusal.added({:error, :not_signed_in, expired}, more) ==
+             {:error, :not_signed_in,
+              Failure.new("Expired. Decided. To see its state, run: `ehosctl apps`.",
+                to_do: ["ehosctl login --installation office"]
+              )}
   end
 
   test "every code refusals.md names has its kind" do
