@@ -860,7 +860,10 @@ defmodule Ehosctl.PeopleTest do
       sign_out_answers(provider, fn _ -> {200, %{"signed_out" => 0}} end)
 
       assert ehosctl(["people", "sign-out", "alan@example.com"], opts) ==
-               {0, "· alan@example.com had no terminal signed in.\n", ""}
+               {0, "· No terminal of alan@example.com was signed in.\n", ""}
+
+      assert ehosctl(["people", "sign-out", "6f1c-ada"], opts) ==
+               {0, "· No terminal of the person 6f1c-ada was signed in.\n", ""}
 
       assert ehosctl(["people", "sign-out", "6f1c-ada", "--json"], opts) ==
                {0, ~s({"signed_out":0}\n), ""}
@@ -874,6 +877,7 @@ defmodule Ehosctl.PeopleTest do
              ]
 
       assert requests(provider, "DELETE /api/v1/people/6f1c-ada/terminals") == [
+               sign_out_request("6f1c-ada"),
                sign_out_request("6f1c-ada"),
                sign_out_request("6f1c-ada")
              ]

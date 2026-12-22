@@ -569,7 +569,7 @@ defmodule Ehosctl.People do
 
     case count do
       0 ->
-        Output.outcome(:unchanged, "#{named(person)} had no terminal signed in.")
+        Output.outcome(:unchanged, "No terminal of #{named(person)} was signed in.")
 
       1 ->
         Output.outcome(
