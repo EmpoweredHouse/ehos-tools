@@ -62,11 +62,12 @@ On a smaller server, these problems can occur:
   pods.
 
 The warning gives the size that the server needs. For a server on Oracle Cloud, it also gives the
-command that changes the size, such as `ehosctl server up --memory-gb 6`. That command stops the
-server and starts it again. The console and each application do not answer during that time.
+command that changes the size, such as
+`ehosctl server up --memory-gb 6 --installation acme`. That command stops the server and starts it
+again. The console and each application do not answer during that time.
 
-Each application and each environment needs more memory than this minimum. `install` does not
-calculate that.
+This minimum is for one application and its environments. Each application or environment that you
+add needs more memory. `install` does not calculate how much.
 
 ## Choose the address of the console
 

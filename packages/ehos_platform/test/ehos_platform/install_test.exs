@@ -2177,6 +2177,26 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # Without the name, the command resizes whichever server is the operator's default.
+    test "names the installation in the command that gives a larger server", %{opts: opts} do
+      record_calls([{capacity_step(), {"1/4Gi", 0}}])
+      test = self()
+
+      opts =
+        Keyword.merge(opts,
+          name_option: "--installation",
+          name_in_commands: true,
+          progress: &send(test, {:progress, &1})
+        )
+
+      assert {:ok, _report} = Install.server(opts)
+
+      assert [advice] = for({:progress, {:warning, _short, advice}} <- drain(), do: advice)
+
+      assert advice =~
+               "run `ehosctl server up --ocpus 2 --memory-gb 6 --installation trial`."
+    end
+
     test "gives the minimum server, for a caller that holds EHOS's requests to it" do
       assert Install.minimum_server() == %{memory_mib: 4952, millicores: 2000}
     end

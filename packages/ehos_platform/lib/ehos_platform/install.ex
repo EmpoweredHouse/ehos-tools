@@ -386,7 +386,7 @@ defmodule EhosPlatform.Install do
            clock: Keyword.get(opts, :clock, ClockImpl),
            server_command: server_command
          },
-         :ok <- reachable(target, tunnel),
+         :ok <- reachable(target, opts),
          {:ok, uncapped} <- ingress_uncapped(target, uncapped_given),
          target = %{target | ingress_uncapped: uncapped},
          # eh-os#823: what refuses is decided before k3s's Traefik is switched out, which takes
@@ -2445,28 +2445,28 @@ defmodule EhosPlatform.Install do
          "--host must be a lowercase DNS name of three labels or more, such as ehos.example.org"}
   end
 
-  # The CPUs and memory the nodes have are read with them, on one line, for `room/2`.
-  defp reachable(target, tunnel) do
+  # The CPUs and memory the nodes have are read with them, on one line, for `room/3`.
+  defp reachable(target, opts) do
     capacity = "{.items[*].status.capacity.cpu}/{.items[*].status.capacity.memory}"
     args = ["get", "nodes", "-o", "jsonpath=" <> capacity]
 
     case target.runner.run("kubectl", kubectl_args(target, args)) do
       {output, 0} ->
-        room(target, output)
+        room(target, opts, output)
         recent_kubernetes(target)
 
       {output, status} when is_integer(status) ->
         {:error,
          "The cluster does not answer through the tunnel (exit status #{status}). Open it with " <>
-           "#{tunnel}:\n" <> output}
+           "#{tunnel_command(opts)}:\n" <> output}
 
       result ->
         failure("kubectl", result)
     end
   end
 
-  # eh-os D-241: 130% of the most memory the reference installation was measured to use, and the
-  # CPUs its pods request.
+  # eh-os D-241: 130% of the most memory the reference installation was measured to use. EHOS's pods
+  # request about one CPU, so an application's pods and its grants Job need a second.
   @minimum_memory_mib 4952
   @minimum_millicores 2000
   # The size a provider sells that has the minimum once the kernel kept its part.
@@ -2489,7 +2489,7 @@ defmodule EhosPlatform.Install do
   # starts, are never scheduled, and its deployment waits. Said, not refused: a cluster sized
   # otherwise may still fit one small application. What the node has is compared, since the memory
   # k3s reserves for itself is part of the minimum. A size not read or not understood is not judged.
-  defp room(target, output) do
+  defp room(target, opts, output) do
     {millicores, memory} = capacity(output)
 
     short =
@@ -2502,7 +2502,7 @@ defmodule EhosPlatform.Install do
            "#{all(short, :needs)}.",
          Enum.map_join(short, " ", & &1.risk) <>
            " Give the server #{all(short, :give)}. On Oracle, run " <>
-           "`#{target.server_command} up #{Enum.map_join(short, " ", & &1.oracle)}`."}
+           suggested(opts, "up " <> Enum.map_join(short, " ", & &1.oracle)) <> "."}
       )
     end
 
@@ -2555,7 +2555,7 @@ defmodule EhosPlatform.Install do
 
   # eh-os D-148, eh-os#923: on Kubernetes 1.36 and before, EHOS's isolation policy, once deleted
   # and made again on a running API server, refuses every new environment's pods until the API
-  # server restarts; 1.37 fixed it. Said, not refused, as `room/2` says: a cluster ehosctl did not
+  # server restarts; 1.37 fixed it. Said, not refused, as `room/3` says: a cluster ehosctl did not
   # make is its owner's to upgrade (eh-os D-79). The API server's own `/version` is read, since the
   # bug is its own: `kubectl version` adds the client's, and a warning after its JSON when the two
   # are more than a minor apart. One not read or not understood is not judged.
@@ -3731,7 +3731,8 @@ defmodule EhosPlatform.Install do
   # about what CPU it uses between bursts, so the scheduler keeps room for it; Traefik's are set at
   # its values below. The requests come out of what an installation has for EHOS.
   #
-  # eh-os D-241: each has a memory limit too, the larger of twice its request and 128Mi above it.
+  # eh-os D-241: each controller has a memory limit too, the larger of twice its request and 128Mi
+  # above it; Traefik's, sized for its connections, is at its values.
   # The kubelet never evicts these pods, so without one a controller that leaked could take the
   # node's memory; past it, Kubernetes restarts that controller alone. None has a CPU limit, which
   # would slow its start.
