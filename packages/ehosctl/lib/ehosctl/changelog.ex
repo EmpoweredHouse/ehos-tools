@@ -245,6 +245,11 @@ defmodule Ehosctl.Changelog do
 
   defp left_out(_component, _since, []), do: nil
 
+  defp left_out(component, since, [release]),
+    do:
+      "1 older release newer than #{since}, #{release.version}, is left out: its notes are at " <>
+        "https://github.com/#{GitHub.repository(component)}/releases."
+
   defp left_out(component, since, left_out),
     do:
       "#{length(left_out)} older releases newer than #{since}, up to " <>

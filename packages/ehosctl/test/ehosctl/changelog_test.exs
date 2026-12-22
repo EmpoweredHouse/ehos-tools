@@ -272,6 +272,24 @@ defmodule Ehosctl.ChangelogTest do
                "at https://github.com/EmpoweredHouse/ehos-tools/releases.\n"
   end
 
+  test "says when one older release is left out", %{github: github, opts: opts} do
+    FakeGitHub.releases(
+      github,
+      "EmpoweredHouse/ehos-tools",
+      for(minor <- 1..51, do: {"v1.#{minor}.0", %{"body" => "Notes of 1.#{minor}.0."}})
+    )
+
+    {0, stdout, ""} = ehosctl(["changelog", "ehosctl", "--since", "1.0.0"], opts)
+
+    assert String.starts_with?(stdout, "✓ 51 releases of ehosctl are newer than 1.0.0.\n\n")
+
+    assert String.ends_with?(
+             stdout,
+             "  Notes of 1.2.0.\n\n1 older release newer than 1.0.0, 1.1.0, is left out: its " <>
+               "notes are at https://github.com/EmpoweredHouse/ehos-tools/releases.\n"
+           )
+  end
+
   test "reads the release.json files to match a locked commit several at a time",
        %{github: github, opts: opts, tmp_dir: tmp_dir} do
     {commit, _read} = contract_releases(github, "1", 300)
