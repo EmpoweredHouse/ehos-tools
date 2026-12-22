@@ -103,7 +103,21 @@ defmodule Ehosctl.Changelog do
   defp web(component, [newest | _]) do
     # Waited for: the binary halts as soon as the command returns.
     :ok = Ehosctl.Browser.current().open(newest.url, wait: true)
-    {:ok, %{text: newest.url, json: %{component: component, url: newest.url}}}
+
+    {:ok,
+     %{
+       text:
+         Output.lines([
+           # The opener says nothing of whether a browser opened (`Ehosctl.Browser.open/2`).
+           Output.outcome(
+             :done,
+             "The newest release of #{component} is #{newest.version}.",
+             "If the browser does not open the notes, go to this address:"
+           ),
+           Output.values([{"Address", newest.url}])
+         ]),
+       json: %{component: component, url: newest.url}
+     }}
   end
 
   defp web(component, []), do: {:error, :failed, "#{component} has no release yet."}
@@ -123,16 +137,11 @@ defmodule Ehosctl.Changelog do
         |> Enum.map(fn {:ok, read} -> read end)
 
       text =
-        case left_out do
-          [] ->
-            text(component, since, releases, read)
-
-          _more ->
-            text(component, since, releases, read) <>
-              "\n\n#{length(left_out)} older releases newer than #{since}, up to " <>
-              "#{hd(left_out).version}, are left out: their notes are at " <>
-              "https://github.com/#{GitHub.repository(component)}/releases."
-        end
+        Output.lines([
+          text(component, since, releases, read, length(newer)),
+          "",
+          left_out(component, since, left_out)
+        ])
 
       {:ok,
        %{text: text, json: Map.put(json(component, since, read), :left_out, length(left_out))}}
@@ -214,14 +223,40 @@ defmodule Ehosctl.Changelog do
        "The #{component} in use is not known: #{String.trim_trailing(why, ".")}. Say which " <>
          "version to start after with --since."}
 
-  defp text(component, since, releases, []) do
-    case releases do
-      [] -> "#{component} has no release yet."
-      [newest | _] -> "Nothing newer than #{since}: the newest #{component} is #{newest.version}."
-    end
+  defp text(component, _since, [], [], _newer),
+    do: Output.outcome(:unchanged, "#{component} has no release yet.")
+
+  defp text(component, since, [newest | _], [], _newer),
+    do:
+      Output.outcome(
+        :unchanged,
+        "Nothing newer than #{since}.",
+        "The newest #{component} is #{newest.version}."
+      )
+
+  defp text(component, since, _releases, read, newer) do
+    Output.lines([
+      Output.outcome(:done, "#{newer(newer, component)} newer than #{since}."),
+      "",
+      Ehosctl.ReleaseNotes.framed(component, read)
+    ])
   end
 
-  defp text(component, _since, _releases, read), do: Ehosctl.ReleaseNotes.printed(component, read)
+  defp newer(1, component), do: "1 release of #{component} is"
+  defp newer(count, component), do: "#{count} releases of #{component} are"
+
+  defp left_out(_component, _since, []), do: nil
+
+  defp left_out(component, since, [release]),
+    do:
+      "1 older release newer than #{since}, #{release.version}, is left out: its notes are at " <>
+        "https://github.com/#{GitHub.repository(component)}/releases."
+
+  defp left_out(component, since, left_out),
+    do:
+      "#{length(left_out)} older releases newer than #{since}, up to " <>
+        "#{hd(left_out).version}, are left out: their notes are at " <>
+        "https://github.com/#{GitHub.repository(component)}/releases."
 
   defp json(component, since, read) do
     %{

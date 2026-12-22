@@ -57,7 +57,7 @@ defmodule Ehosctl.InstallationsTest do
     test "says so when there are none", %{tmp_dir: dir} do
       assert ehosctl(["installations", "list"], config_dir: Path.join(dir, "empty")) ==
                {0,
-                "No installations. An installation shows here after you sign in to it " <>
+                "· No installations.\n  An installation shows here after you sign in to it " <>
                   "with `ehosctl login`.\n", ""}
     end
 
@@ -84,7 +84,7 @@ defmodule Ehosctl.InstallationsTest do
   describe "installations use" do
     test "makes one current, and the next list says so", %{tmp_dir: dir} do
       assert ehosctl(["installations", "use", "staging"], config_dir: dir) ==
-               {0, "staging is the current installation.\n", ""}
+               {0, "✓ staging is the current installation.\n", ""}
 
       assert Config.read(dir) ==
                {:ok,
@@ -101,7 +101,7 @@ defmodule Ehosctl.InstallationsTest do
       holder = change_config_while_locked(dir, fn -> with_dev(dir) end)
 
       assert ehosctl(["installations", "use", "staging"], config_dir: dir) ==
-               {0, "staging is the current installation.\n", ""}
+               {0, "✓ staging is the current installation.\n", ""}
 
       assert Task.await(holder) == :ok
       assert Config.read(dir) == {:ok, %{with_dev(dir) | current: "staging"}}
@@ -128,12 +128,12 @@ defmodule Ehosctl.InstallationsTest do
 
       assert ehosctl(["installations", "use", "local"], config_dir: dir) ==
                {0,
-                "local is the current installation. This project is linked to the installation " <>
-                  "staging, so commands here still use staging. Run `ehosctl unlink` to use the " <>
-                  "current installation here.\n", ""}
+                "✓ local is the current installation.\n  This project is linked to the " <>
+                  "installation staging, so commands here still use staging. To use the current " <>
+                  "installation here, remove the link:\n\nNext:\n  ehosctl unlink\n", ""}
 
       assert ehosctl(["installations", "use", "staging"], config_dir: dir) ==
-               {0, "staging is the current installation.\n", ""}
+               {0, "✓ staging is the current installation.\n", ""}
     end
   end
 
@@ -145,7 +145,7 @@ defmodule Ehosctl.InstallationsTest do
       holder = change_config_while_locked(dir, fn -> config end)
 
       assert ehosctl(["installations", "use", "staging"], config_dir: dir) ==
-               {0, "staging is the current installation.\n", ""}
+               {0, "✓ staging is the current installation.\n", ""}
 
       assert Task.await(holder) == :ok
       assert Config.read(dir) == {:ok, %{config | current: "staging"}}
@@ -161,7 +161,7 @@ defmodule Ehosctl.InstallationsTest do
 
       assert ehosctl(["installations", "remove", "local"], config_dir: dir) ==
                {0,
-                "ehosctl forgot the installation local. It also removed the link of the " <>
+                "✓ ehosctl forgot the installation local.\n  It also removed the link of the " <>
                   "project github.com/acme/shop to it. Commands there use the current " <>
                   "installation.\n", ""}
 
@@ -187,7 +187,7 @@ defmodule Ehosctl.InstallationsTest do
       holder = change_config_while_locked(dir, fn -> with_dev(dir) end)
 
       assert ehosctl(["installations", "remove", "local"], config_dir: dir) ==
-               {0, "ehosctl forgot the installation local.\n", ""}
+               {0, "✓ ehosctl forgot the installation local.\n", ""}
 
       assert Task.await(holder) == :ok
       {:ok, config} = Config.read(dir)

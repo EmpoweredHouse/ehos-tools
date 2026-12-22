@@ -13,7 +13,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
 
       assert ehosctl(["whoami"], opts) ==
                {0,
-                "You are grace@example.com, signed in to local.\n" <>
+                "✓ You are grace@example.com, signed in to local.\n" <>
                   "  Address   #{provider.issuer}\n  Until     31 October 2026, 12:00 UTC\n", ""}
 
       {0, stdout, ""} = ehosctl(["whoami", "--json"], opts)
@@ -36,7 +36,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
 
       assert ehosctl(["whoami"], opts) ==
                {0,
-                "You are 0b9f6c1e-person, signed in to local.\n" <>
+                "✓ You are 0b9f6c1e-person, signed in to local.\n" <>
                   "  Address   #{provider.issuer}\n  Until     31 October 2026, 12:00 UTC\n", ""}
     end
 

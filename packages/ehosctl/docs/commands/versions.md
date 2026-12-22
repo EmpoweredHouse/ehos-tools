@@ -122,7 +122,8 @@ that it read in part under `tags_listed_in_part`.
 ## See what changed in newer releases
 
 `ehosctl changelog <component>` prints the notes of each release that is newer than the version in
-use, newest first, each under its version. The component is `ehosctl`, `ehos`, `ehos_app`,
+use, newest first. It first says how many releases are newer, then gives the notes of each under a
+line with its version, its date and its address. The component is `ehosctl`, `ehos`, `ehos_app`,
 `ehos_design` or `ehos_contract`. The notes are the section of the changelog of the release, from
 the `notes.md` that the release attaches, else its description. `changelog` prints at most the 50
 newest, and says how many older ones it left out.
@@ -131,7 +132,8 @@ The version in use is the version of `ehosctl` itself, the version that the inst
 `ehos`, and the version that `mix.lock` locks for the others. If `changelog` cannot find it, it says
 why and asks for `--since <version>`, and exits with 2.
 
-- `--web` opens the page of the newest release in the browser and prints its address.
+- `--web` names the newest release and opens its page in the browser. If the browser does not
+  open, open the address that it prints.
 - `--json` gives the releases as data, and how many it left out as `left_out`.
 
 ## The update notice

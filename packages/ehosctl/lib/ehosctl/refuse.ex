@@ -83,6 +83,9 @@ defmodule Ehosctl.Refuse do
 
   defp refused(promotion),
     do:
-      "Promotion #{Refusal.shown(promotion["id"])} is #{Refusal.shown(promotion["state"])}. " <>
+      Output.outcome(
+        :done,
+        "Promotion #{Refusal.shown(promotion["id"])} is #{Refusal.shown(promotion["state"])}.",
         "Production did not change."
+      )
 end

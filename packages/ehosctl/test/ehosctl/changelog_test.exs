@@ -63,26 +63,22 @@ defmodule Ehosctl.ChangelogTest do
 
     # Neither --since's own release nor another component's is among them.
     assert stdout == """
-           # ehosctl 0.10.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.10.0
+           ✓ 3 releases of ehosctl are newer than 0.1.0.
 
-           ### Added
+           The notes of ehosctl 0.10.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.10.0:
+             ### Added
 
-           - 0.10.0's command.
+             - 0.10.0's command.
 
-           # ehosctl 0.2.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.2.0
+           The notes of ehosctl 0.2.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.2.0:
+             ### Changed
 
-           ### Changed
+             - 0.2.0's change.
 
-           - 0.2.0's change.
+           The notes of ehosctl 0.1.1, 6 October 2026, 10:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.1.1:
+             ### Fixed
 
-           # ehosctl 0.1.1 (6 October 2026, 10:00 UTC)
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.1.1
-
-           ### Fixed
-
-           - 0.1.1's fix.
+             - 0.1.1's fix.
            """
   end
 
@@ -90,12 +86,12 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehosctl", "--since", "v0.2.0"], opts)
 
     assert stdout == """
-           # ehosctl 0.10.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.10.0
+           ✓ 1 release of ehosctl is newer than 0.2.0.
 
-           ### Added
+           The notes of ehosctl 0.10.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.10.0:
+             ### Added
 
-           - 0.10.0's command.
+             - 0.10.0's command.
            """
   end
 
@@ -104,21 +100,19 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehos_contract", "--since", "0.2.0"], opts)
 
     assert stdout == """
-           # ehos_contract 0.3.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.3.0
+           ✓ 2 releases of ehos_contract are newer than 0.2.0.
 
-           ## ehos_contract 0.3.0
+           The notes of ehos_contract 0.3.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.3.0:
+             ## ehos_contract 0.3.0
 
-           ### Added
+             ### Added
 
-           - The second DSL.
+             - The second DSL.
 
-           # ehos_contract 0.2.1 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.2.1
+           The notes of ehos_contract 0.2.1, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.2.1:
+             ## ehos_contract 0.2.1
 
-           ## ehos_contract 0.2.1
-
-           - A fix.
+             - A fix.
            """
   end
 
@@ -126,7 +120,8 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehosctl"], opts)
 
     # Every ehosctl since 0.10.0 is newer than the releases here.
-    assert stdout == "Nothing newer than #{Ehosctl.version()}: the newest ehosctl is 0.10.0.\n"
+    assert stdout ==
+             "· Nothing newer than #{Ehosctl.version()}.\n  The newest ehosctl is 0.10.0.\n"
   end
 
   test "without --since, an application's component is the version its lock is",
@@ -139,10 +134,10 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehos_app"], Keyword.put(opts, :dir, tagged))
 
     assert stdout == """
-           # ehos_app 0.7.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.7.0
+           ✓ 1 release of ehos_app is newer than 0.6.0.
 
-           ehos_app 0.7.0's notes.
+           The notes of ehos_app 0.7.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.7.0:
+             ehos_app 0.7.0's notes.
            """
   end
 
@@ -154,7 +149,7 @@ defmodule Ehosctl.ChangelogTest do
       """)
 
     {0, stdout, ""} = ehosctl(["changelog", "ehos_contract"], Keyword.put(opts, :dir, dir))
-    assert stdout == "Nothing newer than 0.3.0: the newest ehos_contract is 0.3.0.\n"
+    assert stdout == "· Nothing newer than 0.3.0.\n  The newest ehos_contract is 0.3.0.\n"
   end
 
   # ehos-tools#122: ehos_app's releases before 0.7.0 are tags with no GitHub release.
@@ -172,10 +167,10 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehos_app"], Keyword.put(opts, :dir, dir))
 
     assert stdout == """
-           # ehos_app 0.7.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.7.0
+           ✓ 1 release of ehos_app is newer than 0.6.0.
 
-           ehos_app 0.7.0's notes.
+           The notes of ehos_app 0.7.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.7.0:
+             ehos_app 0.7.0's notes.
            """
   end
 
@@ -198,10 +193,10 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehos"], opts)
 
     assert stdout == """
-           # ehos 0.5.0 (9 October 2026, 12:00 UTC)
-           https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.5.0
+           ✓ 1 release of ehos is newer than 0.4.0.
 
-           EHOS 0.5.0.
+           The notes of ehos 0.5.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.5.0:
+             EHOS 0.5.0.
            """
   end
 
@@ -210,7 +205,10 @@ defmodule Ehosctl.ChangelogTest do
     mock_open(url)
 
     {0, stdout, ""} = ehosctl(["changelog", "ehosctl", "--web"], opts)
-    assert stdout == url <> "\n"
+
+    assert stdout ==
+             "✓ The newest release of ehosctl is 0.10.0.\n  If the browser does not open the " <>
+               "notes, go to this address:\n  Address   #{url}\n"
   end
 
   test "--json gives the releases as data", %{opts: opts} do
@@ -242,11 +240,11 @@ defmodule Ehosctl.ChangelogTest do
 
     assert stdout ==
              ~S"""
-             # ehosctl 0.3.0 (9 October 2026, 12:00 UTC)
-             https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.3.0
+             ✓ 1 release of ehosctl is newer than 0.2.0.
 
-             - fine
-             "- \u{1B}[2Jcleared"
+             The notes of ehosctl 0.3.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.3.0:
+               - fine
+               "- \u{1B}[2Jcleared"
              """
   end
 
@@ -263,17 +261,34 @@ defmodule Ehosctl.ChangelogTest do
     printed =
       Enum.map_join(55..6//-1, "\n", fn minor ->
         """
-        # ehosctl 1.#{minor}.0 (9 October 2026, 12:00 UTC)
-        https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v1.#{minor}.0
-
-        Notes of 1.#{minor}.0.
+        The notes of ehosctl 1.#{minor}.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v1.#{minor}.0:
+          Notes of 1.#{minor}.0.
         """
       end)
 
     assert stdout ==
-             printed <>
+             "✓ 55 releases of ehosctl are newer than 1.0.0.\n\n" <>
+               printed <>
                "\n5 older releases newer than 1.0.0, up to 1.5.0, are left out: their notes are " <>
                "at https://github.com/EmpoweredHouse/ehos-tools/releases.\n"
+  end
+
+  test "says when one older release is left out", %{github: github, opts: opts} do
+    FakeGitHub.releases(
+      github,
+      "EmpoweredHouse/ehos-tools",
+      for(minor <- 1..51, do: {"v1.#{minor}.0", %{"body" => "Notes of 1.#{minor}.0."}})
+    )
+
+    {0, stdout, ""} = ehosctl(["changelog", "ehosctl", "--since", "1.0.0"], opts)
+
+    assert String.starts_with?(stdout, "✓ 51 releases of ehosctl are newer than 1.0.0.\n\n")
+
+    assert String.ends_with?(
+             stdout,
+             "  Notes of 1.2.0.\n\n1 older release newer than 1.0.0, 1.1.0, is left out: its " <>
+               "notes are at https://github.com/EmpoweredHouse/ehos-tools/releases.\n"
+           )
   end
 
   test "reads the release.json files to match a locked commit several at a time",
@@ -286,14 +301,12 @@ defmodule Ehosctl.ChangelogTest do
 
     # Each release newer than 0.1.0, the one in use, with no notes and no publication date.
     assert stdout ==
-             Enum.map_join(10..2//-1, "\n", fn minor ->
-               """
-               # ehos_contract 0.#{minor}.0
-               https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.#{minor}.0
-
-
-               """
-             end)
+             "✓ 9 releases of ehos_contract are newer than 0.1.0.\n\n" <>
+               Enum.map_join(10..2//-1, "\n", fn minor ->
+                 "The notes of ehos_contract 0.#{minor}.0, at " <>
+                   "https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.#{minor}.0: " <>
+                   "<none>\n"
+               end)
 
     # Ten files of 300 ms each, read one after another, would take three seconds; eight at a
     # time, two rounds take about 0.6.
@@ -307,7 +320,7 @@ defmodule Ehosctl.ChangelogTest do
 
     {0, stdout, ""} = ehosctl(["changelog", "ehos_contract"], Keyword.put(opts, :dir, dir))
 
-    assert stdout == "Nothing newer than 0.10.0: the newest ehos_contract is 0.10.0.\n"
+    assert stdout == "· Nothing newer than 0.10.0.\n  The newest ehos_contract is 0.10.0.\n"
     # The first eight, read at once, hold it: the other two are never asked for.
     assert Agent.get(read, & &1) == 8
   end
@@ -320,10 +333,10 @@ defmodule Ehosctl.ChangelogTest do
     {0, stdout, ""} = ehosctl(["changelog", "ehosctl", "--since", "0.2.0"], opts)
 
     assert stdout == """
-           # ehosctl 0.3.0
-           https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.3.0
+           ✓ 1 release of ehosctl is newer than 0.2.0.
 
-           Notes.
+           The notes of ehosctl 0.3.0, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.3.0:
+             Notes.
            """
 
     {0, json, ""} = ehosctl(["changelog", "ehosctl", "--since", "0.2.0", "--json"], opts)

@@ -30,6 +30,7 @@ defmodule Ehosctl.Promote do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.PromotionReview
@@ -181,22 +182,26 @@ defmodule Ehosctl.Promote do
         look: "ehosctl promotions #{Shell.word(app)}",
         refused: &request_refused(&1, app)
       ],
-      &requested(&1, options.env)
+      &requested(&1, options.env, Keyword.fetch!(opts, :installation))
     )
   end
 
-  defp requested(promotion, env) do
+  defp requested(promotion, env, installation) do
     id = Refusal.shown(promotion["id"])
     env = Refusal.shown(env)
 
-    "You asked for the promotion of candidate #{Refusal.shown(promotion["candidate_id"])} to " <>
-      "#{env}: promotion #{id} is #{Refusal.shown(promotion["state"])}.\n" <>
-      "A person who can approve promotions in #{env} approves or refuses it." <>
-      Output.offered([
-        " Run ",
-        {:command, "ehosctl promotions show #{Shell.word(promotion["id"])}"},
-        " to read its review."
+    Output.lines([
+      Output.outcome(
+        :done,
+        "Promotion #{id} is #{Refusal.shown(promotion["state"])}.",
+        "You asked for the promotion of candidate " <>
+          "#{Refusal.shown(promotion["candidate_id"])} to #{env}. A person who can approve " <>
+          "promotions in #{env} approves or refuses it."
+      ),
+      Output.next([
+        Config.command("ehosctl promotions show #{Shell.word(promotion["id"])}", installation)
       ])
+    ])
   end
 
   # What to do after each refusal of a request, with the fields `--json` keeps beside its code.
@@ -205,7 +210,7 @@ defmodule Ehosctl.Promote do
     word = Shell.word(waiting)
 
     {"\nPromotion #{Refusal.shown(waiting)} waits there." <>
-       Output.offered([
+       Output.mentioned([
          " Run ",
          {:command, "ehosctl promotions show #{word}"},
          " to read it. To withdraw it and ask for yours, run the command again with " <>
@@ -234,7 +239,7 @@ defmodule Ehosctl.Promote do
   defp request_refused(%{"error" => code}, app)
        when code in ["not_a_candidate", "not_production"],
        do:
-         Output.offered([
+         Output.mentioned([
            " Run ",
            {:command, "ehosctl promotions #{Shell.word(app)}"},
            " to see the candidates of the application and its production environments."
@@ -275,8 +280,11 @@ defmodule Ehosctl.Promote do
 
   defp withdrawn(promotion),
     do:
-      "Promotion #{Refusal.shown(promotion["id"])} is #{Refusal.shown(promotion["state"])}. " <>
+      Output.outcome(
+        :done,
+        "Promotion #{Refusal.shown(promotion["id"])} is #{Refusal.shown(promotion["state"])}.",
         "Production did not change."
+      )
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)

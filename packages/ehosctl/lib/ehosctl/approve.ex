@@ -197,9 +197,13 @@ defmodule Ehosctl.Approve do
   defp approved_text(body) do
     promotion = body["review"]["promotion"]
 
-    "You approved promotion #{Refusal.shown(promotion["id"])}. EHOS decided deployment " <>
-      "#{Refusal.shown(body["deployment"])} of #{Refusal.shown(promotion["application"])} in " <>
-      "#{Refusal.shown(promotion["environment"])}: it is #{Refusal.shown(body["state"])}."
+    Output.outcome(
+      :done,
+      "You approved promotion #{Refusal.shown(promotion["id"])}.",
+      "EHOS decided deployment #{Refusal.shown(body["deployment"])} of " <>
+        "#{Refusal.shown(promotion["application"])} in " <>
+        "#{Refusal.shown(promotion["environment"])}: it is #{Refusal.shown(body["state"])}."
+    )
   end
 
   defp follow(%{"review" => %{"promotion" => promotion}} = body, json?, opts) do

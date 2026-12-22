@@ -78,7 +78,7 @@ defmodule Ehosctl.Installations do
          {:ok, _read, written} <- Config.update(dir, &Config.make_current(&1, name)) do
       {:ok,
        %{
-         text: "#{name} is the current installation." <> linked_here(written, name),
+         text: used(name, Config.linked(written, Ehosctl.Here.current().here().project)),
          json: %{current: name}
        }}
     end
@@ -91,39 +91,40 @@ defmodule Ehosctl.Installations do
 
       {:ok,
        %{
-         text: "ehosctl forgot the installation #{name}." <> unlinked(unlinked),
+         text:
+           Output.outcome(:done, "ehosctl forgot the installation #{name}.", unlinked(unlinked)),
          json: %{removed: name, current: written.current, unlinked: unlinked}
        }}
     end
   end
 
   # The current installation is global, and a project's link wins over it (T-56): in a project
-  # linked to another installation, `use` says so.
-  defp linked_here(config, name) do
-    linked = Config.linked(config, Ehosctl.Here.current().here().project)
+  # linked to another installation, `use` says so, and how to use the current one here.
+  defp used(name, linked) when linked in [nil, name],
+    do: Output.outcome(:done, "#{name} is the current installation.")
 
-    if linked && linked != name,
-      do:
-        " This project is linked to the installation #{linked}, so commands here still use " <>
-          "#{linked}." <>
-          Output.offered([
-            " Run ",
-            {:command, "ehosctl unlink"},
-            " to use the current installation here."
-          ]),
-      else: ""
-  end
+  defp used(name, linked),
+    do:
+      Output.lines([
+        Output.outcome(
+          :done,
+          "#{name} is the current installation.",
+          "This project is linked to the installation #{linked}, so commands here still use " <>
+            "#{linked}. To use the current installation here, remove the link:"
+        ),
+        Output.next(["ehosctl unlink"])
+      ])
 
-  defp unlinked([]), do: ""
+  defp unlinked([]), do: nil
 
   defp unlinked([project]),
     do:
-      " It also removed the link of the project #{project} to it. Commands there use the " <>
+      "It also removed the link of the project #{project} to it. Commands there use the " <>
         "current installation."
 
   defp unlinked(projects),
     do:
-      " It also removed the links of the projects #{Enum.join(projects, ", ")} to it. " <>
+      "It also removed the links of the projects #{Enum.join(projects, ", ")} to it. " <>
         "Commands there use the current installation."
 
   # A name the configuration does not hold is refused before the lock, so it leaves no directory
@@ -158,7 +159,15 @@ defmodule Ehosctl.Installations do
 
   defp table([]),
     do:
-      "No installations. An installation shows here after you sign in to it with `ehosctl login`."
+      Output.outcome(
+        :unchanged,
+        "No installations.",
+        Output.mentioned([
+          "An installation shows here after you sign in to it with ",
+          {:command, "ehosctl login"},
+          "."
+        ])
+      )
 
   # Columns as kubectl's `config get-contexts` prints them: no borders, the current one
   # marked with an asterisk. CA says whether the installation's requests also trust the CA `login`

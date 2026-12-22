@@ -205,7 +205,7 @@ address it opened, under `If the browser does not open, go to this address:`; wh
 that address in the one that trusts the CA. Do not click through the warning on a network you do
 not trust, since the page asks for your password.
 
-It works when `whoami` prints `You are you@example.com, signed in to <the installation>.`, with
+It works when `whoami` prints `✓ You are you@example.com, signed in to <the installation>.`, with
 the address of the installation and the end of the sign-in on the lines under it. A sign-in lasts three days without a command and a
 week at most; `ehosctl login` again then.
 
@@ -472,9 +472,9 @@ ehosctl call shop shop.record_entry entry_id="$(uuidgen)" amount:=100
 as you; it works when it prints the receipt:
 
 ```text
-Done: shop.record_entry, as 0192d3a4-….
-  identity: {"entry_id":"…"}
-  event: shop.entries.recorded at position 1
+✓ Done: shop.record_entry, as 0192d3a4-….
+  Identity   {"entry_id":"…"}
+  Event      shop.entries.recorded at position 1
 ```
 
 - **The browser warns that the connection is not private:** it does not trust the installation's

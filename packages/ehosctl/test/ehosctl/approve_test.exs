@@ -65,7 +65,8 @@ defmodule Ehosctl.ApproveTest do
 
       assert stdout ==
                """
-               You approved promotion #{@promotion}. EHOS decided deployment #{@deployment} of ledger in production: it is pending.
+               ✓ You approved promotion #{@promotion}.
+                 EHOS decided deployment #{@deployment} of ledger in production: it is pending.
 
                ✓ Deployment #{@deployment} is active in production.
                  Address   https://ledger.example.com
@@ -118,7 +119,7 @@ defmodule Ehosctl.ApproveTest do
 
       assert String.ends_with?(
                stdout,
-               "\nYou approved promotion #{@promotion}. EHOS decided deployment " <>
+               "\n✓ You approved promotion #{@promotion}.\n  EHOS decided deployment " <>
                  "#{@deployment} of ledger in production: it is pending.\n"
              )
 
@@ -154,8 +155,8 @@ defmodule Ehosctl.ApproveTest do
 
       assert String.ends_with?(
                stdout,
-               "You approved promotion #{@promotion}. EHOS decided deployment #{@deployment} of " <>
-                 "ledger in production: it is pending.\n\n" <>
+               "✓ You approved promotion #{@promotion}.\n  EHOS decided deployment " <>
+                 "#{@deployment} of ledger in production: it is pending.\n\n" <>
                  "! ehosctl cannot follow the deployment in production: reading its deployments " <>
                  "needs ehos.application.deploy or ehos.application.register there.\n" <>
                  "  Open the page of ledger in the console to see if it became active.\n"
@@ -379,7 +380,7 @@ defmodule Ehosctl.ApproveTest do
                ["refuse", String.upcase(@promotion), "--reason", "Not before the audit"],
                opts
              ) ==
-               {0, "Promotion #{@promotion} is refused. Production did not change.\n", ""}
+               {0, "✓ Promotion #{@promotion} is refused.\n  Production did not change.\n", ""}
 
       assert json_requests(provider, "POST " <> @refuse) == [
                json_request(@refuse, %{"reason" => "Not before the audit"})

@@ -206,12 +206,20 @@ defmodule Ehosctl.Case do
   Fails when what `argv` printed for a person, `{stdout, stderr}`, breaks a rule of the shapes
   of T-60 (`Ehosctl.Shapes`), unless its command is exempt: for good, or until a change moves it
   onto the shapes, when it must still break one, so the list never outlives its commands
-  (`Ehosctl.Shapes.refute_stale/1`). `--json` is for scripts, and keeps none of them.
+  (`Ehosctl.Shapes.refute_stale/1`). `--json` is for scripts, and keeps none of them; a document
+  `call` or `graph` prints as JSON keeps none on stdout.
   """
   @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
   def assert_shaped(argv, {stdout, stderr}) do
-    {exemption, path} = Ehosctl.Shapes.exemption(argv)
-    broken = if exemption == :permanent, do: [], else: Ehosctl.Shapes.broken(stdout, stderr)
+    {exemption, path} = Ehosctl.Shapes.exemption(argv, stdout)
+
+    broken =
+      case exemption do
+        :permanent -> []
+        # A document's stdout is another's JSON; what the command says beside it is still its own.
+        :document -> Ehosctl.Shapes.broken("", stderr)
+        _judged -> Ehosctl.Shapes.broken(stdout, stderr)
+      end
 
     case exemption do
       :permanent ->
@@ -220,10 +228,10 @@ defmodule Ehosctl.Case do
       :until_moved ->
         Ehosctl.Shapes.seen(path, broken != [])
 
-      nil when broken == [] ->
+      judged when judged in [nil, :document] and broken == [] ->
         :ok
 
-      nil ->
+      _judged ->
         raise ExUnit.AssertionError,
           message:
             "ehosctl #{Enum.join(argv, " ")} printed outside the shapes of T-60 " <>

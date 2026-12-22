@@ -129,8 +129,8 @@ defmodule Ehosctl.CallTest do
       assert {code, stderr} == {0, ""}
 
       assert stdout == """
-             Done: ledger.record_entry, as 0192d3a4-command.
-               event: ledger.entry_recorded at position 7
+             ✓ Done: ledger.record_entry, as 0192d3a4-command.
+               Event   ledger.entry_recorded at position 7
              """
 
       assert ehosctl(["call", "ledger", "ledger.record_entry", "amount:=1"], opts) ==
@@ -179,8 +179,9 @@ defmodule Ehosctl.CallTest do
       assert {code, stderr} == {0, ""}
 
       assert stdout == """
-             The application already ran a command with this idempotency key, as 0192d3a4-command. It recorded nothing again.
-               identity: {"entry_id":"e-1"}
+             · The application already ran a command with this idempotency key, as 0192d3a4-command.
+               It recorded nothing again.
+               Identity   {"entry_id":"e-1"}
              """
 
       assert [
@@ -214,9 +215,9 @@ defmodule Ehosctl.CallTest do
       assert ehosctl(["call", "ledger", "ledger.entry_noted", "entry_id=e-1"], opts) ==
                {0,
                 """
-                Done: ledger.entry_noted, as 0192d3a4-command.
-                  identity: {"entry_id":"e-1"}
-                  event: ledger.entry_recorded at position 7
+                ✓ Done: ledger.entry_noted, as 0192d3a4-command.
+                  Identity   {"entry_id":"e-1"}
+                  Event      ledger.entry_recorded at position 7
                 """, ""}
 
       assert [
@@ -288,6 +289,18 @@ defmodule Ehosctl.CallTest do
                  idempotency_key: nil
                }
              ] = FakeApplication.requests(app)
+    end
+
+    test "says when a query returned no rows, or no row", %{app: app, opts: opts} do
+      FakeApplication.answer(app, 200, %{"rows" => []})
+
+      assert ehosctl(["call", "ledger", "ledger.balance"], opts) ==
+               {0, "· The query returned no rows.\n", ""}
+
+      FakeApplication.answer(app, 200, %{"row" => nil})
+
+      assert ehosctl(["call", "ledger", "ledger.balance"], opts) ==
+               {0, "· The query returned no row.\n", ""}
     end
 
     test "a query's field goes over --data, and a list of lists is refused",
@@ -797,8 +810,8 @@ defmodule Ehosctl.CallTest do
   # What `call` prints of the fake application's receipt for a command or a recording.
   defp receipt(capability) do
     """
-    Done: #{capability}, as 0192d3a4-command.
-      event: ledger.entry_recorded at position 7
+    ✓ Done: #{capability}, as 0192d3a4-command.
+      Event   ledger.entry_recorded at position 7
     """
   end
 

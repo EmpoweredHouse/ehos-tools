@@ -46,7 +46,7 @@ defmodule Ehosctl.Whoami do
          %{
            text:
              Output.lines([
-               "You are #{person}, signed in to #{name}.",
+               Output.outcome(:done, "You are #{person}, signed in to #{name}."),
                Output.values([{"Address", url}, {"Until", Output.date(until)}])
              ]),
            json: %{
