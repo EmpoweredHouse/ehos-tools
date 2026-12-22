@@ -15,8 +15,8 @@ defmodule Ehosctl.Shapes do
 
   The commands that break a rule today are `@exempt`, by their path, until a change moves them
   onto the shapes; `@permanent` are the ones whose text stays outside the shapes, each with its
-  reason, and `@documents` the ones that print a document another wrote as JSON, for good when
-  they do.
+  reason, and `@documents` the ones that print a document another wrote as JSON, whose stdout
+  is exempt for good when they do, and whose stderr is still judged.
   """
 
   # The commands that break a rule today, by their path: each later phase of ehos-tools#1754
