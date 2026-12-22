@@ -716,7 +716,7 @@ defmodule Ehosctl.DeployBuildTest do
                   "application's ephemeral environments. --create-env reads the environment " <>
                   "first, which a pipeline's credential cannot. In a GitHub Actions job, create " <>
                   "the environment if it does not exist, then deploy without --create-env.\n" <>
-                  "What to do:\n  To create it, run:\n" <>
+                  "What to do:\n  If the environment does not exist, create it:\n" <>
                   "  ehosctl env create ledger-try --app ledger --template small " <>
                   "--installation local\n"}
 

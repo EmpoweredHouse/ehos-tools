@@ -334,13 +334,14 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
     command. A command printed as a program ran it (`init`'s steps) writes its own options
     unquoted.
   - It is printed only through `Output.next/1` or `what_to_do/2` (an `Ehosctl.Failure`'s
-    `to_do`, which a refusal hook of `Api.write/4` may give through `Refusal.added/2`), or, in a
-    sentence that only refers to it, through `Output.mentioned/2`, whose caller gives each command
-    as `{:command, command}` apart from the words, never between backquotes of its own: a backquote in a value shown in the words would
-    move where the command starts. These leave it out when a value is not `Output.printable?/1`:
-    `Output.render` prints a line with such a value in double quotes, where a shell expands the
-    `$(…)` that `Shell.word` kept in single quotes, and doubles the `\` of `'\''`. A `look:` is
-    the bare command.
+    `to_do`, which a refusal hook of `Api.write/4` may give through `Refusal.added/2`), through
+    `Output.commands/2` under a sentence of its own, such as a warning's, or, in a sentence that
+    only refers to it, through `Output.mentioned/2`, whose caller gives each command as
+    `{:command, command}` apart from the words, never between backquotes of its own: a backquote
+    in a value shown in the words would move where the command starts. These leave it out when
+    a value is not `Output.printable?/1`: `Output.render` prints a line with such a value in
+    double quotes, where a shell expands the `$(…)` that `Shell.word` kept in single quotes, and
+    doubles the `\` of `'\''`. A `look:` is the bare command.
   - Advice that ends in a colon goes with its commands when none can be printed: advice a person
     needs without the command ends in a full stop (`Failure.pasted/2`).
   - A command left out of the words is left out of `--json` too: filter once, where the result is

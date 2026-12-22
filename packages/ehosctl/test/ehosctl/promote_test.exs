@@ -107,14 +107,17 @@ defmodule Ehosctl.PromoteTest do
         "waiting" => @waiting
       })
 
-      assert ehosctl(promote(), opts) ==
+      # The commands name the installation asked for, not the current one (#1768).
+      login!(provider, opts, ["--installation", "office"])
+
+      assert ehosctl(promote(["--installation", "local"]), opts) ==
                {1, "",
                 "ehosctl: Another person's request for a promotion waits there.\n" <>
                   "Promotion #{@waiting} waits there. To withdraw it and ask for yours, run the " <>
                   "command again with `--replace #{@waiting}`.\nWhat to do:\n  To read it, run:\n" <>
                   "  ehosctl promotions show #{@waiting} --installation local\n"}
 
-      {1, "", stderr} = ehosctl(promote(["--json"]), opts)
+      {1, "", stderr} = ehosctl(promote(["--json", "--installation", "local"]), opts)
 
       assert JSON.decode!(stderr) == %{
                "error" => %{

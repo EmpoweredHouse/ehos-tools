@@ -864,7 +864,7 @@ defmodule Ehosctl.Deploy do
         " --create-env reads the environment first, which a pipeline's credential cannot. In a " <>
           "GitHub Actions job, create the environment if it does not exist, then deploy " <>
           "without --create-env.",
-        advice: "To create it, run:",
+        advice: "If the environment does not exist, create it:",
         to_do: [
           Config.command(
             "ehosctl env create #{Shell.word(env)} --app #{Shell.word(application)}#{template}",
