@@ -523,8 +523,8 @@ defmodule Ehosctl.DeployBuildTest do
                 """
                 ehosctl: #{@at_application}
                 These ephemeral environments count toward the maximum of 3:
-                 ENVIRONMENT   APPLICATION  EXPIRES                     BUILD
-                 ledger-pr-12  ledger       5 November 2026, 09:00 UTC  <none>
+                ENVIRONMENT   APPLICATION  EXPIRES                     BUILD
+                ledger-pr-12  ledger       5 November 2026, 09:00 UTC  <none>
                 Run `ehosctl env remove ENVIRONMENT` to remove one.
                 """}
 

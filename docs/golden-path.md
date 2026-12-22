@@ -277,8 +277,8 @@ It works when the environment has a PostgreSQL bound as its default:
 ```text
 production, production
 
- KIND      RESOURCE  FOR      SCHEMA  USED  ID
- postgres  shared    default  <none>  no    66d53e11-…
+KIND      RESOURCE  FOR      SCHEMA  USED  ID
+postgres  shared    default  <none>  no    66d53e11-…
 ```
 
 - **No environment `production`, or no row `postgres … default`:** the **administrator** creates
@@ -350,8 +350,8 @@ EHOS would refuse it, and exits 1 when it would be refused:
   Manifest digest    sha256:…
   …
 
- NEEDS     ASKS FOR        BOUND TO
- database  postgres >= 16  trial, PostgreSQL 18, schema ehos_shop_shop_try
+NEEDS     ASKS FOR        BOUND TO
+database  postgres >= 16  trial, PostgreSQL 18, schema ehos_shop_shop_try
 
 Next:
   ehosctl deploy shop --env shop-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --image IMAGE --installation shop

@@ -74,9 +74,9 @@ defmodule Ehosctl.AssistantClientsTest do
       assert ehosctl(~w(assistant-clients), opts) ==
                {0,
                 """
-                 CLIENT URL                                           KIND                     LISTED BY             LISTED
-                 https://claude.ai/oauth/mcp-oauth-client-metadata    web                      admin@client.example  4 December 2026, 10:00 UTC
-                 https://claude.ai/oauth/claude-code-client-metadata  program on the computer  <none>                4 December 2026, 10:00 UTC
+                CLIENT URL                                           KIND                     LISTED BY             LISTED
+                https://claude.ai/oauth/mcp-oauth-client-metadata    web                      admin@client.example  4 December 2026, 10:00 UTC
+                https://claude.ai/oauth/claude-code-client-metadata  program on the computer  <none>                4 December 2026, 10:00 UTC
                 """, ""}
 
       {0, json, ""} = ehosctl(~w(assistant-clients --json), opts)
@@ -93,13 +93,13 @@ defmodule Ehosctl.AssistantClientsTest do
       assert ehosctl(~w(assistant-clients), opts) ==
                {0,
                 """
-                 CLIENT URL                                         KIND  LISTED BY             LISTED
-                 https://claude.ai/oauth/mcp-oauth-client-metadata  web   admin@client.example  4 December 2026, 10:00 UTC
+                CLIENT URL                                         KIND  LISTED BY             LISTED
+                https://claude.ai/oauth/mcp-oauth-client-metadata  web   admin@client.example  4 December 2026, 10:00 UTC
 
                 AI assistants that EHOS knows and that are not listed:
-                 NAME         AI ASSISTANT  KIND                     HOST
-                 claude-code  Claude Code   program on the computer  named
-                 chatgpt      ChatGPT       web                      not named
+                NAME         AI ASSISTANT  KIND                     HOST
+                claude-code  Claude Code   program on the computer  named
+                chatgpt      ChatGPT       web                      not named
                 List one with `ehosctl assistant-clients add NAME --installation local`.
                 If the installation does not name the host, the operator adds the host to the chart value governance.assistants.clientHosts. Then an administrator can list the AI assistant.
                 """, ""}
@@ -146,8 +146,8 @@ defmodule Ehosctl.AssistantClientsTest do
         assert ehosctl(~w(assistant-clients), opts) ==
                  {0,
                   """
-                   CLIENT URL                                         KIND  LISTED BY             LISTED
-                   https://claude.ai/oauth/mcp-oauth-client-metadata  web   admin@client.example  4 December 2026, 10:00 UTC
+                  CLIENT URL                                         KIND  LISTED BY             LISTED
+                  https://claude.ai/oauth/mcp-oauth-client-metadata  web   admin@client.example  4 December 2026, 10:00 UTC
                   """, warning}
 
         {0, json, ""} = ehosctl(~w(assistant-clients --json), opts)

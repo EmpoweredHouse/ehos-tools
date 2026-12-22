@@ -50,13 +50,13 @@ defmodule Ehosctl.RolesAppsTest do
       assert {code, stderr} == {0, ""}
 
       assert stdout == """
-              ROLE                HELD BY                                    APPLICATION  ENVIRONMENT  NOTE
-              ledger.clerk        grace@example.com                          ledger       staging
-              ehos.people_reader  grace@example.com                          (all)        (all)
-              journal.editor      grace@example.com                          journal      staging      gone: grants nothing
-              ledger.auditor      agent helper (agent of grace@example.com)  ledger       production   beyond its owner: grants only what the owner holds
-              ledger.client       grace@example.com                          ledger       production   granted by ada@example.com through ledger, under the rule of ledger.clerk
-              ledger.tester       grace@example.com                          ledger       ledger-pr-7  from the environment template previews, set by ada@example.com: no right to grant roles
+             ROLE                HELD BY                                    APPLICATION  ENVIRONMENT  NOTE
+             ledger.clerk        grace@example.com                          ledger       staging
+             ehos.people_reader  grace@example.com                          (all)        (all)
+             journal.editor      grace@example.com                          journal      staging      gone: grants nothing
+             ledger.auditor      agent helper (agent of grace@example.com)  ledger       production   beyond its owner: grants only what the owner holds
+             ledger.client       grace@example.com                          ledger       production   granted by ada@example.com through ledger, under the rule of ledger.clerk
+             ledger.tester       grace@example.com                          ledger       ledger-pr-7  from the environment template previews, set by ada@example.com: no right to grant roles
              """
 
       # With a credential for EHOS's API, the one login kept.
@@ -98,10 +98,10 @@ defmodule Ehosctl.RolesAppsTest do
       assert ehosctl(["roles"], opts) ==
                {0,
                 """
-                 ROLE              HELD BY            APPLICATION  ENVIRONMENT  NOTE
-                 ehos.data_reader  grace@example.com  office       production   ends 28 November 2026, 16:00 UTC
-                 ehos.data_writer  grace@example.com  office       production   ended: grants nothing
-                 ledger.clerk      grace@example.com  ledger       staging
+                ROLE              HELD BY            APPLICATION  ENVIRONMENT  NOTE
+                ehos.data_reader  grace@example.com  office       production   ends 28 November 2026, 16:00 UTC
+                ehos.data_writer  grace@example.com  office       production   ended: grants nothing
+                ledger.clerk      grace@example.com  ledger       staging
                 """, ""}
 
       {0, json, ""} = ehosctl(["roles", "--json"], opts)
@@ -130,8 +130,8 @@ defmodule Ehosctl.RolesAppsTest do
       assert {code, stderr} == {0, ""}
 
       assert stdout == ~S"""
-              ROLE                 HELD BY            APPLICATION  ENVIRONMENT  NOTE
-              "ledger.clerk\e[2J"  grace@example.com  ledger       staging
+             ROLE                 HELD BY            APPLICATION  ENVIRONMENT  NOTE
+             "ledger.clerk\e[2J"  grace@example.com  ledger       staging
              """
     end
 

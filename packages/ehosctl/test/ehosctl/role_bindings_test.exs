@@ -45,10 +45,10 @@ defmodule Ehosctl.RoleBindingsTest do
       {0, stdout, ""} = ehosctl(["role-bindings", "list"], opts)
 
       assert stdout == """
-              ROLE                HELD BY          WHERE               NOTE                  ID
-              ledger.clerk        ada@example.com  ledger in staging                         #{@binding}
-              ledger.auditor      ada@example.com  ledger in staging   gone: grants nothing  b-2
-              ehos.administrator  ada@example.com  the whole platform                        b-3
+             ROLE                HELD BY          WHERE               NOTE                  ID
+             ledger.clerk        ada@example.com  ledger in staging                         #{@binding}
+             ledger.auditor      ada@example.com  ledger in staging   gone: grants nothing  b-2
+             ehos.administrator  ada@example.com  the whole platform                        b-3
              """
 
       {0, json, ""} = ehosctl(["role-bindings", "list", "--json"], opts)
@@ -78,10 +78,10 @@ defmodule Ehosctl.RoleBindingsTest do
       {0, stdout, ""} = ehosctl(["role-bindings", "list"], opts)
 
       assert stdout == """
-              ROLE            HELD BY          WHERE              NOTE                                                                         ID
-              ledger.clerk    ada@example.com  ledger in staging                                                                               #{@binding}
-              ledger.auditor  ada@example.com  ledger in staging  granted by grace@example.com through ledger, under the rule of ledger.clerk  b-4
-              ledger.auditor  ada@example.com  ledger in staging  granted by someone removed, under the rule of ledger.clerk                   b-5
+             ROLE            HELD BY          WHERE              NOTE                                                                         ID
+             ledger.clerk    ada@example.com  ledger in staging                                                                               #{@binding}
+             ledger.auditor  ada@example.com  ledger in staging  granted by grace@example.com through ledger, under the rule of ledger.clerk  b-4
+             ledger.auditor  ada@example.com  ledger in staging  granted by someone removed, under the rule of ledger.clerk                   b-5
              """
 
       {0, json, ""} = ehosctl(["role-bindings", "list", "--json"], opts)
@@ -100,8 +100,8 @@ defmodule Ehosctl.RoleBindingsTest do
       {0, stdout, ""} = ehosctl(["role-bindings", "list"], opts)
 
       assert stdout == """
-              ROLE          HELD BY          WHERE              NOTE                                                                                       ID
-              ledger.clerk  ada@example.com  ledger in staging  from the environment template previews, set by grace@example.com: no right to grant roles  #{@binding}
+             ROLE          HELD BY          WHERE              NOTE                                                                                       ID
+             ledger.clerk  ada@example.com  ledger in staging  from the environment template previews, set by grace@example.com: no right to grant roles  #{@binding}
              """
 
       {0, json, ""} = ehosctl(["role-bindings", "list", "--json"], opts)
@@ -156,9 +156,9 @@ defmodule Ehosctl.RoleBindingsTest do
       {0, stdout, ""} = ehosctl(["role-bindings", "list"], opts)
 
       assert stdout == """
-              ROLE          HELD BY          WHERE               NOTE  ID
-              ledger.clerk  ada@example.com  the whole platform        #{@binding}
-              ledger.clerk  ada@example.com  ledger                    #{@binding}
+             ROLE          HELD BY          WHERE               NOTE  ID
+             ledger.clerk  ada@example.com  the whole platform        #{@binding}
+             ledger.clerk  ada@example.com  ledger                    #{@binding}
              """
     end
 
@@ -188,10 +188,10 @@ defmodule Ehosctl.RoleBindingsTest do
       {0, stdout, ""} = ehosctl(["role-bindings", "list"], opts)
 
       assert stdout == """
-              ROLE                            HELD BY          WHERE              NOTE                                                                                ID
-              ehos.application_administrator  ada@example.com  ledger                                                                                                 b-2
-              ehos.log_reader                 ada@example.com  ledger in staging  adds nothing: ehos.application_administrator at the application includes this role  b-3
-              ehos.log_reader                 ada@example.com  ledger             adds nothing: ehos.application_administrator includes this role                     b-4
+             ROLE                            HELD BY          WHERE              NOTE                                                                                ID
+             ehos.application_administrator  ada@example.com  ledger                                                                                                 b-2
+             ehos.log_reader                 ada@example.com  ledger in staging  adds nothing: ehos.application_administrator at the application includes this role  b-3
+             ehos.log_reader                 ada@example.com  ledger             adds nothing: ehos.application_administrator includes this role                     b-4
              """
 
       {0, json, ""} = ehosctl(["role-bindings", "list", "--json"], opts)
@@ -282,21 +282,21 @@ defmodule Ehosctl.RoleBindingsTest do
              ehos.application_administrator
              Runs an application.
              Includes ehos.log_reader, ehos.registrar.
-              CAPABILITY               GRANTS
-              ehos.application.deploy  Deploy the application.
-              ehos.secret.manage       Manage its secrets.
+             CAPABILITY               GRANTS
+             ehos.application.deploy  Deploy the application.
+             ehos.secret.manage       Manage its secrets.
 
              ehos.people_reader
              Sees the people.
              You can bind it only at the whole platform.
-              CAPABILITY        GRANTS
-              ehos.people.read  Read the people.
+             CAPABILITY        GRANTS
+             ehos.people.read  Read the people.
 
              ehos.process_owner
              Approves a promotion.
              In an environment, you can bind it only in production.
-              CAPABILITY            GRANTS
-              ehos.release.approve  Approve a promotion.
+             CAPABILITY            GRANTS
+             ehos.release.approve  Approve a promotion.
              """
 
       {0, json, ""} = ehosctl(~w(role-bindings roles --json), opts)
@@ -1074,10 +1074,10 @@ defmodule Ehosctl.RoleBindingsTest do
       {0, stdout, ""} = ehosctl(["role-bindings", "list"], opts)
 
       assert stdout == """
-              ROLE              HELD BY          WHERE                 ENDS                         REASON                                NOTE                   ID
-              ledger.clerk      ada@example.com  ledger in staging     <none>                       <none>                                                       #{@binding}
-              ehos.data_reader  ada@example.com  office in production  28 November 2026, 16:00 UTC  to check the invoices of ticket 4711                         b-6
-              ehos.data_reader  ada@example.com  office in production  28 November 2026, 11:00 UTC  to check the invoices of ticket 4711  ended: grants nothing  b-7
+             ROLE              HELD BY          WHERE                 ENDS                         REASON                                NOTE                   ID
+             ledger.clerk      ada@example.com  ledger in staging     <none>                       <none>                                                       #{@binding}
+             ehos.data_reader  ada@example.com  office in production  28 November 2026, 16:00 UTC  to check the invoices of ticket 4711                         b-6
+             ehos.data_reader  ada@example.com  office in production  28 November 2026, 11:00 UTC  to check the invoices of ticket 4711  ended: grants nothing  b-7
              """
 
       {0, json, ""} = ehosctl(["role-bindings", "list", "--json"], opts)

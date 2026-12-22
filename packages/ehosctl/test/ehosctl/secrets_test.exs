@@ -28,8 +28,8 @@ defmodule Ehosctl.SecretsTest do
       {0, stdout, ""} = ehosctl(~w(secrets list --app ledger --env ledger-try), opts)
 
       assert stdout == """
-              NAME           VERSION  SET BY           SET AT
-              smtp_password  2        ada@example.com  19 October 2026, 10:00 UTC
+             NAME           VERSION  SET BY           SET AT
+             smtp_password  2        ada@example.com  19 October 2026, 10:00 UTC
              """
 
       {0, json, ""} = ehosctl(~w(secrets list --app ledger --env ledger-try --json), opts)

@@ -16,9 +16,9 @@ defmodule Ehosctl.PeopleTest do
   }
 
   @table """
-   EMAIL             NAME          STATE    ID
-   ada@example.com   Ada Lovelace  joined   6f1c-ada
-   alan@example.com  <none>        invited  7a2d-alan
+  EMAIL             NAME          STATE    ID
+  ada@example.com   Ada Lovelace  joined   6f1c-ada
+  alan@example.com  <none>        invited  7a2d-alan
   """
 
   setup %{provider: provider, opts: opts} do
@@ -76,8 +76,8 @@ defmodule Ehosctl.PeopleTest do
       assert ehosctl(["people", "list", "--state", "disabled", "--q", "GR"], opts) ==
                {0,
                 """
-                 EMAIL              NAME   STATE     ID
-                 grace@example.com  Grace  disabled  8b3e-grace
+                EMAIL              NAME   STATE     ID
+                grace@example.com  Grace  disabled  8b3e-grace
                 """, ""}
 
       assert requests(provider, "GET /api/v1/people") == [
@@ -123,8 +123,8 @@ defmodule Ehosctl.PeopleTest do
       assert ehosctl(["people", "list"], opts) ==
                {0,
                 """
-                 EMAIL            NAME          STATE   ID
-                 ada@example.com  Ada Lovelace  joined  6f1c-ada
+                EMAIL            NAME          STATE   ID
+                ada@example.com  Ada Lovelace  joined  6f1c-ada
                 """, ""}
 
       assert requests(provider, "GET /api/v1/people") == [get_people(%{"limit" => "500"})]
@@ -137,8 +137,8 @@ defmodule Ehosctl.PeopleTest do
       assert ehosctl(["people", "list"], opts) ==
                {0,
                 ~S"""
-                 EMAIL            NAME        STATE   ID
-                 ada@example.com  "Ada\e[2J"  joined  6f1c-ada
+                EMAIL            NAME        STATE   ID
+                ada@example.com  "Ada\e[2J"  joined  6f1c-ada
                 """, ""}
     end
 

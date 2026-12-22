@@ -81,9 +81,9 @@ defmodule Ehosctl.InstallationDomainTest do
               DNS records of ehos.client.example, in the zone client.example, at the name servers ns1.dns.example.
               Last check: 6 November 2026, 10:00 UTC, asked by admin@client.example.
 
-               NAME                 TYPE  VALUE                      STATE
-               ehos.client.example  A     203.0.113.10               other value
-               ehos.client.example  CAA   0 issue "letsencrypt.org"  there
+              NAME                 TYPE  VALUE                      STATE
+              ehos.client.example  A     203.0.113.10               other value
+              ehos.client.example  CAA   0 issue "letsencrypt.org"  there
 
               What to change:
               - ehos.client.example A: Your name servers give 198.51.100.7 in place of this value. Change the value.
@@ -91,8 +91,8 @@ defmodule Ehosctl.InstallationDomainTest do
 
               Addresses of applications without a certificate yet:
 
-               ADDRESS                             REASON   MESSAGE
-               ledger.staging.ehos.client.example  Issuing  Issuing certificate as Secret does not exist
+              ADDRESS                             REASON   MESSAGE
+              ledger.staging.ehos.client.example  Issuing  Issuing certificate as Secret does not exist
 
               The console shows the same at #{provider.issuer}/installation/domain. The guide says how to make each record at your DNS provider: #{@guide}
               """, ""}
@@ -113,8 +113,8 @@ defmodule Ehosctl.InstallationDomainTest do
               DNS records of ehos.client.example, in the zone client.example, at the name servers ns1.dns.example.
               Last check: 6 November 2026, 10:00 UTC, the daily check of EHOS.
 
-               NAME                 TYPE  VALUE                      STATE
-               ehos.client.example  CAA   0 issue "letsencrypt.org"  there
+              NAME                 TYPE  VALUE                      STATE
+              ehos.client.example  CAA   0 issue "letsencrypt.org"  there
               """, ""}
   end
 

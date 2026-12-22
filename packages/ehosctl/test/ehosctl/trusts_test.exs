@@ -51,9 +51,9 @@ defmodule Ehosctl.TrustsTest do
       {0, stdout, ""} = ehosctl(["trusts", "list", "--app", "ledger"], opts)
 
       assert stdout == """
-              REPOSITORY   REFS                                ONLY                                                            STATE     ID
-              acme/ledger  refs/heads/main, refs/pull/*/merge                                                                  in force  3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c
-              acme/ledger  refs/heads/main, refs/pull/*/merge  environments preview; protected refs; .github/workflows/ci.yml  in force  t-2
+             REPOSITORY   REFS                                ONLY                                                            STATE     ID
+             acme/ledger  refs/heads/main, refs/pull/*/merge                                                                  in force  3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c
+             acme/ledger  refs/heads/main, refs/pull/*/merge  environments preview; protected refs; .github/workflows/ci.yml  in force  t-2
              """
 
       {0, json, ""} = ehosctl(["trusts", "list", "--app", "ledger", "--json"], opts)

@@ -73,9 +73,9 @@ environments that count:
 ```text
 ehosctl: This application has the maximum number of ephemeral environments: 3. Remove one, then try again.
 These ephemeral environments count toward the maximum of 3:
- ENVIRONMENT   APPLICATION  EXPIRES               BUILD
- ledger-pr-12  ledger       2026-11-05T09:00:00Z  pull request #12: Rooms by floor
- ledger-main   ledger       2026-11-05T10:00:00Z  refs/heads/main
+ENVIRONMENT   APPLICATION  EXPIRES               BUILD
+ledger-pr-12  ledger       2026-11-05T09:00:00Z  pull request #12: Rooms by floor
+ledger-main   ledger       2026-11-05T10:00:00Z  refs/heads/main
 1 more that you can read also counts. Run `ehosctl env list` to see all of them.
 Run `ehosctl env remove ENVIRONMENT` to remove one.
 ```

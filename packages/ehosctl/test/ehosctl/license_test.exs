@@ -59,9 +59,9 @@ defmodule Ehosctl.LicenseTest do
                 Valid until              16 December 2027, 10:00 UTC
                 Report                   every 7 days
 
-                 EDITION     FEATURES                FROM                         UNTIL                        IN FORCE
-                 Enterprise  sso                     16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
-                 Community   no Enterprise features  16 December 2026, 10:00 UTC  no end                       no
+                EDITION     FEATURES                FROM                         UNTIL                        IN FORCE
+                Enterprise  sso                     16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
+                Community   no Enterprise features  16 December 2026, 10:00 UTC  no end                       no
                 """, ""}
     end
 
@@ -269,8 +269,8 @@ defmodule Ehosctl.LicenseTest do
   Valid until              no end
   Report                   every 7 days
 
-   EDITION    FEATURES                FROM                         UNTIL   IN FORCE
-   Community  no Enterprise features  16 December 2026, 10:00 UTC  no end  yes
+  EDITION    FEATURES                FROM                         UNTIL   IN FORCE
+  Community  no Enterprise features  16 December 2026, 10:00 UTC  no end  yes
 
   License server           https://get-license.empowered.house
   Report content           full

@@ -46,8 +46,8 @@ defmodule Ehosctl.AssistantsTest do
   # Each test runs against an EHOS before `GET /api/v1/me/assistants` unless it says otherwise.
   # The sign-ins `[@read]` as `ehosctl assistants` shows them alone.
   @read_alone """
-   CLIENT                                 ENVIRONMENT          MAY   SIGNED IN                   LAST USED                   ENDS BY                     ID
-   https://assistant.example/client.json  environment removed  read  1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
+  CLIENT                                 ENVIRONMENT          MAY   SIGNED IN                   LAST USED                   ENDS BY                     ID
+  https://assistant.example/client.json  environment removed  read  1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
   """
 
   setup %{provider: provider, opts: opts} do
@@ -70,9 +70,9 @@ defmodule Ehosctl.AssistantsTest do
       {0, stdout, ""} = ehosctl(["assistants"], opts)
 
       assert stdout == """
-              CLIENT                                 ENVIRONMENT          MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
-              https://assistant.example/client.json  environment removed  read             1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
-              mcp-inspector                          staging              read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
+             CLIENT                                 ENVIRONMENT          MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
+             https://assistant.example/client.json  environment removed  read             1 December 2026, 07:15 UTC  2 December 2026, 16:02 UTC  3 December 2026, 16:02 UTC  fam-older
+             mcp-inspector                          staging              read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
              """
     end
 
@@ -86,9 +86,9 @@ defmodule Ehosctl.AssistantsTest do
       {0, stdout, ""} = ehosctl(["assistants"], opts)
 
       assert stdout == """
-              CLIENT         ENVIRONMENT  MAY                            SIGNED IN                   LAST USED                   ENDS BY                     ID
-              mcp-inspector  staging      ehos.mcp.write ehos.mcp.admin  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
-              mcp-inspector  staging      <none>                         4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-none
+             CLIENT         ENVIRONMENT  MAY                            SIGNED IN                   LAST USED                   ENDS BY                     ID
+             mcp-inspector  staging      ehos.mcp.write ehos.mcp.admin  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
+             mcp-inspector  staging      <none>                         4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-none
              """
     end
 
@@ -171,18 +171,18 @@ defmodule Ehosctl.AssistantsTest do
 
       assert stdout == """
              Add the MCP address of an environment to an AI assistant to connect it to that environment:
-              ENVIRONMENT  MCP ADDRESS
-              production   https://mcp.example.com/
-              staging      https://mcp.example.com/staging
+             ENVIRONMENT  MCP ADDRESS
+             production   https://mcp.example.com/
+             staging      https://mcp.example.com/staging
 
              You can sign in to EHOS from these AI assistants:
-              AI ASSISTANT       KIND                     CLIENT URL
-              claude.ai          web                      https://claude.ai/oauth/mcp-oauth-client-metadata
-              assistant.example  program on the computer  https://assistant.example/client.json
+             AI ASSISTANT       KIND                     CLIENT URL
+             claude.ai          web                      https://claude.ai/oauth/mcp-oauth-client-metadata
+             assistant.example  program on the computer  https://assistant.example/client.json
 
              Your sign-ins from AI assistants:
-              CLIENT         ENVIRONMENT  MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
-              mcp-inspector  staging      read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
+             CLIENT         ENVIRONMENT  MAY              SIGNED IN                   LAST USED                   ENDS BY                     ID
+             mcp-inspector  staging      read and change  4 December 2026, 09:00 UTC  4 December 2026, 09:05 UTC  5 December 2026, 09:00 UTC  fam-this
              """
 
       {0, json, ""} = ehosctl(["assistants", "--json"], opts)

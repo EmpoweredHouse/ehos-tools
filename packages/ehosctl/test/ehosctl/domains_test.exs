@@ -61,8 +61,8 @@ defmodule Ehosctl.DomainsTest do
       assert ehosctl(~w(domains), opts) ==
                {0,
                 """
-                 DOMAIN               APPLICATION  ENVIRONMENT  ENTRY  STATE
-                 shop.client.example  shop         production   web    active
+                DOMAIN               APPLICATION  ENVIRONMENT  ENTRY  STATE
+                shop.client.example  shop         production   web    active
                 """, ""}
 
       {0, json, ""} = ehosctl(~w(domains --json), opts)
@@ -78,9 +78,9 @@ defmodule Ehosctl.DomainsTest do
       assert ehosctl(~w(domains), opts) ==
                {1,
                 """
-                 DOMAIN                 APPLICATION  ENVIRONMENT  ENTRY  STATE
-                 ledger.client.example  ledger       production   web    waiting for DNS
-                 shop.client.example    shop         production   web    active
+                DOMAIN                 APPLICATION  ENVIRONMENT  ENTRY  STATE
+                ledger.client.example  ledger       production   web    waiting for DNS
+                shop.client.example    shop         production   web    active
                 A domain that is not active does not show its application yet. `ehosctl domains show ledger.client.example` says what to change, as does the console at #{provider.issuer}/domains/ledger.client.example.
                 """, ""}
 
@@ -114,8 +114,8 @@ defmodule Ehosctl.DomainsTest do
       assert ehosctl(~w(domains), opts) ==
                {1,
                 """
-                 DOMAIN       APPLICATION  ENVIRONMENT  ENTRY  STATE
-                 "x$(id)'\\e"  ledger       production   web    waiting for DNS
+                DOMAIN       APPLICATION  ENVIRONMENT  ENTRY  STATE
+                "x$(id)'\\e"  ledger       production   web    waiting for DNS
                 A domain that is not active does not show its application yet. The page of domains in the console at #{provider.issuer}/domains says what to change.
                 """, ""}
     end
@@ -190,8 +190,8 @@ defmodule Ehosctl.DomainsTest do
       assert ehosctl(~w(domains --app shop), opts) ==
                {0,
                 """
-                 DOMAIN               APPLICATION  ENVIRONMENT  ENTRY  STATE
-                 shop.client.example  shop         production   web    active
+                DOMAIN               APPLICATION  ENVIRONMENT  ENTRY  STATE
+                shop.client.example  shop         production   web    active
                 """, ""}
 
       assert_received {:query, %{"application" => "shop"}}
@@ -254,8 +254,8 @@ defmodule Ehosctl.DomainsTest do
 
                 Make this DNS record at the DNS provider of the domain:
 
-                 NAME                   TYPE   VALUE
-                 ledger.client.example  CNAME  edge.ehos.client.example.
+                NAME                   TYPE   VALUE
+                ledger.client.example  CNAME  edge.ehos.client.example.
 
                 EHOS checks the record, then gets a certificate for the domain. `ehosctl domains show ledger.client.example` shows the state, as does the console at #{provider.issuer}/domains/ledger.client.example. The guide says how to make a record: #{@guide}
                 """, ""}
@@ -280,8 +280,8 @@ defmodule Ehosctl.DomainsTest do
 
                 Make this DNS record at the DNS provider of the domain:
 
-                 NAME                   TYPE   VALUE
-                 ledger.client.example  CNAME  edge.ehos.client.example.
+                NAME                   TYPE   VALUE
+                ledger.client.example  CNAME  edge.ehos.client.example.
 
                 EHOS checks the record, then gets a certificate for the domain. The page of domains in the console at #{provider.issuer}/domains shows the state. The guide says how to make a record: #{@guide}
                 """, ""}
@@ -330,8 +330,8 @@ defmodule Ehosctl.DomainsTest do
 
                 The DNS record at the DNS provider of the domain:
 
-                 NAME                   TYPE   VALUE
-                 ledger.client.example  CNAME  edge.ehos.client.example.
+                NAME                   TYPE   VALUE
+                ledger.client.example  CNAME  edge.ehos.client.example.
 
                 Last check, 8 November 2026, 10:01 UTC: the name servers give a CNAME to old.example. Change it to the value of the record above. Next check: 8 November 2026, 10:03 UTC.
 
@@ -510,7 +510,7 @@ defmodule Ehosctl.DomainsTest do
   defp waiting_table(name) do
     width = max(String.length("DOMAIN"), String.length(name))
 
-    " #{String.pad_trailing("DOMAIN", width)}  APPLICATION  ENVIRONMENT  ENTRY  STATE\n" <>
-      " #{String.pad_trailing(name, width)}  ledger       production   web    waiting for DNS\n"
+    "#{String.pad_trailing("DOMAIN", width)}  APPLICATION  ENVIRONMENT  ENTRY  STATE\n" <>
+      "#{String.pad_trailing(name, width)}  ledger       production   web    waiting for DNS\n"
   end
 end

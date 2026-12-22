@@ -58,9 +58,9 @@ defmodule Ehosctl.ServicesTest do
                ehosctl(["services", "list", "invoice-pdf", "--env", "production"], opts)
 
       assert stdout == """
-              APPLICATION  SERVICE AGREEMENT  AGREED                       BY               HOSTS                                             APPLICATION'S SIDE
-              office       agreed             14 November 2026, 09:02 UTC  ada@example.com  api.office.example:443, files.office.example:443  agreed by grace@example.com
-              shop         asks, not agreed   <none>                       <none>           api.office.example:443, files.office.example:443  waits
+             APPLICATION  SERVICE AGREEMENT  AGREED                       BY               HOSTS                                             APPLICATION'S SIDE
+             office       agreed             14 November 2026, 09:02 UTC  ada@example.com  api.office.example:443, files.office.example:443  agreed by grace@example.com
+             shop         asks, not agreed   <none>                       <none>           api.office.example:443, files.office.example:443  waits
              """
 
       path = "/api/v1/applications/invoice-pdf/environments/production/services"
@@ -104,9 +104,9 @@ defmodule Ehosctl.ServicesTest do
                ehosctl(["services", "list", "office", "--env", "production"], opts)
 
       assert stdout == """
-              SERVICE      SERVICE AGREEMENT                         AGREED                       BY               HOSTS                                             APPLICATION'S SIDE  ADDRESS IN
-              invoice-pdf  agreed, waits for the application's side  14 November 2026, 09:02 UTC  ada@example.com  api.office.example:443, files.office.example:443  waits               EHOS_SERVICE_INVOICE_PDF_URL
-              pdf-render   agreed                                    14 November 2026, 09:02 UTC  ada@example.com  <none>                                            not needed          EHOS_SERVICE_INVOICE_PDF_URL
+             SERVICE      SERVICE AGREEMENT                         AGREED                       BY               HOSTS                                             APPLICATION'S SIDE  ADDRESS IN
+             invoice-pdf  agreed, waits for the application's side  14 November 2026, 09:02 UTC  ada@example.com  api.office.example:443, files.office.example:443  waits               EHOS_SERVICE_INVOICE_PDF_URL
+             pdf-render   agreed                                    14 November 2026, 09:02 UTC  ada@example.com  <none>                                            not needed          EHOS_SERVICE_INVOICE_PDF_URL
              """
     end
 
@@ -132,8 +132,8 @@ defmodule Ehosctl.ServicesTest do
                ehosctl(["services", "list", "office", "--env", "production"], opts)
 
       assert stdout == """
-              SERVICE      SERVICE AGREEMENT  AGREED                       BY               HOSTS   APPLICATION'S SIDE  ADDRESS IN
-              invoice-pdf  agreed             14 November 2026, 09:02 UTC  ada@example.com  <none>  not needed          EHOS_SERVICE_INVOICE_PDF_URL
+             SERVICE      SERVICE AGREEMENT  AGREED                       BY               HOSTS   APPLICATION'S SIDE  ADDRESS IN
+             invoice-pdf  agreed             14 November 2026, 09:02 UTC  ada@example.com  <none>  not needed          EHOS_SERVICE_INVOICE_PDF_URL
              """
 
       {0, json, ""} =

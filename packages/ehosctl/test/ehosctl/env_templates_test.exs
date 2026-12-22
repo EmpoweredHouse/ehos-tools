@@ -57,13 +57,13 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "list"], opts) ==
                {0,
                 """
-                 NAME               SEED PROFILE  OF ITS OWN     RESOURCES
-                 sandbox (default)  demo          <none>         postgres: trial
-                 small              <none>        quota          postgres: trial
-                 tight              <none>        limits         postgres: trial
-                 both               <none>        quota, limits  postgres: trial
-                 named              none          quota          postgres: trial
-                 bare               <none>        <none>         <none>
+                NAME               SEED PROFILE  OF ITS OWN     RESOURCES
+                sandbox (default)  demo          <none>         postgres: trial
+                small              <none>        quota          postgres: trial
+                tight              <none>        limits         postgres: trial
+                both               <none>        quota, limits  postgres: trial
+                named              none          quota          postgres: trial
+                bare               <none>        <none>         <none>
                 """, ""}
 
       {0, json, ""} = ehosctl(["env", "template", "list", "--json"], opts)
@@ -92,8 +92,8 @@ defmodule Ehosctl.EnvTemplatesTest do
                 Limits: Container: default memory 512Mi; max memory 1Gi
                 Secret defaults: this installation does not say them
 
-                 KIND      RESOURCE
-                 postgres  trial
+                KIND      RESOURCE
+                postgres  trial
                 """, ""}
     end
 
@@ -162,10 +162,10 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "list"], opts) ==
                {0,
                 """
-                 NAME               SEED PROFILE  OF ITS OWN  RESOURCES        SECRET DEFAULTS
-                 sandbox (default)  <none>        <none>      postgres: trial  2 applications
-                 free               <none>        <none>      postgres: trial  <none>
-                 older              <none>        <none>      postgres: trial  not known
+                NAME               SEED PROFILE  OF ITS OWN  RESOURCES        SECRET DEFAULTS
+                sandbox (default)  <none>        <none>      postgres: trial  2 applications
+                free               <none>        <none>      postgres: trial  <none>
+                older              <none>        <none>      postgres: trial  not known
                 """, ""}
 
       {0, json, ""} = ehosctl(["env", "template", "list", "--json"], opts)
@@ -177,8 +177,8 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "list"], opts) ==
                {0,
                 """
-                 NAME   SEED PROFILE  OF ITS OWN  RESOURCES
-                 older  <none>        <none>      postgres: trial
+                NAME   SEED PROFILE  OF ITS OWN  RESOURCES
+                older  <none>        <none>      postgres: trial
                 """, ""}
     end
 
@@ -618,8 +618,8 @@ defmodule Ehosctl.EnvTemplatesTest do
     Limits: the installation's
     Secret defaults: #{said}
 
-     KIND      RESOURCE
-     postgres  trial
+    KIND      RESOURCE
+    postgres  trial
     """
   end
 

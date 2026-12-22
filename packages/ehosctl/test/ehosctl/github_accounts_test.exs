@@ -17,8 +17,8 @@ defmodule Ehosctl.GitHubAccountsTest do
   }
 
   @accounts_stdout """
-   LOGIN    GITHUB ID  PROOF                  LINKED                       ID
-   grace-h  4242       signed in with GitHub  12 December 2026, 10:00 UTC  #{@account}
+  LOGIN    GITHUB ID  PROOF                  LINKED                       ID
+  grace-h  4242       signed in with GitHub  12 December 2026, 10:00 UTC  #{@account}
   """
 
   setup %{provider: provider, opts: opts} do
@@ -270,9 +270,9 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert ehosctl(["github", "list"], opts) ==
                {0,
                 """
-                 LOGIN      GITHUB ID  PROOF                  LINKED                       ID
-                 grace-h    4242       signed in with GitHub  12 December 2026, 10:00 UTC  #{@account}
-                 grace-bot  4242       claimed from a run     12 December 2026, 10:00 UTC  1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d
+                LOGIN      GITHUB ID  PROOF                  LINKED                       ID
+                grace-h    4242       signed in with GitHub  12 December 2026, 10:00 UTC  #{@account}
+                grace-bot  4242       claimed from a run     12 December 2026, 10:00 UTC  1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d
                 """, ""}
 
       {0, json, ""} = ehosctl(["github", "list", "--json"], opts)
@@ -354,8 +354,8 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert ehosctl(["people", "github", "list"], opts) ==
                {0,
                 """
-                 PERSON                                LOGIN    PROOF                  LINKED                       ID
-                 #{@grace}  grace-h  signed in with GitHub  12 December 2026, 10:00 UTC  #{@account}
+                PERSON                                LOGIN    PROOF                  LINKED                       ID
+                #{@grace}  grace-h  signed in with GitHub  12 December 2026, 10:00 UTC  #{@account}
                 """, ""}
 
       api(provider, "GET", "/api/v1/github-accounts", 200, %{"accounts" => []})
