@@ -789,7 +789,8 @@ defmodule EhosPlatform.Server.Administrators do
   bindings, the roles and the CSRs.
 
   An `ssh` that could not reach the server says what to do, as `EhosPlatform.Server.ssh_hint/2`
-  does: `tunnel`, `admin add`, `admin remove` and `admin list` read the server first.
+  does: `tunnel`, `admin add` and `admin list` read the server first, and `admin remove` too,
+  after the read of GCP's metadata on GCP.
   """
   @spec read(Server.t(), String.t()) :: {:ok, state()} | {:error, Failure.message()}
   def read(server, address), do: read(server, address, &Server.ssh_hint(server, &1))

@@ -5599,12 +5599,15 @@ defmodule EhosPlatform.ServerTest do
       timed_out = "ssh: connect to host #{@address} port 22: Operation timed out"
       mock_cluster(ca, server_ca, & &1, administrators: {timed_out, 255})
 
-      assert {:ok, %Report{warnings: [{_kept, said}]}} = Server.tunnel(opts)
+      assert {:ok, %Report{warnings: [kept]}} = Server.tunnel(opts)
 
-      assert said ==
-               "`ssh` could not reach #{@address}. The certificate works until it expires, or " <>
-                 "until an installation administrator removes ada. Run the command again when " <>
-                 "the cluster answers.\nssh: #{timed_out}"
+      assert kept ==
+               {"The tunnel uses the certificate of ada (ehos-administrator:ada:1a2b3c4d) that " <>
+                  "the kubeconfig holds, because ehosctl could not read the installation " <>
+                  "administrators of ehos-trial.",
+                "`ssh` could not reach #{@address}. The certificate works until it expires, or " <>
+                  "until an installation administrator removes ada. Run the command again when " <>
+                  "the cluster answers.\nssh: #{timed_out}"}
     end
 
     # CodeRabbit on #1130: the fingerprint recorded with the administrator is the one of the key
