@@ -10,7 +10,8 @@ defmodule Ehosctl.Case do
   `Ehosctl.Runner` and `Ehosctl.Browser` have no default: a test that
   runs a program or opens a page says so. `ehosctl/2` runs a command line and returns its exit
   code, stdout and stderr, and fails when they hold a date or an empty value not in `Ehosctl.Output`'s
-  form (`refute_raw_values/3`); a test that is not async gets it.
+  form (`refute_raw_values/3`), or text outside its shapes (`assert_shaped/2`); a test that is
+  not async gets it.
   """
 
   use ExUnit.CaseTemplate
@@ -172,6 +173,7 @@ defmodule Ehosctl.Case do
       end)
 
     refute_raw_values(argv, stdout, stderr)
+    assert_shaped(argv, {stdout, stderr})
     {code, stdout, stderr}
   end
 
@@ -198,6 +200,35 @@ defmodule Ehosctl.Case do
     end
 
     :ok
+  end
+
+  @doc """
+  Fails when what `argv` printed for a person, `{stdout, stderr}`, breaks a rule of the shapes
+  of T-60 (`Ehosctl.Shapes`), unless its command is exempt: for good, or until a change moves it
+  onto the shapes, when it must still break one, so the list never outlives its commands
+  (`Ehosctl.Shapes.refute_stale/1`). `--json` is for scripts, and keeps none of them.
+  """
+  @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
+  def assert_shaped(argv, {stdout, stderr}) do
+    path = Ehosctl.Shapes.path(argv)
+    broken = if "--json" in argv, do: [], else: Ehosctl.Shapes.broken(stdout, stderr)
+
+    case Ehosctl.Shapes.exempt?(path) do
+      :permanent ->
+        :ok
+
+      {:until_moved, path} ->
+        Ehosctl.Shapes.seen(path, broken != [])
+
+      false when broken == [] ->
+        :ok
+
+      false ->
+        raise ExUnit.AssertionError,
+          message:
+            "ehosctl #{Enum.join(argv, " ")} printed outside the shapes of T-60 " <>
+              "(Ehosctl.Shapes):\n" <> Enum.join(broken, "\n")
+    end
   end
 
   defp raw?(line),

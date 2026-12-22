@@ -18,3 +18,8 @@ Ehosctl.FakeIssuer.make_certificate()
 # A test waits for a message to know that something happened, not to measure how long it took:
 # a loaded machine can take more than ExUnit's 100 ms to send one (ehos-tools#1020).
 ExUnit.start(assert_receive_timeout: 5_000)
+
+# Which commands exempt from the shapes of T-60 broke a rule, and which broke none, checked once
+# every test has run (`Ehosctl.Shapes.refute_stale/1`).
+:ets.new(Ehosctl.Shapes, [:named_table, :public, :bag])
+ExUnit.after_suite(fn _result -> Ehosctl.Shapes.refute_stale(System.argv()) end)
