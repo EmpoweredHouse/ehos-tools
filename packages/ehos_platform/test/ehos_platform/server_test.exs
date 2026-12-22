@@ -5585,6 +5585,28 @@ defmodule EhosPlatform.ServerTest do
       end
     end
 
+    # SSH reached the server after the read, to read the CAs and open the tunnel: the read's hint,
+    # to admit this machine, would not help.
+    test "keeps a certificate without the hint when the read of the administrators does not reach the server",
+         %{opts: opts, dir: dir, ca: ca, server_ca: server_ca} do
+      record_administrator(dir, "ada", "1a2b3c4d")
+      mock_tofu()
+      mock_cluster(ca, server_ca)
+      assert {:ok, _issued} = Server.tunnel(opts)
+      _calls = cluster_calls()
+      assert_received :opened
+
+      timed_out = "ssh: connect to host #{@address} port 22: Operation timed out"
+      mock_cluster(ca, server_ca, & &1, administrators: {timed_out, 255})
+
+      assert {:ok, %Report{warnings: [{_kept, said}]}} = Server.tunnel(opts)
+
+      assert said ==
+               "`ssh` could not reach #{@address}. The certificate works until it expires, or " <>
+                 "until an installation administrator removes ada. Run the command again when " <>
+                 "the cluster answers.\nssh: #{timed_out}"
+    end
+
     # CodeRabbit on #1130: the fingerprint recorded with the administrator is the one of the key
     # that matched their line, not of the key files read again after.
     test "records the fingerprint of the key that matched the line, though the key changes after",

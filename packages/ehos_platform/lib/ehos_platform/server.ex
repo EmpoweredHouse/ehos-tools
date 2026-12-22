@@ -1262,8 +1262,11 @@ defmodule EhosPlatform.Server do
 
   defp kept_for({:error, _unread}, _server, _user, message), do: {:error, message}
 
+  # The read's hint, after its first line, is left out: the tunnel reached the server over SSH
+  # after the read, so admitting this machine or giving another key would not help.
   defp kept_certificate(true, server, kept, message) do
     {said, printed} = Failure.parts(message)
+    [said | _hint] = String.split(said, "\n", parts: 2)
 
     {:ok, server,
      [
