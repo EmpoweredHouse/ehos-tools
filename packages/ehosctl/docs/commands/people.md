@@ -95,7 +95,8 @@ The person enters the code on their profile page in the console.
 ehosctl people mailbox-code ada@example.com --for email-change
 ```
 
-`--for` names what the code is for. `email-change` is the only value today.
+`--for` names what the code is for. `email-change` is the only value today. The person asks for the
+change first: a code confirms only a change that waits, and a new request ends the code.
 
 - `ehosctl` prints the code once. EHOS does not show it again. Tell it to the person yourself, for
   example by telephone, after you make sure that it is them.
@@ -103,6 +104,8 @@ ehosctl people mailbox-code ada@example.com --for email-change
 - EHOS refuses a code for yourself. Ask another people manager.
 - Only another administrator of the platform gives a code to an administrator of the platform.
 - If the installation does not send mail, or the person is disabled, EHOS refuses the code.
+- If no change of the email address waits for the present mailbox, EHOS refuses the code. Ask the
+  person to ask for the change first.
 
 ## Reset the password of a person
 
