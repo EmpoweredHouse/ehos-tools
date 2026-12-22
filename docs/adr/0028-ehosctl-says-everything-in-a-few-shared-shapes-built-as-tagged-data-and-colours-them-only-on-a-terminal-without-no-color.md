@@ -7,6 +7,8 @@ consulted: []
 
 # T-28 · `ehosctl` says everything in a few shared shapes, built as tagged data, and colours them only on a terminal without `NO_COLOR`
 
+Amended by [T-60](0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md): `·` also says that a list is empty, each command says its own outcome, a command to run goes under `Next:`, a record is `Output.fields/1`, a table starts at the left edge, `Output.lines/1` puts an empty line above `Next:` and each warning, and the words a command prints are for people, so they can change in any version.
+
 ## Context and problem statement
 
 `ehosctl` writes its results, progress, warnings and errors as prose. Each command builds its own
