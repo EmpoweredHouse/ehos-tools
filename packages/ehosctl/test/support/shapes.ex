@@ -114,6 +114,7 @@ defmodule Ehosctl.Shapes do
     ~w(promotions),
     ~w(promotions show),
     ~w(refuse),
+    ~w(resources add-database),
     ~w(resources classify),
     ~w(resources mark-gone),
     ~w(resources prepare-sql),
@@ -185,37 +186,76 @@ defmodule Ehosctl.Shapes do
           not Enum.any?(seen, fn {_path, broke?} -> broke? end),
           do: Enum.join(path, " ")
 
-    if stale != [] and not Enum.any?(argv, &part?/1) do
+    if stale != [] and whole_run?(argv) do
       IO.puts(
         :stderr,
         "\nThese commands are exempt from the shapes of T-60 and broke none of their rules; " <>
-          "take them off the list in test/support/shapes.ex:\n  " <> Enum.join(stale, "\n  ")
+          "take them off the list in test/support/shapes.ex, and the run fails:\n  " <>
+          Enum.join(stale, "\n  ")
       )
 
-      exit({:shutdown, 1})
+      # As `mix test` fails a run: once it has finished, so `mix check` runs its other steps.
+      System.at_exit(fn _status -> exit({:shutdown, 1}) end)
     end
 
     :ok
   end
 
-  defp part?(arg),
-    do: String.starts_with?(arg, "test/") or arg in ~w(--only --include --failed --stale)
+  @doc """
+  Whether `argv`, the arguments Mix was run with, run every test: `mix check`, or `mix test`
+  with no file, tag or other choice of tests, only options that change how they run.
+  """
+  @spec whole_run?([String.t()]) :: boolean()
+  def whole_run?(["check"]), do: true
+  def whole_run?(["test" | args]), do: Enum.all?(how_tests_run(args))
+  def whole_run?(_argv), do: false
+
+  defp how_tests_run(["--seed", seed | args]),
+    do: [seed =~ ~r/\A\d+\z/ | how_tests_run(args)]
+
+  defp how_tests_run([arg | args]),
+    do: [arg in ~w(--warnings-as-errors --trace --cover --slowest) | how_tests_run(args)]
+
+  defp how_tests_run([]), do: []
 
   @doc """
   The path of the command `argv` runs, by the names of `Ehosctl.CLI.optimus/0`'s subcommands:
   `["people", "invite"]` for `people invite ada@example.com --installation office`, and
-  `["help"]` for help or the version, which no command prints.
+  `["help"]` for help or the version, which no command prints. It reads the command line as
+  `Ehosctl.CLI.main/2` does: help is the whole line, `help <command>`, or a last `--help` or `-h`
+  after no `--`, and `--installation` may come before a subcommand's name.
   """
   @spec path([String.t()]) :: [String.t()]
   def path(argv) do
-    {node, path} = walk(Ehosctl.CLI.optimus(), argv, [])
+    {node, path} = walk(optimus(), without_installation(argv), [])
     if help?(argv) or group_help?(node, path), do: ["help"], else: path
   end
 
-  defp help?(argv),
-    do:
-      argv == [] or List.first(argv) == "help" or
-        Enum.any?(argv, &(&1 in ~w(--help -h --version)))
+  defp help?(argv) when argv in [[], ["--help"], ["-h"], ["--version"]], do: true
+  defp help?(["help" | _words]), do: true
+
+  defp help?(argv) do
+    {words, last} = Enum.split(argv, -1)
+    last in [["--help"], ["-h"]] and "--" not in words
+  end
+
+  defp without_installation(["--installation", _name | words]), do: words
+  defp without_installation(["--installation=" <> _name | words]), do: words
+  defp without_installation([word | words]), do: [word | without_installation(words)]
+  defp without_installation([]), do: []
+
+  # Built once: each of the thousands of runs through `ehosctl/2` would build it again.
+  defp optimus do
+    case :persistent_term.get({__MODULE__, :optimus}, nil) do
+      nil ->
+        optimus = Ehosctl.CLI.optimus()
+        :persistent_term.put({__MODULE__, :optimus}, optimus)
+        optimus
+
+      optimus ->
+        optimus
+    end
+  end
 
   # A group of subcommands named without one prints its help, unless it is a command that runs
   # bare (`Ehosctl.CLI.main/2`).
@@ -238,15 +278,19 @@ defmodule Ehosctl.Shapes do
   defp walk(node, [], path), do: {node, path}
 
   @doc """
-  Whether the rules pass over the text of `path`: for good, with every path under it, or until
-  its phase, by the path itself.
+  The exemption from the rules of what `argv` printed, with its command's path (`path/1`): for
+  good, under `--json`, which is for scripts, or for a path with every path under it; or until a
+  change moves the command, by its path itself.
   """
-  @spec exempt?([String.t()]) :: :permanent | {:until_moved, [String.t()]} | false
-  def exempt?(path) do
+  @spec exemption([String.t()]) :: {:permanent | :until_moved | nil, [String.t()]}
+  def exemption(argv) do
+    path = path(argv)
+
     cond do
-      Enum.any?(@permanent, &List.starts_with?(path, &1)) -> :permanent
+      "--json" in argv -> {:permanent, path}
+      Enum.any?(@permanent, &List.starts_with?(path, &1)) -> {:permanent, path}
       path in @exempt -> {:until_moved, path}
-      true -> false
+      true -> {nil, path}
     end
   end
 
@@ -298,7 +342,7 @@ defmodule Ehosctl.Shapes do
   # A command is named for a person to run under `Next:` or `What to do:`, on a line of its own
   # (`Ehosctl.Output.commands/2`), or, only referred to, between backquotes.
   defp named(lines) do
-    names = Enum.map_join(Ehosctl.CLI.optimus().subcommands, "|", &Regex.escape(&1.name))
+    names = Enum.map_join(optimus().subcommands, "|", &Regex.escape(&1.name))
     named = ~r/\behosctl (?:#{names})\b/
 
     lines
@@ -328,15 +372,16 @@ defmodule Ehosctl.Shapes do
 
   # Besides the shapes of a result and a warning, stderr holds the line of the installation a
   # command acts on (T-52), the hint after a command line ehosctl refused
-  # (`Ehosctl.CLI.main/2`), and a question with its default, which waits on the same line.
-  @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b|.*\[[^\]]*\]: )/u
+  # (`Ehosctl.CLI.main/2`), and questions with their defaults, which wait at the end of the line,
+  # each answered without a new line: `Port of the API [8080]: Port of the health check [8081]: `.
+  @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b)/u
 
   defp stderr_blocks(err) do
     err
     |> Enum.chunk_by(&(&1 == ""))
     |> Enum.reject(&(hd(&1) == ""))
     |> Enum.map(&hd/1)
-    |> Enum.reject(&(&1 =~ @stderr_starts))
+    |> Enum.reject(&(&1 =~ @stderr_starts or &1 =~ ~r/\A([^\n]*\[[^\]]*\]: )+\z/u))
     |> Enum.map(&"a block on stderr starts in no shape: #{&1}")
   end
 end

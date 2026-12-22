@@ -259,7 +259,9 @@ defmodule Ehosctl.DoctorTest do
               Ready for `ehosctl server up`.
               """, ""}
 
-    assert Doctor.report() == %{
+    assert {:ok, %{json: json}} = Doctor.call([], %{flags: %{json: false}, options: %{}}, [])
+
+    assert json == %{
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,
@@ -322,12 +324,10 @@ defmodule Ehosctl.DoctorTest do
 
     parsed = %{flags: %{json: false}, options: %{installation: "acme"}}
 
-    assert {:ok, %{text: text, json: json}} =
-             Doctor.call([], parsed, [])
-
+    assert {0, stdout, ""} = ehosctl(~w(doctor --installation acme), [])
     assert_received {:list, "acme"}
 
-    assert text |> Ehosctl.Output.render(false) |> IO.chardata_to_string() =~
+    assert stdout =~
              """
              Ready for `ehosctl server up`.
 
@@ -337,6 +337,8 @@ defmodule Ehosctl.DoctorTest do
 
              ! One installation administrator remains: ada.\
              """
+
+    assert {:ok, %{json: json}} = Doctor.call([], parsed, [])
 
     assert json.administrators == %{
              installation: "acme",
@@ -689,7 +691,9 @@ defmodule Ehosctl.DoctorTest do
               Ready for `ehosctl server up`.
               """, ""}
 
-    assert Doctor.report() == %{
+    assert {:ok, %{json: json}} = Doctor.call([], %{flags: %{json: false}, options: %{}}, [])
+
+    assert json == %{
              tools: installed_tools(),
              ssh: "found",
              psql: @psql_missing,

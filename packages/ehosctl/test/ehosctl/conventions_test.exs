@@ -61,8 +61,9 @@ defmodule Ehosctl.ConventionsTest do
 
   test "only Ehosctl.Output builds a person's text, but for the modules listed with their reason" do
     {:ok, modules} = :application.get_key(:ehosctl, :modules)
-    # `lib/`, not `test/support/`, which `test` compiles into the application too.
-    lib = Path.join(File.cwd!(), "lib") <> "/"
+    # This package's `lib/`, wherever the test runs from; not `test/support/`, which `test`
+    # compiles into the application too.
+    lib = Path.join(Path.dirname(Mix.Project.project_file()), "lib") <> "/"
 
     found =
       for module <- modules,
@@ -72,6 +73,9 @@ defmodule Ehosctl.ConventionsTest do
           calls != [],
           into: %{},
           do: {module, calls}
+
+    # None when the beams were compiled at another path: then this test would check nothing.
+    assert found != %{}, "no module of ehosctl that builds text is compiled from #{lib}"
 
     listed =
       @hand_built_for_good

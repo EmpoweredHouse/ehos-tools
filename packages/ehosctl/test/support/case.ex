@@ -210,20 +210,20 @@ defmodule Ehosctl.Case do
   """
   @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
   def assert_shaped(argv, {stdout, stderr}) do
-    path = Ehosctl.Shapes.path(argv)
-    broken = if "--json" in argv, do: [], else: Ehosctl.Shapes.broken(stdout, stderr)
+    {exemption, path} = Ehosctl.Shapes.exemption(argv)
+    broken = if exemption == :permanent, do: [], else: Ehosctl.Shapes.broken(stdout, stderr)
 
-    case Ehosctl.Shapes.exempt?(path) do
+    case exemption do
       :permanent ->
         :ok
 
-      {:until_moved, path} ->
+      :until_moved ->
         Ehosctl.Shapes.seen(path, broken != [])
 
-      false when broken == [] ->
+      nil when broken == [] ->
         :ok
 
-      false ->
+      nil ->
         raise ExUnit.AssertionError,
           message:
             "ehosctl #{Enum.join(argv, " ")} printed outside the shapes of T-60 " <>
