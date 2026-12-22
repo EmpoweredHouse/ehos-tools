@@ -235,28 +235,29 @@ defmodule Ehosctl.DoctorTest do
     assert ehosctl(["doctor"], []) ==
              {0,
               """
-              Tools, at the versions that EHOS is tested with:
-                ok opentofu 1.13.1
-                ok helm 4.3.0
-                ok kubectl 1.37.1
-                ok ssh: found
+              ✓ Ready for `ehosctl server up`.
 
-              Cloud accounts:
-                ok Oracle Cloud: profile DEFAULT in ~/.oci/config, region eu-frankfurt-1
-                -- AWS: no profile default in ~/.aws
-                -- GCP: no application credentials
-                -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
+              Tools, at the versions that EHOS is tested with
+              opentofu   ✓ 1.13.1
+              helm       ✓ 4.3.0
+              kubectl    ✓ 1.37.1
+              ssh        ✓ found
 
-              GitHub token, for the releases of EHOS: set in MISE_GITHUB_TOKEN
-              GHCR_TOKEN, for `ehosctl install`: not set
+              Cloud accounts
+              Oracle Cloud   ✓ profile DEFAULT in ~/.oci/config, region eu-frankfurt-1
+              AWS            · no profile default in ~/.aws
+              GCP            · no application credentials
+              OVHcloud       · no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
 
-              For `ehosctl db connect`:
-                -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
+              Tokens
+              GitHub token   ✓ set in MISE_GITHUB_TOKEN, for the releases of EHOS
+              GHCR_TOKEN     · not set, for `ehosctl install`
 
-              For `ehosctl server export` and `import`, which install it with mise:
-                ok age 1.3.2
+              For `ehosctl db connect`
+              psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-              Ready for `ehosctl server up`.
+              For `ehosctl server export` and `import`, which install it with mise
+              age   ✓ 1.3.2
               """, ""}
 
     assert {:ok, %{json: json}} = Doctor.call([], %{flags: %{json: false}, options: %{}}, [])
@@ -279,28 +280,33 @@ defmodule Ehosctl.DoctorTest do
     assert {1, output, ""} = ehosctl(["doctor"], [])
 
     assert output == """
-           Tools, at the versions that EHOS is tested with:
-             -- opentofu 1.13.1: missing, install mise: https://mise.jdx.dev/installing-mise.html
-             -- helm 4.3.0: missing, install mise: https://mise.jdx.dev/installing-mise.html
-             -- kubectl 1.37.1: missing, install mise: https://mise.jdx.dev/installing-mise.html
-             ok ssh: found
+           ✗ Not ready.
+             Install or set what is missing, then run it again.
 
-           Cloud accounts:
-             ok Oracle Cloud: profile DEFAULT in ~/.oci/config, region eu-frankfurt-1
-             -- AWS: no profile default in ~/.aws
-             -- GCP: no application credentials
-             -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
+           Tools, at the versions that EHOS is tested with
+           opentofu   ✗ 1.13.1: missing, install mise: https://mise.jdx.dev/installing-mise.html
+           helm       ✗ 4.3.0: missing, install mise: https://mise.jdx.dev/installing-mise.html
+           kubectl    ✗ 1.37.1: missing, install mise: https://mise.jdx.dev/installing-mise.html
+           ssh        ✓ found
 
-           GitHub token, for the releases of EHOS: set in MISE_GITHUB_TOKEN
-           GHCR_TOKEN, for `ehosctl install`: not set
+           Cloud accounts
+           Oracle Cloud   ✓ profile DEFAULT in ~/.oci/config, region eu-frankfurt-1
+           AWS            · no profile default in ~/.aws
+           GCP            · no application credentials
+           OVHcloud       · no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
 
-           For `ehosctl db connect`:
-             -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
+           Tokens
+           GitHub token   ✓ set in MISE_GITHUB_TOKEN, for the releases of EHOS
+           GHCR_TOKEN     · not set, for `ehosctl install`
 
-           For `ehosctl server export` and `import`, which install it with mise:
-             -- age 1.3.2: missing, install mise: https://mise.jdx.dev/installing-mise.html
+           For `ehosctl db connect`
+           psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-           Not ready. Install or set what is missing, then run `ehosctl doctor` again.
+           For `ehosctl server export` and `import`, which install it with mise
+           age   · 1.3.2: missing, install mise: https://mise.jdx.dev/installing-mise.html
+
+           Next:
+             ehosctl doctor
            """
   end
 
@@ -329,7 +335,7 @@ defmodule Ehosctl.DoctorTest do
 
     assert stdout =~
              """
-             Ready for `ehosctl server up`.
+             age   ✓ 1.3.2
 
              Installation administrators of acme:
              ✓ ehos-acme has 1 installation administrator.
@@ -636,7 +642,7 @@ defmodule Ehosctl.DoctorTest do
 
     assert {1, output, ""} = ehosctl(["doctor"], [])
 
-    assert ("GitHub token, for the releases of EHOS: not set. Set MISE_GITHUB_TOKEN or " <>
+    assert ("GitHub token   ✗ not set, for the releases of EHOS. Set MISE_GITHUB_TOKEN or " <>
               "GITHUB_TOKEN, for example to the output of `gh auth token`.") in String.split(
              output,
              "\n"
@@ -663,32 +669,33 @@ defmodule Ehosctl.DoctorTest do
     assert ehosctl(["doctor"], []) ==
              {0,
               """
-              Tools, at the versions that EHOS is tested with:
-                ok opentofu 1.13.1
-                ok helm 4.3.0
-                ok kubectl 1.37.1
-                ok ssh: found
+              ✓ Ready for `ehosctl server up`.
 
-              Cloud accounts:
-                -- Oracle Cloud: no #{home}/.oci/config
-                -- AWS: no profile default in ~/.aws
-                ok GCP: gcloud's application default credentials, project acme-ehos
-                -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
+              Tools, at the versions that EHOS is tested with
+              opentofu   ✓ 1.13.1
+              helm       ✓ 4.3.0
+              kubectl    ✓ 1.37.1
+              ssh        ✓ found
 
-              GCP organisation policies:
-                ok compute.requireOsLogin: not enforced
-                ok compute.vmExternalIpAccess: allows a public address
+              Cloud accounts
+              Oracle Cloud   · no #{home}/.oci/config
+              AWS            · no profile default in ~/.aws
+              GCP            ✓ gcloud's application default credentials, project acme-ehos
+              OVHcloud       · no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
 
-              GitHub token, for the releases of EHOS: set in GITHUB_TOKEN
-              GHCR_TOKEN, for `ehosctl install`: not set
+              GCP organisation policies
+              compute.requireOsLogin       ✓ not enforced
+              compute.vmExternalIpAccess   ✓ allows a public address
 
-              For `ehosctl db connect`:
-                -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
+              Tokens
+              GitHub token   ✓ set in GITHUB_TOKEN, for the releases of EHOS
+              GHCR_TOKEN     · not set, for `ehosctl install`
 
-              For `ehosctl server export` and `import`, which install it with mise:
-                ok age 1.3.2
+              For `ehosctl db connect`
+              psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-              Ready for `ehosctl server up`.
+              For `ehosctl server export` and `import`, which install it with mise
+              age   ✓ 1.3.2
               """, ""}
 
     assert {:ok, %{json: json}} = Doctor.call([], %{flags: %{json: false}, options: %{}}, [])

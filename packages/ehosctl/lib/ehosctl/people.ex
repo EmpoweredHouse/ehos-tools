@@ -746,17 +746,16 @@ defmodule Ehosctl.People do
 
   defp label(person), do: Refusal.shown(person["email"])
 
-  defp shown(person) do
-    Enum.join(
-      [
-        "email: #{Refusal.shown(person["email"])}",
-        "name:  #{Refusal.named(person["name"])}",
-        "state: #{Refusal.shown(person["state"])}",
-        "id:    #{Refusal.shown(person["id"])}"
-      ],
-      "\n"
-    )
-  end
+  defp shown(person),
+    do:
+      Output.fields([
+        [
+          {"Email", Refusal.shown(person["email"])},
+          {"Name", Refusal.named(person["name"])},
+          {"State", Refusal.shown(person["state"])},
+          {"Id", Refusal.shown(person["id"])}
+        ]
+      ])
 
   @columns ["EMAIL", "NAME", "STATE", "ID"]
 

@@ -902,45 +902,38 @@ defmodule Ehosctl.RoleBindings do
   # Each role in EHOS's words: what it is for, what it includes, where it can be bound, and each
   # capability that it grants.
   defp described([]), do: Output.outcome(:unchanged, "No platform roles.")
-  defp described(roles), do: Enum.map_join(roles, "\n\n", &described_role/1)
+  defp described(roles), do: roles |> Enum.map(&described_role/1) |> Output.fields()
 
+  # A role's fields, under its name, in EHOS's words; a field with nothing to say is left out.
   defp described_role(role) do
-    includes =
-      case role["includes"] do
-        [] -> []
-        names -> ["Includes #{Enum.map_join(names, ", ", &Refusal.shown/1)}."]
-      end
+    fields = [
+      {"Description", Refusal.shown(role["description"])},
+      includes(role["includes"]),
+      bound(role),
+      {"Capabilities", capabilities(role["capabilities"])}
+    ]
 
-    where =
-      cond do
-        role["platform_only"] -> ["You can bind it only at the whole platform."]
-        role["production_only"] -> ["In an environment, you can bind it only in production."]
-        true -> []
-      end
-
-    capabilities =
-      case role["capabilities"] do
-        [] -> "It grants no capability."
-        granted -> capabilities(granted)
-      end
-
-    Enum.join(
-      [Refusal.shown(role["name"]), Refusal.shown(role["description"])] ++
-        includes ++ where ++ [capabilities],
-      "\n"
-    )
+    {Refusal.shown(role["name"]), Enum.reject(fields, &is_nil/1)}
   end
 
-  defp capabilities(granted) do
-    granted
-    |> Enum.map(
-      &%{
-        "CAPABILITY" => Refusal.shown(&1["name"]),
-        "GRANTS" => Refusal.shown(&1["description"])
-      }
-    )
-    |> Output.table(["CAPABILITY", "GRANTS"])
-  end
+  defp includes([]), do: nil
+  defp includes(names), do: {"Includes", Enum.map_join(names, ", ", &Refusal.shown/1)}
+
+  defp bound(%{"platform_only" => true}), do: {"Bound", "only at the whole platform"}
+
+  defp bound(%{"production_only" => true}),
+    do: {"Bound", "in an environment, only in production"}
+
+  defp bound(_role), do: nil
+
+  defp capabilities([]), do: "none"
+
+  # One capability on each line: its name and what it grants, each on one line.
+  defp capabilities(granted),
+    do:
+      Enum.map_join(granted, "\n", fn capability ->
+        "#{Refusal.shown(capability["name"])}: #{Refusal.shown(capability["description"])}"
+      end)
 
   # EHOS's D-112: a binding a person made through their application, under their role's rule. An
   # EHOS from before it answers neither key, which reads as none.

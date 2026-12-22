@@ -1158,7 +1158,7 @@ defmodule Ehosctl.VersionsTest do
 
       assert ehosctl(["apps"], opts) ==
                {0,
-                "No applications in local. An application shows here when you have a role " <>
+                "· No applications in local.\n  An application shows here when you have a role " <>
                   "binding to one of its roles.\n", ""}
     end
   end

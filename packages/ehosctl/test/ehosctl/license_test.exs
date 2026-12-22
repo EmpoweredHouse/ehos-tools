@@ -52,12 +52,12 @@ defmodule Ehosctl.LicenseTest do
       assert ehosctl(~w(license show), opts) ==
                {0,
                 """
-                Installation identifier  installation-id
-                State                    Enterprise
-                Organization             Kestrow
-                Features                 sso
-                Valid until              16 December 2027, 10:00 UTC
-                Report                   every 7 days
+                Installation identifier   installation-id
+                State                     Enterprise
+                Organization              Kestrow
+                Features                  sso
+                Valid until               16 December 2027, 10:00 UTC
+                Report                    every 7 days
 
                 EDITION     FEATURES                FROM                         UNTIL                        IN FORCE
                 Enterprise  sso                     16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
@@ -86,7 +86,7 @@ defmodule Ehosctl.LicenseTest do
                 }) <> "\n", ""}
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
-      assert stdout =~ "State                    unregistered: no license is installed\n"
+      assert stdout =~ "State                     unregistered: no license is installed\n"
 
       assert stdout =~
                "No licenses. A license shows here when an administrator installs one with " <>
@@ -266,21 +266,21 @@ defmodule Ehosctl.LicenseTest do
   @again " Run `ehosctl license register --installation local` to get a new code.\n"
 
   @shown """
-  Installation identifier  installation-id
-  State                    Community
-  Organization             Kestrow
-  Features                 no Enterprise features
-  Valid until              no end
-  Report                   every 7 days
+  Installation identifier   installation-id
+  State                     Community
+  Organization              Kestrow
+  Features                  no Enterprise features
+  Valid until               no end
+  Report                    every 7 days
+
+  License server            https://get-license.empowered.house
+  Report content            full
+  Next report               23 December 2026, 10:00 UTC
+  Registration              registered, code KQTR-WMZB
+  Last report               16 December 2026, 10:00 UTC, ok
 
   EDITION    FEATURES                FROM                         UNTIL   IN FORCE
   Community  no Enterprise features  16 December 2026, 10:00 UTC  no end  yes
-
-  License server           https://get-license.empowered.house
-  Report content           full
-  Next report              23 December 2026, 10:00 UTC
-  Registration             registered, code KQTR-WMZB
-  Last report              16 December 2026, 10:00 UTC, ok
 
   The last report, exactly as EHOS sent it:
   eyJhbGciOiJFZDI1NTE5In0.eyJsaWNlbnNlIjoibGljZW5zZS0xIn0.c2ln
@@ -306,13 +306,14 @@ defmodule Ehosctl.LicenseTest do
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
 
-      assert stdout |> String.split("\n\n") |> List.last() ==
+      assert stdout |> String.split("\n\n") |> Enum.at(1) ==
                """
-               License server           not set, so EHOS makes no call to it
-               Report content           only its minimum
-               Next report              not scheduled
-               Last report              never sent
+               License server            not set, so EHOS makes no call to it
+               Report content            only its minimum
+               Next report               not scheduled
+               Last report               never sent
                """
+               |> String.trim_trailing()
     end
   end
 
@@ -638,18 +639,18 @@ defmodule Ehosctl.LicenseTest do
   }
 
   @waiting_lines """
-  Enterprise request       waiting for a decision
-  Asked                    18 December 2026, 11:05 UTC
+  Enterprise request        waiting for a decision
+  Asked                     18 December 2026, 11:05 UTC
   """
 
   @agreed_lines """
-  Enterprise request       accepted, the terms are agreed
-  Asked                    18 December 2026, 11:05 UTC
+  Enterprise request        accepted, the terms are agreed
+  Asked                     18 December 2026, 11:05 UTC
   """
 
   @not_agreed_lines """
-  Enterprise request       accepted, the terms are not agreed yet
-  Asked                    18 December 2026, 11:05 UTC
+  Enterprise request        accepted, the terms are not agreed yet
+  Asked                     18 December 2026, 11:05 UTC
   """
 
   describe "license show, with an Enterprise request" do
@@ -670,15 +671,15 @@ defmodule Ehosctl.LicenseTest do
            "license" => "license-3"
          }),
          """
-         Enterprise request       licensed
-         Asked                    18 December 2026, 11:05 UTC
-         Enterprise license       license-3
+         Enterprise request        licensed
+         Asked                     18 December 2026, 11:05 UTC
+         Enterprise license        license-3
          """},
         {Map.merge(@waiting, %{"state" => "closed", "reason" => "No terms were agreed.\e[2J"}),
          """
-         Enterprise request       closed with no license
-         Asked                    18 December 2026, 11:05 UTC
-         Reason                   "No terms were agreed.\\e[2J"
+         Enterprise request        closed with no license
+         Asked                     18 December 2026, 11:05 UTC
+         Reason                    "No terms were agreed.\\e[2J"
          """}
       ]
 
@@ -761,9 +762,12 @@ defmodule Ehosctl.LicenseTest do
 
       assert {0, stdout, ""} = ehosctl(~w(license show), opts)
 
-      assert enterprise_lines(stdout) ==
-               "Enterprise request       no request. Ask for one with " <>
-                 "`ehosctl license request-enterprise --installation local`.\n"
+      assert enterprise_lines(stdout) == "Enterprise request        none\n"
+
+      assert String.ends_with?(
+               stdout,
+               "\n\nNext:\n  ehosctl license request-enterprise --installation local\n"
+             )
 
       assert {0, json, ""} = ehosctl(~w(license show --json), opts)
       assert Map.fetch!(Jason.decode!(json), "enterprise_request") == nil
@@ -804,9 +808,9 @@ defmodule Ehosctl.LicenseTest do
 
       assert enterprise_lines(stdout) ==
                """
-               Enterprise request       closed with no license
-               Asked                    18 December 2026, 11:05 UTC
-               Reason                   #{reason}
+               Enterprise request        closed with no license
+               Asked                     18 December 2026, 11:05 UTC
+               Reason                    #{reason}
                """
     end
 

@@ -67,11 +67,11 @@ defmodule Ehosctl.StatusTest do
 
   # `@reading` as `ehosctl status` prints it.
   @printed """
-  ehos on k3d, at https://ehos.localhost
-
-  EHOS 0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
-
-  Four eyes on promotions: off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
+  Installation   ehos
+  Provider       k3d
+  Console        https://ehos.localhost
+  EHOS           0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
+  Four eyes      off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
 
   NODE               CPU USED            MEMORY USED         CAPACITY
   k3d-ehos-server-0  1.43 CPU of 14 CPU  4.5 GiB of 7.7 GiB  14 CPU, 7.7 GiB
@@ -85,12 +85,11 @@ defmodule Ehosctl.StatusTest do
   ledger       production   1     6m CPU    263 MiB
   """
 
-  @ehos_line "EHOS 0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October " <>
-               "2026, 09:30 UTC\n"
+  @ehos_line "EHOS           0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed " <>
+               "20 October 2026, 09:30 UTC\n"
 
-  @four_eyes_line "Four eyes on promotions: off, since 20 October 2026, 12:00 UTC. The " <>
-                    "person who deployed or asked can approve. EHOS records it as a " <>
-                    "self-approval.\n"
+  @four_eyes_line "Four eyes      off, since 20 October 2026, 12:00 UTC. The person who " <>
+                    "deployed or asked can approve. EHOS records it as a self-approval.\n"
 
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
@@ -122,7 +121,7 @@ defmodule Ehosctl.StatusTest do
     serve(provider, Map.delete(@reading, "ehos"))
 
     assert ehosctl(["status"], opts) ==
-             {0, String.replace(@printed, @ehos_line <> "\n", ""), ""}
+             {0, String.replace(@printed, @ehos_line, ""), ""}
 
     {0, json, ""} = ehosctl(["status", "--json"], opts)
     assert JSON.decode!(json) == %{@reading | "ehos" => nil}
@@ -137,7 +136,7 @@ defmodule Ehosctl.StatusTest do
               String.replace(
                 @printed,
                 @ehos_line,
-                "EHOS 0.14.0-dev, with no record of when it was installed\n"
+                "EHOS           0.14.0-dev, with no record of when it was installed\n"
               ), ""}
   end
 
@@ -151,8 +150,7 @@ defmodule Ehosctl.StatusTest do
               String.replace(
                 @printed,
                 @four_eyes_line,
-                "Four eyes on promotions: on. The person who deployed or asked cannot " <>
-                  "approve.\n"
+                "Four eyes      on. The person who deployed or asked cannot approve.\n"
               ), ""}
 
     # `since` left out is said as null, as every key the contract names.
@@ -163,7 +161,7 @@ defmodule Ehosctl.StatusTest do
     serve(provider, Map.delete(@reading, "four_eyes"))
 
     assert ehosctl(["status"], opts) ==
-             {0, String.replace(@printed, @four_eyes_line <> "\n", ""), ""}
+             {0, String.replace(@printed, @four_eyes_line, ""), ""}
 
     {0, json, ""} = ehosctl(["status", "--json"], opts)
     assert JSON.decode!(json) == %{@reading | "four_eyes" => nil}
@@ -175,13 +173,13 @@ defmodule Ehosctl.StatusTest do
        %{provider: provider, opts: opts} do
     for {binding, line} <- [
           {"prefer",
-           "Database channel binding: prefer, not require. A person on the path to the database " <>
+           "! Database channel binding: prefer, not require.\n  A person on the path to the database " <>
              "of EHOS who holds a certificate that EHOS trusts for it can take the password, and " <>
              "with some certificates pass the sign-in on. The installer of EHOS set this value, " <>
              "as for a database behind a proxy. If the database is not behind such a proxy, " <>
              "ask the installer to set it to require."},
           {"disable",
-           "Database channel binding: disable. A person on the path to the database of EHOS can " <>
+           "! Database channel binding: disable.\n  A person on the path to the database of EHOS can " <>
              "take the password, or pass the sign-in on. If TLS is off, any person there can; " <>
              "with TLS, a person who holds a certificate that EHOS trusts for it. The installer of EHOS set this value, as for a database behind a proxy. " <>
              "If the database is not behind such a proxy, ask the installer to set it to require."}
@@ -228,16 +226,19 @@ defmodule Ehosctl.StatusTest do
     assert ehosctl(["status"], opts) ==
              {0,
               """
-              ehos on k3d, at https://ehos.localhost
-              Size: 4 OCPUs, 24 GB
+              Installation   ehos
+              Provider       k3d
+              Console        https://ehos.localhost
+              Size           4 OCPUs, 24 GB
+              EHOS           0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
+              Four eyes      off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
 
-              EHOS 0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
+              ! EHOS could not list the nodes of the cluster.
 
-              Four eyes on promotions: off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
+              ! EHOS could not list the quotas of the environments.
 
-              EHOS could not list the nodes of the cluster.
-              EHOS could not list the quotas of the environments.
-              The metrics API of the cluster did not answer, so ehosctl does not show the use now. A cluster without metrics-server has no metrics API.
+              ! The metrics API of the cluster did not answer, so ehosctl does not show the use now.
+                A cluster without metrics-server has no metrics API.
 
               ENVIRONMENT  CPU USED   MEMORY USED  CPU REQUESTED  MEMORY REQUESTED  PODS
               production   not known  not known    not known      not known         not known
@@ -252,7 +253,7 @@ defmodule Ehosctl.StatusTest do
     serve(provider, put_in(@reading, ["installation", "name"], "ehos\e[2J"))
 
     assert ehosctl(["status"], opts) ==
-             {0, String.replace(@printed, "ehos on k3d", ~S("ehos\e[2J" on k3d)), ""}
+             {0, String.replace(@printed, "   ehos\n", ~S(   "ehos\e[2J") <> "\n"), ""}
   end
 
   # The review of ehos-tools#91: what EHOS may add later, or leave out, keeps the reading readable.
@@ -286,11 +287,11 @@ defmodule Ehosctl.StatusTest do
     assert ehosctl(["status"], opts) ==
              {0,
               """
-              ehos on k3d, at https://ehos.localhost
-
-              EHOS 0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
-
-              Four eyes on promotions: off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
+              Installation   ehos
+              Provider       k3d
+              Console        https://ehos.localhost
+              EHOS           0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
+              Four eyes      off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
 
               NODE               CPU USED   MEMORY USED  CAPACITY
               k3d-ehos-server-0  not known  not known    14 CPU, 7.7 GiB
@@ -307,16 +308,17 @@ defmodule Ehosctl.StatusTest do
 
   test "says where it runs in as many words as it was told", %{provider: provider, opts: opts} do
     for {description, said} <- [
-          {%{"name" => nil, "provider" => nil}, "This installation, at https://ehos.localhost"},
+          {%{"name" => nil, "provider" => nil}, "Installation   <none>\n"},
           {%{"provider" => nil, "region" => "eu-frankfurt-1"},
-           "ehos in eu-frankfurt-1, at https://ehos.localhost"},
+           "Installation   ehos\nRegion         eu-frankfurt-1\n"},
           {%{"provider" => "oci", "region" => "eu-frankfurt-1"},
-           "ehos on oci, eu-frankfurt-1, at https://ehos.localhost"}
+           "Installation   ehos\nProvider       oci\nRegion         eu-frankfurt-1\n"}
         ] do
       serve(provider, update_in(@reading, ["installation"], &Map.merge(&1, description)))
 
       assert ehosctl(["status"], opts) ==
-               {0, String.replace(@printed, "ehos on k3d, at https://ehos.localhost", said), ""}
+               {0, String.replace(@printed, "Installation   ehos\nProvider       k3d\n", said),
+                ""}
     end
   end
 
@@ -327,11 +329,11 @@ defmodule Ehosctl.StatusTest do
     assert ehosctl(["status"], opts) ==
              {0,
               """
-              ehos on k3d, at https://ehos.localhost
-
-              EHOS 0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
-
-              Four eyes on promotions: off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
+              Installation   ehos
+              Provider       k3d
+              Console        https://ehos.localhost
+              EHOS           0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
+              Four eyes      off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
 
               The cluster has no nodes.
 
@@ -368,11 +370,11 @@ defmodule Ehosctl.StatusTest do
     assert ehosctl(["status"], opts) ==
              {0,
               ~S"""
-              ehos on "k3d\e]52;c;aGk=\a", at "https://x\e]52;c;aGk=\a"
-
-              EHOS 0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
-
-              Four eyes on promotions: off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
+              Installation   ehos
+              Provider       "k3d\e]52;c;aGk=\a"
+              Console        "https://x\e]52;c;aGk=\a"
+              EHOS           0.14.0, commit db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c, installed 20 October 2026, 09:30 UTC
+              Four eyes      off, since 20 October 2026, 12:00 UTC. The person who deployed or asked can approve. EHOS records it as a self-approval.
 
               NODE                  CPU USED            MEMORY USED         CAPACITY
               "node\e]52;c;aGk=\a"  1.43 CPU of 14 CPU  4.5 GiB of 7.7 GiB  14 CPU, 7.7 GiB

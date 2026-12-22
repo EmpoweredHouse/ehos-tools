@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    Commands that show a record now print it in aligned fields, with the label first: `license show`, `people show`, `status`, `status domain`, `domains show`, `apps`, `apps history`, `role-bindings roles`, `versions`, `landscape`, `db tunnel` and the values of `builds register`. `doctor` first says if the machine is ready, and marks each item with `✓`, `✗` or `·`. `status` and `versions` print what they could not read as warnings that start with `!`. `db connect` and `db tunnel` mark the start and the end of a data session on stderr. An empty list in `apps`, `apps history` and `landscape` starts with `·`. `license show` gives the command that asks for an Enterprise license under `Next:`. The JSON of a result and the exit codes do not change.
+time: 2026-12-22T23:00:00.00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754

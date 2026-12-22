@@ -27,7 +27,9 @@ download of a release file to another host, `ehosctl` does not send the token th
 
 ## See the components in use
 
-`ehosctl versions` prints a row for each component:
+`ehosctl versions` first shows the installation, the version of EHOS that it runs, and the
+directory of the application. Each source that it could not read, such as GitHub, follows as a
+warning that starts with `!`. Then it prints a row for each component:
 
 - `ehosctl` itself;
 - the EHOS of the installation (`ehos`);

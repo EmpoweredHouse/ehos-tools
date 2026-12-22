@@ -127,11 +127,7 @@ defmodule Ehosctl.Doctor do
     {administrators_text, administrators_json} = administrators(parsed, opts)
 
     output = %{
-      text:
-        if(administrators_text == [],
-          do: text(report),
-          else: Output.lines([text(report) | administrators_text])
-        ),
+      text: Output.lines(text(report) ++ administrators_text ++ [next(report.ready)]),
       json: Map.merge(report, administrators_json)
     }
 
@@ -204,10 +200,14 @@ defmodule Ehosctl.Doctor do
   defp administrators_text({:ok, report}), do: PlatformReport.text(report)
 
   defp administrators_text({:error, message}),
-    do: "-- ehosctl could not read them: " <> text_of(PlatformReport.failure(message))
+    do:
+      Output.outcome(
+        :warning,
+        "ehosctl could not read them: " <> text_of(PlatformReport.failure(message))
+      )
 
   defp administrators_text({:error, _kind, message}),
-    do: "-- ehosctl could not read them: " <> text_of(message)
+    do: Output.outcome(:warning, "ehosctl could not read them: " <> text_of(message))
 
   defp administrators_json(name, {:ok, report}) do
     %{
@@ -689,63 +689,88 @@ defmodule Ehosctl.Doctor do
   defp psql_text(%{state: "unknown"}),
     do: "found, but `psql --version` says no version that ehosctl can read."
 
+  # The verdict first, then each part of the machine, each with its mark: `✓` when it is there,
+  # `✗` when its lack leaves the machine not ready, and `·` when it lacks something that only a
+  # later command needs.
   defp text(report) do
-    tools = Enum.map(report.tools, &tool_text/1)
+    tools =
+      Enum.map(report.tools, &tool_field(&1, :failed)) ++
+        [{"ssh", marked(report.ssh == "found", :failed, report.ssh)}]
 
     accounts =
-      for account <- report.accounts do
-        "  #{mark(account.state == "found")} #{provider_name(account.provider)}: #{account.detail}"
-      end
+      for account <- report.accounts,
+          do:
+            {provider_name(account.provider),
+             marked(account.state == "found", :unchanged, account.detail)}
 
     policies =
-      for policy <- report.gcp_policies do
-        "  #{mark(policy.state == "allows")} #{policy.constraint}: #{policy.detail}"
-      end
-
-    policies = if policies == [], do: [], else: ["", "GCP organisation policies:" | policies]
+      for policy <- report.gcp_policies,
+          do: {policy.constraint, marked(policy.state == "allows", :unchanged, policy.detail)}
 
     github_token =
       if report.github_token_variable,
-        do: "set in #{report.github_token_variable}",
+        do: "set in #{report.github_token_variable}, for the releases of EHOS",
         else:
-          "not set. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for example to the output of " <>
-            "`gh auth token`."
+          "not set, for the releases of EHOS. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for " <>
+            "example to the output of `gh auth token`."
 
-    verdict =
-      if report.ready,
-        do: "Ready for `ehosctl server up`.",
-        else: "Not ready. Install or set what is missing, then run `ehosctl doctor` again."
-
-    Enum.join(
-      ["Tools, at the versions that EHOS is tested with:"] ++
-        tools ++
-        ["  #{mark(report.ssh == "found")} ssh: #{report.ssh}", "", "Cloud accounts:"] ++
-        accounts ++
-        policies ++
-        [
-          "",
-          "GitHub token, for the releases of EHOS: #{github_token}",
-          "GHCR_TOKEN, for `ehosctl install`: #{report.ghcr_token}",
-          "",
-          "For `ehosctl db connect`:",
-          "  #{mark(report.psql.state == "found")} psql #{psql_text(report.psql)}",
-          "",
-          "For `ehosctl server export` and `import`, which install it with mise:",
-          tool_text(report.age),
-          "",
-          verdict
-        ],
-      "\n"
-    )
+    [
+      verdict(report.ready),
+      "",
+      Output.fields([{"Tools, at the versions that EHOS is tested with", tools}]),
+      "",
+      Output.fields([{"Cloud accounts", accounts}]),
+      "",
+      Output.fields([{"GCP organisation policies", policies}]),
+      "",
+      Output.fields([
+        {"Tokens",
+         [
+           {"GitHub token",
+            marked(
+              report.github_token_variable != nil,
+              :failed,
+              github_token
+            )},
+           {"GHCR_TOKEN",
+            marked(
+              report.ghcr_token == "set",
+              :unchanged,
+              report.ghcr_token <> ", for `ehosctl install`"
+            )}
+         ]}
+      ]),
+      "",
+      Output.fields([
+        {"For `ehosctl db connect`",
+         [{"psql", marked(report.psql.state == "found", :unchanged, psql_text(report.psql))}]}
+      ]),
+      "",
+      Output.fields([
+        {"For `ehosctl server export` and `import`, which install it with mise",
+         [tool_field(report.age, :unchanged)]}
+      ])
+    ]
   end
 
-  defp tool_text(tool) do
-    line = "  #{mark(tool.state == "installed")} #{tool.tool} #{tool.version}"
-    if tool.install, do: line <> ": #{tool.state}, #{tool.install}", else: line
+  defp verdict(true), do: Output.outcome(:done, "Ready for `ehosctl server up`.")
+
+  defp verdict(false),
+    do:
+      Output.outcome(:failed, "Not ready.", "Install or set what is missing, then run it again.")
+
+  defp next(true), do: nil
+  defp next(false), do: Output.next(["ehosctl doctor"])
+
+  defp tool_field(tool, lacking) do
+    said =
+      if tool.install, do: "#{tool.version}: #{tool.state}, #{tool.install}", else: tool.version
+
+    {tool.tool, marked(tool.state == "installed", lacking, said)}
   end
 
-  defp mark(true), do: "ok"
-  defp mark(false), do: "--"
+  defp marked(true, _lacking, said), do: Output.outcome(:done, said)
+  defp marked(false, lacking, said), do: Output.outcome(lacking, said)
 
   defp provider_name("oci"), do: "Oracle Cloud"
   defp provider_name("aws"), do: "AWS"

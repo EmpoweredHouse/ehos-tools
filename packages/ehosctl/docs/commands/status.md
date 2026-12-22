@@ -39,8 +39,8 @@ ehosctl status --json
 `ehosctl status` needs one of the platform capabilities, as the Environments page does. If EHOS
 refuses the read, EHOS records the refusal, and `ehosctl` exits 3.
 
-If EHOS could not read a part, `ehosctl` says so and prints the rest. A cluster without
-metrics-server has no usage.
+If EHOS could not read a part, `ehosctl` prints a warning, which starts with `!`, and prints the
+rest. A cluster without metrics-server has no usage. A lowered channel binding is a warning too.
 
 ## The DNS records of the installation
 

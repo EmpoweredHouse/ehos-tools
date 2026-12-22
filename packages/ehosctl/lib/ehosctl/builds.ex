@@ -471,23 +471,22 @@ defmodule Ehosctl.Builds do
               "#{Refusal.shown(app)} before, with this image and bundle."
           )
 
-    Output.lines(
-      [said, "  image:  #{Refusal.shown(build["image"])}"] ++
-        from(build) ++
-        [
-          "  stated: #{stated_line(stated)}",
-          Output.next([
-            "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <>
-              Shell.word(build["id"])
-          ])
-        ]
-    )
+    Output.lines([
+      said,
+      Output.values(
+        [{"Image", Refusal.shown(build["image"])}] ++
+          from(build) ++ [{"Stated", stated_line(stated)}]
+      ),
+      Output.next([
+        "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <> Shell.word(build["id"])
+      ])
+    ])
   end
 
   defp from(build) do
     case Source.line(build["source"]) do
       nil -> []
-      line -> ["  source: #{line}"]
+      line -> [{"Source", line}]
     end
   end
 

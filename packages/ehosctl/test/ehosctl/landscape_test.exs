@@ -165,9 +165,8 @@ defmodule Ehosctl.LandscapeTest do
 
   # What `@landscape` and `@beside` print.
   @drawn """
-  The landscape of staging
-
-  Drawn: ledger, tax
+  Environment   staging
+  Drawn         ledger, tax
 
   On the wire:
     payroll.run.closed.v1
@@ -213,9 +212,8 @@ defmodule Ehosctl.LandscapeTest do
         {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
         assert stdout == """
-               The landscape of staging
-
-               Drawn: lending
+               Environment   staging
+               Drawn         lending
 
                On the wire: nothing.
 
@@ -235,7 +233,7 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             Nothing is drawn in staging: no application that you can see has an active deployment there that declares a fact that it publishes or subscribes to.
+             · Nothing is drawn in staging: no application that you can see has an active deployment there that declares a fact that it publishes or subscribes to.
 
              #{@drawn_from}
              No active deployment here, so not drawn: failing
@@ -261,7 +259,7 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             Nothing is drawn in staging: no application that you can see has an active deployment there that sent a graph document of a domain that this EHOS reads.
+             · Nothing is drawn in staging: no application that you can see has an active deployment there that sent a graph document of a domain that this EHOS reads.
 
              #{@drawn_from}
              No active deployment here, so not drawn: failing
@@ -366,9 +364,8 @@ defmodule Ehosctl.LandscapeTest do
       {200, body} = answer()
 
       printed = """
-      The landscape of staging
-
-      Drawn: ledger, tax
+      Environment   staging
+      Drawn         ledger, tax
 
       On the wire:
         payroll.run.closed.v1
@@ -414,9 +411,8 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             The landscape of staging
-
-             Drawn: ledger, nodocs (no graph described), unread (no graph described)
+             Environment   staging
+             Drawn         ledger, nodocs (no graph described), unread (no graph described)
 
              On the wire: nothing.
 
@@ -446,9 +442,8 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             The landscape of staging
-
-             Drawn: zeta (no graph described), ledger, alpha (no graph described)
+             Environment   staging
+             Drawn         zeta (no graph described), ledger, alpha (no graph described)
 
              On the wire: nothing.
 
@@ -471,9 +466,8 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             The landscape of staging
-
-             Drawn: ledger, "evil\\e[2J" (no graph described)
+             Environment   staging
+             Drawn         ledger, "evil\\e[2J" (no graph described)
 
              On the wire: nothing.
 
@@ -500,9 +494,8 @@ defmodule Ehosctl.LandscapeTest do
 
       assert stdout ==
                """
-               The landscape of staging
-
-               Drawn: nodocs (no graph described), unread (no graph described)
+               Environment   staging
+               Drawn         nodocs (no graph described), unread (no graph described)
 
                On the wire: nothing.
 
@@ -527,9 +520,8 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             The landscape of staging
-
-             Drawn: long, nodocs (no graph described), unread (no graph described)
+             Environment   staging
+             Drawn         long, nodocs (no graph described), unread (no graph described)
 
              On the wire: nothing.
 
@@ -552,9 +544,8 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape", "--env", "staging"], opts)
 
       assert stdout == """
-             The landscape of staging
-
-             Drawn: ledger, tax
+             Environment   staging
+             Drawn         ledger, tax
 
              On the wire:
                "evil\\e[2J.v1"
@@ -638,7 +629,7 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape"], opts)
 
       assert stdout == """
-             You can read the landscape of 2 environments. Give one with --env:
+             · You can read the landscape of 2 environments. Give one with --env:
                production
                staging
              """
@@ -655,7 +646,7 @@ defmodule Ehosctl.LandscapeTest do
       offered(provider, [])
 
       assert ehosctl(["landscape"], opts) ==
-               {0, "You cannot read the landscape of any environment.\n", ""}
+               {0, "· You cannot read the landscape of any environment.\n", ""}
     end
 
     test "--json prints the list EHOS answers, its name and type alone, however many there are",
@@ -684,7 +675,7 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape"], opts)
 
       assert stdout == """
-             You can read the landscape of 1 environment. Give it with --env:
+             · You can read the landscape of 1 environment. Give it with --env:
                .
              """
     end
@@ -696,7 +687,7 @@ defmodule Ehosctl.LandscapeTest do
       {0, stdout, ""} = ehosctl(["landscape"], opts)
 
       assert stdout == """
-             You can read the landscape of 2 environments. Give one with --env:
+             · You can read the landscape of 2 environments. Give one with --env:
                "evil\\e[2J"
                staging
              """

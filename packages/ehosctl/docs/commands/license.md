@@ -34,13 +34,16 @@ command and records the refusal.
   state is Community, and the Enterprise features are off;
 - the license in force: the organization, the features, the end and how often the installation
   reports;
-- a table of each license that the installation holds;
 - the license server that the installation calls, if the chart names one;
+- the content of the report: full, or only its minimum, and the time of the next report;
 - the last registration;
 - the state of the last request for Enterprise, when it was asked, and the Enterprise license or
   the reason for the close;
-- the content of the report: full, or only its minimum;
+- a table of each license that the installation holds;
 - the last report, exactly as EHOS sent it.
+
+If the installation never asked for an Enterprise license, `ehosctl` prints the command that asks
+for one under `Next:`.
 
 The license in force is the newest Enterprise license whose period includes the current time. If
 there is none, it is the newest Community license.

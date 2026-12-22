@@ -205,10 +205,10 @@ defmodule Ehosctl.PeopleTest do
       assert ehosctl(["people", "show", "ADA@example.com"], opts) ==
                {0,
                 """
-                email: ada@example.com
-                name:  Ada Lovelace
-                state: joined
-                id:    6f1c-ada
+                Email   ada@example.com
+                Name    Ada Lovelace
+                State   joined
+                Id      6f1c-ada
                 """, ""}
 
       assert requests(provider, "GET /api/v1/people") == [

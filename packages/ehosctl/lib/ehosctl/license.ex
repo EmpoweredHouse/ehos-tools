@@ -46,7 +46,6 @@ defmodule Ehosctl.License do
   # as `<U+XXXX>`, 8 bytes for 1, so the reason EHOS serves can be 8 times longer.
   @max_reason 8_000
   # The column of the values in `show`.
-  @label_width 25
   # How often `register` reads the registration while it waits.
   @poll_ms 5_000
   # How long `register` waits at most, on this computer's monotonic clock: longer than the hour a
@@ -688,54 +687,53 @@ defmodule Ehosctl.License do
         Output.next([look])
       ])
 
+  # The installation's license, then what it reports, both aligned as one record; then each
+  # license held, and the last report exactly as EHOS sent it.
   defp shown(reading, installation) do
-    """
-    Installation identifier  #{Refusal.shown(reading["identifier"])}
-    State                    #{state(reading["state"])}
-    """ <>
-      in_force_lines(reading["in_force"]) <>
-      "\n" <> table(reading["licenses"]) <> online_lines(reading, installation)
+    Output.lines([
+      Output.fields([
+        [
+          {"Installation identifier", Refusal.shown(reading["identifier"])},
+          {"State", state(reading["state"])}
+          | in_force_fields(reading["in_force"])
+        ],
+        online_fields(reading)
+      ]),
+      "",
+      table(reading["licenses"]),
+      "",
+      last_body(reading["report"]),
+      ask_enterprise(reading, installation)
+    ])
   end
 
-  defp online_lines(%{"report" => report} = reading, installation) do
-    "\n\n" <>
-      """
-      License server           #{server(reading["server"])}
-      Report content           #{if report["full"], do: "full", else: "only its minimum"}
-      Next report              #{until_report(report["next_at"])}
-      """ <>
-      registration_line(reading["registration"]) <>
-      enterprise_lines(reading, installation) <> last_lines(report["last"])
+  defp online_fields(%{"report" => report} = reading) do
+    [
+      {"License server", server(reading["server"])},
+      {"Report content", if(report["full"], do: "full", else: "only its minimum")},
+      {"Next report", until_report(report["next_at"])}
+    ] ++
+      registration_field(reading["registration"]) ++
+      enterprise_fields(reading) ++ [{"Last report", last_report(report["last"])}]
   end
 
-  defp online_lines(_reading, _installation), do: ""
+  defp online_fields(_reading), do: []
 
-  defp enterprise_lines(reading, _installation)
-       when not is_map_key(reading, "enterprise_request"),
-       do: ""
+  defp enterprise_fields(reading) when not is_map_key(reading, "enterprise_request"), do: []
+  defp enterprise_fields(%{"enterprise_request" => nil}), do: [{"Enterprise request", "none"}]
 
-  defp enterprise_lines(%{"enterprise_request" => nil}, installation),
-    do:
-      labelled([
-        {"Enterprise request",
-         "no request." <>
-           Output.offered([
-             " Ask for one with ",
-             {:command, Config.command("ehosctl license request-enterprise", installation)},
-             "."
-           ])}
-      ])
-
-  defp enterprise_lines(%{"enterprise_request" => request}, _installation),
-    do: request_lines(request)
-
-  defp request_lines(request) do
-    labelled([
+  defp enterprise_fields(%{"enterprise_request" => request}),
+    do: [
       {"Enterprise request", request_state(request)},
       {"Asked", Output.date(request["asked_at"])}
       | request_outcome(request)
-    ])
-  end
+    ]
+
+  # An installation that reports and never asked for an Enterprise license can ask for one.
+  defp ask_enterprise(%{"enterprise_request" => nil}, installation),
+    do: Output.next([Config.command("ehosctl license request-enterprise", installation)])
+
+  defp ask_enterprise(_reading, _installation), do: nil
 
   defp request_state(%{"state" => "waiting"}), do: "waiting for a decision"
 
@@ -755,33 +753,24 @@ defmodule Ehosctl.License do
 
   defp request_outcome(_open), do: []
 
-  defp labelled(lines),
-    do:
-      Enum.map_join(lines, fn {label, value} ->
-        String.pad_trailing(label, @label_width) <> value <> "\n"
-      end)
-
   defp server(nil), do: "not set, so EHOS makes no call to it"
   defp server(server), do: Refusal.shown(server)
 
   defp until_report(nil), do: "not scheduled"
   defp until_report(at), do: Output.date(at)
 
-  defp registration_line(nil), do: ""
+  defp registration_field(nil), do: []
 
-  defp registration_line(%{"state" => state, "user_code" => code}),
-    do: "Registration             #{state}, code #{Refusal.shown(code)}\n"
+  defp registration_field(%{"state" => state, "user_code" => code}),
+    do: [{"Registration", "#{state}, code #{Refusal.shown(code)}"}]
 
-  defp last_lines(nil), do: "Last report              never sent"
+  defp last_report(nil), do: "never sent"
+  defp last_report(last), do: "#{Output.date(last["sent_at"])}, #{Refusal.shown(last["result"])}"
 
-  defp last_lines(last) do
-    """
-    Last report              #{Output.date(last["sent_at"])}, #{Refusal.shown(last["result"])}
+  defp last_body(%{"last" => %{"body" => body}}),
+    do: "The last report, exactly as EHOS sent it:\n" <> body(body)
 
-    The last report, exactly as EHOS sent it:
-    #{body(last["body"])}\
-    """
-  end
+  defp last_body(_report), do: nil
 
   # The body whole, as EHOS sent it: a JWT holds only base64url and dots, so it prints as it is,
   # and anything else is quoted rather than cut.
@@ -789,16 +778,15 @@ defmodule Ehosctl.License do
     if Regex.match?(~r/\A[A-Za-z0-9_.-]+\z/, body), do: body, else: inspect(body)
   end
 
-  defp in_force_lines(nil), do: ""
+  defp in_force_fields(nil), do: []
 
-  defp in_force_lines(license) do
-    """
-    Organization             #{Refusal.shown(license["org"])}
-    Features                 #{features(license["features"])}
-    Valid until              #{until(license["expires_at"])}
-    Report                   #{report(license["report"])}
-    """
-  end
+  defp in_force_fields(license),
+    do: [
+      {"Organization", Refusal.shown(license["org"])},
+      {"Features", features(license["features"])},
+      {"Valid until", until(license["expires_at"])},
+      {"Report", report(license["report"])}
+    ]
 
   @columns ["EDITION", "FEATURES", "FROM", "UNTIL", "IN FORCE"]
 

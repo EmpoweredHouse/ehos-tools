@@ -22,46 +22,52 @@ defmodule Ehosctl.DeploymentHistory do
   @failure_shown 60
 
   @doc "The history as text: `Ehosctl.Deployments.history/5`'s answer."
-  @spec text(Ehosctl.Deployments.history()) :: String.t()
+  @spec text(Ehosctl.Deployments.history()) :: Output.text()
+  def text(%{"in_force" => nil, "before" => []} = history) do
+    app = Refusal.shown(history["application"])
+
+    Output.outcome(
+      :unchanged,
+      "No deployments of #{app} are listed in #{Refusal.shown(history["environment"])}.",
+      "A deployment shows here when a person or a pipeline deploys #{app} there."
+    )
+  end
+
   def text(history) do
     app = Refusal.shown(history["application"])
     env = Refusal.shown(history["environment"])
 
-    [
+    Output.lines([
       in_force(history, app, env),
-      before(history["before"], history["in_force"], history["application"])
-    ]
-    |> Enum.join("\n\n")
+      "",
+      before(history["before"], history["in_force"])
+    ])
   end
 
   defp in_force(%{"in_force" => nil}, app, env),
-    do: "No deployment of #{app} is in force in #{env}."
+    do: Output.outcome(:unchanged, "No deployment of #{app} is in force in #{env}.")
 
   defp in_force(%{"in_force" => deployment, "addresses" => addresses}, app, env) do
     source = Source.line(deployment["source"])
 
-    [
-      "In force in #{env}: deployment #{id(deployment["id"])} of #{app}, " <>
-        "#{shown(deployment["state"])}.",
-      "  image:     #{shown(deployment["image"])}",
-      source && "  source:    #{source}",
-      "  manifest:  #{shown(deployment["manifest_digest"])}",
-      deployment["promotion"] && "  promotion: #{shown(deployment["promotion"])}",
-      "  deployed:  #{at(deployment["at"])}#{by(deployment["by"])}",
-      "  address:   #{addresses(addresses)}"
-    ]
-    |> Enum.reject(&(&1 in [nil, false]))
-    |> Enum.join("\n")
+    Output.fields([
+      {"In force in #{env}",
+       [
+         {"Deployment", "#{id(deployment["id"])} of #{app}, #{shown(deployment["state"])}"},
+         {"Image", shown(deployment["image"])},
+         source && {"Source", source},
+         {"Manifest", shown(deployment["manifest_digest"])},
+         deployment["promotion"] && {"Promotion", shown(deployment["promotion"])},
+         {"Deployed", "#{at(deployment["at"])}#{by(deployment["by"])}"},
+         {"Address", addresses(addresses)}
+       ]
+       |> Enum.reject(&(&1 in [nil, false]))}
+    ])
   end
 
-  defp before([], nil, app),
-    do:
-      "No deployments of #{Refusal.shown(app)} are listed. A deployment shows here when a " <>
-        "person or a pipeline deploys #{Refusal.shown(app)} there."
+  defp before([], _in_force), do: "Nothing before it."
 
-  defp before([], _in_force, _app), do: "Nothing before it."
-
-  defp before(entries, in_force, _app) do
+  defp before(entries, in_force) do
     rows =
       Enum.map(entries, fn
         %{"kind" => "refused"} = refused ->

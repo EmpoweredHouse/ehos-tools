@@ -143,18 +143,24 @@ defmodule Ehosctl.Landscape do
 
   defp environments?(_body), do: false
 
-  defp choose([]), do: "You cannot read the landscape of any environment."
+  defp choose([]),
+    do: Output.outcome(:unchanged, "You cannot read the landscape of any environment.")
 
   defp choose([%{"name" => name}]),
     do:
-      "You can read the landscape of 1 environment. Give it with --env:\n  #{Refusal.shown(name)}"
+      Output.outcome(
+        :unchanged,
+        "You can read the landscape of 1 environment. Give it with --env:",
+        Refusal.shown(name)
+      )
 
-  defp choose(listed) do
-    names = Enum.map_join(listed, "\n", &"  #{Refusal.shown(&1["name"])}")
-
-    "You can read the landscape of #{length(listed)} environments. Give one with --env:\n" <>
-      names
-  end
+  defp choose(listed),
+    do:
+      Output.outcome(
+        :unchanged,
+        "You can read the landscape of #{length(listed)} environments. Give one with --env:",
+        Enum.map_join(listed, "\n", &Refusal.shown(&1["name"]))
+      )
 
   # What eh-os#791's route answers; anything else is refused whole rather than printed in part. A
   # key EHOS adds later is left out.
@@ -277,16 +283,27 @@ defmodule Ehosctl.Landscape do
     picture =
       case drawn(landscape, beside["quiet_domains"]) do
         [] ->
-          "Nothing is drawn in #{Refusal.shown(env)}: #{nothing(beside["quiet_domains"])}"
+          [
+            Output.outcome(
+              :unchanged,
+              "Nothing is drawn in #{Refusal.shown(env)}: #{nothing(beside["quiet_domains"])}"
+            )
+          ]
 
         drawn ->
-          "The landscape of #{Refusal.shown(env)}\n\nDrawn: #{boxes(drawn, undescribed)}\n\n" <>
+          [
+            Output.fields([
+              [{"Environment", Refusal.shown(env)}, {"Drawn", boxes(drawn, undescribed)}]
+            ]),
+            "",
             wire(landscape, applications)
+          ]
       end
 
-    [picture, events(answer["events"]) | said(beside, answer["deployments"], undescribed)]
+    [events(answer["events"]) | said(beside, answer["deployments"], undescribed)]
     |> Enum.reject(&is_nil/1)
-    |> Enum.join("\n\n")
+    |> Enum.flat_map(&["", &1])
+    |> then(&Output.lines(picture ++ &1))
   end
 
   # Each publisher's events, in the words of EHOS's console; nothing from an EHOS that lists none.
