@@ -2445,9 +2445,10 @@ defmodule EhosPlatform.Install do
          "--host must be a lowercase DNS name of three labels or more, such as ehos.example.org"}
   end
 
-  # The nodes' allocatable CPU is read with them, for `room/2`.
+  # The CPUs and memory the nodes have are read with them, on one line, for `room/2`.
   defp reachable(target, tunnel) do
-    args = ["get", "nodes", "-o", "jsonpath={.items[*].status.allocatable.cpu}"]
+    capacity = "{.items[*].status.capacity.cpu}/{.items[*].status.capacity.memory}"
+    args = ["get", "nodes", "-o", "jsonpath=" <> capacity]
 
     case target.runner.run("kubectl", kubectl_args(target, args)) do
       {output, 0} ->
@@ -2464,29 +2465,91 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  @room_millicores 2000
+  # eh-os D-241: 130% of the most memory the reference installation was measured to use, and the
+  # CPUs its pods request.
+  @minimum_memory_mib 4952
+  @minimum_millicores 2000
+  # The size a provider sells that has the minimum once the kernel kept its part.
+  @enough_memory_gb 6
 
-  # eh-os#892: EHOS's own pods request about one CPU, so on a one-CPU server an application's grants
-  # Job, and the second copy a rollout starts, are never scheduled, and its deployment waits. Said,
-  # not refused: a cluster sized otherwise may still fit one small application.
+  @doc """
+  The smallest server EHOS is meant to run on (eh-os D-241): its memory in MiB and its CPU in
+  millicores, both as the node reports what it has (`status.capacity`), not what it has left to
+  allocate. `server/1` warns below either, and goes on. A caller that holds what EHOS requests to
+  this server reads it from here.
+
+      iex> EhosPlatform.Install.minimum_server()
+      %{memory_mib: 4952, millicores: 2000}
+  """
+  @spec minimum_server() :: %{memory_mib: pos_integer(), millicores: pos_integer()}
+  def minimum_server,
+    do: %{memory_mib: @minimum_memory_mib, millicores: @minimum_millicores}
+
+  # eh-os D-241, eh-os#892: on one CPU, an application's grants Job, and the second copy a rollout
+  # starts, are never scheduled, and its deployment waits. Said, not refused: a cluster sized
+  # otherwise may still fit one small application. What the node has is compared, since the memory
+  # k3s reserves for itself is part of the minimum. A size not read or not understood is not judged.
   defp room(target, output) do
-    case millicores(output) do
-      total when is_integer(total) and total < @room_millicores ->
-        target.progress.(
-          {:warning,
-           "The nodes of the cluster have #{total}m of CPU to allocate, and the pods of EHOS " <>
-             "request about 1000m of it.",
-           "Kubernetes may then never schedule the grants Job of an application and its " <>
-             "rollouts. Give the server 2 CPUs or more. On Oracle, run " <>
-             "`#{target.server_command} up --ocpus 2`."}
-        )
+    {millicores, memory} = capacity(output)
 
-      _enough_or_unknown ->
-        :ok
+    short =
+      Enum.reject([short_of_cpu(millicores), short_of_memory(memory)], &is_nil/1)
+
+    if short != [] do
+      target.progress.(
+        {:warning,
+         "The nodes of the cluster have #{all(short, :has)}, and EHOS needs at least " <>
+           "#{all(short, :needs)}.",
+         Enum.map_join(short, " ", & &1.risk) <>
+           " Give the server #{all(short, :give)}. On Oracle, run " <>
+           "`#{target.server_command} up #{Enum.map_join(short, " ", & &1.oracle)}`."}
+      )
     end
 
     :ok
   end
+
+  defp all(short, part), do: Enum.map_join(short, " and ", &Map.fetch!(&1, part))
+
+  defp short_of_cpu(millicores)
+       when is_integer(millicores) and millicores < @minimum_millicores do
+    cpus = div(@minimum_millicores, 1000)
+
+    %{
+      has: "#{millicores}m of CPU",
+      needs: "#{@minimum_millicores}m",
+      risk:
+        "Kubernetes may then never schedule the grants Job of an application and its rollouts.",
+      give: "#{cpus} CPUs or more",
+      oracle: "--ocpus #{cpus}"
+    }
+  end
+
+  defp short_of_cpu(_enough_or_unknown), do: nil
+
+  defp short_of_memory(bytes)
+       when is_integer(bytes) and bytes < @minimum_memory_mib * 1_048_576 do
+    %{
+      has: "#{div(bytes, 1_048_576)} MiB of memory",
+      needs: "#{@minimum_memory_mib} MiB",
+      risk:
+        "The memory may then run out during an upgrade or a deployment, and Kubernetes stops pods.",
+      give: "#{@enough_memory_gb} GB of memory or more",
+      oracle: "--memory-gb #{@enough_memory_gb}"
+    }
+  end
+
+  defp short_of_memory(_enough_or_unknown), do: nil
+
+  # The nodes' CPU in millicores and memory in bytes, each nil when it cannot be read.
+  defp capacity(output) do
+    case output |> last_line() |> String.split("/") do
+      [cpu, memory] -> {millicores(cpu), memory_bytes(memory)}
+      _other -> {nil, nil}
+    end
+  end
+
+  defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
 
   @recent_minor 37
 
@@ -2563,7 +2626,7 @@ defmodule EhosPlatform.Install do
   @doc false
   # The sum of Kubernetes CPU quantities, `2` or `1930m`, in millicores; nil when one is neither.
   def millicores(output) do
-    case output |> String.split("\n", trim: true) |> List.last("") |> String.split() do
+    case output |> last_line() |> String.split() do
       [] -> nil
       quantities -> Enum.reduce_while(quantities, 0, &add_millicores/2)
     end
@@ -2574,6 +2637,36 @@ defmodule EhosPlatform.Install do
       {cores, ""} -> {:cont, sum + cores * 1000}
       {millicores, "m"} -> {:cont, sum + millicores}
       _other -> {:halt, nil}
+    end
+  end
+
+  @memory_units %{
+    "" => 1,
+    "k" => 1000,
+    "M" => 1000 ** 2,
+    "G" => 1000 ** 3,
+    "T" => 1000 ** 4,
+    "Ki" => 1024,
+    "Mi" => 1024 ** 2,
+    "Gi" => 1024 ** 3,
+    "Ti" => 1024 ** 4
+  }
+
+  @doc false
+  # The sum of Kubernetes memory quantities, such as `8024544Ki`, in bytes; nil when one is none.
+  def memory_bytes(quantities) do
+    case String.split(quantities) do
+      [] -> nil
+      quantities -> Enum.reduce_while(quantities, 0, &add_memory/2)
+    end
+  end
+
+  defp add_memory(quantity, sum) do
+    with {number, unit} <- Integer.parse(quantity),
+         {:ok, bytes} <- Map.fetch(@memory_units, unit) do
+      {:cont, sum + number * bytes}
+    else
+      _not_a_quantity -> {:halt, nil}
     end
   end
 
@@ -3270,7 +3363,8 @@ defmodule EhosPlatform.Install do
   the API server must refuse its service account the cluster's Secrets (eh-os D-117). Each one's
   pods run as `system-cluster-critical`, which the kubelet does not evict when the node runs short
   (eh-os D-143), and request the CPU and memory they use, so the scheduler keeps room for them
-  (ehos-tools#576); a release installed with neither differs in its values, so is upgraded to them.
+  (ehos-tools#576), with a memory limit, so that none can take the node's memory (eh-os D-241); a
+  release installed without one of these differs in its values, so is upgraded to them.
   cert-manager's and trust-manager's images run by the digests of their indexes (ehos-tools#805):
   a release installed without these digests differs in its values the same way, so is upgraded.
 
@@ -3635,11 +3729,12 @@ defmodule EhosPlatform.Install do
   # ehos-tools#576: each long-running pod requests half again the most memory it used, idle beside
   # one EHOS installation or issuing and renewing 300 certificates on k3d, rounded up to 16 MiB, and
   # about what CPU it uses between bursts, so the scheduler keeps room for it; Traefik's are set at
-  # its values below. No limit but Traefik's (EmpoweredHouse/eh-os#2438): a controller that grew
-  # past one would be killed, and only Guaranteed, a CPU and a memory limit each equal to its
-  # request, moves the OOM killer's choice much (-997); a request alone takes a pod from
-  # BestEffort's 1000 to Burstable's 987 to 995 on an 8 GiB node. The requests come out of what an
-  # installation has for EHOS (eh-os D-142).
+  # its values below. The requests come out of what an installation has for EHOS.
+  #
+  # eh-os D-241: each has a memory limit too, the larger of twice its request and 128Mi above it.
+  # The kubelet never evicts these pods, so without one a controller that leaked could take the
+  # node's memory; past it, Kubernetes restarts that controller alone. None has a CPU limit, which
+  # would slow its start.
   def prerequisite_releases(uncapped \\ []) do
     [
       %{
@@ -3652,7 +3747,10 @@ defmodule EhosPlatform.Install do
         # Its operator runs EHOS's databases.
         values: %{
           "priorityClassName" => @critical,
-          "resources" => %{"requests" => %{"cpu" => "20m", "memory" => "80Mi"}}
+          "resources" => %{
+            "requests" => %{"cpu" => "20m", "memory" => "80Mi"},
+            "limits" => %{"memory" => "208Mi"}
+          }
         }
       },
       %{
@@ -3678,15 +3776,24 @@ defmodule EhosPlatform.Install do
           "enableCertificateOwnerRef" => true,
           "global" => %{"priorityClassName" => @critical},
           "image" => %{"digest" => @cert_manager_controller},
-          "resources" => %{"requests" => %{"cpu" => "20m", "memory" => "112Mi"}},
+          "resources" => %{
+            "requests" => %{"cpu" => "20m", "memory" => "112Mi"},
+            "limits" => %{"memory" => "240Mi"}
+          },
           "cainjector" => %{
             "image" => %{"digest" => @cert_manager_cainjector},
-            "resources" => %{"requests" => %{"cpu" => "10m", "memory" => "48Mi"}}
+            "resources" => %{
+              "requests" => %{"cpu" => "10m", "memory" => "48Mi"},
+              "limits" => %{"memory" => "176Mi"}
+            }
           },
           "startupapicheck" => %{"image" => %{"digest" => @cert_manager_startupapicheck}},
           "webhook" => %{
             "image" => %{"digest" => @cert_manager_webhook},
-            "resources" => %{"requests" => %{"cpu" => "10m", "memory" => "48Mi"}}
+            "resources" => %{
+              "requests" => %{"cpu" => "10m", "memory" => "48Mi"},
+              "limits" => %{"memory" => "176Mi"}
+            }
           }
         }
       },
@@ -3703,7 +3810,10 @@ defmodule EhosPlatform.Install do
           "defaultPackage" => %{"enabled" => false},
           "image" => %{"digest" => @trust_manager_image},
           "priorityClassName" => @critical,
-          "resources" => %{"requests" => %{"cpu" => "10m", "memory" => "48Mi"}}
+          "resources" => %{
+            "requests" => %{"cpu" => "10m", "memory" => "48Mi"},
+            "limits" => %{"memory" => "176Mi"}
+          }
         }
       },
       %{

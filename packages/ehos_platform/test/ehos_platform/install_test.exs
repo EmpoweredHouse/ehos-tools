@@ -2143,22 +2143,29 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
-    # eh-os#892: on a one-CPU server an application's grants Job was never scheduled.
-    test "warns, and goes on, when the nodes have less than two CPUs to allocate", %{
+    # eh-os D-241: EHOS runs on a server of 2 CPUs and 4952 MiB of memory, by what the node has.
+    test "warns, and goes on, when the nodes have less than the minimum server", %{
       opts: opts,
       dir: dir
     } do
-      for {allocatable, warning} <- [
-            {"1", [cpu_warning(1000)]},
-            {"1930m", [cpu_warning(1930)]},
-            {"2", []},
-            {"1 1", []},
+      # 4952 MiB is 5070848Ki.
+      for {capacity, warning} <- [
+            {"2/5070848Ki", []},
+            {"4/8024544Ki", []},
+            {"1 1/2535424Ki 2535424Ki", []},
+            {"1/5070848Ki", [cpu_warning(1000)]},
+            {"1999m/5070848Ki", [cpu_warning(1999)]},
+            {"2/5070847Ki", [memory_warning(4951)]},
+            {"2/4Gi", [memory_warning(4096)]},
+            {"1/4005888Ki", [cpu_and_memory_warning(1000, 3912)]},
+            {"Warning: a/b line first\n1/4005888Ki", [cpu_and_memory_warning(1000, 3912)]},
+            # What cannot be read is not judged, and does not hide the other.
+            {"1/lots", [cpu_warning(1000)]},
+            {"some/4Gi", [memory_warning(4096)]},
+            {"/", []},
             {"", []}
           ] do
-        record_calls([
-          {{:kubectl, ["get", "nodes", "-o", "jsonpath={.items[*].status.allocatable.cpu}"]},
-           {allocatable, 0}}
-        ])
+        record_calls([{capacity_step(), {capacity, 0}}])
 
         test = self()
 
@@ -2166,8 +2173,12 @@ defmodule EhosPlatform.InstallTest do
                  {:ok, running(dir)}
 
         assert for({:progress, line} <- drain(), do: line) == server_progress(checks: warning),
-               allocatable
+               capacity
       end
+    end
+
+    test "gives the minimum server, for a caller that holds EHOS's requests to it" do
+      assert Install.minimum_server() == %{memory_mib: 4952, millicores: 2000}
     end
 
     # eh-os#923, eh-os D-148: on 1.36 a policy made again refused every new environment's pods.
@@ -2256,6 +2267,16 @@ defmodule EhosPlatform.InstallTest do
       assert Install.millicores("Warning: a line first\n1") == 1000
       assert Install.millicores("") == nil
       assert Install.millicores("1.5") == nil
+    end
+
+    test "reads memory quantities as bytes" do
+      assert Install.memory_bytes("8024544Ki") == 8_217_133_056
+      assert Install.memory_bytes("4Gi 512Mi") == 4_831_838_208
+      assert Install.memory_bytes("1Ti") == 1_099_511_627_776
+      assert Install.memory_bytes("5G 1M 1k 1") == 5_001_001_001
+      assert Install.memory_bytes("") == nil
+      assert Install.memory_bytes("4Gi lots") == nil
+      assert Install.memory_bytes("1.5Gi") == nil
     end
 
     test "refuses the environment given as a map before it runs anything, and says none of it",
@@ -4667,25 +4688,38 @@ defmodule EhosPlatform.InstallTest do
 
     # At the pinned charts, cert-manager's top-level `resources` is its controller's, and its
     # cainjector and webhook have their own; trust-manager's and CloudNativePG's are their
-    # operator's. Requests alone: a memory limit would kill a controller that grows past it
-    # (ehos-tools#576). Traefik alone has a memory limit too, so that many connections cannot fill
-    # the node's memory (EmpoweredHouse/eh-os#2438).
-    test "requests CPU and memory for every prerequisite's long-running pods", %{target: target} do
+    # operator's. Each controller's memory limit is the larger of twice its request and 128Mi above
+    # it (eh-os D-241), Traefik's what its connections may take (EmpoweredHouse/eh-os#2438); none
+    # has a CPU limit.
+    test "requests CPU and memory for every prerequisite's long-running pods, and limits their " <>
+           "memory alone",
+         %{target: target} do
       calls = record_calls()
 
       assert Install.prerequisites(target) == :ok
 
       assert sets_matching(calls.(), "resources.") == %{
-               "cnpg" => ["resources.requests.cpu=20m", "resources.requests.memory=80Mi"],
+               "cnpg" => [
+                 "resources.limits.memory=208Mi",
+                 "resources.requests.cpu=20m",
+                 "resources.requests.memory=80Mi"
+               ],
                "cert-manager" => [
+                 "cainjector.resources.limits.memory=176Mi",
                  "cainjector.resources.requests.cpu=10m",
                  "cainjector.resources.requests.memory=48Mi",
+                 "resources.limits.memory=240Mi",
                  "resources.requests.cpu=20m",
                  "resources.requests.memory=112Mi",
+                 "webhook.resources.limits.memory=176Mi",
                  "webhook.resources.requests.cpu=10m",
                  "webhook.resources.requests.memory=48Mi"
                ],
-               "trust-manager" => ["resources.requests.cpu=10m", "resources.requests.memory=48Mi"],
+               "trust-manager" => [
+                 "resources.limits.memory=176Mi",
+                 "resources.requests.cpu=10m",
+                 "resources.requests.memory=48Mi"
+               ],
                "traefik" => [
                  "resources.limits.memory=512Mi",
                  "resources.requests.cpu=100m",
@@ -4904,6 +4938,23 @@ defmodule EhosPlatform.InstallTest do
       for release <- Install.prerequisite_releases() do
         assert release.chart =~ ~r/\Aoci:\/\/[a-z0-9.\/_-]+@sha256:[0-9a-f]{64}\z/, release.title
       end
+    end
+
+    # eh-os D-241: 0.28.0 gave the controllers requests and no limit, and Traefik both.
+    test "upgrades the controllers from 0.28.0, which had no memory limit", %{target: target} do
+      calls = mock_prerequisites_deployed_with(&before_limits/1)
+
+      assert Install.prerequisites(target) == :ok
+
+      assert calls.() ==
+               local_calls(
+                 prerequisite_steps(
+                   false,
+                   release_steps("cnpg", true) ++
+                     release_steps("cert-manager", true) ++
+                     release_steps("trust-manager", true) ++ deployed_release_steps("traefik")
+                 )
+               )
     end
 
     # eh-os D-117: a cluster that is not a server, such as k3d's, is not switched but refused.
@@ -7672,6 +7723,18 @@ defmodule EhosPlatform.InstallTest do
   defp helm_values(values) when values == %{}, do: {"null\n", 0}
   defp helm_values(values), do: {Jason.encode!(values), 0}
 
+  # A prerequisite's values as 0.28.0 installed them.
+  defp before_limits(%{release: "traefik", values: values}), do: values
+
+  defp before_limits(%{release: "cert-manager", values: values}) do
+    values
+    |> drop_in("resources", "limits")
+    |> update_in(["cainjector"], &drop_in(&1, "resources", "limits"))
+    |> update_in(["webhook"], &drop_in(&1, "resources", "limits"))
+  end
+
+  defp before_limits(%{values: values}), do: drop_in(values, "resources", "limits")
+
   # A prerequisite's values as an installation before ehos-tools#576 has them: Traefik's as below,
   # the others' without the requests, and without the image digests 0.13.0 did not set.
   defp before_requests(%{release: "traefik"} = traefik), do: before_digests(traefik)
@@ -8363,10 +8426,21 @@ defmodule EhosPlatform.InstallTest do
          "jsonpath={.spec.issuerRef.name} {.spec.dnsNames[0]}"
        ]}
 
-  # The nodes' CPUs, then whether k3s's Traefik is there to switch.
+  # The CPUs and memory the nodes have (eh-os D-241).
+  defp capacity_step,
+    do:
+      {:kubectl,
+       [
+         "get",
+         "nodes",
+         "-o",
+         "jsonpath={.items[*].status.capacity.cpu}/{.items[*].status.capacity.memory}"
+       ]}
+
+  # The nodes' size, then whether k3s's Traefik is there to switch.
   defp checked_steps(k3s? \\ false),
     do: [
-      {:kubectl, ["get", "nodes", "-o", "jsonpath={.items[*].status.allocatable.cpu}"]},
+      capacity_step(),
       version_step(),
       uncapped_step()
       | bundled_traefik_steps(k3s?)
@@ -8796,6 +8870,8 @@ defmodule EhosPlatform.InstallTest do
            "--set",
            "priorityClassName=system-cluster-critical",
            "--set",
+           "resources.limits.memory=208Mi",
+           "--set",
            "resources.requests.cpu=20m",
            "--set",
            "resources.requests.memory=80Mi"
@@ -8814,6 +8890,8 @@ defmodule EhosPlatform.InstallTest do
            "cainjector.image.digest=" <>
              "sha256:c85268c64f2e0e76684bf5fe8906caff34b82523561c6affe0fae3546bd87562",
            "--set",
+           "cainjector.resources.limits.memory=176Mi",
+           "--set",
            "cainjector.resources.requests.cpu=10m",
            "--set",
            "cainjector.resources.requests.memory=48Mi",
@@ -8829,6 +8907,8 @@ defmodule EhosPlatform.InstallTest do
            "image.digest=" <>
              "sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8",
            "--set",
+           "resources.limits.memory=240Mi",
+           "--set",
            "resources.requests.cpu=20m",
            "--set",
            "resources.requests.memory=112Mi",
@@ -8838,6 +8918,8 @@ defmodule EhosPlatform.InstallTest do
            "--set",
            "webhook.image.digest=" <>
              "sha256:a60e2dac46dbb8a7f3df95c54ce941012f54c2fe022f0ee55aaa1ab40ed957ae",
+           "--set",
+           "webhook.resources.limits.memory=176Mi",
            "--set",
            "webhook.resources.requests.cpu=10m",
            "--set",
@@ -8859,6 +8941,8 @@ defmodule EhosPlatform.InstallTest do
              "sha256:0521921c2a46d14d0417336b20bcde69215ef3164f2977cc939d53c6e5224a17",
            "--set",
            "priorityClassName=system-cluster-critical",
+           "--set",
+           "resources.limits.memory=176Mi",
            "--set",
            "resources.requests.cpu=10m",
            "--set",
@@ -9099,10 +9183,27 @@ defmodule EhosPlatform.InstallTest do
   defp cpu_warning(millicores),
     do:
       {:warning,
-       "The nodes of the cluster have #{millicores}m of CPU to allocate, and the pods of EHOS " <>
-         "request about 1000m of it.",
+       "The nodes of the cluster have #{millicores}m of CPU, and EHOS needs at least 2000m.",
        "Kubernetes may then never schedule the grants Job of an application and its rollouts. " <>
          "Give the server 2 CPUs or more. On Oracle, run `ehosctl server up --ocpus 2`."}
+
+  defp memory_warning(mib),
+    do:
+      {:warning,
+       "The nodes of the cluster have #{mib} MiB of memory, and EHOS needs at least 4952 MiB.",
+       "The memory may then run out during an upgrade or a deployment, and Kubernetes stops " <>
+         "pods. Give the server 6 GB of memory or more. On Oracle, run " <>
+         "`ehosctl server up --memory-gb 6`."}
+
+  defp cpu_and_memory_warning(millicores, mib),
+    do:
+      {:warning,
+       "The nodes of the cluster have #{millicores}m of CPU and #{mib} MiB of memory, and EHOS " <>
+         "needs at least 2000m and 4952 MiB.",
+       "Kubernetes may then never schedule the grants Job of an application and its rollouts. " <>
+         "The memory may then run out during an upgrade or a deployment, and Kubernetes stops " <>
+         "pods. Give the server 2 CPUs or more and 6 GB of memory or more. On Oracle, run " <>
+         "`ehosctl server up --ocpus 2 --memory-gb 6`."}
 
   # What server/1 says as it goes, part by part, in order, as `server_steps/2` runs it. An option
   # named for a part replaces its lines; `:host` is the console's.
