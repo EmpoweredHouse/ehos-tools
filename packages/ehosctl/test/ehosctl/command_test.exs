@@ -221,6 +221,32 @@ defmodule Ehosctl.CommandTest do
     assert calling == []
   end
 
+  # T-60: `Ehosctl.Case.ehosctl/2` holds what a command prints to the shapes, so a command no
+  # test runs through it would print outside them unseen. Read from the sources of the tests
+  # that call it, where its command line starts: `~w(server admin key …)` or
+  # `["server", "admin", …`, in the call or in what the test gives it.
+  test "every command has a test that runs it through ehosctl/2" do
+    sources =
+      "test/**/*_test.exs"
+      |> Path.wildcard()
+      |> Enum.map(&File.read!/1)
+      |> Enum.filter(&(&1 =~ ~r/\behosctl\(/))
+      |> Enum.join("\n")
+
+    paths =
+      for command <- Ehosctl.CLI.commands(),
+          {path, _plane} <- [{[command.name()], nil} | mounted_planes([command.name()], command)],
+          do: Enum.map(path, &Atom.to_string/1)
+
+    assert Enum.reject(paths, &(sources =~ command_line(&1))) == []
+  end
+
+  defp command_line(path) do
+    words = Enum.map_join(path, "\\s+", &Regex.escape/1)
+    strings = Enum.map_join(path, "\"\\s*,\\s*\"", &Regex.escape/1)
+    ~r/~w[(\[]\s*#{words}[\s)\]]|\[\s*"#{strings}"/
+  end
+
   defp mounted_planes(path, command) do
     Code.ensure_loaded!(command)
     under = if function_exported?(command, :mounted, 0), do: command.mounted(), else: []

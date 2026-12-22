@@ -1,5 +1,6 @@
 defmodule Ehosctl.DoctorTest do
-  use Ehosctl.Case, async: true
+  # Not async: its text is read through `ehosctl/2`, which captures stderr (T-60).
+  use Ehosctl.Case
 
   alias Ehosctl.Doctor
 
@@ -231,53 +232,51 @@ defmodule Ehosctl.DoctorTest do
   test "exits 0 with the report when ready, and 1 after printing it when not", %{tmp_dir: home} do
     stub_home(with_oci(home))
 
-    assert Doctor.call([], %{flags: %{json: false}, options: %{}}, []) ==
-             {:ok,
-              %{
-                text: """
-                Tools, at the versions that EHOS is tested with:
-                  ok opentofu 1.13.1
-                  ok helm 4.3.0
-                  ok kubectl 1.37.1
-                  ok ssh: found
+    assert ehosctl(["doctor"], []) ==
+             {0,
+              """
+              Tools, at the versions that EHOS is tested with:
+                ok opentofu 1.13.1
+                ok helm 4.3.0
+                ok kubectl 1.37.1
+                ok ssh: found
 
-                Cloud accounts:
-                  ok Oracle Cloud: profile DEFAULT in ~/.oci/config, region eu-frankfurt-1
-                  -- AWS: no profile default in ~/.aws
-                  -- GCP: no application credentials
-                  -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
+              Cloud accounts:
+                ok Oracle Cloud: profile DEFAULT in ~/.oci/config, region eu-frankfurt-1
+                -- AWS: no profile default in ~/.aws
+                -- GCP: no application credentials
+                -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
 
-                GitHub token, for the releases of EHOS: set in MISE_GITHUB_TOKEN
-                GHCR_TOKEN, for `ehosctl install`: not set
+              GitHub token, for the releases of EHOS: set in MISE_GITHUB_TOKEN
+              GHCR_TOKEN, for `ehosctl install`: not set
 
-                For `ehosctl db connect`:
-                  -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
+              For `ehosctl db connect`:
+                -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-                For `ehosctl server export` and `import`, which install it with mise:
-                  ok age 1.3.2
+              For `ehosctl server export` and `import`, which install it with mise:
+                ok age 1.3.2
 
-                Ready for `ehosctl server up`.\
-                """,
-                json: %{
-                  tools: installed_tools(),
-                  ssh: "found",
-                  psql: @psql_missing,
-                  age: tool("age", "installed"),
-                  accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
-                  gcp_policies: [],
-                  github_token: "set",
-                  github_token_variable: "MISE_GITHUB_TOKEN",
-                  ghcr_token: "not set",
-                  ready: true
-                }
-              }}
+              Ready for `ehosctl server up`.
+              """, ""}
+
+    assert {:ok, %{json: json}} = Doctor.call([], %{flags: %{json: false}, options: %{}}, [])
+
+    assert json == %{
+             tools: installed_tools(),
+             ssh: "found",
+             psql: @psql_missing,
+             age: tool("age", "installed"),
+             accounts: [@oci_found, @aws_none, @gcp_none, @ovh_none],
+             gcp_policies: [],
+             github_token: "set",
+             github_token_variable: "MISE_GITHUB_TOKEN",
+             ghcr_token: "not set",
+             ready: true
+           }
 
     mock_find_executable(%{"ssh" => "/usr/bin/ssh"})
 
-    output =
-      ExUnit.CaptureIO.capture_io(fn ->
-        assert Doctor.call([], %{flags: %{json: false}, options: %{}}, []) == 1
-      end)
+    assert {1, output, ""} = ehosctl(["doctor"], [])
 
     assert output == """
            Tools, at the versions that EHOS is tested with:
@@ -325,12 +324,10 @@ defmodule Ehosctl.DoctorTest do
 
     parsed = %{flags: %{json: false}, options: %{installation: "acme"}}
 
-    assert {:ok, %{text: text, json: json}} =
-             Doctor.call([], parsed, [])
-
+    assert {0, stdout, ""} = ehosctl(~w(doctor --installation acme), [])
     assert_received {:list, "acme"}
 
-    assert text |> Ehosctl.Output.render(false) |> IO.chardata_to_string() =~
+    assert stdout =~
              """
              Ready for `ehosctl server up`.
 
@@ -340,6 +337,8 @@ defmodule Ehosctl.DoctorTest do
 
              ! One installation administrator remains: ada.\
              """
+
+    assert {:ok, %{json: json}} = Doctor.call([], parsed, [])
 
     assert json.administrators == %{
              installation: "acme",
@@ -635,10 +634,7 @@ defmodule Ehosctl.DoctorTest do
              ready: false
            }
 
-    output =
-      ExUnit.CaptureIO.capture_io(fn ->
-        assert Doctor.call([], %{flags: %{json: false}, options: %{}}, []) == 1
-      end)
+    assert {1, output, ""} = ehosctl(["doctor"], [])
 
     assert ("GitHub token, for the releases of EHOS: not set. Set MISE_GITHUB_TOKEN or " <>
               "GITHUB_TOKEN, for example to the output of `gh auth token`.") in String.split(
@@ -664,62 +660,63 @@ defmodule Ehosctl.DoctorTest do
       ["org-policies", "describe", constraint | _args] -> {policy_json(constraint, []), 0}
     end)
 
-    assert Doctor.call([], %{flags: %{json: false}, options: %{}}, []) ==
-             {:ok,
-              %{
-                text: """
-                Tools, at the versions that EHOS is tested with:
-                  ok opentofu 1.13.1
-                  ok helm 4.3.0
-                  ok kubectl 1.37.1
-                  ok ssh: found
+    assert ehosctl(["doctor"], []) ==
+             {0,
+              """
+              Tools, at the versions that EHOS is tested with:
+                ok opentofu 1.13.1
+                ok helm 4.3.0
+                ok kubectl 1.37.1
+                ok ssh: found
 
-                Cloud accounts:
-                  -- Oracle Cloud: no #{home}/.oci/config
-                  -- AWS: no profile default in ~/.aws
-                  ok GCP: gcloud's application default credentials, project acme-ehos
-                  -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
+              Cloud accounts:
+                -- Oracle Cloud: no #{home}/.oci/config
+                -- AWS: no profile default in ~/.aws
+                ok GCP: gcloud's application default credentials, project acme-ehos
+                -- OVHcloud: no clouds.yaml in ~/.config/openstack or OS_CLIENT_CONFIG_FILE
 
-                GCP organisation policies:
-                  ok compute.requireOsLogin: not enforced
-                  ok compute.vmExternalIpAccess: allows a public address
+              GCP organisation policies:
+                ok compute.requireOsLogin: not enforced
+                ok compute.vmExternalIpAccess: allows a public address
 
-                GitHub token, for the releases of EHOS: set in GITHUB_TOKEN
-                GHCR_TOKEN, for `ehosctl install`: not set
+              GitHub token, for the releases of EHOS: set in GITHUB_TOKEN
+              GHCR_TOKEN, for `ehosctl install`: not set
 
-                For `ehosctl db connect`:
-                  -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
+              For `ehosctl db connect`:
+                -- psql missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-                For `ehosctl server export` and `import`, which install it with mise:
-                  ok age 1.3.2
+              For `ehosctl server export` and `import`, which install it with mise:
+                ok age 1.3.2
 
-                Ready for `ehosctl server up`.\
-                """,
-                json: %{
-                  tools: installed_tools(),
-                  ssh: "found",
-                  psql: @psql_missing,
-                  age: tool("age", "installed"),
-                  accounts: [
-                    oci_none(home),
-                    @aws_none,
-                    %{
-                      provider: "gcp",
-                      state: "found",
-                      detail: "gcloud's application default credentials, project acme-ehos"
-                    },
-                    @ovh_none
-                  ],
-                  gcp_policies: [
-                    policy("compute.requireOsLogin", "allows", "not enforced"),
-                    policy("compute.vmExternalIpAccess", "allows", "allows a public address")
-                  ],
-                  github_token: "set",
-                  github_token_variable: "GITHUB_TOKEN",
-                  ghcr_token: "not set",
-                  ready: true
-                }
-              }}
+              Ready for `ehosctl server up`.
+              """, ""}
+
+    assert {:ok, %{json: json}} = Doctor.call([], %{flags: %{json: false}, options: %{}}, [])
+
+    assert json == %{
+             tools: installed_tools(),
+             ssh: "found",
+             psql: @psql_missing,
+             age: tool("age", "installed"),
+             accounts: [
+               oci_none(home),
+               @aws_none,
+               %{
+                 provider: "gcp",
+                 state: "found",
+                 detail: "gcloud's application default credentials, project acme-ehos"
+               },
+               @ovh_none
+             ],
+             gcp_policies: [
+               policy("compute.requireOsLogin", "allows", "not enforced"),
+               policy("compute.vmExternalIpAccess", "allows", "allows a public address")
+             ],
+             github_token: "set",
+             github_token_variable: "GITHUB_TOKEN",
+             ghcr_token: "not set",
+             ready: true
+           }
   end
 
   # On 30 October 2026 gcloud's own sign-in had expired while the file was still there.
