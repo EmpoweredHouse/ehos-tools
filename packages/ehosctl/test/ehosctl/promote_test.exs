@@ -107,7 +107,7 @@ defmodule Ehosctl.PromoteTest do
         "waiting" => @waiting
       })
 
-      # The commands name the installation asked for, not the current one (#1768).
+      # The commands name the installation asked for, not the current one (ehos-tools#1768).
       login!(provider, opts, ["--installation", "office"])
 
       assert ehosctl(promote(["--installation", "local"]), opts) ==

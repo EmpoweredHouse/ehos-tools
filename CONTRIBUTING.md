@@ -250,8 +250,8 @@ test is written: Hammox's mocks, its name, its layout, `==` on the whole answer,
   when the text breaks a rule of `Ehosctl.Shapes`. `Ehosctl.CommandTest` fails a command that no
   test runs that way. `Ehosctl.ConventionsTest` fails a module that builds the text by hand, with
   `String.pad_trailing/2` or `IO.puts`. A command to run goes under `Next:`, an error's
-  `What to do:` or, with `Output.commands/2`, a warning's own sentence, and `Output.mentioned/2`
-  writes a command that a sentence only refers to. Each
+  `What to do:` or, with `Output.commands/2`, a sentence of its own, such as a warning's, and
+  `Output.mentioned/2` writes a command that a sentence only refers to. Each
   check lists its exemptions: the ones for good, each with its reason, and the ones a later change
   of the command removes.
 - **Beyond the suite.** An end-to-end run, from the binary to a generated project passing
