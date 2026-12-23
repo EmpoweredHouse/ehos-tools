@@ -36,6 +36,7 @@ command and records the refusal.
   reports;
 - the license server that the installation calls, if the chart names one;
 - the content of the report: full, or only its minimum, and the time of the next report;
+- when the installation sent its last report, and the result;
 - the last registration;
 - the state of the last request for Enterprise, when it was asked, and the Enterprise license or
   the reason for the close;

@@ -11,7 +11,8 @@ defmodule Ehosctl.Shapes do
     and the backquotes `Ehosctl.Output.mentioned/2` writes;
   - every block on stderr starts with `ehosctl`, an outcome mark, `==> `, an indented line, the
     header of what another program printed, the line of the installation (T-52), the hint after
-    a refused command line, or a question with its default; what a person reads before a yes or
+    a refused command line, a question with its default, or a name typed again to confirm a
+    removal; what a person reads before a yes or
     no question is a result, whose first block alone starts so, and so is what `@reviewed`'s
     commands print before the error that stops their question.
 
