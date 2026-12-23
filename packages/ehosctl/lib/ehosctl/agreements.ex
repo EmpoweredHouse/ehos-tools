@@ -978,8 +978,8 @@ defmodule Ehosctl.Agreements do
 
   defp from_template(template),
     do:
-      "#{Refusal.shown(template)}, not while a pipeline's deployment is current or failed " <>
-        "after the active one"
+      "#{Refusal.shown(template)}, not while a pipeline's deployment is pending, " <>
+        "activating or active, or one failed after the active one"
 
   # The console's words for an agreement's state: an agreement outlasts the deployment that asked
   # for it, until it is withdrawn.

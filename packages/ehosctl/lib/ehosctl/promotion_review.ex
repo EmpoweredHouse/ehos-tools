@@ -680,7 +680,7 @@ defmodule Ehosctl.PromotionReview do
          [
            {"Current version", Refusal.named(review["in_force"])},
            promotion["state"] != "requested" &&
-             {"Current version at the request", Refusal.named(promotion["in_force_digest"])},
+             {"Version in #{to} at the request", Refusal.named(promotion["in_force_digest"])},
            code(review["compare"]),
            commits(review["compare"], review["changes"]),
            authority(review),

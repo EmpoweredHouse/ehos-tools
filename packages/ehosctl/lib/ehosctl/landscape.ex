@@ -70,8 +70,8 @@ defmodule Ehosctl.Landscape do
       about:
         "Show the applications of an environment as one system: who publishes each fact and " <>
           "who subscribes to it, as their deployments there declare it. For each publisher " <>
-          "that you can see, list its events, current or declared only, with their fields " <>
-          "and the applications that read them.",
+          "that you can see, list its events, in the current version or declared only, " <>
+          "with their fields and the applications that read them.",
       options: [
         env: [
           long: "--env",
@@ -341,7 +341,7 @@ defmodule Ehosctl.Landscape do
     |> Enum.join("\n")
   end
 
-  defp state("in_force"), do: "current here."
+  defp state("in_force"), do: "in the current version here."
   defp state("declared"), do: "declared only. Nobody approved it here."
 
   defp fields(nil), do: nil

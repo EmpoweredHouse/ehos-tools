@@ -545,7 +545,7 @@ defmodule Ehosctl.PromotionsTest do
                  "show what an approval would have changed."
 
       assert stdout =~ ~r/\nReason +Not yet\n/
-      assert stdout =~ ~r/\nCurrent version at the request +#{@in_force}\n/
+      assert stdout =~ ~r/\nVersion in production at the request +#{@in_force}\n/
       refute stdout =~ "EHOS did not check"
 
       approved =
