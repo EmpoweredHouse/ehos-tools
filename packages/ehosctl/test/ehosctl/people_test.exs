@@ -982,7 +982,7 @@ defmodule Ehosctl.PeopleTest do
                                                  minutes.
                     mailbox-code                 Give a person a code in place of their mailbox.
                                                  Tell the code to the person yourself. It works
-                                                 one time, within 1 hour.
+                                                 within 1 hour.
                     remove-second-factors        Remove all second factors of a person, after a
                                                  lost phone. EHOS signs them out everywhere.
                                                  They set a new password before they sign in
@@ -1024,12 +1024,10 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "remove-second-factors", "ada@example.com"], opts) ==
                {0,
-                """
-                ✓ Removed the second factors of Ada Lovelace <ada@example.com>.
-                  EHOS signed them out everywhere. They set a new password before they sign in again.
-                Where EHOS sends no mail, give them a code:
-                  ehosctl people mailbox-code 6f1c-ada --for second-factor
-                """, ""}
+                "✓ Removed the second factors of Ada Lovelace <ada@example.com>.\n" <>
+                  "  EHOS signed them out everywhere. They set a new password before they sign " <>
+                  "in again. Where EHOS sends no mail, give them a code: `ehosctl people " <>
+                  "mailbox-code 6f1c-ada --for second-factor --installation local`.\n", ""}
 
       assert requests(provider, "DELETE /api/v1/people/6f1c-ada/second-factors") == [
                %{
@@ -1062,8 +1060,8 @@ defmodule Ehosctl.PeopleTest do
          }}
       end)
 
-      assert {1, "", stderr} = ehosctl(["people", "remove-second-factors", "6f1c-ada"], opts)
-      assert stderr =~ "EHOS changed nothing. The person has no second factor."
+      assert ehosctl(["people", "remove-second-factors", "6f1c-ada"], opts) ==
+               {1, "", "ehosctl: EHOS changed nothing. The person has no second factor.\n"}
     end
 
     test "list and show say who has a second factor", %{opts: opts} do
@@ -1075,8 +1073,23 @@ defmodule Ehosctl.PeopleTest do
                 alan@example.com  <none>        invited  no             7a2d-alan
                 """, ""}
 
-      {0, stdout, ""} = ehosctl(["people", "show", "ada@example.com"], opts)
-      assert stdout =~ ~r/Second factor\s+yes/
+      assert ehosctl(["people", "show", "ada@example.com"], opts) ==
+               {0,
+                """
+                Email           ada@example.com
+                Name            Ada Lovelace
+                State           joined
+                Second factor   yes
+                Id              6f1c-ada
+                """, ""}
+    end
+
+    # An EHOS that says it for some people only: the others show as not known, not as "no".
+    test "list shows <none> for a person EHOS says nothing of", %{provider: provider, opts: opts} do
+      serve_people(provider, [Map.put(@ada, "second_factor", true), @alan])
+
+      {0, stdout, ""} = ehosctl(["people", "list"], opts)
+      assert stdout =~ ~r/alan@example\.com\s+<none>\s+invited\s+<none>\s+7a2d-alan/
     end
 
     test "mailbox-code --for second-factor says what the code is for",
@@ -1096,8 +1109,14 @@ defmodule Ehosctl.PeopleTest do
 
       assert stdout =~ "add their first second factor in place of the link that EHOS would mail"
 
-      assert [%{body: ~s({"purpose":"second_factor"})}] =
-               requests(provider, "POST /api/v1/people/7a2d-alan/mailbox-codes")
+      assert requests(provider, "POST /api/v1/people/7a2d-alan/mailbox-codes") == [
+               %{
+                 path: "/api/v1/people/7a2d-alan/mailbox-codes",
+                 query: %{},
+                 body: ~s({"purpose":"second_factor"}),
+                 content_type: "application/json"
+               }
+             ]
     end
   end
 

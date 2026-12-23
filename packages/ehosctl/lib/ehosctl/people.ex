@@ -206,7 +206,7 @@ defmodule Ehosctl.People do
             name: "mailbox-code",
             about:
               "Give a person a code in place of their mailbox. Tell the code to the person " <>
-                "yourself. It works one time, within 1 hour.",
+                "yourself. It works within 1 hour.",
             args: [person: person],
             options: [
               for: [
@@ -354,20 +354,18 @@ defmodule Ehosctl.People do
 
   # eh-os D-257: after a lost phone. Doing it again is refused as no_second_factor, which says it
   # was done, so an answer lost on the way is safe to look up with `people show`.
-  def call([:"remove-second-factors"], parsed, opts),
-    do:
-      manage(parsed, opts, :delete, "/second-factors", nil, fn person ->
-        Output.lines([
-          Output.outcome(
-            :done,
-            "Removed the second factors of #{label(person)}.",
-            "EHOS signed them out everywhere. They set a new password before they sign in again."
-          ),
-          Output.commands("Where EHOS sends no mail, give them a code:", [
-            "ehosctl people mailbox-code #{person["id"]} --for second-factor"
-          ])
-        ])
-      end)
+  def call([:"remove-second-factors"], parsed, opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    manage(parsed, opts, :delete, "/second-factors", nil, fn person ->
+      Output.outcome(
+        :done,
+        "Removed the second factors of #{label(person)}.",
+        "EHOS signed them out everywhere. They set a new password before they sign in again. " <>
+          code_offer(person, installation)
+      )
+    end)
+  end
 
   def call([:"allow-codes"], parsed, opts),
     do:
@@ -649,6 +647,20 @@ defmodule Ehosctl.People do
   defp named(%{"id" => id}), do: "the person #{Refusal.shown(id)}"
 
   # What a write that may have been done says to do: look at the person, as they were named.
+  # Where EHOS sends no mail, the person needs a code for the new password and their first phone.
+  defp code_offer(person, installation) do
+    command =
+      Config.command(
+        "ehosctl people mailbox-code #{Shell.word(person["id"])} --for second-factor",
+        installation
+      )
+
+    Output.mentioned(
+      ["Where EHOS sends no mail, give them a code: ", {:command, command}, "."],
+      "Where EHOS sends no mail, give them a code for their second factor."
+    )
+  end
+
   defp look(
          message,
          {installation, who},

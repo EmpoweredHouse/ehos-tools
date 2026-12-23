@@ -2,8 +2,8 @@
 
 `ehosctl people` lists, invites, renames, disables and enables the people of the company, resets
 their passwords, sends invitations again, gives codes in place of a lost mailbox, removes second
-factors after a lost phone and signs out their terminals. These commands do what the people page of the
-console does, through the API of EHOS. The
+factors after a lost phone and signs out their terminals. These commands do what the people page
+of the console does, through the API of EHOS. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page, and
 [`docs/people-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/people-api.md)
@@ -104,10 +104,15 @@ the next section.
 
 - `ehosctl` prints the code once. EHOS does not show it again. Tell it to the person yourself, for
   example by telephone, after you make sure that it is them.
-- The code works one time, within 1 hour. A new code ends the code before it.
+- The code works within 1 hour. A new code ends the code before it.
 - EHOS refuses a code for yourself. Ask another people manager.
 - Only another administrator of the platform gives a code to an administrator of the platform.
-- If the installation does not send mail, or the person is disabled, EHOS refuses the code.
+- If the person is disabled, EHOS refuses the code.
+
+For `email-change`:
+
+- The code works one time.
+- If the installation does not send mail, EHOS refuses the code.
 - If no change of the email address waits for the present mailbox, EHOS refuses the code. Ask the
   person to ask for the change first.
 
@@ -129,7 +134,8 @@ ehosctl people mailbox-code ada@example.com --for second-factor
 ```
 
 The person enters the code and a new password after their old password. Then they add a new phone
-on their account page with the same code, within the hour that it works. EHOS refuses a code for a
+on their account page with the same code, within the hour that it works. The phone uses the code
+up. EHOS refuses a code for a
 person who still has a second factor, and refuses `second-factor` where the installation sends
 mail: EHOS mails the person a link instead.
 
