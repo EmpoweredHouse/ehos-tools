@@ -729,9 +729,12 @@ defmodule Ehosctl.ServerHandover do
             "address on SSH. A copy runs no allow: the owner of the state admits the address."
         ),
         run(
-          "Add the installation to ehosctl, with the token of the machine account from the " <>
-            "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: " <>
-            "`ehosctl versions --installation #{n}` shows it to you.",
+          Output.mentioned([
+            "Add the installation to ehosctl, with the token of the machine account from the " <>
+              "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ",
+            {:command, "ehosctl versions --installation #{n}"},
+            " shows it to you."
+          ]),
           [
             "ehosctl install --installation #{n} --version VERSION",
             "ehosctl login --installation #{n}"
