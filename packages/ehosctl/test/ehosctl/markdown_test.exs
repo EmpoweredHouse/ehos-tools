@@ -63,7 +63,7 @@ defmodule Ehosctl.MarkdownTest do
 
   test "shows an HTML heading bold and an HTML rule as a rule, as their Markdown" do
     assert text("<h2>Fixed</h2>\n\n<hr>\n") == "Fixed\n\n───"
-    assert render(hd(Markdown.lines("<h2>Fixed</h2>\n")), true) == "\e[1mFixed\e[0m"
+    assert render(hd(Markdown.lines("<h2>Fixed</h2>\n", 60_000)), true) == "\e[1mFixed\e[0m"
   end
 
   test "leaves out an HTML comment, such as the one that opens GitHub's generated notes" do
@@ -134,7 +134,7 @@ defmodule Ehosctl.MarkdownTest do
   end
 
   test "makes strong text and headings bold, and keeps what a terminal would act on quoted" do
-    lines = Markdown.lines("### Fixed\n\n**A line\e[2J** that clears.")
+    lines = Markdown.lines("### Fixed\n\n**A line\e[2J** that clears.", 60_000)
 
     assert lines |> Enum.map(&render(&1, true)) == [
              "\e[1mFixed\e[0m",
@@ -151,8 +151,10 @@ defmodule Ehosctl.MarkdownTest do
     assert Ehosctl.Shapes.broken("✓ Notes.\n  " <> text, "") == []
   end
 
+  # A minute to parse, so that a loaded machine running every test at once does not reach the
+  # deadline, which its own tests give.
   defp text(markdown),
-    do: markdown |> Markdown.lines() |> Enum.map_join("\n", &render(&1, false))
+    do: markdown |> Markdown.lines(60_000) |> Enum.map_join("\n", &render(&1, false))
 
   defp render(line, colour?),
     do: line |> Ehosctl.Output.render(colour?) |> IO.chardata_to_string()
