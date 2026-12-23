@@ -21,6 +21,7 @@ defmodule Ehosctl.DataCa do
 
   alias Ehosctl.Api
   alias Ehosctl.Config
+  alias Ehosctl.Failure
 
   @typedoc "Which CA: the data CA or the gateway CA."
   @type kind :: :data | :gateway
@@ -290,14 +291,20 @@ defmodule Ehosctl.DataCa do
   end
 
   @doc """
-  The sentence for a CA of `kind` whose key is not the kept one: what `ehosctl` does, and how the
-  person takes the new one.
+  The error for a CA of `kind` whose key is not the kept one in `installation`: what `ehosctl`
+  does, and the command that takes the new one there.
   """
-  @spec changed(Config.name(), kind()) :: String.t()
-  def changed(name, kind) do
-    {head, explanation} = changed_parts(name, kind)
-    head <> " " <> explanation
-  end
+  @spec changed({Config.name(), Config.installation()}, kind()) :: Failure.t()
+  def changed({name, _installation} = installation, kind),
+    do:
+      Failure.new(
+        "#{name} gives a #{label(kind)} with another key than the one ehosctl keeps. " <>
+          "ehosctl does not trust it, and refuses data sessions that use it.",
+        advice:
+          "If your installation's administrator told you that the key changed, and gave you " <>
+            "its fingerprint, run:",
+        to_do: [Config.command("ehosctl db trust-ca FINGERPRINT", installation)]
+      )
 
   defp changed_parts(name, kind),
     do:
