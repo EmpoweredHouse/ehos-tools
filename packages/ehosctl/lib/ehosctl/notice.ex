@@ -10,8 +10,8 @@ defmodule Ehosctl.Notice do
   the state it read with `GET /api/v1/license` less than 2 days ago, which it reads again once a
   day and after every `license` command, for the sign-in the command used. Only an administrator
   may read it: a 403 is kept for the sign-in it answered, and nothing is asked again until the next
-  sign-in, since EHOS records each refused read. A 403 or a 404 forgets the state, and a state read
-  for another sign-in is not said. Saying it from the cache writes nothing.
+  sign-in, since EHOS records each refused read. Each sign-in keeps its own state, which a
+  403 or a 404 forgets. Saying it from the cache writes nothing.
 
   It never gets in the way:
 
@@ -38,9 +38,9 @@ defmodule Ehosctl.Notice do
    "ehosctl": {"checked_at": "2026-10-11T09:00:00Z", "newest": "0.2.0"},
    "installations": {"https://ehos.example.com": {"checked_at": "…", "version": "0.5.0",
                      "requires": ">= 0.3.0-dev", "produces": ["ehos.api/v1"],
-                     "license": {"checked_at": "…", "read_at": "…", "state": "unregistered",
-                                 "server": true, "pending_until": "…", "read_for": "…",
-                                 "forbidden_for": "…"}}}}
+                     "licenses": {"<signed_in_at of a sign-in>": {"checked_at": "…",
+                                  "read_at": "…", "state": "unregistered", "server": true,
+                                  "pending_until": "…", "forbidden": false}}}}}
   ```
   """
 
@@ -141,35 +141,31 @@ defmodule Ehosctl.Notice do
   defp url({_name, %{"url" => url}}), do: url
   defp url(nil), do: nil
 
-  # The sources to ask again: each one known for more than a day, and the license also after a
-  # `license` command or for another sign-in, unless this sign-in may not read it. A sign-in
-  # `config.json` does not name is never asked: its 403 could not be kept for it.
+  # The sources to ask again: each one known for more than a day, and the license of this sign-in
+  # also after a `license` command, unless this sign-in may not read it. A sign-in `config.json`
+  # does not name is never asked: its 403 could not be kept for it.
   defp stale(cache, %{installation: chosen, command: command}, now) do
     url = url(chosen)
     entry = url && cache.installations[url]
     signed_in_at = signed_in_at(chosen)
+    license = entry[:licenses][signed_in_at]
 
     [
       not checked?(cache.ehosctl, now) && :ehosctl,
       (url != nil and not checked?(entry, now)) && {:installation, url},
-      (signed_in_at != nil and license_stale?(entry[:license], command, signed_in_at, now)) &&
-        {:license, url}
+      (signed_in_at != nil and license_stale?(license, command, now)) &&
+        {:license, url, signed_in_at}
     ]
     |> Enum.filter(& &1)
   end
 
-  # A 403 is kept for the sign-in it was given to, so a person who may not read the license is
-  # asked again only after a new sign-in: EHOS records each refused read.
-  defp license_stale?(nil, _command, _signed_in_at, _now), do: true
-  defp license_stale?(%{forbidden_for: at}, _command, at, _now), do: false
-  defp license_stale?(%{forbidden_for: _other}, _command, _signed_in_at, _now), do: true
-
-  defp license_stale?(%{read_for: other}, _command, signed_in_at, _now)
-       when other != signed_in_at,
-       do: true
-
-  defp license_stale?(_license, :license, _signed_in_at, _now), do: true
-  defp license_stale?(license, _command, _signed_in_at, now), do: not checked?(license, now)
+  # Each sign-in has its own: a 403 is kept for the sign-in it was given to, so a person who may
+  # not read the license is asked again only after a new sign-in, since EHOS records each refused
+  # read.
+  defp license_stale?(nil, _command, _now), do: true
+  defp license_stale?(%{forbidden: true}, _command, _now), do: false
+  defp license_stale?(_license, :license, _now), do: true
+  defp license_stale?(license, _command, now), do: not checked?(license, now)
 
   defp signed_in_at({_name, %{"sign_in" => %{"signed_in_at" => at}}}) when is_binary(at), do: at
   defp signed_in_at(_chosen), do: nil
@@ -233,8 +229,8 @@ defmodule Ehosctl.Notice do
   defp license_lines(cache, {name, %{"url" => url}} = chosen, now) do
     signed_in_at = signed_in_at(chosen)
 
-    with %{state: "unregistered", server: true, read_at: read_at, read_for: ^signed_in_at} =
-           license <- cache.installations[url][:license],
+    with %{state: "unregistered", server: true, read_at: read_at} = license <-
+           cache.installations[url][:licenses][signed_in_at],
          true <- told?(read_at, now) and not pending?(license[:pending_until], now) do
       page = String.trim_trailing(url, "/") <> "/installation/license"
 
@@ -271,7 +267,7 @@ defmodule Ehosctl.Notice do
       Enum.map(stale, fn
         :ehosctl -> {:ehosctl, fn -> newest(opts) end}
         {:installation, _url} = key -> {key, fn -> described(chosen, opts) end}
-        {:license, _url} = key -> {key, fn -> licensed(chosen, opts) end}
+        {:license, _url, _signed_in_at} = key -> {key, fn -> licensed(chosen, opts) end}
       end)
 
     tasks = Enum.map(asks, fn {key, ask} -> {key, Task.async(fn -> safely(ask) end)} end)
@@ -297,7 +293,7 @@ defmodule Ehosctl.Notice do
 
   # After a `license` command, a state that cannot be read again may be one the command changed,
   # such as by a registration: it is forgotten, not said.
-  defp after_license({:license, _url}, :unknown, :license), do: :absent
+  defp after_license({:license, _url, _signed_in_at}, :unknown, :license), do: :absent
   defp after_license(_key, answer, _command), do: answer
 
   defp safely(ask) do
@@ -334,23 +330,19 @@ defmodule Ehosctl.Notice do
   # Only with a credential already cached, as `described/2`. Its answer is the state, or that this
   # sign-in may not read it (403), or that this EHOS has no license (404).
   defp licensed({_name, %{"url" => url}} = chosen, opts) do
-    signed_in_at = signed_in_at(chosen)
-
     with token when is_binary(token) <- Credentials.cached_credential(chosen, opts),
          {:ok, %{status: status, body: body}} <-
            HTTP.current().request(:get, url <> "/api/v1/license", token, nil, opts) do
-      license_read(status, body, signed_in_at)
+      license_read(status, body)
     else
       _unknown -> :unknown
     end
   end
 
-  defp license_read(200, %{"state" => state} = body, signed_in_at)
-       when state in @license_states do
+  defp license_read(200, %{"state" => state} = body) when state in @license_states do
     {:license,
      Map.reject(
        %{
-         read_for: signed_in_at,
          state: state,
          server: is_binary(body["server"]),
          pending_until: pending_until(body["registration"])
@@ -359,9 +351,9 @@ defmodule Ehosctl.Notice do
      )}
   end
 
-  defp license_read(403, _body, signed_in_at), do: {:forbidden, signed_in_at}
-  defp license_read(404, _body, _signed_in_at), do: :absent
-  defp license_read(_status, _body, _signed_in_at), do: :unknown
+  defp license_read(403, _body), do: :forbidden
+  defp license_read(404, _body), do: :absent
+  defp license_read(_status, _body), do: :unknown
 
   defp pending_until(%{"state" => "pending", "expires_at" => at}), do: moment(at)
   defp pending_until(_registration), do: nil
@@ -382,7 +374,7 @@ defmodule Ehosctl.Notice do
       case answer do
         {:described, described} ->
           (cache.installations[url] || %{})
-          |> Map.take([:license])
+          |> Map.take([:licenses])
           |> Map.merge(%{
             checked_at: now,
             version: described["version"],
@@ -399,28 +391,50 @@ defmodule Ehosctl.Notice do
 
   # A 403 or a 404 forgets the state; a state that could not be read is kept, and said for 2 days
   # from when it was read.
-  defp put(cache, {:license, url}, answer, now) do
+  defp put(cache, {:license, url, signed_in_at}, answer, now) do
     license =
       case answer do
-        {:license, read} -> Map.merge(read, %{checked_at: now, read_at: now})
-        {:forbidden, signed_in_at} -> %{checked_at: now, forbidden_for: signed_in_at}
-        :absent -> %{checked_at: now}
-        :unknown -> Map.put(cache.installations[url][:license] || %{}, :checked_at, now)
+        {:license, read} ->
+          Map.merge(read, %{checked_at: now, read_at: now})
+
+        :forbidden ->
+          %{checked_at: now, forbidden: true}
+
+        :absent ->
+          %{checked_at: now}
+
+        :unknown ->
+          Map.put(cache.installations[url][:licenses][signed_in_at] || %{}, :checked_at, now)
       end
 
-    update_in(cache.installations[url], &Map.put(&1 || %{checked_at: now}, :license, license))
+    update_in(cache.installations[url], fn entry ->
+      entry = entry || %{checked_at: now}
+      Map.put(entry, :licenses, Map.put(entry[:licenses] || %{}, signed_in_at, license))
+    end)
   end
 
+  # An installation, or a sign-in's license, not used for a week is forgotten, so the file does not
+  # grow without end.
   defp forget_old(cache, now) do
     kept =
-      cache.installations
-      |> Enum.filter(fn {_url, %{checked_at: at}} ->
-        DateTime.diff(now, at) < @forgotten_after
-      end)
-      |> Map.new()
+      for {url, %{checked_at: at} = entry} <- cache.installations,
+          used?(at, now),
+          into: %{},
+          do: {url, forget_old_licenses(entry, now)}
 
     %{cache | installations: kept}
   end
+
+  defp forget_old_licenses(%{licenses: licenses} = entry, now) do
+    kept =
+      for {at, license} <- licenses, used?(license.checked_at, now), into: %{}, do: {at, license}
+
+    if kept == %{}, do: Map.delete(entry, :licenses), else: %{entry | licenses: kept}
+  end
+
+  defp forget_old_licenses(entry, _now), do: entry
+
+  defp used?(at, now), do: DateTime.diff(now, at) < @forgotten_after
 
   defp empty, do: %{noticed_at: nil, ehosctl: nil, installations: %{}}
 
@@ -482,7 +496,7 @@ defmodule Ehosctl.Notice do
           version: version,
           requires: requires,
           produces: produces,
-          license: license_entry(entry["license"])
+          licenses: licenses_entry(entry["licenses"])
         }
         |> Map.reject(&is_nil(elem(&1, 1)))
       end
@@ -491,18 +505,29 @@ defmodule Ehosctl.Notice do
 
   defp installation_entry(_entry), do: nil
 
+  defp licenses_entry(%{} = licenses) do
+    kept =
+      for {at, license} <- licenses,
+          printable?(at),
+          license = license_entry(license),
+          license != nil,
+          into: %{},
+          do: {at, license}
+
+    if kept != %{}, do: kept
+  end
+
+  defp licenses_entry(_licenses), do: nil
+
   defp license_entry(%{"checked_at" => at} = license) do
     with %DateTime{} = at <- moment(at) do
-      forbidden_for = license["forbidden_for"]
-
       %{
         checked_at: at,
         read_at: moment(license["read_at"]),
         state: if(license["state"] in @license_states, do: license["state"]),
         server: if(is_boolean(license["server"]), do: license["server"]),
         pending_until: moment(license["pending_until"]),
-        read_for: if(printable?(license["read_for"]), do: license["read_for"]),
-        forbidden_for: if(printable?(forbidden_for), do: forbidden_for)
+        forbidden: if(license["forbidden"] == true, do: true)
       }
       |> Map.reject(&is_nil(elem(&1, 1)))
     end
@@ -543,7 +568,7 @@ defmodule Ehosctl.Notice do
   end
 
   defp json_entry(entry),
-    do: Map.new(entry, fn {key, value} -> {Atom.to_string(key), json_value(value)} end)
+    do: Map.new(entry, fn {key, value} -> {to_string(key), json_value(value)} end)
 
   defp json_value(%DateTime{} = at), do: DateTime.to_iso8601(at)
   defp json_value(%{} = map), do: json_entry(map)

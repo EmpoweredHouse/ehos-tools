@@ -85,29 +85,28 @@ read the license can follow, since registering needs the same capability; that p
 now, with no change to EHOS. The console already decided when the fact is worth saying, so
 `ehosctl` follows it.
 
-The notice keeps, for each installation, a license part beside what it keeps of `GET /api/v1`:
+The notice keeps, for each installation, beside what it keeps of `GET /api/v1`, a license part
+for each sign-in, under the sign-in's `signed_in_at` from `config.json` (`licenses`):
 
-- the state, whether a license server is set, until when a registration waits, when it was read,
-  and the `signed_in_at` of the sign-in it was read for (`read_for`);
-- or the `signed_in_at` of the sign-in it was refused for (`forbidden_for`).
+- the state, whether a license server is set, until when a registration waits, and when it was
+  read;
+- or that the sign-in was refused (`forbidden`).
 
-`signed_in_at` is the sign-in's own, from `config.json`; a sign-in that does not name one is never
-asked.
+A sign-in that does not name its `signed_in_at` is never asked. A sign-in's part not read for a
+week is forgotten, as an installation is.
 
 It reads `GET /api/v1/license` as a request of its own within the same 2 seconds:
 
-- once a day, after any `license` command, and for a sign-in other than the one it read for,
-  unless a 403 is kept for the current sign-in;
-- a 403 is kept in `forbidden_for` for that sign-in, and the notice asks again only after a new
+- for each sign-in, once a day and after any `license` command, unless a 403 is kept for it;
+- a 403 is kept as `forbidden` for that sign-in, and the notice asks again only after a new
   sign-in, which lasts at most 7 days, not after a `license` command;
 - a 403 or a 404 clears the state; a timeout or a missing credential keeps it, except after a
   `license` command, which may have changed it: then it is cleared.
 
 It warns when, and only when, the state is `unregistered`, a license server is set, no
-registration waits, the state was read for the current sign-in, and it was read less than 2 days
-ago. The warning is printed on every
-command from the cache. It does not move `noticed_at`, which keeps the other notices to once a
-day, and printing from the cache writes nothing:
+registration waits, in the current sign-in's part, read less than 2 days ago. The warning is
+printed on every command from the cache. It does not move `noticed_at`, which keeps the other
+notices to once a day, and printing from the cache writes nothing:
 
 ```text
 ! No license is in force on staging.

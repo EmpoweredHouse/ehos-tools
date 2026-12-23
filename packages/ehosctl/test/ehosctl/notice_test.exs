@@ -414,9 +414,13 @@ defmodule Ehosctl.NoticeTest do
 
       # Another sign-in on this computer, for which EHOS does not answer: what the first one read
       # is kept, and not said to it.
-      signed_in_again(opts, "2026-10-11T09:30:00Z")
+      signed_in_again(opts, "local", "2026-10-11T09:30:00Z")
       api(provider, "GET", "/api/v1/license", 500, %{"error" => "internal", "message" => "Down."})
 
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
+      assert license_reads(provider) == 2
+
+      # And not asked again on the next command: a read that failed waits for the next day.
       assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
       assert license_reads(provider) == 2
     end
@@ -431,6 +435,34 @@ defmodule Ehosctl.NoticeTest do
       assert {code, "", _refused} = ehosctl(~w(license show), opts)
       assert code != 0
       assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
+    end
+
+    test "keeps what each sign-in read apart, for two names of one installation",
+         %{provider: provider, opts: opts, notice: notice, plain: plain} do
+      login!(provider, opts, ["--installation", "dev"])
+      signed_in_again(opts, "dev", "2026-10-11T09:30:00Z")
+      opts = Keyword.put(opts, :notice, notice)
+      dev = String.replace(plain, "roles in local", "roles in dev")
+      announced_dev = "Installation: dev (#{provider.issuer}), from --installation\n"
+      announced_local = "Installation: local (#{provider.issuer}), from --installation\n"
+
+      # `local`'s sign-in may not read the license; `dev`'s may.
+      api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
+
+      assert ehosctl(["roles", "--installation", "local"], opts) ==
+               {0, plain, announced_local <> released()}
+
+      api(provider, "GET", "/api/v1/license", 200, @unregistered)
+
+      assert ehosctl(["roles", "--installation", "dev"], opts) ==
+               {0, dev, announced_dev <> no_license(provider, "dev")}
+
+      assert ehosctl(["roles", "--installation", "local"], opts) == {0, plain, announced_local}
+
+      assert ehosctl(["roles", "--installation", "dev"], opts) ==
+               {0, dev, announced_dev <> no_license(provider, "dev")}
+
+      assert license_reads(provider) == 2
     end
 
     test "never under --json or in CI", %{opts: opts, notice: notice} do
@@ -450,11 +482,11 @@ defmodule Ehosctl.NoticeTest do
       "or open #{provider.issuer}/installation/license.\n"
   end
 
-  # Gives the sign-in to the installation `local` another time, as a new sign-in does.
-  defp signed_in_again(opts, at) do
+  # Gives the sign-in to the installation `name` another time, as a new sign-in does.
+  defp signed_in_again(opts, name, at) do
     path = Path.join(opts[:config_dir], "config.json")
     config = path |> File.read!() |> JSON.decode!()
-    config = put_in(config, ["installations", "local", "sign_in", "signed_in_at"], at)
+    config = put_in(config, ["installations", name, "sign_in", "signed_in_at"], at)
     File.write!(path, JSON.encode!(config))
   end
 
