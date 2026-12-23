@@ -11,10 +11,10 @@ defmodule Ehosctl.Shapes do
     and the backquotes `Ehosctl.Output.mentioned/2` writes;
   - every block on stderr starts with `ehosctl`, an outcome mark, `==> `, an indented line, the
     header of what another program printed, the line of the installation (T-52), the hint after
-    a refused command line, a question with its default, or a name typed again to confirm a
-    removal; what a person reads before a yes or
-    no question is a result, whose first block alone starts so, and so is what `@reviewed`'s
-    commands print before the error that stops their question.
+    a refused command line, a question with its default, or a question that asks for a name
+    again before a removal; what a person reads before a yes or no question is a result, whose
+    first block alone starts so, and so is what `@reviewed`'s commands print before the error
+    that stops their question.
 
   `@permanent` are the commands whose text stays outside the shapes, each with its reason, and
   `@documents` the ones that print a document another wrote as JSON, whose stdout is exempt for

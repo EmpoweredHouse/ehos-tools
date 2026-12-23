@@ -10,12 +10,13 @@ defmodule Ehosctl.License do
   license the installation holds, and, from an EHOS that reports, the license server, the last
   registration, and when the last report was sent and its result; the report itself, a signed
   JWT, only under `--json`. `install` reads the license from a file, or from stdin as `-`, and
-  sends it as it is: EHOS checks it, with no connection to EmpoweredHouse. `register` asks EHOS for a code to enter on the license server, and waits until
-  the registration ends; `refresh` has EHOS send its report now; `report on` and `report off` send
-  the full report or only its minimum. `request-enterprise` prints the address of the license
-  server's page where a person asks for an Enterprise license, which the installation signs for
-  that person (eh-os D-251), and `show` says the state of the last request. `--json` prints
-  EHOS's answer, kept to the fields read.
+  sends it as it is: EHOS checks it, with no connection to EmpoweredHouse. `register` asks EHOS
+  for a code to enter on the license server, and waits until the registration ends; `refresh`
+  has EHOS send its report now; `report on` and `report off` send the full report or only its
+  minimum. `request-enterprise` prints the address of the license server's page where a person
+  asks for an Enterprise license, which the installation signs for that person (eh-os D-251), and
+  `show` says the state of the last request. `--json` prints EHOS's answer, kept to the fields
+  read.
   """
 
   @behaviour Ehosctl.Command
