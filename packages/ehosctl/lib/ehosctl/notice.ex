@@ -123,7 +123,7 @@ defmodule Ehosctl.Notice do
 
     # T-61: the license warning is said after every command from what is known, writes nothing,
     # and leaves the once-a-day warnings their day.
-    Enum.each(daily ++ license_lines(refreshed, chosen, now), &warn/1)
+    Enum.each(daily ++ license_lines(refreshed, context, written?, now), &warn/1)
 
     cond do
       daily != [] -> write(dir, %{refreshed | noticed_at: now})
@@ -223,6 +223,14 @@ defmodule Ehosctl.Notice do
 
   # T-61: while no license is in force and the installation has a license server, as the console
   # says it, unless a registration waits for its code, which registering again would replace.
+  # Not after a `logout`, which ended the sign-in the state was read for, nor after a `license`
+  # command whose state could not be read again, since the command may have changed it.
+  defp license_lines(_cache, %{command: :logout}, _written?, _now), do: []
+  defp license_lines(_cache, %{command: :license}, false, _now), do: []
+
+  defp license_lines(cache, %{installation: chosen}, _written?, now),
+    do: license_lines(cache, chosen, now)
+
   defp license_lines(_cache, nil, _now), do: []
 
   # Only from what this sign-in read: another person's sign-in, or none, may not register.

@@ -407,6 +407,32 @@ defmodule Ehosctl.NoticeTest do
       assert license_reads(provider) == 4
     end
 
+    test "says nothing after a license command when it cannot write what it reads again",
+         %{provider: provider, opts: opts, notice: notice, cache_dir: cache_dir, plain: plain} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      # The command may have changed the state, and the notice cannot read it again.
+      File.chmod!(cache_dir, 0o500)
+      on_exit(fn -> File.chmod(cache_dir, 0o700) end)
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+      assert {0, _code, announced} = ehosctl(~w(license register --no-wait), opts)
+      assert announced == announced(provider)
+
+      # An ordinary command still says what is known.
+      assert ehosctl(["roles"], opts) == {0, plain, announced <> no_license(provider, "local")}
+      assert license_reads(provider) == 1
+    end
+
+    test "says nothing after a sign-out, which ended the sign-in the state was read for",
+         %{provider: provider, opts: opts, notice: notice} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      assert {0, _out, err} = ehosctl(["logout"], opts)
+      assert err == announced(provider)
+    end
+
     test "says nothing to another sign-in from what one sign-in read, and reads it again for it",
          %{provider: provider, opts: opts, notice: notice, plain: plain} do
       opts = Keyword.put(opts, :notice, notice)

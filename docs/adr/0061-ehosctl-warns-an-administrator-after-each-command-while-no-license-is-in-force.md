@@ -104,8 +104,10 @@ It reads `GET /api/v1/license` as a request of its own within the same 2 seconds
   `license` command, which may have changed it: then it is cleared.
 
 It warns when, and only when, the state is `unregistered`, a license server is set, no
-registration waits, in the current sign-in's part, read less than 2 days ago. The warning is
-printed on every command from the cache. It does not move `noticed_at`, which keeps the other
+registration waits, in the current sign-in's part, read less than 2 days ago. It says nothing
+after `ehosctl logout`, which ended that sign-in, nor after a `license` command when the notice
+cannot write the cache, and so cannot read the state again. The warning is printed on every
+command from the cache. It does not move `noticed_at`, which keeps the other
 notices to once a day, and printing from the cache writes nothing:
 
 ```text
