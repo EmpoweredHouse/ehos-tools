@@ -86,6 +86,13 @@ defmodule Ehosctl.AtCount do
 
       iex> Ehosctl.AtCount.said("too_many_for_application", %{"cap" => 3, "environments" => []}, {"local", %{}})
       ""
+
+  An installation whose name a shell would read as an option is not named in a command:
+
+      iex> held = %{"environments" => [%{"name" => "ledger-pr-1", "application" => "ledger"}], "more" => 2}
+      iex> said = Ehosctl.AtCount.said("too_many_for_application", held, {"--yes", %{}})
+      iex> "2 more that you can read also count." in String.split(said, "\\n")
+      true
   """
   @spec said(String.t(), Output.refusal(), {Config.name(), Config.installation()}) :: String.t()
   def said(code, %{"environments" => [_ | _] = environments} = held, installation) do
@@ -141,15 +148,20 @@ defmodule Ehosctl.AtCount do
 
   defp title(_title), do: ""
 
-  defp more(more, installation) when is_integer(more) and more > 0,
-    do: [
-      Output.mentioned([
-        "#{more} more that you can read also #{if more == 1, do: "counts", else: "count"}. " <>
-          "Run ",
-        {:command, Config.command("ehosctl env list", installation)},
-        " to see all of them."
-      ])
+  defp more(more, installation) when is_integer(more) and more > 0 do
+    said = "#{more} more that you can read also #{if more == 1, do: "counts", else: "count"}."
+
+    [
+      Output.mentioned(
+        [
+          said <> " Run ",
+          {:command, Config.command("ehosctl env list", installation)},
+          " to see all of them."
+        ],
+        said
+      )
     ]
+  end
 
   defp more(_more, _installation), do: []
 

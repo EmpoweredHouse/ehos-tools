@@ -283,16 +283,18 @@ defmodule Ehosctl.Builds do
   end
 
   defp openapi_advice(routes, {named, installation}, described) do
+    said =
+      " #{Refusal.shown(installation["url"])} runs EHOS #{Api.running(described)}, which " <>
+        "takes no OpenAPI file with a build. Until the operator upgrades EHOS, remove the " <>
+        "OpenAPI file from the directory of the service and "
+
     if Api.route?(routes, "GET", @openapi_route),
       do: "",
       else:
-        Output.mentioned([
-          " #{Refusal.shown(installation["url"])} runs EHOS #{Api.running(described)}, which " <>
-            "takes no OpenAPI file with a build. Until the operator upgrades EHOS, remove the " <>
-            "OpenAPI file from the directory of the service and run ",
-          {:command, Config.command("ehosctl verify", named)},
-          " again."
-        ])
+        Output.mentioned(
+          [said <> "run ", {:command, Config.command("ehosctl verify", named)}, " again."],
+          said <> "verify the service again."
+        )
   end
 
   # eh-os D-175: a utility service's OpenAPI file goes last, as its bundle names it, as it is.

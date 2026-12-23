@@ -191,16 +191,28 @@ defmodule Ehosctl.ExternalDatabaseList do
   @spec server(map()) :: String.t()
   def server(entry), do: "#{entry["host"]}:#{Map.get(entry, "port") || 5432}"
 
-  @doc "What to run first when the host is not the one EHOS runs with."
+  @doc """
+  What to run first when the host is not the one EHOS runs with, or what to do first, without the
+  command, when a shell would read the installation's name as an option.
+
+      iex> Ehosctl.ExternalDatabaseList.upgrade_first("office", "--host 10-0-0-2.sslip.io")
+      "run `ehosctl upgrade --installation office --host 10-0-0-2.sslip.io` first"
+
+      iex> Ehosctl.ExternalDatabaseList.upgrade_first("--yes", "--host 10-0-0-2.sslip.io")
+      "upgrade EHOS with --host 10-0-0-2.sslip.io first"
+  """
   @spec upgrade_first(String.t(), String.t()) :: String.t()
   def upgrade_first(name, host_option),
     do:
-      Output.mentioned([
-        "run ",
-        {:command,
-         "ehosctl upgrade --installation #{EhosPlatform.Shell.word(name)} #{host_option}"},
-        " first"
-      ])
+      Output.mentioned(
+        [
+          "run ",
+          {:command,
+           "ehosctl upgrade --installation #{EhosPlatform.Shell.word(name)} #{host_option}"},
+          " first"
+        ],
+        "upgrade EHOS with #{host_option} first"
+      )
 
   @doc """
   `:ok` unless EHOS on `name` sends mail through settings ehosctl did not write, which an install
