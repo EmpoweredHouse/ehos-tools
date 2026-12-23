@@ -846,19 +846,16 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - invoices, "Invoices"
-               Starts to leave the installation.
-               - id, "Invoice": as it is.
-               - customer_id, "Customer": as a pseudonym.
-               - note, "Note": as it is. Free text: names inside it leave as they are.
-             - orders, "Orders"
-               Already leaves the installation.
+             - invoices: starts to leave the installation. Label: "Invoices".
+               - id: as it is. Label: "Invoice".
+               - customer_id: as a pseudonym. Label: "Customer".
+               - note: as it is. Free text: names inside it leave as they are. Label: "Note".
+             - orders: already leaves the installation. Label: "Orders".
                Recipients will also read it as documents: each row with a title and the labels of its fields.
-               - contact_email, "Contact's email": starts to leave as it is. Personal data.
-               - seller_id, "Seller": leaves as a pseudonym, no longer as it is.
-               - delivery.courier_ref, "Delivery": starts to leave as it is. An identifier: the contract does not say whose it is.
-             - price_lists, "Price lists"
-               No longer leaves the installation.
+               - contact_email: starts to leave as it is. Personal data. Label: "Contact's email".
+               - seller_id: leaves as a pseudonym, no longer as it is. Label: "Seller".
+               - delivery.courier_ref: starts to leave as it is. An identifier: the contract does not say whose it is. Label: "Delivery".
+             - price_lists: no longer leaves the installation. Label: "Price lists".
              The person who approves this promotion must also hold ehos.application.register in production. The reason is this personal data:
              - orders.contact_email
              """
@@ -912,16 +909,15 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == ~S"""
-             - orders
-               Already leaves the installation.
+             - orders: already leaves the installation.
                Recipients will no longer read it as documents.
-               - phone, "Label of phone": no longer leaves.
-               - courier_id, "Label of courier_id": leaves as it is, no longer as a pseudonym. Personal data.
-               - email, "Label of email": still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
+               - phone: no longer leaves. Label: "Label of phone".
+               - courier_id: leaves as it is, no longer as a pseudonym. Personal data. Label: "Label of courier_id".
+               - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are. Label: "Label of email".
                - city: still leaves as a pseudonym. The contract no longer marks it as personal data.
-               - remarks, "Label of remarks": starts to leave as it is. Personal data. Free text: names inside it leave as they are.
-               - area, "Label of area": starts to leave as region.
-               - "note.lines.text\e[2J", "Note\e[2J": starts to leave as it is.
+               - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of remarks".
+               - area: starts to leave as region. Label: "Label of area".
+               - "note.lines.text\e[2J": starts to leave as it is. Label: "Note\e[2J".
              The person who approves this promotion must also hold ehos.application.register in production. The reason is this personal data:
              - orders.courier_id
              """
@@ -939,10 +935,9 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - orders, "Label of orders"
-               Already leaves the installation.
+             - orders: already leaves the installation. Label: "Label of orders".
                Recipients also read it as documents: each row with a title and the labels of its fields.
-               - note, "Label of note": starts to leave as it is. Free text: names inside it leave as they are.
+               - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Label of note".
              """
     end
 
@@ -963,10 +958,9 @@ defmodule Ehosctl.PromotionsTest do
       """
 
       changes = """
-      - orders, "Label of orders"
-        EHOS gives a change of it that this ehosctl does not know: renamed.
-        - area, "Label of area": starts to leave as region. Free text: names inside it can leave. An identifier: the contract does not say whose it is.
-        - note, "Label of note": still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed.
+      - orders: EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of orders".
+        - area: starts to leave as region. Free text: names inside it can leave. An identifier: the contract does not say whose it is. Label: "Label of area".
+        - note: still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of note".
       """
 
       for {views, said} <- [
@@ -1047,7 +1041,8 @@ defmodule Ehosctl.PromotionsTest do
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
         assert recipients(stdout) ==
-                 ~s(- orders, "Label of orders"\n  No longer leaves the installation.\n) <> why
+                 ~s(- orders: no longer leaves the installation. Label: "Label of orders".\n) <>
+                   why
       end
     end
 
@@ -1064,9 +1059,8 @@ defmodule Ehosctl.PromotionsTest do
 
       assert recipients(stdout) == """
              No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
-             - orders, "Label of orders"
-               Starts to leave the installation.
-               - id, "Label of id": as it is.
+             - orders: starts to leave the installation. Label: "Label of orders".
+               - id: as it is. Label: "Label of id".
              """
     end
 
@@ -1078,23 +1072,27 @@ defmodule Ehosctl.PromotionsTest do
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
-      [~s(- orders, "Label of orders"), "  Starts to leave the installation." | values] =
+      [~s(- orders: starts to leave the installation. Label: "Label of orders".) | values] =
         stdout |> recipients() |> String.split("\n", trim: true)
 
       assert length(values) == 150
 
       assert List.last(values) ==
-               ~s(  - field_150, "Label of field_150": as it is. Free text: names inside it ) <>
-                 "leave as they are."
+               ~s(  - field_150: as it is. Free text: names inside it leave as they are. Label: ) <>
+                 ~s("Label of field_150".)
     end
 
-    test "puts a label in quotation marks and cuts a long one, so that none reads as what the " <>
-           "review says of the value",
+    test "says what changes right after a name, and gives the label last, in quotation marks and " <>
+           "in one short line",
          %{provider: provider, opts: opts} do
+      blanks = String.duplicate("\u3000\u115F\u00A0", 20)
+
       fields = [
         value("note", %{"label" => "Status: as a pseudonym.", "free_text" => true}),
         value("remarks", %{"label" => ~S(Status": as a pseudonym.)}),
-        value("state", %{"label" => String.duplicate("Status ", 10) <> "- id: as a pseudonym."})
+        value("memo", %{"label" => "Memo\u02BA" <> blanks <> "- id: as a pseudonym."}),
+        value("state", %{"label" => String.duplicate("Status ", 10)}),
+        value("mark", %{"label" => "e" <> String.duplicate("\u0301", 90)})
       ]
 
       view = %{view("orders", "changes", fields) | "label" => "Orders, which no longer leave."}
@@ -1103,12 +1101,13 @@ defmodule Ehosctl.PromotionsTest do
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
-      assert recipients(stdout) == ~S"""
-             - orders, "Orders, which no longer leave."
-               Already leaves the installation.
-               - note, "Status: as a pseudonym.": starts to leave as it is. Free text: names inside it leave as they are.
-               - remarks, "Status\": as a pseudonym.": starts to leave as it is.
-               - state, "Status Status Status Status Status Status Status Status Sta"…: starts to leave as it is.
+      assert recipients(stdout) == """
+             - orders: already leaves the installation. Label: "Orders, which no longer leave.".
+               - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Status: as a pseudonym.".
+               - remarks: starts to leave as it is. Label: "Status\\": as a pseudonym.".
+               - memo: starts to leave as it is. Label: "Memo\u02BA - id: as a pseudonym.".
+               - state: starts to leave as it is. Label: "#{String.duplicate("Status ", 8)}Sta…".
+               - mark: starts to leave as it is. Label: "e#{String.duplicate("\u0301", 58)}…".
              """
     end
 

@@ -21,8 +21,10 @@ defmodule Ehosctl.ExportReview do
   @states ~w(exported paused none)
   @value_changes ~w(starts stops exit personal)
 
-  # As many characters of a label as are shown.
+  # As many code points of a label as are shown.
   @label_shown 60
+  # Blank characters, some of which Unicode counts as letters or symbols.
+  @blanks ~r/[\p{Z}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]+/u
 
   @doc """
   Whether `state` is what EHOS says of the export document of a build or of a side of a promotion:
@@ -149,15 +151,14 @@ defmodule Ehosctl.ExportReview do
   defp listed(reasons), do: Enum.map(reasons, &("- " <> Refusal.shown(&1)))
 
   defp view(%{"change" => change, "fields" => values} = view) do
-    said = [left(change) | documents(change, view["document"])]
-
-    ["- " <> named([view["view"]], view["label"]) | Enum.map(said, &("  " <> &1))] ++
+    ["- " <> line([view["view"]], [left(change)], view["label"])] ++
+      Enum.map(documents(change, view["document"]), &("  " <> &1)) ++
       Enum.map(values, &("  - " <> value(change, &1)))
   end
 
-  defp left("starts"), do: "Starts to leave the installation."
-  defp left("stops"), do: "No longer leaves the installation."
-  defp left("changes"), do: "Already leaves the installation."
+  defp left("starts"), do: "starts to leave the installation."
+  defp left("stops"), do: "no longer leaves the installation."
+  defp left("changes"), do: "already leaves the installation."
   defp left(later), do: later_change(later)
 
   defp later_change(change),
@@ -179,9 +180,8 @@ defmodule Ehosctl.ExportReview do
   defp documents(_change, _neither), do: []
 
   defp value(view_change, value) do
-    name = named([value["field"] | value["path"]], value["label"])
     said = [leaves(view_change, value) | marks(value) ++ later_changes(value["change"])]
-    "#{name}: #{Enum.join(said, " ")}"
+    line([value["field"] | value["path"]], said, value["label"])
   end
 
   defp later_changes(change) when change in @value_changes, do: []
@@ -227,7 +227,7 @@ defmodule Ehosctl.ExportReview do
     widening =
       for %{"fields" => values} = view <- views,
           %{"widens" => true} = value <- values,
-          do: "- " <> named([view["view"], value["field"] | value["path"]], nil)
+          do: "- " <> named([view["view"], value["field"] | value["path"]])
 
     if widening == [],
       do: [],
@@ -238,16 +238,27 @@ defmodule Ehosctl.ExportReview do
       ]
   end
 
-  defp named(names, nil), do: names |> Enum.join(".") |> Refusal.shown()
-  defp named(names, label), do: "#{named(names, nil)}, #{quoted(label)}"
+  # What the review says comes right after the name, and the label last. A label is any text of the
+  # application: before those words, one such as "Status: as a pseudonym." would read as them. EHOS
+  # holds a name to letters, digits and underscores.
+  defp line(names, said, label),
+    do: Enum.join(["#{named(names)}:" | said] ++ labelled(label), " ")
 
-  # A label is any text of the application, and how the value leaves is said right after it. In
-  # quotation marks and cut, a label such as "Status: as a pseudonym." does not read as what the
-  # review says. A name needs neither: EHOS takes lower-case letters, digits and underscores only.
+  defp named(names), do: names |> Enum.join(".") |> Refusal.shown()
+
+  defp labelled(nil), do: []
+  defp labelled(label), do: ["Label: #{quoted(label)}."]
+
+  # Short and with no run of blanks: with either, the words of a label could start a later row of the
+  # terminal, and read there as a line of the review. To `String.length/1`, a run of combining marks
+  # is one character, so the cut counts code points.
   defp quoted(label) do
-    if String.length(label) > @label_shown,
-      do: inspect(String.slice(label, 0, @label_shown - 1)) <> "…",
-      else: inspect(label)
+    label = String.replace(label, @blanks, " ")
+
+    case label |> String.codepoints() |> Enum.split(@label_shown) do
+      {_whole, []} -> inspect(label)
+      {shown, _rest} -> inspect(Enum.join(Enum.drop(shown, -1)) <> "…")
+    end
   end
 
   defp lines(lines), do: Enum.join(lines, "\n")

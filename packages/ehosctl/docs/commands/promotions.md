@@ -148,16 +148,15 @@ promotion waits, the review compares the views of the candidate with the views t
 at the request. It shows each view that changes and, under it, each value that changes:
 
 ```text
-- orders, "Orders"
-  Already leaves the installation.
+- orders: already leaves the installation. Label: "Orders".
   Recipients will also read it as documents: each row with a title and the labels of its fields.
-  - contact_email, "Contact's email": starts to leave as it is. Personal data.
-  - seller_id, "Seller": leaves as a pseudonym, no longer as it is.
-  - note, "Note": starts to leave as it is. Free text: names inside it leave as they are.
+  - contact_email: starts to leave as it is. Personal data. Label: "Contact's email".
+  - seller_id: leaves as a pseudonym, no longer as it is. Label: "Seller".
+  - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Note".
 ```
 
-The text in quotation marks is the label that the application gives to the view or the value.
-`ehosctl` cuts a label that is longer than 60 characters. `--json` gives the whole label.
+The label is the text that the application gives to the view or the value. `ehosctl` cuts a label
+that is longer than 60 characters. `--json` gives the whole label.
 
 Read the values that have a mark first:
 
