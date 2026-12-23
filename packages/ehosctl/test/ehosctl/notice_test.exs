@@ -246,6 +246,210 @@ defmodule Ehosctl.NoticeTest do
     end
   end
 
+  # A reading of `GET /api/v1/license` for an installation with no license and a license server,
+  # as eh-os `docs/installation-api.md` gives it.
+  @unregistered %{
+    "identifier" => "installation-id",
+    "state" => "unregistered",
+    "in_force" => nil,
+    "licenses" => [],
+    "known_features" => [],
+    "server" => "https://get-license.empowered.house",
+    "registration" => nil
+  }
+
+  @registration %{
+    "user_code" => "KQTR-WMZB",
+    "verification_uri" => "https://get-license.empowered.house/register",
+    "verification_uri_complete" => "https://get-license.empowered.house/register?code=KQTR-WMZB",
+    "expires_at" => "2026-10-11T10:00:00Z",
+    "state" => "pending"
+  }
+
+  # T-61: an administrator is warned after each command while no license is in force and the
+  # installation has a license server, from the state read once a day and after a `license`
+  # command. Each runs through the CLI, so the output-shapes judge reads the warning. Time passes
+  # by moving the cache's times back, since a stubbed clock would leave no cached credential.
+  describe "while no license is in force" do
+    setup %{provider: provider, opts: opts} do
+      login!(provider, opts)
+      FakeProvider.put_me(provider, roles: [])
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1", fn _ ->
+        {200, %{@described | "requires" => %{}}}
+      end)
+
+      api(provider, "GET", "/api/v1/license", 200, @unregistered)
+      {0, plain, _announced} = ehosctl(["roles"], opts)
+      %{plain: plain}
+    end
+
+    test "warns after each command, from what it read once a day, and keeps the other " <>
+           "notices to once a day",
+         %{provider: provider, opts: opts, notice: notice, plain: plain, cache_dir: dir} do
+      opts = Keyword.put(opts, :notice, notice)
+
+      assert ehosctl(["roles"], opts) ==
+               {0, plain, announced(provider) <> released() <> no_license(provider, "local")}
+
+      assert license_reads(provider) == 1
+
+      # An hour later: the warning again, from the cache, which is not written again.
+      earlier(dir, 1)
+      cache = File.read!(Path.join(dir, "notice.json"))
+
+      assert ehosctl(["roles"], opts) ==
+               {0, plain, announced(provider) <> no_license(provider, "local")}
+
+      assert license_reads(provider) == 1
+      assert File.read!(Path.join(dir, "notice.json")) == cache
+
+      # A day later, read again, with the update notice.
+      earlier(dir, 24)
+
+      assert ehosctl(["roles"], opts) ==
+               {0, plain, announced(provider) <> released() <> no_license(provider, "local")}
+
+      assert license_reads(provider) == 2
+    end
+
+    test "names the installation the command used, in the command it gives",
+         %{provider: provider, opts: opts, notice: notice, plain: plain} do
+      login!(provider, opts, ["--installation", "dev"])
+
+      plain = String.replace(plain, "roles in local", "roles in dev")
+
+      assert ehosctl(["roles", "--installation", "dev"], Keyword.put(opts, :notice, notice)) ==
+               {0, plain,
+                "Installation: dev (#{provider.issuer}), from --installation\n" <>
+                  released() <> no_license(provider, "dev")}
+    end
+
+    test "says nothing while a license is in force, without a license server, while a " <>
+           "registration waits, and when it may not read the license",
+         %{provider: provider, opts: opts, notice: notice, plain: plain, tmp_dir: tmp_dir} do
+      waiting = %{"state" => "pending", "expires_at" => "2026-10-11T10:00:00Z"}
+
+      answers = [
+        {200, %{@unregistered | "state" => "ce"}},
+        {200, %{@unregistered | "state" => "ee"}},
+        {200, %{@unregistered | "server" => nil}},
+        {200, Map.delete(@unregistered, "server")},
+        {200, %{@unregistered | "registration" => waiting}},
+        {200, %{@unregistered | "state" => "gold"}},
+        {403, %{"error" => "forbidden", "message" => "Not yours."}},
+        {404, %{"error" => "not_found", "message" => "No such route."}},
+        {500, %{"error" => "internal", "message" => "Down."}}
+      ]
+
+      for {{status, body}, n} <- Enum.with_index(answers) do
+        api(provider, "GET", "/api/v1/license", status, body)
+        notice = Keyword.put(notice, :cache_dir, Path.join(tmp_dir, "cache-#{n}"))
+
+        assert ehosctl(["roles"], Keyword.put(opts, :notice, notice)) ==
+                 {0, plain, announced(provider) <> released()},
+               inspect({status, body})
+      end
+    end
+
+    test "stops warning when what it read is 2 days old and cannot be read again",
+         %{provider: provider, opts: opts, notice: notice, plain: plain, cache_dir: dir} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      api(provider, "GET", "/api/v1/license", 500, %{"error" => "internal", "message" => "Down."})
+      earlier(dir, 25)
+      assert {0, ^plain, warned} = ehosctl(["roles"], opts)
+      assert warned =~ no_license(provider, "local")
+
+      earlier(dir, 24)
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider) <> released()}
+    end
+
+    test "forgets the state when it may no longer read the license, and asks no more for " <>
+           "that sign-in, also after a license command",
+         %{provider: provider, opts: opts, notice: notice, plain: plain, cache_dir: dir} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
+      earlier(dir, 25)
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider) <> released()}
+      assert license_reads(provider) == 2
+
+      earlier(dir, 25)
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider) <> released()}
+      assert {3, "", _refused} = ehosctl(~w(license show), opts)
+      # The first two, and the one `license show` made itself.
+      assert license_reads(provider) == 3
+    end
+
+    test "after a license command, reads the state again, so a registration ends the warning",
+         %{provider: provider, opts: opts, notice: notice, plain: plain} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      api(provider, "POST", "/api/v1/license/register", 201, @registration)
+
+      api(provider, "GET", "/api/v1/license", 200, %{
+        @unregistered
+        | "registration" => %{"state" => "pending", "expires_at" => "2026-10-11T10:00:00Z"}
+      })
+
+      # The person has a code to enter: no warning tells them to register again.
+      assert {0, _code, announced} = ehosctl(~w(license register --no-wait), opts)
+      assert announced == announced(provider)
+
+      api(provider, "GET", "/api/v1/license", 200, %{@unregistered | "state" => "ce"})
+      assert {0, _shown, ^announced} = ehosctl(~w(license show), opts)
+      assert ehosctl(["roles"], opts) == {0, plain, announced}
+      assert license_reads(provider) == 4
+    end
+
+    test "never under --json or in CI", %{opts: opts, notice: notice} do
+      {0, json, ""} = ehosctl(["roles", "--json"], opts)
+      assert ehosctl(["roles", "--json"], Keyword.put(opts, :notice, notice)) == {0, json, ""}
+
+      stub_env(Map.put(@env, "CI", "1"))
+      plain = ehosctl(["roles"], opts)
+      assert ehosctl(["roles"], Keyword.put(opts, :notice, notice)) == plain
+    end
+  end
+
+  # The notice's warning while no license is in force on the installation `name`.
+  defp no_license(provider, name) do
+    "\e[33m! No license is in force on #{name}.\e[0m\n" <>
+      "  Run `ehosctl license register --installation #{name}` to get its Community license, " <>
+      "or open #{provider.issuer}/installation/license.\n"
+  end
+
+  defp license_reads(provider), do: length(FakeProvider.requests(provider, "GET /api/v1/license"))
+
+  # Moves every time the cache keeps `hours` back, as if that much time had passed.
+  defp earlier(dir, hours) do
+    path = Path.join(dir, "notice.json")
+
+    File.write!(
+      path,
+      path |> File.read!() |> JSON.decode!() |> shifted(-hours * 3600) |> JSON.encode!()
+    )
+  end
+
+  defp shifted(%{} = map, seconds),
+    do: Map.new(map, fn {key, value} -> {key, shifted(key, value, seconds)} end)
+
+  defp shifted(key, value, seconds) when is_binary(value) do
+    with true <- String.ends_with?(key, "_at") or key == "pending_until",
+         {:ok, at, _offset} <- DateTime.from_iso8601(value) do
+      at |> DateTime.add(seconds) |> DateTime.to_iso8601()
+    else
+      _other -> value
+    end
+  end
+
+  defp shifted(_key, %{} = map, seconds), do: shifted(map, seconds)
+  defp shifted(_key, value, _seconds), do: value
+
   # The notice's warning for ehosctl 99.0.0, at a terminal, as each test here is.
   defp released do
     "\e[33m! ehosctl 99.0.0 is released, and this ehosctl is #{Ehosctl.version()}.\e[0m\n" <>

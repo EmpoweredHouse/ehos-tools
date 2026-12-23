@@ -5,6 +5,13 @@ defmodule Ehosctl.Notice do
   On 9 October 2026 two applications were generated with 0.1.1 on the morning 0.2.0 came out,
   and nothing said so.
 
+  After every command, not once a day, it also says that no license is in force, while the
+  installation has a license server and no registration waits for its code (T-61). It says so from
+  the state it read with `GET /api/v1/license` less than 2 days ago, which it reads again once a
+  day and after every `license` command. Only an administrator may read it: a 403 is kept for the
+  sign-in it answered, and nothing is asked again until the next sign-in, since EHOS records each
+  refused read. A 403 or a 404 forgets the state. Saying it from the cache writes nothing.
+
   It never gets in the way:
 
     * it stays silent in CI (`CI` set to anything), under `--json`, when stderr is not a
@@ -15,10 +22,12 @@ defmodule Ehosctl.Notice do
     * what it knows is kept in `notice.json` in the user's cache directory
       (`:filename.basedir(:user_cache, "ehosctl")`), refreshed at most once a day for each
       source, within two seconds, and written whole or not at all (`Ehosctl.PrivateFile`).
-      When it cannot be written, nothing is asked or said. The file is read without trusting
+      When it cannot be written, nothing is asked, and only the license is said from what it
+      holds. The file is read without trusting
       it: a part that is not of its shape is dropped and asked again;
-    * GitHub is asked for `ehosctl`'s newest release, and the installation for `GET /api/v1` only
-      with the credential the command left cached: the notice never renews a sign-in.
+    * GitHub is asked for `ehosctl`'s newest release, and the installation for `GET /api/v1` and
+      `GET /api/v1/license` only with the credential the command left cached: the notice never
+      renews a sign-in.
 
   The cache:
 
@@ -27,7 +36,9 @@ defmodule Ehosctl.Notice do
    "noticed_at": "2026-10-11T09:00:00Z",
    "ehosctl": {"checked_at": "2026-10-11T09:00:00Z", "newest": "0.2.0"},
    "installations": {"https://ehos.example.com": {"checked_at": "…", "version": "0.5.0",
-                     "requires": ">= 0.3.0-dev", "produces": ["ehos.api/v1"]}}}
+                     "requires": ">= 0.3.0-dev", "produces": ["ehos.api/v1"],
+                     "license": {"checked_at": "…", "read_at": "…", "state": "unregistered",
+                                 "server": true, "pending_until": "…", "forbidden_for": "…"}}}}
   ```
   """
 
@@ -41,6 +52,9 @@ defmodule Ehosctl.Notice do
 
   @day 24 * 3600
   @timeout_ms 2_000
+  # T-61: the license warning is said from a state read less than this long ago.
+  @license_told_for 2 * @day
+  @license_states ~w(unregistered ce ee ee_lapsed)
   @file_name "notice.json"
   @version 1
 
@@ -88,40 +102,66 @@ defmodule Ehosctl.Notice do
   defp notice(context, opts) do
     now = Ehosctl.Clock.current().now()
     dir = Keyword.get_lazy(opts, :cache_dir, fn -> :filename.basedir(:user_cache, "ehosctl") end)
-    url = with {_name, %{"url" => url}} <- context.installation, do: url
+    chosen = context.installation
 
     cache = read(dir)
+    stale = stale(cache, context, now)
 
-    # Nothing is asked or said unless the cache can be written first: a cache directory that
-    # cannot keep what was learned would mean asking GitHub, and saying so, after every command.
-    if work?(cache, context.installation, now) and write(dir, cache) == :ok do
-      refreshed = refresh(cache, context.installation, now, opts)
-      lines = lines(refreshed, url && refreshed.installations[url], context.installation)
+    # Nothing is asked, and no once-a-day warning said, unless the cache can be written first: a
+    # cache directory that cannot keep what was learned would mean asking GitHub, and saying so,
+    # after every command.
+    written? = (stale != [] or daily(cache, chosen, now) != []) and write(dir, cache) == :ok
 
-      if lines != [] and due?(refreshed.noticed_at, now) do
-        Enum.each(lines, &warn/1)
-        write(dir, %{refreshed | noticed_at: now})
-      else
-        write_if_changed(dir, cache, refreshed)
-      end
+    refreshed =
+      if written? and stale != [], do: refresh(cache, stale, chosen, now, opts), else: cache
+
+    daily = if written?, do: daily(refreshed, chosen, now), else: []
+
+    # T-61: the license warning is said after every command from what is known, writes nothing,
+    # and leaves the once-a-day warnings their day.
+    Enum.each(daily ++ license_lines(refreshed, chosen, now), &warn/1)
+
+    cond do
+      daily != [] -> write(dir, %{refreshed | noticed_at: now})
+      written? -> write_if_changed(dir, cache, refreshed)
+      true -> :ok
     end
   end
 
-  # Whether a source is to be asked again, or a notice is due from what is known already.
-  defp work?(cache, chosen, now) do
-    url = with {_name, %{"url" => url}} <- chosen, do: url
-
-    stale(cache, url, now) != [] or
-      (due?(cache.noticed_at, now) and lines(cache, url && cache.installations[url], chosen) != [])
+  defp daily(cache, chosen, now) do
+    if due?(cache.noticed_at, now), do: lines(cache, entry(cache, chosen), chosen), else: []
   end
 
-  defp stale(cache, url, now) do
+  defp entry(cache, chosen), do: (url = url(chosen)) && cache.installations[url]
+
+  defp url({_name, %{"url" => url}}), do: url
+  defp url(nil), do: nil
+
+  # The sources to ask again: each one known for more than a day, and the license also after a
+  # `license` command, unless this sign-in may not read it.
+  defp stale(cache, %{installation: chosen, command: command}, now) do
+    url = url(chosen)
+    entry = url && cache.installations[url]
+
     [
       not checked?(cache.ehosctl, now) && :ehosctl,
-      (url != nil and not checked?(cache.installations[url], now)) && {:installation, url}
+      (url != nil and not checked?(entry, now)) && {:installation, url},
+      (url != nil and license_stale?(entry[:license], command, signed_in_at(chosen), now)) &&
+        {:license, url}
     ]
     |> Enum.filter(& &1)
   end
+
+  # A 403 is kept for the sign-in it was given to, so a person who may not read the license is
+  # asked again only after a new sign-in: EHOS records each refused read.
+  defp license_stale?(nil, _command, _signed_in_at, _now), do: true
+  defp license_stale?(%{forbidden_for: at}, _command, at, _now), do: false
+  defp license_stale?(%{forbidden_for: _other}, _command, _signed_in_at, _now), do: true
+  defp license_stale?(_license, :license, _signed_in_at, _now), do: true
+  defp license_stale?(license, _command, _signed_in_at, now), do: not checked?(license, now)
+
+  defp signed_in_at({_name, %{"sign_in" => %{"signed_in_at" => at}}}) when is_binary(at), do: at
+  defp signed_in_at(_chosen), do: nil
 
   defp due?(nil, _now), do: true
   defp due?(noticed_at, now), do: not recent?(noticed_at, now)
@@ -174,16 +214,50 @@ defmodule Ehosctl.Notice do
 
   defp warn({head, explanation}), do: Ehosctl.Output.warn(head, explanation)
 
+  # T-61: while no license is in force and the installation has a license server, as the console
+  # says it, unless a registration waits for its code, which registering again would replace.
+  defp license_lines(_cache, nil, _now), do: []
+
+  defp license_lines(cache, {name, %{"url" => url}} = chosen, now) do
+    with %{state: "unregistered", server: true, read_at: read_at} = license <-
+           cache.installations[url][:license],
+         true <- told?(read_at, now) and not pending?(license[:pending_until], now) do
+      page = String.trim_trailing(url, "/") <> "/installation/license"
+
+      [
+        {"No license is in force on #{name}.",
+         Ehosctl.Output.mentioned(
+           [
+             "Run ",
+             {:command, Config.command("ehosctl license register", chosen)},
+             " to get its Community license, or open #{page}."
+           ],
+           "Open #{page} to register the installation."
+         )}
+      ]
+    else
+      _none -> []
+    end
+  end
+
+  defp told?(read_at, now) do
+    seconds = DateTime.diff(now, read_at)
+    seconds >= 0 and seconds < @license_told_for
+  end
+
+  defp pending?(nil, _now), do: false
+  defp pending?(until, now), do: DateTime.after?(until, now)
+
   # Each source asked again when what is known of it is older than a day, both at once, and
   # whatever has not answered in two seconds left for another day.
-  defp refresh(cache, chosen, now, opts) do
+  defp refresh(cache, stale, chosen, now, opts) do
     opts = Keyword.put(opts, :timeout, @timeout_ms)
-    url = with {_name, %{"url" => url}} <- chosen, do: url
 
     asks =
-      Enum.map(stale(cache, url, now), fn
+      Enum.map(stale, fn
         :ehosctl -> {:ehosctl, fn -> newest(opts) end}
         {:installation, _url} = key -> {key, fn -> described(chosen, opts) end}
+        {:license, _url} = key -> {key, fn -> licensed(chosen, opts) end}
       end)
 
     tasks = Enum.map(asks, fn {key, ask} -> {key, Task.async(fn -> safely(ask) end)} end)
@@ -238,6 +312,38 @@ defmodule Ehosctl.Notice do
     end
   end
 
+  # Only with a credential already cached, as `described/2`. Its answer is the state, or that this
+  # sign-in may not read it (403), or that this EHOS has no license (404).
+  defp licensed({_name, %{"url" => url}} = chosen, opts) do
+    with token when is_binary(token) <- Credentials.cached_credential(chosen, opts),
+         {:ok, %{status: status, body: body}} <-
+           HTTP.current().request(:get, url <> "/api/v1/license", token, nil, opts) do
+      license_read(status, body, signed_in_at(chosen))
+    else
+      _unknown -> :unknown
+    end
+  end
+
+  defp license_read(200, %{"state" => state} = body, _signed_in_at)
+       when state in @license_states do
+    {:license,
+     Map.reject(
+       %{
+         state: state,
+         server: is_binary(body["server"]),
+         pending_until: pending_until(body["registration"])
+       },
+       &is_nil(elem(&1, 1))
+     )}
+  end
+
+  defp license_read(403, _body, signed_in_at), do: {:forbidden, signed_in_at}
+  defp license_read(404, _body, _signed_in_at), do: :absent
+  defp license_read(_status, _body, _signed_in_at), do: :unknown
+
+  defp pending_until(%{"state" => "pending", "expires_at" => at}), do: moment(at)
+  defp pending_until(_registration), do: nil
+
   # What was not learned keeps what was known, and is asked again a day later.
   defp put(cache, :ehosctl, answer, now) do
     newest =
@@ -253,18 +359,35 @@ defmodule Ehosctl.Notice do
     entry =
       case answer do
         {:described, described} ->
-          %{
+          (cache.installations[url] || %{})
+          |> Map.take([:license])
+          |> Map.merge(%{
             checked_at: now,
             version: described["version"],
             requires: described["requires"]["ehosctl"],
             produces: described["produces"]
-          }
+          })
 
         :unknown ->
           Map.put(cache.installations[url] || %{}, :checked_at, now)
       end
 
     put_in(cache.installations[url], entry)
+  end
+
+  # A 403 or a 404 forgets the state; a state that could not be read is kept, and said for 2 days
+  # from when it was read.
+  defp put(cache, {:license, url}, answer, now) do
+    license =
+      case answer do
+        {:license, read} -> Map.merge(read, %{checked_at: now, read_at: now})
+        {:forbidden, nil} -> %{checked_at: now}
+        {:forbidden, signed_in_at} -> %{checked_at: now, forbidden_for: signed_in_at}
+        :absent -> %{checked_at: now}
+        :unknown -> Map.put(cache.installations[url][:license] || %{}, :checked_at, now)
+      end
+
+    update_in(cache.installations[url], &Map.put(&1 || %{checked_at: now}, :license, license))
   end
 
   defp forget_old(cache, now) do
@@ -333,13 +456,37 @@ defmodule Ehosctl.Notice do
 
       if (is_nil(version) or printable?(version)) and (is_nil(requires) or printable?(requires)) and
            (is_nil(produces) or (is_list(produces) and Enum.all?(produces, &printable?/1))) do
-        %{checked_at: at, version: version, requires: requires, produces: produces}
+        %{
+          checked_at: at,
+          version: version,
+          requires: requires,
+          produces: produces,
+          license: license_entry(entry["license"])
+        }
         |> Map.reject(&is_nil(elem(&1, 1)))
       end
     end
   end
 
   defp installation_entry(_entry), do: nil
+
+  defp license_entry(%{"checked_at" => at} = license) do
+    with %DateTime{} = at <- moment(at) do
+      forbidden_for = license["forbidden_for"]
+
+      %{
+        checked_at: at,
+        read_at: moment(license["read_at"]),
+        state: if(license["state"] in @license_states, do: license["state"]),
+        server: if(is_boolean(license["server"]), do: license["server"]),
+        pending_until: moment(license["pending_until"]),
+        forbidden_for: if(printable?(forbidden_for), do: forbidden_for)
+      }
+      |> Map.reject(&is_nil(elem(&1, 1)))
+    end
+  end
+
+  defp license_entry(_license), do: nil
 
   defp printable?(text), do: is_binary(text) and Ehosctl.Output.printable?(text)
 
@@ -366,15 +513,17 @@ defmodule Ehosctl.Notice do
             "newest" => cache.ehosctl.newest
           },
       "installations" =>
-        Map.new(cache.installations, fn {url, entry} ->
-          {url,
-           entry
-           |> Map.update!(:checked_at, &DateTime.to_iso8601/1)
-           |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)}
-        end)
+        Map.new(cache.installations, fn {url, entry} -> {url, json_entry(entry)} end)
     }
 
     with :ok <- PrivateFile.make_dir(dir),
          do: PrivateFile.write(Path.join(dir, @file_name), JSON.encode!(contents))
   end
+
+  defp json_entry(entry),
+    do: Map.new(entry, fn {key, value} -> {Atom.to_string(key), json_value(value)} end)
+
+  defp json_value(%DateTime{} = at), do: DateTime.to_iso8601(at)
+  defp json_value(%{} = map), do: json_entry(map)
+  defp json_value(value), do: value
 end

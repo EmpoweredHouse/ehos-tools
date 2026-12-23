@@ -108,8 +108,8 @@ day, and printing from the cache writes nothing:
   Run `ehosctl license register --installation staging` to get its Community license, or open https://ehos.example.com/installation/license.
 ```
 
-The command is `Config.command/2`'s, so `--installation NAME` is there when the command used an
-installation other than the current one. When the name cannot be pasted, the warning gives the
+The command is `Config.command/2`'s, with `--installation NAME`, so it reaches the installation
+the warning names whichever is current. When the name cannot be pasted, the warning gives the
 address alone. The address is the installation's URL with `/installation/license`, where the
 console serves the License page. `EHOSCTL_NO_UPDATE_NOTICE` silences the warning, with every
 other notice.
