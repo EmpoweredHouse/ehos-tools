@@ -150,10 +150,10 @@ defmodule Ehosctl.LandscapeTest do
     ledger
       ledger.month.booked.v1: declared only. Nobody approved it here.
     tax
-      tax.accounting_month.opened.v1: in force here. Fields: id: id, month: date. A repeat is recognised by id.
+      tax.accounting_month.opened.v1: current here. Fields: id: id, month: date. A repeat is recognised by id.
         Read by ledger (granted), payroll (declared only).
         1 application that you cannot see is granted this event.
-      tax.return.filed.v1: in force here. Fields: none.
+      tax.return.filed.v1: current here. Fields: none.
         2 applications that you cannot see are granted this event.
   """
 
@@ -337,7 +337,7 @@ defmodule Ehosctl.LandscapeTest do
       assert stdout =~ """
              Events:
                tax
-                 "evil\\e[2J.v1": in force here. Fields: "id\\e[2J: id". A repeat is recognised by "id\\e[2J".
+                 "evil\\e[2J.v1": current here. Fields: "id\\e[2J: id". A repeat is recognised by "id\\e[2J".
                    Read by "led\\e[2Jger" (granted).
              """
     end

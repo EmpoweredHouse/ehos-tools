@@ -221,7 +221,7 @@ defmodule Ehosctl.PromotionsTest do
              Source                              from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
              In production
-             Version in force now                #{@in_force}
+             Current version                     #{@in_force}
              Code changes                        https://github.com/example/ledger/compare/fedcba987654...0123456789ab
              Commits stated by the pipeline      0123456789ab Post entries in batches
                                                  fedcba987655
@@ -326,7 +326,7 @@ defmodule Ehosctl.PromotionsTest do
       assert stdout =~
                """
 
-               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment becomes current again. The list of changes compares with the newest deployment only, so it does not show them.
                  - ledger.void
                  - "ledger\\e[2Jx"
 
@@ -419,10 +419,10 @@ defmodule Ehosctl.PromotionsTest do
 
       assert stdout =~
                "\n\nYou do not deploy, register or approve in production, so EHOS does not " <>
-                 "show its side: the version in force, what the candidate changes there, and " <>
+                 "show its side: the current version, what the candidate changes there, and " <>
                  "why it would be refused.\n"
 
-      refute stdout =~ "Version in force"
+      refute stdout =~ "Current version"
     end
 
     test "says what stops an approval", %{provider: provider, opts: opts} do
@@ -463,7 +463,7 @@ defmodule Ehosctl.PromotionsTest do
                  - billing subscribes to ledger.entries, which it would stop publishing
                Only a person who can approve promotions of each application that it breaks can approve this promotion.
 
-               The version in force in production changed after the request. Nobody can approve this promotion now. Ask for the promotion again.
+               The current version in production changed after the request. Nobody can approve this promotion now. Ask for the promotion again.
 
                What ledger opens to AI assistants in production changed after the request. Nobody can approve this promotion now. Ask for the promotion again.
 
@@ -476,7 +476,7 @@ defmodule Ehosctl.PromotionsTest do
 
                This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
 
-               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+               This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment becomes current again. The list of changes compares with the newest deployment only, so it does not show them.
                  - ledger.void
 
                These capabilities change their kind or who can use them. This changes what people can do in production through a role that holds them:
@@ -545,7 +545,7 @@ defmodule Ehosctl.PromotionsTest do
                  "show what an approval would have changed."
 
       assert stdout =~ ~r/\nReason +Not yet\n/
-      assert stdout =~ ~r/\nVersion in force at the request +#{@in_force}\n/
+      assert stdout =~ ~r/\nCurrent version at the request +#{@in_force}\n/
       refute stdout =~ "EHOS did not check"
 
       approved =
@@ -561,7 +561,7 @@ defmodule Ehosctl.PromotionsTest do
                "No second person approved it, because four eyes was off on this installation."
 
       assert stdout =~
-               "The candidate granted the same authority as the version in force at the time " <>
+               "The candidate granted the same authority as the version that was current at the time " <>
                  "of the request."
     end
 
@@ -664,16 +664,16 @@ defmodule Ehosctl.PromotionsTest do
                - store: agreed, waits for the application's side
                - an application you may not open
 
-             Promotion              #{@promotion}
-             State                  requested
-             Try it                 https://ledger-try.example.com
-             Image                  #{@image}
-             Manifest               #{@manifest}
-             Source                 from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
+             Promotion         #{@promotion}
+             State             requested
+             Try it            https://ledger-try.example.com
+             Image             #{@image}
+             Manifest          #{@manifest}
+             Source            from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
              In production
-             Version in force now   <none>
-             What it changes        It adds or removes no host outside the installation.
+             Current version   <none>
+             What it changes   It adds or removes no host outside the installation.
 
              Next:
                ehosctl refuse #{@promotion} --reason REASON --installation local
@@ -702,16 +702,16 @@ defmodule Ehosctl.PromotionsTest do
 
              No application asks to call invoice-pdf in production now.
 
-             Promotion              #{@promotion}
-             State                  requested
-             Try it                 https://ledger-try.example.com
-             Image                  #{@image}
-             Manifest               #{@manifest}
-             Source                 from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
+             Promotion         #{@promotion}
+             State             requested
+             Try it            https://ledger-try.example.com
+             Image             #{@image}
+             Manifest          #{@manifest}
+             Source            from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
              In production
-             Version in force now   <none>
-             What it changes        hosts outside the installation added: api.office.example:443
+             Current version   <none>
+             What it changes   hosts outside the installation added: api.office.example:443
 
              Next:
                ehosctl refuse #{@promotion} --reason REASON --installation local

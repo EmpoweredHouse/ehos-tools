@@ -45,13 +45,13 @@ defmodule Ehosctl.DeploymentHistory do
   end
 
   defp in_force(%{"in_force" => nil}, app, env),
-    do: Output.outcome(:unchanged, "No deployment of #{app} is in force in #{env}.")
+    do: Output.outcome(:unchanged, "#{app} has no current deployment in #{env}.")
 
   defp in_force(%{"in_force" => deployment, "addresses" => addresses}, app, env) do
     source = Source.line(deployment["source"])
 
     Output.fields([
-      {"In force in #{env}",
+      {"Current deployment in #{env}",
        [
          {"Deployment", "#{id(deployment["id"])} of #{app}, #{shown(deployment["state"])}"},
          {"Image", shown(deployment["image"])},
@@ -113,7 +113,7 @@ defmodule Ehosctl.DeploymentHistory do
   defp after_it(%{"next" => %{} = next} = deployment, in_force) do
     named =
       if in_force && in_force["id"] == next["id"],
-        do: "the deployment in force",
+        do: "the current deployment",
         else: id(next["id"])
 
     "#{followed(deployment)} #{named}: #{changed(next)}"

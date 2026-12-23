@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl` says "current" for the deployment, the version, the authority, the events and the trusts that it called "in force". In `apps show`, the header of the column `IN FORCE` is now `CURRENT`. In `deploy --preview`, the label `In force now` is now `Current`. In `promotions show`, the labels `Version in force now` and `Version in force at the request` are now `Current version` and `Current version at the request`. In `apps history`, the heading `In force in <environment>` is now `Current deployment in <environment>`. In `trusts list`, the state `in force` is now `current`. The messages and the help of these commands, and of `apps register`, `apps review`, `landscape`, `people agreements`, `secrets delete` and `env template service-entry set`, use the same word. If a script reads this text, change the script, or use `--json`: its fields and values do not change. The texts about a license still say "in force", and so does a sentence that EHOS sends.
+time: 2026-12-23T15:00:00.00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754

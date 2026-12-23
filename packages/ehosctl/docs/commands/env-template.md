@@ -104,7 +104,7 @@ application, EHOS refuses `withdraw` with `not_found`, and `ehosctl` exits with 
 ## Copy a utility service into the ephemeral environments of an application
 
 A service entry names a utility service that the ephemeral environments of one application get a
-copy of. The copy comes from the version of the service in force in a production environment, the
+copy of. The copy comes from the current version of the service in a production environment, the
 source. EHOS makes the copy when it deploys the application in such an environment, if the version
 of the application asks for the service. An EHOS that takes service entries before it copies
 services keeps them on the environment template and copies nothing.

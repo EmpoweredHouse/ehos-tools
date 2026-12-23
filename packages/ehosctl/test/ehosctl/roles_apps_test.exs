@@ -225,7 +225,7 @@ defmodule Ehosctl.RolesAppsTest do
              ledger in production
              Address   #{app.address}
              Roles     ledger.clerk
-             Grants    nothing: the application no longer has the role, or no version is in force there
+             Grants    nothing: the application no longer has the role, or no version is current there
              """
 
       {code, stdout, stderr} = ehosctl(["apps", "--json"], opts)

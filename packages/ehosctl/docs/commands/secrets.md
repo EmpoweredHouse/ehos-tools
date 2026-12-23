@@ -92,7 +92,7 @@ the secret and all its versions.
 `ehosctl` asks before it deletes. To delete without a question, give `--yes`. Where nobody can
 answer, as in a pipe, `ehosctl` does not ask. Without `--yes`, it sends nothing and exits with 2.
 
-EHOS refuses with `in_use` while a deployment that can be in force runs with the secret.
+EHOS refuses with `in_use` while a deployment that can be the current one runs with the secret.
 `ehosctl` exits with 1 and names those deployments.
 
 ## Next steps

@@ -181,7 +181,7 @@ deployed the candidate or asked for the promotion.
 It works when the tab **Promotions** shows the version beside `production`. Production has the image
 and the manifest of the candidate, with its own data and its own secrets.
 
-The first promotion puts the roles of `shop` in force in production. Its approver also needs
+The first promotion makes the roles of `shop` current in production. Its approver also needs
 `ehos.registrar` there, or another role that can register the application. If the approver cannot
 approve, the page of the promotion says why.
 
@@ -230,7 +230,7 @@ is under **Versions**.
 
 ### A role is not in the form
 
-A role of the application shows only for an environment where a version with that role is in force.
+A role of the application shows only for an environment where the current version has that role.
 Deploy or promote the application there first.
 
 ### The application does not start
