@@ -742,7 +742,6 @@ defmodule Ehosctl.Install do
           keyword()
         ) ::
           {:ok, Ehosctl.GitHubApp.registered() | nil}
-          | :not_confirmed
           | {:error, Ehosctl.Output.kind(), Failure.message()}
   def registered_github_app(%{flags: %{github_app: true}} = parsed, name, host, opts) do
     owner = parsed.options[:github_app_owner]
@@ -1671,9 +1670,6 @@ defmodule Ehosctl.Install do
          {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)
       {:ok, done}
-    else
-      :not_confirmed -> unchanged()
-      error -> error
     end
   end
 

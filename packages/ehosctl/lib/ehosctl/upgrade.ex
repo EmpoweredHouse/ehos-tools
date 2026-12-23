@@ -309,9 +309,6 @@ defmodule Ehosctl.Upgrade do
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)
       {:ok, done}
-    else
-      :not_confirmed -> unchanged()
-      error -> error
     end
   end
 
