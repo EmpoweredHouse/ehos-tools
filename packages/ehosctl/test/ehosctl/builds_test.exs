@@ -436,6 +436,27 @@ defmodule Ehosctl.BuildsTest do
              }
     end
 
+    test "warns of a state of the export document that this ehosctl does not know",
+         %{provider: provider, opts: opts, bundle: bundle} do
+      head =
+        "EHOS gives the export document of the build a state that this ehosctl does not know."
+
+      explanation =
+        "EHOS registered the build. The state of its export document is partly. Upgrade ehosctl " <>
+          "to read what this state means."
+
+      for {reasons, said} <- [
+            {[], explanation},
+            {["orders is too large"], explanation <> " The reasons:\n- orders is too large"}
+          ] do
+        build = person_build(%{"ei_export" => %{"state" => "partly", "reasons" => reasons}})
+        answer(provider, "POST", 201, %{"build" => build})
+
+        assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+                 {0, registered_said(), "! #{head}\n  #{String.replace(said, "\n", "\n  ")}\n"}
+      end
+    end
+
     test "prints nothing of an export document that EHOS takes, or of none, and --json passes on " <>
            "what EHOS gives as it is",
          %{provider: provider, opts: opts, bundle: bundle} do

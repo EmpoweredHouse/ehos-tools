@@ -10,16 +10,16 @@ defmodule Ehosctl.ExportReview do
   contract does not say whose it is, and each value for which the approver needs the right to
   register the application (`widens`). A side whose document EHOS refused (`paused`), or that has
   none (`none`), lets no view leave. The description of the application still leaves, so the text
-  says that no view leaves, and never that nothing does.
+  says that no view leaves, and never that nothing does. A state, a change or a way out that this
+  `ehosctl` does not know, as a later EHOS may give, is said as EHOS gives it, so that the text
+  neither passes over it nor takes it for another.
   """
 
   alias Ehosctl.Refusal
 
-  # What an approver must know of a value that leaves as it is; a pseudonym hides both.
-  @plain_marks [
-    {"free_text", "Free text: names inside it leave as they are."},
-    {"untyped_id", "An identifier: the contract does not say whose it is."}
-  ]
+  # What this ehosctl knows of eh-os D-260.
+  @states ~w(exported paused none)
+  @value_changes ~w(starts stops exit personal)
 
   # As many characters of a label as are shown.
   @label_shown 60
@@ -79,22 +79,28 @@ defmodule Ehosctl.ExportReview do
       "It changes nothing in the views that leave the installation."
   """
   @spec text(map(), String.t(), String.t()) :: String.t()
-  def text(%{"views" => [], "to" => %{"state" => state} = candidate}, app, to)
+  def text(%{"views" => [], "to" => %{"state" => state} = candidate} = export, app, to)
       when state in ~w(paused none),
       do:
-        lines([
-          "No view of #{app} leaves the installation from #{to}, with or without this version."
-          | refused(candidate)
-        ])
+        lines(
+          [
+            "No view of #{app} leaves the installation from #{to}, with or without this version."
+            | refused(candidate)
+          ] ++ later_states(export, to)
+        )
 
-  def text(%{"views" => []}, _app, _to),
-    do: "It changes nothing in the views that leave the installation."
+  def text(%{"views" => []} = export, _app, to),
+    do:
+      lines([
+        "It changes nothing in the views that leave the installation." | later_states(export, to)
+      ])
 
   def text(%{"views" => views} = export, app, to),
     do:
       lines(
         production(export["from"], app, to) ++
-          Enum.flat_map(views, &view/1) ++ candidate(export["to"], app, to) ++ widening(views, to)
+          Enum.flat_map(views, &view/1) ++
+          candidate(export["to"], app, to) ++ later_states(export, to) ++ widening(views, to)
       )
 
   # Each view of the candidate then reads as one that starts to leave, though a recipient may have
@@ -123,11 +129,24 @@ defmodule Ehosctl.ExportReview do
 
   defp refused(%{"state" => "paused", "reasons" => reasons}),
     do: [
-      "EHOS refused the export document of the candidate, for these reasons:"
-      | Enum.map(reasons, &("- " <> Refusal.shown(&1)))
+      "EHOS refused the export document of the candidate, for these reasons:" | listed(reasons)
     ]
 
   defp refused(_none), do: []
+
+  # What such a state lets leave is not known here.
+  defp later_states(export, to) do
+    for {side, whose} <- [{"from", "the deployment in #{to}"}, {"to", "the candidate"}],
+        %{"state" => state, "reasons" => reasons} when state not in @states <- [export[side]],
+        line <- [
+          "EHOS gives the export document of #{whose} a state that this ehosctl does not know: " <>
+            "#{Refusal.shown(state)}."
+          | listed(reasons)
+        ],
+        do: line
+  end
+
+  defp listed(reasons), do: Enum.map(reasons, &("- " <> Refusal.shown(&1)))
 
   defp view(%{"change" => change, "fields" => values} = view) do
     said = [left(change) | documents(change, view["document"])]
@@ -138,7 +157,11 @@ defmodule Ehosctl.ExportReview do
 
   defp left("starts"), do: "Starts to leave the installation."
   defp left("stops"), do: "No longer leaves the installation."
-  defp left(_changes), do: "Already leaves the installation."
+  defp left("changes"), do: "Already leaves the installation."
+  defp left(later), do: later_change(later)
+
+  defp later_change(change),
+    do: "EHOS gives a change of it that this ehosctl does not know: #{Refusal.shown(change)}."
 
   defp documents("stops", _document), do: []
 
@@ -155,8 +178,12 @@ defmodule Ehosctl.ExportReview do
 
   defp value(view_change, value) do
     name = named([value["field"] | value["path"]], value["label"])
-    Enum.join(["#{name}: #{leaves(view_change, value)}" | marks(value)], " ")
+    said = [leaves(view_change, value) | marks(value) ++ later_changes(value["change"])]
+    "#{name}: #{Enum.join(said, " ")}"
   end
+
+  defp later_changes(change) when change in @value_changes, do: []
+  defp later_changes(change), do: [later_change(change)]
 
   # Every value of a view that starts to leave does, so its line says only how.
   defp leaves("starts", %{"to" => to}), do: how(to) <> "."
@@ -171,12 +198,18 @@ defmodule Ehosctl.ExportReview do
   defp how("pseudonym"), do: "as a pseudonym"
   defp how(later), do: "as " <> Refusal.shown(later)
 
+  # What an approver must know of a value that leaves. A pseudonym hides the names in free text
+  # and whose an identifier is. A way out that this ehosctl does not know may hide neither.
   defp marks(%{"to" => nil}), do: []
+  defp marks(%{"to" => "pseudonym"} = value), do: personal(value)
+  defp marks(value), do: personal(value) ++ free_text(value) ++ untyped_id(value)
 
-  defp marks(%{"to" => "plain"} = value),
-    do: personal(value) ++ for({mark, said} <- @plain_marks, value[mark], do: said)
+  defp free_text(%{"free_text" => false}), do: []
+  defp free_text(%{"to" => "plain"}), do: ["Free text: names inside it leave as they are."]
+  defp free_text(_later), do: ["Free text: names inside it can leave."]
 
-  defp marks(value), do: personal(value)
+  defp untyped_id(%{"untyped_id" => false}), do: []
+  defp untyped_id(_value), do: ["An identifier: the contract does not say whose it is."]
 
   defp personal(%{"change" => "personal", "personal" => true}),
     do: ["The contract now marks it as personal data."]

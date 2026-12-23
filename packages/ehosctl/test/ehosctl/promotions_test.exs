@@ -926,6 +926,41 @@ defmodule Ehosctl.PromotionsTest do
              """
     end
 
+    test "gives a state, a change or a way out that this ehosctl does not know as EHOS says it",
+         %{provider: provider, opts: opts} do
+      fields = [
+        value("area", %{"to" => "region", "free_text" => true, "untyped_id" => true}),
+        value("note", %{"change" => "renamed", "from" => "plain"})
+      ]
+
+      from = %{"state" => "held", "reasons" => []}
+      to = %{"state" => "partly", "reasons" => ["orders is too large"]}
+
+      states = """
+      EHOS gives the export document of the deployment in production a state that this ehosctl does not know: held.
+      EHOS gives the export document of the candidate a state that this ehosctl does not know: partly.
+      - orders is too large
+      """
+
+      changes = """
+      - orders, "Label of orders"
+        EHOS gives a change of it that this ehosctl does not know: renamed.
+        - area, "Label of area": starts to leave as region. Free text: names inside it can leave. An identifier: the contract does not say whose it is.
+        - note, "Label of note": still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed.
+      """
+
+      for {views, said} <- [
+            {[view("orders", "renamed", fields)], changes},
+            {[], "It changes nothing in the views that leave the installation.\n"}
+          ] do
+        export = %{unchanged(from, to) | "views" => views}
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        assert recipients(stdout) == said <> states
+      end
+    end
+
     test "says in one line when no view changes, and why none leaves with a refused document",
          %{provider: provider, opts: opts} do
       exported = %{"state" => "exported", "reasons" => []}

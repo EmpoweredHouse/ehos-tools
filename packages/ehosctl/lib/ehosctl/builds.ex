@@ -255,7 +255,7 @@ defmodule Ehosctl.Builds do
   # document that the version added. The warning goes with the build, so that `--json` keeps it
   # too; a refusal says what went wrong without it.
   defp with_warnings({:ok, registered}, left_out, app) do
-    case left_out ++ export_refused(registered.json.build, app) do
+    case left_out ++ export_warnings(registered.json.build, app) do
       [] ->
         {:ok, registered}
 
@@ -268,20 +268,40 @@ defmodule Ehosctl.Builds do
   defp with_warnings(refused, _left_out, _app), do: refused
 
   # eh-os D-260: EHOS keeps a build whose export document it refuses and answers as it does for
-  # any other, so without this the person learns nothing of the refusal.
-  defp export_refused(%{"ei_export" => %{"state" => "paused", "reasons" => reasons}}, app) do
-    explanation =
-      "EHOS registered the build, and you can deploy it. In an environment that runs the build, " <>
-        "no view of #{Refusal.shown(app)} leaves the installation. Correct what the reasons " <>
-        "name, then register a new build. The reasons:"
-
-    [
+  # any other, so without this the person learns nothing of the refusal. A state that this ehosctl
+  # does not know, as a later EHOS may give, is said as EHOS gives it.
+  defp export_warnings(%{"ei_export" => %{"state" => "paused", "reasons" => reasons}}, app),
+    do: [
       {"EHOS refused the export document of the build.",
-       Enum.join([explanation | Enum.map(reasons, &("- " <> Refusal.shown(&1)))], "\n")}
+       with_reasons(
+         "EHOS registered the build, and you can deploy it. In an environment that runs the " <>
+           "build, no view of #{Refusal.shown(app)} leaves the installation. Correct what the " <>
+           "reasons name, then register a new build.",
+         reasons
+       )}
     ]
-  end
 
-  defp export_refused(_build, _app), do: []
+  defp export_warnings(%{"ei_export" => %{"state" => state, "reasons" => reasons}}, _app)
+       when state not in ~w(exported none),
+       do: [
+         {"EHOS gives the export document of the build a state that this ehosctl does not know.",
+          with_reasons(
+            "EHOS registered the build. The state of its export document is " <>
+              "#{Refusal.shown(state)}. Upgrade ehosctl to read what this state means.",
+            reasons
+          )}
+       ]
+
+  defp export_warnings(_build, _app), do: []
+
+  defp with_reasons(explanation, []), do: explanation
+
+  defp with_reasons(explanation, reasons),
+    do:
+      Enum.join(
+        [explanation <> " The reasons:" | Enum.map(reasons, &("- " <> Refusal.shown(&1)))],
+        "\n"
+      )
 
   # An EHOS before it took a utility service's OpenAPI file refuses the part with words of its
   # own. Its routes say whether it is one, and if so, the refusal says what to do.
