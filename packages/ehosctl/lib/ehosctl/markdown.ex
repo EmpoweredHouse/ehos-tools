@@ -5,9 +5,10 @@ defmodule Ehosctl.Markdown do
   a heading bold, without its `#`; a list item after `•` or its number, with its lines under its
   first; strong text bold; a link as its text, with its address after it; code between its
   backquotes, as `Ehosctl.Output.mentioned/2` writes a command; and a code block indented. A
-  table keeps its cells, a row on a line; an HTML block on one line keeps its text, one on more
-  lines the source inside its element, and an HTML comment on lines of its own is left out. The text is read with EarmarkParser, the
-  parser of ex_doc, and each string is escaped when it is printed (`Ehosctl.Output.render/2`).
+  table keeps its cells, a row on a line. An HTML block keeps the source inside its outer
+  element, an HTML heading, rule or code block shows as its Markdown does, and an HTML comment on
+  lines of its own is left out. The text is read with EarmarkParser, the parser of ex_doc, and
+  each string is escaped when it is printed (`Ehosctl.Output.render/2`).
   Text that is not UTF-8, longer than 256 KiB, or that EarmarkParser cannot read in the time it
   has, is given as its lines, as written.
   """
@@ -71,8 +72,8 @@ defmodule Ehosctl.Markdown do
     |> Enum.concat()
   end
 
-  # HTML as written in the notes, even a list or a table: its children are its source's lines.
-  defp block({_tag, _attrs, children, %{verbatim: true}}),
+  # A list or a table written in HTML has its source as its children, not items or rows.
+  defp block({tag, _attrs, children, %{verbatim: true}}) when tag in ~w(ul ol table),
     do:
       children
       |> Enum.flat_map(&String.split(plain(&1), "\n"))
@@ -105,7 +106,7 @@ defmodule Ehosctl.Markdown do
 
   defp block({:comment, _attrs, _children, _meta}), do: []
 
-  # HTML, and any other block, keeps its text.
+  # Any other block, an HTML block among them, keeps its text.
   defp block({_tag, _attrs, children, _meta}),
     do: children |> plain() |> String.split("\n") |> Enum.reject(&(String.trim(&1) == ""))
 

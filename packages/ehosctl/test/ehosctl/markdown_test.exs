@@ -61,6 +61,11 @@ defmodule Ehosctl.MarkdownTest do
     assert text(notes) == "<li>Fixed</li>\n\n<tr><td>x</td></tr>\n\nFirst\nSecond"
   end
 
+  test "shows an HTML heading bold and an HTML rule as a rule, as their Markdown" do
+    assert text("<h2>Fixed</h2>\n\n<hr>\n") == "Fixed\n\n───"
+    assert render(hd(Markdown.lines("<h2>Fixed</h2>\n")), true) == "\e[1mFixed\e[0m"
+  end
+
   test "leaves out an HTML comment, such as the one that opens GitHub's generated notes" do
     notes = """
     <!-- Release notes generated using configuration in .github/release.yml -->
