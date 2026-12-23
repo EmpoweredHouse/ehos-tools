@@ -766,7 +766,7 @@ defmodule Ehosctl.PeopleTest do
       assert {2, "", stderr} =
                ehosctl(["people", "mailbox-code", "6f1c-ada", "--for", "anything"], opts)
 
-      assert stderr =~ "--for must be email-change."
+      assert stderr =~ "--for must be email-change or second-factor."
       assert requests(provider, "POST /api/v1/people/6f1c-ada/mailbox-codes") == []
     end
 
@@ -949,49 +949,155 @@ defmodule Ehosctl.PeopleTest do
                {0,
                 """
                 ehosctl #{Ehosctl.version()}
-                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, give them codes in place of a lost mailbox, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
+                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, give them codes in place of a lost mailbox, remove their second factors after a lost phone, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
 
                 USAGE:
                     ehosctl people
 
                 SUBCOMMANDS:
 
-                    list                     List the people, in the order of their email.
-                    show                     Show one person.
-                    invite                   Invite a person. ehosctl says if EHOS mailed a
-                                             sign-in link to the person. ehosctl never shows the
-                                             link.
-                    rename                   Change the name of a person. An empty name removes
-                                             the name.
-                    disable                  Disable a person. Their sign-in ends now, and their
-                                             credentials stop working within 10 minutes.
-                    enable                   Enable a disabled person again.
-                    reset-password           Send a person a link that sets a new password. EHOS
-                                             mails it to the person only. Their password works
-                                             until they set a new one. A person who has not
-                                             joined gets a new invitation link. Their earlier
-                                             link works until it expires.
-                    resend-invitation        Send the invitation of an application to a person
-                                             again. EHOS mails a new link to the same
-                                             application. The roles of the person do not change.
-                    sign-out                 Sign out all terminals of a person. The person
-                                             stays enabled. Their commands stop within 10
-                                             minutes.
-                    mailbox-code             Give a person a code in place of their mailbox.
-                                             Tell the code to the person yourself. It works one
-                                             time, within 1 hour.
-                    agreements               List the applications that ask to read the people
-                                             in an environment, and the people agreements.
-                    agree                    Agree that an application can read the people in an
-                                             environment.
-                    withdraw                 Withdraw a people agreement. EHOS refuses the next
-                                             reading of the people by the application.
-                    github                   List and remove the GitHub accounts that people
-                                             linked.
+                    list                         List the people, in the order of their email.
+                    show                         Show one person.
+                    invite                       Invite a person. ehosctl says if EHOS mailed a
+                                                 sign-in link to the person. ehosctl never shows
+                                                 the link.
+                    rename                       Change the name of a person. An empty name
+                                                 removes the name.
+                    disable                      Disable a person. Their sign-in ends now, and
+                                                 their credentials stop working within 10
+                                                 minutes.
+                    enable                       Enable a disabled person again.
+                    reset-password               Send a person a link that sets a new password.
+                                                 EHOS mails it to the person only. Their
+                                                 password works until they set a new one. A
+                                                 person who has not joined gets a new invitation
+                                                 link. Their earlier link works until it
+                                                 expires.
+                    resend-invitation            Send the invitation of an application to a
+                                                 person again. EHOS mails a new link to the same
+                                                 application. The roles of the person do not
+                                                 change.
+                    sign-out                     Sign out all terminals of a person. The person
+                                                 stays enabled. Their commands stop within 10
+                                                 minutes.
+                    mailbox-code                 Give a person a code in place of their mailbox.
+                                                 Tell the code to the person yourself. It works
+                                                 one time, within 1 hour.
+                    remove-second-factors        Remove all second factors of a person, after a
+                                                 lost phone. EHOS signs them out everywhere.
+                                                 They set a new password before they sign in
+                                                 again. You cannot undo it.
+                    allow-codes                  Let a person enter the codes of their second
+                                                 factor again, after too many wrong codes. Their
+                                                 second factors stay.
+                    agreements                   List the applications that ask to read the
+                                                 people in an environment, and the people
+                                                 agreements.
+                    agree                        Agree that an application can read the people
+                                                 in an environment.
+                    withdraw                     Withdraw a people agreement. EHOS refuses the
+                                                 next reading of the people by the application.
+                    github                       List and remove the GitHub accounts that people
+                                                 linked.
 
                 Plane: governed. This command acts as you, through EHOS. EHOS decides and records each request.
 
                 """, ""}
+    end
+  end
+
+  describe "people after a lost phone" do
+    # eh-os D-257: a people manager removes a person's second factors, or lets them enter codes
+    # again, and sees who has one.
+    setup %{provider: provider} do
+      serve_people(provider, [
+        Map.put(@ada, "second_factor", true),
+        Map.put(@alan, "second_factor", false)
+      ])
+    end
+
+    test "remove-second-factors finds the person and removes them",
+         %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "DELETE", "/api/v1/people/:id/second-factors", fn _ ->
+        {200, %{"person" => Map.put(@ada, "second_factor", false)}}
+      end)
+
+      assert ehosctl(["people", "remove-second-factors", "ada@example.com"], opts) ==
+               {0,
+                """
+                ✓ Removed the second factors of Ada Lovelace <ada@example.com>.
+                  EHOS signed them out everywhere. They set a new password before they sign in again.
+                Where EHOS sends no mail, give them a code:
+                  ehosctl people mailbox-code 6f1c-ada --for second-factor
+                """, ""}
+
+      assert requests(provider, "DELETE /api/v1/people/6f1c-ada/second-factors") == [
+               %{
+                 path: "/api/v1/people/6f1c-ada/second-factors",
+                 query: %{},
+                 body: "",
+                 content_type: nil
+               }
+             ]
+    end
+
+    test "allow-codes lets the person enter codes again", %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/second-factor-count", fn _ ->
+        {200, %{"person" => Map.put(@ada, "second_factor", true)}}
+      end)
+
+      assert ehosctl(["people", "allow-codes", "6f1c-ada"], opts) ==
+               {0, "✓ Ada Lovelace <ada@example.com> can enter codes again.\n", ""}
+
+      {0, stdout, ""} = ehosctl(["people", "allow-codes", "6f1c-ada", "--json"], opts)
+      assert JSON.decode!(stdout) == %{"person" => Map.put(@ada, "second_factor", true)}
+    end
+
+    test "prints EHOS's refusal in its words", %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "DELETE", "/api/v1/people/:id/second-factors", fn _ ->
+        {409,
+         %{
+           "error" => "no_second_factor",
+           "message" => "EHOS changed nothing. The person has no second factor."
+         }}
+      end)
+
+      assert {1, "", stderr} = ehosctl(["people", "remove-second-factors", "6f1c-ada"], opts)
+      assert stderr =~ "EHOS changed nothing. The person has no second factor."
+    end
+
+    test "list and show say who has a second factor", %{opts: opts} do
+      assert ehosctl(["people", "list"], opts) ==
+               {0,
+                """
+                EMAIL             NAME          STATE    SECOND FACTOR  ID
+                ada@example.com   Ada Lovelace  joined   yes            6f1c-ada
+                alan@example.com  <none>        invited  no             7a2d-alan
+                """, ""}
+
+      {0, stdout, ""} = ehosctl(["people", "show", "ada@example.com"], opts)
+      assert stdout =~ ~r/Second factor\s+yes/
+    end
+
+    test "mailbox-code --for second-factor says what the code is for",
+         %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/mailbox-codes", fn _ ->
+        {201,
+         %{
+           "person" => @alan,
+           "purpose" => "second_factor",
+           "code" => "ABCDE-FGHJK",
+           "expires_at" => "2026-12-22T15:30:00Z"
+         }}
+      end)
+
+      {0, stdout, ""} =
+        ehosctl(["people", "mailbox-code", "alan@example.com", "--for", "second-factor"], opts)
+
+      assert stdout =~ "add their first second factor in place of the link that EHOS would mail"
+
+      assert [%{body: ~s({"purpose":"second_factor"})}] =
+               requests(provider, "POST /api/v1/people/7a2d-alan/mailbox-codes")
     end
   end
 
