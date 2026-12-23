@@ -11,6 +11,28 @@ A command writes words for a person on stdout. A command that takes `--json` wri
 document there instead, for a script. A command without `--json` refuses the flag as an invalid
 command line.
 
+The words for a person have the same few forms in each command:
+
+```text
+✓ Created the environment template sandbox.
+
+Next:
+  ehosctl env template bind sandbox RESOURCE --installation office
+```
+
+- The first line says what the command did. It starts with a mark: `✓` done, `✗` failed, `!`
+  done with a warning, `·` nothing changed or nothing to show. An empty list starts with `·`.
+- The lines under it explain the first line, indented by two spaces.
+- A record, such as a person or a promotion, is a list of fields: each label at the left edge, and
+  each value in one column. A group of fields can have a heading.
+- A table starts at the left edge, with the names of its columns in capitals.
+- A warning starts with `!`, with an empty line above it.
+- `Next:` gives each command to run next on a line of its own, with an empty line above it. A
+  command that a sentence only names is between backquotes.
+
+These words are for a person, and they can change in a later version of `ehosctl`. A script reads
+`--json` and the exit code.
+
 Errors go to stderr:
 
 - as words for a person, in this shape;

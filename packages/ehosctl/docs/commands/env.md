@@ -76,8 +76,10 @@ These ephemeral environments count toward the maximum of 3:
 ENVIRONMENT   APPLICATION  EXPIRES               BUILD
 ledger-pr-12  ledger       2026-11-05T09:00:00Z  pull request #12: Rooms by floor
 ledger-main   ledger       2026-11-05T10:00:00Z  refs/heads/main
-1 more that you can read also counts. Run `ehosctl env list` to see all of them.
-Run `ehosctl env remove ENVIRONMENT` to remove one.
+1 more that you can read also counts. Run `ehosctl env list --installation office` to see all of them.
+What to do:
+  To remove one, run:
+  ehosctl env remove ENVIRONMENT --installation office
 ```
 
 - The list shows at most 20 environments that you can read. A line under the table says how many
@@ -97,7 +99,8 @@ Run `ehosctl env remove ENVIRONMENT` to remove one.
 
 Under `--json`, the error has the code `too_many_for_application` or `too_many_ephemeral`. It also
 has the list as `cap`, `environments` and `more`, as EHOS gives them
-([At the count](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/environments-api.md#at-the-count)).
+([At the count](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/environments-api.md#at-the-count)),
+and the command that removes one as `what_to_do`.
 
 ## Create a production environment
 
