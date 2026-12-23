@@ -368,7 +368,7 @@ defmodule Ehosctl.Versions do
       accepted: :not_applicable,
       judge: fn _release, _json -> :not_applicable end,
       move: fn release, _json ->
-        Output.offered(
+        Output.mentioned(
           [
             "The operator upgrades EHOS: ",
             {:command, "ehosctl upgrade --to #{EhosPlatform.Shell.word(release.version)}"},
@@ -849,7 +849,6 @@ defmodule Ehosctl.Versions do
 
     notes =
       [
-        installation_note(chosen),
         report.project_note &&
           "ehosctl could not read the mix.lock of the application: #{report.project_note}",
         Enum.map(report.github, &"ehosctl could not read GitHub: #{&1}"),
@@ -874,6 +873,7 @@ defmodule Ehosctl.Versions do
       |> List.flatten()
       |> Enum.filter(&is_binary/1)
       |> Enum.map(&Output.warning/1)
+      |> then(&[installation_note(chosen) | &1])
 
     known = known_reason(installation)
 
@@ -930,8 +930,10 @@ defmodule Ehosctl.Versions do
 
   defp installation_note(nil),
     do:
-      "No installation is chosen, so ehosctl cannot show what an installation accepts. Run " <>
-        "`ehosctl login`, or name an installation with --installation."
+      Output.warning(
+        "No installation is chosen, so ehosctl cannot show what an installation accepts.",
+        Output.commands("Name one with --installation, or sign in to one:", ["ehosctl login"])
+      )
 
   defp installation_note(_chosen), do: nil
 

@@ -112,12 +112,37 @@ defmodule Ehosctl.Refusal do
 
   @doc """
   `error` with `more` added to its message, keeping what it carries for `--json`, and added to the
-  sentence it carries for `--json` where it has one (`Ehosctl.AtCount`).
+  sentence it carries for `--json` where it has one (`Ehosctl.AtCount`). `more` may be an
+  `Ehosctl.Failure`: its words are added, and its advice and commands become what to do
+  ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)),
+  unless the error already says what to do: then it keeps its own commands, and the new ones
+  follow its words in a sentence. The sentence `--json` prints of an `Ehosctl.AtCount` refusal
+  gets the commands in that sentence too.
 
       iex> Ehosctl.Refusal.added({:error, :failed, "Refused.", %{"code" => "in_use"}}, " Look.")
       {:error, :failed, "Refused. Look.", %{"code" => "in_use"}}
+
+      iex> Ehosctl.Refusal.added({:error, :failed, "Refused."},
+      ...>   Ehosctl.Failure.new("", advice: "To see it, run:", to_do: ["ehosctl env show x"]))
+      {:error, :failed,
+       Ehosctl.Failure.new("Refused.", advice: "To see it, run:", to_do: ["ehosctl env show x"])}
+
+      iex> Ehosctl.Refusal.added(
+      ...>   {:error, :not_signed_in, Ehosctl.Failure.new("Expired.", to_do: ["ehosctl login"])},
+      ...>   Ehosctl.Failure.new("", advice: "To see it, run:", to_do: ["ehosctl env show x"]))
+      {:error, :not_signed_in,
+       Ehosctl.Failure.new("Expired. To see it, run: `ehosctl env show x`.", to_do: ["ehosctl login"])}
   """
-  @spec added(error(), String.t()) :: error()
+  @spec added(error(), String.t() | Failure.t()) :: error()
+  def added(error, %Failure{said: said} = more) do
+    # The commands as words, which `Ehosctl.Failure.sentence/1` leaves out when none can be pasted.
+    words = Failure.sentence(%{more | said: ""})
+
+    error
+    |> added_said(said, words)
+    |> updated(&to_do(&1, more, words))
+  end
+
   def added({:error, kind, message}, more), do: {:error, kind, Failure.added(message, more)}
 
   def added({:error, kind, message, %{"message" => said} = refusal}, more),
@@ -125,6 +150,19 @@ defmodule Ehosctl.Refusal do
 
   def added({:error, kind, message, refusal}, more),
     do: {:error, kind, Failure.added(message, more), refusal}
+
+  # What a Failure adds says its words in the message, and its commands too in the sentence that
+  # `--json` prints in its place.
+  defp added_said({:error, kind, message, %{"message" => json} = refusal}, said, words),
+    do:
+      {:error, kind, Failure.added(message, said),
+       %{refusal | "message" => json <> said <> words}}
+
+  defp added_said(error, said, _words), do: added(error, said)
+
+  # An error that already says what to do keeps its commands: a sign-in to renew comes first.
+  defp to_do(%Failure{to_do: [_ | _]} = failure, _more, words), do: Failure.added(failure, words)
+  defp to_do(message, more, _words), do: Failure.with_to_do(message, more.advice, more.to_do)
 
   @doc """
   `error` with its message turned by `fun`, keeping what it carries for `--json`: for what to do
@@ -321,7 +359,7 @@ defmodule Ehosctl.Refusal do
   defp sentence("no_github_app", _ctx),
     do:
       "This installation has no GitHub App, so no one can link a GitHub account. Ask the " <>
-        "installation administrator to run ehosctl upgrade --github-app."
+        "installation administrator to run `ehosctl upgrade --github-app`."
 
   defp sentence("too_many_attempts", _ctx),
     do: "You started 10 links in the last minute. Try again in 1 minute."

@@ -27,6 +27,7 @@ defmodule Ehosctl.Promotions do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Output
   alias Ehosctl.PromotionReview
   alias Ehosctl.Refusal
@@ -133,7 +134,7 @@ defmodule Ehosctl.Promotions do
 
     with {:ok, body} <- Api.read(installation, path, opts) do
       if overview?(body),
-        do: {:ok, %{text: overview_text(kept(body), app), json: kept(body)}},
+        do: {:ok, %{text: overview_text(kept(body), app, installation), json: kept(body)}},
         else: Api.unexpected(installation)
     end
   end
@@ -143,7 +144,7 @@ defmodule Ehosctl.Promotions do
   defp waiting(%{"promotions" => listed}, installation) when is_list(listed) do
     if Enum.all?(listed, &PromotionReview.promotion?/1) do
       promotions = Enum.map(listed, &PromotionReview.kept_promotion/1)
-      {:ok, %{text: waiting_text(promotions), json: %{promotions: promotions}}}
+      {:ok, %{text: waiting_text(promotions, installation), json: %{promotions: promotions}}}
     else
       Api.unexpected(installation)
     end
@@ -151,9 +152,10 @@ defmodule Ehosctl.Promotions do
 
   defp waiting(_body, installation), do: Api.unexpected(installation)
 
-  defp waiting_text([]), do: "No promotion waits for your approval."
+  defp waiting_text([], _installation),
+    do: Output.outcome(:unchanged, "No promotion waits for your approval.")
 
-  defp waiting_text(promotions) do
+  defp waiting_text(promotions, installation) do
     rows =
       for promotion <- promotions do
         %{
@@ -165,14 +167,16 @@ defmodule Ehosctl.Promotions do
         }
       end
 
-    Enum.join(
-      [
-        "Promotions that wait for your approval, oldest first:",
-        Output.table(rows, ["PROMOTION", "APPLICATION", "TO", "FROM", "ASKED"])
-      ] ++ ["Run `ehosctl promotions show PROMOTION` to read the review of one."],
-      "\n"
-    )
+    Output.lines([
+      "Promotions that wait for your approval, oldest first:",
+      Output.table(rows, ["PROMOTION", "APPLICATION", "TO", "FROM", "ASKED"]),
+      read_one(installation)
+    ])
   end
+
+  # The command that reads the review of a promotion listed above it.
+  defp read_one(installation),
+    do: Output.next([Config.command("ehosctl promotions show PROMOTION", installation)])
 
   ## An application's candidates and promotions
 
@@ -226,33 +230,34 @@ defmodule Ehosctl.Promotions do
 
   defp keep_way(body), do: body
 
-  defp overview_text(overview, app) do
+  defp overview_text(overview, app, installation) do
     app = Refusal.shown(app)
 
-    [
-      ["Promotions of #{app}. #{four_eyes(overview["four_eyes"])}"],
-      way(overview, app),
+    Output.lines([
+      Output.fields([
+        [
+          {"Application", app},
+          {"Four eyes", four_eyes(overview["four_eyes"])} | way(overview, app)
+        ]
+      ]),
+      "",
       candidates(overview["candidates"], app),
-      promotions(overview["promotions"], app)
-    ]
-    |> Enum.reject(&(&1 == []))
-    |> Enum.map_join("\n\n", &Enum.join(&1, "\n"))
+      "",
+      promotions(overview["promotions"], app),
+      if(overview["promotions"] != [], do: read_one(installation))
+    ])
   end
 
   defp four_eyes(true),
-    do:
-      "Four eyes is on: the person who deployed a candidate or asked for its promotion does " <>
-        "not approve it."
+    do: "On: the person who deployed a candidate or asked for its promotion does not approve it."
 
   defp four_eyes(false),
-    do:
-      "Four eyes is off: the person who deployed a candidate or asked for its promotion can " <>
-        "approve it."
+    do: "Off: the person who deployed a candidate or asked for its promotion can approve it."
 
   # The step the newest attempt is at, for each production environment the application has.
   defp way(%{"way" => way}, app) when map_size(way) > 0 do
     for {name, step} <- Enum.sort(way) do
-      "To #{Refusal.shown(name)}: " <> step(step, name, app)
+      {"To #{Refusal.shown(name)}", step(step, name, app)}
     end
   end
 
@@ -265,7 +270,7 @@ defmodule Ehosctl.Promotions do
 
   defp step(%{"at" => "none"} = step, name, app),
     do:
-      "no version of #{app} is in these steps for #{Refusal.shown(name)}." <>
+      "No version of #{app} is in these steps for #{Refusal.shown(name)}." <>
         in_production(step)
 
   defp step(%{"at" => at} = step, _name, _app) do
@@ -274,7 +279,10 @@ defmodule Ehosctl.Promotions do
         if key == at, do: "[#{said}]", else: said
       end)
 
-    steps <> in_production(step)
+    case in_production(step) do
+      "" -> steps
+      said -> steps <> "." <> said
+    end
   end
 
   defp in_production(%{"in_production" => true, "at" => at}) when at != "in_production",
@@ -283,10 +291,13 @@ defmodule Ehosctl.Promotions do
   defp in_production(_step), do: ""
 
   defp candidates([], app),
-    do: [
-      "No candidates. A candidate shows here when a deployment of #{app} is active in an " <>
-        "ephemeral environment."
-    ]
+    do:
+      Output.outcome(
+        :unchanged,
+        "No candidates.",
+        "A candidate shows here when a deployment of #{app} is active in an ephemeral " <>
+          "environment."
+      )
 
   defp candidates(candidates, _app) do
     rows =
@@ -305,18 +316,19 @@ defmodule Ehosctl.Promotions do
         "  #{id(candidate["id"])}: #{line}"
       end
 
-    [
-      "Candidates:",
-      Output.table(rows, ["CANDIDATE", "ENVIRONMENT", "IMAGE", "DEPLOYED BY", "TRY IT"])
-    ] ++
-      if(sources == [], do: [], else: ["Where each came from:" | sources])
+    Output.lines(
+      [
+        "Candidates:",
+        Output.table(rows, ["CANDIDATE", "ENVIRONMENT", "IMAGE", "DEPLOYED BY", "TRY IT"])
+      ] ++
+        if(sources == [], do: [], else: ["Where each came from:" | sources])
+    )
   end
 
   defp addresses([]), do: Output.none()
   defp addresses(addresses), do: Enum.map_join(addresses, ", ", &Refusal.shown/1)
 
-  defp promotions([], app),
-    do: ["No promotions of #{app} yet."]
+  defp promotions([], app), do: Output.outcome(:unchanged, "No promotions of #{app} yet.")
 
   defp promotions(promotions, _app) do
     rows =
@@ -341,11 +353,11 @@ defmodule Ehosctl.Promotions do
         "  #{id(promotion["id"])} #{label}: #{Refusal.shown(reason)}"
       end
 
-    [
+    Output.lines([
       "Promotions, newest first:",
       Output.table(rows, ["PROMOTION", "TO", "FROM", "STATE", "ASKED BY", "DECIDED BY"])
-    ] ++
-      reasons ++ ["Run `ehosctl promotions show PROMOTION` to read the review of one."]
+      | reasons
+    ])
   end
 
   # eh-os#757: a self-approval is marked beside who decided.

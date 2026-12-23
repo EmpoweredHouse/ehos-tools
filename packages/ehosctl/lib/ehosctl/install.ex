@@ -930,7 +930,7 @@ defmodule Ehosctl.Install do
       "EHOS #{version} does not allow the images under #{ImagePrefixes.owner(owner)}. " <>
         "EHOS #{@github_app_owner_since} or later allows the images of the organization that " <>
         "owns the GitHub App." <>
-        Output.offered(
+        Output.mentioned(
           [
             " To allow them now, give ",
             {:command,
@@ -1726,7 +1726,7 @@ defmodule Ehosctl.Install do
   the change that was started rather than undoing it on a database it may have migrated; one Helm
   did not apply, to the last deployed revision, or uninstalled when none was; and when that
   cannot be told, both are named with how to choose, the older one only where each Deployment of
-  EHOS runs its image. Each command is given through `Ehosctl.Output.offered/2`, and in words
+  EHOS runs its image. Each command is given through `Ehosctl.Output.mentioned/2`, and in words
   when it cannot be pasted.
   """
   @spec settled(Platform.installed(), String.t(), keyword()) ::
@@ -1743,7 +1743,7 @@ defmodule Ehosctl.Install do
      "The last change to EHOS on #{name}, revision #{last.revision} of Helm, is " <>
        "#{described(status)} (#{described(last.description)}). An install or upgrade " <>
        "is running, or one stopped before it ended. Wait for it to end." <>
-       Output.offered(
+       Output.mentioned(
          [" If it stopped, ", {:command, "#{helm} history ehos"}, " shows the revisions."],
          " If it stopped, the history of the Helm release ehos shows the revisions."
        ) <>
@@ -1758,13 +1758,13 @@ defmodule Ehosctl.Install do
   # or end of a command ehosctl offers next to it.
   defp described(text), do: text |> String.replace("`", "'") |> Refusal.shown()
 
-  # ehos-tools#1260: each command is given apart from the words, through `Output.offered/2`, so
+  # ehos-tools#1260: each command is given apart from the words, through `Output.mentioned/2`, so
   # a backquote in the description Helm recorded never moves where a command starts, and a
   # command that cannot be pasted is said in words.
   defp way_out(%{applied: true, revision: revision}, _installed, helm, _kubectl),
     do:
       " A Deployment of EHOS names the image of revision #{revision}." <>
-        Output.offered(
+        Output.mentioned(
           [" Run ", {:command, "#{helm} rollback ehos #{revision}"}, " to end it."],
           " Roll back the Helm release ehos to revision #{revision} to end it."
         ) <>
@@ -1773,7 +1773,7 @@ defmodule Ehosctl.Install do
   defp way_out(%{applied: nil, revision: revision}, installed, helm, kubectl),
     do:
       " ehosctl cannot tell if EHOS runs the image of revision #{revision}." <>
-        Output.offered(
+        Output.mentioned(
           [
             " ",
             {:command, "#{kubectl} get deployments -o wide"},
@@ -1787,7 +1787,7 @@ defmodule Ehosctl.Install do
 
   defp way_out(_last, installed, helm, _kubectl) do
     {command, tail, words} = way_back(installed, helm)
-    Output.offered([" Run ", {:command, command}, tail], " " <> capitalized(words))
+    Output.mentioned([" Run ", {:command, command}, tail], " " <> capitalized(words))
   end
 
   defp capitalized(words) do
@@ -1799,7 +1799,7 @@ defmodule Ehosctl.Install do
   # revision applied it: an uninstall would remove its database.
   defp unknown(%{running: :none}, revision, helm),
     do:
-      Output.offered(
+      Output.mentioned(
         [
           " If a Deployment runs an image of EHOS, run ",
           {:command, "#{helm} rollback ehos #{revision}"},
@@ -1818,7 +1818,7 @@ defmodule Ehosctl.Install do
   defp unknown(installed, revision, helm) do
     {command, tail, _words} = way_back(installed, helm)
 
-    Output.offered(
+    Output.mentioned(
       [
         " If each Deployment of EHOS runs the image of #{deployed(installed)}, run ",
         {:command, command},
@@ -2019,7 +2019,7 @@ defmodule Ehosctl.Install do
         "have added the prefix to the allowed image prefixes. Once the Helm release ehos has a " <>
         "deployed revision again, if its allowed image prefixes hold the prefix and no " <>
         "application uses the images, " <>
-        Output.offered(
+        Output.mentioned(
           ["remove the prefix with ", {:command, removal_command(moved, name, version)}, "."],
           "remove the prefix with ehosctl install --remove-allowed-image-prefix."
         )
@@ -2029,7 +2029,7 @@ defmodule Ehosctl.Install do
     do:
       "The images under #{moved} stay allowed: ehosctl added the prefix to the allowed image " <>
         "prefixes, so that applications that use them keep running." <>
-        Output.offered(
+        Output.mentioned(
           [
             " When no application uses them, remove the prefix with ",
             {:command, removal_command(moved, name, version)},

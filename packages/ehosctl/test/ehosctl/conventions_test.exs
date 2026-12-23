@@ -14,8 +14,9 @@ defmodule Ehosctl.ConventionsTest do
 
   # T-60: a person's text is built from `Ehosctl.Output`'s shapes, which the text layer
   # (`Ehosctl.Case.assert_shaped/2`) cannot tell from a hand-padded line. These calls build it by
-  # hand: a command inside a sentence, a padded label, a line printed past `Output`.
-  @hand_built [{Ehosctl.Output, :offered}, {String, :pad_trailing}, {IO, :puts}]
+  # hand: a padded label, a line printed past `Output`. A command inside a sentence has no call
+  # of its own left: `Output.mentioned/2` only refers to one, and one to run goes under `Next:`.
+  @hand_built [{String, :pad_trailing}, {IO, :puts}]
 
   # Modules that call them for good, each with its reason.
   @hand_built_for_good %{
@@ -31,22 +32,11 @@ defmodule Ehosctl.ConventionsTest do
   # Modules that call them today, until the phase of ehos-tools#1754 that moves them: each phase
   # takes off the ones it moves, and the list ends empty.
   @hand_built_until_moved %{
-    Ehosctl.Builds => [{Ehosctl.Output, :offered}],
-    Ehosctl.CLI => [{Ehosctl.Output, :offered}],
-    Ehosctl.Deploy => [{Ehosctl.Output, :offered}],
-    Ehosctl.Deployments => [{Ehosctl.Output, :offered}],
-    Ehosctl.EnvTemplates => [{Ehosctl.Output, :offered}],
-    Ehosctl.GitHubActions => [{Ehosctl.Output, :offered}],
-    Ehosctl.Init => [{Ehosctl.Output, :offered}, {IO, :puts}],
-    Ehosctl.Install => [{Ehosctl.Output, :offered}],
-    Ehosctl.InstallationLine => [{Ehosctl.Output, :offered}, {IO, :puts}],
-    Ehosctl.License => [{Ehosctl.Output, :offered}],
+    Ehosctl.Init => [{IO, :puts}],
+    Ehosctl.InstallationLine => [{IO, :puts}],
     Ehosctl.People => [{IO, :puts}],
-    Ehosctl.Resources => [{Ehosctl.Output, :offered}],
     Ehosctl.ResourcesPrepareSql => [{IO, :puts}],
-    Ehosctl.RoleBindings => [{IO, :puts}],
-    Ehosctl.Server => [{Ehosctl.Output, :offered}],
-    Ehosctl.Versions => [{Ehosctl.Output, :offered}]
+    Ehosctl.RoleBindings => [{IO, :puts}]
   }
 
   test "only Ehosctl.Output builds a person's text, but for the modules listed with their reason" do

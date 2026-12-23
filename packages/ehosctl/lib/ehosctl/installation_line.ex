@@ -36,7 +36,7 @@ defmodule Ehosctl.InstallationLine do
       "Installation: office (https://ehos.example.com), from this project, for the application shop"
 
       iex> Ehosctl.InstallationLine.text("staging", "https://ehos.example.com", :current, %{project: "github.com/acme/shop", application: nil})
-      "Installation: staging (https://ehos.example.com), the current installation\\nThis project has no link to an installation: run `ehosctl link` to make one."
+      "Installation: staging (https://ehos.example.com), the current installation\\nThis project has no link to an installation; `ehosctl link` makes one."
   """
   @spec text(String.t(), String.t() | nil, from(), Ehosctl.Here.t()) :: String.t()
   def text(name, url, from, here \\ Ehosctl.Here.nowhere()),
@@ -56,10 +56,10 @@ defmodule Ehosctl.InstallationLine do
        when is_binary(project) and from in [:current, :only, :default],
        do:
          "\n" <>
-           Ehosctl.Output.offered([
-             "This project has no link to an installation: run ",
+           Ehosctl.Output.mentioned([
+             "This project has no link to an installation; ",
              {:command, "ehosctl link"},
-             " to make one."
+             " makes one."
            ])
 
   defp unlinked(_from, _here), do: ""

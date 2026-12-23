@@ -248,7 +248,12 @@ defmodule Ehosctl.EnvParked do
   defp shown(name, parked) do
     Output.lines(
       [
-        "#{Refusal.shown(name)}: #{counted(parked["count"])} parked, of all applications there",
+        Output.fields([
+          [
+            {"Environment", Refusal.shown(name)},
+            {"Parked", "#{counted(parked["count"])}, of all applications there"}
+          ]
+        ]),
         parked["full"] &&
           Output.warning(
             "The store of parked messages is full.",
@@ -268,7 +273,8 @@ defmodule Ehosctl.EnvParked do
     )
   end
 
-  defp messages([]), do: "No parked messages of the applications that you can see."
+  defp messages([]),
+    do: Output.outcome(:unchanged, "No parked messages of the applications that you can see.")
 
   defp messages(messages) do
     messages

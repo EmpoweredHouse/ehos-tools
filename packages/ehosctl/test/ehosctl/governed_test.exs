@@ -515,7 +515,7 @@ defmodule Ehosctl.GovernedTest do
 
       assert stderr ==
                "Installation: local (u1), the current installation\nThis project has no link " <>
-                 "to an installation: run `ehosctl link` to make one.\n"
+                 "to an installation; `ehosctl link` makes one.\n"
     end
 
     test "that chooses its installation takes the link too", %{tmp_dir: dir} do

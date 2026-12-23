@@ -151,7 +151,7 @@ defmodule Ehosctl.Resources do
   # D-170: a pipeline stops on a database that did not pass; the lines are printed either way.
   def call([:check], parsed, opts) do
     with {:ok, resource} <- shown(parsed.args.resource, opts),
-         do: checked(resource, parsed.flags[:json] == true)
+         do: checked(resource, parsed.flags[:json] == true, Keyword.fetch!(opts, :installation))
   end
 
   def call([:classify], %{args: %{resource: name}}, opts) when Api.is_nameless(name),
@@ -209,31 +209,29 @@ defmodule Ehosctl.Resources do
     end
   end
 
-  defp checked(%{"provider" => "external"} = resource, json?) do
+  defp checked(%{"provider" => "external"} = resource, json?, _installation) do
     output = %{text: check_text(resource), json: %{resource: resource}}
     code = if resource["state"] == "fit", do: 0, else: 1
     tap(code, fn _ -> Output.result(output, json?) end)
   end
 
-  defp checked(resource, _json?), do: {:error, :invalid, not_checked(resource)}
+  defp checked(%{"name" => name} = resource, _json?, installation),
+    do:
+      {:error, :invalid,
+       Failure.new(not_checked(resource),
+         advice: "To see it, run:",
+         to_do: [Config.command("ehosctl resources show #{Shell.word(name)}", installation)]
+       )}
 
   defp not_checked(%{"provider" => "cloudnativepg", "name" => name}),
     do:
       "#{Refusal.shown(name)} is a database in the installation. EHOS checks only a database " <>
-        "outside the installation this way." <> show_it(name)
+        "outside the installation this way."
 
   defp not_checked(%{"name" => name}),
     do:
       "EHOS checks only a database outside the installation this way, and " <>
-        "#{Refusal.shown(name)} is not one." <> show_it(name)
-
-  defp show_it(name),
-    do:
-      Output.offered([
-        " Run ",
-        {:command, "ehosctl resources show #{Shell.word(name)}"},
-        " to see it."
-      ])
+        "#{Refusal.shown(name)} is not one."
 
   defp shown(name, opts) do
     installation = Keyword.fetch!(opts, :installation)

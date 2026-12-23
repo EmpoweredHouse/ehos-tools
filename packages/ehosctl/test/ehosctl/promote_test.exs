@@ -107,17 +107,31 @@ defmodule Ehosctl.PromoteTest do
         "waiting" => @waiting
       })
 
-      assert ehosctl(promote(), opts) ==
+      # The commands name the installation asked for, not the current one (ehos-tools#1768).
+      login!(provider, opts, ["--installation", "office"])
+
+      assert ehosctl(promote(["--installation", "local"]), opts) ==
                {1, "",
                 "ehosctl: Another person's request for a promotion waits there.\n" <>
-                  "Promotion #{@waiting} waits there. Run `ehosctl promotions show #{@waiting}` " <>
-                  "to read it. To withdraw it and ask for yours, run the command again with " <>
-                  "--replace #{@waiting}.\n"}
+                  "Promotion #{@waiting} waits there. To withdraw it and ask for yours, run the " <>
+                  "command again with `--replace #{@waiting}`.\nWhat to do:\n  To read it, run:\n" <>
+                  "  ehosctl promotions show #{@waiting} --installation local\n"}
 
-      {1, "", stderr} = ehosctl(promote(["--json"]), opts)
+      {1, "", stderr} = ehosctl(promote(["--json", "--installation", "local"]), opts)
 
-      assert %{"error" => %{"code" => "already_requested", "waiting" => @waiting}} =
-               JSON.decode!(stderr)
+      assert JSON.decode!(stderr) == %{
+               "error" => %{
+                 "kind" => "failed",
+                 "code" => "already_requested",
+                 "message" =>
+                   "Another person's request for a promotion waits there.\nPromotion " <>
+                     "#{@waiting} waits there. To withdraw it and ask for yours, run the command " <>
+                     "again with `--replace #{@waiting}`. To read it, run: `ehosctl promotions " <>
+                     "show #{@waiting} --installation local`.",
+                 "waiting" => @waiting,
+                 "what_to_do" => ["ehosctl promotions show #{@waiting} --installation local"]
+               }
+             }
     end
 
     test "leaves out the commands to read and replace the request that waits when EHOS names it with a character a terminal acts on",
@@ -168,8 +182,9 @@ defmodule Ehosctl.PromoteTest do
 
       assert ehosctl(promote(), opts) ==
                {1, "",
-                "ehosctl: The deployment is not a candidate. Run `ehosctl promotions ledger` to " <>
-                  "see the candidates of the application and its production environments.\n"}
+                "ehosctl: The deployment is not a candidate.\nWhat to do:\n" <>
+                  "  To see the candidates of the application and its production environments, " <>
+                  "run:\n  ehosctl promotions ledger --installation local\n"}
     end
 
     test "leaves out the command to see the candidates when the application's name holds a character a terminal acts on",
@@ -214,9 +229,9 @@ defmodule Ehosctl.PromoteTest do
 
       assert ehosctl(promote, opts) ==
                {1, "",
-                "ehosctl: The deployment is not a candidate. Run `ehosctl promotions " <>
-                  "'x$(id)'\\''y'` to see the candidates of the application and its production " <>
-                  "environments.\n"}
+                "ehosctl: The deployment is not a candidate.\nWhat to do:\n" <>
+                  "  To see the candidates of the application and its production environments, " <>
+                  "run:\n  ehosctl promotions 'x$(id)'\\''y' --installation local\n"}
     end
 
     test "prints a refusal of the caller's capability with its exit code",

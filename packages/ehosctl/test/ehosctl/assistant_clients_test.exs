@@ -378,12 +378,12 @@ defmodule Ehosctl.AssistantClientsTest do
       api(provider, "DELETE", "/api/v1/assistant-clients/#{@web["id"]}", 404, %{
         "error" => "not_found",
         "message" =>
-          "EHOS has no listed client of this id. Run ehosctl assistant-clients to see the clients."
+          "EHOS has no listed client of this id. Run `ehosctl assistant-clients` to see the clients."
       })
 
       assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
                {1, "",
-                "ehosctl: EHOS has no listed client of this id. Run ehosctl assistant-clients " <>
+                "ehosctl: EHOS has no listed client of this id. Run `ehosctl assistant-clients` " <>
                   "to see the clients.\n"}
     end
 

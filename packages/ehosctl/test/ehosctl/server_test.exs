@@ -166,7 +166,7 @@ defmodule Ehosctl.ServerTest do
                assert Ehosctl.Server.installation(nil, notes) == {:ok, "staging"}
              end) ==
                "Installation: staging, the only server on this computer\nThis project has no " <>
-                 "link to an installation: run `ehosctl link` to make one.\n"
+                 "link to an installation; `ehosctl link` makes one.\n"
     end
 
     test "up refuses the link's installation that has no server here, as it does the current one",

@@ -870,8 +870,8 @@ defmodule Ehosctl.DeployTest do
                  {1, @decided,
                   waited([]) <>
                     "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. " <>
-                    "EHOS decided deployment d-1. Run `ehosctl apps history ledger --env staging " <>
-                    "--installation local` to see its state.\n"},
+                    "EHOS decided deployment d-1.\nWhat to do:\n  To see its state, run:\n" <>
+                    "  ehosctl apps history ledger --env staging --installation local\n"},
                inspect(body)
       end
     end

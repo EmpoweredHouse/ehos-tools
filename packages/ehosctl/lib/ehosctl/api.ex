@@ -185,8 +185,9 @@ defmodule Ehosctl.Api do
   are printed, under `--json` too, so nothing else an answer holds reaches a script, and `:look`,
   the command that shows whether a change was done, its values quoted with
   `EhosPlatform.Shell.word/1`, and, optionally, `:refused`, which turns a
-  refusal's body into a sentence printed after EHOS's, or `{sentence, fields}` when `--json` also
-  keeps `fields` beside the refusal's code, or `nil`. `said` turns the value into words, or into
+  refusal's body into a sentence printed after EHOS's, or an `Ehosctl.Failure` whose words follow
+  EHOS's and whose commands are what to do (`Ehosctl.Refusal.added/2`), or `{more, fields}` when
+  `--json` also keeps `fields` beside the refusal's code, or `nil`. `said` turns the value into words, or into
   `{words, warnings}`, the warnings that follow them (`t:Ehosctl.Output.warning/0`); words are
   never a tuple.
 
@@ -263,10 +264,10 @@ defmodule Ehosctl.Api do
     refusal = refusal(answer, installation)
 
     case more(answer.body, refused) do
-      {more, fields} when is_binary(more) and is_map(fields) ->
+      {more, fields} when (is_binary(more) or is_struct(more, Failure)) and is_map(fields) ->
         refusal |> Refusal.added(more) |> with_fields(fields)
 
-      more when is_binary(more) ->
+      more when is_binary(more) or is_struct(more, Failure) ->
         Refusal.added(refusal, more)
 
       _nothing ->

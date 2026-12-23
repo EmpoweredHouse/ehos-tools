@@ -561,14 +561,14 @@ defmodule Ehosctl.OutputTest do
 
     test "leave out a sentence that offers a command a terminal would act on, or say another" do
       offered = [" Run ", {:command, "ehosctl env remove 'x$(id)'\\''y'"}, " to remove it."]
-      assert Output.offered(offered) == " Run `ehosctl env remove 'x$(id)'\\''y'` to remove it."
+      assert Output.mentioned(offered) == " Run `ehosctl env remove 'x$(id)'\\''y'` to remove it."
 
       named = [" Run ", {:command, "ehosctl env remove 'x$(id)'\\''\e'"}, " to remove it."]
-      assert Output.offered(named) == ""
-      assert Output.offered(named, " Remove it.") == " Remove it."
+      assert Output.mentioned(named) == ""
+      assert Output.mentioned(named, " Remove it.") == " Remove it."
 
       # As a line `render/2` would quote, the `'\''` and the `$(…)` would reach a shell unquoted.
-      assert shown("Done." <> Output.offered(named)) == "Done."
+      assert shown("Done." <> Output.mentioned(named)) == "Done."
     end
 
     test "leave out a command whose value starts with a dash or holds a backslash, and the advice that introduced it" do
@@ -580,7 +580,7 @@ defmodule Ehosctl.OutputTest do
         assert shown(Output.next([command, "ehosctl env list"])) == "Next:\n  ehosctl env list"
         assert shown(Output.what_to_do([command], "To keep them, run:")) == ""
 
-        assert Output.offered([" Run ", {:command, command}, " to remove it."], " Remove it.") ==
+        assert Output.mentioned([" Run ", {:command, command}, " to remove it."], " Remove it.") ==
                  " Remove it."
 
         assert Failure.pasted("Open the console.", [command]) == {"Open the console.", []}
@@ -597,16 +597,16 @@ defmodule Ehosctl.OutputTest do
         ". x`y is there."
       ]
 
-      assert Output.offered(sentence, " Remove it.") == " Remove it."
+      assert Output.mentioned(sentence, " Remove it.") == " Remove it."
 
       kept = [" x`y is there. Run ", {:command, "ehosctl env remove 'x$(id)'"}, "."]
-      assert Output.offered(kept) == " x`y is there. Run `ehosctl env remove 'x$(id)'`."
+      assert Output.mentioned(kept) == " x`y is there. Run `ehosctl env remove 'x$(id)'`."
     end
 
     test "leave out a command that holds a backquote, which would read as its end" do
       command = "ehosctl env remove #{EhosPlatform.Shell.word("a`b")}"
 
-      assert Output.offered([" Run ", {:command, command}, " to remove it."], " Remove it.") ==
+      assert Output.mentioned([" Run ", {:command, command}, " to remove it."], " Remove it.") ==
                " Remove it."
     end
 
@@ -615,7 +615,7 @@ defmodule Ehosctl.OutputTest do
 
       assert shown(Output.next([command])) == "Next:\n  " <> command
 
-      assert Output.offered([" Run ", {:command, command}, " to remove it."]) ==
+      assert Output.mentioned([" Run ", {:command, command}, " to remove it."]) ==
                " Run `#{command}` to remove it."
     end
 

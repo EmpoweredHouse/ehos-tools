@@ -537,7 +537,9 @@ defmodule Ehosctl.BuildsTest do
              BUILD                                 REGISTERED                  REF                      COMMIT                 TITLE
              #{@id}  27 October 2026, 09:31 UTC  refs/heads/main          c0ffee12c0ff           Lend a book for longer
              1c7e0f2a-0000-4000-8000-000000000001  27 October 2026, 09:31 UTC  refs/heads/try (stated)  abababababab (stated)  <none>
-             Deploy one with `ehosctl deploy ledger --env ENVIRONMENT --build BUILD`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build BUILD --installation local
              """
 
       assert FakeProvider.requests(provider, "GET #{@builds}") == [listing(%{})]
@@ -600,7 +602,9 @@ defmodule Ehosctl.BuildsTest do
              Builds of ledger, newest first:
              BUILD                                 REGISTERED                  REF              COMMIT        TITLE
              0b6f4c1e-6a8e-4f3e-9d61-2c1a7c2f9e10  27 October 2026, 09:31 UTC  refs/heads/main  c0ffee12c0ff  "Lend \u202Ea book"
-             Deploy one with `ehosctl deploy ledger --env ENVIRONMENT --build BUILD`.
+
+             Next:
+               ehosctl deploy ledger --env ENVIRONMENT --build BUILD --installation local
              """
     end
 

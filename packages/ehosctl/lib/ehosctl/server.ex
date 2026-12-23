@@ -1223,7 +1223,7 @@ defmodule Ehosctl.Server do
       EhosPlatform.Secret.weight(:invitation_link),
       "Give it only to that person. Send it in a direct message to an account that you know is theirs. Do not put it in " <>
         "a channel, a ticket or a thread that others read. A new link does not end it." <>
-        Output.offered(
+        Output.mentioned(
           [
             " If another person possibly saw it, run ",
             {:command,

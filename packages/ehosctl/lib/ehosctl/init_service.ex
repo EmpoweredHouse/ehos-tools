@@ -258,7 +258,7 @@ defmodule Ehosctl.InitService do
          Failure.new(
            "#{Refusal.shown(dir)} holds mix.exs, so it is the directory of an application.",
            reason:
-             "ehosctl init --service makes the repository of a utility service, which has no " <>
+             "With --service, ehosctl makes the repository of a utility service, which has no " <>
                "Elixir project.",
            advice: "To make an application, run init without --service:",
            to_do: ["ehosctl init NAME"]

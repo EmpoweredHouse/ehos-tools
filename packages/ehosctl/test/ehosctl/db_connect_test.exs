@@ -154,8 +154,8 @@ defmodule Ehosctl.DbConnectTest do
       assert ehosctl(["db", "connect", "ledger", "--env", "staging", "--ttl", "30m"], opts) ==
                {0, "",
                 opened <>
-                  "! ehosctl could not end the data session #{@id}. Run `ehosctl db end #{@id}`. " <>
-                  "EHOS ends it at its time in any case.\n"}
+                  "! ehosctl could not end the data session #{@id}. EHOS ends it at its time in " <>
+                  "any case.\n  To end it, run:\n    ehosctl db end #{@id} --installation local\n"}
     end
 
     test "starts psql in the schema EHOS names, quoted as an identifier", %{
@@ -335,8 +335,9 @@ defmodule Ehosctl.DbConnectTest do
 
       assert String.ends_with?(
                stderr,
-               "with it. ehosctl could not end the data session #{@id}. Run `ehosctl db end " <>
-                 "#{@id}`. EHOS ends it at its time in any case.\n"
+               "with it. ehosctl could not end the data session #{@id}. EHOS ends it at its " <>
+                 "time in any case.\nWhat to do:\n  To end it, run:\n" <>
+                 "  ehosctl db end #{@id} --installation local\n"
              )
     end
 
@@ -360,8 +361,9 @@ defmodule Ehosctl.DbConnectTest do
       assert String.ends_with?(
                stderr,
                "ehosctl cannot listen on the loopback address for the data session " <>
-                 "(address already in use). ehosctl could not end the data session #{@id}. Run " <>
-                 "`ehosctl db end #{@id}`. EHOS ends it at its time in any case.\n"
+                 "(address already in use). ehosctl could not end the data session #{@id}. " <>
+                 "EHOS ends it at its time in any case.\nWhat to do:\n  To end it, run:\n" <>
+                 "  ehosctl db end #{@id} --installation local\n"
              )
     end
 
@@ -516,7 +518,7 @@ defmodule Ehosctl.DbConnectTest do
 
       assert ehosctl(["db", "connect", "ledger", "--env", "staging"], opts) ==
                {1, "",
-                "ehosctl db connect needs psql, the client of PostgreSQL, version 16 or later.\n" <>
+                "ehosctl needs psql, the client of PostgreSQL, version 16 or later, to connect.\n" <>
                   "What to do:\n" <>
                   "  Install psql, or connect another client through a tunnel:\n" <>
                   "  ehosctl db tunnel ledger --env staging --installation local\n"}
@@ -534,7 +536,7 @@ defmodule Ehosctl.DbConnectTest do
 
       assert ehosctl(["db", "connect", "ledger", "--env", "staging"], opts) ==
                {2, "",
-                "ehosctl db connect starts psql on your terminal, and finds none.\n" <>
+                "ehosctl starts psql on your terminal to connect, and finds none.\n" <>
                   "What to do:\n" <>
                   "  Connect another client through a tunnel:\n" <>
                   "  ehosctl db tunnel ledger --env staging --installation local\n"}

@@ -266,7 +266,13 @@ defmodule Ehosctl.DataSession do
 
   # An error after which the session could not be ended says so, and how to end it.
   defp with_end(error, {ended, _sentence}) when ended in [:ended, :already_ended], do: error
-  defp with_end(error, {:not_ended, sentence}), do: Refusal.added(error, " " <> sentence)
+
+  defp with_end(error, {:not_ended, sentence, ending}),
+    do:
+      Refusal.added(
+        error,
+        Failure.new(" " <> sentence, advice: "To end it, run:", to_do: [ending])
+      )
 
   @doc """
   Listens on a local port for the session, with `on_event` called for each event of its tunnels
@@ -340,9 +346,14 @@ defmodule Ehosctl.DataSession do
   @spec close(t(), keyword()) :: Output.text()
   def close(%__MODULE__{} = session, opts) do
     case closing(session, opts) do
-      {:ended, sentence} -> Output.outcome(:done, sentence)
-      {:already_ended, sentence} -> Output.outcome(:unchanged, sentence)
-      {:not_ended, sentence} -> Output.outcome(:warning, sentence)
+      {:ended, sentence} ->
+        Output.outcome(:done, sentence)
+
+      {:already_ended, sentence} ->
+        Output.outcome(:unchanged, sentence)
+
+      {:not_ended, sentence, ending} ->
+        Output.outcome(:warning, sentence, Output.commands("To end it, run:", [ending]))
     end
   end
 
@@ -363,8 +374,8 @@ defmodule Ehosctl.DataSession do
 
       _other ->
         {:not_ended,
-         "ehosctl could not end the data session #{id}. Run `ehosctl db end #{id}`. EHOS ends " <>
-           "it at its time in any case."}
+         "ehosctl could not end the data session #{id}. EHOS ends it at its time in any case.",
+         Config.command("ehosctl db end #{EhosPlatform.Shell.word(id)}", installation)}
     end
   end
 
