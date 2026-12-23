@@ -347,7 +347,10 @@ defmodule Ehosctl.PeopleTest do
                ehosctl(["people", "invite", "alan@example.com"], opts)
 
       # After the installation's name, which a terminal is shown first.
-      assert String.ends_with?(stderr, @warning <> "\nInvite them into the installation? [y/N] ")
+      assert String.ends_with?(
+               stderr,
+               @warning <> "\n\nInvite them into the installation? [y/N] "
+             )
 
       assert invite_bodies(provider) == [
                %{"email" => "alan@example.com"},

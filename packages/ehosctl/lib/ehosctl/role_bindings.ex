@@ -490,13 +490,17 @@ defmodule Ehosctl.RoleBindings do
     do: stopping_kind(refused, not_asked) || first
 
   defp refused_json(made, refused, not_asked, kind) do
-    IO.puts(
-      Output.json(%{
-        role_bindings: made,
-        refused:
-          Enum.map(refused, &Map.update!(&1, :refusal, fn m -> String.replace_invalid(m) end)),
-        not_asked: not_asked
-      })
+    Output.result(
+      %{
+        text: "",
+        json: %{
+          role_bindings: made,
+          refused:
+            Enum.map(refused, &Map.update!(&1, :refusal, fn m -> String.replace_invalid(m) end)),
+          not_asked: not_asked
+        }
+      },
+      true
     )
 
     Output.code(kind)

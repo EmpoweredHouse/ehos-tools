@@ -418,7 +418,7 @@ defmodule Ehosctl.People do
        )
        when is_binary(warning) and not is_map_key(body, :confirm) do
     warning = Refusal.shown(warning)
-    if Terminal.can_ask?(), do: IO.puts(:stderr, warning)
+    if Terminal.can_ask?(), do: Output.before_question(warning)
 
     case Terminal.confirm_at_terminal("Invite them into the installation?") do
       true ->

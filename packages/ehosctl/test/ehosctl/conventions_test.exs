@@ -26,17 +26,10 @@ defmodule Ehosctl.ConventionsTest do
       {[{IO, :puts}, {String, :pad_trailing}],
        "help and the version, and the pins `--version` lists, which are no command's result"},
     Ehosctl.Apps => {[{String, :pad_trailing}], "the rows of an application's capabilities"},
-    Ehosctl.Logs => {[{IO, :puts}], "each line as its application wrote it"}
-  }
-
-  # Modules that call them today, until the phase of ehos-tools#1754 that moves them: each phase
-  # takes off the ones it moves, and the list ends empty.
-  @hand_built_until_moved %{
-    Ehosctl.Init => [{IO, :puts}],
-    Ehosctl.InstallationLine => [{IO, :puts}],
-    Ehosctl.People => [{IO, :puts}],
-    Ehosctl.ResourcesPrepareSql => [{IO, :puts}],
-    Ehosctl.RoleBindings => [{IO, :puts}]
+    Ehosctl.Init => {[{IO, :puts}], "init's own help, which is no command's result"},
+    Ehosctl.Logs => {[{IO, :puts}], "each line as its application wrote it"},
+    Ehosctl.ResourcesPrepareSql =>
+      {[{IO, :puts}], "a SQL script a person pipes to psql, printed as it is"}
   }
 
   test "only Ehosctl.Output builds a person's text, but for the modules listed with their reason" do
@@ -60,9 +53,6 @@ defmodule Ehosctl.ConventionsTest do
     listed =
       @hand_built_for_good
       |> Map.new(fn {module, {calls, _reason}} -> {module, calls} end)
-      |> Map.merge(@hand_built_until_moved, fn _module, good, moved ->
-        Enum.sort(good ++ moved)
-      end)
 
     assert found == listed
   end
