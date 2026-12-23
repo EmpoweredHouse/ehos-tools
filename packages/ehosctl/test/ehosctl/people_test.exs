@@ -346,10 +346,10 @@ defmodule Ehosctl.PeopleTest do
       assert {0, "✓ Invited alan@example.com.\n  EHOS mailed a sign-in link to them.\n", stderr} =
                ehosctl(["people", "invite", "alan@example.com"], opts)
 
-      # After the installation's name, which a terminal is shown first.
+      # After the installation's name, which a terminal is shown first, as a warning in yellow.
       assert String.ends_with?(
-               stderr,
-               @warning <> "\n\nInvite them into the installation? [y/N] "
+               String.replace(stderr, ~r/\e\[[0-9;]*m/, ""),
+               "! " <> @warning <> "\n\nInvite them into the installation? [y/N] "
              )
 
       assert invite_bodies(provider) == [
