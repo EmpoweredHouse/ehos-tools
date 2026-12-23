@@ -1,9 +1,9 @@
 # Managing people
 
 `ehosctl people` lists, invites, renames, disables and enables the people of the company, resets
-their passwords, sends invitations again, gives codes in place of a lost mailbox and signs out
-their terminals. These commands do what the people page of the
-console does, through the API of EHOS. The
+their passwords, sends invitations again, gives codes in place of a lost mailbox, removes second
+factors after a lost phone and signs out their terminals. These commands do what the people page
+of the console does, through the API of EHOS. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page, and
 [`docs/people-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/people-api.md)
@@ -19,10 +19,13 @@ ehosctl people reset-password ada@example.com
 ehosctl people resend-invitation alan@example.com
 ehosctl people sign-out ada@example.com
 ehosctl people mailbox-code ada@example.com --for email-change
+ehosctl people remove-second-factors ada@example.com
+ehosctl people allow-codes ada@example.com
 ```
 
 `list` and `show` need `ehos.people.read`. `invite`, `rename`, `disable`, `enable`,
-`reset-password`, `resend-invitation`, `sign-out` and `mailbox-code` need `ehos.people.manage`. EHOS records each of these commands, as
+`reset-password`, `resend-invitation`, `sign-out`, `mailbox-code`, `remove-second-factors` and
+`allow-codes` need `ehos.people.manage`. EHOS records each of these commands, as
 it records the actions in the console.
 
 ## Name a person
@@ -95,17 +98,61 @@ The person enters the code on their profile page in the console.
 ehosctl people mailbox-code ada@example.com --for email-change
 ```
 
-`--for` names what the code is for. `email-change` is the only value today. The person asks for the
-change first: a code confirms only a change that waits, and a new request ends the code.
+`--for` names what the code is for. With `email-change`, the person asks for the change first: a
+code confirms only a change that waits, and a new request ends the code. For `second-factor`, see
+the next section.
 
 - `ehosctl` prints the code once. EHOS does not show it again. Tell it to the person yourself, for
   example by telephone, after you make sure that it is them.
-- The code works one time, within 1 hour. A new code ends the code before it.
+- The code works within 1 hour. A new code ends the code before it.
 - EHOS refuses a code for yourself. Ask another people manager.
 - Only another administrator of the platform gives a code to an administrator of the platform.
-- If the installation does not send mail, or the person is disabled, EHOS refuses the code.
+- If the person is disabled, EHOS refuses the code.
+
+For `email-change`:
+
+- The code works one time.
+- If the installation does not send mail, EHOS refuses the code.
 - If no change of the email address waits for the present mailbox, EHOS refuses the code. Ask the
   person to ask for the change first.
+
+## Help a person who lost their phone
+
+A person who lost the phone of their second factor, and their recovery codes, cannot sign in. Make
+sure that it is them who asks. Then remove their second factors:
+
+```sh
+ehosctl people remove-second-factors ada@example.com
+```
+
+EHOS signs the person out everywhere. Their old password alone no longer signs them in: they set a
+new password first. Where the installation sends mail, they select "Forgot your password?" on the
+sign-in page. Where it sends no mail, give them a code:
+
+```sh
+ehosctl people mailbox-code ada@example.com --for second-factor
+```
+
+The person enters the code and a new password after their old password. Then they add a new phone
+on their account page with the same code, within the hour that it works. The phone uses the code
+up. EHOS refuses a code for a
+person who still has a second factor, and refuses `second-factor` where the installation sends
+mail: EHOS mails the person a link instead.
+
+`show` and `list` say whether a person has a second factor. They do not say which.
+
+After many wrong codes in a row, EHOS accepts no code from the app of the person, and a recovery
+code still signs them in. If it was them who typed the codes, let them enter codes again:
+
+```sh
+ehosctl people allow-codes ada@example.com
+```
+
+- EHOS refuses both commands for yourself. Ask another people manager, or change your own second
+  factors on your account page.
+- Only another administrator of the platform changes the second factors of an administrator of the
+  platform.
+- EHOS refuses both commands for a person who has no second factor.
 
 ## Reset the password of a person
 
