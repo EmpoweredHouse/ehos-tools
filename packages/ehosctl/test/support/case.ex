@@ -209,14 +209,14 @@ defmodule Ehosctl.Case do
   """
   @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
   def assert_shaped(argv, {stdout, stderr}) do
-    {exemption, _path} = Ehosctl.Shapes.exemption(argv, stdout)
+    {exemption, path} = Ehosctl.Shapes.exemption(argv, stdout)
 
     broken =
       case exemption do
         :permanent -> []
         # A document's stdout is another's JSON; what the command says beside it is still its own.
-        :document -> Ehosctl.Shapes.broken("", stderr)
-        _judged -> Ehosctl.Shapes.broken(stdout, stderr)
+        :document -> Ehosctl.Shapes.broken("", stderr, path)
+        _judged -> Ehosctl.Shapes.broken(stdout, stderr, path)
       end
 
     case exemption do

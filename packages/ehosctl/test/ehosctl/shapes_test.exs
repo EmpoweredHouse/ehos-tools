@@ -51,7 +51,7 @@ defmodule Ehosctl.ShapesTest do
     end
   end
 
-  test "takes questions with their defaults on stderr, a yes or a no too,, and no other line with brackets" do
+  test "takes questions with their defaults on stderr, a yes or a no too, and no other line with brackets" do
     assert Shapes.broken("", "Port of the API [8080]: Port of the health check [8081]: ") == []
     assert Shapes.broken("", "Invite them into the installation? [y/N] ") == []
 
@@ -60,8 +60,8 @@ defmodule Ehosctl.ShapesTest do
            ]
   end
 
-  test "takes what a person reads before a yes or no question, or the error that stops it, " <>
-         "as a result, its first block judged" do
+  test "takes what a person reads before a yes or no question, or before the error that stops " <>
+         "approve's, as a result, its first block judged" do
     review =
       "· Promote sha256:a1 from try to production.\n\nPromotion   4c7a\n\nIn production\nVersion   none\n\n"
 
@@ -71,7 +71,12 @@ defmodule Ehosctl.ShapesTest do
              "a block on stderr starts in no shape: Promotion   4c7a"
            ]
 
-    assert Shapes.broken("", review <> "ehosctl: Nobody can approve it now.\n") == []
+    assert Shapes.broken("", review <> "ehosctl: Nobody can approve it now.\n", ["approve"]) == []
+
+    assert Shapes.broken("", review <> "ehosctl: failed.\n", ["deploy"]) == [
+             "a block on stderr starts in no shape: Promotion   4c7a",
+             "a block on stderr starts in no shape: In production"
+           ]
 
     assert Shapes.broken("", review) == [
              "a block on stderr starts in no shape: Promotion   4c7a",

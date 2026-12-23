@@ -12,8 +12,8 @@ defmodule Ehosctl.Shapes do
   - every block on stderr starts with `ehosctl`, an outcome mark, `==> `, an indented line, the
     header of what another program printed, the line of the installation (T-52), the hint after
     a refused command line, or a question with its default; what a person reads before a yes or
-    no question, or before the error that stops it, is a result, whose first block alone starts
-    so.
+    no question is a result, whose first block alone starts so, and so is what `@reviewed`'s
+    commands print before the error that stops their question.
 
   `@permanent` are the commands whose text stays outside the shapes, each with its reason, and
   `@documents` the ones that print a document another wrote as JSON, whose stdout is exempt for
@@ -30,6 +30,13 @@ defmodule Ehosctl.Shapes do
     ["logs"],
     # A SQL script a person pipes to psql: `ehosctl resources prepare-sql … | psql`.
     ["resources", "prepare-sql"]
+  ]
+
+  # Commands that print what a person reads before their question (`Ehosctl.Output.before_question/1`)
+  # and then meet an error that stops it: the review stays on stderr, a result before the error.
+  @reviewed [
+    # The promotion review, and then why nobody can approve the promotion now.
+    ["approve"]
   ]
 
   # Commands whose answer, without --json too, is a document as another wrote it: printed whole as
@@ -125,16 +132,17 @@ defmodule Ehosctl.Shapes do
   end
 
   @doc """
-  Every rule `stdout` and `stderr` break, each as a sentence with the line that breaks it.
+  Every rule `stdout` and `stderr` break, each as a sentence with the line that breaks it, for the
+  command at `path` (`path/1`).
   """
-  @spec broken(String.t(), String.t()) :: [String.t()]
-  def broken(stdout, stderr) do
+  @spec broken(String.t(), String.t(), [String.t()]) :: [String.t()]
+  def broken(stdout, stderr, path \\ []) do
     out = lines(stdout)
     err = lines(stderr)
 
     first_line(out) ++
       for(line <- out ++ err, line =~ ~r/\A [^ ]/, do: "a line starts with one space: #{line}") ++
-      next_apart(out) ++ named(out) ++ named(err) ++ stderr_blocks(err)
+      next_apart(out) ++ named(out) ++ named(err) ++ stderr_blocks(err, asked(path))
   end
 
   # The text a person reads: on a terminal, its colours are escapes around it.
@@ -207,22 +215,23 @@ defmodule Ehosctl.Shapes do
   # (`Ehosctl.CLI.main/2`), and questions with their defaults, which wait at the end of the line,
   # each answered without a new line: `Port of the API [8080]: Port of the health check [8081]: `,
   # or `Invite them into the installation? [y/N] `.
-  # A yes or no question, and the error that stops one before it is asked.
-  @asked ~r/\[(?:y\/N|Y\/n)\] |\Aehosctl: /
+  # A yes or no question, and, for `@reviewed`'s commands, the error that stops one.
+  defp asked(path) when path in @reviewed, do: ~r/\[(?:y\/N|Y\/n)\] |\Aehosctl: /
+  defp asked(_path), do: ~r/\[(?:y\/N|Y\/n)\] /
 
   @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b|[^\n]*\[(?:y\/N|Y\/n)\] )/u
 
   # What a person reads to answer a question comes before it on stderr (`Output.before_question/1`),
-  # as a result would on stdout, also when an error stops the question: its first block starts in
-  # a shape, and the blocks after it are its own, as a result's are.
-  defp stderr_blocks(err) do
+  # as a result would on stdout, also when an error stops `@reviewed`'s question: its first block
+  # starts in a shape, and the blocks after it are its own, as a result's are.
+  defp stderr_blocks(err, asked) do
     blocks = err |> Enum.chunk_by(&(&1 == "")) |> Enum.reject(&(hd(&1) == ""))
 
     blocks
-    |> Enum.split_while(&(not Enum.any?(&1, fn line -> line =~ @asked end)))
+    |> Enum.split_while(&(not Enum.any?(&1, fn line -> line =~ asked end)))
     |> case do
       {_before, []} -> blocks
-      {before, asked} -> Enum.take(before, 1) ++ asked
+      {before, rest} -> Enum.take(before, 1) ++ rest
     end
     |> Enum.map(&hd/1)
     |> Enum.reject(&(&1 =~ @stderr_starts or &1 =~ ~r/\A(?:[^\[\n]*\[[^\]\n]*\]: )+\z/u))
