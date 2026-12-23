@@ -98,6 +98,8 @@ to install it.
 ## Next steps
 
 - [The golden path](docs/golden-path.md): deploy the application to EHOS and use it, step by step.
+- [Deploy your first application from the console](docs/deploy-from-the-console.md): the same, in the
+  browser, once CI of the application passes.
 - [Try an application on a local EHOS](docs/local-ehos.md): sign in to the application on your own
   computer.
 - [What a generated application gets](packages/ehos_app/README.md#what-a-generated-application-gets):
