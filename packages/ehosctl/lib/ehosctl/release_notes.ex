@@ -21,7 +21,7 @@ defmodule Ehosctl.ReleaseNotes do
   @spec framed(GitHub.component(), [{GitHub.release(), {:ok, String.t()} | GitHub.error()}]) ::
           Output.text()
   def framed(component, read) do
-    deadline = System.monotonic_time(:millisecond) + @parse_ms
+    deadline = Ehosctl.Clock.current().monotonic() + @parse_ms
 
     read
     |> Enum.map(fn {release, notes} ->
@@ -29,7 +29,7 @@ defmodule Ehosctl.ReleaseNotes do
 
       [
         "The notes of #{component} #{release.version}#{published}, at #{release.url}:"
-        | framed_body(notes, deadline - System.monotonic_time(:millisecond))
+        | framed_body(notes, deadline - Ehosctl.Clock.current().monotonic())
       ]
     end)
     |> Enum.intersperse("\n\n")

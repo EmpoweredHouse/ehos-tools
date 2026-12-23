@@ -10,6 +10,12 @@ defmodule Ehosctl.ReleaseNotesTest do
     published_at: "2026-10-09T12:00:00Z"
   }
 
+  # The time EarmarkParser takes is real.
+  setup do
+    Hammox.stub_with(Ehosctl.ClockMock, Ehosctl.ClockImpl)
+    :ok
+  end
+
   describe "framed/2" do
     test "dims the notes as one span at a terminal, and leaves ehosctl's own sentence plain" do
       framed =
