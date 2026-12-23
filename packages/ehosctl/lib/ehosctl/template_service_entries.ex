@@ -81,7 +81,7 @@ defmodule Ehosctl.TemplateServiceEntries do
             name: "set",
             about:
               "Set a service entry: the ephemeral environments of the application get a copy " <>
-                "of SERVICE from the current version in a production environment. To remove " <>
+                "of SERVICE from its active version in a production environment. To remove " <>
                 "it, run `ehosctl env template service-entry remove`.",
             args: [template: template, service: service],
             options:

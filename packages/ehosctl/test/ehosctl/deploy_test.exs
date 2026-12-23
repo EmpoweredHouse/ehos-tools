@@ -1065,6 +1065,22 @@ defmodule Ehosctl.DeployTest do
                   """ <> to_deploy(file), ""}
     end
 
+    test "names what a first deployment opens to an AI assistant, with no deployment that hides it",
+         %{provider: provider, opts: opts, manifest: file} do
+      diff = Map.put(preview()["diff"], "capabilities_opened", ["ledger.post"])
+      preview_answer(provider, 200, preview(%{"in_force" => nil, "diff" => diff}))
+
+      {0, stdout, ""} = ehosctl(preview_of(file), opts)
+
+      assert stdout =~ "No version is current in staging."
+
+      assert stdout =~
+               "\nThis deployment opens these capabilities to an AI assistant in staging:\n" <>
+                 "  ledger.post\n"
+
+      refute stdout =~ "current deployment"
+    end
+
     test "says a first manifest that names no capability or role names none, with nothing to differ from",
          %{provider: provider, opts: opts, manifest: file} do
       nothing = %{
@@ -1397,7 +1413,7 @@ defmodule Ehosctl.DeployTest do
                     """ <>
                     @grows <>
                     """
-                    What its assistant document opens to an AI assistant, which the current deployment in staging hides:
+                    This deployment opens these capabilities to an AI assistant in staging:
                       ledger.post
 
                     """ <> String.trim_trailing(@needs_bound, "\n") <> "\n" <> sep(offered), ""}
@@ -1462,7 +1478,7 @@ defmodule Ehosctl.DeployTest do
                   """ <>
                   @grows <>
                   """
-                  What its assistant document opens to an AI assistant, which the current deployment in staging hides:
+                  This deployment opens these capabilities to an AI assistant in staging:
                     ledger.post, ledger.list
 
                   """ <> @needs_bound <> to_deploy(file), ""}
@@ -1492,7 +1508,7 @@ defmodule Ehosctl.DeployTest do
 
                   This application manifest grants what the current version grants. The deployment changes the authority of no one in staging.
 
-                  What its assistant document opens to an AI assistant, which the current deployment in staging hides:
+                  This deployment opens these capabilities to an AI assistant in staging:
                     ledger.post
 
                   """ <> @needs_bound <> to_deploy(file), ""}

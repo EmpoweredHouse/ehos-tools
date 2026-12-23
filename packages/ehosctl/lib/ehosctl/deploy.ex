@@ -1375,8 +1375,7 @@ defmodule Ehosctl.Deploy do
 
   defp opened_section(names, env),
     do: [
-      "What its assistant document opens to an AI assistant, which the current deployment in " <>
-        "#{env} hides:",
+      "This deployment opens these capabilities to an AI assistant in #{env}:",
       "  " <> Enum.map_join(names, ", ", &Refusal.shown/1)
     ]
 

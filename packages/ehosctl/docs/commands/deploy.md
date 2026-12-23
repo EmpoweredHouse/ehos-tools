@@ -198,8 +198,7 @@ before you confirm:
 - what the authority adds and removes, in the words of `ehosctl apps review`, or that it changes the
   authority of no one;
 - that the deployment also needs `ehos.application.register`, if you hold it, and why;
-- what the assistant document of a bundle opens to an AI assistant that the current deployment
-  hides;
+- what the assistant document of a bundle opens to an AI assistant;
 - the resource that each need would bind to, or why it cannot bind;
 - the hosts outside the installation that the application reaches;
 - what the deployment changes in sign-in and in reading the people of the company;
