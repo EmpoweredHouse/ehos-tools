@@ -51,7 +51,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
@@ -71,7 +71,7 @@ defmodule Ehosctl.BuildsTest do
                   Stated   nothing
 
                 Next:
-                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
                 """, ""}
 
       assert registered(provider) == [
@@ -98,7 +98,7 @@ defmodule Ehosctl.BuildsTest do
                   Stated   nothing
 
                 Next:
-                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
                 """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(v1)]]
@@ -130,7 +130,7 @@ defmodule Ehosctl.BuildsTest do
                     Stated   nothing
 
                   Next:
-                    ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+                    ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
                   """, ""}
       end
 
@@ -163,7 +163,7 @@ defmodule Ehosctl.BuildsTest do
                   Stated   nothing
 
                 Next:
-                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
                 """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       v2 =
@@ -330,7 +330,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
@@ -361,7 +361,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   the commit's title, its author, its time, 1 commit before it
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
              """
 
       stated = %{
@@ -389,7 +389,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
              """
 
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
@@ -450,7 +450,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id}
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
              """
 
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)

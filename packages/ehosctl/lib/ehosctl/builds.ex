@@ -407,7 +407,9 @@ defmodule Ehosctl.Builds do
 
     if build?(build) do
       build = kept(build)
-      {:ok, %{text: registration(status, build, app, stated), json: %{build: build}}}
+
+      {:ok,
+       %{text: registration(status, build, {app, installation}, stated), json: %{build: build}}}
     else
       {:error, kind, message} = Api.unexpected(installation)
 
@@ -458,7 +460,7 @@ defmodule Ehosctl.Builds do
         Config.command("ehosctl builds list #{Shell.word(app)}", installation)
       ])
 
-  defp registration(status, build, app, stated) do
+  defp registration(status, build, {app, installation}, stated) do
     said =
       if status == 201,
         do:
@@ -480,7 +482,11 @@ defmodule Ehosctl.Builds do
           from(build) ++ [{"Stated", stated_line(stated)}]
       ),
       Output.next([
-        "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <> Shell.word(build["id"])
+        Config.command(
+          "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <>
+            Shell.word(build["id"]),
+          installation
+        )
       ])
     ])
   end
