@@ -925,11 +925,11 @@ defmodule Ehosctl.Output do
   def error(kind, message, json?, refusal \\ %{})
 
   def error(kind, message, true, refusal) do
-    {said, to_do} = json_message(message)
+    {message, to_do} = json_message(message)
     # A sentence the refusal carries for `--json` says it in place of the message.
-    said = if is_map_key(refusal, "message"), do: json_text(refusal["message"]), else: said
+    message = if is_map_key(refusal, "message"), do: json_text(refusal["message"]), else: message
     refusal = refusal |> Map.delete("message") |> with_what_to_do(to_do)
-    IO.puts(:stderr, json(%{error: Map.merge(refusal, %{kind: kind, message: said})}))
+    IO.puts(:stderr, json(%{error: Map.merge(refusal, %{kind: kind, message: message})}))
     code(kind)
   end
 
