@@ -383,8 +383,11 @@ defmodule Ehosctl.Promotions do
     id = Shell.word(review["promotion"]["id"])
 
     case PromotionReview.decisions(review) do
-      [] -> nil
-      decisions -> Output.next(Enum.map(decisions, &Config.command(decision(&1, id), installation)))
+      [] ->
+        nil
+
+      decisions ->
+        Output.next(Enum.map(decisions, &Config.command(decision(&1, id), installation)))
     end
   end
 

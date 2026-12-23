@@ -232,7 +232,7 @@ defmodule Ehosctl.Versions do
     # In this order, so that ehos_contract's row knows the ehos_app in use (`carrier/6`).
     {rows, _in_use} =
       Enum.map_reduce(components, %{}, fn component, in_use ->
-        known = %{tags: tagged.tags, in_use: in_use}
+        known = %{tags: tagged.tags, in_use: in_use, chosen: chosen}
         row = row(component, installation, releases, jsons, known, project, opts)
         {row, Map.put(in_use, component, row.in_use)}
       end)
@@ -380,8 +380,8 @@ defmodule Ehosctl.Versions do
     })
   end
 
-  # `known` holds the tags found for the dependencies no release.json names, and what is in use
-  # of the components whose rows came before.
+  # `known` holds the tags found for the dependencies no release.json names, what is in use of the
+  # components whose rows came before, and the installation chosen, which a command it offers names.
   defp row(component, installation, releases, jsons, known, project, opts) do
     dependency = project.deps[component]
     all = releases_listed(releases[component])
@@ -412,7 +412,9 @@ defmodule Ehosctl.Versions do
       in_use: in_use,
       accepted: accepted(component, installation, dependency, json, project),
       judge: fn _release, json -> judge(component, installation, json, project) end,
-      move: fn release, json -> move(component, dependency, release, json, carrier) end
+      move: fn release, json ->
+        move(component, dependency, release, json, {carrier, known.chosen})
+      end
     })
   end
 
@@ -624,7 +626,7 @@ defmodule Ehosctl.Versions do
 
   defp newer?(_release, _in_use), do: false
 
-  defp move("ehos_app", dependency, release, json, _carrier) do
+  defp move("ehos_app", dependency, release, json, _known) do
     "In mix.exs, set :ehos_app's `ref:` to #{commit_said(release, json)} and its requirement " <>
       "to \"== #{release.version}\" in place of its `#{pinned_by(dependency)}`, run `mix deps.get`, " <>
       "then `mix ehos_app.install` again."
@@ -637,16 +639,16 @@ defmodule Ehosctl.Versions do
   # range, not the commit its installer pins, so the line promises no more than that.
   # Anything else, a fork, another branch, a tag or a commit of the project's own, the installer
   # keeps: it moves by hand, both packages and their requirements.
-  defp move("ehos_contract", %{former: _former} = dependency, release, json, carrier) do
+  defp move("ehos_contract", %{former: _former} = dependency, release, json, {carrier, chosen}) do
     if renamed?(release),
-      do: rename(dependency, release),
+      do: rename(dependency, release, chosen),
       else: move_contract(dependency, release, json, carrier)
   end
 
-  defp move("ehos_contract", dependency, release, json, carrier),
+  defp move("ehos_contract", dependency, release, json, {carrier, _chosen}),
     do: move_contract(dependency, release, json, carrier)
 
-  defp move("ehos_design", dependency, release, json, _carrier),
+  defp move("ehos_design", dependency, release, json, _known),
     do:
       "In mix.exs, set :ehos_design's `ref:` to #{commit_said(release, json)} in place of its " <>
         "`#{pinned_by(dependency)}`, then run `mix deps.get`."
@@ -691,7 +693,7 @@ defmodule Ehosctl.Versions do
   # otherwise: a fork, another branch or a commit of the project's own.
   defp renamed?(release), do: Version.compare(release.version, @renamed_in) != :lt
 
-  defp rename(dependency, release),
+  defp rename(dependency, release, chosen),
     do:
       "mix.exs names it :#{dependency.former}, its name before 0.16.0, and ehos_contract " <>
         "#{release.version} has no package by that name. Move the project to the name " <>
@@ -702,9 +704,13 @@ defmodule Ehosctl.Versions do
         "`mix ehos_app.install` again: it renames them. Otherwise, rename them by hand as " <>
         Output.mentioned([
           "ehos_contract's CHANGELOG.md says for 0.16.0. Then run ",
-          {:command, "ehosctl versions"},
+          {:command, again(chosen)},
           " again."
         ])
+
+  # `versions` runs without an installation too, and then names none.
+  defp again(nil), do: "ehosctl versions"
+  defp again(chosen), do: Config.command("ehosctl versions", chosen)
 
   # The packages by the names the project's mix.exs gives them.
   defp packages(%{former: former}), do: ":#{former} and :#{former}_auth"
