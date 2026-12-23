@@ -8,16 +8,19 @@ defmodule Ehosctl.Markdown do
   table keeps its cells, a row on a line; an HTML block on one line keeps its text, one on more
   lines its source, and an HTML comment is left out. The text is read with EarmarkParser, the
   parser of ex_doc, and each string is escaped when it is printed (`Ehosctl.Output.render/2`).
-  Text that is not UTF-8, or longer than 256 KiB, is given as its lines, as written.
+  Text that is not UTF-8, longer than 256 KiB, or that EarmarkParser cannot read in a second, is
+  given as its lines, as written.
   """
 
   alias Ehosctl.Output
 
   @headings ~w(h1 h2 h3 h4 h5 h6)
 
-  # EarmarkParser's time grows faster than the text: 171 KB of notes take 0.3 s, 1.4 MB 18 s, and
-  # a run of 2 MB without a line break exceeds its regular expressions' limit and raises.
+  # EarmarkParser's time grows faster than the text: 171 KB of notes take 0.3 s and 1.4 MB 18 s,
+  # 4 KB of nested brackets 13 s, and a paragraph of 1.7 MB exceeds a regular expression's limit
+  # and raises. Notes come from whoever writes a release, so the parse has a size and a time.
   @max_bytes 256 * 1024
+  @max_parse_ms 1_000
 
   @doc """
   The lines of `markdown`, each one a line of text without its end, and an empty string between
@@ -35,11 +38,22 @@ defmodule Ehosctl.Markdown do
   end
 
   defp parsed(markdown) do
-    # A document that EarmarkParser reads with errors still gives the blocks it could read.
+    task = Task.async(fn -> ast(markdown) end)
+
+    case Task.yield(task, @max_parse_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {:ok, ast}} -> blocks(ast)
+      _failed_or_late -> String.split(markdown, "\n")
+    end
+  end
+
+  # A document that EarmarkParser reads with errors still gives the blocks it could read.
+  defp ast(markdown) do
     {_status, ast, _messages} =
       EarmarkParser.as_ast(markdown, smartypants: false, gfm_tables: true)
 
-    blocks(ast)
+    {:ok, ast}
+  rescue
+    _exception -> :error
   end
 
   defp blocks(nodes) do

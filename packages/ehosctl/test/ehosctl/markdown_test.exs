@@ -57,6 +57,12 @@ defmodule Ehosctl.MarkdownTest do
     assert text("- a \xFF b\n## Fixed") == ~S("- a \xFF b") <> "\n## Fixed"
   end
 
+  test "gives text that EarmarkParser reads for longer than a second as its lines" do
+    notes = String.duplicate("[", 2_000) <> String.duplicate("]", 2_000)
+
+    assert Ehosctl.Markdown.lines(notes) == [notes]
+  end
+
   test "gives text longer than 256 KiB as its lines, which EarmarkParser would read for seconds" do
     notes = "## Fixed\n" <> String.duplicate("x", 256 * 1024)
 
