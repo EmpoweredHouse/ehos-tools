@@ -406,6 +406,20 @@ defmodule Ehosctl.NoticeTest do
       assert license_reads(provider) == 4
     end
 
+    test "says nothing to another sign-in from what one sign-in read, and reads it again for it",
+         %{provider: provider, opts: opts, notice: notice, plain: plain} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      # Another sign-in on this computer, for which EHOS does not answer: what the first one read
+      # is kept, and not said to it.
+      signed_in_again(opts, "2026-10-11T09:30:00Z")
+      api(provider, "GET", "/api/v1/license", 500, %{"error" => "internal", "message" => "Down."})
+
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
+      assert license_reads(provider) == 2
+    end
+
     test "never under --json or in CI", %{opts: opts, notice: notice} do
       {0, json, ""} = ehosctl(["roles", "--json"], opts)
       assert ehosctl(["roles", "--json"], Keyword.put(opts, :notice, notice)) == {0, json, ""}
@@ -421,6 +435,14 @@ defmodule Ehosctl.NoticeTest do
     "\e[33m! No license is in force on #{name}.\e[0m\n" <>
       "  Run `ehosctl license register --installation #{name}` to get its Community license, " <>
       "or open #{provider.issuer}/installation/license.\n"
+  end
+
+  # Gives the sign-in to the installation `local` another time, as a new sign-in does.
+  defp signed_in_again(opts, at) do
+    path = Path.join(opts[:config_dir], "config.json")
+    config = path |> File.read!() |> JSON.decode!()
+    config = put_in(config, ["installations", "local", "sign_in", "signed_in_at"], at)
+    File.write!(path, JSON.encode!(config))
   end
 
   defp license_reads(provider), do: length(FakeProvider.requests(provider, "GET /api/v1/license"))
