@@ -20,6 +20,7 @@ defmodule Ehosctl.ExportReview do
   # What this ehosctl knows of eh-os D-260.
   @states ~w(exported paused none)
   @value_changes ~w(starts stops exit personal)
+  @exits ~w(plain pseudonym)
 
   # As many code points of a label as are shown.
   @label_shown 60
@@ -180,9 +181,15 @@ defmodule Ehosctl.ExportReview do
   defp documents(_change, _neither), do: []
 
   defp value(view_change, value) do
-    said = [leaves(view_change, value) | marks(value) ++ later_changes(value["change"])]
+    said =
+      [leaves(view_change, value) | later_exit(value["to"])] ++
+        marks(value) ++ later_changes(value["change"])
+
     line([value["field"] | value["path"]], said, value["label"])
   end
+
+  defp later_exit(to) when is_nil(to) or to in @exits, do: []
+  defp later_exit(_later), do: ["This ehosctl does not know that way to leave."]
 
   defp later_changes(change) when change in @value_changes, do: []
   defp later_changes(change), do: [later_change(change)]
