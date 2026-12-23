@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Fixed
-body: '`ehosctl role-bindings bind` with several roles and `--json` no longer fails when EHOS does not answer for a role. The refusal of that role has its sentence, and the commands to run are under `what_to_do`.'
+body: |-
+    `ehosctl role-bindings bind` with several roles and `--json` no longer fails when EHOS does not answer for a role. The refusal of that role has its sentence, and the commands to run are under `what_to_do`.
 time: 2026-12-23T10:44:09.427692+01:00
 custom:
     Breaking: "No"
