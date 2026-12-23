@@ -236,6 +236,17 @@ defmodule Ehosctl.RefusalTest do
               )}
   end
 
+  test "an error that already says what to do in advice keeps it, and says the added commands" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+    more = Failure.new(" Decided.", advice: "To see its state, run:", to_do: ["ehosctl apps"])
+
+    assert Refusal.added({:error, :failed, advised}, more) ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided. To see its state, run: `ehosctl apps`.",
+                advice: "Run the command in the project's directory."
+              )}
+  end
+
   test "every code refusals.md names has its kind" do
     for {kind, codes} <- @refusals_md, code <- codes do
       assert {code, Refusal.kind(code)} == {code, kind}
