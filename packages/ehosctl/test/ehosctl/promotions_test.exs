@@ -259,6 +259,7 @@ defmodule Ehosctl.PromotionsTest do
              callers services_hosts kind service_callers assistants assistants_opened_earlier
              assistants_changed)
         )
+        |> update_in(["diff"], &Map.delete(&1, "capabilities_opened"))
 
       api(provider, "GET", @review_path, 200, older)
 
@@ -476,7 +477,7 @@ defmodule Ehosctl.PromotionsTest do
 
                The person who asked for this promotion can no longer deploy in production. EHOS records the deployment as theirs, so nobody can approve it. Ask for the promotion again.
 
-               This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
+               This promotion changes the authority of the application, and opens capabilities to an AI assistant. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
 
                This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
                  - ledger.void
@@ -1084,20 +1085,44 @@ defmodule Ehosctl.PromotionsTest do
              """
     end
 
-    test "names the change of authority as a reason too, and asks nothing of a person who " <>
-           "holds the right",
+    test "names each reason for the right to register that holds, and none that it does not know",
          %{provider: provider, opts: opts} do
-      both = %{exporting(ei_export()) | "authority" => "changed"}
-      api(provider, "GET", @review_path, 200, both)
+      authority = "changes the authority of the application"
+      opens = "opens capabilities to an AI assistant"
+      data = "lets more personal data leave the installation"
 
-      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      right =
+        ", you also need the right to register the application in production. Ask for the role " <>
+          "ehos.registrar there."
 
-      assert notice(stdout, "This promotion ") ==
-               "This promotion changes the authority of the application, and lets more personal " <>
-                 "data leave the installation. To approve it, you also need the right to " <>
-                 "register the application in production. Ask for the role ehos.registrar there."
+      for {changed, opened, widens, start} <- [
+            {"changed", [], true, "This promotion #{authority}, and #{data}. To approve it"},
+            {"unchanged", ["ledger.post"], false, "This promotion #{opens}. To approve it"},
+            {"unchanged", ["ledger.post"], true,
+             "This promotion #{opens}, and #{data}. To approve it"},
+            {"changed", ["ledger.post"], true,
+             "This promotion #{authority}, #{opens}, and #{data}. To approve it"},
+            {"unchanged", [], false, "To approve this promotion"}
+          ] do
+        review =
+          %{ei_export() | "widens" => widens}
+          |> exporting()
+          |> Map.merge(%{
+            "authority" => changed,
+            "register" => %{"needed" => true, "held" => false}
+          })
+          |> put_in(["diff", "capabilities_opened"], opened)
 
-      held = %{both | "register" => %{"needed" => true, "held" => true}}
+        api(provider, "GET", @review_path, 200, review)
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        assert notice(stdout, start) == start <> right
+      end
+    end
+
+    test "asks nothing of a person who holds the right to register",
+         %{provider: provider, opts: opts} do
+      held = %{exporting(ei_export()) | "register" => %{"needed" => true, "held" => true}}
       api(provider, "GET", @review_path, 200, held)
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
@@ -1257,7 +1282,8 @@ defmodule Ehosctl.PromotionsTest do
         "grants_widened" => %{},
         "grants_narrowed" => %{},
         "egress_added" => ["mail.example.com:587"],
-        "egress_removed" => []
+        "egress_removed" => [],
+        "capabilities_opened" => ["ledger.flag_entry"]
       },
       "described" => %{
         "roles_added" => [],
@@ -1325,6 +1351,7 @@ defmodule Ehosctl.PromotionsTest do
       Map.merge(review(), %{
         "authority" => "unchanged",
         "assistants" => [],
+        "diff" => Map.delete(review()["diff"], "capabilities_opened"),
         "register" => %{"needed" => is_map(export) and export["widens"] == true, "held" => false},
         "ei_export" => export
       })
@@ -1491,6 +1518,7 @@ defmodule Ehosctl.PromotionsTest do
     |> put_in(["promotion", "application"], "invoice-pdf")
     |> put_in(["promotion", "candidate_environment"], "invoice-pdf-try")
     |> put_in(["diff", "capabilities_added"], [])
+    |> update_in(["diff"], &Map.delete(&1, "capabilities_opened"))
     |> put_in(["diff", "egress_added"], [])
   end
 
@@ -1513,6 +1541,7 @@ defmodule Ehosctl.PromotionsTest do
     })
     |> put_in(["promotion", "application"], "invoice-pdf")
     |> put_in(["diff", "capabilities_added"], [])
+    |> update_in(["diff"], &Map.delete(&1, "capabilities_opened"))
     |> put_in(["diff", "egress_added"], ["api.office.example:443"])
   end
 

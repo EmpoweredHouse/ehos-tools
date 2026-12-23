@@ -11,8 +11,9 @@ defmodule Ehosctl.Approve do
   nothing, as the console offers no button then, and says why. Otherwise it asks, unless `--yes`,
   where a person can answer; where nobody can, as in a job, it approves nothing without `--yes`.
   Then it sends `POST /api/v1/promotions/:id/approve`, which needs `ehos.release.approve` in that
-  production environment, and `ehos.application.register` there too when the authority changes
-  (eh-os D-119).
+  production environment, and `ehos.application.register` there too when the review says so
+  (`register`): the promotion changes the authority, opens a capability to an AI assistant, or
+  lets more personal data leave the installation (eh-os D-119).
 
   EHOS answers with the production deployment it decided, which `approve` follows until it is
   active, failed, superseded or ten minutes pass, as `ehosctl deploy` does

@@ -39,6 +39,7 @@ The console shows the same promotions on the page of the application, and on its
 - To approve or refuse a promotion, hold `ehos.release.approve` in that production environment. To
   approve one of these promotions, also hold `ehos.application.register` there:
   - a promotion that changes the authority of the application;
+  - a promotion that opens a capability of the application to AI assistants;
   - a promotion that lets more personal data leave the installation.
 
 ## List the candidates and promotions of an application

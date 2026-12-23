@@ -275,8 +275,14 @@ defmodule Ehosctl.PromotionReview do
 
   defp keep_if(review, _key, _keep), do: review
 
+  # `Review` does not hold `capabilities_opened`, a reason for the right to register.
   defp keep_side(%{"diff" => nil} = review), do: review
-  defp keep_side(review), do: Map.merge(review, Review.kept(review))
+
+  defp keep_side(%{"diff" => diff} = review) do
+    kept = Review.kept(review)
+    opened = Map.take(diff, ["capabilities_opened"])
+    Map.merge(review, %{kept | "diff" => Map.merge(kept["diff"], opened)})
+  end
 
   @doc """
   The review as a person reads it: what the approval would promote, as an outcome
@@ -445,8 +451,8 @@ defmodule Ehosctl.PromotionReview do
          to
        ),
        do:
-         "This promotion #{widened(review)}. To approve it, you also need the right to register " <>
-           "the application in #{to}. Ask for the role ehos.registrar there."
+         "#{for_the_right(right_reasons(review))}, you also need the right to register the " <>
+           "application in #{to}. Ask for the role ehos.registrar there."
 
   # eh-os D-214: what the candidate opens to an AI assistant that only an earlier deployment there
   # hides. The list of changes, against the newest deployment, does not show it opened.
@@ -501,17 +507,27 @@ defmodule Ehosctl.PromotionReview do
 
   defp notice(_notice, _review, _promotion, _to), do: nil
 
-  # Why the approval needs the right to register: another authority, which a capability opened to
-  # an assistant counts as (eh-os D-214), or personal data that starts to leave (D-260).
-  defp widened(%{"ei_export" => %{"widens" => true}, "authority" => "unchanged"}),
-    do: "lets more personal data leave the installation"
+  # Each reason EHOS has to ask the approver for the right to register: another authority (eh-os
+  # D-119), a capability opened to an assistant (D-214), personal data that starts to leave (D-260).
+  defp right_reasons(review) do
+    for {true, reason} <- [
+          {review["authority"] == "changed", "changes the authority of the application"},
+          {match?([_ | _], review["diff"]["capabilities_opened"]),
+           "opens capabilities to an AI assistant"},
+          {match?(%{"widens" => true}, review["ei_export"]),
+           "lets more personal data leave the installation"}
+        ],
+        do: reason
+  end
 
-  defp widened(%{"ei_export" => %{"widens" => true}}),
-    do:
-      "changes the authority of the application, and lets more personal data leave the " <>
-        "installation"
+  # A later EHOS may ask for the right for a reason that this ehosctl does not know.
+  defp for_the_right([]), do: "To approve this promotion"
+  defp for_the_right([reason]), do: "This promotion #{reason}. To approve it"
 
-  defp widened(_review), do: "changes the authority of the application"
+  defp for_the_right(reasons) do
+    {last, others} = List.pop_at(reasons, -1)
+    "This promotion #{Enum.join(others, ", ")}, and #{last}. To approve it"
+  end
 
   # eh-os D-175: the callers of a utility service whose promotion adds a host, each named or
   # "an application you may not open" once, as EHOS names them.
