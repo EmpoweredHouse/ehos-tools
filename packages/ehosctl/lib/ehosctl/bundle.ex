@@ -204,9 +204,9 @@ defmodule Ehosctl.Bundle do
   defp left_out(_bundle, :ei_export, url),
     do: [
       {"#{Refusal.shown(url)} does not take export documents yet.",
-       "Its EHOS does not read #{@v4}, so ehosctl leaves #{@ei_export} out of what it sends. A " <>
-         "recipient outside the installation gets no rows from this build. After the operator " <>
-         "upgrades EHOS, send the bundle again."}
+       "Its EHOS does not read #{@v4}, so ehosctl leaves #{@ei_export} out of what it sends. No " <>
+         "view of the application then leaves the installation. After the operator upgrades " <>
+         "EHOS, send the bundle again."}
     ]
 
   @doc """

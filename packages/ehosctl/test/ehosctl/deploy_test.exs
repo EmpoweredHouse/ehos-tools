@@ -1462,8 +1462,8 @@ defmodule Ehosctl.DeployTest do
                  "head" => "#{provider.issuer} does not take export documents yet.",
                  "explanation" =>
                    "Its EHOS does not read ehos.bundle/v4, so ehosctl leaves ei_export.json " <>
-                     "out of what it sends. A recipient outside the installation gets no rows " <>
-                     "from this build. After the operator upgrades EHOS, send the bundle again."
+                     "out of what it sends. No view of the application then leaves the " <>
+                     "installation. After the operator upgrades EHOS, send the bundle again."
                }
              ]
 

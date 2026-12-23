@@ -23,8 +23,8 @@ defmodule Ehosctl.BuildsTest do
               "the operator upgrades EHOS."
   # What it says when the installation's EHOS does not read ehos.bundle/v4.
   @export_left_out "Its EHOS does not read ehos.bundle/v4, so ehosctl leaves ei_export.json " <>
-                     "out of what it sends. A recipient outside the installation gets no rows " <>
-                     "from this build. After the operator upgrades EHOS, send the bundle again."
+                     "out of what it sends. No view of the application then leaves the " <>
+                     "installation. After the operator upgrades EHOS, send the bundle again."
   # A value with what a shell expands, a quote that ends a word, and a character a terminal acts on.
   @odd "x$(id)'\e"
   # How a build from GitHub's token is printed.
@@ -406,8 +406,9 @@ defmodule Ehosctl.BuildsTest do
       paused = %{
         "state" => "paused",
         "reasons" => [
-          "export document: /application: is not ledger",
-          "export document: /views/0/label: holds \e[2J"
+          "export document: /views/0/title: names note, which is not a field of the view that leaves",
+          "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
+            "document describes the application it comes with"
         ]
       }
 
@@ -421,8 +422,10 @@ defmodule Ehosctl.BuildsTest do
         "EHOS registered the build, and you can deploy it. In an environment that runs the " <>
           "build, no view of ledger leaves the installation. Correct what the reasons name, " <>
           "then register a new build. The reasons:\n" <>
-          "- export document: /application: is not ledger\n" <>
-          ~S(- "export document: /views/0/label: holds \e[2J")
+          "- export document: /views/0/title: names note, which is not a field of the view " <>
+          "that leaves\n" <>
+          ~S(- "export document: /application: is orders\e[2J, and the manifest deploys ledger; a ) <>
+          ~S(document describes the application it comes with")
 
       assert ehosctl(command, opts) ==
                {0, registered_said(),
@@ -820,7 +823,8 @@ defmodule Ehosctl.BuildsTest do
 
     test "asks for one ref's builds, at most so many, and keeps the fields it reads under --json",
          %{provider: provider, opts: opts} do
-      build = build(%{"ei_export" => %{"state" => "paused", "reasons" => ["export document: /"]}})
+      reasons = ["export document: the export document must be a JSON object"]
+      build = build(%{"ei_export" => %{"state" => "paused", "reasons" => reasons}})
       answer(provider, "GET", 200, %{"builds" => [Map.put(build, "extra", 1)]})
 
       {0, stdout, ""} =

@@ -167,6 +167,9 @@ Read the values that have a mark first:
 | Free text | A person can type anything in it. EHOS removes no names from it. |
 | An identifier | The contract does not say whose it is. It can identify a person. |
 
+The review also names a value that leaves as before, when the contract now marks it as personal
+data, or no longer does.
+
 If more personal data starts to leave, the review names these values. The person who approves the
 promotion must then hold both `ehos.release.approve` and `ehos.application.register` in production.
 
@@ -175,8 +178,8 @@ review says so, with the reasons of EHOS. A recipient still gets the description
 that EHOS writes.
 
 The review compares what leaves, not the contracts. If a value starts to leave because its contract
-no longer marks it as personal data, the review shows it with no mark. To find such a change, read
-the changes of the code.
+no longer marks it as personal data, the review shows it without the mark for personal data. To
+find such a change, read the changes of the code.
 
 The review shows nothing about recipients for a utility service. It also shows nothing if the EHOS
 of the installation does not compare the views yet.

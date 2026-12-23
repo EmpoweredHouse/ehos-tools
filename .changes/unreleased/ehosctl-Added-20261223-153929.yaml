@@ -6,8 +6,8 @@ body: |-
       document says which data of the application a recipient outside the installation can read.
       `ehosctl` checks it against `bundle.json` and sends it with the build or the deployment. If
       the EHOS of the installation does not take export documents yet, `ehosctl` leaves the
-      document out and writes a warning: a recipient gets no rows from that build. Then
-      `builds register` sends the bundle under an index of an earlier version. If EHOS gives no
+      document out, and warns that no view of the application then leaves the installation.
+      `builds register` then sends the bundle under an index of an earlier version. If EHOS gives no
       clear answer to whether it takes them, `ehosctl` sends nothing and fails. If EHOS refuses the
       export document of a build, it keeps the build, and `builds register` writes a warning with
       the reasons.

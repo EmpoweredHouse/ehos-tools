@@ -985,7 +985,8 @@ defmodule Ehosctl.PromotionsTest do
          %{provider: provider, opts: opts} do
       exported = %{"state" => "exported", "reasons" => []}
       none = %{"state" => "none", "reasons" => []}
-      paused = %{"state" => "paused", "reasons" => ["export document: /views: is no list"]}
+      reason = "export document: the export document must be a JSON object"
+      paused = %{"state" => "paused", "reasons" => [reason]}
       nothing = "It changes nothing in the views that leave the installation.\n"
 
       no_view =
@@ -994,7 +995,7 @@ defmodule Ehosctl.PromotionsTest do
 
       refused = """
       EHOS refused the export document of the candidate, for these reasons:
-      - export document: /views: is no list
+      - #{reason}
       """
 
       for {from, to, said} <- [
@@ -1019,7 +1020,13 @@ defmodule Ehosctl.PromotionsTest do
       documents = %{"from" => true, "to" => false}
       stops = %{view("orders", "stops", []) | "document" => documents}
       stopped = %{unchanged(nil, nil) | "views" => [stops]}
-      reasons = ["export document: /application: is not ledger", "export document: /x: \e[2J"]
+
+      reasons = [
+        "export document: /views/0/title: names note, which is not a field of the view that leaves",
+        "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
+          "document describes the application it comes with"
+      ]
+
       no_view = "With this version, no view of ledger leaves the installation from production"
 
       for {to, why} <- [
@@ -1028,8 +1035,8 @@ defmodule Ehosctl.PromotionsTest do
                ~S"""
                .
                EHOS refused the export document of the candidate, for these reasons:
-               - export document: /application: is not ledger
-               - "export document: /x: \e[2J"
+               - export document: /views/0/title: names note, which is not a field of the view that leaves
+               - "export document: /application: is orders\e[2J, and the manifest deploys ledger; a document describes the application it comes with"
                """},
             {%{"state" => "none", "reasons" => []},
              no_view <> ", because the candidate has no export document.\n"}
@@ -1046,7 +1053,8 @@ defmodule Ehosctl.PromotionsTest do
 
     test "says that no view leaves production now when EHOS refused the export document there",
          %{provider: provider, opts: opts} do
-      paused = %{"state" => "paused", "reasons" => ["export document: /views: is empty"]}
+      reason = "export document: the export document must be a JSON object"
+      paused = %{"state" => "paused", "reasons" => [reason]}
       exported = %{"state" => "exported", "reasons" => []}
       starts = view("orders", "starts", [value("id", %{})])
       export = %{unchanged(paused, exported) | "views" => [starts]}
