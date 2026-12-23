@@ -237,6 +237,9 @@ defmodule Ehosctl.PromotionsTest do
                                                    The contract opens it.
                                                    Guidance before: Ask for the amount.
                                                    Guidance after: Ask for the amount and the account.
+
+             Next:
+               ehosctl refuse #{@promotion} --reason REASON --installation local
              """
     end
 
@@ -371,7 +374,6 @@ defmodule Ehosctl.PromotionsTest do
              )
 
       for undecidable <- [
-            Map.put(decidable, "approvable", false),
             Map.put(decidable, "may_approve", false),
             put_in(decidable, ["promotion", "state"], "approved")
           ] do
@@ -379,6 +381,19 @@ defmodule Ehosctl.PromotionsTest do
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
         refute stdout =~ "Next:"
       end
+    end
+
+    test "offers only refuse for a promotion that nobody can approve now",
+         %{provider: provider, opts: opts} do
+      stale = Map.merge(review(), %{"self" => false, "approvable" => false})
+      api(provider, "GET", @review_path, 200, stale)
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert String.ends_with?(
+               stdout,
+               "\n\nNext:\n  ehosctl refuse #{@promotion} --reason REASON --installation local\n"
+             )
     end
 
     test "says that production's side is not shown to someone who does not act there",
@@ -659,6 +674,9 @@ defmodule Ehosctl.PromotionsTest do
              In production
              Version in force now   <none>
              What it changes        It adds or removes no host outside the installation.
+
+             Next:
+               ehosctl refuse #{@promotion} --reason REASON --installation local
              """
 
       {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
@@ -694,6 +712,9 @@ defmodule Ehosctl.PromotionsTest do
              In production
              Version in force now   <none>
              What it changes        hosts outside the installation added: api.office.example:443
+
+             Next:
+               ehosctl refuse #{@promotion} --reason REASON --installation local
              """
     end
 

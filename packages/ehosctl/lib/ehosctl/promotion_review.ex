@@ -300,14 +300,14 @@ defmodule Ehosctl.PromotionReview do
   end
 
   @doc """
-  Whether a person who read `review` may approve or refuse its promotion now: it waits, and
-  EHOS says neither that they may not approve it nor that nobody can.
+  What a person who read `review` may decide now: refuse a promotion that waits, unless EHOS
+  says they may not approve it, and approve it too, unless EHOS also says nobody can.
   """
-  @spec decidable?(t()) :: boolean()
-  def decidable?(%{"promotion" => %{"state" => "requested"}} = review),
-    do: review["may_approve"] != false and review["approvable"] != false
-
-  def decidable?(_review), do: false
+  @spec decisions(t()) :: [:approve | :refuse]
+  def decisions(%{"promotion" => %{"state" => "requested"}, "may_approve" => false}), do: []
+  def decisions(%{"promotion" => %{"state" => "requested"}, "approvable" => false}), do: [:refuse]
+  def decisions(%{"promotion" => %{"state" => "requested"}}), do: [:approve, :refuse]
+  def decisions(_review), do: []
 
   defp heading(promotion),
     do:

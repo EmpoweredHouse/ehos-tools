@@ -380,13 +380,14 @@ defmodule Ehosctl.Promotions do
 
   # What a person who may decide does next, with the promotion EHOS named.
   defp decide(review, installation) do
-    if PromotionReview.decidable?(review) do
-      id = Shell.word(review["promotion"]["id"])
+    id = Shell.word(review["promotion"]["id"])
 
-      Output.next([
-        Config.command("ehosctl approve #{id}", installation),
-        Config.command("ehosctl refuse #{id} --reason REASON", installation)
-      ])
+    case PromotionReview.decisions(review) do
+      [] -> nil
+      decisions -> Output.next(Enum.map(decisions, &Config.command(decision(&1, id), installation)))
     end
   end
+
+  defp decision(:approve, id), do: "ehosctl approve #{id}"
+  defp decision(:refuse, id), do: "ehosctl refuse #{id} --reason REASON"
 end

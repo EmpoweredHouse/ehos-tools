@@ -128,7 +128,8 @@ the same parts as the review in the console, in this order:
 EHOS shows the part about production only to a person who can deploy, register or approve in that
 production environment. For anyone else, the review says so.
 
-If you can decide the promotion now, the review ends with the two commands under `Next:`:
+If you can decide the promotion now, the review ends with the commands under `Next:`. If nobody
+can approve the promotion now, `Next:` gives only `ehosctl refuse`.
 
 ```text
 Next:
