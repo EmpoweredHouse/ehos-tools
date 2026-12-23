@@ -179,9 +179,9 @@ It works when the run on `main` passes every job (`check`, `image` for each arch
 building the image.
 
 - **The run published no image and no `ehos-deployment`:** it ran on a pull request from a fork,
-  which builds the image to check it. A pull request of the repository publishes too, and is
-  registered once the repository names its installation (the generated `DEVELOPMENT.md`,
-  "Registering builds with EHOS"). A push to another branch starts no run at all.
+  which builds the image to check it. A pull request of the repository publishes too. EHOS knows
+  its builds only after you connect the repository (step 8). A push to another branch starts no run
+  at all.
 
 ## 5 · Sign in
 
@@ -313,37 +313,171 @@ the installation's default template:
 
 ## 8 · Deploy a candidate, and promote it
 
+This step takes the application to production in five parts. Do them in this order. Each part
+needs the result of the one before it. The
+[glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
+defines the words of this step.
+
+| Part | How often |
+| --- | --- |
+| Register the application | One time |
+| Connect the repository | One time for the repository, and one time for each developer |
+| Set the secrets | When `ehos.yaml` names a new secret, or a value changes |
+| Deploy a candidate | For each version |
+| Promote it | For each version that goes to production |
+
+### Register the application
+
+EHOS must know the application before it makes an environment for it, trusts its repository or
+keeps its secrets. Take the application manifest from the run of CI on `main`, and register it:
+
 ```sh
 rm -rf _build/deploy
 gh run download "$(gh run list -w ci.yml -e push -b main -s success -L 1 --json databaseId -q '.[0].databaseId')" \
   -n ehos-deployment -D _build/deploy
-ehosctl apps register _build/deploy/ehos.bundle/ehos.manifest.json   # the first time
-ehosctl env create shop-try --app shop                               # once, while it lives
+ehosctl apps register _build/deploy/ehos.bundle/ehos.manifest.json
+```
+
+It works when `ehosctl apps show shop` lists one version. The version runs nowhere yet.
+
+`gh run download` does not write over an earlier download, so `rm` removes it first. A project made
+before `ehos_app` 0.22.0 has `ehos.manifest.json` and `ehos.graph/` there instead of
+`ehos.bundle/`. Move its `ehos_app` first (the generated `DEVELOPMENT.md`, "Keeping it current").
+
+- **A refusal for `ehos.application.register`:** a new application needs this capability on the
+  whole platform. Ask the **administrator** to run the command. The administrator can then bind you
+  a role that does the rest of this step, in this application alone:
+
+  ```sh
+  ehosctl role-bindings bind ehos.application_administrator --to you@example.com --app shop
+  ```
+
+### Connect the repository
+
+After this part, CI registers each build with EHOS, and you deploy a build by its commit. The
+repository keeps no key to EHOS: CI uses the token that GitHub gives each job. CI registers builds
+and deploys none, unless you also turn on
+[previews of pull requests](../packages/ehosctl/docs/commands/github-actions.md#deploy-from-a-job).
+
+1. Protect `main` on GitHub, under **Settings**, **Rules**, **Rulesets**. Require a pull request
+   before a merge, block force pushes, and leave the bypass list empty. A run on `main` reaches each
+   ephemeral environment of the application, so only a merged pull request may change `main`.
+2. Trust the repository, for its pull requests and for `main`:
+
+   ```sh
+   ehosctl trusts add --app shop --repo EmpoweredHouse/shop \
+     --ref 'refs/pull/*/merge' --ref refs/heads/main
+   ```
+
+   EHOS warns about pull requests, and about a branch beside them. The ruleset answers the warning
+   about the branch. For the other, keep the setting "Send write tokens to workflows from fork pull
+   requests" off in the repository.
+3. Link your GitHub account. EHOS accepts a run only from an account that is linked to a person who
+   can deploy the application:
+
+   ```sh
+   ehosctl github link
+   ```
+
+4. Name the installation in the repository. Set the second variable only if the installation has a
+   CA of its own:
+
+   ```sh
+   gh variable set EHOSCTL_URL --body https://ehos.example.com
+   gh variable set EHOSCTL_CA_PEM < ca.crt
+   ```
+
+5. Merge a pull request to `main`, and wait for its run. Then list the builds:
+
+   ```sh
+   ehosctl builds list shop --ref refs/heads/main
+   ```
+
+It works when the list shows the commit that you merged.
+
+- **A run on a pull request fails at "Register the build":** the most frequent cause is a GitHub
+  account that is not linked. The person who started the run does so with `ehosctl github link`,
+  then runs the failed job again.
+- **A run on `main` passes and registers no build:** the summary of the run gives the cause. The
+  GitHub account is not linked, or the trust does not accept `refs/heads/main`.
+- **The trust accepts pull requests only:** remove it with `ehosctl trusts remove`, and add it with
+  both refs. `ehosctl trusts list --app shop` gives its id.
+
+More about trusts:
+[Deploying from GitHub Actions](../packages/ehosctl/docs/commands/github-actions.md).
+
+### Set the secrets
+
+Do this part only if `needs.secrets` in `ehos.yaml` names a secret. The new application names
+none. If a secret has no value, EHOS refuses the deployment with `secret_unresolved` and names
+the secret.
+
+Never put a value in the command itself, because another process can read it. Send it through a
+pipe, here from the clipboard on macOS:
+
+```sh
+pbpaste | ehosctl secrets set smtp_password --app shop --template sandbox
+pbpaste | ehosctl secrets set smtp_password --app shop --env production
+```
+
+- **`--template`** sets the value for each ephemeral environment made from that environment
+  template. `ehosctl env template list` names the environment templates.
+- **`--env`** sets the value for one environment. Production gets only its own value.
+
+It works when `ehosctl secrets list --app shop --env production` names each secret. EHOS never
+shows a value again. A new value restarts the deployments that use the secret, unless `ehos.yaml`
+pins a version of it. Other ways to give a value:
+[Secrets](../packages/ehosctl/docs/commands/secrets.md).
+
+### Deploy a candidate
+
+A version reaches production only after it runs in an ephemeral environment. The deployment there
+is a candidate.
+
+```sh
+ehosctl env create shop-try --app shop --ttl 3d
+ehosctl deploy shop --env shop-try --build latest --ref refs/heads/main
+```
+
+`env create` makes the environment from the default environment template of the installation. Do it
+one time. A later deployment to `shop-try` replaces the candidate there, and withdraws a promotion
+that waits for it.
+
+- **Keep the name of the environment short.** The name of the database schema holds the names of the
+  application and of the environment. EHOS refuses a schema name that is too long.
+- **The environment expires.** `--ttl` says when. To give it more time, run
+  `ehosctl env extend shop-try --ttl 3d`. EHOS removes an expired environment with its data.
+- **An application has a maximum number of ephemeral environments**, 3 by default. A preview of an
+  open pull request uses one of them.
+
+`deploy` waits for at most 10 minutes. EHOS makes the database schema, runs the migrations, starts
+the application and seeds it with `priv/repo/seeds.exs`. The deployment works when it ends like
+this and exits 0:
+
+```text
+==> Waiting until the deployment is active, for at most 10 minutes
+==> State of the deployment: activating
+==> State of the deployment: active
+
+✓ Deployment 5f0c… is active in shop-try.
+  Address   https://shop.shop-try.ehos.example.com
+```
+
+The first deployment in each new environment also puts the roles of the application in force there,
+so it needs `ehos.application.register` and `ehos.application.deploy`. To use the application at
+its address, bind yourself one of its roles in `shop-try` (step 9).
+
+#### Deploy an image by hand
+
+If the repository is not connected yet, deploy the image that you downloaded with the manifest:
+
+```sh
 ehosctl deploy shop --env shop-try --bundle _build/deploy/ehos.bundle --preview
 ehosctl deploy shop --env shop-try --image "$(cat _build/deploy/image)" --bundle _build/deploy/ehos.bundle
 ```
 
-`gh run download` refuses to write over an earlier download, hence the `rm`. The preview sends
-only the manifest and the assistant document of the bundle. The deployment's `--bundle` sends what
-`ehosctl verify` wrote in CI beside the image: the manifest and each of shop's graph documents, its
-domain's, which EHOS draws in the environment's landscape of applications, and each contract's and
-process module's, which the console shows inside shop. A project made before `ehos_app` 0.22.0
-has `ehos.manifest.json` and `ehos.graph/` there instead: moving its `ehos_app` to 0.22.0 or later
-and running the installer again moves it (the generated `DEVELOPMENT.md`, "Keeping it current"). Once shop's repository names the
-installation, in its variables `EHOSCTL_URL` and, for an installation with a CA of its own,
-`EHOSCTL_CA_PEM`, and EHOS trusts it on `main` (the generated `DEVELOPMENT.md`, "Registering builds
-with EHOS"), CI registers each build with EHOS 0.22.0 or later, and `ehosctl deploy shop --env
-shop-try --build latest --ref refs/heads/main` deploys `main`'s newest instead, named by its
-commit wherever it is shown (eh-os D-146). `apps register` keeps the manifest as
-shop's first version, which EHOS needs before it makes shop an environment; it needs
-`ehos.application.register`. `env create` makes an ephemeral environment of `shop` from the
-installation's default template, once: a later version is deployed to the same environment while it
-lives, and replaces the candidate there, withdrawing any promotion asked for it. It expires in a day
-unless `ehosctl env extend shop-try --ttl 3d` gives it longer, from now, up to the installation's
-maximum, and an application has three by default, and a repository that turns on previews of pull
-requests uses one for each open pull request (the generated `DEVELOPMENT.md`, "Previews of pull
-requests"). `--preview` deploys nothing. It shows what the deployment would do and every reason
-EHOS would refuse it, and exits 1 when it would be refused:
+`--preview` deploys nothing. It shows what the deployment would do and every reason EHOS would
+refuse it, and exits 1 when it would be refused:
 
 ```text
 · What a deployment of shop to shop-try would do. ehosctl deployed nothing.
@@ -357,86 +491,65 @@ Next:
   ehosctl deploy shop --env shop-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --image IMAGE --installation shop
 ```
 
-The first deployment in each new environment also registers the application there: the preview
-shows what its roles grant, and it needs `ehos.application.register` besides
-`ehos.application.deploy`. `deploy` then
-waits, for at most ten minutes, while EHOS makes the application's schema and roles, runs its
-migrations and starts it, and seeds it (`priv/repo/seeds.exs`, since this environment is
-ephemeral). The seed of an application from `ehos_app` 0.49.0 or later needs EHOS 0.42.0 or later.
-On an earlier EHOS it fails, and the environment does not start. The deployment works when it ends
-like this and exits 0:
+EHOS cannot check which commit such an image came from. To show it with the deployment, state it
+with `--commit` and `--ref`.
 
-```text
-==> Waiting until the deployment is active, for at most 10 minutes
-==> State of the deployment: activating
-==> State of the deployment: active
+### Promote it
 
-✓ Deployment 5f0c… is active in shop-try.
-  Address   https://shop.shop-try.ehos.example.com
-```
-
-Try it there. Then promote it, in the console or with `ehosctl` (below): in the console, on shop's
-page, **Candidates and promotions** lists the candidate; choose **Promote to production**. Its **process owner**, someone the
-**administrator** bound `ehos.process_owner` on shop, finds it under **Approvals** (called
-**Promotions** before EHOS 0.24.0) and, from 0.24.0, is mailed a link to it if they have signed in
-before, did not ask for the promotion themselves and, with four eyes on, did not deploy it
-([eh-os D-151](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)).
-They review what the approval binds to, and approve it. This first promotion puts shop's roles and
-capabilities in force in production, as any later one that changes them does, so its approver also
-holds `ehos.application.register` there
-([eh-os D-119](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)).
-So before it, the administrator binds the process owner `ehos.registrar` there too, a role EHOS has
-from 0.11.0 that holds that capability alone: `ehosctl role-bindings bind ehos.registrar --to
-owner@example.com --app shop --env production`. With `ehos.process_owner`, `ehos.registrar` lets
-them approve such a promotion; it registers no new version, binds no one, and puts no version in
-force by hand, since only a deployment does. Without it **Approvals** does not list the promotion
-for them, though shop's own promotions page still shows it and its review says what is missing. Keep
-`shop-try` alive until the promotion is approved: a candidate whose environment expires is no longer
-one, and its promotion is withdrawn.
-Production's deployment is then decided from the same image and manifest, against production's own
-data and secrets, and
-`ehosctl apps show shop` says when it is active. A new installation runs without four eyes unless
-it turns them on (`ehosctl install --four-eyes`, eh-os D-128): an installation of one person
-approves its own promotion, and each approval is recorded as a self-approval. With four eyes on,
-the approver neither deployed the candidate nor asked for its promotion. `ehosctl status`,
-which needs a platform capability, says which holds from EHOS 0.14.0; an earlier EHOS says
-nothing, so ask the administrator.
-
-From `ehosctl` 0.40.0, the same is done from a terminal:
+Try the candidate at its address. Then ask for its promotion, and have a process owner approve it:
 
 ```sh
-ehosctl promotions shop                                            # the candidate's id
+ehosctl promotions shop                                            # the id of the candidate
 ehosctl promote shop --candidate <deployment id> --env production
 ehosctl promotions --waiting                                       # as the process owner
-ehosctl approve <promotion id>        # prints its review, asks, and waits until it is active
+ehosctl approve <promotion id>
 ```
 
-`approve` sends nothing when the review says the approver cannot approve it, and says why;
-`ehosctl refuse <promotion id> --reason …` refuses it, and `ehosctl promote --withdraw <promotion
-id>` withdraws it ([Promotions](../packages/ehosctl/docs/commands/promotions.md)).
+`promote` changes nothing in production. `approve` prints the review of the promotion, asks, and
+waits until the deployment in production is active. Production gets the image and the manifest of
+the candidate, with the data and the secrets of production. `ehosctl apps show shop` says what runs
+there.
 
-- **`promotion_required`:** a deployment straight to production, which EHOS refuses since 0.9.0;
-  promote a candidate instead (`ehosctl promote`, above).
+- **Who approves:** a person with the role `ehos.process_owner` on shop. The **administrator** binds
+  it. The administrator of the application cannot.
+- **The first promotion needs one more role.** It puts the roles of shop in force in production, so
+  its approver also needs `ehos.application.register` there. Each later promotion that changes the
+  roles needs it too. The role `ehos.registrar` holds that capability alone:
+
+  ```sh
+  ehosctl role-bindings bind ehos.process_owner --to owner@example.com --app shop
+  ehosctl role-bindings bind ehos.registrar --to owner@example.com --app shop --env production
+  ```
+
+- **Four eyes:** if the installation has it on, the approver is not the person who deployed the
+  candidate or asked for the promotion. `ehosctl status` says if it is on.
+- **Keep the candidate until the approval.** If `shop-try` expires first, EHOS withdraws the
+  promotion.
+
+To refuse or withdraw a promotion: [Promotions](../packages/ehosctl/docs/commands/promotions.md).
+
+### If EHOS refuses, or the deployment fails
+
+- **`promotion_required`:** you deployed straight to production. Promote a candidate instead.
 - **`needs.database: … has no resource bound for a postgres database`:** step 7.
-- **A refusal for a capability you do not hold** (`ehos.application.register` at `apps register`
-  or a first deployment, or `ehos.application.deploy`): the **administrator** registers the
-  application. After it, they can bind you the application's administrator, in that application
-  alone: `ehosctl role-bindings bind ehos.application_administrator --to you@example.com --app
-  shop`. That role registers and deploys the application and binds its roles to anyone, but not
-  `ehos.process_owner`, which the administrator binds.
+- **`secret_unresolved`:** set the secret that the message names ("Set the secrets").
+- **A refusal for a capability you do not hold:** the **administrator** binds you
+  `ehos.application_administrator` on shop ("Register the application").
 - **`Deployment … failed in shop-try: ProgressDeadlineExceeded: …`, exit 1, after about three
   minutes:** the application did not start. The version deployed before keeps serving, and a first
-  deployment is stopped. Most often the cluster cannot pull the image, since the installation reads
-  packages with one token whose account must see the repository's
-  ([eh-os#219](https://github.com/EmpoweredHouse/eh-os/issues/219)), or the release stops at start.
-  The application's logs are the operator's to read with `kubectl` until EHOS shows them; deploy
-  again once it is fixed.
+  deployment is stopped. Most often the cluster cannot pull the image, or the release stops at start.
+  The installation reads packages with one token, whose account must see the packages of the
+  repository ([eh-os#219](https://github.com/EmpoweredHouse/eh-os/issues/219)).
+  Read what the application wrote with `ehosctl logs shop --env shop-try`. Deploy again once it is
+  fixed.
 - **Exit 5 after ten minutes, with the state it is still in:** EHOS is still working on it.
-  `ehosctl apps history shop --env shop-try` says the state later; a deployment that stays `activating` is the
-  operator's to look into
+  `ehosctl apps history shop --env shop-try` says the state later; a deployment that stays
+  `activating` is the operator's to look into
   ([INSTALLING.md, Troubleshooting](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#troubleshooting)).
 
 ## 9 · Let people in
+
+### Give people a role of the application
 
 ```sh
 ehosctl role-bindings bind shop.clerk --to you@example.com --app shop --env production
@@ -452,6 +565,39 @@ It works when `ehosctl roles` lists `shop.clerk` held by you in `shop`, `product
 
 - **Refused for its scope:** an application's role is bound in one of its environments, so it
   takes both `--app` and `--env`.
+- **`not_in_force`:** no version with that role is in force in that environment. Deploy or promote
+  the application there first.
+
+### Hand the application over to another developer
+
+The other developer can start when shop is registered, also before its first deployment.
+
+1. The **administrator** makes an account for them (step 0), and binds the role that runs the
+   application:
+
+   ```sh
+   ehosctl role-bindings bind ehos.application_administrator --to dev@example.com --app shop
+   ```
+
+   They can now deploy shop in each environment, set its secrets, read its logs and bind its roles.
+   They cannot approve a promotion.
+2. If they also approve promotions, the **administrator** binds `ehos.process_owner` too:
+
+   ```sh
+   ehosctl role-bindings bind ehos.process_owner --to dev@example.com --app shop
+   ```
+
+   If four eyes is on, a second person must approve what they deploy.
+3. Give them write access to the repository on GitHub.
+4. They install `ehosctl` (step 1), sign in (step 5), and link their own GitHub account. Nobody can
+   do this for them:
+
+   ```sh
+   ehosctl github link
+   ```
+
+It works when `ehosctl roles`, which they run, lists `ehos.application_administrator` in `shop`, and
+the run of their next pull request passes "Register the build".
 
 ## 10 · Use it
 
