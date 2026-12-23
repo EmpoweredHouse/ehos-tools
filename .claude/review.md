@@ -352,9 +352,13 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
     needs without the command ends in a full stop (`Failure.pasted/2`).
   - A command left out of the words is left out of `--json` too: filter once, where the result is
     built, and keep the sentence that introduced it.
+  - `Output.mentioned/2` with no `otherwise` gives `""` when it leaves a command out: give the
+    sentence without the command as `otherwise` wherever the words matter without it, or an
+    empty sentence drops an explanation, or leaves `, .` in the sentence around it (#1754).
 - A governed command's offered command names its installation through `Config.command/2`, never
   `--installation #{name}` by hand: in a GitHub Actions job the name is `EHOSCTL_URL`, which no
-  kept installation has, and the pasted command failed (#1148).
+  kept installation has, and the pasted command failed (#1148). That holds for a command named
+  in a sentence through `Output.mentioned/2` too, such as one a preview or a warning names.
 - A date a person reads goes through `Output.date/1`, which also takes `nil` and text that is not
   ISO 8601, and a value that is not there is `Output.none/0` (`<none>`), never `none`, `-`, an
   empty cell or words in brackets. `Ehosctl.ValuesTest` and `Ehosctl.Case.ehosctl/2` fail on a raw
