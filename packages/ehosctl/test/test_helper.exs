@@ -13,6 +13,11 @@ System.put_env(%{"GIT_CONFIG_GLOBAL" => "/dev/null", "GIT_CONFIG_NOSYSTEM" => "1
 {local_vars, 0} = System.cmd("git", ["rev-parse", "--local-env-vars"])
 Enum.each(["GIT_TEMPLATE_DIR" | String.split(local_vars)], &System.delete_env/1)
 
+# Which commands had a run the shapes of T-60 judged, checked once every test has run
+# (`Ehosctl.Shapes.refute_unjudged/1`).
+:ets.new(Ehosctl.Shapes, [:named_table, :public, :set])
+ExUnit.after_suite(fn _result -> Ehosctl.Shapes.refute_unjudged(System.argv()) end)
+
 Ehosctl.FakeKeychain.start()
 Ehosctl.FakeIssuer.make_certificate()
 # A test waits for a message to know that something happened, not to measure how long it took:

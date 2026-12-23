@@ -18,6 +18,9 @@ defmodule Ehosctl.Shapes do
   `@permanent` are the commands whose text stays outside the shapes, each with its reason, and
   `@documents` the ones that print a document another wrote as JSON, whose stdout is exempt for
   good when they do, and whose stderr is still judged.
+
+  Every other command has a run the rules judge: `judged/1` notes each path judged, and
+  `refute_unjudged/1` fails a run of every test that leaves a command without one.
   """
 
   # Text that is not a result in the shapes, for good.
@@ -124,6 +127,89 @@ defmodule Ehosctl.Shapes do
       true -> {nil, path}
     end
   end
+
+  @doc "Notes that a run of the command at `path` was judged, for `refute_unjudged/1`."
+  @spec judged([String.t()]) :: :ok
+  def judged(path) do
+    :ets.insert(__MODULE__, {path})
+    :ok
+  end
+
+  @doc """
+  After a run of every test, fails it, as a failed test does, when a command, or a command mounted
+  under another, has no run the rules judged (`judged/1`): it could print outside the shapes,
+  and no test would see it. A run under `--json` or of help is not judged, and a run of a
+  subcommand of a command that runs bare is not a run of the command. A run that names files,
+  lines or tags runs part of the tests, and is not judged. `argv` are the arguments Mix was run
+  with.
+  """
+  @spec refute_unjudged([String.t()]) :: :ok
+  def refute_unjudged(argv) do
+    judged = for {path} <- :ets.tab2list(__MODULE__), do: path
+    unjudged = unjudged(judged)
+
+    if unjudged != [] and whole_run?(argv) do
+      IO.puts(
+        :stderr,
+        "\nThese commands have no run through ehosctl/2 that the shapes of T-60 judged; " <>
+          "give each a test that runs it, without --json, and the run fails:\n  " <>
+          Enum.map_join(unjudged, "\n  ", &Enum.join(&1, " "))
+      )
+
+      # As `mix test` fails a run: once it has finished, so `mix check` runs its other steps.
+      System.at_exit(fn _status ->
+        IO.puts(:stderr, "Commands with no judged run are listed above (Ehosctl.Shapes).")
+        exit({:shutdown, 1})
+      end)
+    end
+
+    :ok
+  end
+
+  @doc """
+  The paths of the commands, and of the commands mounted under them, that none of the `judged`
+  paths runs, but for those exempt for good. A judged path under a command's path runs it, as
+  a group of subcommands named alone prints its help, unless the command runs bare: then only
+  its own path does.
+  """
+  @spec unjudged([[String.t()]]) :: [[String.t()]]
+  def unjudged(judged) do
+    for {path, command} <- Enum.flat_map(Ehosctl.CLI.commands(), &commands([], &1)),
+        not Enum.any?(@permanent, &List.starts_with?(path, &1)),
+        not Enum.any?(judged, &runs?(&1, path, command)),
+        do: path
+  end
+
+  defp commands(above, command) do
+    Code.ensure_loaded!(command)
+    path = above ++ [Atom.to_string(command.name())]
+    under = if function_exported?(command, :mounted, 0), do: command.mounted(), else: []
+    [{path, command} | Enum.flat_map(under, &commands(path, &1))]
+  end
+
+  defp runs?(path, path, _command), do: true
+
+  defp runs?(judged, path, command),
+    do:
+      List.starts_with?(judged, path) and
+        not (function_exported?(command, :runs_bare?, 0) and command.runs_bare?())
+
+  @doc """
+  Whether `argv`, the arguments Mix was run with, run every test: `mix check`, or `mix test`
+  with no file, tag or other choice of tests, only options that change how they run.
+  """
+  @spec whole_run?([String.t()]) :: boolean()
+  def whole_run?(["check"]), do: true
+  def whole_run?(["test" | args]), do: Enum.all?(how_tests_run(args))
+  def whole_run?(_argv), do: false
+
+  defp how_tests_run(["--seed", seed | args]),
+    do: [seed =~ ~r/\A\d+\z/ | how_tests_run(args)]
+
+  defp how_tests_run([arg | args]),
+    do: [arg in ~w(--warnings-as-errors --trace --cover) | how_tests_run(args)]
+
+  defp how_tests_run([]), do: []
 
   # A JSON array or object, alone on stdout.
   defp document?(stdout) do

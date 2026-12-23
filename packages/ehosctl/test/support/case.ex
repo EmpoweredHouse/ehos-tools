@@ -205,7 +205,8 @@ defmodule Ehosctl.Case do
   @doc """
   Fails when what `argv` printed for a person, `{stdout, stderr}`, breaks a rule of the shapes
   of T-60 (`Ehosctl.Shapes`), unless its command is exempt for good. `--json` is for scripts, and
-  keeps none of them; a document `call` or `graph` prints as JSON keeps none on stdout.
+  keeps none of them; a document `call` or `graph` prints as JSON keeps none on stdout. A judged
+  run counts as its command's (`Ehosctl.Shapes.refute_unjudged/1`).
   """
   @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
   def assert_shaped(argv, {stdout, stderr}) do
@@ -224,7 +225,7 @@ defmodule Ehosctl.Case do
         :ok
 
       judged when judged in [nil, :document] and broken == [] ->
-        :ok
+        Ehosctl.Shapes.judged(path)
 
       _judged ->
         raise ExUnit.AssertionError,

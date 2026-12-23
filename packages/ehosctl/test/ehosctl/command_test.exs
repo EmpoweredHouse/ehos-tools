@@ -224,7 +224,9 @@ defmodule Ehosctl.CommandTest do
   # T-60: `Ehosctl.Case.ehosctl/2` holds what a command prints to the shapes, so a command no
   # test runs through it would print outside them unseen. Read from the sources of the tests
   # that call it, where its command line starts: `~w(server admin key …)` or
-  # `["server", "admin", …`, in the call or in what the test gives it.
+  # `["server", "admin", …`, in the call or in what the test gives it. A fast first check, for a
+  # run of one file: a source that only names a command passes it, and a run of every test
+  # checks that each command had a run the shapes judged (`Ehosctl.Shapes.refute_unjudged/1`).
   test "every command has a test that runs it through ehosctl/2" do
     sources =
       "test/**/*_test.exs"
