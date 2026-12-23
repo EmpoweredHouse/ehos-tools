@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `changelog` and `upgrade` show the notes of a release as text, not as their Markdown source: a heading in bold without its `#`, each item of a list after `•` with its other lines under it, strong text in bold, and a link as its text with its address after it. Code stays between backquotes. `changelog --json` still gives the notes as Markdown.
+time: 2026-12-23T01:36:18.142902+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754
