@@ -420,6 +420,18 @@ defmodule Ehosctl.NoticeTest do
       assert license_reads(provider) == 2
     end
 
+    test "forgets the state when it cannot read it again after a license command, which may " <>
+           "have changed it",
+         %{provider: provider, opts: opts, notice: notice, plain: plain} do
+      opts = Keyword.put(opts, :notice, notice)
+      {0, _plain, _warned} = ehosctl(["roles"], opts)
+
+      api(provider, "GET", "/api/v1/license", 500, %{"error" => "internal", "message" => "Down."})
+      assert {code, "", _refused} = ehosctl(~w(license show), opts)
+      assert code != 0
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
+    end
+
     test "never under --json or in CI", %{opts: opts, notice: notice} do
       {0, json, ""} = ehosctl(["roles", "--json"], opts)
       assert ehosctl(["roles", "--json"], Keyword.put(opts, :notice, notice)) == {0, json, ""}

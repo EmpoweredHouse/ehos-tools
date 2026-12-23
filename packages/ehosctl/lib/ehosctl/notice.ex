@@ -115,7 +115,9 @@ defmodule Ehosctl.Notice do
     written? = (stale != [] or daily(cache, chosen, now) != []) and write(dir, cache) == :ok
 
     refreshed =
-      if written? and stale != [], do: refresh(cache, stale, chosen, now, opts), else: cache
+      if written? and stale != [],
+        do: refresh(cache, stale, context, now, opts),
+        else: cache
 
     daily = if written?, do: daily(refreshed, chosen, now), else: []
 
@@ -262,7 +264,7 @@ defmodule Ehosctl.Notice do
 
   # Each source asked again when what is known of it is older than a day, both at once, and
   # whatever has not answered in two seconds left for another day.
-  defp refresh(cache, stale, chosen, now, opts) do
+  defp refresh(cache, stale, %{installation: chosen, command: command}, now, opts) do
     opts = Keyword.put(opts, :timeout, @timeout_ms)
 
     asks =
@@ -288,10 +290,15 @@ defmodule Ehosctl.Notice do
             :unknown
         end
 
-      put(cache, key, answer, now)
+      put(cache, key, after_license(key, answer, command), now)
     end)
     |> forget_old(now)
   end
+
+  # After a `license` command, a state that cannot be read again may be one the command changed,
+  # such as by a registration: it is forgotten, not said.
+  defp after_license({:license, _url}, :unknown, :license), do: :absent
+  defp after_license(_key, answer, _command), do: answer
 
   defp safely(ask) do
     ask.()
