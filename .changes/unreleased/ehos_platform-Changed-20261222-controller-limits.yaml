@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Changed
-body: |-
-    The controllers of cert-manager, trust-manager and CloudNativePG have a memory limit, so that none can take the memory of the server: 240Mi for the cert-manager controller, 208Mi for CloudNativePG, and 176Mi for the cainjector, the webhook and trust-manager. Past its limit, Kubernetes restarts that controller. The next install or upgrade applies the limits and restarts these controllers once.
-time: 2026-12-22T14:47:19.364471+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#952
