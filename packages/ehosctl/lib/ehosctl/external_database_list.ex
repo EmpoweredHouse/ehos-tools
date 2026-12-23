@@ -259,7 +259,8 @@ defmodule Ehosctl.ExternalDatabaseList do
   @doc "What changes, on stdout before anything is written, and each warning the install gives."
   @spec previewed(Output.text(), map(), term()) :: :ok
   def previewed(preview, installed, mail) do
-    Output.result(%{text: preview, json: nil}, false)
+    # An empty line sets the preview apart from the outcome.
+    Output.result(%{text: [preview, "\n"], json: nil}, false)
     Install.warn_left_out(installed)
     Install.warn_relay(mail)
   end

@@ -595,20 +595,21 @@ defmodule Ehosctl.ResourcesAddDatabase do
 
     Output.lines(
       [
-        "ehosctl adds the database #{entry["name"]} outside the installation to #{name}, which " <>
-          "runs EHOS #{wanted["version"]}:",
-        Output.values(
-          [
-            {"Server", "#{entry["host"]}:#{entry["port"]}"},
-            {"Database", entry["database"]},
-            {"PostgreSQL", Integer.to_string(entry["version"])},
-            {"Address ranges", Enum.join(entry["addressRanges"], ", ")},
-            {"CA", certificates(entry["ca"])},
-            {"Managing role", "In the Secret #{secret}"}
-          ] ++
-            administrator(entry["administratorRole"]) ++
-            channel_binding(entry["channelBinding"], wanted["version"])
-        ),
+        Output.fields([
+          {"ehosctl adds the database #{entry["name"]} outside the installation to #{name}, " <>
+             "which runs EHOS #{wanted["version"]}:",
+           [
+             {"Server", "#{entry["host"]}:#{entry["port"]}"},
+             {"Database", entry["database"]},
+             {"PostgreSQL", Integer.to_string(entry["version"])},
+             {"Address ranges", Enum.join(entry["addressRanges"], ", ")},
+             {"CA", certificates(entry["ca"])},
+             {"Managing role", "In the Secret #{secret}"}
+           ] ++
+             administrator(entry["administratorRole"]) ++
+             channel_binding(entry["channelBinding"], wanted["version"])}
+        ]),
+        "",
         "ehosctl writes the Secret, then installs EHOS #{wanted["version"]} again with the " <>
           "database in its list."
       ] ++ lowered(entry["channelBinding"])

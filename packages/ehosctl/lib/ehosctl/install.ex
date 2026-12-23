@@ -330,7 +330,7 @@ defmodule Ehosctl.Install do
       {:error, :invalid,
        "The EHOS that runs allows the image prefix #{inspect(refused)}, which ehosctl cannot " <>
          "keep: a prefix is a registry host and a path, in lowercase, ending in a slash. Replace " <>
-         "the list with ehosctl upgrade or ehosctl install: give --allowed-image-prefix once for " <>
+         "the list with `ehosctl upgrade` or `ehosctl install`: give --allowed-image-prefix once for " <>
          "each prefix, or --no-allowed-image-prefixes. Nothing was changed."}
 
   @doc """

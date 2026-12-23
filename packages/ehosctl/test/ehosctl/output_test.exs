@@ -869,7 +869,7 @@ defmodule Ehosctl.OutputTest do
                   {"Kubeconfig", "/home/a/.ehos/office/kubeconfig"}
                 ],
                 [
-                  "! With the refresh token, a person acts as you until it expires or you run ehosctl logout.\n" <>
+                  "! With the refresh token, a person acts as you until it expires or you run `ehosctl logout`.\n" <>
                     "  Keep it to yourself. Do not share it."
                 ]}
     end

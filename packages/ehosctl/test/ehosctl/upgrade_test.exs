@@ -48,10 +48,10 @@ defmodule Ehosctl.UpgradeTest do
 
   # What a move says it keeps, as the setup's EHOS runs: its console, and no mail; and with four
   # eyes off.
-  @console_alone "  Console   https://ehos.acme.example.org\n  Mail      none: EHOS sends no mail"
-  @self_approval "  Console    https://ehos.acme.example.org\n" <>
-                   "  Approval   the person who deployed or asked for a promotion approves it, " <>
-                   "without a second person\n  Mail       none: EHOS sends no mail"
+  @console_alone "Console   https://ehos.acme.example.org\nMail      none: EHOS sends no mail"
+  @self_approval "Console    https://ehos.acme.example.org\n" <>
+                   "Approval   the person who deployed or asked for a promotion approves it, " <>
+                   "without a second person\nMail       none: EHOS sends no mail"
 
   @installed_trial """
   ✓ EHOS is running at https://ehos.acme.example.org.
@@ -83,7 +83,7 @@ defmodule Ehosctl.UpgradeTest do
     def server(opts) do
       send(self(), {:server, Ehosctl.Case.without_held(opts)})
       # Said on stderr too where a test asks, so it sees what came before the install.
-      if Process.get({__MODULE__, :on_stderr}), do: IO.write(:stderr, "[installed]\n")
+      if Process.get({__MODULE__, :on_stderr}), do: IO.write(:stderr, "==> [installed]\n")
       dir = opts[:home] |> Path.expand() |> Path.join(opts[:name])
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.acme.example.org"}))
@@ -143,12 +143,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 acme runs EHOS 0.5.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
 
                 #{note("0.6.0")}
+
                 ✓ EHOS is running at https://ehos.acme.example.org.
 
                 Next:
@@ -202,12 +203,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.5.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      from ehos@example.com through smtp.example.com:587
+                Console   https://ehos.acme.example.org
+                Mail      from ehos@example.com through smtp.example.com:587
 
                 #{note("0.7.0")}
 
                 #{note("0.6.0")}
+
                 """ <> @installed_trial, @no_user_warning <> "[asked]\n"}
 
       assert said() == [
@@ -246,10 +248,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.9.0. ehosctl moves it to 0.10.0.
-                  Console   https://ehos.198-51-100-9.sslip.io
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.198-51-100-9.sslip.io
+                Mail      none: EHOS sends no mail
 
                 #{note("0.10.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [
@@ -262,12 +265,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.5.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
 
                 #{note("0.6.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.7.0")}]
@@ -278,10 +282,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.7.0")}]
@@ -322,10 +327,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
+
                 · ehosctl changed nothing.
                 """, ""}
 
@@ -339,10 +345,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.5.0. ehosctl moves it to 0.6.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.6.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [
@@ -373,12 +380,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.7.0. ehosctl moves it down to 0.5.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
 
                 #{note("0.6.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [
@@ -429,10 +437,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0", "## Fixed\n\n" <> ~S|"- A line\u{1B}[2J that clears."|)}
+
                 """ <> @installed_trial, ""}
     end
 
@@ -453,10 +462,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 The notes of ehos 0.7.0, at https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.7.0: <none>
+
                 """ <> @installed_trial, ""}
     end
 
@@ -478,10 +488,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0", "ehosctl cannot read the notes of this release. https://api.github.com answered with more than 2097152 bytes, more than ehosctl reads from it.")}
+
                 """ <> @installed_trial, ""}
     end
 
@@ -514,10 +525,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs an EHOS whose version nobody recorded. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [
@@ -545,12 +557,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.5.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
 
                 #{note("0.6.0", "Notes of v0.6.0.")}
+
                 · ehosctl changed nothing.
                 """, ""}
 
@@ -572,12 +585,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 1.0.0. ehosctl moves it to 1.0.52.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{Enum.map_join(52..3//-1, "\n\n", &note("1.0.#{&1}"))}
 
                 ehosctl leaves out 2 older releases. The notes are at https://github.com/EmpoweredHouse/eh-os/releases.
+
                 · ehosctl changed nothing.
                 """, ""}
 
@@ -597,10 +611,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0, by the digest of its image. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.7.0")}]
@@ -613,8 +628,9 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.7.0, by the digest of its image, but nothing recorded its version. ehosctl installs it again from its release, which records the version.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.7.0")}]
@@ -638,10 +654,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs an EHOS whose version nobody recorded. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [
@@ -659,10 +676,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.6.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
+
                 """ <> @installed_trial,
                 "! The last attempt, revision 3 of Helm, failed (timed out waiting).\n"}
 
@@ -812,12 +830,13 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.5.0. ehosctl moves it to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.7.0")}
 
                 #{note("0.6.0")}
+
                 · ehosctl changed nothing.
                 """, ""}
 
@@ -932,8 +951,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Sign-in   lasts 30d, and 14d when the person does not use it\n  Mail      none: EHOS sends no mail"
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Sign-in   lasts 30d, and 14d when the person does not use it\nMail      none: EHOS sends no mail"
                 ), ""}
 
       assert said() == [
@@ -948,8 +967,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Sign-in   lasts 30d, and 2d when the person does not use it\n  Mail      none: EHOS sends no mail"
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Sign-in   lasts 30d, and 2d when the person does not use it\nMail      none: EHOS sends no mail"
                 ), ""}
 
       assert said() == [
@@ -983,10 +1002,11 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 trial runs EHOS 0.10.0. ehosctl moves it down to 0.7.0.
-                  Console   https://ehos.acme.example.org
-                  Mail      none: EHOS sends no mail
+                Console   https://ehos.acme.example.org
+                Mail      none: EHOS sends no mail
 
                 #{note("0.10.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.7.0")}]
@@ -1113,6 +1133,7 @@ defmodule Ehosctl.UpgradeTest do
                 #{@console_alone}
 
                 #{note("0.13.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.13.0")}]
@@ -1128,6 +1149,7 @@ defmodule Ehosctl.UpgradeTest do
                 #{@console_alone}
 
                 #{note("0.9.0")}
+
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.8.0")}]
@@ -1153,8 +1175,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Mail      from ehos@example.com through smtp.example.com:587 as ehos"
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Mail      from ehos@example.com through smtp.example.com:587 as ehos"
                 ), ""}
 
       assert said() == [{:server, install(opts, "trial", "0.10.0", mail: @mail)}]
@@ -1166,8 +1188,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Mail      from team@example.com through smtp.example.com:587 as ehos"
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Mail      from team@example.com through smtp.example.com:587 as ehos"
                 ), ""}
 
       assert said() == [
@@ -1191,8 +1213,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Mail      from ehos@example.com through smtp.example.com:587"
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Mail      from ehos@example.com through smtp.example.com:587"
                 ), @no_user_warning}
 
       assert said() == [{:server, install(opts, "trial", "0.10.0", mail: @no_user)}]
@@ -1205,8 +1227,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Mail      from ehos@example.com through smtp.example.com:587 as ehos"
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Mail      from ehos@example.com through smtp.example.com:587 as ehos"
                 ), ""}
 
       assert said() == [{:server, install(opts, "trial", "0.10.0", mail: @mail)}]
@@ -1223,9 +1245,9 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.7.0",
                   "0.10.0",
-                  "  Console   https://ehos.acme.example.org\n" <>
-                    "  Mail      from ehos@example.com through smtp.example.com:587"
-                ), @no_user_warning <> "[installed]\n"}
+                  "Console   https://ehos.acme.example.org\n" <>
+                    "Mail      from ehos@example.com through smtp.example.com:587"
+                ), @no_user_warning <> "==> [installed]\n"}
 
       assert said() == [{:server, install(opts, "trial", "0.10.0", mail: @no_user)}]
     end
@@ -1342,7 +1364,7 @@ defmodule Ehosctl.UpgradeTest do
                )
 
       assert moved =~
-               "\n  Domains   client.example and other.example, and the names under them, and " <>
+               "\nDomains   client.example and other.example, and the names under them, and " <>
                  "no other domain\n"
 
       assert said() == [
@@ -1354,7 +1376,7 @@ defmodule Ehosctl.UpgradeTest do
 
       runs(recorded("0.26.0"), %{allowed_domains: ["client.example"]})
       assert {0, moved, ""} = ehosctl(~w(upgrade --no-allowed-domains), opts)
-      assert moved =~ "\n  Domains   none: a person can map no domain of your company\n"
+      assert moved =~ "\nDomains   none: a person can map no domain of your company\n"
       assert said() == [{:server, install(opts, "trial", "0.27.0", allowed_domains: [])}]
     end
 
@@ -1455,7 +1477,7 @@ defmodule Ehosctl.UpgradeTest do
                ehosctl(~w(upgrade --allowed-image-prefix ghcr.io/demo-org/), opts)
 
       assert moved =~
-               "\n  Images    from ghcr.io/empoweredhouse/ and ghcr.io/demo-org/, and from no " <>
+               "\nImages    from ghcr.io/empoweredhouse/ and ghcr.io/demo-org/, and from no " <>
                  "other prefix\n"
 
       assert said() == [
@@ -1465,7 +1487,7 @@ defmodule Ehosctl.UpgradeTest do
 
       runs(recorded("0.26.0"), %{allowed_image_prefixes: ["ghcr.io/demo-org/"]})
       assert {0, moved, ""} = ehosctl(~w(upgrade --no-allowed-image-prefixes), opts)
-      assert moved =~ "\n  Images    from ghcr.io/empoweredhouse/, and from no other prefix\n"
+      assert moved =~ "\nImages    from ghcr.io/empoweredhouse/, and from no other prefix\n"
       assert said() == [{:server, install(opts, "trial", "0.27.0")}]
     end
 
@@ -1510,7 +1532,7 @@ defmodule Ehosctl.UpgradeTest do
                ehosctl(~w(upgrade --remove-allowed-image-prefix ghcr.io/legacy-org/), opts)
 
       assert moved =~
-               "\n  Images    from ghcr.io/empoweredhouse/ and ghcr.io/demo-org/, and from no " <>
+               "\nImages    from ghcr.io/empoweredhouse/ and ghcr.io/demo-org/, and from no " <>
                  "other prefix\n"
 
       assert said() == [
@@ -1620,7 +1642,7 @@ defmodule Ehosctl.UpgradeTest do
       assert {0, _moved, stderr} = ehosctl(~w(upgrade), opts)
 
       assert stderr ==
-               "! #{elem(warning, 0)}\n  #{elem(warning, 1)}\n[installed]\n"
+               "! #{elem(warning, 0)}\n  #{elem(warning, 1)}\n==> [installed]\n"
     end
   end
 
@@ -1660,7 +1682,7 @@ defmodule Ehosctl.UpgradeTest do
                  "  The move keeps the channelBinding of ledger (prefer), and EHOS 0.43.0 or " <>
                  "later applies it again.\n" <>
                  "  Upgrade to 0.43.0 or later as soon as you can.\n" <>
-                 "[installed]\n"
+                 "==> [installed]\n"
 
       assert said() == [
                {:server,
@@ -1689,7 +1711,7 @@ defmodule Ehosctl.UpgradeTest do
                  "entry can take the passwords of the managing role and of the applications' " <>
                  "roles.\n" <>
                  "  Upgrade to 0.43.0 or later as soon as you can.\n" <>
-                 "[installed]\n"
+                 "==> [installed]\n"
     end
 
     test "says nothing on a move to 0.43.0, or from an EHOS that binds none already", %{
@@ -1700,14 +1722,14 @@ defmodule Ehosctl.UpgradeTest do
         external_under_development: false
       })
 
-      assert {0, _moved, "[installed]\n"} = ehosctl(~w(upgrade --to 0.43.0), opts)
+      assert {0, _moved, "==> [installed]\n"} = ehosctl(~w(upgrade --to 0.43.0), opts)
 
       runs(recorded("0.41.0"), %{
         external_databases: [@external],
         external_under_development: false
       })
 
-      assert {0, _moved, "[installed]\n"} = ehosctl(~w(upgrade --to 0.42.0), opts)
+      assert {0, _moved, "==> [installed]\n"} = ehosctl(~w(upgrade --to 0.42.0), opts)
     end
   end
 
@@ -1743,7 +1765,7 @@ defmodule Ehosctl.UpgradeTest do
       assert {0, stdout, ""} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
 
       assert stdout =~
-               "  GitHub App   ehosctl registers a new one on GitHub, in the browser, and EHOS " <>
+               "GitHub App   ehosctl registers a new one on GitHub, in the browser, and EHOS " <>
                  "uses it to link GitHub accounts\n"
 
       assert stdout =~
@@ -1898,8 +1920,8 @@ defmodule Ehosctl.UpgradeTest do
       assert ehosctl(~w(upgrade --yes), opts) ==
                {0,
                 "trial runs EHOS 0.42.0. ehosctl moves it to 0.43.0.\n" <>
-                  "  Console   https://ehos.acme.example.org\n" <>
-                  "  Mail      none: EHOS sends no mail\n\n" <>
+                  "Console   https://ehos.acme.example.org\n" <>
+                  "Mail      none: EHOS sends no mail\n\n" <>
                   notes("0.43.0") <> running_at(), ""}
 
       assert said() == [
@@ -1916,9 +1938,9 @@ defmodule Ehosctl.UpgradeTest do
       assert ehosctl(~w(upgrade --allowed-image-prefix registry.example/team/ --yes), opts) ==
                {0,
                 "trial runs EHOS 0.42.0. ehosctl moves it to 0.43.0.\n" <>
-                  "  Console   https://ehos.acme.example.org\n" <>
-                  "  Mail      none: EHOS sends no mail\n" <>
-                  "  Images    from ghcr.io/empoweredhouse/, registry.example/team/ and " <>
+                  "Console   https://ehos.acme.example.org\n" <>
+                  "Mail      none: EHOS sends no mail\n" <>
+                  "Images    from ghcr.io/empoweredhouse/, registry.example/team/ and " <>
                   "ghcr.io/client-org/, and from no other prefix\n\n" <>
                   notes("0.43.0") <> running_at(), ""}
     end
@@ -1931,9 +1953,9 @@ defmodule Ehosctl.UpgradeTest do
       assert ehosctl(~w(upgrade --to 0.41.0 --allow-downgrade --yes), opts) ==
                {0,
                 "trial runs EHOS 0.42.0. ehosctl moves it down to 0.41.0.\n" <>
-                  "  Console   https://ehos.acme.example.org\n" <>
-                  "  Mail      none: EHOS sends no mail\n" <>
-                  "  Images    ehosctl keeps ghcr.io/client-org/ allowed, which the owner of " <>
+                  "Console   https://ehos.acme.example.org\n" <>
+                  "Mail      none: EHOS sends no mail\n" <>
+                  "Images    ehosctl keeps ghcr.io/client-org/ allowed, which the owner of " <>
                   "the GitHub App allowed until now\n\n" <>
                   notes("0.42.0") <>
                   running_at() <>
@@ -1974,11 +1996,11 @@ defmodule Ehosctl.UpgradeTest do
 
       assert stdout ==
                "trial runs EHOS 0.42.0. ehosctl moves it down to 0.41.0.\n" <>
-                 "  Console      https://ehos.acme.example.org\n" <>
-                 "  Mail         none: EHOS sends no mail\n" <>
-                 "  Images       EHOS 0.41.0 does not allow the images under " <>
+                 "Console      https://ehos.acme.example.org\n" <>
+                 "Mail         none: EHOS sends no mail\n" <>
+                 "Images       EHOS 0.41.0 does not allow the images under " <>
                  "ghcr.io/client-org/ of the organization that owns the GitHub App\n" <>
-                 "  GitHub App   ehosctl registers a new one on GitHub, in the browser, and " <>
+                 "GitHub App   ehosctl registers a new one on GitHub, in the browser, and " <>
                  "EHOS uses it to link GitHub accounts\n\n" <>
                  notes("0.42.0") <>
                  running_at() <>
@@ -1995,7 +2017,7 @@ defmodule Ehosctl.UpgradeTest do
     do:
       "The notes of ehos #{version}, 9 October 2026, 12:00 UTC, at " <>
         "https://github.com/EmpoweredHouse/eh-os/releases/tag/v#{version}:\n" <>
-        "  What #{version} changed.\n"
+        "  What #{version} changed.\n\n"
 
   defp running_at,
     do:
@@ -2108,6 +2130,7 @@ defmodule Ehosctl.UpgradeTest do
     #{said}
 
     #{note(to)}
+
     """ <> @installed_trial
   end
 

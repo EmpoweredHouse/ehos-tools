@@ -247,32 +247,34 @@ defmodule Ehosctl.Upgrade do
     read = read(on_the_way, {target, described}, opts)
 
     # What the move keeps, and the notes on the way, before the question, so it is answered
-    # knowing.
+    # knowing; an empty line sets them apart from the outcome.
     Ehosctl.Output.result(
       %{
-        text:
+        text: [
           Ehosctl.Output.lines([
-            heading(move, from, wanted, name),
-            Ehosctl.Output.values(
-              [where(parsed.options[:host] || installed.host)] ++
-                signs_in(Keyword.get(opts, :sign_in)) ++
-                approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
-                [mails(Keyword.get(opts, :mail))] ++
-                allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
-                pulls(
-                  parsed,
-                  Keyword.get(opts, :allowed_image_prefixes),
-                  Keyword.get(opts, :github_app_owner)
-                ) ++
-                keeps(Keyword.get(opts, :moved_image_prefix)) ++
-                Install.owner_not_given_row(
-                  Keyword.get(opts, :owner_not_given),
-                  wanted["version"]
-                ) ++
-                registers(parsed)
-            )
+            Ehosctl.Output.fields([
+              {heading(move, from, wanted, name),
+               [where(parsed.options[:host] || installed.host)] ++
+                 signs_in(Keyword.get(opts, :sign_in)) ++
+                 approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
+                 [mails(Keyword.get(opts, :mail))] ++
+                 allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
+                 pulls(
+                   parsed,
+                   Keyword.get(opts, :allowed_image_prefixes),
+                   Keyword.get(opts, :github_app_owner)
+                 ) ++
+                 keeps(Keyword.get(opts, :moved_image_prefix)) ++
+                 Install.owner_not_given_row(
+                   Keyword.get(opts, :owner_not_given),
+                   wanted["version"]
+                 ) ++
+                 registers(parsed)}
+            ])
             | notes(read)
           ]),
+          "\n"
+        ],
         json: nil
       },
       false

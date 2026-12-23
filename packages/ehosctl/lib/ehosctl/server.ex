@@ -1163,12 +1163,13 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp up_said({:ok, text}), do: ["`up` made the server:\n", text]
+  defp up_said({:ok, text}), do: ["ehosctl made the server with `up`:\n", text]
 
   defp up_said({:error, _kind, message}),
-    do: ["After the apply, `up` failed: ", to_string(message)]
+    do: ["ehosctl applied the modules, and then `up` failed: ", to_string(message)]
 
-  defp adopt_said({:ok, text}), do: ["`adopt` wrote the state of the server:\n", text]
+  defp adopt_said({:ok, text}),
+    do: ["ehosctl wrote the state of the server with `adopt`:\n", text]
 
   @doc """
   What OpenTofu's state in the installation's folder `dir` is: a hash that changes when an apply

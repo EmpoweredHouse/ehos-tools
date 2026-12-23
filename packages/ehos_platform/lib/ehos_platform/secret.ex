@@ -82,7 +82,7 @@ defmodule EhosPlatform.Secret do
       label: "Encrypted state",
       weight: "Without a current copy of the state, ehosctl cannot change or remove the server.",
       keeper: :shared_and_owner,
-      note: "Copy it again after each ehosctl server up.",
+      note: "Copy it again after each `ehosctl server up`.",
       guide: @share
     },
     # eh-os D-199: each installation administrator has an SSH key and a client certificate of
@@ -92,7 +92,7 @@ defmodule EhosPlatform.Secret do
       weight: "The SSH key gives a shell on the server, as root.",
       keeper: :own,
       note:
-        "Each installation administrator has a key of their own, which another one adds with ehosctl server admin add.",
+        "Each installation administrator has a key of their own, which another one adds with `ehosctl server admin add`.",
       guide: @share
     },
     shared_ssh_key: %{
@@ -101,7 +101,7 @@ defmodule EhosPlatform.Secret do
         "The shared SSH key gives a shell on the server, as root, to each person who holds it.",
       keeper: :shared,
       note:
-        "Move to keys of your own: ehosctl server admin add for each person, then ehosctl server admin remove shared.",
+        "Move to keys of your own: `ehosctl server admin add` for each person, then `ehosctl server admin remove shared`.",
       guide: @share
     },
     kubeconfig: %{
@@ -109,7 +109,7 @@ defmodule EhosPlatform.Secret do
       weight:
         "The kubeconfig gives administrator access to the cluster until its certificate expires, within 12 hours.",
       keeper: :own,
-      note: "Do not copy it: ehosctl server tunnel writes it again."
+      note: "Do not copy it: `ehosctl server tunnel` writes it again."
     },
     k3s_kubeconfig: %{
       label: "Kubeconfig of k3s",
@@ -117,7 +117,7 @@ defmodule EhosPlatform.Secret do
         "The kubeconfig holds the administrator certificate of k3s, which works for a year and which nobody can revoke.",
       keeper: :own,
       note:
-        "Each person who ran ehosctl server tunnel without an installation administrator of their own holds the same certificate."
+        "Each person who ran `ehosctl server tunnel` without an installation administrator of their own holds the same certificate."
     },
     ca_key: %{
       label: "CA key",
@@ -146,7 +146,7 @@ defmodule EhosPlatform.Secret do
     pull_credential: %{
       label: "Pull credential",
       weight:
-        "The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token.",
+        "The cluster pulls the images of EHOS with this GitHub token until `ehosctl install` or `ehosctl upgrade` gives it another token.",
       keeper: :shared_and_owner,
       note:
         "Use the token of a machine account, not a token of your own. Give the account access only to the packages of the installation. Anyone who may read Secrets in an environment can read the token.",
@@ -179,7 +179,7 @@ defmodule EhosPlatform.Secret do
     refresh_token: %{
       label: "Sign-in",
       weight:
-        "With the refresh token, a person acts as you until it expires or you run ehosctl logout.",
+        "With the refresh token, a person acts as you until it expires or you run `ehosctl logout`.",
       keeper: :own
     },
     cached_credentials: %{
@@ -276,7 +276,7 @@ defmodule EhosPlatform.Secret do
       iex> %EhosPlatform.Secret{kind: :kubeconfig, place: "~/.ehos/office/kubeconfig", new?: true}
       ...> |> EhosPlatform.Secret.warning()
       {"The kubeconfig gives administrator access to the cluster until its certificate expires, within 12 hours.",
-       "Keep it to yourself. Do not share it. Do not copy it: ehosctl server tunnel writes it again."}
+       "Keep it to yourself. Do not share it. Do not copy it: `ehosctl server tunnel` writes it again."}
 
       iex> %EhosPlatform.Secret{kind: :kubeconfig, place: "~/.ehos/office/kubeconfig"}
       ...> |> EhosPlatform.Secret.warning()
