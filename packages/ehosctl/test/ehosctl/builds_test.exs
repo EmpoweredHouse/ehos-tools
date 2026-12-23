@@ -403,6 +403,8 @@ defmodule Ehosctl.BuildsTest do
 
     test "warns with EHOS's reasons when EHOS keeps the build and refuses its export document",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      # EHOS refuses a name with an escape before it says the second reason. The escape shows that
+      # no reason reaches a terminal as it came.
       paused = %{
         "state" => "paused",
         "reasons" => [

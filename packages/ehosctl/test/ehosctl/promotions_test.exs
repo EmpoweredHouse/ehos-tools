@@ -441,6 +441,8 @@ defmodule Ehosctl.PromotionsTest do
           "register" => %{"needed" => true, "held" => false},
           "assistants_opened_earlier" => ["ledger.void"],
           "assistants_changed" => true,
+          "diff" =>
+            Map.put(review()["diff"], "capabilities_opened", ["ledger.flag_entry", "ledger.void"]),
           "described" =>
             Map.put(review()["described"], "grants_changed", [regranted(), regranted_to_others()]),
           "breaks" => ["billing subscribes to ledger.entries, which it would stop publishing"],
@@ -1015,6 +1017,8 @@ defmodule Ehosctl.PromotionsTest do
       stops = %{view("orders", "stops", []) | "document" => documents}
       stopped = %{unchanged(nil, nil) | "views" => [stops]}
 
+      # EHOS refuses a name with an escape before it says the second reason. The escape shows that
+      # no reason reaches a terminal as it came.
       reasons = [
         "export document: /views/0/title: names note, which is not a field of the view that leaves",
         "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
