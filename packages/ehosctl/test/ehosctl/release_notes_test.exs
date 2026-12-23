@@ -28,5 +28,23 @@ defmodule Ehosctl.ReleaseNotesTest do
                  "  ehosctl cannot read the notes of this release. GitHub did not answer.\n" <>
                  "  Try again."
     end
+
+    test "gives the releases two seconds together to read as Markdown, and the rest as written" do
+      slow = String.duplicate("[", 2_000) <> String.duplicate("]", 2_000)
+
+      framed =
+        ReleaseNotes.framed("ehos", [
+          {@release, {:ok, slow}},
+          {%{@release | version: "0.6.0"}, {:ok, "## Fixed\r\n- A fix."}}
+        ])
+
+      assert framed |> Output.render(false) |> IO.chardata_to_string() ==
+               "The notes of ehos 0.7.0, 9 October 2026, 12:00 UTC, at " <>
+                 "https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.7.0:\n" <>
+                 "  #{slow}\n\n" <>
+                 "The notes of ehos 0.6.0, 9 October 2026, 12:00 UTC, at " <>
+                 "https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.7.0:\n" <>
+                 "  ## Fixed\n  - A fix."
+    end
   end
 end

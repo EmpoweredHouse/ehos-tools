@@ -63,6 +63,10 @@ defmodule Ehosctl.MarkdownTest do
     assert Ehosctl.Markdown.lines(notes) == [notes]
   end
 
+  test "gives text with no time left as its lines, with CRLF line ends taken off" do
+    assert Ehosctl.Markdown.lines("## Fixed\r\n- A fix.", 0) == ["## Fixed", "- A fix."]
+  end
+
   test "gives text longer than 256 KiB as its lines, which EarmarkParser would read for seconds" do
     notes = "## Fixed\n" <> String.duplicate("x", 256 * 1024)
 

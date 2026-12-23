@@ -6,10 +6,10 @@ defmodule Ehosctl.Markdown do
   first; strong text bold; a link as its text, with its address after it; code between its
   backquotes, as `Ehosctl.Output.mentioned/2` writes a command; and a code block indented. A
   table keeps its cells, a row on a line; an HTML block on one line keeps its text, one on more
-  lines its source, and an HTML comment is left out. The text is read with EarmarkParser, the
+  lines its source, and an HTML comment on lines of its own is left out. The text is read with EarmarkParser, the
   parser of ex_doc, and each string is escaped when it is printed (`Ehosctl.Output.render/2`).
-  Text that is not UTF-8, longer than 256 KiB, or that EarmarkParser cannot read in a second, is
-  given as its lines, as written.
+  Text that is not UTF-8, longer than 256 KiB, or that EarmarkParser cannot read in the time it
+  has, is given as its lines, as written.
   """
 
   alias Ehosctl.Output
@@ -20,31 +20,36 @@ defmodule Ehosctl.Markdown do
   # 4 KB of nested brackets 13 s, and a paragraph of 1.7 MB exceeds a regular expression's limit
   # and raises. Notes come from whoever writes a release, so the parse has a size and a time.
   @max_bytes 256 * 1024
-  @max_parse_ms 1_000
 
   @doc """
   The lines of `markdown`, each one a line of text without its end, and an empty string between
-  two blocks.
+  two blocks, read within `within` milliseconds.
 
       iex> Ehosctl.Markdown.lines("### Fixed\\n\\n- `ehosctl login` keeps **the** [installation](https://example.com).")
       ...> |> Enum.map(&(&1 |> Ehosctl.Output.render(false) |> IO.chardata_to_string()))
       ["Fixed", "", "• `ehosctl login` keeps the installation (https://example.com)."]
   """
-  @spec lines(String.t()) :: [Output.text()]
-  def lines(markdown) when byte_size(markdown) > @max_bytes, do: String.split(markdown, "\n")
+  @spec lines(String.t(), integer()) :: [Output.text()]
+  def lines(markdown, within \\ 1_000)
 
-  def lines(markdown) do
-    if String.valid?(markdown), do: parsed(markdown), else: String.split(markdown, "\n")
+  def lines(markdown, within) when byte_size(markdown) > @max_bytes or within <= 0,
+    do: as_written(markdown)
+
+  def lines(markdown, within) do
+    if String.valid?(markdown), do: parsed(markdown, within), else: as_written(markdown)
   end
 
-  defp parsed(markdown) do
+  defp parsed(markdown, within) do
     task = Task.async(fn -> ast(markdown) end)
 
-    case Task.yield(task, @max_parse_ms) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, within) || Task.shutdown(task, :brutal_kill) do
       {:ok, {:ok, ast}} -> blocks(ast)
-      _failed_or_late -> String.split(markdown, "\n")
+      _failed_or_late -> as_written(markdown)
     end
   end
+
+  # A release's description written in GitHub's form ends its lines with CRLF.
+  defp as_written(markdown), do: String.split(markdown, ["\r\n", "\n"])
 
   # A document that EarmarkParser reads with errors still gives the blocks it could read.
   defp ast(markdown) do
@@ -167,8 +172,6 @@ defmodule Ehosctl.Markdown do
   end
 
   defp span({"br", _attrs, _children, _meta}), do: " "
-
-  defp span({:comment, _attrs, _children, _meta}), do: ""
 
   defp span({_tag, _attrs, children, _meta}), do: inline(children)
 

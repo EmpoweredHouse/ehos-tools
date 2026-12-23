@@ -7,6 +7,11 @@ defmodule Ehosctl.ReleaseNotes do
   alias Ehosctl.GitHub
   alias Ehosctl.Output
 
+  # How long the notes of all releases may take to read as Markdown, together: up to 50 releases
+  # are printed, and a release's notes can keep EarmarkParser busy for minutes. Notes read after
+  # it are printed as written.
+  @parse_ms 2_000
+
   @doc """
   Releases of `component` with their notes, as `changelog` prints them and `upgrade` before its
   question: each under a line that names its version, its date and its page, its Markdown shown
@@ -16,27 +21,29 @@ defmodule Ehosctl.ReleaseNotes do
   @spec framed(GitHub.component(), [{GitHub.release(), {:ok, String.t()} | GitHub.error()}]) ::
           Output.text()
   def framed(component, read) do
+    deadline = System.monotonic_time(:millisecond) + @parse_ms
+
     read
     |> Enum.map(fn {release, notes} ->
       published = if release.published_at, do: ", #{Output.date(release.published_at)}"
 
       [
         "The notes of #{component} #{release.version}#{published}, at #{release.url}:"
-        | framed_body(notes)
+        | framed_body(notes, deadline - System.monotonic_time(:millisecond))
       ]
     end)
     |> Enum.intersperse("\n\n")
   end
 
-  defp framed_body({:ok, notes}) do
+  defp framed_body({:ok, notes}, within) do
     case String.trim(notes) do
       "" -> [" ", Output.none()]
-      notes -> ["\n", Owl.Data.tag(indented(Ehosctl.Markdown.lines(notes)), :faint)]
+      notes -> ["\n", Owl.Data.tag(indented(Ehosctl.Markdown.lines(notes, within)), :faint)]
     end
   end
 
   # ehosctl's own sentence: indented under the release, not dim as the notes are.
-  defp framed_body({:error, _kind, message}),
+  defp framed_body({:error, _kind, message}, _within),
     do: [
       "\n",
       ("ehosctl cannot read the notes of this release. " <> to_string(message))
