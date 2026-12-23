@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl people remove-second-factors` removes the second factors of a person who lost their phone, and `ehosctl people allow-codes` lets a person enter codes again after too many wrong ones. `ehosctl people mailbox-code --for second-factor` gives a person a code for a new password and their first second factor where EHOS sends no mail. `people list` and `people show` say whether a person has a second factor, where EHOS says it. These need an EHOS that has these calls.
-time: 2026-12-23T11:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2851

@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Changed
-body: |-
-    `upgrade`, `resources add-database`, `resources remove-database` and `resources mark-gone` show what they will do before their question as fields under a heading, at the left edge, with an empty line before the sentences after them and before the outcome. `server export`, `server import`, `server handover` and `server admin key` put an empty line between their parts. A command that these commands and their errors only name is in backquotes, and so is one in the refusal of `install` and `upgrade` of an image prefix they cannot keep. When `server up` cannot keep the release that made the server, it says "ehosctl made the server with `up`:" or "ehosctl applied the modules, and then `up` failed:", in place of "`up` made the server:" and "After the apply, `up` failed:".
-time: 2026-12-23T01:36:19.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1754

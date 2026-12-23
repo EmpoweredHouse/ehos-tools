@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Changed
-body: |-
-    `ehosctl` prints an empty line above a warning and above `Next:` in the words of a result, so that each stands apart from the values above it. `server export`, `server import`, `env parked list`, `resources show` and `resources mark-gone` print it now.
-time: 2026-12-22T13:46:29.275114+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1754

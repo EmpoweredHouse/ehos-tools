@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    `ehosctl license refresh` says what EHOS did: whether it sent the report, and, while a registration waits, whether the code still waits or how the registration ended. Before, it said that EHOS sent the report also when EHOS sent none. An EHOS of 0.46.0 or older does not say what it did, and `ehosctl` says that EHOS sent the report, as before.
-time: 2026-12-22T13:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1746

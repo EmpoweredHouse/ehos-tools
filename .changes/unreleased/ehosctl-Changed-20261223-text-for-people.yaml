@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Changed
-body: |-
-    The text that `ehosctl` prints for a person has a new form in every command. The first line starts with a mark: `✓` done, `✗` failed, `!` done with a warning, `·` nothing changed or nothing to show. A record shows in aligned fields, and a command to run next is under `Next:` or `What to do:`, with `--installation`. A script that reads this text can stop working: make it read `--json` and the exit code. `promotions show` and `approve` now start the review of a promotion with `·`, and show the promotion and its side in production as fields. `promotions show` gives `approve` and `refuse` under `Next:` when you can decide the promotion, and `refuse` alone when nobody can approve it now. `apps review` starts with `·`, and puts the changes under that line.
-time: 2026-12-23T08:14:00.000000+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/ehos-tools#1754

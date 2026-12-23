@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    After each command, `ehosctl` warns an administrator when no license is in force on the installation and the installation has a license server, as the Home page of the console does. The warning gives the command `ehosctl license register --installation NAME` and the address of the License page in the console. `ehosctl` reads the state of the license once a day and after each `license` command, with the sign-in that the command used. It never asks you to sign in for it. The warning stops after the registration. A person who may not read the license does not see the warning. The warning is not shown in CI, under `--json`, or when `EHOSCTL_NO_UPDATE_NOTICE` is set.
-time: 2026-12-23T12:00:00.000000Z
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1777
