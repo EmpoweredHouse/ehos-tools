@@ -43,6 +43,24 @@ defmodule Ehosctl.MarkdownTest do
            """
   end
 
+  test "keeps the lines of HTML inside its element, a list and a table among them" do
+    notes = """
+    <ul><li>Fixed</li></ul>
+
+    <table>
+    <tr><td>x</td></tr>
+    </table>
+
+    <div>
+    First
+    Second
+    </div>
+    """
+
+    # EarmarkParser keeps the source inside the outer element.
+    assert text(notes) == "<li>Fixed</li>\n\n<tr><td>x</td></tr>\n\nFirst\nSecond"
+  end
+
   test "leaves out an HTML comment, such as the one that opens GitHub's generated notes" do
     notes = """
     <!-- Release notes generated using configuration in .github/release.yml -->

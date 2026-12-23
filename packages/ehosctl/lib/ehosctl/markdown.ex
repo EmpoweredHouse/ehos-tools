@@ -6,7 +6,7 @@ defmodule Ehosctl.Markdown do
   first; strong text bold; a link as its text, with its address after it; code between its
   backquotes, as `Ehosctl.Output.mentioned/2` writes a command; and a code block indented. A
   table keeps its cells, a row on a line; an HTML block on one line keeps its text, one on more
-  lines its source, and an HTML comment on lines of its own is left out. The text is read with EarmarkParser, the
+  lines the source inside its element, and an HTML comment on lines of its own is left out. The text is read with EarmarkParser, the
   parser of ex_doc, and each string is escaped when it is printed (`Ehosctl.Output.render/2`).
   Text that is not UTF-8, longer than 256 KiB, or that EarmarkParser cannot read in the time it
   has, is given as its lines, as written.
@@ -40,10 +40,10 @@ defmodule Ehosctl.Markdown do
   end
 
   defp parsed(markdown, within) do
-    task = Task.async(fn -> ast(markdown) end)
+    task = Task.async(fn -> read(markdown) end)
 
     case Task.yield(task, within) || Task.shutdown(task, :brutal_kill) do
-      {:ok, {:ok, ast}} -> blocks(ast)
+      {:ok, {:ok, lines}} -> lines
       _failed_or_late -> as_written(markdown)
     end
   end
@@ -51,12 +51,14 @@ defmodule Ehosctl.Markdown do
   # A release's description written in GitHub's form ends its lines with CRLF.
   defp as_written(markdown), do: String.split(markdown, ["\r\n", "\n"])
 
-  # A document that EarmarkParser reads with errors still gives the blocks it could read.
-  defp ast(markdown) do
+  # A document that EarmarkParser reads with errors still gives the blocks it could read. The
+  # lines are made in the task too, under the same deadline, and a node of a shape this module
+  # does not know falls back to the text as written rather than stopping the command.
+  defp read(markdown) do
     {_status, ast, _messages} =
       EarmarkParser.as_ast(markdown, smartypants: false, gfm_tables: true)
 
-    {:ok, ast}
+    {:ok, blocks(ast)}
   rescue
     _exception -> :error
   end
@@ -68,6 +70,13 @@ defmodule Ehosctl.Markdown do
     |> Enum.intersperse([""])
     |> Enum.concat()
   end
+
+  # HTML as written in the notes, even a list or a table: its children are its source's lines.
+  defp block({_tag, _attrs, children, %{verbatim: true}}),
+    do:
+      children
+      |> Enum.flat_map(&String.split(plain(&1), "\n"))
+      |> Enum.reject(&(String.trim(&1) == ""))
 
   defp block({tag, _attrs, children, _meta}) when tag in @headings,
     do: [Owl.Data.tag(inline(children), :bright)]
