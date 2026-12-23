@@ -22,7 +22,7 @@ defmodule Ehosctl.ReleaseNotesTest do
       assert framed |> Output.render(true) |> IO.chardata_to_string() ==
                "The notes of ehos 0.7.0, 9 October 2026, 12:00 UTC, at " <>
                  "https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.7.0:\n" <>
-                 "\e[2m  ## Fixed\n  - A fix.\e[0m\n\n" <>
+                 "\e[2m  \e[1mFixed\e[0m\e[2m\n\n  • A fix.\e[0m\n\n" <>
                  "The notes of ehos 0.6.0, 9 October 2026, 12:00 UTC, at " <>
                  "https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.7.0:\n" <>
                  "  ehosctl cannot read the notes of this release. GitHub did not answer.\n" <>

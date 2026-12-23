@@ -92,6 +92,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Command,
           Ehosctl.Failure,
           Ehosctl.Output,
+          Ehosctl.Markdown,
           Ehosctl.InstallationLine,
           Ehosctl.PlatformReport,
           Ehosctl.Refusal,
@@ -333,6 +334,9 @@ defmodule Ehosctl.MixProject do
       # written with Owl.
       {:optimus, "~> 0.6"},
       {:owl, "~> 0.13"},
+      # Releases' notes are Markdown, which `Ehosctl.Markdown` shows at a terminal: read with
+      # ex_doc's parser, pure Elixir, so Burrito builds it for every target.
+      {:earmark_parser, "~> 1.4.46"},
       # eh-os D-92: the code that makes a server and installs EHOS, shared with eh-os, from this
       # repository; the platform plane runs it (T-13).
       {:ehos_platform, path: "../ehos_platform"},

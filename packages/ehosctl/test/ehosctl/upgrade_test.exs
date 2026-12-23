@@ -440,7 +440,7 @@ defmodule Ehosctl.UpgradeTest do
                 Console   https://ehos.acme.example.org
                 Mail      none: EHOS sends no mail
 
-                #{note("0.7.0", "## Fixed\n\n" <> ~S|"- A line\u{1B}[2J that clears."|)}
+                #{note("0.7.0", "Fixed\n\n" <> ~S|• "A line\u{1B}[2J that clears."|)}
 
                 """ <> @installed_trial, ""}
     end
