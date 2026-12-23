@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Changed
-body: |-
-    `ehosctl install` and `ehosctl upgrade` warn, and continue, when the nodes of the cluster have less than 4952 MiB of memory or fewer than 2 CPUs. They compare what the nodes have, not what Kubernetes can allocate, and the warning gives the size to give the server.
-time: 2026-12-22T14:47:19.364471+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#952

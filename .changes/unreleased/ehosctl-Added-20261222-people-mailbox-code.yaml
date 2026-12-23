@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl people mailbox-code PERSON --for email-change` gives a person a code in place of a mailbox they lost, so they can confirm a change of their email address. It prints the code once; the code works one time, within 1 hour. It needs an EHOS that offers `POST /api/v1/people/:id/mailbox-codes`.
-time: 2026-12-22T16:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2778
