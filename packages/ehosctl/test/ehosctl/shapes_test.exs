@@ -25,6 +25,32 @@ defmodule Ehosctl.ShapesTest do
     assert Shapes.exemption(~w(logout), "") == {nil, ~w(logout)}
   end
 
+  test "finds no command without a judged run when each has one, nor one exempt for good" do
+    every = Shapes.unjudged([])
+
+    assert Shapes.unjudged(every) == []
+    assert ~w(people) in every
+    assert ~w(server admin key) in every
+    refute ~w(logs) in every
+    refute ~w(resources prepare-sql) in every
+  end
+
+  test "takes a judged run of a subcommand as one of its group, but not of a command that runs bare" do
+    every = Shapes.unjudged([])
+
+    assert Shapes.unjudged((every -- [~w(people)]) ++ [~w(people invite)]) == []
+    assert Shapes.unjudged(every -- [~w(server), ~w(server admin)]) == []
+    assert Shapes.unjudged((every -- [~w(apps)]) ++ [~w(apps review)]) == [~w(apps)]
+    assert Shapes.unjudged(every -- [~w(server admin key)]) == [~w(server admin key)]
+  end
+
+  test "checks the judged runs only after a run of every test" do
+    assert Shapes.whole_run?(~w(check))
+    assert Shapes.whole_run?(~w(test --warnings-as-errors --seed 0))
+    refute Shapes.whole_run?(~w(test test/ehosctl/shapes_test.exs))
+    refute Shapes.whole_run?(~w(test --only slow))
+  end
+
   test "judges no document call or graph prints as JSON, and judges what else they print" do
     rows = ~s([\n  {\n    "amount": 100\n  }\n]\n)
 

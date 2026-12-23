@@ -1,6 +1,9 @@
 defmodule Ehosctl.RoleBindingsTest do
   use Ehosctl.SignInCase
 
+  alias Ehosctl.Failure
+  alias Ehosctl.Output
+
   @ada "0b9c2a8e-1f0e-4d43-9f5b-3a1c2d4e5f60"
   @agent "7d1e2f3a-4b5c-4d6e-8f90-a1b2c3d4e5f6"
   @binding "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
@@ -594,6 +597,64 @@ defmodule Ehosctl.RoleBindingsTest do
                  }
                ],
                "not_asked" => ["ehos.registrar"]
+             }
+    end
+
+    test "a refusal that says what to do is its sentence under --json, with its commands",
+         %{provider: provider, opts: opts} do
+      mock_bindings(provider, fn
+        %{"role" => "ehos.administrator"} -> escalation()
+        _last -> {:error, :unreachable, Failure.new("#{provider.issuer} did not answer."), :sent}
+      end)
+
+      args = ~w(role-bindings bind ehos.administrator ehos.people_reader --to #{@ada} --json)
+
+      {5, stdout, ""} = ehosctl(args, opts)
+
+      assert JSON.decode!(stdout) == %{
+               "role_bindings" => [],
+               "refused" => [
+                 %{
+                   "role" => "ehos.administrator",
+                   "kind" => "refused",
+                   "refusal" => "You do not hold what it grants.",
+                   "code" => "escalation"
+                 },
+                 %{
+                   "role" => "ehos.people_reader",
+                   "kind" => "unreachable",
+                   "refusal" =>
+                     "#{provider.issuer} did not answer. EHOS possibly made the change. " <>
+                       "See whether it did before you run the command again: " <>
+                       "`ehosctl role-bindings list --installation local`.",
+                   "what_to_do" => ["ehosctl role-bindings list --installation local"]
+                 }
+               ],
+               "not_asked" => []
+             }
+    end
+
+    test "a long refusal is cut under --json, as an error is",
+         %{provider: provider, opts: opts} do
+      long = String.duplicate("a", 70_000)
+
+      mock_bindings(provider, fn _binding ->
+        {403, %{"error" => "escalation", "message" => long}}
+      end)
+
+      args = ~w(role-bindings bind ehos.administrator ehos.people_reader --to #{@ada} --json)
+
+      {3, stdout, ""} = ehosctl(args, opts)
+
+      refusal = %{"kind" => "refused", "refusal" => Output.bounded(long), "code" => "escalation"}
+
+      assert JSON.decode!(stdout) == %{
+               "role_bindings" => [],
+               "refused" => [
+                 Map.put(refusal, "role", "ehos.administrator"),
+                 Map.put(refusal, "role", "ehos.people_reader")
+               ],
+               "not_asked" => []
              }
     end
 

@@ -570,6 +570,28 @@ defmodule Ehosctl.Output do
   # JSON takes UTF-8 alone: bytes a tool printed that are not become U+FFFD.
   defp json_text(text), do: text |> plain() |> bounded() |> String.replace_invalid()
 
+  @doc """
+  An error's `message` as `--json` gives it: its sentence (`Ehosctl.Failure.sentence/1`) as plain
+  text cut at 64 KiB, with a byte that is not UTF-8 as U+FFFD, and the commands a script or an
+  assistant reads under `what_to_do`, the ones printed as words: each that is not `pastable?/1`
+  left out. `error/4` prints an error so, and a command that keeps several refusals in its JSON
+  gives each so.
+
+      iex> Ehosctl.Output.json_message(
+      ...>   Ehosctl.Failure.new("Expired.", to_do: ["ehosctl login --installation office"]))
+      {"Expired. Run `ehosctl login --installation office`.", ["ehosctl login --installation office"]}
+  """
+  @spec json_message(text() | Failure.t()) :: {String.t(), [String.t()]}
+  def json_message(%Failure{} = failure) do
+    {_advice, to_do} = Failure.pasted(failure.advice, failure.to_do)
+    {json_text(Failure.sentence(failure)), to_do}
+  end
+
+  def json_message(message), do: {json_text(message), []}
+
+  defp with_what_to_do(map, []), do: map
+  defp with_what_to_do(map, to_do), do: Map.put(map, "what_to_do", to_do)
+
   @doc "Prints each of `warnings` with `warn/3`, or nothing when `json?`."
   @spec warnings([warning()], boolean()) :: :ok
   def warnings(warnings, json?),
@@ -902,22 +924,11 @@ defmodule Ehosctl.Output do
   @spec error(kind(), text() | Failure.t(), boolean(), refusal()) :: pos_integer()
   def error(kind, message, json?, refusal \\ %{})
 
-  # The commands a script or an assistant reads under `what_to_do` are the ones printed as words:
-  # each that is not `pastable?/1` left out, and the key with them.
-  def error(kind, %Failure{} = failure, true, refusal) do
-    refusal =
-      case Failure.pasted(failure.advice, failure.to_do) do
-        {_advice, []} -> refusal
-        {_advice, to_do} -> Map.put(refusal, "what_to_do", to_do)
-      end
-
-    error(kind, Failure.sentence(failure), true, refusal)
-  end
-
   def error(kind, message, true, refusal) do
-    {message, refusal} = Map.pop(refusal, "message", message)
-    # JSON takes UTF-8 alone: bytes a tool printed that are not become U+FFFD.
-    message = message |> plain() |> bounded() |> String.replace_invalid()
+    {message, to_do} = json_message(message)
+    # A sentence the refusal carries for `--json` says it in place of the message.
+    message = if is_map_key(refusal, "message"), do: json_text(refusal["message"]), else: message
+    refusal = refusal |> Map.delete("message") |> with_what_to_do(to_do)
     IO.puts(:stderr, json(%{error: Map.merge(refusal, %{kind: kind, message: message})}))
     code(kind)
   end

@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl role-bindings bind` with several roles and `--json` no longer fails when EHOS does not answer for a role, or refuses it with a command to run. The refusal of that role is its sentence, cut at 64 KiB as an error is, and the commands to run are under `what_to_do`.
+time: 2026-12-23T10:44:09.427692+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754
