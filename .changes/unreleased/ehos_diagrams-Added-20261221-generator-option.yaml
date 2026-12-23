@@ -1,9 +1,0 @@
-project: ehos_diagrams
-kind: Added
-body: |-
-    A host can give `generator:` in its configuration, the command that each output names as its
-      generator. A host that runs the generator from a Mix task of its own uses it.
-time: 2026-12-21T12:00:00.000000Z
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1723
