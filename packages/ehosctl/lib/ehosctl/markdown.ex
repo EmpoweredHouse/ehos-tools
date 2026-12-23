@@ -5,13 +5,19 @@ defmodule Ehosctl.Markdown do
   a heading bold, without its `#`; a list item after `•` or its number, with its lines under its
   first; strong text bold; a link as its text, with its address after it; code between its
   backquotes, as `Ehosctl.Output.mentioned/2` writes a command; and a code block indented. A
-  table keeps its cells, a row on a line, and HTML its text. The text is read with EarmarkParser, the parser of ex_doc, and
-  each string is escaped when it is printed (`Ehosctl.Output.render/2`).
+  table keeps its cells, a row on a line; an HTML block on one line keeps its text, one on more
+  lines its source, and an HTML comment is left out. The text is read with EarmarkParser, the
+  parser of ex_doc, and each string is escaped when it is printed (`Ehosctl.Output.render/2`).
+  Text that is not UTF-8, or longer than 256 KiB, is given as its lines, as written.
   """
 
   alias Ehosctl.Output
 
   @headings ~w(h1 h2 h3 h4 h5 h6)
+
+  # EarmarkParser's time grows faster than the text: 171 KB of notes take 0.3 s, 1.4 MB 18 s, and
+  # a run of 2 MB without a line break exceeds its regular expressions' limit and raises.
+  @max_bytes 256 * 1024
 
   @doc """
   The lines of `markdown`, each one a line of text without its end, and an empty string between
@@ -22,7 +28,13 @@ defmodule Ehosctl.Markdown do
       ["Fixed", "", "• `ehosctl login` keeps the installation (https://example.com)."]
   """
   @spec lines(String.t()) :: [Output.text()]
+  def lines(markdown) when byte_size(markdown) > @max_bytes, do: String.split(markdown, "\n")
+
   def lines(markdown) do
+    if String.valid?(markdown), do: parsed(markdown), else: String.split(markdown, "\n")
+  end
+
+  defp parsed(markdown) do
     # A document that EarmarkParser reads with errors still gives the blocks it could read.
     {_status, ast, _messages} =
       EarmarkParser.as_ast(markdown, smartypants: false, gfm_tables: true)
@@ -63,6 +75,8 @@ defmodule Ehosctl.Markdown do
 
   defp block({"table", _attrs, children, _meta}), do: rows(children)
 
+  defp block({:comment, _attrs, _children, _meta}), do: []
+
   # HTML, and any other block, keeps its text.
   defp block({_tag, _attrs, children, _meta}),
     do: children |> plain() |> String.split("\n") |> Enum.reject(&(String.trim(&1) == ""))
@@ -88,7 +102,7 @@ defmodule Ehosctl.Markdown do
   end
 
   defp item_lines([first | _rest] = nodes) do
-    if inline?(first), do: [inline(nodes)], else: Enum.flat_map(nodes, &block/1)
+    if inline?(first), do: [inline(nodes)], else: blocks(nodes)
   end
 
   defp inline?(text) when is_binary(text), do: true
@@ -139,6 +153,8 @@ defmodule Ehosctl.Markdown do
   end
 
   defp span({"br", _attrs, _children, _meta}), do: " "
+
+  defp span({:comment, _attrs, _children, _meta}), do: ""
 
   defp span({_tag, _attrs, children, _meta}), do: inline(children)
 

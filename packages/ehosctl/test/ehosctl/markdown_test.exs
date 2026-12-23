@@ -34,12 +34,33 @@ defmodule Ehosctl.MarkdownTest do
            """
   end
 
-  test "puts each paragraph of a loose item under its marker" do
+  test "puts each paragraph of a loose item under its marker, apart as at the top" do
     assert text("- First paragraph.\n\n  Second paragraph.\n- Next.") == """
            • First paragraph.
+
              Second paragraph.
            • Next.\
            """
+  end
+
+  test "leaves out an HTML comment, such as the one that opens GitHub's generated notes" do
+    notes = """
+    <!-- Release notes generated using configuration in .github/release.yml -->
+
+    - Added a flag.
+    """
+
+    assert text(notes) == "• Added a flag."
+  end
+
+  test "gives text that is not UTF-8 as its lines, for the printer to escape" do
+    assert text("- a \xFF b\n## Fixed") == ~S("- a \xFF b") <> "\n## Fixed"
+  end
+
+  test "gives text longer than 256 KiB as its lines, which EarmarkParser would read for seconds" do
+    notes = "## Fixed\n" <> String.duplicate("x", 256 * 1024)
+
+    assert Ehosctl.Markdown.lines(notes) == ["## Fixed", String.duplicate("x", 256 * 1024)]
   end
 
   test "numbers a list from its start" do
