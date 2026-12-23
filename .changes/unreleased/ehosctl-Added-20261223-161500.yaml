@@ -1,0 +1,14 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl promotions show` and `ehosctl approve` say what a promotion changes for a recipient
+      outside the installation: each view that starts or stops leaving, and each value in a view
+      that starts or stops leaving, or leaves another way. They mark personal data, free text, and
+      an identifier when the contract does not say whose it is. When more personal data starts to
+      leave, they say that the approver must also hold `ehos.application.register`, and for which
+      values. When EHOS refused the export document of the candidate, they give the reasons. When
+      the EHOS of the installation does not compare the views yet, they show nothing of this.
+time: 2026-12-23T16:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

@@ -187,6 +187,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Pages,
           Ehosctl.Deployments,
           Ehosctl.Review,
+          Ehosctl.ExportReview,
           Ehosctl.PromotionReview,
           Ehosctl.Source,
           Ehosctl.ManifestFile,

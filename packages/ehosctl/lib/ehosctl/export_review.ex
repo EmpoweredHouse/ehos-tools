@@ -1,0 +1,210 @@
+defmodule Ehosctl.ExportReview do
+  @moduledoc """
+  What a promotion changes in the views that leave the installation, as EHOS compares production's
+  export document at the request with the candidate's (eh-os D-260): `ei_export` in the promotion's
+  review, which `Ehosctl.PromotionReview` reads and prints.
+
+  A view is a read model that the contract lets a recipient, a system outside the installation,
+  read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`).
+  EHOS lists only what changes. It marks personal data, free text, and an identifier when the
+  contract does not say whose it is, and each value for which the approver needs the right to
+  register the application (`widens`). A side whose document EHOS refused (`paused`), or that has
+  none (`none`), lets no view leave. The description of the application still leaves, so the text
+  says that no view leaves, and never that nothing does.
+  """
+
+  alias Ehosctl.Refusal
+
+  # What an approver must know of a value that leaves as it is; a pseudonym hides both.
+  @plain_marks [
+    {"free_text", "Free text: names inside it leave as they are."},
+    {"untyped_id", "An identifier: the contract does not say whose it is."}
+  ]
+
+  @doc """
+  Whether `state` is what EHOS says of the export document of a build or of a side of a promotion:
+  its state, and why EHOS refused it.
+
+      iex> Ehosctl.ExportReview.state?(%{"state" => "exported", "reasons" => []})
+      true
+
+      iex> Ehosctl.ExportReview.state?(%{"state" => "paused"})
+      false
+  """
+  @spec state?(term()) :: boolean()
+  def state?(%{"state" => state, "reasons" => reasons}), do: is_binary(state) and texts?(reasons)
+  def state?(_state), do: false
+
+  @doc """
+  Whether `export` is a review's `ei_export`: nil once the promotion is decided, for a utility
+  service, to someone who does not act in production, and from an EHOS that does not give it.
+  """
+  @spec export?(term()) :: boolean()
+  def export?(nil), do: true
+
+  def export?(%{"from" => from, "to" => to, "views" => views} = export),
+    do:
+      (is_nil(from) or state?(from)) and state?(to) and is_boolean(export["changed"]) and
+        is_boolean(export["widens"]) and is_list(views) and Enum.all?(views, &view?/1)
+
+  def export?(_export), do: false
+
+  defp view?(%{"document" => %{"from" => from, "to" => to}, "fields" => values} = view),
+    do:
+      is_binary(view["view"]) and text_or_nil?(view["label"]) and is_binary(view["change"]) and
+        is_boolean(from) and is_boolean(to) and is_list(values) and Enum.all?(values, &value?/1)
+
+  defp view?(_view), do: false
+
+  defp value?(%{} = value),
+    do:
+      is_binary(value["field"]) and texts?(value["path"]) and is_binary(value["change"]) and
+        Enum.all?(~w(label from to), &text_or_nil?(value[&1])) and
+        Enum.all?(~w(personal free_text untyped_id widens), &is_boolean(value[&1]))
+
+  defp value?(_value), do: false
+
+  @doc """
+  What `export`, which `export?/1` has checked, says to an approver, for `app` and its production
+  environment `to` as shown: whether a view changes; each view that does, with each of its values
+  that does, however many they are; why no view leaves with the candidate, when none does; and for
+  which values the approver needs the right to register.
+
+      iex> exported = %{"state" => "exported", "reasons" => []}
+      iex> Ehosctl.ExportReview.text(
+      ...>   %{"from" => exported, "to" => exported, "views" => []}, "ledger", "production")
+      "It changes nothing in the views that leave the installation."
+  """
+  @spec text(map(), String.t(), String.t()) :: String.t()
+  def text(%{"views" => [], "to" => %{"state" => state} = candidate}, app, to)
+      when state in ~w(paused none),
+      do:
+        lines([
+          "No view of #{app} leaves the installation from #{to}, with or without this version."
+          | refused(candidate)
+        ])
+
+  def text(%{"views" => []}, _app, _to),
+    do: "It changes nothing in the views that leave the installation."
+
+  def text(%{"views" => views} = export, app, to),
+    do:
+      lines(
+        production(export["from"], app, to) ++
+          Enum.flat_map(views, &view/1) ++ candidate(export["to"], app, to) ++ widening(views, to)
+      )
+
+  # Each view of the candidate then reads as one that starts to leave, though a recipient may have
+  # read it before EHOS refused the document.
+  defp production(%{"state" => "paused"}, app, to),
+    do: [
+      "No view of #{app} leaves the installation from #{to} now, because EHOS refused the " <>
+        "export document of the deployment there."
+    ]
+
+  defp production(_from, _app, _to), do: []
+
+  defp candidate(%{"state" => "paused"} = candidate, app, to),
+    do: [
+      "With this version, no view of #{app} leaves the installation from #{to}."
+      | refused(candidate)
+    ]
+
+  defp candidate(%{"state" => "none"}, app, to),
+    do: [
+      "With this version, no view of #{app} leaves the installation from #{to}, because the " <>
+        "candidate has no export document."
+    ]
+
+  defp candidate(_exported, _app, _to), do: []
+
+  defp refused(%{"state" => "paused", "reasons" => reasons}),
+    do: [
+      "EHOS refused the export document of the candidate, for these reasons:"
+      | Enum.map(reasons, &("- " <> Refusal.shown(&1)))
+    ]
+
+  defp refused(_none), do: []
+
+  defp view(%{"change" => change, "fields" => values} = view) do
+    said = [left(change) | documents(change, view["document"])]
+
+    ["- " <> named([view["view"]], view["label"]) | Enum.map(said, &("  " <> &1))] ++
+      Enum.map(values, &("  - " <> value(change, &1)))
+  end
+
+  defp left("starts"), do: "Starts to leave the installation."
+  defp left("stops"), do: "No longer leaves the installation."
+  defp left(_changes), do: "Already leaves the installation."
+
+  defp documents("stops", _document), do: []
+
+  defp documents(_change, %{"from" => false, "to" => true}),
+    do: [
+      "Recipients will also read it as documents: each row with a title and the labels of its " <>
+        "fields."
+    ]
+
+  defp documents(_change, %{"from" => true, "to" => false}),
+    do: ["Recipients will no longer read it as documents."]
+
+  defp documents(_change, _same), do: []
+
+  defp value(view_change, value) do
+    name = named([value["field"] | value["path"]], value["label"])
+    Enum.join(["#{name}: #{leaves(view_change, value)}" | marks(value)], " ")
+  end
+
+  # Every value of a view that starts to leave does, so its line says only how.
+  defp leaves("starts", %{"to" => to}), do: how(to) <> "."
+  defp leaves(_view_change, %{"to" => nil}), do: "no longer leaves."
+  defp leaves(_view_change, %{"from" => nil, "to" => to}), do: "starts to leave #{how(to)}."
+  defp leaves(_view_change, %{"from" => same, "to" => same}), do: "still leaves #{how(same)}."
+
+  defp leaves(_view_change, %{"from" => from, "to" => to}),
+    do: "leaves #{how(to)}, no longer #{how(from)}."
+
+  defp how("plain"), do: "as it is"
+  defp how("pseudonym"), do: "as a pseudonym"
+  defp how(later), do: "as " <> Refusal.shown(later)
+
+  defp marks(%{"to" => nil}), do: []
+
+  defp marks(%{"to" => "plain"} = value),
+    do: personal(value) ++ for({mark, said} <- @plain_marks, value[mark], do: said)
+
+  defp marks(value), do: personal(value)
+
+  defp personal(%{"change" => "personal", "personal" => true}),
+    do: ["The contract now marks it as personal data."]
+
+  defp personal(%{"change" => "personal"}),
+    do: ["The contract no longer marks it as personal data."]
+
+  defp personal(%{"personal" => true}), do: ["Personal data."]
+  defp personal(_value), do: []
+
+  # EHOS alone holds the rule for which values need the right, and marks them.
+  defp widening(views, to) do
+    widening =
+      for %{"fields" => values} = view <- views,
+          %{"widens" => true} = value <- values,
+          do: "- " <> named([view["view"], value["field"] | value["path"]], nil)
+
+    if widening == [],
+      do: [],
+      else: [
+        "The person who approves this promotion must also hold ehos.application.register in " <>
+          "#{to}. The reason is this personal data:"
+        | widening
+      ]
+  end
+
+  defp named(names, nil), do: names |> Enum.join(".") |> Refusal.shown()
+  defp named(names, label), do: "#{named(names, nil)}, #{Refusal.shown(label)}"
+
+  defp lines(lines), do: Enum.join(lines, "\n")
+
+  defp texts?(list), do: is_list(list) and Enum.all?(list, &is_binary/1)
+  defp text_or_nil?(value), do: is_nil(value) or is_binary(value)
+end

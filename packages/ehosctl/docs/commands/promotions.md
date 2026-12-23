@@ -37,8 +37,9 @@ The console shows the same promotions on the page of the application, and on its
 - To ask for a promotion, hold `ehos.application.deploy` for the application in that production
   environment.
 - To approve or refuse a promotion, hold `ehos.release.approve` in that production environment. To
-  approve a promotion that changes the authority of the application, also hold
-  `ehos.application.register` there.
+  approve one of these promotions, also hold `ehos.application.register` there:
+  - a promotion that changes the authority of the application;
+  - a promotion that lets more personal data leave the installation.
 
 ## List the candidates and promotions of an application
 
@@ -123,7 +124,8 @@ the same parts as the review in the console, in this order:
    no capability or role, it lists the hosts outside the installation that it adds or removes.
    While the promotion waits, it also lists each capability whose exposure to AI assistants,
    confirmation or guidance differs from production. For each one, it shows the guidance before
-   and after, and if the contract or the domain opens the capability.
+   and after, and if the contract or the domain opens the capability. Last, it shows
+   [what the promotion changes for recipients](#what-a-promotion-changes-for-recipients).
 
 EHOS shows the part about production only to a person who can deploy, register or approve in that
 production environment. For anyone else, the review says so.
@@ -136,6 +138,44 @@ Next:
   ehosctl approve 4c7a6b5e-… --installation office
   ehosctl refuse 4c7a6b5e-… --reason REASON --installation office
 ```
+
+### What a promotion changes for recipients
+
+A recipient is a system outside the installation that reads the views of applications in
+production. A view is a read model that the contract of the application lets leave. While the
+promotion waits, the review compares the views of the candidate with the views that production had
+at the request. It shows each view that changes and, under it, each value that changes:
+
+```text
+- orders, Orders
+  Already leaves the installation.
+  Recipients will also read it as documents: each row with a title and the labels of its fields.
+  - contact_email, Contact's email: starts to leave as it is. Personal data.
+  - seller_id, Seller: leaves as a pseudonym, no longer as it is.
+  - note, Note: starts to leave as it is. Free text: names inside it leave as they are.
+```
+
+Read the values that have a mark first:
+
+| Mark | What it means |
+| --- | --- |
+| Personal data | The contract marks the value as data about a person, and lets it leave. |
+| Free text | A person can type anything in it. EHOS removes no names from it. |
+| An identifier | The contract does not say whose it is. It can identify a person. |
+
+If more personal data starts to leave, the review names these values. The person who approves the
+promotion must then hold both `ehos.release.approve` and `ehos.application.register` in production.
+
+If the candidate has no export document, or EHOS refused it, no view leaves with this version. The
+review says so, with the reasons of EHOS. A recipient still gets the description of the application
+that EHOS writes.
+
+The review compares what leaves, not the contracts. If a value starts to leave because its contract
+no longer marks it as personal data, the review shows it with no mark. To find such a change, read
+the changes of the code.
+
+The review shows nothing about recipients for a utility service. It also shows nothing if the EHOS
+of the installation does not compare the views yet.
 
 ### An approval does not check the image
 
