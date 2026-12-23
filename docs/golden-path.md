@@ -10,6 +10,9 @@ A step marked **administrator** needs a role on the installation that a develope
 and one marked **organisation owner** needs EmpoweredHouse's GitHub organisation. If that is not
 you, send them the command; if it is, run it yourself.
 
+To deploy without a terminal once CI passes (after step 4), read
+[Deploy your first application from the console](deploy-from-the-console.md).
+
 After the first deployment, the generated `DEVELOPMENT.md` is the guide: the development cycle,
 contract first, running it locally, and deploying again.
 
