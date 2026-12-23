@@ -82,12 +82,15 @@ defmodule Ehosctl.ResourcesMarkGone do
 
   defp preview(entry, name, version) do
     Output.lines([
-      "ehosctl marks the database #{entry["name"]} outside the installation gone for good on " <>
-        "#{name}, which runs EHOS #{version}:",
-      Output.values([
-        {"Server", ExternalDatabaseList.server(entry)},
-        {"Database", entry["database"]}
+      Output.fields([
+        {"ehosctl marks the database #{entry["name"]} outside the installation gone for good " <>
+           "on #{name}, which runs EHOS #{version}:",
+         [
+           {"Server", ExternalDatabaseList.server(entry)},
+           {"Database", entry["database"]}
+         ]}
       ]),
+      "",
       "EHOS then checks nothing there. The removal of an ephemeral environment bound to it " <>
         "drops nothing there, and deletes the passwords of its roles. The audit record names " <>
         "the schema and the roles that each removal leaves.",

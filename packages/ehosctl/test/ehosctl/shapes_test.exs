@@ -21,7 +21,7 @@ defmodule Ehosctl.ShapesTest do
 
   test "judges no text under --json, and records no run of an exempt command" do
     assert Shapes.exemption(~w(whoami --json), "{}") == {:permanent, ~w(whoami)}
-    assert Shapes.exemption(~w(upgrade), "") == {:until_moved, ~w(upgrade)}
+    assert Shapes.exemption(~w(approve), "") == {:until_moved, ~w(approve)}
     assert Shapes.exemption(~w(logout), "") == {nil, ~w(logout)}
   end
 

@@ -266,21 +266,28 @@ defmodule Ehosctl.ServerExport do
          Ehosctl.Failure.new(
            "OpenTofu is changing the state of the installation #{name}. ehosctl wrote nothing.",
            reason:
-             "An ehosctl server command (up, down or adopt) runs for this installation, or " <>
-               "stopped before it ended.",
+             "`ehosctl server up`, `down` or `adopt` runs for this installation, or stopped " <>
+               "before it ended.",
            # The lock file does not say which command left it, so the advice gives the step of
            # each: an `up` after a stopped `down` or `adopt` would change the server again. It
            # says "the same" `up`, since an `up` with other options changes what the server
            # admits on SSH, and the stopped `adopt` can have left its state in plain text.
+           # Only the sentence with the command goes through `mentioned/2`: the folder comes
+           # from the home directory, and a character there that it refuses would drop the rest.
            advice:
              "When it has finished, run this command again. If no such command runs, end the " <>
                "command that stopped, and then run this command again. If up stopped, run the " <>
-               "same ehosctl server up again, with its options. Other options can change the " <>
-               "addresses that the server admits on SSH. If down stopped, run ehosctl server " <>
-               "down --installation #{name} again. Then the installation has no server, and " <>
-               "this command writes nothing. If adopt stopped, delete " <>
-               "#{Path.join(dir, "adopt.tfstate")}, if it is there: it holds the state in " <>
-               "plain text. Then move #{dir} aside, and run the same ehosctl server adopt again."
+               "same `ehosctl server up` again, with its options. Other options can change the " <>
+               "addresses that the server admits on SSH. " <>
+               Output.mentioned([
+                 "If down stopped, run ",
+                 {:command, "ehosctl server down --installation #{Shell.word(name)}"},
+                 " again."
+               ]) <>
+               " Then the installation has no server, and this command writes nothing. If " <>
+               "adopt stopped, delete #{Path.join(dir, "adopt.tfstate")}, if it is there: it " <>
+               "holds the state in plain text. Then move #{dir} aside, and run the same " <>
+               "`ehosctl server adopt` again."
          )},
       else: :ok
   end
@@ -303,7 +310,7 @@ defmodule Ehosctl.ServerExport do
          "The state of the installation #{copy.name} changed while ehosctl made the copy. " <>
            "ehosctl wrote nothing, and did not hand the installation over.",
          reason:
-           "An ehosctl server command (up, down or adopt) changed the state after ehosctl read it.",
+           "`ehosctl server up`, `down` or `adopt` changed the state after ehosctl read it.",
          advice: "When it has finished, run this command again."
        )}
 
@@ -501,9 +508,11 @@ defmodule Ehosctl.ServerExport do
       outcome(copy),
       Output.values([{"File", copy.output} | opened_by(copy.sealed)]),
       Output.warning("The file holds the state passphrase.", risk(copy.sealed)),
+      "",
       Output.commands("The person imports it on their computer:", [
         "ehosctl server import #{Shell.word(Path.basename(copy.output))}"
       ]),
+      "",
       current(copy)
     ])
   end
@@ -520,18 +529,18 @@ defmodule Ehosctl.ServerExport do
 
   defp current(%{hand_over?: true}),
     do:
-      "The person who imports the file owns the state. ehosctl server up and down refuse on " <>
-        "this computer."
+      "The person who imports the file owns the state. `ehosctl server up` and " <>
+        "`ehosctl server down` refuse on this computer."
 
   defp current(%{owns?: false}),
     do:
-      "This computer does not own the state: its owner runs ehosctl server up and down. The " <>
-        "copy is current until their next up."
+      "This computer does not own the state: its owner runs `ehosctl server up` and " <>
+        "`ehosctl server down`. The copy is current until their next up."
 
   defp current(_copy),
     do:
-      "You keep the state: run ehosctl server up and down here. The copy is current until " <>
-        "the next up. After each up, export the installation again."
+      "You keep the state: run `ehosctl server up` and `ehosctl server down` here. The copy " <>
+        "is current until the next up. After each up, export the installation again."
 
   defp opened_by({:to, keys}),
     do: [

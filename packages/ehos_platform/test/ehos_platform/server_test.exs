@@ -6649,7 +6649,7 @@ defmodule EhosPlatform.ServerTest do
          secrets: [%Secret{kind: :encrypted_state, place: Path.join(dir, "terraform.tfstate")}],
          warnings: [
            {"The folder of the installation trial stays on this computer, with its encrypted state.",
-            "ehosctl server up makes the server again from it.\n" <>
+            "`ehosctl server up` makes the server again from it.\n" <>
               "If you do not make the server again, remove the folder:\n" <>
               "  rm -r #{Shell.word(dir)}\n" <>
               "Then remove the copy of the folder and the state passphrase from the password " <>

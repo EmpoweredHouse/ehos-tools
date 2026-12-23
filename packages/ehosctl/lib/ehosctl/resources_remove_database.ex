@@ -64,13 +64,16 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
 
   defp preview(entry, name, version) do
     Output.lines([
-      "ehosctl takes the database #{entry["name"]} outside the installation out of the list " <>
-        "of #{name}, which runs EHOS #{version}:",
-      Output.values([
-        {"Server", ExternalDatabaseList.server(entry)},
-        {"Database", entry["database"]},
-        {"Managing role", "In the Secret #{secret(entry["name"])}"}
+      Output.fields([
+        {"ehosctl takes the database #{entry["name"]} outside the installation out of the " <>
+           "list of #{name}, which runs EHOS #{version}:",
+         [
+           {"Server", ExternalDatabaseList.server(entry)},
+           {"Database", entry["database"]},
+           {"Managing role", "In the Secret #{secret(entry["name"])}"}
+         ]}
       ]),
+      "",
       "EHOS refuses it while a resource binding names the database. The data on the database " <>
         "stays.",
       "ehosctl installs EHOS #{version} again without the database, then deletes the Secret."

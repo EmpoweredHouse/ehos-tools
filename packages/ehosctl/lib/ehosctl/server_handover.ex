@@ -273,7 +273,7 @@ defmodule Ehosctl.ServerHandover do
         ),
         say(
           "An installation administrator gets root on the server and administrator access to " <>
-            "the cluster. ehosctl server admin remove takes back their own key, and takes their " <>
+            "the cluster. `ehosctl server admin remove` takes back their own key, and takes their " <>
             "user out of each binding. It does not take back the key that every administrator shared, " <>
             "while the server has it, their copy of the state, or access that they made."
         ),
@@ -316,7 +316,7 @@ defmodule Ehosctl.ServerHandover do
           "that owns the installation a copy for its recovery kit, with the sign-in of the " <>
           "machine account. If the cluster pulls with a token of your own, make a machine " <>
           "account first. The installation guide of EHOS says how, in \"A token for the " <>
-          "cluster\". Then run ehosctl install with its token."
+          "cluster\". Then run `ehosctl install` with its token."
       )
 
   # The person who leaves could read the machine account's token, which stays valid after an
@@ -327,7 +327,7 @@ defmodule Ehosctl.ServerHandover do
         "After you leave, the person replaces the token of the machine account, as the " <>
           "installation guide of EHOS says in \"If an installation administrator leaves\". If " <>
           "you could sign in as the machine account, they first change its password and its " <>
-          "second factor. They make a new token, and run ehosctl install with it as GHCR_TOKEN. " <>
+          "second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. " <>
           "Then they revoke each other token of the account. They put the new token, and the " <>
           "sign-in if it changed, in the shared password manager and in the recovery kit of the " <>
           "company that owns the installation."
@@ -355,7 +355,7 @@ defmodule Ehosctl.ServerHandover do
         ),
         say(
           "The recovery kit holds the state passphrase, a copy of the installation made after " <>
-            "each ehosctl server up, the backup of OpenBao's key, and the sign-in and the token " <>
+            "each `ehosctl server up`, the backup of OpenBao's key, and the sign-in and the token " <>
             "of the machine account that the cluster pulls images with."
         ),
         run(
@@ -611,7 +611,7 @@ defmodule Ehosctl.ServerHandover do
           ]
         ),
         say(
-          "The link that ehosctl server invite prints is a password. Give it only to that person."
+          "The link that `ehosctl server invite` prints is a password. Give it only to that person."
         )
       ]
     }
@@ -651,7 +651,7 @@ defmodule Ehosctl.ServerHandover do
     do: [
       say(
         "EHOS is not installed yet, so the installation has no certificate to give. Run this " <>
-          "command again after ehosctl install."
+          "command again after `ehosctl install`."
       )
     ]
 
@@ -672,8 +672,8 @@ defmodule Ehosctl.ServerHandover do
       parts: [
         say(
           "OpenTofu keeps the state of the server in a file on the workstation that ran " <>
-            "ehosctl server up. Two copies of the state diverge. Only the owner of the state " <>
-            "runs ehosctl server up and down: ehosctl refuses them in a copy."
+            "`ehosctl server up`. Two copies of the state diverge. Only the owner of the state " <>
+            "runs `ehosctl server up` and `ehosctl server down`: ehosctl refuses them in a copy."
         ),
         ssh_from(facts),
         run(
@@ -729,16 +729,19 @@ defmodule Ehosctl.ServerHandover do
             "address on SSH. A copy runs no allow: the owner of the state admits the address."
         ),
         run(
-          "Add the installation to ehosctl, with the token of the machine account from the " <>
-            "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: " <>
-            "ehosctl versions --installation #{n} shows it to you.",
+          Output.mentioned([
+            "Add the installation to ehosctl, with the token of the machine account from the " <>
+              "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ",
+            {:command, "ehosctl versions --installation #{n}"},
+            " shows it to you."
+          ]),
           [
             "ehosctl install --installation #{n} --version VERSION",
             "ehosctl login --installation #{n}"
           ]
         ),
         say(
-          "On the server, ehosctl install changes only the token that the cluster pulls images with."
+          "On the server, `ehosctl install` changes only the token that the cluster pulls images with."
         )
       ]
     }
@@ -818,6 +821,7 @@ defmodule Ehosctl.ServerHandover do
       [
         Output.outcome(:done, "The handover of the installation #{facts.name}:"),
         Output.values(values(facts)),
+        "",
         # `( … )` is a subshell in a POSIX shell and command substitution in fish.
         "The commands are for a POSIX shell, such as sh, bash or zsh.",
         if(facts.email,

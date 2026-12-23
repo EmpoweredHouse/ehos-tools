@@ -329,9 +329,14 @@ defmodule Ehosctl.Install do
     do:
       {:error, :invalid,
        "The EHOS that runs allows the image prefix #{inspect(refused)}, which ehosctl cannot " <>
-         "keep: a prefix is a registry host and a path, in lowercase, ending in a slash. Replace " <>
-         "the list with ehosctl upgrade or ehosctl install: give --allowed-image-prefix once for " <>
-         "each prefix, or --no-allowed-image-prefixes. Nothing was changed."}
+         "keep: a prefix is a registry host and a path, in lowercase, ending in a slash. " <>
+         Output.mentioned([
+           "Replace the list with ",
+           {:command, "ehosctl upgrade"},
+           " or ",
+           {:command, "ehosctl install"},
+           ": give --allowed-image-prefix once for each prefix, or --no-allowed-image-prefixes."
+         ]) <> " Nothing was changed."}
 
   @doc """
   The option that names the client addresses that Traefik holds outside its bounds of connections
@@ -742,7 +747,6 @@ defmodule Ehosctl.Install do
           keyword()
         ) ::
           {:ok, Ehosctl.GitHubApp.registered() | nil}
-          | :not_confirmed
           | {:error, Ehosctl.Output.kind(), Failure.message()}
   def registered_github_app(%{flags: %{github_app: true}} = parsed, name, host, opts) do
     owner = parsed.options[:github_app_owner]
@@ -1671,9 +1675,6 @@ defmodule Ehosctl.Install do
          {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)
       {:ok, done}
-    else
-      :not_confirmed -> unchanged()
-      error -> error
     end
   end
 

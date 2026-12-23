@@ -518,7 +518,7 @@ defmodule EhosPlatform.Server do
   # keep (ehos-tools#1016), the recovery kit's among them (T-36).
   defp kept_folder(server) do
     {"The folder of the installation #{server.name} stays on this computer, with its encrypted state.",
-     "#{command(server, "up")} makes the server again from it.\n" <>
+     "#{suggested(server, "up")} makes the server again from it.\n" <>
        "If you do not make the server again, remove the folder:\n" <>
        "  rm -r #{Shell.word(server.dir)}\n" <>
        "Then remove the copy of the folder and the state passphrase from the password manager " <>

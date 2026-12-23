@@ -2244,7 +2244,7 @@ defmodule Ehosctl.ServerTest do
                   Kubeconfig   #{kubeconfig}
 
                 ! The kubeconfig gives administrator access to the cluster until its certificate expires, within 12 hours.
-                  Keep it to yourself. Do not share it. Do not copy it: ehosctl server tunnel writes it again.
+                  Keep it to yourself. Do not share it. Do not copy it: `ehosctl server tunnel` writes it again.
                 """, ""}
     end
 
@@ -2305,11 +2305,11 @@ defmodule Ehosctl.ServerTest do
                    The installation guide says how: #{share}
 
                  ! Without a current copy of the state, ehosctl cannot change or remove the server.
-                   Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. Copy it again after each ehosctl server up.
+                   Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. Copy it again after each `ehosctl server up`.
                    The installation guide says how: #{share}
 
                  ! The shared SSH key gives a shell on the server, as root, to each person who holds it.
-                   Keep it in the password manager that the installation administrators share. Move to keys of your own: ehosctl server admin add for each person, then ehosctl server admin remove shared.
+                   Keep it in the password manager that the installation administrators share. Move to keys of your own: `ehosctl server admin add` for each person, then `ehosctl server admin remove shared`.
                    The installation guide says how: #{share}
                  """
 
@@ -2395,7 +2395,10 @@ defmodule Ehosctl.ServerTest do
 
       assert ehosctl(~w(server up --provider oci), opts) ==
                {1, "",
-                not_kept(home, "`up` made the server:\n✓ The server ehos-trial is up, with k3s.")}
+                not_kept(
+                  home,
+                  "ehosctl made the server with `up`:\n✓ The server ehos-trial is up, with k3s."
+                )}
     end
 
     test "after an up that failed once it applied the modules is said with the failure", %{
@@ -2415,7 +2418,7 @@ defmodule Ehosctl.ServerTest do
                {1, "",
                 not_kept(
                   home,
-                  "After the apply, `up` failed: The server's first boot did not finish cleanly."
+                  "ehosctl applied the modules, and then `up` failed: The server's first boot did not finish cleanly."
                 )}
     end
   end

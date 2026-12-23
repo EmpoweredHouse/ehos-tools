@@ -203,9 +203,12 @@ defmodule Ehosctl.ServerAdminKey do
         {"Public key", result.key <> ".pub"},
         {"Fingerprint", result.fingerprint}
       ]),
+      "",
       Output.commands("The public key, which you can also send as this line:", [result.line]),
+      "",
       "Send the public key to the installation administrator who gives you the installation. " <>
         "Tell them the fingerprint by another channel, such as a call, so that they can compare it.",
+      "",
       Output.commands(
         "They add you to the server and export the installation to you. NAME is your name as " <>
           "an installation administrator:",
@@ -214,6 +217,7 @@ defmodule Ehosctl.ServerAdminKey do
           "ehosctl server export --installation #{n} --to #{pub}"
         ]
       ),
+      "",
       "The private key stays on this computer. Do not send it."
     ])
   end

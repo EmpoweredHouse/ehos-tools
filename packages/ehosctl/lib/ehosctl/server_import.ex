@@ -143,7 +143,7 @@ defmodule Ehosctl.ServerImport do
 
       {:ok, _other} ->
         {:error, :invalid,
-         "#{file} is not a file that ehosctl server export wrote: it is not an age file."}
+         "#{file} is not a file that `ehosctl server export` wrote: it is not an age file."}
 
       {:error, reason} ->
         {:error, :invalid, "ehosctl cannot read #{file}: #{:file.format_error(reason)}."}
@@ -364,8 +364,8 @@ defmodule Ehosctl.ServerImport do
     to_do(
       said <>
         " Its state passphrase is in #{store.where()} as #{as}. ehosctl could not read the same " <>
-        "passphrase under the name #{name}, which ehosctl server reads. Keep it. If ehosctl " <>
-        "server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
+        "passphrase under the name #{name}, which `ehosctl server` reads. Keep it. If " <>
+        "`ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
       store.commands(as),
       :read
@@ -380,9 +380,9 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " Its state passphrase is in #{store.where()} as #{as} too. Keep it until ehosctl " <>
-        "server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. " <>
-        "If ehosctl server cannot open it there, set EHOS_STATE_PASSPHRASE to it.",
+        " Its state passphrase is in #{store.where()} as #{as} too. Keep it until " <>
+        "`ehosctl server` opens the installation in its place again with EHOS_STATE_PASSPHRASE " <>
+        "not set. If `ehosctl server` cannot open it there, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
       store.commands(as),
       :read
@@ -601,7 +601,7 @@ defmodule Ehosctl.ServerImport do
 
   defp stale(%{remove: remove}) do
     if Output.pastable?(remove),
-      do: stale(nil) <> " Remove it, so that ehosctl server does not read it: #{remove}",
+      do: stale(nil) <> " Remove it, so that `ehosctl server` does not read it: #{remove}",
       else: stale(nil)
   end
 
@@ -657,30 +657,39 @@ defmodule Ehosctl.ServerImport do
           ] ++ kept_value(imported.kept) ++ passphrase_value(imported.kept_passphrase)
         )
       ] ++
-        passphrase_warning(imported) ++
-        moved_said(imported) ++
-        reach(imported, n, key) ++
-        key_said(key, imported) ++
-        [
-          Output.commands(
-            "Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. " <>
-              "VERSION is the version of EHOS that runs. ehosctl versions --installation #{n} shows it:",
+        Enum.flat_map(
+          passphrase_warning(imported) ++
+            moved_said(imported) ++
+            reach(imported, n, key) ++
+            key_said(key, imported) ++
             [
-              "ehosctl install --installation #{n} --version VERSION",
-              "ehosctl login --installation #{n}"
-            ]
-          ),
-          Output.commands(remove_said(imported.kept_passphrase), [
-            "rm #{Shell.word(imported.file)}"
-          ])
-        ]
+              Output.commands(
+                Output.mentioned([
+                  "Add the installation to ehosctl, with the token of the machine account as " <>
+                    "GHCR_TOKEN. VERSION is the version of EHOS that runs. ",
+                  {:command, "ehosctl versions --installation #{n}"},
+                  " shows it:"
+                ]),
+                [
+                  "ehosctl install --installation #{n} --version VERSION",
+                  "ehosctl login --installation #{n}"
+                ]
+              ),
+              Output.commands(remove_said(imported.kept_passphrase), [
+                "rm #{Shell.word(imported.file)}"
+              ])
+            ],
+          # Each part apart: a warning, a sentence, a sentence with its commands.
+          &["", &1]
+        )
     )
   end
 
   defp reach(%{owner?: true} = imported, n, key),
     do: [
       Output.commands(
-        "You own the state now. Only the owner of the state runs ehosctl server up and down, " <>
+        "You own the state now. Only the owner of the state runs `ehosctl server up` and " <>
+          "`ehosctl server down`, " <>
           "and changes the addresses that SSH admits. Admit the public addresses of this " <>
           "computer under your name, and write a kubeconfig with a certificate of your own." <>
           account_said(imported.place),
@@ -696,9 +705,9 @@ defmodule Ehosctl.ServerImport do
   defp reach(imported, n, key),
     do: [
       "This is a copy: #{owner_said(imported.exported_by)} owns the state, " <>
-        "and runs ehosctl server up and down.",
+        "and runs `ehosctl server up` and `ehosctl server down`.",
       Output.commands(
-        "Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH " <>
+        "Send them your public IPv4 address, for their `ehosctl server allow` to admit it on SSH " <>
           "under your name. If they have not " <>
           "added you as an installation administrator, send them the public key that this " <>
           "prints too:",
@@ -786,8 +795,8 @@ defmodule Ehosctl.ServerImport do
     [
       Output.warning(
         "The state passphrase is not kept on this computer.",
-        "#{why} Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server " <>
-          "commands. Put it in your password manager."
+        "#{why} Read it from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of " <>
+          "`ehosctl server`. Put it in your password manager."
       ),
       Output.commands("This prints the manifest of the copy, which holds state_passphrase:", [
         "#{Shell.word(imported.age)} -d#{identity} #{Shell.word(imported.file)} | " <>

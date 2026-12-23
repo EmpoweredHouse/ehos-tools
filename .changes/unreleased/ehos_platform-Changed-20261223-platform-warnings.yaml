@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    The warning about a secret puts each `ehosctl` command it names between backquotes, for example "Copy it again after each `ehosctl server up`." So does what `ehosctl server down` says about the folder of the installation that it keeps. The words, the head and the explanation of each warning do not change otherwise.
+time: 2026-12-23T01:36:18.093961+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1754

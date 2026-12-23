@@ -66,19 +66,19 @@ defmodule Ehosctl.ChangelogTest do
            ✓ 3 releases of ehosctl are newer than 0.1.0.
 
            The notes of ehosctl 0.10.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.10.0:
-             ### Added
+             Added
 
-             - 0.10.0's command.
+             • 0.10.0's command.
 
            The notes of ehosctl 0.2.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.2.0:
-             ### Changed
+             Changed
 
-             - 0.2.0's change.
+             • 0.2.0's change.
 
            The notes of ehosctl 0.1.1, 6 October 2026, 10:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.1.1:
-             ### Fixed
+             Fixed
 
-             - 0.1.1's fix.
+             • 0.1.1's fix.
            """
   end
 
@@ -89,9 +89,9 @@ defmodule Ehosctl.ChangelogTest do
            ✓ 1 release of ehosctl is newer than 0.2.0.
 
            The notes of ehosctl 0.10.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.10.0:
-             ### Added
+             Added
 
-             - 0.10.0's command.
+             • 0.10.0's command.
            """
   end
 
@@ -103,16 +103,16 @@ defmodule Ehosctl.ChangelogTest do
            ✓ 2 releases of ehos_contract are newer than 0.2.0.
 
            The notes of ehos_contract 0.3.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.3.0:
-             ## ehos_contract 0.3.0
+             ehos_contract 0.3.0
 
-             ### Added
+             Added
 
-             - The second DSL.
+             • The second DSL.
 
            The notes of ehos_contract 0.2.1, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.2.1:
-             ## ehos_contract 0.2.1
+             ehos_contract 0.2.1
 
-             - A fix.
+             • A fix.
            """
   end
 
@@ -243,8 +243,8 @@ defmodule Ehosctl.ChangelogTest do
              ✓ 1 release of ehosctl is newer than 0.2.0.
 
              The notes of ehosctl 0.3.0, 9 October 2026, 12:00 UTC, at https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.3.0:
-               - fine
-               "- \u{1B}[2Jcleared"
+               • fine
+               • "\u{1B}[2Jcleared"
              """
   end
 

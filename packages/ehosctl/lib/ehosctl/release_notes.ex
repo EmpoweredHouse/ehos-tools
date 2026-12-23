@@ -7,45 +7,52 @@ defmodule Ehosctl.ReleaseNotes do
   alias Ehosctl.GitHub
   alias Ehosctl.Output
 
+  # How long the notes of all releases may take to read as Markdown, together: up to 50 releases
+  # are printed, and a release's notes can keep EarmarkParser busy for minutes. Notes read after
+  # it are printed as written.
+  @parse_ms 2_000
+
   @doc """
   Releases of `component` with their notes, as `changelog` prints them and `upgrade` before its
-  question: each under a line that names its version, its date and its page, its lines indented
-  and dim on a terminal, so that they are not read as ehosctl's own
-  (`Ehosctl.Output.tool_output/2`).
+  question: each under a line that names its version, its date and its page, its Markdown shown
+  as a terminal shows it (`Ehosctl.Markdown`), its lines indented and dim on a terminal, so that
+  they are not read as ehosctl's own (`Ehosctl.Output.tool_output/2`).
   """
   @spec framed(GitHub.component(), [{GitHub.release(), {:ok, String.t()} | GitHub.error()}]) ::
           Output.text()
   def framed(component, read) do
+    deadline = Ehosctl.Clock.current().monotonic() + @parse_ms
+
     read
     |> Enum.map(fn {release, notes} ->
       published = if release.published_at, do: ", #{Output.date(release.published_at)}"
 
       [
         "The notes of #{component} #{release.version}#{published}, at #{release.url}:"
-        | framed_body(notes)
+        | framed_body(notes, deadline - Ehosctl.Clock.current().monotonic())
       ]
     end)
     |> Enum.intersperse("\n\n")
   end
 
-  defp framed_body({:ok, notes}) do
+  defp framed_body({:ok, notes}, within) do
     case String.trim(notes) do
       "" -> [" ", Output.none()]
-      notes -> ["\n", Owl.Data.tag(indented(notes), :faint)]
+      notes -> ["\n", Owl.Data.tag(indented(Ehosctl.Markdown.lines(notes, within)), :faint)]
     end
   end
 
   # ehosctl's own sentence: indented under the release, not dim as the notes are.
-  defp framed_body({:error, _kind, message}),
-    do: ["\n", indented("ehosctl cannot read the notes of this release. " <> to_string(message))]
+  defp framed_body({:error, _kind, message}, _within),
+    do: [
+      "\n",
+      ("ehosctl cannot read the notes of this release. " <> to_string(message))
+      |> String.split("\n")
+      |> indented()
+    ]
 
-  # Escaped line by line first, so that a line a terminal would act on is quoted at its indent;
-  # the caller tags the whole as one, since notes may be 2 MiB and a tag for each line costs its
-  # codes each time.
-  defp indented(text) do
-    text
-    |> Output.shown_lines()
-    |> String.split("\n")
-    |> Enum.map_join("\n", &if(String.trim(&1) == "", do: "", else: "  " <> &1))
-  end
+  # The whole is tagged once by the caller, since notes may be 2 MiB and a tag for each line
+  # costs its codes each time; `Ehosctl.Output.render/2` escapes each string in it.
+  defp indented(lines),
+    do: lines |> Enum.map(&if(&1 == "", do: "", else: ["  ", &1])) |> Enum.intersperse("\n")
 end

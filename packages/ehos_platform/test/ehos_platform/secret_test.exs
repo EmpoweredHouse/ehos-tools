@@ -119,7 +119,7 @@ defmodule EhosPlatform.SecretTest do
     assert warning(:encrypted_state) ==
              {"Without a current copy of the state, ehosctl cannot change or remove the server.",
               "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. " <>
-                "Copy it again after each ehosctl server up.\nThe installation guide says how: " <>
+                "Copy it again after each `ehosctl server up`.\nThe installation guide says how: " <>
                 @share}
 
     assert warning(:openbao_key) ==
@@ -131,11 +131,11 @@ defmodule EhosPlatform.SecretTest do
     assert warning(:shared_ssh_key) ==
              {"The shared SSH key gives a shell on the server, as root, to each person who holds it.",
               "Keep it in the password manager that the installation administrators share. " <>
-                "Move to keys of your own: ehosctl server admin add for each person, then ehosctl server admin remove shared.\nThe installation guide says how: " <>
+                "Move to keys of your own: `ehosctl server admin add` for each person, then `ehosctl server admin remove shared`.\nThe installation guide says how: " <>
                 @share}
 
     assert warning(:pull_credential) ==
-             {"The cluster pulls the images of EHOS with this GitHub token until an ehosctl install or upgrade gives it another token.",
+             {"The cluster pulls the images of EHOS with this GitHub token until `ehosctl install` or `ehosctl upgrade` gives it another token.",
               "Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. " <>
                 "Use the token of a machine account, not a token of your own. Give the account access only to the packages of the installation. Anyone who may read Secrets in an environment can read the token.\n" <>
                 "The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster"}

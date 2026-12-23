@@ -25,18 +25,7 @@ defmodule Ehosctl.Shapes do
   @exempt [
     ~w(approve),
     ~w(apps review),
-    ~w(install),
-    ~w(login),
-    ~w(promotions show),
-    ~w(resources add-database),
-    ~w(resources mark-gone),
-    ~w(resources remove-database),
-    ~w(server export),
-    ~w(server handover),
-    ~w(server import),
-    ~w(server tunnel),
-    ~w(server up),
-    ~w(upgrade)
+    ~w(promotions show)
   ]
 
   # Text that is not a result in the shapes, for good.
@@ -277,9 +266,11 @@ defmodule Ehosctl.Shapes do
     Enum.reverse(kept)
   end
 
-  # A command alone on an indented line, as `Ehosctl.Output.commands/2` writes it: a sentence
-  # that starts with one ends with its full stop.
-  defp command_line?(line), do: line =~ ~r/\A {2,}ehosctl / and not String.ends_with?(line, ".")
+  # A command alone on an indented line, as `Ehosctl.Output.commands/2` writes it, after the
+  # variables it sets, as `EHOSCTL_CA_FILE=ca.crt ehosctl login …`: a sentence that starts with
+  # one ends with its full stop.
+  defp command_line?(line),
+    do: line =~ ~r/\A {2,}(?:[A-Z_][A-Z0-9_]*=\S+ )*ehosctl / and not String.ends_with?(line, ".")
 
   # Besides the shapes of a result and a warning, stderr holds the line of the installation a
   # command acts on (T-52), the hint after a command line ehosctl refused

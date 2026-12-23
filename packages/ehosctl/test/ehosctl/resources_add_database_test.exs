@@ -145,14 +145,16 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
                {0,
                 """
                 ehosctl adds the database ledger outside the installation to acme, which runs EHOS 0.30.0:
-                  Server               ledger.db.example.com:5432
-                  Database             ledger
-                  PostgreSQL           17
-                  Address ranges       10.20.0.0/24, 10.20.1.0/24
-                  CA                   1 certificate
-                  Managing role        In the Secret ehos-data/ehos-external-ledger
-                  Administrator role   alice@example.com
+                Server               ledger.db.example.com:5432
+                Database             ledger
+                PostgreSQL           17
+                Address ranges       10.20.0.0/24, 10.20.1.0/24
+                CA                   1 certificate
+                Managing role        In the Secret ehos-data/ehos-external-ledger
+                Administrator role   alice@example.com
+
                 ehosctl writes the Secret, then installs EHOS 0.30.0 again with the database in its list.
+
                 ✓ acme lists the database ledger outside the installation. ehosctl made the Secret of its managing role.
                   Managing role   ehos-data/ehos-external-ledger
 
@@ -436,7 +438,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
                {2, "",
                 "ehosctl: The EHOS that runs allows the image prefix \"registry/\", which " <>
                   "ehosctl cannot keep: a prefix is a registry host and a path, in lowercase, " <>
-                  "ending in a slash. Replace the list with ehosctl upgrade or ehosctl install: " <>
+                  "ending in a slash. Replace the list with `ehosctl upgrade` or `ehosctl install`: " <>
                   "give --allowed-image-prefix once for each prefix, or " <>
                   "--no-allowed-image-prefixes. Nothing was changed.\n"}
 
@@ -498,7 +500,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
       assert stdout =~
                """
-                 Channel binding   prefer
+               Channel binding   prefer
+
                ehosctl writes the Secret, then installs EHOS 0.43.0 again with the database in its list.
 
                ! The sign-in to the database is not bound to TLS at --channel-binding prefer.

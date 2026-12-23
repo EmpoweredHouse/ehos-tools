@@ -48,7 +48,7 @@ defmodule Ehosctl.PlatformReportTest do
                The installation guide says how: #{@share}
 
              ! The kubeconfig gives administrator access to the cluster until its certificate expires, within 12 hours.
-               Keep it to yourself. Do not share it. Do not copy it: ehosctl server tunnel writes it again.
+               Keep it to yourself. Do not share it. Do not copy it: `ehosctl server tunnel` writes it again.
 
              ! The link is a password: it signs in as that person one time, within 15 minutes.
                Give it only to that person.
@@ -90,7 +90,7 @@ defmodule Ehosctl.PlatformReportTest do
       ],
       warnings: [
         {"The folder of the installation office stays on this computer, with its encrypted state.",
-         "ehosctl server up makes the server again from it.\n" <>
+         "`ehosctl server up` makes the server again from it.\n" <>
            "If you do not make the server again, remove the folder:\n" <>
            "  rm -r /home/a/.ehos/office"}
       ],
@@ -103,11 +103,11 @@ defmodule Ehosctl.PlatformReportTest do
                Encrypted state   /home/a/.ehos/office/terraform.tfstate
 
              ! Without a current copy of the state, ehosctl cannot change or remove the server.
-               Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. Copy it again after each ehosctl server up.
+               Keep it in the password manager that the installation administrators share, and give a copy to the recovery kit of the company that owns the installation. Copy it again after each `ehosctl server up`.
                The installation guide says how: #{@share}
 
              ! The folder of the installation office stays on this computer, with its encrypted state.
-               ehosctl server up makes the server again from it.
+               `ehosctl server up` makes the server again from it.
                If you do not make the server again, remove the folder:
                  rm -r /home/a/.ehos/office
 
@@ -118,9 +118,7 @@ defmodule Ehosctl.PlatformReportTest do
 
   # T-60: the other tests give reports by hand; this one renders the warning `ehos_platform`
   # writes for every kind of secret, as the `server` commands print them, against the shapes.
-  # Some warnings still name a command inside a sentence, until those warnings become data
-  # (ehos-tools#1754): then nothing is left.
-  test "renders every kind of secret ehos_platform warns about in the shapes, but commands" do
+  test "renders every kind of secret ehos_platform warns about in the shapes" do
     report = %Report{
       outcome: "The server ehos-office is up.",
       secrets:
@@ -131,10 +129,7 @@ defmodule Ehosctl.PlatformReportTest do
       next: ["ehosctl server tunnel --installation office"]
     }
 
-    broken = Ehosctl.Shapes.broken(text(report), "")
-
-    assert Enum.reject(broken, &String.starts_with?(&1, "a command is named inside a sentence")) ==
-             []
+    assert Ehosctl.Shapes.broken(text(report), "") == []
   end
 
   test "renders a report without secrets as before" do

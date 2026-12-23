@@ -75,9 +75,11 @@ defmodule Ehosctl.ServerExportTest do
 
                 ! The file holds the state passphrase.
                   Anyone who opens it can change or remove the server. Only the private key of each person given to --to opens it. If one of those keys leaks, the file opens for whoever has it. Remove the file from this computer, and from the channel that it went by, when they have imported it.
+
                 The person imports it on their computer:
                   ehosctl server import ehos-office-2026-12-03.age
-                You keep the state: run ehosctl server up and down here. The copy is current until the next up. After each up, export the installation again.
+
+                You keep the state: run `ehosctl server up` and `ehosctl server down` here. The copy is current until the next up. After each up, export the installation again.
                 """, ""}
 
       file = Path.join(giver, "ehos-office-2026-12-03.age")
@@ -125,8 +127,8 @@ defmodule Ehosctl.ServerExportTest do
                "✓ ehosctl wrote the installation office for the person who takes it over.\n"
 
       assert stdout =~
-               "The person who imports the file owns the state. ehosctl server up and down " <>
-                 "refuse on this computer.\n"
+               "\n\nThe person who imports the file owns the state. `ehosctl server up` and " <>
+                 "`ehosctl server down` refuse on this computer.\n"
 
       {:ok, manifest, _entries} =
         Ehosctl.InstallationCopy.unpack(Path.join(giver, "ehos-office-2026-12-03.age"))
@@ -274,6 +276,26 @@ defmodule Ehosctl.ServerExportTest do
       refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]
     end
 
+    test "with --hand-over, gives every step while OpenTofu changes the state, whatever the home",
+         %{tmp_dir: tmp} do
+      home = Path.join(tmp, "gi\u200Dver")
+      File.mkdir_p!(home)
+      stub_home(home)
+      File.cd!(home)
+      dir = installation(home)
+      File.write!(Path.join(dir, ".terraform.tfstate.lock.info"), "{}")
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr == applying(dir)
+    end
+
     test "with --hand-over, refuses while OpenTofu changes the state, before anything runs",
          %{giver: giver} do
       dir = installation(giver)
@@ -307,8 +329,8 @@ defmodule Ehosctl.ServerExportTest do
       {0, stdout, ""} = ehosctl(~w(server export --installation office --passphrase), [])
 
       assert stdout =~
-               "This computer does not own the state: its owner runs ehosctl server up and " <>
-                 "down. The copy is current until their next up.\n"
+               "\n\nThis computer does not own the state: its owner runs `ehosctl server up` " <>
+                 "and `ehosctl server down`. The copy is current until their next up.\n"
 
       refute stdout =~ "You keep the state"
     end
@@ -512,7 +534,7 @@ defmodule Ehosctl.ServerExportTest do
 
       Hammox.expect(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts ->
         {:error, :failed,
-         "The state has no server. Make it with ehosctl server up --installation office"}
+         "The state has no server. Make it with `ehosctl server up --installation office`"}
       end)
 
       {code, "", stderr} = ehosctl(~w(server export --installation office --passphrase), [])
@@ -520,7 +542,7 @@ defmodule Ehosctl.ServerExportTest do
       assert code == Ehosctl.Output.code(:failed)
 
       assert stderr =~
-               "The state has no server. Make it with ehosctl server up --installation office. " <>
+               "The state has no server. Make it with `ehosctl server up --installation office`. " <>
                  "ehosctl exports a copy only when it reads the server from the state with the " <>
                  "state passphrase. It wrote nothing."
 
@@ -719,12 +741,15 @@ defmodule Ehosctl.ServerExportTest do
                   Exported by        jan
                   Exported           3 December 2026, 10:00 UTC
                   State passphrase   Kept in macOS's keychain
-                You own the state now. Only the owner of the state runs ehosctl server up and down, and changes the addresses that SSH admits. Admit the public addresses of this computer under your name, and write a kubeconfig with a certificate of your own.
+
+                You own the state now. Only the owner of the state runs `ehosctl server up` and `ehosctl server down`, and changes the addresses that SSH admits. Admit the public addresses of this computer under your name, and write a kubeconfig with a certificate of your own.
                   ehosctl server allow --installation office
                   ehosctl server tunnel --installation office
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
+
+                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
+
                 Remove the file that you imported:
                   rm #{file}
                 """, ""}
@@ -774,11 +799,14 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stdout =~
                """
-               This is a copy: jan owns the state, and runs ehosctl server up and down.
-               Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
+               This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
+
+               Send them your public IPv4 address, for their `ehosctl server allow` to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                  ehosctl server admin key --installation office
+
                Then write a kubeconfig with a certificate of your own:
                  ehosctl server tunnel --installation office --ssh-key KEY
+
                KEY is the private key that the server admits: one of /keys/anna, /keys/bob.
                """
 
@@ -1018,7 +1046,8 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
-                 This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for ehosctl server commands. Put it in your password manager.
+                 This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+
                This prints the manifest of the copy, which holds state_passphrase:
                  #{age} -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
                """
@@ -1193,18 +1222,25 @@ defmodule Ehosctl.ServerExportTest do
                   Kept               ~/.ehos/#{kept}
                   State passphrase   Kept in macOS's keychain
                   Its passphrase     In macOS's keychain, as #{kept}
+
                 If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
+
                 If you remove the folder that was moved, remove the passphrase of that installation too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
-                This is a copy: jan owns the state, and runs ehosctl server up and down.
-                Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
+
+                This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
+
+                Send them your public IPv4 address, for their `ehosctl server allow` to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
+
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
+
+                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
+
                 Remove the file that you imported:
                   rm #{file}
                 """, ""}
@@ -1301,15 +1337,21 @@ defmodule Ehosctl.ServerExportTest do
                   Kept               ~/.ehos/#{kept}
                   State passphrase   Kept in macOS's keychain
                   Its passphrase     In macOS's keychain, as #{kept}
+
                 If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, remove its passphrase too.
-                This is a copy: jan owns the state, and runs ehosctl server up and down.
-                Send them your public IPv4 address, for their ehosctl server allow to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
+
+                This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
+
+                Send them your public IPv4 address, for their `ehosctl server allow` to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
                   ehosctl server admin key --installation office
+
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. ehosctl versions --installation office shows it:
+
+                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
+
                 Remove the file that you imported:
                   rm #{file}
                 """, ""}
@@ -1472,7 +1514,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
                  "the passphrase of the installation that was there, which does not open this " <>
-                 "copy. Remove it, so that ehosctl server does not read it: " <>
+                 "copy. Remove it, so that `ehosctl server` does not read it: " <>
                  "security delete-generic-password -s ehosctl-state-passphrase -a office"
 
       # Where the moved installation's passphrase is, although the copy's was not kept.
@@ -1646,7 +1688,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it. If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1687,7 +1729,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it. If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                """
 
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
@@ -1729,7 +1771,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which ehosctl server reads. Keep it. If ehosctl server cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1771,7 +1813,7 @@ defmodule Ehosctl.ServerExportTest do
       # it: the item kept apart may be the only copy, so no command removes it.
       assert stderr ==
                """
-               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. ehosctl cannot move it back to ~/.ehos/office: file already exists. Move it back when nothing else is there. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until ehosctl server opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. If ehosctl server cannot open it there, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. ehosctl cannot move it back to ~/.ehos/office: file already exists. Move it back when nothing else is there. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until `ehosctl server` opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. If `ehosctl server` cannot open it there, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1933,7 +1975,7 @@ defmodule Ehosctl.ServerExportTest do
       {code, "", stderr} = ehosctl(["server", "import", file], [])
 
       assert code == Ehosctl.Output.code(:invalid)
-      assert stderr =~ "is not a file that ehosctl server export wrote: it is not an age file."
+      assert stderr =~ "is not a file that `ehosctl server export` wrote: it is not an age file."
     end
 
     test "refuses a copy with a file outside the installation's directory", %{
@@ -2453,15 +2495,15 @@ defmodule Ehosctl.ServerExportTest do
   defp applying(dir),
     do:
       "ehosctl: OpenTofu is changing the state of the installation office. ehosctl wrote " <>
-        "nothing.\n  An ehosctl server command (up, down or adopt) runs for this installation, " <>
+        "nothing.\n  `ehosctl server up`, `down` or `adopt` runs for this installation, " <>
         "or stopped before it ended.\nWhat to do:\n  When it has finished, run this command " <>
         "again. If no such command runs, end the command that stopped, and then run this " <>
-        "command again. If up stopped, run the same ehosctl server up again, with its " <>
+        "command again. If up stopped, run the same `ehosctl server up` again, with its " <>
         "options. Other options can change the addresses that the server admits on SSH. If " <>
-        "down stopped, run ehosctl server down --installation office again. Then the " <>
+        "down stopped, run `ehosctl server down --installation office` again. Then the " <>
         "installation has no server, and this command writes nothing. If adopt stopped, " <>
         "delete #{dir}/adopt.tfstate, if it is there: it holds the state in plain text. Then " <>
-        "move #{dir} aside, and run the same ehosctl server adopt again.\n"
+        "move #{dir} aside, and run the same `ehosctl server adopt` again.\n"
 
   # The move aside works on the disk, after which others may write to ~/.ehos, so the copy cannot
   # be written; and the rename back fails as it does when something has taken the name since: no

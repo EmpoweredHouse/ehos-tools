@@ -14,7 +14,7 @@ defmodule Ehosctl.LoginTest do
 
   # What T-30 adds to the warning of a sign-in kept in a file, the one warning `login` gives.
   @in_a_file "With the refresh token, a person acts as you until it expires or you run " <>
-               "ehosctl logout. Keep it to yourself. Do not share it.\n"
+               "`ehosctl logout`. Keep it to yourself. Do not share it.\n"
 
   test "signs in through the browser, and keeps the sign-in", %{provider: provider, opts: opts} do
     {code, stdout, stderr} = ehosctl(["login", provider.issuer], opts)

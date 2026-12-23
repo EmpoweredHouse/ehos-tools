@@ -203,6 +203,11 @@ Paths: every `*.ex`, `*.exs` and `*.eex` file.
   its OS pid, since a release's `stop` needs distribution, which a generated project turns off
   (#882).
 - A test that writes to the filesystem does it under its own `tmp_dir`.
+- A parser given text from outside (a release's notes, a document) has a bound on its size and
+  its time, together for all the texts one command reads, and catches what it raises: 4 KB of
+  nested brackets kept EarmarkParser busy for 13 seconds, a byte that is not UTF-8 raised, and
+  `upgrade` hung or crashed before its question (#1754). On the bound, the text is shown as
+  written, escaped.
 
 ### The installer
 
