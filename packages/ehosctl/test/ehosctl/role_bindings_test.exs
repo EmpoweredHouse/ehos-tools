@@ -597,6 +597,40 @@ defmodule Ehosctl.RoleBindingsTest do
              }
     end
 
+    test "a refusal that says what to do is its sentence under --json, with its commands",
+         %{provider: provider, opts: opts} do
+      mock_bindings(provider, fn
+        %{"role" => "ehos.administrator"} -> escalation()
+        _last -> Ehosctl.HTTP.unreachable(provider.issuer) |> Tuple.insert_at(3, :sent)
+      end)
+
+      args = ~w(role-bindings bind ehos.administrator ehos.people_reader --to #{@ada} --json)
+
+      {5, stdout, ""} = ehosctl(args, opts)
+
+      assert JSON.decode!(stdout) == %{
+               "role_bindings" => [],
+               "refused" => [
+                 %{
+                   "role" => "ehos.administrator",
+                   "kind" => "refused",
+                   "refusal" => "You do not hold what it grants.",
+                   "code" => "escalation"
+                 },
+                 %{
+                   "role" => "ehos.people_reader",
+                   "kind" => "unreachable",
+                   "refusal" =>
+                     "#{provider.issuer} did not answer. EHOS possibly made the change. " <>
+                       "See whether it did before you run the command again: " <>
+                       "`ehosctl role-bindings list --installation local`.",
+                   "what_to_do" => ["ehosctl role-bindings list --installation local"]
+                 }
+               ],
+               "not_asked" => []
+             }
+    end
+
     test "the last role's sign-in refusal decides the exit code, after an earlier refusal",
          %{provider: provider, opts: opts} do
       mock_bindings(provider, fn

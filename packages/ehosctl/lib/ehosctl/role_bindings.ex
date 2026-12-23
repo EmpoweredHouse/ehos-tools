@@ -495,8 +495,7 @@ defmodule Ehosctl.RoleBindings do
         text: "",
         json: %{
           role_bindings: made,
-          refused:
-            Enum.map(refused, &Map.update!(&1, :refusal, fn m -> String.replace_invalid(m) end)),
+          refused: Enum.map(refused, &refused_json/1),
           not_asked: not_asked
         }
       },
@@ -505,6 +504,20 @@ defmodule Ehosctl.RoleBindings do
 
     Output.code(kind)
   end
+
+  # A refusal as `Ehosctl.Output.error/4` prints one under `--json`: its sentence, and the
+  # commands it says to run under `what_to_do`, when any can be pasted.
+  defp refused_json(%{refusal: %Failure{} = failure} = refused) do
+    refused = %{refused | refusal: failure |> Failure.sentence() |> String.replace_invalid()}
+
+    case Failure.pasted(failure.advice, failure.to_do) do
+      {_advice, []} -> refused
+      {_advice, to_do} -> Map.put(refused, "what_to_do", to_do)
+    end
+  end
+
+  defp refused_json(%{refusal: message} = refused),
+    do: %{refused | refusal: String.replace_invalid(message)}
 
   defp refused_text(bound, refused, not_asked, kind) do
     if bound != [], do: Output.result(%{text: each(bound), json: nil}, false)

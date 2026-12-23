@@ -244,7 +244,8 @@ defmodule Ehosctl.FakeProvider do
   @doc """
   Answers `method` at `path` of EHOS's API, a route whose `:name` segments match any, with
   `answer`: given `%{path, query, body, content_type}` (the body as it was sent), it returns
-  `{status, body}` or `{status, headers, body}`. The credential is checked first, as
+  `{status, body}` or `{status, headers, body}`, or, for a request sent that got no answer,
+  `{:error, :unreachable, message, :sent}`. The credential is checked first, as
   `GET /api/v1/me/roles` checks it, and each request is kept, for `requests/2` as
   `"<METHOD> <path>"`.
   """
@@ -278,6 +279,9 @@ defmodule Ehosctl.FakeProvider do
   end
 
   defp api_answer(conn, {status, body}), do: json(conn, status, body)
+
+  # An answer that never came, as `Ehosctl.FakeHTTP` takes it from a route.
+  defp api_answer(_conn, {:error, _kind, _message, :sent} = no_answer), do: no_answer
 
   @doc "Takes the provider down: neither it nor its API answers."
   @spec down(t()) :: :ok
