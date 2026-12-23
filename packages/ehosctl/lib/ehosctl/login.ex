@@ -168,7 +168,7 @@ defmodule Ehosctl.Login do
          selected = {name, installation},
          opts = opts |> Keyword.put(:config_dir, config_dir) |> Config.trusting(selected),
          {:ok, outcomes} <- DataCa.refresh(selected, opts) do
-      DataCa.warnings(name, outcomes)
+      DataCa.warnings(selected, outcomes)
     else
       nil -> []
       {:not_kept, {:error, _kind, message}} -> [data_cas_unkept(name, message)]

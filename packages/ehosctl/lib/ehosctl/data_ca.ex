@@ -22,6 +22,7 @@ defmodule Ehosctl.DataCa do
   alias Ehosctl.Api
   alias Ehosctl.Config
   alias Ehosctl.Failure
+  alias Ehosctl.Output
 
   @typedoc "Which CA: the data CA or the gateway CA."
   @type kind :: :data | :gateway
@@ -280,13 +281,14 @@ defmodule Ehosctl.DataCa do
   defp outcomes_at(_moved, _name, _url, _offered), do: {:ok, %{data: :none, gateway: :none}}
 
   @doc """
-  What a person is told about `outcomes` after `ehosctl login` to `name`: a warning, its head
-  and its explanation, for each CA whose key changed, and none when nothing did.
+  What a person is told about `outcomes` after `ehosctl login` to `installation`: a warning, its
+  head and its explanation, for each CA whose key changed, and none when nothing did.
   """
-  @spec warnings(Config.name(), %{kind() => outcome()}) :: [{String.t(), String.t()}]
-  def warnings(name, outcomes) do
+  @spec warnings({Config.name(), Config.installation()}, %{kind() => outcome()}) ::
+          [{String.t(), String.t()}]
+  def warnings(installation, outcomes) do
     for kind <- @kinds, match?({:changed, _offered}, outcomes[kind]) do
-      changed_parts(name, kind)
+      changed_parts(installation, kind)
     end
   end
 
@@ -306,10 +308,14 @@ defmodule Ehosctl.DataCa do
         to_do: [Config.command("ehosctl db trust-ca FINGERPRINT", installation)]
       )
 
-  defp changed_parts(name, kind),
+  defp changed_parts({name, _installation} = installation, kind),
     do:
       {"#{name} gives a #{label(kind)} with another key than the one ehosctl keeps.",
-       "ehosctl does not trust it, and refuses data sessions that use it. If your " <>
-         "installation's administrator told you that the key changed, and gave you its " <>
-         "fingerprint, run `ehosctl db trust-ca FINGERPRINT` with it."}
+       Output.mentioned([
+         "ehosctl does not trust it, and refuses data sessions that use it. If your " <>
+           "installation's administrator told you that the key changed, and gave you its " <>
+           "fingerprint, run ",
+         {:command, Config.command("ehosctl db trust-ca FINGERPRINT", installation)},
+         " with it."
+       ])}
 end

@@ -6,7 +6,8 @@ defmodule Ehosctl.DbTest do
   @changed_gateway "! local gives a gateway CA with another key than the one ehosctl keeps.\n" <>
                      "  ehosctl does not trust it, and refuses data sessions that use it. If " <>
                      "your installation's administrator told you that the key changed, and gave " <>
-                     "you its fingerprint, run `ehosctl db trust-ca FINGERPRINT` with it.\n"
+                     "you its fingerprint, run `ehosctl db trust-ca FINGERPRINT --installation local` with " <>
+                     "it.\n"
 
   @now ~U[2026-10-28 12:00:00Z]
   @session_id "6f1c2a9e-5b7d-4c1e-9a2f-3d4e5f6a7b8c"
