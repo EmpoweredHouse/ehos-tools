@@ -1325,13 +1325,21 @@ defmodule Ehosctl.Deploy do
             ]
 
           named ->
-            ["Nothing is in force in #{env}. What the authority of this version adds:" | named]
+            [
+              "Nothing is in force in #{env}. What the authority of this version adds:"
+              | indented(named)
+            ]
         end
 
       {lines, _in_force} ->
-        ["What its authority adds and removes, compared with the version in force:" | lines]
+        [
+          "What its authority adds and removes, compared with the version in force:"
+          | indented(lines)
+        ]
     end
   end
+
+  defp indented(lines), do: Enum.map(lines, &("  " <> &1))
 
   # eh-os D-214: a deployment needs ehos.application.register when it puts another authority in
   # force, or when its assistant document opens what the deployment in force hides.
@@ -1475,9 +1483,12 @@ defmodule Ehosctl.Deploy do
 
   defp mail(mail, nil, env),
     do: [
-      "This deployment asks to #{asked(mail)}. A person who holds ehos.mail.manage agrees " <>
-        "in #{env}, on the Installation page or with `ehosctl mail agree`. The workload sends " <>
-        "only as far as that mail agreement allows."
+      Output.mentioned([
+        "This deployment asks to #{asked(mail)}. A person who holds ehos.mail.manage agrees " <>
+          "in #{env}, on the Installation page or with ",
+        {:command, "ehosctl mail agree"},
+        ". The workload sends only as far as that mail agreement allows."
+      ])
     ]
 
   defp mail(mail, in_force, env) do

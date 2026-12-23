@@ -19,9 +19,9 @@ defmodule Ehosctl.ShapesTest do
     assert Shapes.path(~w(people)) == ~w(help)
   end
 
-  test "judges no text under --json, and records no run of an exempt command" do
+  test "judges no text under --json, nor a command exempt for good" do
     assert Shapes.exemption(~w(whoami --json), "{}") == {:permanent, ~w(whoami)}
-    assert Shapes.exemption(~w(approve), "") == {:until_moved, ~w(approve)}
+    assert Shapes.exemption(~w(logs ledger), "") == {:permanent, ~w(logs)}
     assert Shapes.exemption(~w(logout), "") == {nil, ~w(logout)}
   end
 
@@ -51,27 +51,31 @@ defmodule Ehosctl.ShapesTest do
     end
   end
 
-  test "takes questions with their defaults on stderr, and no other line with brackets" do
+  test "takes questions with their defaults on stderr, a yes or a no too,, and no other line with brackets" do
     assert Shapes.broken("", "Port of the API [8080]: Port of the health check [8081]: ") == []
+    assert Shapes.broken("", "Invite them into the installation? [y/N] ") == []
 
     assert Shapes.broken("", "Error [db]: failed") == [
              "a block on stderr starts in no shape: Error [db]: failed"
            ]
   end
 
-  test "judges a run of every test, and no run that chooses some" do
-    assert Enum.map(
-             [
-               ["check"],
-               ["test"],
-               ~w(test --warnings-as-errors --seed 42 --trace),
-               ~w(test test/ehosctl/people_test.exs),
-               ~w(test ./test/ehosctl/people_test.exs),
-               ~w(test --exclude slow),
-               ~w(test --only=slow),
-               ~w(test --max-failures 1)
-             ],
-             &Shapes.whole_run?/1
-           ) == [true, true, true, false, false, false, false, false]
+  test "takes what a person reads before a yes or no question, or the error that stops it, " <>
+         "as a result, its first block judged" do
+    review =
+      "· Promote sha256:a1 from try to production.\n\nPromotion   4c7a\n\nIn production\nVersion   none\n\n"
+
+    assert Shapes.broken("", review <> "Approve promotion 4c7a? [y/N] ") == []
+
+    assert Shapes.broken("", "Promotion   4c7a\n\nApprove promotion 4c7a? [y/N] ") == [
+             "a block on stderr starts in no shape: Promotion   4c7a"
+           ]
+
+    assert Shapes.broken("", review <> "ehosctl: Nobody can approve it now.\n") == []
+
+    assert Shapes.broken("", review) == [
+             "a block on stderr starts in no shape: Promotion   4c7a",
+             "a block on stderr starts in no shape: In production"
+           ]
   end
 end

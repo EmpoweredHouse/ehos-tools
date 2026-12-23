@@ -37,21 +37,20 @@ defmodule Ehosctl.ApproveTest do
       assert plain(stderr) ==
                """
                Installation: local (#{provider.issuer}), the current installation
-               Promote sha256:a1a1a1a1a1a1 from ledger-try to production
+               · Promote sha256:a1a1a1a1a1a1 from ledger-try to production.
 
                ! EHOS did not check that the candidate does what it must do.
                  The candidate ran in ledger-try. EHOS did not check that its image serves the specifications that its manifest names. If you approve, you confirm that the candidate does what it must do. EHOS checks what other applications read from it by the names and versions that they subscribe to. EHOS does not check the fields that they use.
 
-               Promotion #{@promotion}
-                 State      requested
-                 Try it     https://ledger-try.example.com
-                 Image      #{@image}
-                 Manifest   #{@manifest}
+               Promotion                      #{@promotion}
+               State                          requested
+               Try it                         https://ledger-try.example.com
+               Image                          #{@image}
+               Manifest                       #{@manifest}
 
-               In production:
-                 Version in force now   <none>
-                 What it changes in authority:
-                   No capability or role is added, removed or relabelled, but its authority changes: what a capability runs, or what the application needs, differs.
+               In production
+               Version in force now           <none>
+               What it changes in authority   No capability or role is added, removed or relabelled, but its authority changes: what a capability runs, or what the application needs, differs.
 
                Approve promotion #{@promotion}? EHOS then deploys the candidate to production. [y/N] ==> Waiting until the deployment is active, for at most 10 minutes
                ==> State of the deployment: active
@@ -61,7 +60,7 @@ defmodule Ehosctl.ApproveTest do
       assert stderr =~
                "\e[33m! EHOS did not check that the candidate does what it must do.\e[0m\n"
 
-      assert stderr =~ "  \e[2mState   \e[0m   \e[1mrequested\e[0m\n"
+      assert stderr =~ ~r/\n\e\[2mState +\e\[0m   requested\n/
 
       assert stdout ==
                """
@@ -104,10 +103,10 @@ defmodule Ehosctl.ApproveTest do
 
       assert String.starts_with?(
                stdout,
-               "Promote sha256:a1a1a1a1a1a1 from ledger-try to production\n"
+               "· Promote sha256:a1a1a1a1a1a1 from ledger-try to production.\n"
              )
 
-      assert stdout =~ "\n  Version in force now   <none>\n"
+      assert stdout =~ ~r/\nVersion in force now +<none>\n/
       assert stderr == "Installation: local (#{provider.issuer}), the current installation\n"
     end
 
@@ -185,7 +184,7 @@ defmodule Ehosctl.ApproveTest do
       stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> false end)
 
-      assert {2, "Promote sha256:a1a1a1a1a1a1 from ledger-try to production\n" <> _review,
+      assert {2, "· Promote sha256:a1a1a1a1a1a1 from ledger-try to production.\n" <> _review,
               "ehosctl: Nothing was approved: ehosctl asks before it approves a promotion, and " <>
                 "nobody can answer here. Answer on a terminal, or give --yes.\n"} =
                ehosctl(["approve", @promotion], opts)
@@ -237,10 +236,10 @@ defmodule Ehosctl.ApproveTest do
 
       assert String.ends_with?(
                plain(stderr),
-               "\n  Version in force now   <none>\n" <>
-                 "  What it changes in authority:\n" <>
-                 "    No capability or role is added, removed or relabelled, but its authority " <>
-                 "changes: what a capability runs, or what the application needs, differs.\n\n" <>
+               "\nVersion in force now           <none>\n" <>
+                 "What it changes in authority   No capability or role is added, removed or " <>
+                 "relabelled, but its authority changes: what a capability runs, or what the " <>
+                 "application needs, differs.\n\n" <>
                  "ehosctl: You cannot approve promotion #{@promotion} now. Its review says why. " <>
                  "ehosctl sent nothing.\n"
              )
@@ -328,12 +327,14 @@ defmodule Ehosctl.ApproveTest do
                Hosts that each application then reaches:
                  - api.office.example:443
 
-               Promotion #{@promotion}
-               """
+               """ <> "Promotion   "
              )
 
       assert plain(stderr) =~
-               "    hosts outside the installation added: api.office.example:443\n\n" <>
+               ~r/\nWhat it changes in authority +hosts outside the installation added: api\.office\.example:443\n\n/
+
+      assert plain(stderr) =~
+               "api.office.example:443\n\n" <>
                  "Approve promotion #{@promotion}? EHOS then deploys the candidate to " <>
                  "production. [y/N] ehosctl: You did not confirm, so nothing was approved.\n"
 

@@ -11,22 +11,14 @@ defmodule Ehosctl.Shapes do
     and the backquotes `Ehosctl.Output.mentioned/2` writes;
   - every block on stderr starts with `ehosctl`, an outcome mark, `==> `, an indented line, the
     header of what another program printed, the line of the installation (T-52), the hint after
-    a refused command line, or a question with its default.
+    a refused command line, or a question with its default; what a person reads before a yes or
+    no question, or before the error that stops it, is a result, whose first block alone starts
+    so.
 
-  The commands that break a rule today are `@exempt`, by their path, until a change moves them
-  onto the shapes; `@permanent` are the ones whose text stays outside the shapes, each with its
-  reason, and `@documents` the ones that print a document another wrote as JSON, whose stdout
-  is exempt for good when they do, and whose stderr is still judged.
+  `@permanent` are the commands whose text stays outside the shapes, each with its reason, and
+  `@documents` the ones that print a document another wrote as JSON, whose stdout is exempt for
+  good when they do, and whose stderr is still judged.
   """
-
-  # The commands that break a rule today, by their path: each later phase of ehos-tools#1754
-  # takes off the ones it moves, and the list ends empty. A command on it that breaks no rule in
-  # a run of every test fails the run (`refute_stale/1`).
-  @exempt [
-    ~w(approve),
-    ~w(apps review),
-    ~w(promotions show)
-  ]
 
   # Text that is not a result in the shapes, for good.
   @permanent [
@@ -48,66 +40,6 @@ defmodule Ehosctl.Shapes do
     # A graph document as EHOS keeps it, which a program reads as it is.
     ["graph"]
   ]
-
-  @doc """
-  Notes that the exempt command at `path` broke a rule of the shapes in one run, or broke none,
-  for `refute_stale/1`.
-  """
-  @spec seen([String.t()], boolean()) :: :ok
-  def seen(path, broke?) do
-    :ets.insert(__MODULE__, {path, broke?})
-    :ok
-  end
-
-  @doc """
-  After a run of every test, fails it, as a failed test does, when a command `@exempt` lists
-  ran and broke no rule: its phase moved it, and it comes off the list, so the list never
-  outlives its commands. A run that names files, lines or tags sees part of a command's tests,
-  and is not judged. `argv` are the arguments Mix was run with.
-  """
-  @spec refute_stale([String.t()]) :: :ok
-  def refute_stale(argv) do
-    stale =
-      for path <- @exempt,
-          seen = :ets.lookup(__MODULE__, path),
-          seen != [],
-          not Enum.any?(seen, fn {_path, broke?} -> broke? end),
-          do: Enum.join(path, " ")
-
-    if stale != [] and whole_run?(argv) do
-      IO.puts(
-        :stderr,
-        "\nThese commands are exempt from the shapes of T-60 and broke none of their rules; " <>
-          "take them off the list in test/support/shapes.ex, and the run fails:\n  " <>
-          Enum.join(stale, "\n  ")
-      )
-
-      # As `mix test` fails a run: once it has finished, so `mix check` runs its other steps.
-      System.at_exit(fn _status ->
-        IO.puts(:stderr, "Exempt commands that broke no rule are listed above (Ehosctl.Shapes).")
-        exit({:shutdown, 1})
-      end)
-    end
-
-    :ok
-  end
-
-  @doc """
-  Whether `argv`, the arguments Mix was run with, run every test: `mix check`, or `mix test`
-  with no file, tag or other choice of tests, only options that change how they run.
-  """
-  @spec whole_run?([String.t()]) :: boolean()
-  def whole_run?(["check"]), do: true
-  def whole_run?(["test" | args]), do: Enum.all?(how_tests_run(args))
-  def whole_run?(_argv), do: false
-
-  defp how_tests_run(["--seed", seed | args]),
-    do: [seed =~ ~r/\A\d+\z/ | how_tests_run(args)]
-
-  defp how_tests_run([arg | args]),
-    do: [arg in ~w(--warnings-as-errors --trace --cover) | how_tests_run(args)]
-
-  defp how_tests_run([]), do: []
 
   @doc """
   The path of the command `argv` runs, by the names of `Ehosctl.CLI.optimus/0`'s subcommands:
@@ -171,11 +103,10 @@ defmodule Ehosctl.Shapes do
   @doc """
   The exemption from the rules of what `argv` printed on `stdout`, with its command's path
   (`path/1`): for good, under `--json`, which is for scripts, or for a path with every path under
-  it; for stdout alone, when a command printed a document another wrote as one JSON document
-  (`:document`); or until a change moves the command, by its path itself.
+  it; or for stdout alone, when a command printed a document another wrote as one JSON document
+  (`:document`).
   """
-  @spec exemption([String.t()], String.t()) ::
-          {:permanent | :document | :until_moved | nil, [String.t()]}
+  @spec exemption([String.t()], String.t()) :: {:permanent | :document | nil, [String.t()]}
   def exemption(argv, stdout) do
     path = path(argv)
 
@@ -183,7 +114,6 @@ defmodule Ehosctl.Shapes do
       "--json" in argv -> {:permanent, path}
       Enum.any?(@permanent, &List.starts_with?(path, &1)) -> {:permanent, path}
       path in @documents and document?(stdout) -> {:document, path}
-      path in @exempt -> {:until_moved, path}
       true -> {nil, path}
     end
   end
@@ -275,13 +205,25 @@ defmodule Ehosctl.Shapes do
   # Besides the shapes of a result and a warning, stderr holds the line of the installation a
   # command acts on (T-52), the hint after a command line ehosctl refused
   # (`Ehosctl.CLI.main/2`), and questions with their defaults, which wait at the end of the line,
-  # each answered without a new line: `Port of the API [8080]: Port of the health check [8081]: `.
-  @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b)/u
+  # each answered without a new line: `Port of the API [8080]: Port of the health check [8081]: `,
+  # or `Invite them into the installation? [y/N] `.
+  # A yes or no question, and the error that stops one before it is asked.
+  @asked ~r/\[(?:y\/N|Y\/n)\] |\Aehosctl: /
 
+  @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b|[^\n]*\[(?:y\/N|Y\/n)\] )/u
+
+  # What a person reads to answer a question comes before it on stderr (`Output.before_question/1`),
+  # as a result would on stdout, also when an error stops the question: its first block starts in
+  # a shape, and the blocks after it are its own, as a result's are.
   defp stderr_blocks(err) do
-    err
-    |> Enum.chunk_by(&(&1 == ""))
-    |> Enum.reject(&(hd(&1) == ""))
+    blocks = err |> Enum.chunk_by(&(&1 == "")) |> Enum.reject(&(hd(&1) == ""))
+
+    blocks
+    |> Enum.split_while(&(not Enum.any?(&1, fn line -> line =~ @asked end)))
+    |> case do
+      {_before, []} -> blocks
+      {before, asked} -> Enum.take(before, 1) ++ asked
+    end
     |> Enum.map(&hd/1)
     |> Enum.reject(&(&1 =~ @stderr_starts or &1 =~ ~r/\A(?:[^\[\n]*\[[^\]\n]*\]: )+\z/u))
     |> Enum.map(&"a block on stderr starts in no shape: #{&1}")

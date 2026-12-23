@@ -111,7 +111,7 @@ defmodule Ehosctl.VersionsTest do
 
   # `@review` as `apps review` prints it.
   @reviewed """
-  What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
+  · What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
     capabilities added: ledger.close_month
     roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
   """
@@ -975,7 +975,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "review", "ledger", @new, "--env", "staging"], opts) ==
                {0,
                 """
-                What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
+                · What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
                   hosts outside the installation added: api.example.com:443
                 """, ""}
 
@@ -1041,7 +1041,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "review", "ledger", @new, "--env", "staging"], opts) ==
                {0,
                 """
-                What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
+                · What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
                   No capability or role is added, removed or relabelled, but its authority changes: what a capability runs, or what the application needs, differs.
                 """, ""}
     end
@@ -1119,7 +1119,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "review", "ledger", @new, "--env", "staging"], opts) ==
                {0,
                 """
-                What version sha256:abababababab of ledger in staging changes, compared with nothing in force:
+                · What version sha256:abababababab of ledger in staging changes, compared with nothing in force:
                   capabilities added: ledger.close_month
                   roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
                 """, ""}

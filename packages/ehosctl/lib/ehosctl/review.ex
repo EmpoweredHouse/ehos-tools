@@ -79,9 +79,10 @@ defmodule Ehosctl.Review do
     }
 
   @doc """
-  What `answer` changes, one line for each kind of change, indented by two spaces. When it names
-  none and its `authority` is `"changed"`, one line that says the authority changes all the same;
-  when it names none and the authority is unchanged, none: the caller says that in its own words.
+  What `answer` changes, one line for each kind of change, which the caller indents or puts in a
+  field. When it names none and its `authority` is `"changed"`, one line that says the authority
+  changes all the same; when it names none and the authority is unchanged, none: the caller says
+  that in its own words.
 
       iex> Ehosctl.Review.lines(%{
       ...>   "authority" => "changed",
@@ -89,7 +90,7 @@ defmodule Ehosctl.Review do
       ...>     "roles_added" => [], "roles_removed" => [], "roles_grown" => %{}, "roles_shrunk" => %{}},
       ...>   "described" => %{"grants_changed" => [], "redescribed" => []}
       ...> })
-      ["  capabilities added: ledger.post"]
+      ["capabilities added: ledger.post"]
   """
   @spec lines(map()) :: [String.t()]
   def lines(answer) do
@@ -101,7 +102,7 @@ defmodule Ehosctl.Review do
       # the application's needs names a capability.
       {[], _changed} ->
         [
-          "  No capability or role is added, removed or relabelled, but its authority " <>
+          "No capability or role is added, removed or relabelled, but its authority " <>
             "changes: what a capability runs, or what the application needs, differs."
         ]
 
@@ -145,12 +146,12 @@ defmodule Ehosctl.Review do
   end
 
   defp list(_label, []), do: nil
-  defp list(label, names), do: "  #{label}: " <> Enum.map_join(names, ", ", &Refusal.shown/1)
+  defp list(label, names), do: "#{label}: " <> Enum.map_join(names, ", ", &Refusal.shown/1)
 
   defp grown(_label, roles) when map_size(roles) == 0, do: nil
 
   defp grown(label, roles) do
-    "  #{label}: " <>
+    "#{label}: " <>
       Enum.map_join(Enum.sort(roles), "; ", fn {role, names} ->
         "#{Refusal.shown(role)} (#{Enum.map_join(names, ", ", &Refusal.shown/1)})"
       end)
@@ -162,7 +163,7 @@ defmodule Ehosctl.Review do
 
   # eh-os#722: "clerk may grant auditor, which gains ledger.close_month".
   defp grantable(changes) do
-    "  roles others may grant that give more: " <>
+    "roles others may grant that give more: " <>
       Enum.map_join(changes, "; ", fn change ->
         gives =
           Enum.reject(

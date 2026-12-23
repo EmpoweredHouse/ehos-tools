@@ -276,11 +276,11 @@ defmodule Ehosctl.PromotionReview do
   defp keep_side(review), do: Map.merge(review, Review.kept(review))
 
   @doc """
-  The review as a person reads it: what the approval would promote, then what an approver must
-  know before deciding, three points of it marked as warnings (`Ehosctl.Output.warning/2`): what
-  EHOS did not or could not check, and a mail server of the installation that the candidate can
-  reach; then the record and production's side, each with its values aligned (`Ehosctl.Output.values/1`),
-  or that production's side is not shown.
+  The review as a person reads it: what the approval would promote, as an outcome
+  (`Ehosctl.Output.outcome/2`), then what an approver must know before deciding, three points of
+  it marked as warnings (`Ehosctl.Output.warning/2`): what EHOS did not or could not check, and a
+  mail server of the installation that the candidate can reach; then the record and production's
+  side as fields (`Ehosctl.Output.fields/1`), or that production's side is not shown.
   """
   @spec text(t()) :: Output.text()
   def text(review) do
@@ -290,8 +290,8 @@ defmodule Ehosctl.PromotionReview do
     [
       [heading(promotion)],
       notices(review, promotion, to),
-      record(review, promotion),
-      production(review, promotion, to)
+      [fields(review, promotion, to)],
+      unseen(review, to)
     ]
     |> Enum.reject(&(&1 == []))
     |> Enum.intersperse([""])
@@ -299,11 +299,24 @@ defmodule Ehosctl.PromotionReview do
     |> Output.lines()
   end
 
+  @doc """
+  Whether a person who read `review` may approve or refuse its promotion now: it waits, and
+  EHOS says neither that they may not approve it nor that nobody can.
+  """
+  @spec decidable?(t()) :: boolean()
+  def decidable?(%{"promotion" => %{"state" => "requested"}} = review),
+    do: review["may_approve"] != false and review["approvable"] != false
+
+  def decidable?(_review), do: false
+
   defp heading(promotion),
     do:
-      "Promote #{short(promotion["image_digest"] || promotion["image"])} from " <>
-        "#{Refusal.shown(promotion["candidate_environment"])} to " <>
-        "#{Refusal.shown(promotion["environment"])}"
+      Output.outcome(
+        :unchanged,
+        "Promote #{short(promotion["image_digest"] || promotion["image"])} from " <>
+          "#{Refusal.shown(promotion["candidate_environment"])} to " <>
+          "#{Refusal.shown(promotion["environment"])}."
+      )
 
   # The console's notices, each a paragraph with its items as lines below it, in the console's
   # order but for three: ehosctl puts `callers` and `service_callers` after the readers a
@@ -628,65 +641,72 @@ defmodule Ehosctl.PromotionReview do
   defp listed(heading, items),
     do: Enum.join([heading | Enum.map(items, &("  - " <> Refusal.shown(&1)))], "\n")
 
+  defp fields(review, promotion, to),
+    do: Output.fields([record(review, promotion) | production(review, promotion, to)])
+
   defp record(review, promotion) do
     source = Source.line(review["source"])
 
-    [
-      "Promotion #{Refusal.shown(promotion["id"])}",
-      Output.values(
-        Enum.filter(
-          [
-            {"State", Refusal.shown(promotion["state"])},
-            Map.get(review, "addresses", []) != [] &&
-              {"Try it", Enum.map_join(review["addresses"], ", ", &Refusal.shown/1)},
-            promotion["reason"] && {"Reason", Refusal.shown(promotion["reason"])},
-            {"Image", Refusal.shown(promotion["image"])},
-            {"Manifest", Refusal.shown(promotion["manifest_digest"])},
-            source && {"Source", source},
-            is_binary(review["build"]) && {"Build", Refusal.shown(review["build"])}
-          ],
-          &is_tuple/1
-        )
-      )
-    ]
+    Enum.filter(
+      [
+        {"Promotion", Refusal.shown(promotion["id"])},
+        {"State", Refusal.shown(promotion["state"])},
+        Map.get(review, "addresses", []) != [] &&
+          {"Try it", Enum.map_join(review["addresses"], ", ", &Refusal.shown/1)},
+        promotion["reason"] && {"Reason", Refusal.shown(promotion["reason"])},
+        {"Image", Refusal.shown(promotion["image"])},
+        {"Manifest", Refusal.shown(promotion["manifest_digest"])},
+        source && {"Source", source},
+        is_binary(review["build"]) && {"Build", Refusal.shown(review["build"])}
+      ],
+      &is_tuple/1
+    )
   end
 
-  defp production(%{"there" => false}, _promotion, to),
+  defp unseen(%{"there" => false}, to),
     do: [
       "You do not deploy, register or approve in #{to}, so EHOS does not show its side: the " <>
         "version in force, what the candidate changes there, and why it would be refused."
     ]
 
-  defp production(review, promotion, to) do
-    values =
-      Enum.filter(
-        [
-          {"Version in force now", Refusal.named(review["in_force"])},
-          promotion["state"] != "requested" &&
-            {"Version in force at the request", Refusal.named(promotion["in_force_digest"])},
-          code(review["compare"])
-        ],
-        &is_tuple/1
-      )
+  defp unseen(_review, _to), do: []
 
-    ["In #{to}:", Output.values(values)] ++
-      commits(review["compare"], review["changes"]) ++
-      authority(review) ++ assistants(review)
-  end
+  defp production(%{"there" => false}, _promotion, _to), do: []
+
+  defp production(review, promotion, to),
+    do: [
+      {"In #{to}",
+       Enum.filter(
+         [
+           {"Version in force now", Refusal.named(review["in_force"])},
+           promotion["state"] != "requested" &&
+             {"Version in force at the request", Refusal.named(promotion["in_force_digest"])},
+           code(review["compare"]),
+           commits(review["compare"], review["changes"]),
+           authority(review),
+           assistants(review)
+         ],
+         &is_tuple/1
+       )}
+    ]
 
   # eh-os D-214: what the candidate changes for an AI assistant there, in the console's words. A
   # utility service opens nothing to an assistant, so the console says nothing of it.
-  defp assistants(%{"kind" => "service"}), do: []
+  defp assistants(%{"kind" => "service"}), do: nil
 
   defp assistants(%{"assistants" => [_ | _] = changes}),
-    do: ["  What it changes for AI assistants:" | Enum.flat_map(changes, &assistant_change/1)]
+    do:
+      {"What it changes for AI assistants",
+       changes |> Enum.flat_map(&assistant_change/1) |> Enum.join("\n")}
 
-  defp assistants(%{"assistants" => []}), do: ["  It changes nothing for AI assistants."]
-  defp assistants(_review), do: []
+  defp assistants(%{"assistants" => []}),
+    do: {"What it changes for AI assistants", "It changes nothing for AI assistants."}
+
+  defp assistants(_review), do: nil
 
   defp assistant_change(%{"from" => from, "to" => to} = change) do
     [
-      "    - #{Refusal.shown(change["capability"])}, #{Refusal.shown(change["label"])}"
+      "- #{Refusal.shown(change["capability"])}, #{Refusal.shown(change["label"])}"
       | Enum.map(
           Enum.reject(
             [
@@ -700,7 +720,7 @@ defmodule Ehosctl.PromotionReview do
             ],
             &(&1 in [nil, false])
           ),
-          &("      " <> &1)
+          &("  " <> &1)
         )
     ]
   end
@@ -729,22 +749,21 @@ defmodule Ehosctl.PromotionReview do
       {"Code changes",
        if(compare["url"], do: Refusal.shown(compare["url"]), else: missing(compare["missing"]))}
 
-  defp commits(nil, _changes), do: []
-  defp commits(_compare, changes), do: commits(changes)
+  defp commits(nil, _changes), do: nil
+  defp commits(_compare, nil), do: nil
 
-  defp commits(nil), do: []
-  defp commits([]), do: ["  The candidate runs the same commit as production."]
+  defp commits(_compare, []),
+    do: {"Commits stated by the pipeline", "The candidate runs the same commit as production."}
 
-  defp commits(changes),
-    do: [
-      "  Commits stated by the pipeline:"
-      | Enum.map(changes, fn change ->
-          String.trim_trailing(
-            "    #{change["commit"] |> String.slice(0, @shown) |> Refusal.shown()} " <>
-              Refusal.shown(change["title"] || "")
-          )
-        end)
-    ]
+  defp commits(_compare, changes),
+    do:
+      {"Commits stated by the pipeline",
+       Enum.map_join(changes, "\n", fn change ->
+         String.trim_trailing(
+           "#{change["commit"] |> String.slice(0, @shown) |> Refusal.shown()} " <>
+             Refusal.shown(change["title"] || "")
+         )
+       end)}
 
   # The console's words for why EHOS gives no comparison (eh-os `PromotionsLive`).
   defp missing(["same_repository"]),
@@ -770,21 +789,25 @@ defmodule Ehosctl.PromotionReview do
       "#{if length(parts) > 1, do: "name", else: "names"} no commit from the GitHub token."
   end
 
-  defp authority(%{"diff" => nil}), do: []
+  defp authority(%{"diff" => nil}), do: nil
 
   # eh-os D-175: a utility service offers no capability or role; its authority is the hosts
   # outside the installation that it reaches.
   defp authority(%{"kind" => "service"} = review) do
     case Review.named(review) do
-      [] -> ["  It adds or removes no host outside the installation."]
-      lines -> ["  What it changes:" | Enum.map(lines, &("  " <> &1))]
+      [] -> {"What it changes", "It adds or removes no host outside the installation."}
+      lines -> {"What it changes", Enum.join(lines, "\n")}
     end
   end
 
   defp authority(review) do
     case Review.lines(review) do
-      [] -> ["  It changes the authority of no one: it grants what the version in force grants."]
-      lines -> ["  What it changes in authority:" | Enum.map(lines, &("  " <> &1))]
+      [] ->
+        {"What it changes in authority",
+         "It changes the authority of no one: it grants what the version in force grants."}
+
+      lines ->
+        {"What it changes in authority", Enum.join(lines, "\n")}
     end
   end
 
