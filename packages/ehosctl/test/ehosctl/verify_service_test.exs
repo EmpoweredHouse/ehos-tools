@@ -67,6 +67,7 @@ defmodule Ehosctl.VerifyServiceTest do
                   graph_bytes: 0,
                   openapi: nil,
                   assistant: nil,
+                  ei_export: nil,
                   application: "invoice-pdf"
                 }}
     end

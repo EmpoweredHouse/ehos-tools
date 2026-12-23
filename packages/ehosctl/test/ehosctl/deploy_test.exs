@@ -18,6 +18,7 @@ defmodule Ehosctl.DeployTest do
   # language.
   @graph ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "name": "ledger", "label": "Księga"}\n)
   @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
+  @ei_export ~s({"schema": "ehos.ei_export/v1", "views": []}\n)
 
   @deployments "/api/v1/applications/ledger/environments/staging/deployments"
   # An environment's name with `$(…)`, a single quote and ESC: a shell would expand the first in
@@ -1440,6 +1441,39 @@ defmodule Ehosctl.DeployTest do
                posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview"),
                posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview")
              ]
+    end
+
+    test "with --bundle, sends the export document as a deployment does, and says when EHOS " <>
+           "takes none",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      preview_answer(provider, 200, preview())
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [{"domain.Ledger.json", @graph}], nil, @ei_export)
+
+      # With no assistant document sent, nothing is said of what one opens.
+      serve_bundle_v4(provider, 200)
+      assert {0, _stdout, ""} = ehosctl(bundle_preview(dir), opts)
+
+      serve_bundle_v4(provider, 404)
+      assert {0, stdout, ""} = ehosctl(bundle_preview(dir) ++ ["--json"], opts)
+
+      assert JSON.decode!(stdout)["warnings"] == [
+               %{
+                 "head" => "#{provider.issuer} does not take export documents yet.",
+                 "explanation" =>
+                   "Its EHOS does not read ehos.bundle/v4, so ehosctl leaves ei_export.json " <>
+                     "out of what it sends. A recipient outside the installation gets no rows " <>
+                     "from this build. After the operator upgrades EHOS, send the bundle again."
+               }
+             ]
+
+      assert [sent, left_out] =
+               FakeProvider.requests(provider, "POST /api/v1/deployments/preview")
+
+      assert BundleFixture.parts(sent) == [{"manifest", @manifest}, {"ei_export", @ei_export}]
+
+      assert left_out ==
+               posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview")
     end
 
     test "names what the assistant document opens to an AI assistant, and why it needs " <>

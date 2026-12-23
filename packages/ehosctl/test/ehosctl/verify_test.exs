@@ -762,6 +762,30 @@ defmodule Ehosctl.VerifyTest do
                   "it was written. ehosctl sent nothing.\n"}
     end
 
+    test "reads the bundle's export document as the other files, and fails on one that is not " <>
+           "the file bundle.json names",
+         %{provider: provider, app: app, opts: opts} do
+      accept_both(provider)
+      ebin = Path.join(app, "_build/test/lib/ehos_contract_auth/ebin")
+      File.mkdir_p!(ebin)
+      File.write!(Path.join(ebin, "Elixir.Mix.Tasks.EhosContract.Bundle.beam"), "")
+      ei_export = ~s({"schema": "ehos.ei_export/v1", "views": []})
+
+      mock_bundle_task_exporting(app, ei_export, ei_export)
+      assert {0, _stdout, stderr} = ehosctl(["verify"], opts)
+      assert stderr == bundle_gates() <> @lint_skipped
+
+      mock_bundle_task_exporting(app, ei_export, String.replace(ei_export, "[]", "{}"))
+
+      assert ehosctl(["verify"], opts) ==
+               {1, "",
+                bundle_gates() <>
+                  @lint_skipped <>
+                  "ehosctl: #{app}/_build/ehos.bundle/ei_export.json is not the file that " <>
+                  "bundle.json names: its SHA-256 differs. The bundle changed after it was " <>
+                  "written. ehosctl sent nothing.\n"}
+    end
+
     test "says what EHOS refuses, where, and exits 1", %{provider: provider, opts: opts} do
       FakeProvider.stub_api(provider, "POST", "/api/v1/ehos-yaml/check", fn _ ->
         {422,
@@ -1056,6 +1080,20 @@ defmodule Ehosctl.VerifyTest do
         dir = Path.join(app, "_build/ehos.bundle")
         Ehosctl.BundleFixture.write(dir, @manifest, [])
         File.write!(Path.join(dir, "ehos.manifest.json"), String.replace(@manifest, "v2", "v3"))
+      end
+
+      0
+    end)
+  end
+
+  # The bundle's task with an export document, whose file holds `written` where its index names
+  # `ei_export`.
+  defp mock_bundle_task_exporting(app, ei_export, written) do
+    stub_runner(fn args ->
+      if "ehos_contract.bundle" in args do
+        dir = Path.join(app, "_build/ehos.bundle")
+        Ehosctl.BundleFixture.write(dir, @manifest, [], nil, ei_export)
+        File.write!(Path.join(dir, "ei_export.json"), written)
       end
 
       0

@@ -59,6 +59,20 @@ at the first gate that fails, and exits with 1.
 The gates run with the `.tool-versions` of the application, through `mise exec`, with
 `MIX_ENV=test`, as in CI.
 
+### What `verify` checks of the bundle
+
+The bundle can also hold an assistant document and an export document
+([Builds](builds.md#the-assistant-document-and-the-export-document)). `verify` checks the form of
+each file of the bundle, and fails if EHOS would refuse it:
+
+- `bundle.json` is of a version that can name the file, and gives it the path of that version, such
+  as `ei_export.json`.
+- The file is a regular file of 1 byte to 1 MiB, with the size and SHA-256 that `bundle.json` gives.
+- The file is UTF-8, unless it is an OpenAPI file.
+
+Only EHOS checks what the assistant document and the export document say. It does so when it gets
+the build or the deployment, so `verify` can pass with a document that EHOS then refuses.
+
 ## What `verify` prints
 
 `verify` prints the progress on stderr. Each gate starts with a line such as
@@ -93,7 +107,7 @@ eh-os, "Checking a file"). `verify` prints each error that EHOS finds, with its 
 If no installation is chosen, `verify` says that EHOS did not check, and still passes. CI has no
 sign-in. In a GitHub Actions job, EHOS does not check either, because the credential of the job can
 only deploy. There, `ehosctl deploy --preview` checks the application manifest, and with `--bundle` also the
-assistant document.
+assistant document. It does not check the export document.
 
 ## Check a utility service
 

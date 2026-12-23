@@ -1,0 +1,15 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl builds register`, `ehosctl deploy --bundle` and `ehosctl verify` read a bundle of
+      the schema `ehos.bundle/v4`, which can hold an export document, `ei_export.json`. The
+      document says which data of the application a recipient outside the installation can read.
+      `ehosctl` checks it against `bundle.json` and sends it with the build or the deployment. If
+      the EHOS of the installation does not take export documents yet, `ehosctl` leaves the
+      document out and writes a warning: a recipient gets no rows from that build. Then
+      `builds register` sends the bundle under an index of an earlier version. If EHOS gives no
+      clear answer to whether it takes them, `ehosctl` sends nothing and fails.
+time: 2026-12-23T15:39:29.809077+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

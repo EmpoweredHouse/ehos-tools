@@ -27,23 +27,37 @@ The command needs the credential of a pipeline, or `ehos.application.deploy` on 
 
 If the bundle holds the OpenAPI file of a utility service, `register` sends it too, as it is.
 
-If the bundle holds an assistant document, `register` sends it too. The assistant document,
-`ehos.assistant.json`, says what the application opens to an AI assistant. If the EHOS of the
-installation does not take assistant documents yet, `register` leaves the document out and
-writes a warning. Under `--json`, the warning is in `warnings`. Such an EHOS refuses the index of
-an `ehos.bundle/v3`, so `register` sends an index of an earlier version that names every other
-file of the bundle with the same size and SHA-256. The build that EHOS keeps then has the digest
-of that index, not of the `bundle.json` in the directory. A bundle of `ehos.bundle/v3` with no
-assistant document goes to such an EHOS the same way, with no warning.
-
-For every `ehos.bundle/v3` bundle, `register` asks EHOS whether it reads that version before it
-sends anything, because an EHOS that does not refuses the index itself. If EHOS gives no clear
-answer, for example because it is unavailable, `register` sends nothing and fails, so that a
-build never loses its assistant document by chance. Run the command again.
-
 If the same run attempt registers the same bundle again, EHOS gives back the build that it
 registered before. EHOS refuses another bundle from the same run attempt. EHOS takes at most 60
 registrations of an application in a minute, and says when to try again.
+
+### The assistant document and the export document
+
+The bundle of an application can hold two more documents. `register` sends each of them after the
+graph documents, if the EHOS of the installation reads the version of the bundle that added it:
+
+| Document | What it says | Added in |
+| --- | --- | --- |
+| The assistant document, `ehos.assistant.json` | What the application opens to an AI assistant | `ehos.bundle/v3` |
+| The export document, `ei_export.json` | Which data of the application a recipient outside the installation can read | `ehos.bundle/v4` |
+
+If EHOS does not read that version yet, `register` leaves the document out and writes a warning.
+Under `--json`, the warning is in `warnings`. If EHOS reads neither version, both documents stay
+out, each with its warning. An upgrade of EHOS adds nothing to a build that EHOS already keeps.
+After the upgrade, register the bundle again. In a job, that needs a new run attempt.
+
+An EHOS that does not read a version refuses its index. So `register` then sends an index of the
+earliest version that names every other file of the bundle, with the same size and SHA-256. The
+build that EHOS keeps has the digest of that index, not of the `bundle.json` in the directory. A
+bundle of such a version that names neither document goes the same way, with no warning.
+
+For a bundle of `ehos.bundle/v3` or `v4`, `register` asks EHOS whether it reads that version before
+it sends anything. If EHOS gives no clear answer, for example because it is unavailable, `register`
+sends nothing and fails, so that a build never loses a document by chance. Run the command again.
+
+EHOS checks what the two documents say. If it refuses the assistant document, it refuses the
+build. If it refuses the export document, it keeps the build, and a recipient outside the
+installation reads nothing from it. `register` does not say that EHOS refused the export document.
 
 ### What a GitHub Actions job states
 
@@ -100,8 +114,8 @@ registered. If builds of more than one repository match, give `--repository owne
 
 For an application that you build outside CI, use
 `ehosctl deploy APPLICATION --env ENVIRONMENT --image IMAGE --bundle DIR`. It sends the
-application manifest, the graph documents and the assistant document of a bundle, in place of
-`--manifest` and `--graph`.
+application manifest, the graph documents, the assistant document and the export document of a
+bundle, in place of `--manifest` and `--graph`.
 
 ## Next steps
 

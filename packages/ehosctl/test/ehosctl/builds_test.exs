@@ -12,6 +12,8 @@ defmodule Ehosctl.BuildsTest do
   @domain ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "label": "Księga"}\n)
   @contract ~s({"schema": "ehos_contract.graph.v1", "kind": "contract"}\n)
   @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
+  @ei_export ~s({"schema": "ehos.ei_export/v1", "views": []}\n)
+  @openapi "openapi: 3.1.0\n"
   @id "0b6f4c1e-6a8e-4f3e-9d61-2c1a7c2f9e10"
   @commit String.duplicate("c0ffee12", 5)
   @builds "/api/v1/applications/ledger/builds"
@@ -19,6 +21,10 @@ defmodule Ehosctl.BuildsTest do
   @left_out "Its EHOS does not read ehos.bundle/v3, so ehosctl leaves " <>
               "ehos.assistant.json out of what it sends. The application opens nothing to an AI assistant there until " <>
               "the operator upgrades EHOS."
+  # What it says when the installation's EHOS does not read ehos.bundle/v4.
+  @export_left_out "Its EHOS does not read ehos.bundle/v4, so ehosctl leaves ei_export.json " <>
+                     "out of what it sends. A recipient outside the installation gets no rows " <>
+                     "from this build. After the operator upgrades EHOS, send the bundle again."
   # A value with what a shell expands, a quote that ends a word, and a character a terminal acts on.
   @odd "x$(id)'\e"
   # How a build from GitHub's token is printed.
@@ -176,6 +182,167 @@ defmodule Ehosctl.BuildsTest do
                [{"build", %{"image" => @image}}, {"bundle", v2}] ++
                  tl(bundle_parts(JSON.encode!(index))) ++ [{"openapi", openapi}]
              ]
+    end
+
+    test "sends a v4 bundle's export document last, after the assistant document, to an EHOS " <>
+           "that reads v4",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v4(provider, 200)
+      {bundle, v4} = export_bundle(tmp_dir, @assistant)
+
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {0, registered_said(), ""}
+
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}} | bundle_parts(v4)] ++
+                 [{"assistant", @assistant}, {"ei_export", @ei_export}]
+             ]
+
+      assert_received {:bundle_v4_asked, []}
+    end
+
+    test "sends the bundle without its export document, under a v3 index, where EHOS reads v3 " <>
+           "and not v4",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v4(provider, 404)
+      serve_bundle_v3(provider, 200)
+      {bundle, _v4} = export_bundle(tmp_dir, @assistant)
+      # The index the same bundle has without an export document.
+      {_dir, v3} = assistant_bundle(tmp_dir)
+
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {0, registered_said(),
+                "! #{export_left_out_head(provider)}\n  #{@export_left_out}\n"}
+
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}} | bundle_parts(v3)] ++
+                 [{"assistant", @assistant}]
+             ]
+
+      assert_received {:bundle_v4_asked, []}
+      assert_received {:bundle_v3_asked, []}
+    end
+
+    test "sends the bundle without either document, under a v1 index, with a warning for each, " <>
+           "where EHOS reads neither v4 nor v3",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v4(provider, 404)
+      serve_bundle_v3(provider, 404)
+      {bundle, _v4} = export_bundle(tmp_dir, @assistant)
+      v1 = BundleFixture.write(Path.join(tmp_dir, "v1"), @manifest, assistant_graphs())
+
+      assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+               {0, registered_said(),
+                "! #{export_left_out_head(provider)}\n  #{@export_left_out}\n" <>
+                  "! #{left_out_head(provider)}\n  #{@left_out}\n"}
+
+      assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(v1)]]
+
+      {0, stdout, ""} =
+        ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
+
+      assert JSON.decode!(stdout)["warnings"] == [
+               %{"head" => export_left_out_head(provider), "explanation" => @export_left_out},
+               %{"head" => left_out_head(provider), "explanation" => @left_out}
+             ]
+    end
+
+    test "asks about v3 only for an assistant document, and names the rest of a v4 bundle in " <>
+           "the earliest version that holds it",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v4(provider, 404)
+      serve_bundle_v3(provider, 503)
+      {bundle, v4} = export_bundle(tmp_dir, nil)
+      v4 = JSON.decode!(v4)
+      with_openapi = add_openapi(v4, bundle)
+      rest = Map.delete(with_openapi, "ei_export")
+
+      for index <- [v4, with_openapi, rest] do
+        File.write!(Path.join(bundle, "bundle.json"), JSON.encode!(index))
+        {0, _stdout, _stderr} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+      end
+
+      v1 = JSON.encode!(%{Map.delete(v4, "ei_export") | "schema" => "ehos.bundle/v1"})
+      v2 = JSON.encode!(%{rest | "schema" => "ehos.bundle/v2"})
+      build = {"build", %{"image" => @image}}
+
+      assert registered(provider) == [
+               [build | bundle_parts(v1)],
+               [build | bundle_parts(v2)] ++ [{"openapi", @openapi}],
+               [build | bundle_parts(v2)] ++ [{"openapi", @openapi}]
+             ]
+
+      refute_received {:bundle_v3_asked, _authorization}
+    end
+
+    # EHOS refuses such a bundle: only an application has an export document, and only a utility
+    # service an OpenAPI file. It gives that reason only to parts that come in its order.
+    test "sends an OpenAPI file after the export document, as EHOS reads them",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      serve_bundle_v4(provider, 200)
+      {bundle, v4} = export_bundle(tmp_dir, nil)
+      index = v4 |> JSON.decode!() |> add_openapi(bundle) |> JSON.encode!()
+      File.write!(Path.join(bundle, "bundle.json"), index)
+
+      {0, _stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}} | bundle_parts(index)] ++
+                 [{"ei_export", @ei_export}, {"openapi", @openapi}]
+             ]
+    end
+
+    test "sends a v4 bundle that names neither document as it is where EHOS reads v4, and as v1 " <>
+           "with no warning where not",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      bundle = Path.join(tmp_dir, "v4-bundle")
+      v1 = BundleFixture.write(bundle, @manifest, assistant_graphs())
+      v4 = JSON.encode!(%{JSON.decode!(v1) | "schema" => "ehos.bundle/v4"})
+      File.write!(Path.join(bundle, "bundle.json"), v4)
+
+      for status <- [200, 404] do
+        serve_bundle_v4(provider, status)
+
+        assert ehosctl(["builds", "register", bundle, "--image", @image], opts) ==
+                 {0, registered_said(), ""}
+      end
+
+      assert registered(provider) == [
+               [{"build", %{"image" => @image}} | bundle_parts(v4)],
+               [{"build", %{"image" => @image}} | bundle_parts(v1)]
+             ]
+    end
+
+    test "sends nothing when EHOS does not say whether it reads v4, or v3 after it",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
+      {bundle, _v4} = export_bundle(tmp_dir, @assistant)
+      register = ["builds", "register", bundle, "--image", @image]
+      unavailable = "ehosctl: #{provider.issuer} is unavailable (HTTP 503). Try again later.\n"
+
+      serve_bundle_v4(provider, 503)
+      assert ehosctl(register, opts) == {5, "", unavailable}
+
+      serve_bundle_v4(provider, 403)
+
+      assert ehosctl(register, opts) ==
+               {1, "",
+                "ehosctl: #{provider.issuer} refused the request for " <>
+                  "/schemas/ehos.bundle/v4.json (HTTP 403). The schema is public, so ehosctl " <>
+                  "sent the request with no credential, and sent nothing else. Ask the operator " <>
+                  "to serve /schemas/ to anyone.\n"}
+
+      serve_bundle_v4(provider, 404)
+      serve_bundle_v3(provider, 503)
+      assert ehosctl(register, opts) == {5, "", unavailable}
+
+      assert registrations(provider) == []
     end
 
     test "sends nothing when EHOS answers neither 200 nor 404 to whether it reads v3",
@@ -756,6 +923,34 @@ defmodule Ehosctl.BuildsTest do
   end
 
   defp assistant_graphs, do: [{"domain.json", @domain}, {"contract.json", @contract}]
+
+  defp export_left_out_head(provider),
+    do: "#{provider.issuer} does not take export documents yet."
+
+  # A v4 bundle with an export document, and `assistant` unless it is nil, and its index.
+  defp export_bundle(tmp_dir, assistant) do
+    bundle = Path.join(tmp_dir, "export-bundle")
+    index = BundleFixture.write(bundle, @manifest, assistant_graphs(), assistant, @ei_export)
+    {bundle, index}
+  end
+
+  # `index`, decoded, with the OpenAPI file it writes into `bundle`.
+  defp add_openapi(index, bundle) do
+    File.write!(Path.join(bundle, "openapi.yaml"), @openapi)
+    Map.put(index, "openapi", BundleFixture.file("openapi.yaml", @openapi))
+  end
+
+  # What `builds register` prints of a build with no source, outside a GitHub Actions job.
+  defp registered_said do
+    """
+    ✓ Registered build #{@id} of ledger.
+      Image    #{@image}
+      Stated   nothing
+
+    Next:
+      ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+    """
+  end
 
   defp answer(provider, method, status, body),
     do: FakeProvider.stub_api(provider, method, @builds, fn _ -> {status, body} end)

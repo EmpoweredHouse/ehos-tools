@@ -28,9 +28,11 @@ defmodule Ehosctl.Verify do
        application's `ehos_contract` has that task: the manifest and the graph documents with
        their `bundle.json`, which `ehosctl builds register` and `ehosctl deploy --bundle` read
        (eh-os D-146). Its directory is emptied first, since the task writes only into an empty
-       one, and the bundle is then read as those commands read it (`Ehosctl.Bundle`). An
-       `ehos_contract` before it has `mix ehos_contract.manifest` alone, which writes
-       `_build/ehos.manifest.json`, and that is run instead
+       one, and the bundle is then read as those commands read it (`Ehosctl.Bundle`): each file
+       by its form, and not what its assistant document and its export document say, which only
+       EHOS checks, with the build or the deployment. An `ehos_contract` before it has
+       `mix ehos_contract.manifest` alone, which writes `_build/ehos.manifest.json`, and that is
+       run instead
 
   An application whose `mix.lock` has the contract library under its name before 0.16.0,
   `eh_os_contract`, runs its tasks and keeps its lock under that name: `mix eh_os_contract.check`

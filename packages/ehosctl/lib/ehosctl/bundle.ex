@@ -1,17 +1,20 @@
 defmodule Ehosctl.Bundle do
   @moduledoc """
-  A bundle, `ehos.bundle/v1`, `v2` or `v3`, read from its directory: the application manifest, the
-  graph documents and, in `v3`, the assistant document that one command wrote together from one
-  checkout, `mix ehos_contract.bundle --output-dir`, with `bundle.json`, the index that names each
-  by its path, its size and its SHA-256 (eh-os
+  A bundle, `ehos.bundle/v1`, `v2`, `v3` or `v4`, read from its directory: the application
+  manifest, the graph documents, the assistant document from `v3` and the export document in `v4`,
+  which one command wrote together from one checkout, `mix ehos_contract.bundle --output-dir`, with
+  `bundle.json`, the index that names each by its path, its size and its SHA-256 (eh-os
   [D-146](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md),
   [`docs/bundle.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/bundle.md)).
   `ehosctl builds register` sends one as a build, and `ehosctl deploy --bundle` deploys one.
   `write/3` writes the bundle of a utility service, which has a manifest and no graph documents,
-  and may hold one OpenAPI file, the description of its API, which `v2` and `v3` name (eh-os D-175).
+  and may hold one OpenAPI file, the description of its API, which a version from `v2` names (eh-os
+  D-175).
 
   The assistant document, `ehos.assistant.json`, says what the application opens to an AI
-  assistant (eh-os D-214). It goes to an installation only when its EHOS reads `v3`
+  assistant (eh-os D-214). The export document, `ei_export.json`, says which of its data the
+  application lets a recipient outside the installation read (eh-os D-260). Each goes to an
+  installation only when its EHOS reads the version that added it, `v3` or `v4`
   (`for_installation/3`): an EHOS that does not would refuse the index that names it, so the
   bundle goes to it without the document, under an index of an earlier version.
 
@@ -19,8 +22,8 @@ defmodule Ehosctl.Bundle do
   digest the index gives before it is used, and no file the index does not name is read. The index
   is checked as far as these bounds need, and against the bounds EHOS would refuse it past, so a
   bundle EHOS would refuse for its form is refused here, before anything is sent; the rest of its
-  schema is EHOS's to check. A file is read only when it is a regular file: a link in the
-  directory could name one outside it.
+  schema is EHOS's to check, and so is what each document says. A file is read only when it is a
+  regular file: a link in the directory could name one outside it.
   """
 
   alias Ehosctl.Api
@@ -32,11 +35,12 @@ defmodule Ehosctl.Bundle do
   @v1 "ehos.bundle/v1"
   @v2 "ehos.bundle/v2"
   @v3 "ehos.bundle/v3"
-  @schemas [@v1, @v2, @v3]
-  @v3_schema "/schemas/ehos.bundle/v3.json"
+  @v4 "ehos.bundle/v4"
+  @schemas [@v1, @v2, @v3, @v4]
   @schema_bytes 65_536
   @manifest "ehos.manifest.json"
   @assistant "ehos.assistant.json"
+  @ei_export "ei_export.json"
   # The names an OpenAPI file has in a bundle, at its root, with the file's own extension.
   @openapi_paths ~w(openapi.json openapi.yaml openapi.yml)
 
@@ -54,9 +58,9 @@ defmodule Ehosctl.Bundle do
   @typedoc """
   A bundle as read: `index`, the bytes of `bundle.json`; `manifest`, the manifest's; `graphs`,
   each graph document's, in the index's order; `graph_bytes`, theirs in all; `openapi`, the
-  OpenAPI file a `v2` or `v3` bundle names, its path and bytes, or `nil`; `assistant`, the bytes of
-  the assistant document a `v3` bundle names, or `nil`; and `application`, the application the
-  manifest names.
+  OpenAPI file the index names, its path and bytes, or `nil`; `assistant` and `ei_export`, the
+  bytes of the assistant document and of the export document the index names, each or `nil`; and
+  `application`, the application the manifest names.
   """
   @type t :: %{
           index: binary(),
@@ -65,6 +69,7 @@ defmodule Ehosctl.Bundle do
           graph_bytes: non_neg_integer(),
           openapi: openapi() | nil,
           assistant: binary() | nil,
+          ei_export: binary() | nil,
           application: String.t()
         }
 
@@ -83,7 +88,8 @@ defmodule Ehosctl.Bundle do
          {:ok, application} <- application(manifest, dir),
          {:ok, graphs} <- graphs(dir, listed.graph),
          {:ok, openapi} <- openapi(dir, listed.openapi),
-         {:ok, assistant} <- assistant(dir, listed.assistant) do
+         {:ok, assistant} <- document(dir, listed.assistant),
+         {:ok, ei_export} <- document(dir, listed.ei_export) do
       {:ok,
        %{
          index: index,
@@ -92,6 +98,7 @@ defmodule Ehosctl.Bundle do
          graph_bytes: Enum.sum_by(listed.graph, & &1.bytes),
          openapi: openapi,
          assistant: assistant,
+         ei_export: ei_export,
          application: application
        }}
     end
@@ -104,71 +111,103 @@ defmodule Ehosctl.Bundle do
     with {:ok, bytes} <- listed(dir, file, :bytes), do: {:ok, %{path: file.path, bytes: bytes}}
   end
 
-  defp assistant(_dir, nil), do: {:ok, nil}
-  defp assistant(dir, file), do: listed(dir, file)
+  defp document(_dir, nil), do: {:ok, nil}
+  defp document(dir, file), do: listed(dir, file)
 
   @doc """
-  `bundle` as it goes to `installation`. A `v1` or `v2` bundle goes as it is, and so does a `v3`
-  one whose installation's EHOS reads `ehos.bundle/v3`, which it says by answering 200 to
-  `GET /schemas/ehos.bundle/v3.json`, public as every schema is. One whose EHOS answers 404, which
-  does not read `v3` and would refuse its index, goes without its assistant document, under an
-  index of the earliest version that holds the rest (`v1`, or `v2` with an OpenAPI file), with the
-  warning that says so when it named a document. Any other answer is an error, as is none: a
-  document is never left out because EHOS could not say. A 401 or 403 says that the request
-  carried no credential. Nothing was sent before an error.
+  `bundle` as it goes to `installation`, and a warning for each document left out of it. A `v1` or
+  `v2` bundle goes as it is. Of a `v3` or `v4` one, the installation's EHOS is asked whether it
+  reads that version, which it says by answering 200 to `GET /schemas/<version>.json`, public as
+  every schema is: the bundle then goes as it is too. An EHOS that answers 404 does not read the
+  version and would refuse its index, so the bundle goes without the document that the version
+  added, the export document of a `v4` one or the assistant document of a `v3` one, under an index
+  of the earliest version that holds the rest: `v3` with an assistant document, of which EHOS is
+  asked in turn, `v2` with an OpenAPI file, or `v1`. There is no warning when the bundle named no
+  such document. Any other answer is an error, as is none: a document is never left out because
+  EHOS could not say. A 401 or 403 says that the request carried no credential. Nothing was sent
+  before an error.
   """
   @spec for_installation(t(), {Ehosctl.Config.name(), Ehosctl.Config.installation()}, keyword()) ::
-          {:ok, t(), Output.warning() | nil} | Refusal.error()
+          {:ok, t(), [Output.warning()]} | Refusal.error()
   def for_installation(bundle, installation, opts) do
-    if JSON.decode!(bundle.index)["schema"] == @v3,
-      do: v3_for_installation(bundle, installation, opts),
-      else: {:ok, bundle, nil}
+    case JSON.decode!(bundle.index)["schema"] do
+      @v4 -> later_for_installation(bundle, {@v4, :ei_export}, installation, opts)
+      @v3 -> later_for_installation(bundle, {@v3, :assistant}, installation, opts)
+      _earlier -> {:ok, bundle, []}
+    end
   end
 
-  defp v3_for_installation(bundle, {_name, %{"url" => url}} = installation, opts) do
+  # A version of which EHOS is asked first: `document` is the one that it added to a bundle.
+  defp later_for_installation(bundle, {version, document}, installation, opts) do
+    {_name, %{"url" => url}} = installation
+    path = "/schemas/#{version}.json"
     # Only its status is read: the schema is a few KiB, so a larger answer is not read on.
-    opts = Keyword.merge(opts, max_bytes: @schema_bytes, public: true)
+    asking = Keyword.merge(opts, max_bytes: @schema_bytes, public: true)
 
-    case HTTP.current().request(:get, url <> @v3_schema, nil, nil, opts) do
-      {:ok, %{status: 200}} -> {:ok, bundle, nil}
-      {:ok, %{status: 404}} -> {:ok, without_assistant(bundle), left_out(bundle, url)}
-      {:ok, %{status: status}} when status in [401, 403] -> schema_refused(url, status)
+    case HTTP.current().request(:get, url <> path, nil, nil, asking) do
+      {:ok, %{status: 200}} -> {:ok, bundle, []}
+      {:ok, %{status: 404}} -> without(bundle, document, installation, opts)
+      {:ok, %{status: status}} when status in [401, 403] -> schema_refused(url, path, status)
       {:ok, answer} -> Api.refusal(answer, installation)
       {:error, _kind, _message, :sent} = unanswered -> HTTP.unanswered_read(unanswered)
       error -> error
     end
   end
 
-  @doc "The part `assistant` of `bundle`, after its graph documents: none when it holds no document."
-  @spec assistant_part(t()) :: [{String.t(), binary()}]
-  def assistant_part(%{assistant: nil}), do: []
-  def assistant_part(%{assistant: bytes}), do: [{"assistant", bytes}]
+  # Every file the index still names keeps its size and digest.
+  defp without(bundle, document, {_name, %{"url" => url}} = installation, opts) do
+    index = bundle.index |> JSON.decode!() |> Map.delete(Atom.to_string(document))
+    index = JSON.encode!(%{index | "schema" => earliest(index)})
 
-  # `v3` is `v2` with the assistant document, so the index without its entry is a `v2`'s, or a
-  # `v1`'s when it names no OpenAPI file either. Every file it names keeps its size and digest.
-  defp without_assistant(bundle) do
-    index = bundle.index |> JSON.decode!() |> Map.delete("assistant")
-    schema = if Map.has_key?(index, "openapi"), do: @v2, else: @v1
-    %{bundle | index: JSON.encode!(%{index | "schema" => schema}), assistant: nil}
+    with {:ok, sent, warnings} <-
+           for_installation(%{bundle | :index => index, document => nil}, installation, opts),
+         do: {:ok, sent, left_out(bundle, document, url) ++ warnings}
+  end
+
+  # The earliest version that names what the index does, once it names no export document.
+  defp earliest(%{"assistant" => _file}), do: @v3
+  defp earliest(%{"openapi" => _file}), do: @v2
+  defp earliest(_index), do: @v1
+
+  @doc """
+  The part of a request that sends `document` of `bundle`, `:assistant` or `:ei_export`, named as
+  the index names it: none when the bundle holds no such document.
+  """
+  @spec part(t(), :assistant | :ei_export) :: [{String.t(), binary()}]
+  def part(bundle, document) do
+    case Map.fetch!(bundle, document) do
+      nil -> []
+      bytes -> [{Atom.to_string(document), bytes}]
+    end
   end
 
   # Read by its status, a 401 or 403 would say that the person's credential was refused, but the
   # request carries none: something in front of EHOS asks for one on a public route.
-  defp schema_refused(url, status),
+  defp schema_refused(url, path, status),
     do:
       {:error, :failed,
-       "#{Refusal.shown(url)} refused the request for #{@v3_schema} (HTTP #{status}). The schema " <>
+       "#{Refusal.shown(url)} refused the request for #{path} (HTTP #{status}). The schema " <>
          "is public, so ehosctl sent the request with no credential, and sent nothing else. " <>
          "Ask the operator to serve /schemas/ to anyone."}
 
-  defp left_out(%{assistant: nil}, _url), do: nil
-  defp left_out(_bundle, url), do: assistant_left_out(url)
+  defp left_out(%{assistant: nil}, :assistant, _url), do: []
+  defp left_out(%{ei_export: nil}, :ei_export, _url), do: []
 
-  defp assistant_left_out(url),
-    do:
+  defp left_out(_bundle, :assistant, url),
+    do: [
       {"#{Refusal.shown(url)} does not take assistant documents yet.",
        "Its EHOS does not read #{@v3}, so ehosctl leaves #{@assistant} out of what it sends. The " <>
          "application opens nothing to an AI assistant there until the operator upgrades EHOS."}
+    ]
+
+  # An upgrade alone lets nothing out of a build that EHOS keeps without its export document.
+  defp left_out(_bundle, :ei_export, url),
+    do: [
+      {"#{Refusal.shown(url)} does not take export documents yet.",
+       "Its EHOS does not read #{@v4}, so ehosctl leaves #{@ei_export} out of what it sends. A " <>
+         "recipient outside the installation gets no rows from this build. After the operator " <>
+         "upgrades EHOS, send the bundle again."}
+    ]
 
   @doc """
   Writes into `dir`, which does not exist yet, a bundle of `manifest` with no graph documents: a
@@ -266,17 +305,27 @@ defmodule Ehosctl.Bundle do
          {:ok, openapi} <- openapi_entry(index["schema"], Map.fetch(index, "openapi"), where),
          {:ok, assistant} <-
            assistant_entry(index["schema"], Map.fetch(index, "assistant"), where),
-         :ok <- distinct([manifest | graph] ++ List.wrap(openapi) ++ List.wrap(assistant), where),
+         {:ok, ei_export} <-
+           ei_export_entry(index["schema"], Map.fetch(index, "ei_export"), where),
+         named = Enum.reject([openapi, assistant, ei_export], &is_nil/1),
+         :ok <- distinct([manifest | graph] ++ named, where),
          :ok <- in_all(graph, where) do
-      {:ok, %{manifest: manifest, graph: graph, openapi: openapi, assistant: assistant}}
+      {:ok,
+       %{
+         manifest: manifest,
+         graph: graph,
+         openapi: openapi,
+         assistant: assistant,
+         ei_export: ei_export
+       }}
     end
   end
 
-  # `v2` and `v3` name an OpenAPI file, at the bundle's root under one of its names
+  # A version from `v2` names an OpenAPI file, at the bundle's root under one of its names
   # (eh-os `docs/bundle.md`).
   defp openapi_entry(_schema, :error, _where), do: {:ok, nil}
 
-  defp openapi_entry(schema, {:ok, entry}, where) when schema in [@v2, @v3] do
+  defp openapi_entry(schema, {:ok, entry}, where) when schema in [@v2, @v3, @v4] do
     with {:ok, file} <- entry(entry, where, "the OpenAPI file"),
          do: openapi_path(file, where)
   end
@@ -284,31 +333,37 @@ defmodule Ehosctl.Bundle do
   defp openapi_entry(_v1, {:ok, _entry}, where),
     do:
       invalid(
-        "#{where} names an OpenAPI file, which only an index of the schema #{@v2} or #{@v3} " <>
-          "holds."
+        "#{where} names an OpenAPI file, which only an index of the schema #{@v2}, #{@v3} " <>
+          "or #{@v4} holds."
       )
 
-  # Only `v3` names an assistant document, at the bundle's root under its one name.
-  defp assistant_entry(_schema, :error, _where), do: {:ok, nil}
-
-  defp assistant_entry(@v3, {:ok, entry}, where) do
-    with {:ok, file} <- entry(entry, where, "the assistant document"),
-         do: assistant_path(file, where)
+  # A version from `v3` names an assistant document, and `v4` an export document, each at the
+  # bundle's root under its one name.
+  defp assistant_entry(schema, entry, where) do
+    document = {"assistant document", @assistant, "#{@v3} or #{@v4}"}
+    document_entry(schema in [@v3, @v4], entry, document, where)
   end
 
-  defp assistant_entry(_schema, {:ok, _entry}, where),
+  defp ei_export_entry(schema, entry, where),
+    do: document_entry(schema == @v4, entry, {"export document", @ei_export, @v4}, where)
+
+  defp document_entry(_held?, :error, _document, _where), do: {:ok, nil}
+
+  defp document_entry(true, {:ok, entry}, {what, path, _schemas}, where) do
+    with {:ok, file} <- entry(entry, where, "the #{what}"),
+         do: document_path(file, {what, path}, where)
+  end
+
+  defp document_entry(false, {:ok, _entry}, {what, _path, schemas}, where),
+    do: invalid("#{where} names an #{what}, which only an index of the schema #{schemas} holds.")
+
+  defp document_path(%{path: path} = file, {_what, path}, _where), do: {:ok, file}
+
+  defp document_path(%{path: other}, {what, path}, where),
     do:
       invalid(
-        "#{where} names an assistant document, which only an index of the schema #{@v3} holds."
-      )
-
-  defp assistant_path(%{path: @assistant} = file, _where), do: {:ok, file}
-
-  defp assistant_path(%{path: path}, where),
-    do:
-      invalid(
-        "#{where} names the assistant document #{Refusal.shown(path)}, but the assistant " <>
-          "document of a bundle is #{@assistant}."
+        "#{where} names the #{what} #{Refusal.shown(other)}, but the #{what} of a bundle is " <>
+          "#{path}."
       )
 
   defp openapi_path(%{path: path} = file, where) do
@@ -334,15 +389,15 @@ defmodule Ehosctl.Bundle do
   defp schema(nil, where),
     do:
       invalid(
-        "#{where} is not the index of a bundle: it does not name the schema #{@v1}, #{@v2} " <>
-          "or #{@v3}."
+        "#{where} is not the index of a bundle: it does not name the schema #{@v1}, #{@v2}, " <>
+          "#{@v3} or #{@v4}."
       )
 
   defp schema(other, where),
     do:
       invalid(
         "#{where} has the schema #{Refusal.shown(inspect(other))}. This ehosctl reads only " <>
-          "#{@v1}, #{@v2} and #{@v3}."
+          "#{@v1}, #{@v2}, #{@v3} and #{@v4}."
       )
 
   defp entry(%{"path" => path, "bytes" => bytes, "sha256" => sha256}, where, what)

@@ -102,11 +102,15 @@ Give the image by digest with `--image`. EHOS refuses an image by tag.
   SHA-256 that `bundle.json` gives, and refuses a bundle that changed after it was written. Use a
   bundle for an application that you build outside CI. A deployment does not keep the OpenAPI file
   of a utility service's bundle: `ehosctl builds register` sends it with the build, and EHOS
-  keeps it there. If the bundle holds an assistant document, `ehosctl` sends it last. The
-  assistant document, `ehos.assistant.json`, says what the application opens to an AI assistant.
-  If the EHOS of the installation does not take assistant documents yet, `ehosctl` leaves the
-  document out and writes a warning on stderr, except under `--json`. If EHOS gives no clear
-  answer to whether it takes them, `ehosctl` deploys nothing and fails.
+  keeps it there. If the bundle holds an assistant document or an export document, `ehosctl` sends
+  it last. The assistant document, `ehos.assistant.json`, says what the application opens to an AI
+  assistant. The export document, `ei_export.json`, says which data of the application a recipient
+  outside the installation can read. If the EHOS of the installation does not take one of them yet,
+  `ehosctl` leaves it out. It writes a warning on stderr, except under `--json`. If EHOS gives no
+  clear answer to whether it takes them, `ehosctl` deploys nothing and fails. If EHOS refuses the
+  assistant document, it refuses the deployment. If it refuses the export document, it still
+  deploys, and a recipient outside the installation reads nothing from the deployment. `ehosctl`
+  does not say that EHOS refused the export document.
 
 ## State where the image came from
 
@@ -213,13 +217,16 @@ or not, with what the assistant document opens in `diff.capabilities_opened`, an
 warning in `warnings`.
 
 To preview a bundle, give `--bundle` in place of `--manifest`. `ehosctl` sends the application
-manifest and the assistant document of the bundle, but not its graph documents, which the preview
-does not check. If the installation does not take assistant documents, `ehosctl` leaves the
-document out and warns you, in `warnings` under `--json`. An EHOS that reads the document in a
-preview gives `capabilities_opened`, as `[]` when the document opens nothing. If the answer leaves
-it out, `ehosctl` warns you, in `warnings` under `--json`: an older EHOS does not read the document
-in a preview, and checks it only when you deploy. Under `--json`, `capabilities_opened` is then
-`[]`, and only the warning shows that EHOS did not read the document.
+manifest, the assistant document and the export document of the bundle, but not its graph
+documents, which the preview does not check. If the installation does not take one of the two
+documents, `ehosctl` leaves it out and warns you, in `warnings` under `--json`.
+
+The preview does not check the export document: EHOS checks it only when you deploy. An EHOS that
+reads the assistant document in a preview gives `capabilities_opened`, as `[]` when the document
+opens nothing. If the answer leaves it out, `ehosctl` warns you, in `warnings` under `--json`: an
+older EHOS does not read the assistant document in a preview, and checks it only when you deploy.
+Under `--json`, `capabilities_opened` is then `[]`, and only the warning shows that EHOS did not
+read the document.
 
 The preview does not accept `--image`, `--graph`, `--commit` or `--ref`: EHOS checks the image
 when you deploy. The preview needs `ehos.application.deploy` in the environment, as a deployment
