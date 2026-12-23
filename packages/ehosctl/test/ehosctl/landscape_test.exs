@@ -158,7 +158,7 @@ defmodule Ehosctl.LandscapeTest do
   """
 
   @drawn_from """
-  Drawn from these deployments. Run `ehosctl graph APPLICATION DEPLOYMENT` to list what one carried:
+  Drawn from these deployments. Run `ehosctl graph APPLICATION DEPLOYMENT --installation local` to list what one carried:
     ledger: deployment-of-ledger
     tax: deployment-of-tax
   """
@@ -274,10 +274,10 @@ defmodule Ehosctl.LandscapeTest do
       for {count, said} <- [
             {1,
              "1 application that runs here is not drawn, because you cannot see it. A role " <>
-               "binding can show it to you. Run `ehosctl roles` to see the roles that you hold."},
+               "binding can show it to you. Run `ehosctl roles --installation local` to see the roles that you hold."},
             {3,
              "3 applications that run here are not drawn, because you cannot see them. A role " <>
-               "binding can show them to you. Run `ehosctl roles` to see the roles that you " <>
+               "binding can show them to you. Run `ehosctl roles --installation local` to see the roles that you " <>
                "hold."}
           ] do
         serve(provider, answer(@landscape, Map.put(@beside, "hidden_applications", count)))

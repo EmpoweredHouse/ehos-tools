@@ -527,8 +527,8 @@ defmodule Ehosctl.Api do
   def refusal(%{status: status}, installation) when status in 200..299,
     do: unexpected(installation)
 
-  def refusal(answer, {_name, installation}),
-    do: answer |> Refusal.ehos(installation["url"]) |> AtCount.added(answer.body)
+  def refusal(answer, {_name, at} = installation),
+    do: answer |> Refusal.ehos(at["url"]) |> AtCount.added(answer.body, installation)
 
   defp role?(%{"role" => role, "held_by" => %{"kind" => kind, "name" => name}} = entry),
     do:

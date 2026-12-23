@@ -67,7 +67,7 @@ defmodule Ehosctl.Agents do
            Api.read(installation, "/api/v1/me/agents", opts),
          true <- Enum.all?(agents, &agent?/1) || Api.unexpected(installation) do
       agents = Enum.map(agents, &only_agent/1)
-      {:ok, %{text: table(agents), json: %{agents: agents}}}
+      {:ok, %{text: table(agents, installation), json: %{agents: agents}}}
     else
       {:ok, _body} -> Api.unexpected(installation)
       error -> error
@@ -131,9 +131,14 @@ defmodule Ehosctl.Agents do
 
   defp only_agent(agent), do: Map.take(agent, ~w(id name created_at))
 
-  defp table([]), do: "You have no agents. Run `ehosctl agents create NAME` to create one."
+  defp table([], installation),
+    do:
+      Output.lines([
+        Output.outcome(:unchanged, "You have no agents."),
+        Output.next([Config.command("ehosctl agents create NAME", installation)])
+      ])
 
-  defp table(agents) do
+  defp table(agents, _installation) do
     agents
     |> Enum.map(fn agent ->
       %{

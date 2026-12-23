@@ -629,24 +629,23 @@ defmodule Ehosctl.Apps do
     where = "#{Refusal.shown(review["application"])} in #{Refusal.shown(review["environment"])}"
     version = short(review["version"])
 
-    head =
+    compared =
       case review["in_force"] do
-        nil ->
-          "What version #{version} of #{where} changes, compared with nothing in force:"
-
-        in_force ->
-          "What version #{version} of #{where} changes, compared with #{short(in_force)} in " <>
-            "force:"
+        nil -> "nothing"
+        in_force -> short(in_force)
       end
 
-    case Review.lines(review) do
-      [] ->
-        head <>
-          "\n  It changes the authority of no one: it grants what the version in force grants."
+    changes =
+      case Review.lines(review) do
+        [] -> "It changes the authority of no one: it grants what the version in force grants."
+        lines -> Enum.join(lines, "\n")
+      end
 
-      lines ->
-        Enum.join([head | lines], "\n")
-    end
+    Output.outcome(
+      :unchanged,
+      "What version #{version} of #{where} changes, compared with #{compared} in force:",
+      changes
+    )
   end
 
   defp short("sha256:" <> hex), do: Refusal.shown("sha256:" <> String.slice(hex, 0, @shortest))

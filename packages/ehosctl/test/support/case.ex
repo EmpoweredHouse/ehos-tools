@@ -204,10 +204,8 @@ defmodule Ehosctl.Case do
 
   @doc """
   Fails when what `argv` printed for a person, `{stdout, stderr}`, breaks a rule of the shapes
-  of T-60 (`Ehosctl.Shapes`), unless its command is exempt: for good, or until a change moves it
-  onto the shapes, when it must still break one, so the list never outlives its commands
-  (`Ehosctl.Shapes.refute_stale/1`). `--json` is for scripts, and keeps none of them; a document
-  `call` or `graph` prints as JSON keeps none on stdout.
+  of T-60 (`Ehosctl.Shapes`), unless its command is exempt for good. `--json` is for scripts, and
+  keeps none of them; a document `call` or `graph` prints as JSON keeps none on stdout.
   """
   @spec assert_shaped([String.t()], {String.t(), String.t()}) :: :ok
   def assert_shaped(argv, {stdout, stderr}) do
@@ -217,16 +215,13 @@ defmodule Ehosctl.Case do
       case exemption do
         :permanent -> []
         # A document's stdout is another's JSON; what the command says beside it is still its own.
-        :document -> Ehosctl.Shapes.broken("", stderr)
-        _judged -> Ehosctl.Shapes.broken(stdout, stderr)
+        :document -> Ehosctl.Shapes.broken("", stderr, path)
+        _judged -> Ehosctl.Shapes.broken(stdout, stderr, path)
       end
 
     case exemption do
       :permanent ->
         :ok
-
-      :until_moved ->
-        Ehosctl.Shapes.seen(path, broken != [])
 
       judged when judged in [nil, :document] and broken == [] ->
         :ok

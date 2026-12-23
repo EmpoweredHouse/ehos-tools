@@ -274,18 +274,27 @@ defmodule Ehosctl.Builds do
     {_name, installation} = named = Keyword.fetch!(opts, :installation)
 
     case Api.describe(named, opts) do
-      {:ok, %{"routes" => routes} = described} -> openapi_advice(routes, installation, described)
-      _unknown -> ""
+      {:ok, %{"routes" => routes} = described} ->
+        openapi_advice(routes, {named, installation}, described)
+
+      _unknown ->
+        ""
     end
   end
 
-  defp openapi_advice(routes, installation, described) do
+  defp openapi_advice(routes, {named, installation}, described) do
+    said =
+      " #{Refusal.shown(installation["url"])} runs EHOS #{Api.running(described)}, which " <>
+        "takes no OpenAPI file with a build. Until the operator upgrades EHOS, remove the " <>
+        "OpenAPI file from the directory of the service and "
+
     if Api.route?(routes, "GET", @openapi_route),
       do: "",
       else:
-        " #{Refusal.shown(installation["url"])} runs EHOS #{Api.running(described)}, which " <>
-          "takes no OpenAPI file with a build. Until the operator upgrades EHOS, remove the " <>
-          "OpenAPI file from the directory of the service and run `ehosctl verify` again."
+        Output.mentioned(
+          [said <> "run ", {:command, Config.command("ehosctl verify", named)}, " again."],
+          said <> "verify the service again."
+        )
   end
 
   # eh-os D-175: a utility service's OpenAPI file goes last, as its bundle names it, as it is.
@@ -407,7 +416,9 @@ defmodule Ehosctl.Builds do
 
     if build?(build) do
       build = kept(build)
-      {:ok, %{text: registration(status, build, app, stated), json: %{build: build}}}
+
+      {:ok,
+       %{text: registration(status, build, {app, installation}, stated), json: %{build: build}}}
     else
       {:error, kind, message} = Api.unexpected(installation)
 
@@ -458,7 +469,7 @@ defmodule Ehosctl.Builds do
         Config.command("ehosctl builds list #{Shell.word(app)}", installation)
       ])
 
-  defp registration(status, build, app, stated) do
+  defp registration(status, build, {app, installation}, stated) do
     said =
       if status == 201,
         do:
@@ -480,7 +491,11 @@ defmodule Ehosctl.Builds do
           from(build) ++ [{"Stated", stated_line(stated)}]
       ),
       Output.next([
-        "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <> Shell.word(build["id"])
+        Config.command(
+          "ehosctl deploy #{Shell.word(app)} --env ENVIRONMENT --build " <>
+            Shell.word(build["id"]),
+          installation
+        )
       ])
     ])
   end

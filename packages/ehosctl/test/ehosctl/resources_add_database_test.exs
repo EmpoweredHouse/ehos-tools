@@ -11,6 +11,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
 
   @moduletag :tmp_dir
 
+  doctest Ehosctl.ExternalDatabaseList
+
   @env %{"GHCR_TOKEN" => "ghp_token", "EHOS_STATE_PASSPHRASE" => "a passphrase of 16+"}
   @password "s3cret-of-the-managing-role"
   @host "ehos.acme.example.org"

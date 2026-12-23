@@ -39,6 +39,7 @@ defmodule Ehosctl.Landscape do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.Api
+  alias Ehosctl.Config
   alias Ehosctl.Output
   alias Ehosctl.Refusal
 
@@ -100,7 +101,7 @@ defmodule Ehosctl.Landscape do
     with {:ok, body} <- Api.read(installation, path, opts),
          true <- answer?(body) || Api.unexpected(installation) do
       answer = Map.take(body, ~w(environment landscape deployments events beside))
-      {:ok, %{text: shown(answer), json: answer}}
+      {:ok, %{text: shown(answer, installation), json: answer}}
     end
   end
 
@@ -274,7 +275,10 @@ defmodule Ehosctl.Landscape do
 
   defp quiet?(_quiet), do: false
 
-  defp shown(%{"environment" => env, "landscape" => landscape, "beside" => beside} = answer) do
+  defp shown(
+         %{"environment" => env, "landscape" => landscape, "beside" => beside} = answer,
+         installation
+       ) do
     applications = applications(landscape)
     beside = quiet_or_none(beside)
 
@@ -300,7 +304,7 @@ defmodule Ehosctl.Landscape do
           ]
       end
 
-    [events(answer["events"]) | said(beside, answer["deployments"], undescribed)]
+    [events(answer["events"]) | said(beside, answer["deployments"], undescribed, installation)]
     |> Enum.reject(&is_nil/1)
     |> Enum.flat_map(&["", &1])
     |> then(&Output.lines(picture ++ &1))
@@ -459,17 +463,20 @@ defmodule Ehosctl.Landscape do
   end
 
   # Where to go down from a box: the deployments `ehosctl graph` reads, from an EHOS that names them.
-  defp from(deployments) when deployments in [nil, %{}], do: nil
+  defp from(deployments, _installation) when deployments in [nil, %{}], do: nil
 
-  defp from(deployments) do
+  defp from(deployments, installation) do
     lines =
       for {app, id} <- Enum.sort(deployments),
           do: "  #{Refusal.shown(app)}: #{Refusal.shown(id)}"
 
     Enum.join(
       [
-        "Drawn from these deployments. Run `ehosctl graph APPLICATION DEPLOYMENT` to list " <>
-          "what one carried:"
+        Output.mentioned([
+          "Drawn from these deployments. Run ",
+          {:command, Config.command("ehosctl graph APPLICATION DEPLOYMENT", installation)},
+          " to list what one carried:"
+        ])
         | lines
       ],
       "\n"
@@ -477,9 +484,9 @@ defmodule Ehosctl.Landscape do
   end
 
   # An application EHOS draws as a box no graph describes is not said to be left out (eh-os#1078).
-  defp said(beside, deployments, undescribed) do
+  defp said(beside, deployments, undescribed, installation) do
     [
-      from(deployments),
+      from(deployments, installation),
       list(beside["no_active_deployment"], "No active deployment here, so not drawn"),
       list(
         Enum.reject(beside["no_documents"], &MapSet.member?(undescribed, &1)),
@@ -487,7 +494,7 @@ defmodule Ehosctl.Landscape do
       ),
       unread(beside["unread_versions"]),
       quiet(beside["quiet_domains"]),
-      hidden(beside["hidden_applications"])
+      hidden(beside["hidden_applications"], installation)
     ]
     |> Enum.reject(&is_nil/1)
   end
@@ -524,17 +531,31 @@ defmodule Ehosctl.Landscape do
     "Publishing and subscribing to nothing, so without a box: #{domains}"
   end
 
-  defp hidden(count) when count in [nil, 0], do: nil
+  defp hidden(count, _installation) when count in [nil, 0], do: nil
 
-  defp hidden(1),
+  defp hidden(1, installation),
     do:
-      "1 application that runs here is not drawn, because you cannot see it. A role binding " <>
-        "can show it to you. Run `ehosctl roles` to see the roles that you hold."
+      roles_held(
+        "1 application that runs here is not drawn, because you cannot see it. A role " <>
+          "binding can show it to you.",
+        installation
+      )
 
-  defp hidden(count),
+  defp hidden(count, installation),
     do:
-      "#{count} applications that run here are not drawn, because you cannot see them. A " <>
-        "role binding can show them to you. Run `ehosctl roles` to see the roles that you hold."
+      roles_held(
+        "#{count} applications that run here are not drawn, because you cannot see them. A " <>
+          "role binding can show them to you.",
+        installation
+      )
+
+  defp roles_held(sentence, installation),
+    do:
+      Output.mentioned([
+        sentence <> " Run ",
+        {:command, Config.command("ehosctl roles", installation)},
+        " to see the roles that you hold."
+      ])
 
   defp names(names), do: Enum.map_join(names, ", ", &Refusal.shown(to_string(&1)))
 end

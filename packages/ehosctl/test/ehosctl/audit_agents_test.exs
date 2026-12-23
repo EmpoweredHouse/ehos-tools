@@ -231,6 +231,21 @@ defmodule Ehosctl.AuditAgentsTest do
   end
 
   describe "agents" do
+    test "says when one has no agents, and how to create one", %{provider: provider, opts: opts} do
+      FakeProvider.stub_api(provider, "GET", "/api/v1/me/agents", fn _ ->
+        {200, %{"agents" => []}}
+      end)
+
+      assert ehosctl(["agents", "list"], opts) ==
+               {0,
+                """
+                · You have no agents.
+
+                Next:
+                  ehosctl agents create NAME --installation local
+                """, ""}
+    end
+
     test "lists and creates one's agents", %{provider: provider, opts: opts} do
       FakeProvider.stub_api(provider, "GET", "/api/v1/me/agents", fn _ ->
         {200, %{"agents" => [@agent]}}

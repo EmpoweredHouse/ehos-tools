@@ -1592,7 +1592,7 @@ defmodule Ehosctl.DeployTest do
 
       agree =
         "A person who holds ehos.mail.manage agrees in staging, on the Installation page or " <>
-          "with `ehosctl mail agree`. The workload sends only as far as that mail agreement " <>
+          "with `ehosctl mail agree --installation local`. The workload sends only as far as that mail agreement " <>
           "allows."
 
       cases = [

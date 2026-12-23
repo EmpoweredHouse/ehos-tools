@@ -252,8 +252,7 @@ test is written: Hammox's mocks, its name, its layout, `==` on the whole answer,
   `String.pad_trailing/2` or `IO.puts`. A command to run goes under `Next:`, an error's
   `What to do:` or, with `Output.commands/2`, a sentence of its own, such as a warning's, and
   `Output.mentioned/2` writes a command that a sentence only refers to. Each
-  check lists its exemptions: the ones for good, each with its reason, and the ones a later change
-  of the command removes.
+  check lists its exemptions for good, each with its reason: a new command has none.
 - **Beyond the suite.** An end-to-end run, from the binary to a generated project passing
   `mix precommit`, is how a change to `ehosctl` or `ehos_app` is verified. `AGENTS.md` has the commands.
   Its result goes into the pull request.

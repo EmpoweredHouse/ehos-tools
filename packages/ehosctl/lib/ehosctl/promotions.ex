@@ -32,6 +32,7 @@ defmodule Ehosctl.Promotions do
   alias Ehosctl.PromotionReview
   alias Ehosctl.Refusal
   alias Ehosctl.Source
+  alias EhosPlatform.Shell
 
   require Ehosctl.Api
 
@@ -103,7 +104,11 @@ defmodule Ehosctl.Promotions do
     installation = Keyword.fetch!(opts, :installation)
 
     with {:ok, review} <- PromotionReview.read(installation, parsed.args.id, opts) do
-      {:ok, %{text: PromotionReview.text(review), json: %{review: review}}}
+      {:ok,
+       %{
+         text: Output.lines([PromotionReview.text(review), decide(review, installation)]),
+         json: %{review: review}
+       }}
     end
   end
 
@@ -372,4 +377,20 @@ defmodule Ehosctl.Promotions do
 
   defp all?(list, valid?), do: is_list(list) and Enum.all?(list, valid?)
   defp nil_or_text?(value), do: is_nil(value) or is_binary(value)
+
+  # What a person who may decide does next, with the promotion EHOS named.
+  defp decide(review, installation) do
+    id = Shell.word(review["promotion"]["id"])
+
+    case PromotionReview.decisions(review) do
+      [] ->
+        nil
+
+      decisions ->
+        Output.next(Enum.map(decisions, &Config.command(decision(&1, id), installation)))
+    end
+  end
+
+  defp decision(:approve, id), do: "ehosctl approve #{id}"
+  defp decision(:refuse, id), do: "ehosctl refuse #{id} --reason REASON"
 end

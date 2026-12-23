@@ -1042,7 +1042,7 @@ defmodule Ehosctl.Deploy do
 
       # Under `--json` the warnings are in the document, as stderr then holds a refusal's alone.
       output = %{
-        text: preview_text(preview, command),
+        text: preview_text(preview, command, installation),
         json: Map.put(preview, "warnings", Output.warnings_json(warnings)),
         warnings: warnings
       }
@@ -1243,7 +1243,7 @@ defmodule Ehosctl.Deploy do
   defp files_option(%{bundle: dir}) when is_binary(dir), do: "--bundle #{Shell.word(dir)}"
   defp files_option(%{manifest: file}), do: "--manifest #{Shell.word(file)}"
 
-  defp preview_text(preview, command) do
+  defp preview_text(preview, command, installation) do
     app = Refusal.shown(preview["application"])
     env = Refusal.shown(preview["environment"])
 
@@ -1278,7 +1278,7 @@ defmodule Ehosctl.Deploy do
         egress(Map.get(preview, "egress", [])),
         sign_in(preview["sign_in"], app, env),
         people(preview["people"], app, env),
-        mail(preview["mail"], preview["mail_in_force"], env),
+        mail(preview["mail"], preview["mail_in_force"], {env, installation}),
         compute(preview["compute"], preview["room"], env),
         refusals(preview["refusals"], command)
       ]
@@ -1325,13 +1325,21 @@ defmodule Ehosctl.Deploy do
             ]
 
           named ->
-            ["Nothing is in force in #{env}. What the authority of this version adds:" | named]
+            [
+              "Nothing is in force in #{env}. What the authority of this version adds:"
+              | indented(named)
+            ]
         end
 
       {lines, _in_force} ->
-        ["What its authority adds and removes, compared with the version in force:" | lines]
+        [
+          "What its authority adds and removes, compared with the version in force:"
+          | indented(lines)
+        ]
     end
   end
+
+  defp indented(lines), do: Enum.map(lines, &("  " <> &1))
 
   # eh-os D-214: a deployment needs ehos.application.register when it puts another authority in
   # force, or when its assistant document opens what the deployment in force hides.
@@ -1465,22 +1473,25 @@ defmodule Ehosctl.Deploy do
   # eh-os D-140: what the deployment asks of mail, against the deployments in force there, in the
   # deploy page's words (`EhosWeb.DeployLive`). EHOS sends it, but only as far as the mail
   # agreement for the environment allows, once someone who holds `ehos.mail.manage` gives it.
-  defp mail(nil, nil, _env), do: nil
+  defp mail(nil, nil, _place), do: nil
 
-  defp mail(nil, in_force, env),
+  defp mail(nil, in_force, {env, _installation}),
     do: [
       "This deployment asks to send no mail. The deployment in force in #{env} asks to " <>
         "#{asked(in_force)}, so the workload stops sending."
     ]
 
-  defp mail(mail, nil, env),
+  defp mail(mail, nil, {env, installation}),
     do: [
-      "This deployment asks to #{asked(mail)}. A person who holds ehos.mail.manage agrees " <>
-        "in #{env}, on the Installation page or with `ehosctl mail agree`. The workload sends " <>
-        "only as far as that mail agreement allows."
+      Output.mentioned([
+        "This deployment asks to #{asked(mail)}. A person who holds ehos.mail.manage agrees " <>
+          "in #{env}, on the Installation page or with ",
+        {:command, Config.command("ehosctl mail agree", installation)},
+        ". The workload sends only as far as that mail agreement allows."
+      ])
     ]
 
-  defp mail(mail, in_force, env) do
+  defp mail(mail, in_force, {env, _installation}) do
     said =
       [
         level_change(in_force["level"], mail["level"]),

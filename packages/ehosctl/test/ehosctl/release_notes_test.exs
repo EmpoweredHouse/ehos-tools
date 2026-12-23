@@ -1,5 +1,7 @@
 defmodule Ehosctl.ReleaseNotesTest do
-  use ExUnit.Case, async: true
+  # After the tests that run at once: the deadline of 2 seconds is real, and a machine loaded with
+  # every other test could reach it.
+  use ExUnit.Case, async: false
 
   alias Ehosctl.Output
   alias Ehosctl.ReleaseNotes

@@ -258,8 +258,8 @@ defmodule Ehosctl.DataSession do
 
   defp changed_kind(nil, _installation, _id), do: :ok
 
-  defp changed_kind({kind, _kept}, {name, _installation}, id),
-    do: {:ended, id, {:error, :failed, DataCa.changed(name, kind)}}
+  defp changed_kind({kind, _kept}, installation, id),
+    do: {:ended, id, {:error, :failed, DataCa.changed(installation, kind)}}
 
   defp ended_with(installation, id, error, opts),
     do: with_end(error, finish(installation, id, opts))

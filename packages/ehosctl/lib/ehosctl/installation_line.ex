@@ -72,7 +72,7 @@ defmodule Ehosctl.InstallationLine do
   def say(name, url, from, json?, here \\ Ehosctl.Here.nowhere()) do
     if not json? and (Ehosctl.SystemEnv.current().all()["CI"] || "") == "" and
          Ehosctl.Terminal.current().error_terminal?(),
-       do: IO.puts(:stderr, text(name, url, from, here)),
+       do: Ehosctl.Output.aside(text(name, url, from, here)),
        else: :ok
   end
 

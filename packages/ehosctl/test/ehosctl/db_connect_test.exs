@@ -217,9 +217,11 @@ defmodule Ehosctl.DbConnectTest do
       assert ehosctl(["db", "connect", "ledger", "--env", "staging"], opts) ==
                {1, "",
                 "ehosctl: local gives a gateway CA with another key than the one ehosctl " <>
-                  "keeps. ehosctl does not trust it, and refuses data sessions that use it. " <>
-                  "If your installation's administrator told you that the key changed, and " <>
-                  "gave you its fingerprint, run `ehosctl db trust-ca FINGERPRINT` with it.\n"}
+                  "keeps. ehosctl does not trust it, and refuses data sessions that use it.\n" <>
+                  "What to do:\n" <>
+                  "  If your installation's administrator told you that the key changed, and " <>
+                  "gave you its fingerprint, run:\n" <>
+                  "  ehosctl db trust-ca FINGERPRINT --installation local\n"}
 
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
     end
@@ -333,11 +335,15 @@ defmodule Ehosctl.DbConnectTest do
 
       {1, "", stderr} = ehosctl(["db", "connect", "ledger", "--env", "staging"], opts)
 
+      # The command that takes the new key comes first; the one that ends the session is named.
       assert String.ends_with?(
                stderr,
-               "with it. ehosctl could not end the data session #{@id}. EHOS ends it at its " <>
-                 "time in any case.\nWhat to do:\n  To end it, run:\n" <>
-                 "  ehosctl db end #{@id} --installation local\n"
+               "use it. ehosctl could not end the data session #{@id}. EHOS ends it at its " <>
+                 "time in any case. To end it, run: " <>
+                 "`ehosctl db end #{@id} --installation local`.\nWhat to do:\n" <>
+                 "  If your installation's administrator told you that the key changed, and " <>
+                 "gave you its fingerprint, run:\n" <>
+                 "  ehosctl db trust-ca FINGERPRINT --installation local\n"
              )
     end
 

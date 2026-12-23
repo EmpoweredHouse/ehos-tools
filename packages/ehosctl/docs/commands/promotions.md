@@ -99,7 +99,8 @@ deployment replaces the candidate, or a person removes its ephemeral environment
 Read the review before you approve or refuse a promotion. `ehosctl promotions show <id>` shows
 the same parts as the review in the console, in this order:
 
-1. What the approval promotes: the image of the candidate, from its environment to production.
+1. What the approval promotes, on a line that starts with `·`: the image of the candidate, from
+   its environment to production.
 2. What you must know before you decide. For example, production changed after the request, or
    production does not accept the candidate now. A warning is a line that starts with `!`,
    yellow on a terminal, with the explanation under it. There are three warnings:
@@ -115,17 +116,26 @@ the same parts as the review in the console, in this order:
    a host, this part also lists the applications that the approval agrees for, and the hosts
    that each application then reaches. For an application that starts to call a utility service,
    it lists the hosts of that service.
-3. The record of the promotion: its state, the address of the candidate, its image, its manifest,
-   and where it came from, each value after its label, aligned.
-4. What it changes in production: the version in force, a link to the changes of the code on
-   GitHub, and the changes of authority. For a utility service, which has no capability or role,
-   it lists the hosts outside the installation that it adds or removes.
+3. The record of the promotion: its id, its state, the address of the candidate, its image, its
+   manifest, and where it came from. Each label is at the left edge, and the values are aligned.
+4. What it changes in production, under its name: the version in force, a link to the changes
+   of the code on GitHub, and the changes of authority. For a utility service, which has
+   no capability or role, it lists the hosts outside the installation that it adds or removes.
    While the promotion waits, it also lists each capability whose exposure to AI assistants,
    confirmation or guidance differs from production. For each one, it shows the guidance before
    and after, and if the contract or the domain opens the capability.
 
 EHOS shows the part about production only to a person who can deploy, register or approve in that
 production environment. For anyone else, the review says so.
+
+If you can decide the promotion now, the review ends with the commands under `Next:`. If nobody
+can approve the promotion now, `Next:` gives only `ehosctl refuse`.
+
+```text
+Next:
+  ehosctl approve 4c7a6b5e-… --installation office
+  ehosctl refuse 4c7a6b5e-… --reason REASON --installation office
+```
 
 ### An approval does not check the image
 
@@ -143,9 +153,10 @@ what it must do.
 The question comes after the whole review, on a line of its own:
 
 ```text
-In production:
-  Version in force now   sha256:c3c3c3c3c3c3…
-  Code changes           https://github.com/example/ledger/compare/fedcba987654...0123456789ab
+In production
+Version in force now           sha256:c3c3c3c3c3c3…
+Code changes                   https://github.com/example/ledger/compare/fedcba987654...0123456789ab
+What it changes in authority   capabilities added: ledger.post
 
 Approve promotion 4c7a6b5e-…? EHOS then deploys the candidate to production. [y/N]
 ```

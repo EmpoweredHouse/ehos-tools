@@ -464,7 +464,7 @@ defmodule Ehosctl.People do
        )
        when is_binary(warning) and not is_map_key(body, :confirm) do
     warning = Refusal.shown(warning)
-    if Terminal.can_ask?(), do: IO.puts(:stderr, warning)
+    if Terminal.can_ask?(), do: Output.before_question(Output.warning(warning))
 
     case Terminal.confirm_at_terminal("Invite them into the installation?") do
       true ->
@@ -767,7 +767,7 @@ defmodule Ehosctl.People do
 
     with {:ok, people, _more?} <- list(installation, %{state: states, q: word}, nil, opts) do
       case Enum.find(people, &(String.downcase(&1["email"]) == email)) do
-        nil -> {:error, :failed, nobody(word, need)}
+        nil -> {:error, :failed, nobody(word, need, installation)}
         person -> {:ok, person}
       end
     end
@@ -781,15 +781,23 @@ defmodule Ehosctl.People do
 
   defp person_read(answer, installation), do: Api.refusal(answer, installation)
 
-  defp nobody(email, :manage),
+  defp nobody(email, :manage, installation),
     do:
-      "No person has the email #{Refusal.shown(email)}. Check the email, or run " <>
-        "`ehosctl people list --state invited,joined,disabled` to see the people."
+      Failure.new("No person has the email #{Refusal.shown(email)}.",
+        advice: "Check the email. To see the people, run:",
+        to_do: [
+          Config.command("ehosctl people list --state invited,joined,disabled", installation)
+        ]
+      )
 
-  defp nobody(email, :read),
+  defp nobody(email, :read, installation),
     do:
-      "No invited or joined person has the email #{Refusal.shown(email)}. To show a disabled " <>
-        "person, give their id. Run `ehosctl people list --state disabled` to see the ids."
+      Failure.new(
+        "No invited or joined person has the email #{Refusal.shown(email)}. To show a " <>
+          "disabled person, give their id.",
+        advice: "To see the ids, run:",
+        to_do: [Config.command("ehosctl people list --state disabled", installation)]
+      )
 
   defp positive(nil), do: :ok
   defp positive(limit) when limit > 0, do: :ok

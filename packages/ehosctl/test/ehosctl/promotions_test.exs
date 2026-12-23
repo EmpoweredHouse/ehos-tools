@@ -200,7 +200,7 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", String.upcase(@promotion)], opts)
 
       assert stdout == """
-             Promote sha256:a1a1a1a1a1a1 from ledger-try to production
+             · Promote sha256:a1a1a1a1a1a1 from ledger-try to production.
 
              ! EHOS did not check that the candidate does what it must do.
                The candidate ran in ledger-try. EHOS did not check that its image serves the specifications that its manifest names. If you approve, you confirm that the candidate does what it must do. EHOS checks what other applications read from it by the names and versions that they subscribe to. EHOS does not check the fields that they use.
@@ -213,33 +213,33 @@ defmodule Ehosctl.PromotionsTest do
              ! mail.example.com:587 is the mail server of this installation.
                If the mail server admits the server by its address, ledger can send through it as anyone in the domain of the company. That mail goes around its mail agreement and the audit record. Approve this only if you intend it. This path closes only when the mail server requires a user and no longer admits the server by its address.
 
-             Promotion #{@promotion}
-               State      requested
-               Try it     https://ledger-try.example.com
-               Image      #{@image}
-               Manifest   #{@manifest}
-               Source     from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
+             Promotion                           #{@promotion}
+             State                               requested
+             Try it                              https://ledger-try.example.com
+             Image                               #{@image}
+             Manifest                            #{@manifest}
+             Source                              from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
-             In production:
-               Version in force now   #{@in_force}
-               Code changes           https://github.com/example/ledger/compare/fedcba987654...0123456789ab
-               Commits stated by the pipeline:
-                 0123456789ab Post entries in batches
-                 fedcba987655
-               What it changes in authority:
-                 capabilities added: ledger.post
-                 hosts outside the installation added: mail.example.com:587
-               What it changes for AI assistants:
-                 - ledger.flag_entry, Flag an entry
-                   Exposure changes from hidden to listed.
-                   The person confirms each call before the assistant sends it.
-                   The domain opens it, as the default of its contracts.
-                 - ledger.post, Post an entry
-                   Exposure changes from listed to featured.
-                   The assistant sends each call without a confirmation.
-                   The contract opens it.
-                   Guidance before: Ask for the amount.
-                   Guidance after: Ask for the amount and the account.
+             In production
+             Version in force now                #{@in_force}
+             Code changes                        https://github.com/example/ledger/compare/fedcba987654...0123456789ab
+             Commits stated by the pipeline      0123456789ab Post entries in batches
+                                                 fedcba987655
+             What it changes in authority        capabilities added: ledger.post
+                                                 hosts outside the installation added: mail.example.com:587
+             What it changes for AI assistants   - ledger.flag_entry, Flag an entry
+                                                   Exposure changes from hidden to listed.
+                                                   The person confirms each call before the assistant sends it.
+                                                   The domain opens it, as the default of its contracts.
+                                                 - ledger.post, Post an entry
+                                                   Exposure changes from listed to featured.
+                                                   The assistant sends each call without a confirmation.
+                                                   The contract opens it.
+                                                   Guidance before: Ask for the amount.
+                                                   Guidance after: Ask for the amount and the account.
+
+             Next:
+               ehosctl refuse #{@promotion} --reason REASON --installation local
              """
     end
 
@@ -300,8 +300,8 @@ defmodule Ehosctl.PromotionsTest do
       api(provider, "GET", @review_path, 200, Map.put(review(), "assistants", [change]))
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
-      assert stdout =~ "\n      Guidance before: <none>\n"
-      assert stdout =~ ~S(      Guidance after: "Ask\e[2J\u202Efirst") <> "\n"
+      assert stdout =~ ~r/\n +  Guidance before: <none>\n/
+      assert stdout =~ ~S(  Guidance after: "Ask\e[2J\u202Efirst") <> "\n"
       refute stdout =~ "\e[2J"
 
       {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
@@ -350,7 +350,50 @@ defmodule Ehosctl.PromotionsTest do
       api(provider, "GET", @review_path, 200, Map.put(review(), "assistants", []))
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
-      assert stdout =~ "\n  It changes nothing for AI assistants.\n"
+
+      assert stdout =~
+               ~r/\nWhat it changes for AI assistants +It changes nothing for AI assistants\.\n/
+    end
+
+    test "ends with the commands that decide a promotion the person may approve, and only then",
+         %{provider: provider, opts: opts} do
+      decidable = Map.merge(review(), %{"self" => false, "approvable" => true})
+      api(provider, "GET", @review_path, 200, decidable)
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert String.ends_with?(
+               stdout,
+               """
+               Guidance after: Ask for the amount and the account.
+
+               Next:
+                 ehosctl approve #{@promotion} --installation local
+                 ehosctl refuse #{@promotion} --reason REASON --installation local
+               """
+             )
+
+      for undecidable <- [
+            Map.put(decidable, "may_approve", false),
+            put_in(decidable, ["promotion", "state"], "approved")
+          ] do
+        api(provider, "GET", @review_path, 200, undecidable)
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        refute stdout =~ "Next:"
+      end
+    end
+
+    test "offers only refuse for a promotion that nobody can approve now",
+         %{provider: provider, opts: opts} do
+      stale = Map.merge(review(), %{"self" => false, "approvable" => false})
+      api(provider, "GET", @review_path, 200, stale)
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert String.ends_with?(
+               stdout,
+               "\n\nNext:\n  ehosctl refuse #{@promotion} --reason REASON --installation local\n"
+             )
     end
 
     test "says that production's side is not shown to someone who does not act there",
@@ -407,11 +450,11 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       # The notices, whole and in the console's order, up to the promotion's own record.
-      [notices, _record] = String.split(stdout, "\n\nPromotion #{@promotion}\n")
+      [notices, _record] = String.split(stdout, ~r/\n\nPromotion +#{@promotion}\n/)
 
       assert notices ==
                """
-               Promote sha256:a1a1a1a1a1a1 from ledger-try to production
+               · Promote sha256:a1a1a1a1a1a1 from ledger-try to production.
 
                ! EHOS did not check that the candidate does what it must do.
                  The candidate ran in ledger-try. EHOS did not check that its image serves the specifications that its manifest names. If you approve, you confirm that the candidate does what it must do. EHOS checks what other applications read from it by the names and versions that they subscribe to. EHOS does not check the fields that they use.
@@ -501,8 +544,8 @@ defmodule Ehosctl.PromotionsTest do
                "This promotion was refused, so nothing changed in production. The lists below " <>
                  "show what an approval would have changed."
 
-      assert stdout =~ "  Reason     Not yet\n"
-      assert stdout =~ "  Version in force at the request   #{@in_force}\n"
+      assert stdout =~ ~r/\nReason +Not yet\n/
+      assert stdout =~ ~r/\nVersion in force at the request +#{@in_force}\n/
       refute stdout =~ "EHOS did not check"
 
       approved =
@@ -610,7 +653,7 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert stdout == """
-             Promote sha256:a1a1a1a1a1a1 from invoice-pdf-try to production
+             · Promote sha256:a1a1a1a1a1a1 from invoice-pdf-try to production.
 
              ! EHOS does not check what a utility service does.
                The candidate ran in invoice-pdf-try. invoice-pdf is a utility service: a program with no contract. If you approve, you confirm that the candidate does what the applications that call it need. EHOS does not check what these applications send invoice-pdf, or what invoice-pdf answers.
@@ -621,16 +664,19 @@ defmodule Ehosctl.PromotionsTest do
                - store: agreed, waits for the application's side
                - an application you may not open
 
-             Promotion #{@promotion}
-               State      requested
-               Try it     https://ledger-try.example.com
-               Image      #{@image}
-               Manifest   #{@manifest}
-               Source     from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
+             Promotion              #{@promotion}
+             State                  requested
+             Try it                 https://ledger-try.example.com
+             Image                  #{@image}
+             Manifest               #{@manifest}
+             Source                 from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
-             In production:
-               Version in force now   <none>
-               It adds or removes no host outside the installation.
+             In production
+             Version in force now   <none>
+             What it changes        It adds or removes no host outside the installation.
+
+             Next:
+               ehosctl refuse #{@promotion} --reason REASON --installation local
              """
 
       {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
@@ -649,24 +695,26 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert stdout == """
-             Promote sha256:a1a1a1a1a1a1 from invoice-pdf-try to production
+             · Promote sha256:a1a1a1a1a1a1 from invoice-pdf-try to production.
 
              ! EHOS does not check what a utility service does.
                The candidate ran in invoice-pdf-try. invoice-pdf is a utility service: a program with no contract. If you approve, you confirm that the candidate does what the applications that call it need. EHOS does not check what these applications send invoice-pdf, or what invoice-pdf answers.
 
              No application asks to call invoice-pdf in production now.
 
-             Promotion #{@promotion}
-               State      requested
-               Try it     https://ledger-try.example.com
-               Image      #{@image}
-               Manifest   #{@manifest}
-               Source     from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
+             Promotion              #{@promotion}
+             State                  requested
+             Try it                 https://ledger-try.example.com
+             Image                  #{@image}
+             Manifest               #{@manifest}
+             Source                 from GitHub's token: example/ledger, branch main, commit 0123456789abcdef0123456789abcdef01234567, run 42 (attempt 1)
 
-             In production:
-               Version in force now   <none>
-               What it changes:
-                 hosts outside the installation added: api.office.example:443
+             In production
+             Version in force now   <none>
+             What it changes        hosts outside the installation added: api.office.example:443
+
+             Next:
+               ehosctl refuse #{@promotion} --reason REASON --installation local
              """
     end
 
@@ -720,7 +768,9 @@ defmodule Ehosctl.PromotionsTest do
         )
 
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
-        assert stdout =~ "  Code changes           EHOS cannot compare the code. " <> said <> "\n"
+
+        assert stdout =~
+                 ~r/\nCode changes +EHOS cannot compare the code\. #{Regex.escape(said)}\n/
       end
     end
 
