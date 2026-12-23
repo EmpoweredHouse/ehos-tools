@@ -927,6 +927,25 @@ defmodule Ehosctl.PromotionsTest do
              """
     end
 
+    test "says that recipients already read a changed view as documents, where its new values " <>
+           "go too",
+         %{provider: provider, opts: opts} do
+      note = value("note", %{"free_text" => true})
+      documents = %{"from" => true, "to" => true}
+      view = %{view("orders", "changes", [note]) | "document" => documents}
+      export = %{ei_export() | "views" => [view], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders, "Label of orders"
+               Already leaves the installation.
+               Recipients also read it as documents: each row with a title and the labels of its fields.
+               - note, "Label of note": starts to leave as it is. Free text: names inside it leave as they are.
+             """
+    end
+
     test "gives a state, a change or a way out that this ehosctl does not know as EHOS says it",
          %{provider: provider, opts: opts} do
       fields = [

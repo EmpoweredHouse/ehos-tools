@@ -165,16 +165,18 @@ defmodule Ehosctl.ExportReview do
 
   defp documents("stops", _document), do: []
 
-  defp documents(_change, %{"from" => false, "to" => true}),
+  # A value that starts to leave goes into the documents too, so a view that already is read as
+  # documents says it as well.
+  defp documents(_change, %{"from" => from, "to" => true}),
     do: [
-      "Recipients will also read it as documents: each row with a title and the labels of its " <>
-        "fields."
+      "Recipients #{if from, do: "also read", else: "will also read"} it as documents: each row " <>
+        "with a title and the labels of its fields."
     ]
 
   defp documents(_change, %{"from" => true, "to" => false}),
     do: ["Recipients will no longer read it as documents."]
 
-  defp documents(_change, _same), do: []
+  defp documents(_change, _neither), do: []
 
   defp value(view_change, value) do
     name = named([value["field"] | value["path"]], value["label"])
