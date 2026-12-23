@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    An empty line follows the line that names the installation a command acts on, so that it reads as a heading over the output of the command. `ehosctl license register` prints an empty line before it waits for the code. `ehosctl license show` no longer prints the last report itself, a signed token that a person cannot read: it still prints when the installation sent the report, and the result, and `ehosctl license show --json` prints the report whole, as `report.last.body`. When `ehosctl role-bindings bind` asks for a reason, it now says why as a warning that starts with `!`.
+time: 2026-12-23T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2607

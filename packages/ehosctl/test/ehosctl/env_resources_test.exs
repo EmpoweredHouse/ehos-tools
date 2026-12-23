@@ -1567,7 +1567,7 @@ defmodule Ehosctl.EnvResourcesTest do
     do: %{"name" => name, "application" => "ledger", "expires_at" => expires_at, "build" => build}
 
   defp announced(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n"
+    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
 
   # A person at a terminal, who types `typed` when asked.
   defp mock_typed(typed) do

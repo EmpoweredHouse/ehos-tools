@@ -811,6 +811,7 @@ defmodule Ehosctl.RoleBindingsTest do
          %{provider: provider, opts: opts} do
       answer_ending(provider)
       at_terminal()
+      stub_env(%{"NO_COLOR" => "1"})
       expect(Ehosctl.TerminalMock, :gets, fn "" -> "  #{@reason}\n" end)
 
       args = ~w(role-bindings bind ehos.data_reader ehos.data_writer) ++ @production
@@ -894,6 +895,7 @@ defmodule Ehosctl.RoleBindingsTest do
     } do
       answer_ending(provider)
       at_terminal()
+      stub_env(%{"NO_COLOR" => "1"})
       expect(Ehosctl.TerminalMock, :gets, fn "" -> "#{@reason}\n" end)
 
       assert ehosctl(
@@ -938,6 +940,7 @@ defmodule Ehosctl.RoleBindingsTest do
          %{provider: provider, opts: opts} do
       answer_ending(provider)
       at_terminal()
+      stub_env(%{"NO_COLOR" => "1"})
       {:ok, clock} = Agent.start_link(fn -> ~U[2026-11-28 12:00:00Z] end)
       stub(Ehosctl.ClockMock, :now, fn -> Agent.get(clock, & &1) end)
 
@@ -1227,12 +1230,12 @@ defmodule Ehosctl.RoleBindingsTest do
 
   # At a terminal, which installation is said first.
   defp installation(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n"
+    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
 
   defp asked(role),
     do:
-      "A role binding of #{role} in a production environment needs a reason. EHOS keeps it " <>
-        "with the role binding.\nReason: "
+      "! A role binding of #{role} in a production environment needs a reason.\n" <>
+        "  EHOS keeps it with the role binding.\nReason: "
 
   defp escalation,
     do: {403, %{"error" => "escalation", "message" => "You do not hold what it grants."}}

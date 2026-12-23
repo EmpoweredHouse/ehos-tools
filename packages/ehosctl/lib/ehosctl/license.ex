@@ -8,14 +8,15 @@ defmodule Ehosctl.License do
 
   `show` prints the identifier of the installation, its state, the license in force and each
   license the installation holds, and, from an EHOS that reports, the license server, the last
-  registration and the last report exactly as it was sent. `install` reads the license from a
-  file, or from stdin as `-`, and sends it as it is: EHOS checks it, with no connection to
-  EmpoweredHouse. `register` asks EHOS for a code to enter on the license server, and waits until
-  the registration ends; `refresh` has EHOS send its report now; `report on` and `report off` send
-  the full report or only its minimum. `request-enterprise` prints the address of the license
-  server's page where a person asks for an Enterprise license, which the installation signs for
-  that person (eh-os D-251), and `show` says the state of the last request. `--json` prints
-  EHOS's answer, kept to the fields read.
+  registration, and when the last report was sent and its result; the report itself, a signed
+  JWT, only under `--json`. `install` reads the license from a file, or from stdin as `-`, and
+  sends it as it is: EHOS checks it, with no connection to EmpoweredHouse. `register` asks EHOS
+  for a code to enter on the license server, and waits until the registration ends; `refresh`
+  has EHOS send its report now; `report on` and `report off` send the full report or only its
+  minimum. `request-enterprise` prints the address of the license server's page where a person
+  asks for an Enterprise license, which the installation signs for that person (eh-os D-251), and
+  `show` says the state of the last request. `--json` prints EHOS's answer, kept to the fields
+  read.
   """
 
   @behaviour Ehosctl.Command
@@ -428,8 +429,11 @@ defmodule Ehosctl.License do
   defp waited(registration, _no_wait, json?, opts) do
     Output.aside(code_lines(registration, Keyword.fetch!(opts, :installation)))
 
-    if not json?,
-      do: Output.progress("Waiting until someone enters the code on the license server")
+    # An empty line sets the wait apart from what a person reads to enter the code.
+    if not json? do
+      Output.aside("")
+      Output.progress("Waiting until someone enters the code on the license server")
+    end
 
     polled(registration["user_code"], Ehosctl.Clock.current().monotonic() + @wait_ms, opts)
   end
@@ -688,7 +692,8 @@ defmodule Ehosctl.License do
       ])
 
   # The installation's license, then what it reports, both aligned as one record; then each
-  # license held, and the last report exactly as EHOS sent it.
+  # license held. The body of the last report is a signed JWT, which a person cannot read, so only
+  # `--json` prints it, as `report.last.body`.
   defp shown(reading, installation) do
     Output.lines([
       Output.fields([
@@ -701,8 +706,6 @@ defmodule Ehosctl.License do
       ]),
       "",
       table(reading["licenses"]),
-      "",
-      last_body(reading["report"]),
       ask_enterprise(reading, installation)
     ])
   end
@@ -768,17 +771,6 @@ defmodule Ehosctl.License do
 
   defp last_report(nil), do: "never sent"
   defp last_report(last), do: "#{Output.date(last["sent_at"])}, #{Refusal.shown(last["result"])}"
-
-  defp last_body(%{"last" => %{"body" => body}}),
-    do: "The last report, exactly as EHOS sent it:\n" <> body(body)
-
-  defp last_body(_report), do: nil
-
-  # The body whole, as EHOS sent it: a JWT holds only base64url and dots, so it prints as it is,
-  # and anything else is quoted rather than cut.
-  defp body(body) do
-    if Regex.match?(~r/\A[A-Za-z0-9_.-]+\z/, body), do: body, else: inspect(body)
-  end
 
   defp in_force_fields(nil), do: []
 

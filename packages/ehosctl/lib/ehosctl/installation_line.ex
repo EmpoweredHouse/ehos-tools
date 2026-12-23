@@ -66,13 +66,14 @@ defmodule Ehosctl.InstallationLine do
 
   @doc """
   Prints `text/4`'s line on stderr when a person reads it: unless `json?`, `CI` is set, or stderr
-  is not a terminal.
+  is not a terminal. An empty line follows it, so that it reads as a heading over what the
+  command prints, not as its first line.
   """
   @spec say(String.t(), String.t() | nil, from(), boolean(), Ehosctl.Here.t()) :: :ok
   def say(name, url, from, json?, here \\ Ehosctl.Here.nowhere()) do
     if not json? and (Ehosctl.SystemEnv.current().all()["CI"] || "") == "" and
          Ehosctl.Terminal.current().error_terminal?(),
-       do: Ehosctl.Output.aside(text(name, url, from, here)),
+       do: Ehosctl.Output.aside([text(name, url, from, here), "\n"]),
        else: :ok
   end
 

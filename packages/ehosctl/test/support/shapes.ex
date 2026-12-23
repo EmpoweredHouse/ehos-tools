@@ -11,9 +11,10 @@ defmodule Ehosctl.Shapes do
     and the backquotes `Ehosctl.Output.mentioned/2` writes;
   - every block on stderr starts with `ehosctl`, an outcome mark, `==> `, an indented line, the
     header of what another program printed, the line of the installation (T-52), the hint after
-    a refused command line, or a question with its default; what a person reads before a yes or
-    no question is a result, whose first block alone starts so, and so is what `@reviewed`'s
-    commands print before the error that stops their question.
+    a refused command line, a question with its default, or a question that asks for a name
+    again before a removal; what a person reads before a yes or no question is a result, whose
+    first block alone starts so, and so is what `@reviewed`'s commands print before the error
+    that stops their question.
 
   `@permanent` are the commands whose text stays outside the shapes, each with its reason, and
   `@documents` the ones that print a document another wrote as JSON, whose stdout is exempt for
@@ -300,12 +301,13 @@ defmodule Ehosctl.Shapes do
   # command acts on (T-52), the hint after a command line ehosctl refused
   # (`Ehosctl.CLI.main/2`), and questions with their defaults, which wait at the end of the line,
   # each answered without a new line: `Port of the API [8080]: Port of the health check [8081]: `,
-  # or `Invite them into the installation? [y/N] `.
+  # or `Invite them into the installation? [y/N] `; and a question that asks a person to type a
+  # name again before ehosctl removes what it names: `Type ledger-pr-12 to remove the environment: `.
   # A yes or no question, and, for `@reviewed`'s commands, the error that stops one.
   defp asked(path) when path in @reviewed, do: ~r/\[(?:y\/N|Y\/n)\] |\Aehosctl: /
   defp asked(_path), do: ~r/\[(?:y\/N|Y\/n)\] /
 
-  @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b|[^\n]*\[(?:y\/N|Y\/n)\] )/u
+  @stderr_starts ~r/\A(ehosctl\b|[✓✗!·] |==> |  |\S+ printed( nothing\.|:\z)|Installation: |See `ehosctl help\b|[^\n]*\[(?:y\/N|Y\/n)\] |Type \S+ to remove [^\n]*?: )/u
 
   # What a person reads to answer a question comes before it on stderr (`Output.before_question/1`),
   # as a result would on stdout, also when an error stops `@reviewed`'s question: its first block
