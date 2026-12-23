@@ -272,18 +272,22 @@ defmodule Ehosctl.ServerExport do
            # each: an `up` after a stopped `down` or `adopt` would change the server again. It
            # says "the same" `up`, since an `up` with other options changes what the server
            # admits on SSH, and the stopped `adopt` can have left its state in plain text.
+           # Only the sentence with the command goes through `mentioned/2`: the folder comes
+           # from the home directory, and a character there that it refuses would drop the rest.
            advice:
-             Output.mentioned([
-               "When it has finished, run this command again. If no such command runs, end the " <>
-                 "command that stopped, and then run this command again. If up stopped, run the " <>
-                 "same `ehosctl server up` again, with its options. Other options can change the " <>
-                 "addresses that the server admits on SSH. If down stopped, run ",
-               {:command, "ehosctl server down --installation #{Shell.word(name)}"},
-               " again. Then the installation has no server, and this command writes nothing. " <>
-                 "If adopt stopped, delete #{Path.join(dir, "adopt.tfstate")}, if it is there: " <>
-                 "it holds the state in plain text. Then move #{dir} aside, and run the same " <>
-                 "`ehosctl server adopt` again."
-             ])
+             "When it has finished, run this command again. If no such command runs, end the " <>
+               "command that stopped, and then run this command again. If up stopped, run the " <>
+               "same `ehosctl server up` again, with its options. Other options can change the " <>
+               "addresses that the server admits on SSH. " <>
+               Output.mentioned([
+                 "If down stopped, run ",
+                 {:command, "ehosctl server down --installation #{Shell.word(name)}"},
+                 " again."
+               ]) <>
+               " Then the installation has no server, and this command writes nothing. If " <>
+               "adopt stopped, delete #{Path.join(dir, "adopt.tfstate")}, if it is there: it " <>
+               "holds the state in plain text. Then move #{dir} aside, and run the same " <>
+               "`ehosctl server adopt` again."
          )},
       else: :ok
   end

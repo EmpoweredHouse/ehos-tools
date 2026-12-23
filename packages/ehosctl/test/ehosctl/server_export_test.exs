@@ -276,6 +276,26 @@ defmodule Ehosctl.ServerExportTest do
       refute JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]
     end
 
+    test "with --hand-over, gives every step while OpenTofu changes the state, whatever the home",
+         %{tmp_dir: tmp} do
+      home = Path.join(tmp, "gi\u200Dver")
+      File.mkdir_p!(home)
+      stub_home(home)
+      File.cd!(home)
+      dir = installation(home)
+      File.write!(Path.join(dir, ".terraform.tfstate.lock.info"), "{}")
+
+      {code, "", stderr} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age),
+          []
+        )
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr == applying(dir)
+    end
+
     test "with --hand-over, refuses while OpenTofu changes the state, before anything runs",
          %{giver: giver} do
       dir = installation(giver)
