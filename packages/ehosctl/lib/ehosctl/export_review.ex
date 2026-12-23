@@ -21,6 +21,9 @@ defmodule Ehosctl.ExportReview do
     {"untyped_id", "An identifier: the contract does not say whose it is."}
   ]
 
+  # As many characters of a label as are shown.
+  @label_shown 60
+
   @doc """
   Whether `state` is what EHOS says of the export document of a build or of a side of a promotion:
   its state, and why EHOS refused it.
@@ -201,7 +204,16 @@ defmodule Ehosctl.ExportReview do
   end
 
   defp named(names, nil), do: names |> Enum.join(".") |> Refusal.shown()
-  defp named(names, label), do: "#{named(names, nil)}, #{Refusal.shown(label)}"
+  defp named(names, label), do: "#{named(names, nil)}, #{quoted(label)}"
+
+  # A label is any text of the application, and how the value leaves is said right after it. In
+  # quotation marks and cut, a label such as "Status: as a pseudonym." does not read as what the
+  # review says. A name needs neither: EHOS takes lower-case letters, digits and underscores only.
+  defp quoted(label) do
+    if String.length(label) > @label_shown,
+      do: inspect(String.slice(label, 0, @label_shown - 1)) <> "…",
+      else: inspect(label)
+  end
 
   defp lines(lines), do: Enum.join(lines, "\n")
 

@@ -845,18 +845,18 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - invoices, Invoices
+             - invoices, "Invoices"
                Starts to leave the installation.
-               - id, Invoice: as it is.
-               - customer_id, Customer: as a pseudonym.
-               - note, Note: as it is. Free text: names inside it leave as they are.
-             - orders, Orders
+               - id, "Invoice": as it is.
+               - customer_id, "Customer": as a pseudonym.
+               - note, "Note": as it is. Free text: names inside it leave as they are.
+             - orders, "Orders"
                Already leaves the installation.
                Recipients will also read it as documents: each row with a title and the labels of its fields.
-               - contact_email, Contact's email: starts to leave as it is. Personal data.
-               - seller_id, Seller: leaves as a pseudonym, no longer as it is.
-               - delivery.courier_ref, Delivery: starts to leave as it is. An identifier: the contract does not say whose it is.
-             - price_lists, Price lists
+               - contact_email, "Contact's email": starts to leave as it is. Personal data.
+               - seller_id, "Seller": leaves as a pseudonym, no longer as it is.
+               - delivery.courier_ref, "Delivery": starts to leave as it is. An identifier: the contract does not say whose it is.
+             - price_lists, "Price lists"
                No longer leaves the installation.
              The person who approves this promotion must also hold ehos.application.register in production. The reason is this personal data:
              - orders.contact_email
@@ -914,12 +914,12 @@ defmodule Ehosctl.PromotionsTest do
              - orders
                Already leaves the installation.
                Recipients will no longer read it as documents.
-               - phone, Label of phone: no longer leaves.
-               - courier_id, Label of courier_id: leaves as it is, no longer as a pseudonym. Personal data.
-               - email, Label of email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
+               - phone, "Label of phone": no longer leaves.
+               - courier_id, "Label of courier_id": leaves as it is, no longer as a pseudonym. Personal data.
+               - email, "Label of email": still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
                - city: still leaves as a pseudonym. The contract no longer marks it as personal data.
-               - remarks, Label of remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are.
-               - area, Label of area: starts to leave as region.
+               - remarks, "Label of remarks": starts to leave as it is. Personal data. Free text: names inside it leave as they are.
+               - area, "Label of area": starts to leave as region.
                - "note.lines.text\e[2J", "Note\e[2J": starts to leave as it is.
              The person who approves this promotion must also hold ehos.application.register in production. The reason is this personal data:
              - orders.courier_id
@@ -985,7 +985,7 @@ defmodule Ehosctl.PromotionsTest do
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
         assert recipients(stdout) ==
-                 "- orders, Label of orders\n  No longer leaves the installation.\n" <> why
+                 ~s(- orders, "Label of orders"\n  No longer leaves the installation.\n) <> why
       end
     end
 
@@ -1001,9 +1001,9 @@ defmodule Ehosctl.PromotionsTest do
 
       assert recipients(stdout) == """
              No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
-             - orders, Label of orders
+             - orders, "Label of orders"
                Starts to leave the installation.
-               - id, Label of id: as it is.
+               - id, "Label of id": as it is.
              """
     end
 
@@ -1015,14 +1015,38 @@ defmodule Ehosctl.PromotionsTest do
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
-      ["- orders, Label of orders", "  Starts to leave the installation." | values] =
+      [~s(- orders, "Label of orders"), "  Starts to leave the installation." | values] =
         stdout |> recipients() |> String.split("\n", trim: true)
 
       assert length(values) == 150
 
       assert List.last(values) ==
-               "  - field_150, Label of field_150: as it is. Free text: names inside it leave " <>
-                 "as they are."
+               ~s(  - field_150, "Label of field_150": as it is. Free text: names inside it ) <>
+                 "leave as they are."
+    end
+
+    test "puts a label in quotation marks and cuts a long one, so that none reads as what the " <>
+           "review says of the value",
+         %{provider: provider, opts: opts} do
+      fields = [
+        value("note", %{"label" => "Status: as a pseudonym.", "free_text" => true}),
+        value("remarks", %{"label" => ~S(Status": as a pseudonym.)}),
+        value("state", %{"label" => String.duplicate("Status ", 10) <> "- id: as a pseudonym."})
+      ]
+
+      view = %{view("orders", "changes", fields) | "label" => "Orders, which no longer leave."}
+      export = %{ei_export() | "views" => [view], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == ~S"""
+             - orders, "Orders, which no longer leave."
+               Already leaves the installation.
+               - note, "Status: as a pseudonym.": starts to leave as it is. Free text: names inside it leave as they are.
+               - remarks, "Status\": as a pseudonym.": starts to leave as it is.
+               - state, "Status Status Status Status Status Status Status Status Sta"…: starts to leave as it is.
+             """
     end
 
     test "names the change of authority as a reason too, and asks nothing of a person who " <>
