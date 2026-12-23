@@ -134,7 +134,7 @@ defmodule Ehosctl.EnvTemplatesTest do
                 No resources. An environment made from it gets no resource until you bind one.
 
                 Next:
-                  ehosctl env template bind bare RESOURCE
+                  ehosctl env template bind bare RESOURCE --installation local
                 """, ""}
     end
 
@@ -284,7 +284,8 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(argv, opts) ==
                {0,
                 "✓ Created the environment template sandbox, the default of the installation.\n" <>
-                  "\nNext:\n  ehosctl env template bind sandbox RESOURCE\n", ""}
+                  "\nNext:\n  ehosctl env template bind sandbox RESOURCE --installation local\n",
+                ""}
 
       assert json_requests(provider, "POST " <> @path) == [
                json_request(@path, %{
@@ -316,7 +317,8 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "create", "x$(id)'y"], opts) ==
                {0,
                 "✓ Created the environment template x$(id)'y.\n\nNext:\n" <>
-                  "  ehosctl env template bind 'x$(id)'\\''y' RESOURCE\n", ""}
+                  "  ehosctl env template bind 'x$(id)'\\''y' RESOURCE --installation local\n",
+                ""}
     end
 
     test "sends only what is given, and '' gives a field back", %{

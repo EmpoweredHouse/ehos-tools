@@ -223,7 +223,7 @@ defmodule Ehosctl.EnvTemplates do
     with {:ok, %{"template" => template}} <- Api.read(installation, path(parsed), opts),
          true <- template?(template) || Api.unexpected(installation) do
       template = only_template(template)
-      {:ok, %{text: shown(template), json: %{template: template}}}
+      {:ok, %{text: shown(template, installation), json: %{template: template}}}
     else
       {:ok, _body} -> Api.unexpected(installation)
       error -> error
@@ -243,7 +243,7 @@ defmodule Ehosctl.EnvTemplates do
             "Created the environment template #{Refusal.shown(template["name"])}" <>
               "#{default_said(template)}."
           ),
-          Output.next(["ehosctl env template bind #{Shell.word(template["name"])} RESOURCE"])
+          Output.next([bind(template, Keyword.fetch!(opts, :installation))])
         ])
       end)
     end
@@ -648,7 +648,15 @@ defmodule Ehosctl.EnvTemplates do
         "#{Refusal.shown(binding["kind"])}: #{Refusal.shown(binding["resource"])}"
       end)
 
-  defp shown(template) do
+  # The command that gives `template` a resource, in the installation it is in.
+  defp bind(template, installation),
+    do:
+      Config.command(
+        "ehosctl env template bind #{Shell.word(template["name"])} RESOURCE",
+        installation
+      )
+
+  defp shown(template, installation) do
     name =
       Refusal.shown(template["name"]) <>
         if(template["default"], do: ", the default of the installation", else: "")
@@ -670,7 +678,7 @@ defmodule Ehosctl.EnvTemplates do
           record,
           "",
           "No resources. An environment made from it gets no resource until you bind one.",
-          Output.next(["ehosctl env template bind #{Shell.word(template["name"])} RESOURCE"])
+          Output.next([bind(template, installation)])
         ])
 
       bindings ->
