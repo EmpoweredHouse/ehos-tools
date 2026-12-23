@@ -13,7 +13,7 @@ defmodule Ehosctl.Approve do
   Then it sends `POST /api/v1/promotions/:id/approve`, which needs `ehos.release.approve` in that
   production environment, and `ehos.application.register` there too when the review says so
   (`register`): the promotion changes the authority, opens a capability to an AI assistant, or
-  lets more personal data leave the installation (eh-os D-119).
+  lets out more personal data or values that a pseudonym hid (eh-os D-119).
 
   EHOS answers with the production deployment it decided, which `approve` follows until it is
   active, failed, superseded or ten minutes pass, as `ehosctl deploy` does

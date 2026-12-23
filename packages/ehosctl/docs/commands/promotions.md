@@ -40,7 +40,8 @@ The console shows the same promotions on the page of the application, and on its
   approve one of these promotions, also hold `ehos.application.register` there:
   - a promotion that changes the authority of the application;
   - a promotion that opens a capability of the application to AI assistants;
-  - a promotion that lets more personal data leave the installation.
+  - a promotion that lets more personal data leave the installation;
+  - a promotion that lets a value leave as it is, when the value left as a pseudonym before.
 
 ## List the candidates and promotions of an application
 
@@ -169,8 +170,13 @@ Read the values that have a mark first:
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
 
-If more personal data starts to leave, the review names these values. The person who approves the
-promotion must then hold both `ehos.release.approve` and `ehos.application.register` in production.
+For some of these changes, the person who approves the promotion must hold both
+`ehos.release.approve` and `ehos.application.register` in production. The review then names the
+values that are the reason:
+
+- personal data that starts to leave;
+- a value that leaves as it is, and left as a pseudonym before. The pseudonym hid whom or what the
+  value names. The review does not always show a mark for such a value.
 
 If the candidate has no export document, or EHOS refused it, no view leaves with this version. The
 review says so, with the reasons of EHOS. A recipient still gets the description of the application

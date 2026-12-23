@@ -858,15 +858,34 @@ defmodule Ehosctl.PromotionsTest do
                - seller_id: leaves as a pseudonym, no longer as it is. Label: "Seller".
                - delivery.courier_ref: starts to leave as it is. An identifier: the contract does not say whose it is. Label: "Delivery".
              - price_lists: no longer leaves the installation. Label: "Price lists".
-             The person who approves this promotion must also hold ehos.application.register in production. The reason is this personal data:
+             The person who approves this promotion must also hold ehos.application.register in production. These values are the reason:
              - orders.contact_email
              """
 
       # The notice above names the reason that holds: the authority does not change.
       assert notice(stdout, "This promotion ") ==
-               "This promotion lets more personal data leave the installation. To approve it, " <>
-                 "you also need the right to register the application in production. Ask for " <>
-                 "the role ehos.registrar there."
+               "This promotion lets out more personal data or values that a pseudonym hid. To " <>
+                 "approve it, you also need the right to register the application in " <>
+                 "production. Ask for the role ehos.registrar there."
+    end
+
+    test "names a value that left as a pseudonym as the reason for the right to register, though " <>
+           "nothing marks it as personal data",
+         %{provider: provider, opts: opts} do
+      customer =
+        value("customer_id", %{"change" => "exit", "from" => "pseudonym", "widens" => true})
+
+      export = %{ei_export() | "views" => [view("orders", "changes", [customer])]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation. Label: "Label of orders".
+               - customer_id: leaves as it is, no longer as a pseudonym. Label: "Label of customer_id".
+             The person who approves this promotion must also hold ehos.application.register in production. These values are the reason:
+             - orders.customer_id
+             """
     end
 
     test "says how each value leaves when its way out, its mark or its view's documents change",
@@ -920,7 +939,7 @@ defmodule Ehosctl.PromotionsTest do
                - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of remarks".
                - area: starts to leave as region. This ehosctl does not know that way to leave. Label: "Label of area".
                - "note.lines.text\e[2J": starts to leave as it is. Label: "Note\e[2J".
-             The person who approves this promotion must also hold ehos.application.register in production. The reason is this personal data:
+             The person who approves this promotion must also hold ehos.application.register in production. These values are the reason:
              - orders.courier_id
              """
     end
@@ -1119,7 +1138,7 @@ defmodule Ehosctl.PromotionsTest do
          %{provider: provider, opts: opts} do
       authority = "changes the authority of the application"
       opens = "opens capabilities to an AI assistant"
-      data = "lets more personal data leave the installation"
+      data = "lets out more personal data or values that a pseudonym hid"
 
       right =
         ", you also need the right to register the application in production. Ask for the role " <>

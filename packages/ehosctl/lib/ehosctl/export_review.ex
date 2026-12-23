@@ -229,7 +229,9 @@ defmodule Ehosctl.ExportReview do
   defp personal(%{"personal" => true}), do: ["Personal data."]
   defp personal(_value), do: []
 
-  # EHOS alone holds the rule for which values need the right, and marks them.
+  # EHOS alone holds the rule for which values need the right, and marks them. Not each of them is
+  # personal data: a value that left as a pseudonym and leaves as it is may have no other mark. So
+  # this only names them, and the line of each value says what changes in it.
   defp widening(views, to) do
     widening =
       for %{"fields" => values} = view <- views,
@@ -240,7 +242,7 @@ defmodule Ehosctl.ExportReview do
       do: [],
       else: [
         "The person who approves this promotion must also hold ehos.application.register in " <>
-          "#{to}. The reason is this personal data:"
+          "#{to}. These values are the reason:"
         | widening
       ]
   end
