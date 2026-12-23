@@ -419,8 +419,13 @@ defmodule Ehosctl.NoticeTest do
       assert {0, _code, announced} = ehosctl(~w(license register --no-wait), opts)
       assert announced == announced(provider)
 
-      # An ordinary command still says what is known.
+      # An ordinary command still says what is known, until it is a day old and cannot be read
+      # again.
       assert ehosctl(["roles"], opts) == {0, plain, announced <> no_license(provider, "local")}
+      File.chmod!(cache_dir, 0o700)
+      earlier(cache_dir, 25)
+      File.chmod!(cache_dir, 0o500)
+      assert ehosctl(["roles"], opts) == {0, plain, announced}
       assert license_reads(provider) == 1
     end
 
