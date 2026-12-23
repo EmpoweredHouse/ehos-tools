@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Changed
 body: |-
-    More commands give the command to run next with `--installation`, under `Next:` or `What to do:`: `env template show` and `env template create` (`env template bind`), `builds register` (`deploy`), `db connect` and `db tunnel` when a data CA has a new key (`db trust-ca`), `agents list` with no agents (`agents create`), a refusal at the maximum of ephemeral environments (`env remove`), and `people show`, `rename`, `disable`, `enable`, `resend-invitation`, `reset-password`, `sign-out` and `mailbox-code` of an email that nobody has (`people list`). The warning of `login` about a CA with a new key, the mail agreement in a preview of `deploy`, and the rename that `versions` asks for name `--installation` too. Under `--json`, these errors also give `what_to_do`.
+    More commands give the command to run next with `--installation`, under `Next:` or `What to do:`: `env template show` and `env template create` (`env template bind`), `builds register` (`deploy`), `db connect` and `db tunnel` when a data CA has a new key (`db trust-ca`), `agents list` with no agents (`agents create`), a refusal at the maximum of ephemeral environments (`env remove`), and `people show`, `rename`, `disable`, `enable`, `resend-invitation`, `reset-password`, `sign-out` and `mailbox-code` of an email that nobody has (`people list`). The warning of `login` about a CA with a new key, the mail agreement in a preview of `deploy`, and the rename that `versions` asks for, now name `--installation` too. Under `--json`, the errors above also give `what_to_do`.
 time: 2026-12-23T08:14:08.641785+01:00
 custom:
     Breaking: "No"
