@@ -371,11 +371,12 @@ defmodule Ehosctl.RoleBindings do
   # a person can answer it.
   defp typed_reason(role) do
     if Terminal.can_ask?() do
-      IO.write(
-        :stderr,
-        "A role binding of #{Refusal.shown(role)} in a production environment needs a reason. " <>
-          "EHOS keeps it with the role binding.\nReason: "
+      Output.warn(
+        "A role binding of #{Refusal.shown(role)} in a production environment needs a reason.",
+        "EHOS keeps it with the role binding."
       )
+
+      IO.write(:stderr, "Reason: ")
 
       reason(Terminal.current().gets(""))
     end

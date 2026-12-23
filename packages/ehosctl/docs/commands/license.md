@@ -39,8 +39,10 @@ command and records the refusal.
 - the last registration;
 - the state of the last request for Enterprise, when it was asked, and the Enterprise license or
   the reason for the close;
-- a table of each license that the installation holds;
-- the last report, exactly as EHOS sent it.
+- a table of each license that the installation holds.
+
+The last report itself is a signed token that a person cannot read. `ehosctl license show --json`
+prints it whole, as `report.last.body`.
 
 If the installation has no request for an Enterprise license, `ehosctl` prints the command that
 asks for one under `Next:`.

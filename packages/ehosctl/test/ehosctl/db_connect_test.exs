@@ -608,7 +608,7 @@ defmodule Ehosctl.DbConnectTest do
       # A terminal shows the announcement of the installation, then the end of the session: the
       # password stays in the password file, never on a screen that a recording or a share shows
       # (ehos-tools#1014).
-      [_installation, "\e[32m✓\e[0m Ended the data session " <> _ended, ""] =
+      [_installation, "", "\e[32m✓\e[0m Ended the data session " <> _ended, ""] =
         String.split(stderr, "\n")
 
       [_all, passfile] = Regex.run(~r/Password +in the password file (\S+)/, stdout)

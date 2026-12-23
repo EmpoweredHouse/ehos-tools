@@ -389,7 +389,7 @@ defmodule Ehosctl.ServerExportTest do
         end)
       end
 
-      {0, _stdout, "Installation: office, from --installation\n"} =
+      {0, _stdout, "Installation: office, from --installation\n\n"} =
         ehosctl(~w(server export --installation office --passphrase --output a.age), [])
 
       {0, _json, ""} =

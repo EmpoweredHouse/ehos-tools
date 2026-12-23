@@ -321,7 +321,7 @@ defmodule Ehosctl.NoticeTest do
 
       assert ehosctl(["roles", "--installation", "dev"], Keyword.put(opts, :notice, notice)) ==
                {0, plain,
-                "Installation: dev (#{provider.issuer}), from --installation\n" <>
+                "Installation: dev (#{provider.issuer}), from --installation\n\n" <>
                   released() <> no_license(provider, "dev")}
     end
 
@@ -474,8 +474,8 @@ defmodule Ehosctl.NoticeTest do
       signed_in_again(opts, "dev", "2026-10-11T09:30:00Z")
       opts = Keyword.put(opts, :notice, notice)
       dev = String.replace(plain, "roles in local", "roles in dev")
-      announced_dev = "Installation: dev (#{provider.issuer}), from --installation\n"
-      announced_local = "Installation: local (#{provider.issuer}), from --installation\n"
+      announced_dev = "Installation: dev (#{provider.issuer}), from --installation\n\n"
+      announced_local = "Installation: local (#{provider.issuer}), from --installation\n\n"
 
       # `local`'s sign-in may not read the license; `dev`'s may.
       api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
@@ -600,5 +600,5 @@ defmodule Ehosctl.NoticeTest do
   defp mock_error_terminal(tty?), do: stub(Ehosctl.TerminalMock, :error_terminal?, fn -> tty? end)
 
   defp announced(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n"
+    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
 end

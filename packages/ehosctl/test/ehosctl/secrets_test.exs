@@ -493,7 +493,7 @@ defmodule Ehosctl.SecretsTest do
 
   # At a terminal, a governed command first names the installation it acts on.
   defp announced(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n"
+    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
 
   # A person at a terminal, who answers `answer`.
   defp mock_terminal_answer(answer) do

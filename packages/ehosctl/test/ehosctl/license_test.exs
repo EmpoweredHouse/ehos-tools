@@ -286,17 +286,22 @@ defmodule Ehosctl.LicenseTest do
 
   EDITION    FEATURES                FROM                         UNTIL   IN FORCE
   Community  no Enterprise features  16 December 2026, 10:00 UTC  no end  yes
-
-  The last report, exactly as EHOS sent it:
-  eyJhbGciOiJFZDI1NTE5In0.eyJsaWNlbnNlIjoibGljZW5zZS0xIn0.c2ln
   """
 
   describe "license show, from an EHOS that reports" do
-    test "shows the license server, the registration and the last report exactly as sent",
+    test "shows the license server, the registration and when the last report was sent",
          %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/license", 200, registered())
 
       assert ehosctl(~w(license show), opts) == {0, @shown, ""}
+    end
+
+    test "with --json, prints the last report exactly as EHOS sent it",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, registered())
+
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+      assert Jason.decode!(json)["report"]["last"]["body"] == @report["last"]["body"]
     end
 
     test "says when no license server is set, no report is due and none was sent",
@@ -336,7 +341,7 @@ defmodule Ehosctl.LicenseTest do
       assert ehosctl(~w(license register), opts) ==
                {0, "✓ The installation is registered.\n\n" <> @shown,
                 @code_lines <>
-                  "==> Waiting until someone enters the code on the license server\n"}
+                  "\n==> Waiting until someone enters the code on the license server\n"}
     end
 
     test "with --json, prints the code on stderr and the reading as JSON",

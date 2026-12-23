@@ -160,13 +160,13 @@ defmodule Ehosctl.ServerTest do
 
       assert capture_io(:stderr, fn ->
                assert Ehosctl.Server.installation(nil, shop) == {:ok, "staging"}
-             end) == "Installation: staging, from this project, for the application shop\n"
+             end) == "Installation: staging, from this project, for the application shop\n\n"
 
       assert capture_io(:stderr, fn ->
                assert Ehosctl.Server.installation(nil, notes) == {:ok, "staging"}
              end) ==
                "Installation: staging, the only server on this computer\nThis project has no " <>
-                 "link to an installation; `ehosctl link` makes one.\n"
+                 "link to an installation; `ehosctl link` makes one.\n\n"
     end
 
     test "up refuses the link's installation that has no server here, as it does the current one",
@@ -1462,16 +1462,17 @@ defmodule Ehosctl.ServerTest do
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
 
       assert ehosctl(~w(server status), opts) ==
-               {0, "✓ status done.\n", "Installation: trial, the only server on this computer\n"}
+               {0, "✓ status done.\n",
+                "Installation: trial, the only server on this computer\n\n"}
 
       assert ehosctl(~w(server status --installation trial), opts) ==
-               {0, "✓ status done.\n", "Installation: trial, from --installation\n"}
+               {0, "✓ status done.\n", "Installation: trial, from --installation\n\n"}
 
       made(home, "acme")
 
       assert ehosctl(~w(server status), opts) ==
                {0, "✓ status done.\n",
-                "Installation: trial, no installation is named or current\n"}
+                "Installation: trial, no installation is named or current\n\n"}
 
       :ok =
         Config.write(
@@ -1480,12 +1481,12 @@ defmodule Ehosctl.ServerTest do
         )
 
       assert ehosctl(~w(server status), opts) ==
-               {0, "✓ status done.\n", "Installation: trial, the current installation\n"}
+               {0, "✓ status done.\n", "Installation: trial, the current installation\n\n"}
 
       stub_env(%{"EHOSCTL_INSTALLATION" => "trial"})
 
       assert ehosctl(~w(server status), opts) ==
-               {0, "✓ status done.\n", "Installation: trial, from EHOSCTL_INSTALLATION\n"}
+               {0, "✓ status done.\n", "Installation: trial, from EHOSCTL_INSTALLATION\n\n"}
 
       stub_env(%{"EHOSCTL_INSTALLATION" => "trial", "CI" => "true"})
       assert ehosctl(~w(server status), opts) == {0, "✓ status done.\n", ""}
