@@ -8,7 +8,9 @@ body: |-
       the EHOS of the installation does not take export documents yet, `ehosctl` leaves the
       document out and writes a warning: a recipient gets no rows from that build. Then
       `builds register` sends the bundle under an index of an earlier version. If EHOS gives no
-      clear answer to whether it takes them, `ehosctl` sends nothing and fails.
+      clear answer to whether it takes them, `ehosctl` sends nothing and fails. If EHOS refuses the
+      export document of a build, it keeps the build, and `builds register` writes a warning with
+      the reasons.
 time: 2026-12-23T15:39:29.809077+01:00
 custom:
     Breaking: "No"

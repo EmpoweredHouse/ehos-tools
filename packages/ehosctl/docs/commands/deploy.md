@@ -109,8 +109,10 @@ Give the image by digest with `--image`. EHOS refuses an image by tag.
   `ehosctl` leaves it out. It writes a warning on stderr, except under `--json`. If EHOS gives no
   clear answer to whether it takes them, `ehosctl` deploys nothing and fails. If EHOS refuses the
   assistant document, it refuses the deployment. If it refuses the export document, it still
-  deploys, and a recipient outside the installation reads nothing from the deployment. `ehosctl`
-  does not say that EHOS refused the export document.
+  deploys, and a recipient outside the installation reads no rows from the deployment. `deploy` does
+  not say that EHOS refused the export document. When you ask for a promotion of the deployment, the
+  [review of the promotion](promotions.md#what-a-promotion-changes-for-recipients) says it, with the
+  reasons.
 
 ## State where the image came from
 

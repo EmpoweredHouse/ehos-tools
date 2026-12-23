@@ -56,8 +56,20 @@ it sends anything. If EHOS gives no clear answer, for example because it is unav
 sends nothing and fails, so that a build never loses a document by chance. Run the command again.
 
 EHOS checks what the two documents say. If it refuses the assistant document, it refuses the
-build. If it refuses the export document, it keeps the build, and a recipient outside the
-installation reads nothing from it. `register` does not say that EHOS refused the export document.
+build. If it refuses the export document, it keeps the build, and you can deploy it. But a recipient
+outside the installation then reads no rows from an environment that runs the build.
+
+When EHOS refused the export document, `register` writes a warning with the reasons of EHOS, and
+exits with 0. Correct what the reasons name, then register a new build. Under `--json`, the field
+`ei_export` of the build has a `state` and `reasons`:
+
+| `state` | What it means |
+| --- | --- |
+| `exported` | The build has an export document, and EHOS took it. |
+| `paused` | EHOS refused the export document. `reasons` says why. |
+| `none` | The build has no export document. |
+
+An older EHOS gives no `ei_export`.
 
 ### What a GitHub Actions job states
 

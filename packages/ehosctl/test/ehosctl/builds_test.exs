@@ -401,6 +401,73 @@ defmodule Ehosctl.BuildsTest do
       assert registrations(provider) == []
     end
 
+    test "warns with EHOS's reasons when EHOS keeps the build and refuses its export document",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      paused = %{
+        "state" => "paused",
+        "reasons" => [
+          "export document: /application: is not ledger",
+          "export document: /views/0/label: holds \e[2J"
+        ]
+      }
+
+      answer(provider, "POST", 201, %{"build" => person_build(%{"ei_export" => paused})})
+      serve_bundle_v4(provider, 200)
+      {bundle, _v4} = export_bundle(tmp_dir, @assistant)
+      command = ["builds", "register", bundle, "--image", @image]
+      head = "EHOS refused the export document of the build."
+
+      explanation =
+        "EHOS registered the build, and you can deploy it. In an environment that runs the " <>
+          "build, no view of ledger leaves the installation. Correct what the reasons name, " <>
+          "then register a new build. The reasons:\n" <>
+          "- export document: /application: is not ledger\n" <>
+          ~S(- "export document: /views/0/label: holds \e[2J")
+
+      assert ehosctl(command, opts) ==
+               {0, registered_said(),
+                "! #{head}\n  #{String.replace(explanation, "\n", "\n  ")}\n"}
+
+      {0, stdout, ""} = ehosctl(command ++ ["--json"], opts)
+
+      assert JSON.decode!(stdout) == %{
+               "build" => person_build(%{"ei_export" => paused}),
+               "warnings" => [%{"head" => head, "explanation" => explanation}]
+             }
+    end
+
+    test "prints nothing of an export document that EHOS takes, or of none, and --json passes on " <>
+           "what EHOS gives as it is",
+         %{provider: provider, opts: opts, bundle: bundle} do
+      command = ["builds", "register", bundle, "--image", @image]
+
+      for state <- ["exported", "none"] do
+        build =
+          person_build(%{
+            "ei_export" => %{"state" => state, "reasons" => [], "later" => "as given"}
+          })
+
+        answer(provider, "POST", 201, %{"build" => build})
+        assert ehosctl(command, opts) == {0, registered_said(), ""}
+
+        {0, stdout, ""} = ehosctl(command ++ ["--json"], opts)
+        assert JSON.decode!(stdout) == %{"build" => build}
+      end
+    end
+
+    test "says that EHOS registered the build when it cannot read what EHOS says of its export",
+         %{provider: provider, opts: opts, bundle: bundle} do
+      for export <- ["paused", %{"state" => "paused"}, %{"state" => 1, "reasons" => []}] do
+        answer(provider, "POST", 201, %{"build" => person_build(%{"ei_export" => export})})
+
+        {1, "", stderr} = ehosctl(["builds", "register", bundle, "--image", @image], opts)
+
+        assert stderr =~
+                 "#{provider.issuer} answered with something ehosctl cannot read. EHOS " <>
+                   "answered that it registered the build."
+      end
+    end
+
     test "sends a utility service's OpenAPI file last, as its bundle names it, as it is",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       answer(provider, "POST", 201, %{"build" => build(%{"source" => nil, "ref" => nil})})
@@ -732,7 +799,8 @@ defmodule Ehosctl.BuildsTest do
 
     test "asks for one ref's builds, at most so many, and keeps the fields it reads under --json",
          %{provider: provider, opts: opts} do
-      answer(provider, "GET", 200, %{"builds" => [build(%{"extra" => 1})]})
+      build = build(%{"ei_export" => %{"state" => "paused", "reasons" => ["export document: /"]}})
+      answer(provider, "GET", 200, %{"builds" => [Map.put(build, "extra", 1)]})
 
       {0, stdout, ""} =
         ehosctl(
@@ -740,7 +808,7 @@ defmodule Ehosctl.BuildsTest do
           opts
         )
 
-      assert JSON.decode!(stdout) == %{"application" => "ledger", "builds" => [build()]}
+      assert JSON.decode!(stdout) == %{"application" => "ledger", "builds" => [build]}
 
       assert FakeProvider.requests(provider, "GET #{@builds}") == [
                listing(%{"ref" => "refs/heads/main", "limit" => "5"})
@@ -904,6 +972,10 @@ defmodule Ehosctl.BuildsTest do
         },
         fields
       )
+
+  # A build with no source, as EHOS answers a person's registration.
+  defp person_build(fields),
+    do: build(Map.merge(%{"source" => nil, "ref" => nil}, fields))
 
   defp left_out_head(provider),
     do: "#{provider.issuer} does not take assistant documents yet."
