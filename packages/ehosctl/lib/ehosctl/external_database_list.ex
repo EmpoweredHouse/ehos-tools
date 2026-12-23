@@ -194,7 +194,13 @@ defmodule Ehosctl.ExternalDatabaseList do
   @doc "What to run first when the host is not the one EHOS runs with."
   @spec upgrade_first(String.t(), String.t()) :: String.t()
   def upgrade_first(name, host_option),
-    do: "run `ehosctl upgrade --installation #{name} #{host_option}` first"
+    do:
+      Output.mentioned([
+        "run ",
+        {:command,
+         "ehosctl upgrade --installation #{EhosPlatform.Shell.word(name)} #{host_option}"},
+        " first"
+      ])
 
   @doc """
   `:ok` unless EHOS on `name` sends mail through settings ehosctl did not write, which an install

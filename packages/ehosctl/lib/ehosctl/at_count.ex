@@ -10,12 +10,13 @@ defmodule Ehosctl.AtCount do
   environment.
 
   `held/1` keeps the fields `ehosctl` reads, each of its type, so nothing else EHOS's answer holds
-  reaches a script under `--json` (ehos-tools#364); `said/2` is what follows EHOS's sentence for a
+  reaches a script under `--json` (ehos-tools#364); `said/3` is what follows EHOS's sentence for a
   person, as the console's deploy page lists them. What a build's run stated, a pull request's
   number and title, is printed as stated: EHOS does not check it.
   """
 
   alias Ehosctl.Builds
+  alias Ehosctl.Config
   alias Ehosctl.Failure
   alias Ehosctl.Output
   alias Ehosctl.Refusal
@@ -27,19 +28,32 @@ defmodule Ehosctl.AtCount do
   @listed_most 20
 
   @doc """
-  `error`, a refusal of EHOS's (`Ehosctl.Refusal.ehos/2`), with what `body` names at the count when
-  its code is one of a count: its sentence followed by the environments, and, for `--json`, the
-  fields `held/1` keeps beside the code. Any other error as it is.
+  `error`, a refusal of EHOS's (`Ehosctl.Refusal.ehos/2`) in `installation`, with what `body`
+  names at the count when its code is one of a count: its sentence followed by the environments
+  and the command that removes one, and, for `--json`, the fields `held/1` keeps beside the code.
+  Any other error as it is.
   """
-  @spec added(Refusal.error(), term()) :: Refusal.error()
-  def added({:error, kind, message, %{"code" => code} = refusal}, body) when code in @codes do
+  @spec added(Refusal.error(), term(), {Config.name(), Config.installation()}) ::
+          Refusal.error()
+  def added({:error, kind, message, %{"code" => code} = refusal}, body, installation)
+      when code in @codes do
     held = held(body)
 
-    {:error, kind, Failure.added(message, said(code, held)),
+    {:error, kind, removing(message, said(code, held, installation), installation),
      held |> Map.merge(refusal) |> Map.put("message", message)}
   end
 
-  def added(error, _body), do: error
+  def added(error, _body, _installation), do: error
+
+  defp removing(message, "", _installation), do: message
+
+  defp removing(message, said, installation),
+    do:
+      message
+      |> Failure.added(said)
+      |> Failure.with_to_do("To remove one, run:", [
+        Config.command("ehosctl env remove ENVIRONMENT", installation)
+      ])
 
   @doc """
   The fields of a refusal at the count that `ehosctl` reads, each of its type: `cap`,
@@ -67,28 +81,26 @@ defmodule Ehosctl.AtCount do
 
   @doc """
   What follows EHOS's sentence for a person, from what `held/1` kept: a table of the
-  environments, how many more the person may read, who can remove one at the installation's
-  count, and how to remove one. Nothing when EHOS listed none, as for a pipeline.
+  environments, how many more the person may read in `installation`, and who can remove one at
+  the installation's count. Nothing when EHOS listed none, as for a pipeline.
 
-      iex> Ehosctl.AtCount.said("too_many_for_application", %{"cap" => 3, "environments" => []})
+      iex> Ehosctl.AtCount.said("too_many_for_application", %{"cap" => 3, "environments" => []}, {"local", %{}})
       ""
   """
-  @spec said(String.t(), Output.refusal()) :: String.t()
-  def said(code, %{"environments" => [_ | _] = environments} = held) do
+  @spec said(String.t(), Output.refusal(), {Config.name(), Config.installation()}) :: String.t()
+  def said(code, %{"environments" => [_ | _] = environments} = held, installation) do
     Enum.join(
       [
         "",
         "These ephemeral environments count toward the maximum#{of(held["cap"])}:",
         table(environments)
       ] ++
-        more(held["more"]) ++
-        who_frees(code) ++
-        ["Run `ehosctl env remove ENVIRONMENT` to remove one."],
+        more(held["more"], installation) ++ who_frees(code),
       "\n"
     )
   end
 
-  def said(_code, _held), do: ""
+  def said(_code, _held, _installation), do: ""
 
   defp of(cap) when is_integer(cap), do: " of #{cap}"
   defp of(_cap), do: ""
@@ -129,13 +141,17 @@ defmodule Ehosctl.AtCount do
 
   defp title(_title), do: ""
 
-  defp more(more) when is_integer(more) and more > 0,
+  defp more(more, installation) when is_integer(more) and more > 0,
     do: [
-      "#{more} more that you can read also #{if more == 1, do: "counts", else: "count"}. " <>
-        "Run `ehosctl env list` to see all of them."
+      Output.mentioned([
+        "#{more} more that you can read also #{if more == 1, do: "counts", else: "count"}. " <>
+          "Run ",
+        {:command, Config.command("ehosctl env list", installation)},
+        " to see all of them."
+      ])
     ]
 
-  defp more(_more), do: []
+  defp more(_more, _installation), do: []
 
   # As the deploy page says it: at the installation's count, the others may be other
   # applications', which the person may not be able to remove.

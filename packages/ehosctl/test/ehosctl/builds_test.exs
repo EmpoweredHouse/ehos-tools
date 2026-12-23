@@ -283,7 +283,7 @@ defmodule Ehosctl.BuildsTest do
                 "ehosctl: After its manifest, a build's body holds parts named graph alone. " <>
                   "#{provider.issuer} runs EHOS 0.40.0, which takes no OpenAPI file with a " <>
                   "build. Until the operator upgrades EHOS, remove the OpenAPI file from the " <>
-                  "directory of the service and run `ehosctl verify` again.\n"}
+                  "directory of the service and run `ehosctl verify --installation local` again.\n"}
     end
 
     test "leaves EHOS's refusal of a bundle with an OpenAPI file as it is where EHOS takes one",

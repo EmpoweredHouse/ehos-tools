@@ -799,8 +799,10 @@ defmodule Ehosctl.EnvResourcesTest do
                 ledger-pr-12  ledger       5 November 2026, 09:00 UTC  pull request #12: Rooms by floor
                 ledger-main   ledger       5 November 2026, 10:00 UTC  refs/heads/main
                 ledger-ada    ledger       5 November 2026, 11:00 UTC  <none>
-                2 more that you can read also count. Run `ehosctl env list` to see all of them.
-                Run `ehosctl env remove ENVIRONMENT` to remove one.
+                2 more that you can read also count. Run `ehosctl env list --installation local` to see all of them.
+                What to do:
+                  To remove one, run:
+                  ehosctl env remove ENVIRONMENT --installation local
                 """}
     end
 
@@ -821,7 +823,8 @@ defmodule Ehosctl.EnvResourcesTest do
                    held("ledger-main", "2026-11-05T10:00:00Z", @main_build),
                    held("ledger-ada", "2026-11-05T11:00:00Z", nil)
                  ],
-                 "more" => 0
+                 "more" => 0,
+                 "what_to_do" => ["ehosctl env remove ENVIRONMENT --installation local"]
                }
              }
     end
@@ -854,9 +857,11 @@ defmodule Ehosctl.EnvResourcesTest do
                 ENVIRONMENT    APPLICATION  EXPIRES                     BUILD
                 billing-pr-3   billing      5 November 2026, 08:00 UTC  <none>
                 release-check  <none>       never                       <none>
-                1 more that you can read also counts. Run `ehosctl env list` to see all of them.
+                1 more that you can read also counts. Run `ehosctl env list --installation local` to see all of them.
                 Other applications can hold ephemeral environments that you cannot remove. A person with the role ehos.platform_operator can remove any of them.
-                Run `ehosctl env remove ENVIRONMENT` to remove one.
+                What to do:
+                  To remove one, run:
+                  ehosctl env remove ENVIRONMENT --installation local
                 """}
     end
 
@@ -919,7 +924,9 @@ defmodule Ehosctl.EnvResourcesTest do
                 These ephemeral environments count toward the maximum of 3:
                 ENVIRONMENT   APPLICATION  EXPIRES  BUILD
                 ledger-pr-12  ledger       never    pull request #12: "Rooms\\e[2J by floor"
-                Run `ehosctl env remove ENVIRONMENT` to remove one.
+                What to do:
+                  To remove one, run:
+                  ehosctl env remove ENVIRONMENT --installation local
                 """}
     end
   end

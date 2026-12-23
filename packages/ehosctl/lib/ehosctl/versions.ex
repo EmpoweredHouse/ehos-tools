@@ -700,7 +700,11 @@ defmodule Ehosctl.Versions do
         ":ehos_app to " <>
         "#{@renaming_app} or later and run " <>
         "`mix ehos_app.install` again: it renames them. Otherwise, rename them by hand as " <>
-        "ehos_contract's CHANGELOG.md says for 0.16.0. Then run `ehosctl versions` again."
+        Output.mentioned([
+          "ehos_contract's CHANGELOG.md says for 0.16.0. Then run ",
+          {:command, "ehosctl versions"},
+          " again."
+        ])
 
   # The packages by the names the project's mix.exs gives them.
   defp packages(%{former: former}), do: ":#{former} and :#{former}_auth"

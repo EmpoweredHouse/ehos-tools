@@ -240,8 +240,8 @@ defmodule Ehosctl.PeopleTest do
       assert ehosctl(["people", "show", "grace@example.com"], opts) ==
                {1, "",
                 "ehosctl: No invited or joined person has the email grace@example.com. To show a " <>
-                  "disabled person, give their id. Run `ehosctl people list --state disabled` " <>
-                  "to see the ids.\n"}
+                  "disabled person, give their id.\nWhat to do:\n  To see the ids, run:\n" <>
+                  "  ehosctl people list --state disabled --installation local\n"}
     end
 
     test "an id that is no person's is EHOS's not_found", %{provider: provider, opts: opts} do
@@ -675,8 +675,9 @@ defmodule Ehosctl.PeopleTest do
     test "an email nobody has is not found", %{opts: opts} do
       assert ehosctl(["people", "disable", "nobody@example.com"], opts) ==
                {1, "",
-                "ehosctl: No person has the email nobody@example.com. Check the email, or run " <>
-                  "`ehosctl people list --state invited,joined,disabled` to see the people.\n"}
+                "ehosctl: No person has the email nobody@example.com.\nWhat to do:\n" <>
+                  "  Check the email. To see the people, run:\n" <>
+                  "  ehosctl people list --state invited,joined,disabled --installation local\n"}
     end
 
     test "each refusal exits with its kind's code", %{provider: provider, opts: opts} do
@@ -892,8 +893,9 @@ defmodule Ehosctl.PeopleTest do
     } do
       assert ehosctl(["people", "sign-out", "nobody@example.com"], opts) ==
                {1, "",
-                "ehosctl: No person has the email nobody@example.com. Check the email, or run " <>
-                  "`ehosctl people list --state invited,joined,disabled` to see the people.\n"}
+                "ehosctl: No person has the email nobody@example.com.\nWhat to do:\n" <>
+                  "  Check the email. To see the people, run:\n" <>
+                  "  ehosctl people list --state invited,joined,disabled --installation local\n"}
 
       assert ehosctl(["people", "sign-out", ".."], opts) ==
                {2, "", "ehosctl: .. is not an id. Give the id or the email of the person.\n"}

@@ -196,7 +196,13 @@ defmodule Ehosctl.Login do
   defp read_failed(_name, %Failure{} = failure), do: Failure.sentence(failure)
   defp read_failed(name, message), do: message <> again(name)
 
-  defp again(name), do: " Run `ehosctl login --installation #{name}` again before you open one."
+  defp again(name),
+    do:
+      Output.mentioned([
+        " Run ",
+        {:command, "ehosctl login --installation #{Shell.word(name)}"},
+        " again before you open one."
+      ])
 
   # A new installation, with no name given, is kept under the name it gives itself, so that
   # ehosctl and its console name it alike; unless an installation here has that name already.

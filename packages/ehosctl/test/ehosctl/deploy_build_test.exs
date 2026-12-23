@@ -529,7 +529,9 @@ defmodule Ehosctl.DeployBuildTest do
                 These ephemeral environments count toward the maximum of 3:
                 ENVIRONMENT   APPLICATION  EXPIRES                     BUILD
                 ledger-pr-12  ledger       5 November 2026, 09:00 UTC  <none>
-                Run `ehosctl env remove ENVIRONMENT` to remove one.
+                What to do:
+                  To remove one, run:
+                  ehosctl env remove ENVIRONMENT --installation local
                 """}
 
       {1, "", stderr} = ehosctl(create_env("ledger-try", ["--json"]), opts)
