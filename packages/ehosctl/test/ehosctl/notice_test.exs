@@ -359,8 +359,9 @@ defmodule Ehosctl.NoticeTest do
 
       api(provider, "GET", "/api/v1/license", 500, %{"error" => "internal", "message" => "Down."})
       earlier(dir, 25)
-      assert {0, ^plain, warned} = ehosctl(["roles"], opts)
-      assert warned =~ no_license(provider, "local")
+
+      assert ehosctl(["roles"], opts) ==
+               {0, plain, announced(provider) <> released() <> no_license(provider, "local")}
 
       earlier(dir, 24)
       assert ehosctl(["roles"], opts) == {0, plain, announced(provider) <> released()}

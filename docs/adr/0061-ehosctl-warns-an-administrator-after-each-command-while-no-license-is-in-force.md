@@ -87,19 +87,25 @@ now, with no change to EHOS. The console already decided when the fact is worth 
 
 The notice keeps, for each installation, a license part beside what it keeps of `GET /api/v1`:
 
-- the state, whether a license server is set, until when a registration waits, and when it was
-  read;
-- `forbidden` and the `signed_in_at` of the sign-in it was refused for.
+- the state, whether a license server is set, until when a registration waits, when it was read,
+  and the `signed_in_at` of the sign-in it was read for (`read_for`);
+- or the `signed_in_at` of the sign-in it was refused for (`forbidden_for`).
+
+`signed_in_at` is the sign-in's own, from `config.json`; a sign-in that does not name one is never
+asked.
 
 It reads `GET /api/v1/license` as a request of its own within the same 2 seconds:
 
-- once a day, and after any `license` command, unless a 403 is kept for the current sign-in;
-- a 403 is kept as `forbidden` for that sign-in, and the notice asks again only after a new
-  sign-in, which lasts at most 7 days, or after a `license` command;
-- a 403 or a 404 clears the state; a timeout or a missing credential keeps it.
+- once a day, after any `license` command, and for a sign-in other than the one it read for,
+  unless a 403 is kept for the current sign-in;
+- a 403 is kept in `forbidden_for` for that sign-in, and the notice asks again only after a new
+  sign-in, which lasts at most 7 days, not after a `license` command;
+- a 403 or a 404 clears the state; a timeout or a missing credential keeps it, except after a
+  `license` command, which may have changed it: then it is cleared.
 
 It warns when, and only when, the state is `unregistered`, a license server is set, no
-registration waits, and the state was read less than 2 days ago. The warning is printed on every
+registration waits, the state was read for the current sign-in, and it was read less than 2 days
+ago. The warning is printed on every
 command from the cache. It does not move `noticed_at`, which keeps the other notices to once a
 day, and printing from the cache writes nothing:
 
@@ -126,7 +132,11 @@ other notice.
   console tells them. This holds until eh-os reports the state in `GET /api/v1`; the issue for it
   is filed on the maintainer's go.
 - Bad, because such a person leaves one refused `license.read` in the audit record per
-  installation and sign-in, at most one a week.
+  installation and sign-in, and one more the first time they run a `license` command, which EHOS
+  also refuses. A sign-in lasts at most 7 days.
+- Bad, because `signed_in_at` is the identity provider's time of the sign-in. A new
+  `ehosctl login` within a session that the provider keeps is the same sign-in, so a person made
+  an administrator meanwhile is warned only after that session ends.
 - Bad, because after `ehosctl license … --json`, which is silent, the next command may show the
   old state until the daily read.
 - Bad, because an older `ehosctl` that rewrites `notice.json` drops the license part. The next
@@ -146,7 +156,9 @@ judge (`Ehosctl.Case.ehosctl/2`, `assert_shaped/2`) reads the warning:
 - the installation and `--installation` for an installation that is not current;
 - no warning for `ce`, `ee`, `server: null`, no `server` key, a waiting registration, a 403, a
   404, a timeout, and a state older than 2 days;
-- no second request after a 403 until a new sign-in;
+- no second request after a 403 until a new sign-in, also after a `license` command;
+- nothing said to another sign-in from what one sign-in read, and a new read for it;
+- no warning when the read after a `license` command fails;
 - no warning that says `register` after `ehosctl license register --no-wait`;
 - the update notice on day 1 and again 25 hours later, but not 1 hour later, while the license
   warning prints each time;
