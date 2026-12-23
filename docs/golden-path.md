@@ -568,8 +568,8 @@ It works when `ehosctl roles` lists `shop.clerk` held by you in `shop`, `product
 
 - **Refused for its scope:** an application's role is bound in one of its environments, so it
   takes both `--app` and `--env`.
-- **`not_in_force`:** the current version in that environment does not have that role. Deploy or
-  promote the application there first.
+- **`not_in_force`:** the environment has no current version, or its current version does not have
+  that role. Deploy or promote the application there first.
 
 ### Hand the application over to another developer
 

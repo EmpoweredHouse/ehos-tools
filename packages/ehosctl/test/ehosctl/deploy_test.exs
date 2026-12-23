@@ -52,20 +52,20 @@ defmodule Ehosctl.DeployTest do
   · What a deployment of ledger to staging would do. ehosctl deployed nothing.
     Manifest digest    #{@manifest_digest}
     Authority digest   #{@authority_digest}
-    Current            #{@in_force}
+    Current version    #{@in_force}
 
   """
   @preview_head_unknown """
   · What a deployment of ledger to staging would do. ehosctl deployed nothing.
     Manifest digest    #{@manifest_digest}
     Authority digest   #{@authority_digest}
-    Current            <none>
+    Current version    <none>
 
   EHOS does not know ledger yet. This deployment registers it, with this application manifest as its first version.
 
   """
   @register_held """
-  This deployment changes the current authority in staging, so it also needs ehos.application.register there. You hold it.
+  This deployment changes the authority in staging, so it also needs ehos.application.register there. You hold it.
 
   """
   @grows """
@@ -1392,7 +1392,7 @@ defmodule Ehosctl.DeployTest do
                  {0,
                   @preview_head <>
                     """
-                    This deployment changes the current authority in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
+                    This deployment changes the authority in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
 
                     """ <>
                     @grows <>
@@ -1457,7 +1457,7 @@ defmodule Ehosctl.DeployTest do
                {0,
                 @preview_head <>
                   """
-                  This deployment changes the current authority in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
+                  This deployment changes the authority in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
 
                   """ <>
                   @grows <>

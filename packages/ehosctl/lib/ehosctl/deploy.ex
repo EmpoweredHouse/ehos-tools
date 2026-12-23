@@ -1290,7 +1290,7 @@ defmodule Ehosctl.Deploy do
       Output.values([
         {"Manifest digest", Refusal.shown(preview["digest"])},
         {"Authority digest", Refusal.shown(preview["authority_digest"])},
-        {"Current", Refusal.named(preview["in_force"])}
+        {"Current version", Refusal.named(preview["in_force"])}
       ])
       | sections
     ])
@@ -1349,10 +1349,10 @@ defmodule Ehosctl.Deploy do
         "opens capabilities to an AI assistant in #{env}"
 
       {_changed, [_ | _]} ->
-        "changes the current authority in #{env} and opens capabilities to an AI assistant"
+        "changes the authority in #{env} and opens capabilities to an AI assistant"
 
       _authority_alone ->
-        "changes the current authority in #{env}"
+        "changes the authority in #{env}"
     end
   end
 
