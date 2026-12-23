@@ -115,8 +115,8 @@ defmodule Ehosctl.Refusal do
   sentence it carries for `--json` where it has one (`Ehosctl.AtCount`). `more` may be an
   `Ehosctl.Failure`: its words are added, and its advice and commands become what to do
   ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)),
-  unless the error already says what to do: then it keeps its own advice and commands, and the
-  new ones follow its words in a sentence. The sentence `--json` prints of an `Ehosctl.AtCount` refusal
+  unless the error already says what to do: then it keeps its own commands, and the new ones
+  follow its words in a sentence. Advice of its own, with no command, joins its words. The sentence `--json` prints of an `Ehosctl.AtCount` refusal
   gets the commands in that sentence too.
 
       iex> Ehosctl.Refusal.added({:error, :failed, "Refused.", %{"code" => "in_use"}}, " Look.")
@@ -160,12 +160,16 @@ defmodule Ehosctl.Refusal do
 
   defp added_said(error, said, _words), do: added(error, said)
 
-  # An error that already says what to do keeps its commands, a sign-in to renew first, and its
-  # advice, which the added commands would replace.
+  # An error that already says what to do keeps its commands: a sign-in to renew comes first.
   defp to_do(%Failure{to_do: [_ | _]} = failure, _more, words), do: Failure.added(failure, words)
 
-  defp to_do(%Failure{advice: advice} = failure, _more, words) when is_binary(advice),
-    do: Failure.added(failure, words)
+  # Its advice alone, which the added commands would replace, becomes words, so the commands are
+  # still what to do, for a script too.
+  defp to_do(%Failure{advice: advice} = failure, more, _words) when is_binary(advice),
+    do:
+      failure
+      |> Failure.added(" " <> advice)
+      |> Failure.with_to_do(more.advice, more.to_do)
 
   defp to_do(message, more, _words), do: Failure.with_to_do(message, more.advice, more.to_do)
 
