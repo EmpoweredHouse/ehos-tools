@@ -506,6 +506,8 @@ defmodule Ehosctl.Install do
   `:owner_not_given`, the organization `--github-app-owner` names when the EHOS is too early to
   take it and the allowed image prefixes do not hold its prefix either, and `:moved_image_prefix`, the prefix of the owner the chart no longer allows, which
   `:allowed_image_prefixes` gains so that running applications keep their images.
+  With them, `:second_factor_key_secret`, the Secret the installation names for the key of second
+  factors (eh-os D-257), which no option changes.
   With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
   platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
@@ -553,6 +555,9 @@ defmodule Ehosctl.Install do
          # eh-os D-237: an owner of its own, for the app `registered_github_app/4` registers too.
          github_app_owner: owner,
          owner_not_given: owner_not_given(parsed, owner, prefixes),
+         # eh-os D-257: kept, as the chart would otherwise make another key, and EHOS would refuse
+         # every code from an app. An EHOS before it ignores the name.
+         second_factor_key_secret: installed.second_factor_key_secret,
          moved_image_prefix: moved,
          ingress_uncapped: ingress_uncapped,
          # Helm has no compare-and-set: the platform refuses to write over a release another
@@ -1876,7 +1881,8 @@ defmodule Ehosctl.Install do
   `:four_eyes`, what `four_eyes/3` gave (eh-os D-105), or none for the chart's, and `:mail`, the
   SMTP server `mail/2` gave (eh-os D-36), or none to send no mail,
   `:external_databases` and `:external_under_development`, what `external_databases/2` gave, or
-  none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
+  none for the chart's, `:second_factor_key_secret`, the Secret `kept/3` gave for the key of second
+  factors (eh-os D-257), or none for the one the chart makes, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
   `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
@@ -1912,6 +1918,7 @@ defmodule Ehosctl.Install do
                ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
                external_databases: Keyword.get(opts, :external_databases),
                external_under_development: Keyword.get(opts, :external_under_development),
+               second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
                smtp_password: smtp_password(opts, env),
                github_app:
                  with_owner(

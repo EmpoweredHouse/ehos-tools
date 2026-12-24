@@ -311,6 +311,10 @@ defmodule EhosPlatform.Install do
       `dataResources.external` and `dataResources.externalUnderDevelopment`, as `installed/1`
       reads them back. None writes none, which leaves the chart's: no database, and, in EHOS
       0.30.0 and 0.31.0, the list refused.
+    * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
+      of second factors (eh-os D-257), written into the chart's
+      `governance.secondFactorKey.existingSecret`, as `installed/1` reads it back. None leaves it
+      to the chart, which makes a Secret of its own and keeps it.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -432,6 +436,7 @@ defmodule EhosPlatform.Install do
              mail: Keyword.get(opts, :mail),
              github_app: github_app_client_id(Keyword.get(opts, :github_app)),
              github_app_owner: github_app_owner(Keyword.get(opts, :github_app)),
+             second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
              registry_auth: registry_auth,
              public_certificates: if(public, do: []),
              allowed_domains: allowed_domains,
@@ -1447,6 +1452,9 @@ defmodule EhosPlatform.Install do
       `server/1` writes. Its client secret stays in its Secret.
     * `:github_app_owner` — the GitHub organization that owns that app (eh-os D-237), its
       `governance.github.app.owner`; `nil` when it was given none.
+    * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
+      of second factors (eh-os D-257), its `governance.secondFactorKey.existingSecret`; `nil`
+      when it was given none and runs with the Secret the chart makes;
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
     * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
@@ -1481,6 +1489,7 @@ defmodule EhosPlatform.Install do
           mail: mail() | :unreadable | nil,
           github_app: String.t() | :unreadable | nil,
           github_app_owner: String.t() | nil,
+          second_factor_key_secret: String.t() | nil,
           allowed_domains: [String.t()] | nil,
           allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
@@ -1779,6 +1788,7 @@ defmodule EhosPlatform.Install do
       mail: nil,
       github_app: nil,
       github_app_owner: nil,
+      second_factor_key_secret: nil,
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
@@ -1913,6 +1923,8 @@ defmodule EhosPlatform.Install do
       mail: mail(values),
       github_app: github_app_read(at(values, ["governance", "github", "app", "clientId"])),
       github_app_owner: owner_read(at(values, ["governance", "github", "app", "owner"])),
+      second_factor_key_secret:
+        secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])),
       allowed_domains: allowed_domains(values),
       allowed_image_prefixes:
         ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
@@ -2030,6 +2042,11 @@ defmodule EhosPlatform.Install do
   # eh-os D-237: the chart refuses to render any other value, so a revision that deployed holds
   # an organization's name or none.
   defp owner_read(owner), do: if(github_owner?(owner), do: owner)
+
+  # eh-os D-257: empty for the Secret the chart makes. Kubernetes takes a string alone as a
+  # Secret's name, so a revision that deployed holds one or none.
+  defp secret_name(name) when is_binary(name) and name != "", do: name
+  defp secret_name(_none), do: nil
 
   @doc """
   Whether `value` is the name of a GitHub organization, as the chart takes it for
@@ -5216,6 +5233,8 @@ defmodule EhosPlatform.Install do
     * `:allowed_domains` — the chart's `environments.domains.allowed` (eh-os D-155), a list of
       domains `EhosPlatform.AllowedDomains.check/2` takes. None leaves it to the chart, which
       allows none.
+    * `:second_factor_key_secret` — the chart's `governance.secondFactorKey.existingSecret`
+      (eh-os D-257), the name of a Secret. None leaves it to the chart, which makes one.
     * `:external_databases` — the chart's `dataResources.external` (eh-os D-170), a list of
       `t:EhosPlatform.ExternalDatabases.entry/0`. None leaves it to the chart, which lists none.
     * `:external_under_development` — the chart's `dataResources.externalUnderDevelopment`, which
@@ -5469,6 +5488,9 @@ defmodule EhosPlatform.Install do
       github_app_args(Keyword.get(opts, :github_app)) ++
         owner_args(Keyword.get(opts, :github_app_owner))
 
+    # eh-os D-257: the installation's own Secret with the key of second factors. None: the chart's.
+    second_factor_key = second_factor_key_args(Keyword.get(opts, :second_factor_key_secret))
+
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
 
@@ -5491,7 +5513,8 @@ defmodule EhosPlatform.Install do
       external_files ++
       chart_values(target, repository, digest, ca_file, prefixes, pull?, {secret, issuers}) ++
       described ++
-      recorded ++ sign_in ++ four_eyes ++ mail ++ github_app ++ allowed ++ own ++ public
+      recorded ++
+      sign_in ++ four_eyes ++ mail ++ github_app ++ second_factor_key ++ allowed ++ own ++ public
   end
 
   # eh-os D-158: the chart's `publicCertificates`, with cert-manager's own HTTP-01 solver, so its
@@ -5558,6 +5581,12 @@ defmodule EhosPlatform.Install do
     do: ["--set-json", "governance.github.app.owner=#{Jason.encode!(owner)}"]
 
   defp owner_args(nil), do: []
+
+  # JSON, as the owner is: a Secret's name may be digits alone.
+  defp second_factor_key_args(name) when is_binary(name),
+    do: ["--set-json", "governance.secondFactorKey.existingSecret=#{Jason.encode!(name)}"]
+
+  defp second_factor_key_args(nil), do: []
 
   # A server reached with a user gets the Secret its password is in.
   defp smtp_with_secret(smtp) do

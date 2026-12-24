@@ -1396,6 +1396,28 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    # eh-os D-257: JSON, so a name of digits alone stays a string.
+    test "writes the Secret that holds the key of second factors, as a string", %{
+      opts: opts,
+      dir: dir
+    } do
+      calls = record_calls()
+
+      assert opts |> Keyword.put(:second_factor_key_secret, "1234") |> Install.server() ==
+               {:ok, running(dir)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   extra: [
+                     "--set-json",
+                     ~s(governance.secondFactorKey.existingSecret="1234")
+                   ]
+                 )
+               )
+    end
+
     test "refuses an owner of the GitHub App that is not a GitHub organization's name, before anything changes",
          %{opts: opts} do
       for owner <- [
@@ -6544,6 +6566,33 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # eh-os D-257: the Secret an installation names for the key of second factors, for the next
+    # install to keep: without it, the chart makes a new key and refuses every code from an app.
+    test "reads the Secret the deployed revision was given for the key of second factors", %{
+      opts: opts
+    } do
+      for {given, expected} <- [
+            {%{"existingSecret" => "ehos-second-factor-key-restored"},
+             "ehos-second-factor-key-restored"},
+            {%{"existingSecret" => ""}, nil},
+            {%{"existingSecret" => 1234}, nil},
+            {%{}, nil},
+            {nil, nil}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{
+             "installed" => @installed,
+             "governance" => %{"secondFactorKey" => given}
+           }), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | second_factor_key_secret: expected}}
+      end
+    end
+
     test "takes only hosts, senders and users an SMTP server and a header take" do
       for host <- ["smtp.example.com", "mail", "smtp-1.eu.example.org"],
           do: assert(Install.mail_host?(host), host)
@@ -8090,6 +8139,7 @@ defmodule EhosPlatform.InstallTest do
       mail: nil,
       github_app: nil,
       github_app_owner: nil,
+      second_factor_key_secret: nil,
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,

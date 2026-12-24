@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    `ehosctl install`, `upgrade` and the commands that change the list of databases outside the installation keep the Secret that an installation names for the key of second factors, in the chart's `governance.secondFactorKey.existingSecret`. Before, they dropped the name: EHOS then ran with another key, and refused every code from an app that people had added with the first one. If one of them dropped the name already, set it again with Helm.
+time: 2026-12-24T04:42:12.04329+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2889

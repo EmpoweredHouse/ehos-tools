@@ -1902,6 +1902,27 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-257: Helm reuses no value of the release, and a chart without the name makes another key,
+  # with which EHOS refuses every code from an app.
+  test "upgrade keeps the Secret the installation names for the key of second factors",
+       %{opts: opts, github: github} do
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.49.0", %{"migrates" => false}),
+      release("0.48.0", %{"migrates" => false})
+    ])
+
+    runs(recorded("0.48.0"), %{second_factor_key_secret: "ehos-second-factor-key-restored"})
+
+    assert {0, _moved, ""} = ehosctl(~w(upgrade --yes), opts)
+
+    assert said() == [
+             {:server,
+              install(opts, "trial", "0.49.0",
+                second_factor_key_secret: "ehos-second-factor-key-restored"
+              )}
+           ]
+  end
+
   # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
   describe "upgrade's GitHub App owner" do
     setup %{github: github} do
@@ -2045,6 +2066,7 @@ defmodule Ehosctl.UpgradeTest do
              external_under_development: nil,
              github_app: nil,
              github_app_owner: nil,
+             second_factor_key_secret: nil,
              warnings: [],
              revision: 3,
              last: nil
@@ -2078,6 +2100,7 @@ defmodule Ehosctl.UpgradeTest do
         ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
+        second_factor_key_secret: nil,
         smtp_password: nil,
         github_app: nil,
         token: "ghp_token",
