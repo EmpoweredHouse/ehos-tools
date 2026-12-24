@@ -356,7 +356,8 @@ With another key, EHOS refuses every code from an app that people added before.
 
 To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
 Base64, as EHOS made them. EHOS does not start with another form of the key. With the tunnel open,
-run this command with the name of your installation in place of `acme`:
+run this command. Replace `acme` with the name of your installation, and `PATH` with the path of the
+file:
 
 ```sh
 kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
