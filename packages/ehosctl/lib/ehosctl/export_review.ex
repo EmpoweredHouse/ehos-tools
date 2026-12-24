@@ -182,14 +182,20 @@ defmodule Ehosctl.ExportReview do
 
   defp value(view_change, value) do
     said =
-      [leaves(view_change, value) | later_exit(value["to"])] ++
+      [leaves(view_change, value) | later_exits(value)] ++
         marks(value) ++ later_changes(value["change"])
 
     line([value["field"] | value["path"]], said, value["label"])
   end
 
-  defp later_exit(to) when is_nil(to) or to in @exits, do: []
-  defp later_exit(_later), do: ["This ehosctl does not know that way to leave."]
+  # Of the ways out that the line names: it names none of a value that no longer leaves.
+  defp later_exits(%{"to" => nil}), do: []
+
+  defp later_exits(%{"from" => from, "to" => to}) do
+    for exit <- Enum.uniq([to, from]),
+        exit not in [nil | @exits],
+        do: "This ehosctl does not know what #{Refusal.shown(exit)} means."
+  end
 
   defp later_changes(change) when change in @value_changes, do: []
   defp later_changes(change), do: [later_change(change)]

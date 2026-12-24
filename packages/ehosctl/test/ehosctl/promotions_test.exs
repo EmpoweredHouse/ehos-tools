@@ -937,7 +937,7 @@ defmodule Ehosctl.PromotionsTest do
                - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are. Label: "Label of email".
                - city: still leaves as a pseudonym. The contract no longer marks it as personal data.
                - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of remarks".
-               - area: starts to leave as region. This ehosctl does not know that way to leave. Label: "Label of area".
+               - area: starts to leave as region. This ehosctl does not know what region means. Label: "Label of area".
                - "note.lines.text\e[2J": starts to leave as it is. Label: "Note\e[2J".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.courier_id
@@ -966,6 +966,9 @@ defmodule Ehosctl.PromotionsTest do
          %{provider: provider, opts: opts} do
       fields = [
         value("area", %{"to" => "region", "free_text" => true, "untyped_id" => true}),
+        value("city", %{"change" => "exit", "from" => "region"}),
+        value("street", %{"change" => "exit", "from" => "zone", "to" => "region"}),
+        value("phone", %{"change" => "stops", "from" => "region", "to" => nil}),
         value("note", %{"change" => "renamed", "from" => "plain"})
       ]
 
@@ -980,7 +983,10 @@ defmodule Ehosctl.PromotionsTest do
 
       changes = """
       - orders: EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of orders".
-        - area: starts to leave as region. This ehosctl does not know that way to leave. Free text: names inside it can leave. An identifier: the contract does not say whose it is. Label: "Label of area".
+        - area: starts to leave as region. This ehosctl does not know what region means. Free text: names inside it can leave. An identifier: the contract does not say whose it is. Label: "Label of area".
+        - city: leaves as it is, no longer as region. This ehosctl does not know what region means. Label: "Label of city".
+        - street: leaves as region, no longer as zone. This ehosctl does not know what region means. This ehosctl does not know what zone means. Label: "Label of street".
+        - phone: no longer leaves. Label: "Label of phone".
         - note: still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of note".
       """
 
