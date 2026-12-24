@@ -336,11 +336,54 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                # A read model's projection and a query read their read model's table, as their contract says;
                # a decider, a policy or an effect that queries a table is a stray like any other module.
                defp contract_part?(module) do
-                 Code.ensure_loaded?(module) and function_exported?(module, :__eh_os_implementation__, 0) and
-                   module.__eh_os_implementation__().kind in [:read_model, :query]
+                 Code.ensure_loaded?(module) and function_exported?(module, :__ehos_implementation__, 0) and
+                   module.__ehos_implementation__().kind in [:read_model, :query]
                end
              end
              '''
+    end
+
+    @tag :tmp_dir
+    test "takes a read model and a query that use Ecto.Query for the owners of their table",
+         %{tmp_dir: dir} do
+      assert {output, 0} =
+               run_conventions(dir, [{"Shop.CopiesOut", :read_model}, {"Shop.Loans", :query}])
+
+      assert output =~ "2 passed"
+    end
+
+    @tag :tmp_dir
+    test "takes any other part of a contract that uses Ecto.Query for a stray", %{tmp_dir: dir} do
+      assert {output, 2} =
+               run_conventions(dir, [{"Shop.CopiesOut", :read_model}, {"Shop.Loan", :decider}])
+
+      assert output =~ "(docs/elixir.md): [Shop.Loan]"
+    end
+
+    # ehos-tools#1402: 0.22.0 to 0.51.0 asked for the marker under its name before ehos_contract
+    # 0.16.0. A real upgrade has read none of the project's files.
+    test "corrects the marker in a conventions test an earlier version wrote, and nothing else" do
+      igniter = installed()
+
+      current =
+        igniter
+        |> content("test/conventions_test.exs")
+        |> String.replace("@own_tables []", "@own_tables [Test.Ledger]")
+
+      earlier = String.replace(current, "__ehos_implementation__", "__eh_os_implementation__")
+      refute earlier == current
+
+      upgraded =
+        igniter
+        |> replace_file("test/conventions_test.exs", earlier)
+        |> apply_igniter!()
+        |> then(&%{&1 | rewrite: Rewrite.drop(&1.rewrite, ["test/conventions_test.exs"])})
+        |> Igniter.compose_task("ehos_app.install", [])
+        |> apply_igniter!()
+
+      assert content(upgraded, "test/conventions_test.exs") == current
+
+      upgraded |> Igniter.compose_task("ehos_app.install", []) |> assert_unchanged()
     end
 
     # A real project's second run has read none of its files: the docs still name the clock.
@@ -808,6 +851,33 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert content(igniter, "test/callback_docs_test.exs") == mine
       assert notices(igniter, "test/callback_docs_test.exs now holds") == []
     end
+  end
+
+  # The conventions test the installer writes, run in a process of its own, since it reads `lib/`
+  # of its working directory: over `parts`, modules that import Ecto.Query and carry the marker
+  # ehos_contract gives a part of that kind. This package has neither library, so Ecto.Query is an
+  # empty module here, and `test/generated_project/conventions_test.exs` runs the test with both.
+  defp run_conventions(dir, parts) do
+    File.mkdir_p!(Path.join(dir, "lib"))
+
+    modules =
+      for {module, kind} <- parts do
+        """
+        defmodule #{module} do
+          import Ecto.Query
+          def __ehos_implementation__, do: %{kind: #{inspect(kind)}}
+        end
+        """
+      end
+
+    File.write!(Path.join(dir, "ecto_query.exs"), "defmodule Ecto.Query, do: nil\n")
+    File.write!(Path.join(dir, "lib/parts.ex"), modules)
+    test = content(installed(), "test/conventions_test.exs")
+    File.write!(Path.join(dir, "conventions_test.exs"), test)
+
+    files = ["ecto_query.exs", "lib/parts.ex", "conventions_test.exs"]
+    args = ["-e", "ExUnit.start()" | Enum.flat_map(files, &["-r", &1])]
+    System.cmd("elixir", args, cd: dir, stderr_to_stdout: true)
   end
 
   # A project an earlier version made, which it shows by its `ehos.yaml`, installed again.

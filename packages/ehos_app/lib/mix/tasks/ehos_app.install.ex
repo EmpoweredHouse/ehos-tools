@@ -559,6 +559,7 @@ if Code.ensure_loaded?(Igniter) do
       # The drain's clock is a setting of ehos_contract's release this version pins: a project
       # on a commit of its own may not have it.
       |> elixir_tools(app, web, repo, fresh?, pins.ehos_contract != :other)
+      |> conventions_marker()
       |> callback_docs(app, fresh?)
       |> harness(app, web, igniter.args.options[:example])
       |> example(igniter.args.options[:example], app, web)
@@ -4100,6 +4101,36 @@ if Code.ensure_loaded?(Igniter) do
       #{path} names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
       `/ehos-core:retro` in its place: it keeps that file now.
       """)
+    end
+
+    # test/conventions_test.exs is the developer's once written, but it asked each module for the
+    # marker of a contract's part under its name before ehos_contract 0.16.0, which no module
+    # has: every read model and query that uses Ecto.Query was a stray (ehos-tools#1402). Only that
+    # name changes, so the lists the developer keeps in the file stay. Not through a symbolic
+    # link, whose target can be another checkout's.
+    @former_marker "__eh_os_implementation__"
+    @marker "__ehos_implementation__"
+
+    defp conventions_marker(igniter) do
+      path = "test/conventions_test.exs"
+      igniter = Igniter.include_existing_file(igniter, path)
+      content = file_content(igniter, path)
+
+      cond do
+        not String.contains?(content, @former_marker) ->
+          igniter
+
+        linked?(path) ->
+          Igniter.add_notice(igniter, """
+          #{path} asks for `#{@former_marker}/0`, which ehos_contract names
+          `#{@marker}/0` since 0.16.0, so it takes each read model and query that uses
+          Ecto.Query for a stray. The file is reached through a symbolic link, so the installer
+          did not change it: change the name in the file the link points to.
+          """)
+
+        true ->
+          revised_file(igniter, path, content, String.replace(content, @former_marker, @marker))
+      end
     end
 
     # The schema lock under the library's name before 0.16.0 holds the fields old rows were

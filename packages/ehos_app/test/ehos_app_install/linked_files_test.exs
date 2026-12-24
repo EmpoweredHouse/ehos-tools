@@ -38,6 +38,32 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
       end)
     end
 
+    # ehos-tools#1402: the marker's name is not changed through a link.
+    test "leaves a linked conventions test that asks for the former marker, and says to change it",
+         %{tmp_dir: dir} do
+      earlier = "defmodule ConventionsTest do\n  # __eh_os_implementation__\nend\n"
+      File.mkdir_p!(Path.join(dir, "shared"))
+      File.write!(Path.join(dir, "shared/conventions_test.exs"), earlier)
+      File.mkdir_p!(Path.join(dir, "shop"))
+      File.ln_s!("../shared", Path.join(dir, "shop/test"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        igniter =
+          phx_test_project() |> with_file("test/conventions_test.exs", earlier) |> run_installer()
+
+        assert content(igniter, "test/conventions_test.exs") == earlier
+
+        assert notices_on(igniter, "test/conventions_test.exs") == [
+                 """
+                 test/conventions_test.exs asks for `__eh_os_implementation__/0`, which ehos_contract names
+                 `__ehos_implementation__/0` since 0.16.0, so it takes each read model and query that uses
+                 Ecto.Query for a stray. The file is reached through a symbolic link, so the installer
+                 did not change it: change the name in the file the link points to.
+                 """
+               ]
+      end)
+    end
+
     test "leaves a CI workflow an earlier version wrote, linked to another file, and says so",
          %{tmp_dir: dir} do
       earlier = File.read!("test/fixtures/ci_workflows/0.38.0.yml")
