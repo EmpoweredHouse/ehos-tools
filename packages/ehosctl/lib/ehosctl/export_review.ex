@@ -231,7 +231,8 @@ defmodule Ehosctl.ExportReview do
 
   # EHOS alone holds the rule for which values need the right, and marks them. Not each of them is
   # personal data: a value that left as a pseudonym and leaves as it is may have no other mark. So
-  # this only names them, and the line of each value says what changes in it.
+  # this only names them, and the line of each value says what changes in it. Another authority, or a
+  # capability opened to an assistant, can be a reason beside them.
   defp widening(views, to) do
     widening =
       for %{"fields" => values} = view <- views,
@@ -242,7 +243,7 @@ defmodule Ehosctl.ExportReview do
       do: [],
       else: [
         "The person who approves this promotion must also hold ehos.application.register in " <>
-          "#{to}. These values are the reason:"
+          "#{to}. Each of these values is a reason:"
         | widening
       ]
   end

@@ -858,7 +858,7 @@ defmodule Ehosctl.PromotionsTest do
                - seller_id: leaves as a pseudonym, no longer as it is. Label: "Seller".
                - delivery.courier_ref: starts to leave as it is. An identifier: the contract does not say whose it is. Label: "Delivery".
              - price_lists: no longer leaves the installation. Label: "Price lists".
-             The person who approves this promotion must also hold ehos.application.register in production. These values are the reason:
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.contact_email
              """
 
@@ -883,7 +883,7 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              - orders: already leaves the installation. Label: "Label of orders".
                - customer_id: leaves as it is, no longer as a pseudonym. Label: "Label of customer_id".
-             The person who approves this promotion must also hold ehos.application.register in production. These values are the reason:
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.customer_id
              """
     end
@@ -939,7 +939,7 @@ defmodule Ehosctl.PromotionsTest do
                - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of remarks".
                - area: starts to leave as region. This ehosctl does not know that way to leave. Label: "Label of area".
                - "note.lines.text\e[2J": starts to leave as it is. Label: "Note\e[2J".
-             The person who approves this promotion must also hold ehos.application.register in production. These values are the reason:
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.courier_id
              """
     end

@@ -171,8 +171,8 @@ The review also names a value that leaves as before, when the contract now marks
 data, or no longer does.
 
 For some of these changes, the person who approves the promotion must hold both
-`ehos.release.approve` and `ehos.application.register` in production. The review then names the
-values that are the reason:
+`ehos.release.approve` and `ehos.application.register` in production. The review then names each
+value that is a reason:
 
 - personal data that starts to leave;
 - a value that leaves as it is, and left as a pseudonym before. The pseudonym hid whom or what the
