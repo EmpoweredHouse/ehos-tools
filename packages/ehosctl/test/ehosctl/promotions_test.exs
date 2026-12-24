@@ -1042,8 +1042,8 @@ defmodule Ehosctl.PromotionsTest do
       stops = %{view("orders", "stops", []) | "document" => documents}
       stopped = %{unchanged(nil, nil) | "views" => [stops]}
 
-      # EHOS refuses a name with an escape before it says the second reason. The escape shows that
-      # no reason reaches a terminal as it came.
+      # EHOS gives each of these reasons alone, and refuses a name with an escape before it says the
+      # second. Together they show a list, and that an escape in a reason does not reach a terminal.
       reasons = [
         "export document: /views/0/title: names note, which is not a field of the view that leaves",
         "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
@@ -1114,6 +1114,8 @@ defmodule Ehosctl.PromotionsTest do
     test "says what changes right after a name, and gives the label last, in quotation marks and " <>
            "in one short line",
          %{provider: provider, opts: opts} do
+      # EHOS refuses a label with a character that may draw as nothing, such as U+115F, or with an
+      # escape, as one above has. ehosctl does not rely on that.
       blanks = String.duplicate("\u3000\u115F\u00A0", 20)
       marked = String.duplicate("\u2800\uFE0F", 14)
 

@@ -265,9 +265,10 @@ defmodule Ehosctl.ExportReview do
   defp labelled(nil), do: []
   defp labelled(label), do: ["Label: #{quoted(label)}."]
 
-  # Short and with no run of blanks: with either, the words of a label could start a later row of the
-  # terminal, and read there as a line of the review. To `String.length/1`, a run of combining marks
-  # is one character, so the cut counts code points.
+  # A long label, or a run of blanks in one, could put its words at the start of a later row of the
+  # terminal, where they read as a line of the review. A short one still can, where it crosses the
+  # end of a row. To `String.length/1`, a run of combining marks is one character, so the cut counts
+  # code points.
   defp quoted(label) do
     label = String.replace(label, @blanks, " ")
 

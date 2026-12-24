@@ -182,9 +182,9 @@ If the candidate has no export document, or EHOS refused it, no view leaves with
 review says so, with the reasons of EHOS. A recipient still gets the description of the application
 that EHOS writes.
 
-The review compares what leaves, not the contracts. If a value starts to leave because its contract
-no longer marks it as personal data, the review shows it without the mark for personal data. To
-find such a change, read the changes of the code.
+The review compares what leaves, not the contracts. A value can start to leave because its contract
+no longer marks it as personal data. The review then shows it without that mark. To find such a
+change, read the changes of the code.
 
 The review shows nothing about recipients for a utility service. It also shows nothing if the EHOS
 of the installation does not compare the views yet.
