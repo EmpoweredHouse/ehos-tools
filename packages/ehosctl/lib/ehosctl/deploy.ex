@@ -1290,7 +1290,7 @@ defmodule Ehosctl.Deploy do
       Output.values([
         {"Manifest digest", Refusal.shown(preview["digest"])},
         {"Authority digest", Refusal.shown(preview["authority_digest"])},
-        {"In force now", Refusal.named(preview["in_force"])}
+        {"Current version", Refusal.named(preview["in_force"])}
       ])
       | sections
     ])
@@ -1311,7 +1311,7 @@ defmodule Ehosctl.Deploy do
     case {Review.lines(preview), preview["in_force"]} do
       {[], _in_force} ->
         [
-          "This application manifest grants what the version in force grants. The deployment " <>
+          "This application manifest grants what the current version grants. The deployment " <>
             "changes the authority of no one in #{env}."
         ]
 
@@ -1320,20 +1320,20 @@ defmodule Ehosctl.Deploy do
         case Review.named(preview) do
           [] ->
             [
-              "Nothing is in force in #{env}, and the authority of this application manifest " <>
+              "No version is current in #{env}, and the authority of this application manifest " <>
                 "names no capability and no role."
             ]
 
           named ->
             [
-              "Nothing is in force in #{env}. What the authority of this version adds:"
+              "No version is current in #{env}. What the authority of this version adds:"
               | indented(named)
             ]
         end
 
       {lines, _in_force} ->
         [
-          "What its authority adds and removes, compared with the version in force:"
+          "What its authority adds and removes, compared with the current version:"
           | indented(lines)
         ]
     end
@@ -1349,10 +1349,10 @@ defmodule Ehosctl.Deploy do
         "opens capabilities to an AI assistant in #{env}"
 
       {_changed, [_ | _]} ->
-        "puts another authority in force in #{env} and opens capabilities to an AI assistant"
+        "changes the authority in #{env} and opens capabilities to an AI assistant"
 
       _authority_alone ->
-        "puts another authority in force in #{env}"
+        "changes the authority in #{env}"
     end
   end
 
@@ -1375,8 +1375,7 @@ defmodule Ehosctl.Deploy do
 
   defp opened_section(names, env),
     do: [
-      "What its assistant document opens to an AI assistant, which the deployment in force in " <>
-        "#{env} hides:",
+      "This deployment opens these capabilities to an AI assistant in #{env}:",
       "  " <> Enum.map_join(names, ", ", &Refusal.shown/1)
     ]
 
@@ -1453,7 +1452,7 @@ defmodule Ehosctl.Deploy do
 
   defp people(%{"removes" => true}, _app, env),
     do: [
-      "This deployment stops reading the people of the company. The deployment in force in " <>
+      "This deployment stops reading the people of the company. The current deployment in " <>
         "#{env} asks to read them, and this one does not."
     ]
 
@@ -1466,7 +1465,7 @@ defmodule Ehosctl.Deploy do
 
   defp people(%{"adds" => false}, _app, _env),
     do: [
-      "This deployment reads the people of the company, as the deployment in force there " <>
+      "This deployment reads the people of the company, as the current deployment there " <>
         "does, after a person who manages people agrees."
     ]
 
@@ -1477,7 +1476,7 @@ defmodule Ehosctl.Deploy do
 
   defp mail(nil, in_force, {env, _installation}),
     do: [
-      "This deployment asks to send no mail. The deployment in force in #{env} asks to " <>
+      "This deployment asks to send no mail. The current deployment in #{env} asks to " <>
         "#{asked(in_force)}, so the workload stops sending."
     ]
 
@@ -1500,7 +1499,7 @@ defmodule Ehosctl.Deploy do
       ]
       |> Enum.reject(&is_nil/1)
       |> case do
-        [] -> "as the deployment in force there does"
+        [] -> "as the current deployment there does"
         changes -> Enum.join(changes, "; ")
       end
 
@@ -1543,10 +1542,10 @@ defmodule Ehosctl.Deploy do
   defp listed(domains), do: Ehosctl.Mail.listed(domains)
 
   defp level_change("internal", "external"),
-    do: "wider than the deployment in force, which writes only to the people of the company"
+    do: "wider than the current deployment, which writes only to the people of the company"
 
   defp level_change("external", "internal"),
-    do: "narrower than the deployment in force, which writes to any address"
+    do: "narrower than the current deployment, which writes to any address"
 
   defp level_change(_same, _level), do: nil
 

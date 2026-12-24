@@ -87,7 +87,7 @@ defmodule Ehosctl.Promotions do
         show: [
           name: "show",
           about:
-            "Show the review of a promotion: what an approval puts in force in production, and " <>
+            "Show the review of a promotion: what an approval changes in production, and " <>
               "what you must know before you decide.",
           args: [
             id: [value_name: "PROMOTION", required: true, help: "The id of the promotion."]

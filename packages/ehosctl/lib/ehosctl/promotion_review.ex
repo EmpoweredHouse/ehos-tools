@@ -375,7 +375,7 @@ defmodule Ehosctl.PromotionReview do
 
   defp notice(:changed, %{"changed" => true}, _promotion, to),
     do:
-      "The version in force in #{to} changed after the request. Nobody can approve this " <>
+      "The current version in #{to} changed after the request. Nobody can approve this " <>
         "promotion now. Ask for the promotion again."
 
   # eh-os D-214: the assistant document in force there is no longer the one the request was bound
@@ -443,8 +443,8 @@ defmodule Ehosctl.PromotionReview do
        do:
          listed(
            "This promotion opens these capabilities to AI assistants. An earlier deployment in " <>
-             "#{to} hides them. If the newer deployments fail, that deployment is in force " <>
-             "again. The list of changes compares with the newest deployment only, so it does " <>
+             "#{to} hides them. If the newer deployments fail, that deployment becomes " <>
+             "current again. The list of changes compares with the newest deployment only, so it does " <>
              "not show them.",
            capabilities
          )
@@ -583,13 +583,13 @@ defmodule Ehosctl.PromotionReview do
 
   defp authority_unchanged("requested", to),
     do:
-      "The candidate grants the same authority as the version in force. An approval changes " <>
+      "The candidate grants the same authority as the current version. An approval changes " <>
         "no one's authority in #{to}."
 
   defp authority_unchanged("approved", to),
     do:
-      "The candidate granted the same authority as the version in force at the time of the " <>
-        "request. The approval changed no one's authority in #{to}."
+      "The candidate granted the same authority as the version that was current at the time " <>
+        "of the request. The approval changed no one's authority in #{to}."
 
   defp authority_unchanged(_state, _to), do: nil
 
@@ -666,7 +666,7 @@ defmodule Ehosctl.PromotionReview do
   defp unseen(%{"there" => false}, to),
     do: [
       "You do not deploy, register or approve in #{to}, so EHOS does not show its side: the " <>
-        "version in force, what the candidate changes there, and why it would be refused."
+        "current version, what the candidate changes there, and why it would be refused."
     ]
 
   defp unseen(_review, _to), do: []
@@ -678,9 +678,9 @@ defmodule Ehosctl.PromotionReview do
       {"In #{to}",
        Enum.filter(
          [
-           {"Version in force now", Refusal.named(review["in_force"])},
+           {"Current version", Refusal.named(review["in_force"])},
            promotion["state"] != "requested" &&
-             {"Version in force at the request", Refusal.named(promotion["in_force_digest"])},
+             {"Version in #{to} at the request", Refusal.named(promotion["in_force_digest"])},
            code(review["compare"]),
            commits(review["compare"], review["changes"]),
            authority(review),
@@ -804,7 +804,7 @@ defmodule Ehosctl.PromotionReview do
     case Review.lines(review) do
       [] ->
         {"What it changes in authority",
-         "It changes the authority of no one: it grants what the version in force grants."}
+         "It changes the authority of no one: it grants what the current version grants."}
 
       lines ->
         {"What it changes in authority", Enum.join(lines, "\n")}

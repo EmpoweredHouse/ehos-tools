@@ -95,7 +95,7 @@ defmodule Ehosctl.Trusts do
       subcommands: [
         list: [
           name: "list",
-          about: "List the trusts in force of an application, newest first.",
+          about: "List the current trusts of an application, newest first.",
           options: [app: app],
           flags:
             [
@@ -385,7 +385,7 @@ defmodule Ehosctl.Trusts do
         "REPOSITORY" => Refusal.shown(trust["repository"]),
         "REFS" => list(trust["refs"]),
         "ONLY" => only_where(trust),
-        "STATE" => if(trust["removed_at"], do: "removed", else: "in force"),
+        "STATE" => if(trust["removed_at"], do: "removed", else: "current"),
         "ID" => Refusal.shown(trust["id"])
       }
     end)

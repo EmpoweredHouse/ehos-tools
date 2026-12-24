@@ -48,7 +48,7 @@ defmodule Ehosctl.DeploymentHistoryTest do
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           In force in production
+           Current deployment in production
            Deployment   1f0c2b3a-000 of ledger, active
            Image        #{@other}
            Manifest     sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
@@ -58,8 +58,8 @@ defmodule Ehosctl.DeploymentHistoryTest do
 
            Before it, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME                                                     AFTER IT
-           21 October 2026, 08:00 UTC  3b8f7e6d-000  sha256:b2b2b2b2b2b2  failed: Back-off pulling image                              followed by the deployment in force: new versions of api-key
-           21 October 2026, 08:00 UTC  2a9e8d7c-000  sha256:a1a1a1a1a1a1  superseded, promotion #{@promotion}  replaced by the deployment in force: a new image
+           21 October 2026, 08:00 UTC  3b8f7e6d-000  sha256:b2b2b2b2b2b2  failed: Back-off pulling image                              followed by the current deployment: new versions of api-key
+           21 October 2026, 08:00 UTC  2a9e8d7c-000  sha256:a1a1a1a1a1a1  superseded, promotion #{@promotion}  replaced by the current deployment: a new image
            21 October 2026, 07:00 UTC  <none>        sha256:a1a1a1a1a1a1  refused: ledger needs a database                            <none>
            """
 
@@ -104,7 +104,7 @@ defmodule Ehosctl.DeploymentHistoryTest do
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           In force in production
+           Current deployment in production
            Deployment   1f0c2b3a-000 of ledger, active
            Image        #{@other}
            Manifest     sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
@@ -113,7 +113,7 @@ defmodule Ehosctl.DeploymentHistoryTest do
 
            Before it, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME     AFTER IT
-           21 October 2026, 08:00 UTC  2a9e8d7c-000  sha256:a1a1a1a1a1a1  superseded  replaced by the deployment in force: new versions of secrets
+           21 October 2026, 08:00 UTC  2a9e8d7c-000  sha256:a1a1a1a1a1a1  superseded  replaced by the current deployment: new versions of secrets
            21 October 2026, 08:00 UTC  3b8f7e6d-000  sha256:a1a1a1a1a1a1  failed      <none>
            """
 
@@ -148,7 +148,7 @@ defmodule Ehosctl.DeploymentHistoryTest do
     {0, stdout, ""} = ehosctl(["apps", "history", "ledger", "--env", "production"], opts)
 
     assert stdout == """
-           · No deployment of ledger is in force in production.
+           · ledger has no current deployment in production.
 
            Its deployments, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME    AFTER IT
@@ -178,7 +178,7 @@ defmodule Ehosctl.DeploymentHistoryTest do
 
     # The failure is cut short as `apps show` cuts it; `--json` has it whole.
     assert stdout == """
-           In force in production
+           Current deployment in production
            Deployment   1f0c2b3a-000 of ledger, active
            Image        #{@other}
            Manifest     sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
@@ -187,7 +187,7 @@ defmodule Ehosctl.DeploymentHistoryTest do
 
            Before it, newest first:
            WHEN                        DEPLOYMENT    IMAGE                OUTCOME                                                               AFTER IT
-           21 October 2026, 08:00 UTC  3b8f7e6d-000  sha256:b2b2b2b2b2b2  failed: Back-off pulling image: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…  followed by the deployment in force: the same image, manifest and secrets
+           21 October 2026, 08:00 UTC  3b8f7e6d-000  sha256:b2b2b2b2b2b2  failed: Back-off pulling image: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…  followed by the current deployment: the same image, manifest and secrets
            21 October 2026, 08:00 UTC  2a9e8d7c-000  sha256:a1a1a1a1a1a1  superseded                                                            replaced by 3b8f7e6d-000: a new image, a new manifest
            <none>                      <none>        <none>               refused: <none>                                                       <none>
            """

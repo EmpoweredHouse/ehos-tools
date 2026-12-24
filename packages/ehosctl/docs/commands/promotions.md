@@ -118,7 +118,7 @@ the same parts as the review in the console, in this order:
    it lists the hosts of that service.
 3. The record of the promotion: its id, its state, the address of the candidate, its image, its
    manifest, and where it came from. Each label is at the left edge, and the values are aligned.
-4. What it changes in production, under its name: the version in force, a link to the changes
+4. What it changes in production, under its name: the current version, a link to the changes
    of the code on GitHub, and the changes of authority. For a utility service, which has
    no capability or role, it lists the hosts outside the installation that it adds or removes.
    While the promotion waits, it also lists each capability whose exposure to AI assistants,
@@ -154,7 +154,7 @@ The question comes after the whole review, on a line of its own:
 
 ```text
 In production
-Version in force now           sha256:c3c3c3c3c3c3…
+Current version                sha256:c3c3c3c3c3c3…
 Code changes                   https://github.com/example/ledger/compare/fedcba987654...0123456789ab
 What it changes in authority   capabilities added: ledger.post
 

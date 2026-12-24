@@ -466,7 +466,7 @@ this and exits 0:
   Address   https://shop.shop-try.ehos.example.com
 ```
 
-The first deployment in each new environment also puts the roles of the application in force there,
+The first deployment in each new environment also makes the roles of the application current there,
 so it needs `ehos.application.register` and `ehos.application.deploy`. To use the application at
 its address, bind yourself one of its roles in `shop-try` (step 9).
 
@@ -515,7 +515,7 @@ there.
 
 - **Who approves:** a person with the role `ehos.process_owner` on shop. The **administrator** binds
   it. The administrator of the application cannot.
-- **The first promotion needs one more role.** It puts the roles of shop in force in production, so
+- **The first promotion needs one more role.** It makes the roles of shop current in production, so
   its approver also needs `ehos.application.register` there. Each later promotion that changes the
   roles needs it too. The role `ehos.registrar` holds that capability alone:
 
@@ -568,8 +568,8 @@ It works when `ehosctl roles` lists `shop.clerk` held by you in `shop`, `product
 
 - **Refused for its scope:** an application's role is bound in one of its environments, so it
   takes both `--app` and `--env`.
-- **`not_in_force`:** no version with that role is in force in that environment. Deploy or promote
-  the application there first.
+- **`not_in_force`:** the environment has no current version, or its current version does not have
+  that role. Deploy or promote the application there first.
 
 ### Hand the application over to another developer
 

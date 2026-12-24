@@ -140,7 +140,7 @@ defmodule Ehosctl.Secrets do
           name: "delete",
           about:
             "Delete a secret and all its versions. EHOS refuses it while a deployment that " <>
-              "can be in force runs with the secret.",
+              "is pending, activating or active uses the secret.",
           args: secret,
           options: place,
           flags: [yes: [long: "--yes", help: "Delete without a question."]] ++ Output.json_flag()

@@ -106,7 +106,7 @@ The NOTE column says what is special about a role binding:
 
 - **ended**: the end of the role binding has passed, so it grants nothing. EHOS removes it soon.
 
-- **gone**: the version in force no longer has the role, so the role binding grants nothing.
+- **gone**: the current version no longer has the role, so the role binding grants nothing.
 - **beyond its owner**: the role of an agent grants more than its owner holds there. The agent
   gets only the capabilities that its owner holds there.
 - **adds nothing**: another role binding of the same person or agent includes this role there.
