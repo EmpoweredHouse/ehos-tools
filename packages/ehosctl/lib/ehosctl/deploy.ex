@@ -1278,7 +1278,7 @@ defmodule Ehosctl.Deploy do
         egress(Map.get(preview, "egress", [])),
         sign_in(preview["sign_in"], app, env),
         people(preview["people"], app, env),
-        mail(preview["mail"], preview["mail_in_force"], {env, installation}),
+        mail(preview["mail"], preview["mail_in_force"], {app, env, installation}),
         compute(preview["compute"], preview["room"], env),
         refusals(preview["refusals"], command)
       ]
@@ -1450,10 +1450,11 @@ defmodule Ehosctl.Deploy do
 
   defp people(nil, _app, _env), do: nil
 
-  defp people(%{"removes" => true}, _app, env),
+  defp people(%{"removes" => true}, app, env),
     do: [
-      "This deployment stops reading the people of the company. The current deployment in " <>
-        "#{env} asks to read them, and this one does not."
+      "This deployment does not ask to read the company's people, and a deployment of #{app} " <>
+        "that runs or starts in #{env} does. Once this deployment is active, #{app} cannot " <>
+        "read them."
     ]
 
   defp people(%{"adds" => true}, app, env),
@@ -1463,24 +1464,28 @@ defmodule Ehosctl.Deploy do
         "people agrees there."
     ]
 
-  defp people(%{"adds" => false}, _app, _env),
+  defp people(%{"adds" => false}, app, env),
     do: [
-      "This deployment reads the people of the company, as the current deployment there " <>
-        "does, after a person who manages people agrees."
+      "This deployment asks to read the company's people, as a deployment of #{app} that runs " <>
+        "or starts in #{env} does. #{app} reads the people only while a people agreement for " <>
+        "it holds there. A people agreement that holds now also covers this deployment."
     ]
 
   # eh-os D-140: what the deployment asks of mail, against the deployments in force there, in the
   # deploy page's words (`EhosWeb.DeployLive`). EHOS sends it, but only as far as the mail
   # agreement for the environment allows, once someone who holds `ehos.mail.manage` gives it.
+  # `mail_in_force` is the widest that those deployments ask together, so the words give it to the
+  # application, never to one deployment: no single one may ask for all of it.
   defp mail(nil, nil, _place), do: nil
 
-  defp mail(nil, in_force, {env, _installation}),
+  defp mail(nil, in_force, {app, env, _installation}),
     do: [
-      "This deployment asks to send no mail. The current deployment in #{env} asks to " <>
-        "#{asked(in_force)}, so the workload stops sending."
+      "This deployment asks to send no mail. Now, #{app} asks in #{env} to " <>
+        "#{asked(in_force)}. #{mail_counted(app, env)} Once this deployment is active, the " <>
+        "workload cannot send mail through EHOS."
     ]
 
-  defp mail(mail, nil, {env, installation}),
+  defp mail(mail, nil, {_app, env, installation}),
     do: [
       Output.mentioned([
         "This deployment asks to #{asked(mail)}. A person who holds ehos.mail.manage agrees " <>
@@ -1490,24 +1495,39 @@ defmodule Ehosctl.Deploy do
       ])
     ]
 
-  defp mail(mail, in_force, {env, _installation}) do
-    said =
-      [
-        level_change(in_force["level"], mail["level"]),
-        domains_change("adds replies to", mail["reply_domains"] -- in_force["reply_domains"]),
-        domains_change("drops replies to", in_force["reply_domains"] -- mail["reply_domains"])
-      ]
-      |> Enum.reject(&is_nil/1)
-      |> case do
-        [] -> "as the current deployment there does"
-        changes -> Enum.join(changes, "; ")
-      end
-
+  defp mail(mail, in_force, {app, env, _installation}) do
     [
-      "This deployment asks to #{asked(mail)}: #{said}. The workload sends only as far as " <>
-        "the mail agreement in #{env} allows."
+      "This deployment asks to #{asked(mail)}. #{mail_changes(mail, in_force, app, env)} " <>
+        "#{mail_counted(app, env)} The mail agreement in #{env} still limits what the " <>
+        "workload sends."
     ]
   end
+
+  defp mail_changes(mail, in_force, app, env) do
+    asks_now = "what #{app} asks in #{env} now"
+
+    [
+      level_change(in_force["level"], mail["level"], asks_now),
+      domains_change(
+        "It adds replies to",
+        mail["reply_domains"] -- in_force["reply_domains"],
+        "which #{app} does not ask for in #{env} now"
+      ),
+      domains_change(
+        "It drops replies to",
+        in_force["reply_domains"] -- mail["reply_domains"],
+        "which #{app} asks for in #{env} now"
+      )
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> "That is the same as #{asks_now}."
+      changes -> Enum.join(changes, " ")
+    end
+  end
+
+  defp mail_counted(app, env),
+    do: "EHOS counts together what each deployment of #{app} that runs or starts in #{env} asks."
 
   defp asked(mail), do: "send mail through EHOS " <> Ehosctl.Mail.whom(mail)
 
@@ -1541,16 +1561,16 @@ defmodule Ehosctl.Deploy do
 
   defp listed(domains), do: Ehosctl.Mail.listed(domains)
 
-  defp level_change("internal", "external"),
-    do: "wider than the current deployment, which writes only to the people of the company"
+  defp level_change("internal", "external", asks_now),
+    do: "That is wider than #{asks_now}: mail only to the people of the company."
 
-  defp level_change("external", "internal"),
-    do: "narrower than the current deployment, which writes to any address"
+  defp level_change("external", "internal", asks_now),
+    do: "That is narrower than #{asks_now}: mail to any address."
 
-  defp level_change(_same, _level), do: nil
+  defp level_change(_same, _level, _asks_now), do: nil
 
-  defp domains_change(_verb, []), do: nil
-  defp domains_change(verb, domains), do: "#{verb} #{listed(domains)}"
+  defp domains_change(_verb, [], _now), do: nil
+  defp domains_change(verb, domains, now), do: "#{verb} #{listed(domains)}, #{now}."
 
   defp refusals([], command), do: [Output.next([command])]
 

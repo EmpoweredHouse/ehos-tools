@@ -1580,8 +1580,9 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "This deployment stops reading the people of the company. The current deployment " <>
-                    "in staging asks to read them, and this one does not.\n\n"
+                  "This deployment does not ask to read the company's people, and a deployment of " <>
+                    "ledger that runs or starts in staging does. Once this deployment is active, " <>
+                    "ledger cannot read them.\n\n"
                 ), ""}
 
       preview_answer(provider, 200, preview(%{"people" => %{"adds" => false}}))
@@ -1590,8 +1591,10 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "This deployment reads the people of the company, as the current deployment " <>
-                    "there does, after a person who manages people agrees.\n\n"
+                  "This deployment asks to read the company's people, as a deployment of ledger " <>
+                    "that runs or starts in staging does. ledger reads the people only while a " <>
+                    "people agreement for it holds there. A people agreement that holds now also " <>
+                    "covers this deployment.\n\n"
                 ), ""}
     end
 
@@ -1606,10 +1609,20 @@ defmodule Ehosctl.DeployTest do
 
       internal = %{"level" => "internal", "reply_domains" => []}
 
+      together = %{
+        "level" => "external",
+        "reply_domains" => ["b.example.com", "a.example.com"]
+      }
+
       agree =
         "A person who holds ehos.mail.manage agrees in staging, on the Installation page or " <>
           "with `ehosctl mail agree --installation local`. The workload sends only as far as that mail agreement " <>
           "allows."
+
+      counted =
+        "EHOS counts together what each deployment of ledger that runs or starts in staging asks."
+
+      limits = "The mail agreement in staging still limits what the workload sends."
 
       cases = [
         {external, nil,
@@ -1619,23 +1632,37 @@ defmodule Ehosctl.DeployTest do
          "This deployment asks to send mail through EHOS only to the people of the company. " <>
            agree},
         {nil, internal,
-         "This deployment asks to send no mail. The current deployment in staging asks to send " <>
-           "mail through EHOS only to the people of the company, so the workload stops sending."},
+         "This deployment asks to send no mail. Now, ledger asks in staging to send mail " <>
+           "through EHOS only to the people of the company. #{counted} Once this deployment is " <>
+           "active, the workload cannot send mail through EHOS."},
         {external,
          %{"level" => "internal", "reply_domains" => ["example.com", "old.example.com"]},
          "This deployment asks to send mail through EHOS to any address, with replies to " <>
-           "example.com, support.example.com: wider than the current deployment, which writes " <>
-           "only to the people of the company; adds replies to support.example.com; drops " <>
-           "replies to old.example.com. The workload sends only as far as the mail agreement " <>
-           "in staging allows."},
+           "example.com, support.example.com. That is wider than what ledger asks in staging " <>
+           "now: mail only to the people of the company. It adds replies to " <>
+           "support.example.com, which ledger does not ask for in staging now. It drops " <>
+           "replies to old.example.com, which ledger asks for in staging now. " <>
+           "#{counted} #{limits}"},
         {internal, %{"level" => "external", "reply_domains" => []},
-         "This deployment asks to send mail through EHOS only to the people of the company: " <>
-           "narrower than the current deployment, which writes to any address. The workload " <>
-           "sends only as far as the mail agreement in staging allows."},
+         "This deployment asks to send mail through EHOS only to the people of the company. " <>
+           "That is narrower than what ledger asks in staging now: mail to any address. " <>
+           "#{counted} #{limits}"},
         {internal, internal,
-         "This deployment asks to send mail through EHOS only to the people of the company: as " <>
-           "the current deployment there does. The workload sends only as far as the mail " <>
-           "agreement in staging allows."}
+         "This deployment asks to send mail through EHOS only to the people of the company. " <>
+           "That is the same as what ledger asks in staging now. #{counted} #{limits}"},
+        # Two deployments that overlap: one asks for any address with replies to a.example.com, the
+        # other for internal mail with replies to b.example.com. EHOS gives the widest they ask
+        # together, which neither asks alone.
+        {nil, together,
+         "This deployment asks to send no mail. Now, ledger asks in staging to send mail " <>
+           "through EHOS to any address, with replies to a.example.com, b.example.com. " <>
+           "#{counted} Once this deployment is active, the workload cannot send mail through " <>
+           "EHOS."},
+        {%{"level" => "internal", "reply_domains" => ["b.example.com"]}, together,
+         "This deployment asks to send mail through EHOS only to the people of the company, " <>
+           "with replies to b.example.com. That is narrower than what ledger asks in staging " <>
+           "now: mail to any address. It drops replies to a.example.com, which ledger asks for " <>
+           "in staging now. #{counted} #{limits}"}
       ]
 
       for {mail, in_force, said} <- cases do
@@ -1674,6 +1701,18 @@ defmodule Ehosctl.DeployTest do
 
       {0, json, ""} = ehosctl(preview_of(file, ["--json"]), opts)
       assert JSON.decode!(json) == kept(preview(%{"mail" => mail}))
+
+      # So is one that a deployment there asks for.
+      preview_answer(provider, 200, preview(%{"mail" => internal, "mail_in_force" => mail}))
+
+      assert ehosctl(preview_of(file), opts) ==
+               {0,
+                printed_preview(
+                  file,
+                  "This deployment asks to send mail through EHOS only to the people of the " <>
+                    ~S(company. It drops replies to "ex\e[2Jample.com", which ledger asks for ) <>
+                    "in staging now. #{counted} #{limits}\n\n"
+                ), ""}
     end
 
     # eh-os D-143: the CPU and memory its containers ask for, and whether the environment's quota
