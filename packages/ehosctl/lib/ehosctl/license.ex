@@ -6,8 +6,9 @@ defmodule Ehosctl.License do
   D-212), as the console's License page does. Each call needs `ehos.license.manage` at the whole
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
-  `show` prints the identifier of the installation, its state, the license in force and each
-  license the installation holds, and, from an EHOS that reports, the license server, the last
+  `show` prints the identifier of the installation, its state, the license in force, each
+  Enterprise feature that EHOS knows and whether it is on (eh-os D-247), and each license the
+  installation holds, and, from an EHOS that reports, the license server, the last
   registration, and when the last report was sent and its result; the report itself, a signed
   JWT, only under `--json`. `install` reads the license from a file, or from stdin as `-`, and
   sends it as it is: EHOS checks it, with no connection to EmpoweredHouse. `register` asks EHOS
@@ -546,7 +547,7 @@ defmodule Ehosctl.License do
            "licenses" => Enum.map(licenses, &Map.take(&1, @fields)),
            "known_features" => known
          },
-         Map.merge(online(body), enterprise(body))
+         online(body) |> Map.merge(enterprise(body)) |> Map.merge(known(body))
        )}
     else
       Api.unexpected(installation)
@@ -578,6 +579,22 @@ defmodule Ehosctl.License do
       "report" => Map.take(body["report"], ~w(full next_at last))
     }
   end
+
+  # An EHOS before eh-os D-247 has no `features`; one after lists each Enterprise feature it knows,
+  # with its label and whether the license in force turns it on. A list ehosctl cannot read is
+  # read as none, as a field that only informs.
+  defp known(%{"features" => features}) when is_list(features) do
+    if Enum.all?(features, &feature?/1),
+      do: %{"features" => Enum.map(features, &Map.take(&1, ~w(name label on)))},
+      else: %{}
+  end
+
+  defp known(_body), do: %{}
+
+  defp feature?(%{"name" => name, "label" => label, "on" => on}),
+    do: is_binary(name) and is_binary(label) and is_boolean(on)
+
+  defp feature?(_feature), do: false
 
   # An EHOS before Enterprise requests has no `enterprise_request`; one after has it, `null` when the
   # installation has no request. A state outside the protocol's bounds is read as none, as the protocol
@@ -700,7 +717,7 @@ defmodule Ehosctl.License do
         [
           {"Installation identifier", Refusal.shown(reading["identifier"])},
           {"State", state(reading["state"])}
-          | in_force_fields(reading["in_force"])
+          | in_force_fields(reading["in_force"]) ++ feature_fields(reading)
         ],
         online_fields(reading)
       ]),
@@ -771,6 +788,19 @@ defmodule Ehosctl.License do
 
   defp last_report(nil), do: "never sent"
   defp last_report(last), do: "#{Output.date(last["sent_at"])}, #{Refusal.shown(last["result"])}"
+
+  defp feature_fields(%{"features" => features}),
+    do: [{"Enterprise features", feature_states(features)}]
+
+  defp feature_fields(_reading), do: []
+
+  defp feature_states([]), do: "none in this version of EHOS"
+
+  defp feature_states(features),
+    do: Enum.map_join(features, ", ", &"#{Refusal.shown(&1["label"])}: #{on(&1["on"])}")
+
+  defp on(true), do: "on"
+  defp on(false), do: "off"
 
   defp in_force_fields(nil), do: []
 

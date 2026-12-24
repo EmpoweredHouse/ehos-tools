@@ -65,6 +65,88 @@ defmodule Ehosctl.LicenseTest do
                 """, ""}
     end
 
+    test "lists each Enterprise feature the installation knows, and whether it is on",
+         %{provider: provider, opts: opts} do
+      features = [
+        %{
+          "name" => "sso",
+          "label" => "Sign-in through the company's identity provider",
+          "on" => true
+        },
+        %{"name" => "audit_export", "label" => "Export of the audit record", "on" => false}
+      ]
+
+      api(provider, "GET", "/api/v1/license", 200, %{
+        "identifier" => "installation-id",
+        "state" => "ee",
+        "in_force" => @ee,
+        "licenses" => [@ee],
+        "known_features" => ["sso", "audit_export"],
+        "features" => features
+      })
+
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+
+      assert stdout =~
+               "Enterprise features       Sign-in through the company's identity provider: on, " <>
+                 "Export of the audit record: off\n"
+
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+      assert Jason.decode!(json)["features"] == features
+    end
+
+    test "says that this version knows no Enterprise feature, and reads a list it cannot read as none",
+         %{provider: provider, opts: opts} do
+      reading = %{
+        "identifier" => "installation-id",
+        "state" => "ce",
+        "in_force" => %{@ce | "in_force" => true},
+        "licenses" => [%{@ce | "in_force" => true}],
+        "known_features" => [],
+        "features" => []
+      }
+
+      api(provider, "GET", "/api/v1/license", 200, reading)
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+      assert stdout =~ "Enterprise features       none in this version of EHOS\n"
+
+      api(provider, "GET", "/api/v1/license", 200, %{reading | "features" => [%{"name" => "sso"}]})
+
+      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
+      refute stdout =~ "Enterprise features       "
+    end
+
+    test "says EHOS's refusal of an action that needs an Enterprise feature that is off, and its state with --json",
+         %{provider: provider, opts: opts} do
+      message =
+        "The Enterprise license ended on 20 January 2030, so the example feature sso adds " <>
+          "nothing new. What it set up still holds. Ask an administrator of EHOS for a new " <>
+          "Enterprise license."
+
+      body = %{
+        "error" => "enterprise_required",
+        "feature" => "sso",
+        "state" => "lapsed",
+        "message" => message
+      }
+
+      api(provider, "GET", "/api/v1/license", 409, body)
+      assert ehosctl(~w(license show), opts) == {1, "", "ehosctl: #{message}\n"}
+
+      api(provider, "GET", "/api/v1/license", 409, body)
+      assert {1, "", json} = ehosctl(~w(license show --json), opts)
+
+      assert Jason.decode!(json) == %{
+               "error" => %{
+                 "code" => "enterprise_required",
+                 "feature" => "sso",
+                 "state" => "lapsed",
+                 "kind" => "failed",
+                 "message" => message
+               }
+             }
+    end
+
     test "says that an installation with no license is unregistered",
          %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/license", 200, %{

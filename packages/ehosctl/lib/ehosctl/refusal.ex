@@ -47,7 +47,7 @@ defmodule Ehosctl.Refusal do
              wider_than_asked domain_not_asked too_many_callers no_hosts hosts_changed
              callers_changed callers_not_held already_open already_ended too_many_sessions
              no_database outside_installation session_refused not_outside binding_ends
-             no_github_app)
+             no_github_app enterprise_required)
   @invalid ~w(invalid repository_required rejected invalid_image too_large across_the_line
               schema_too_long
               schema_too_long_elsewhere schema_reserved idempotency_key_required idempotency_key_invalid
@@ -104,11 +104,23 @@ defmodule Ehosctl.Refusal do
         code && sentence(code, %{})
       ]) || unexplained(where, status, code)
 
-    coded(kind, message, code)
+    coded(kind, message, code, body)
   end
 
-  defp coded(kind, message, nil), do: {:error, kind, message}
-  defp coded(kind, message, code), do: {:error, kind, message, %{"code" => code}}
+  defp coded(kind, message, nil, _body), do: {:error, kind, message}
+
+  defp coded(kind, message, code, body),
+    do: {:error, kind, message, Map.put(beside(code, body), "code", code)}
+
+  # What a refusal names beside its code, for a script to read: the Enterprise feature that is
+  # off, and why (`not_licensed`, `starts_later` or `lapsed`).
+  defp beside("enterprise_required", %{} = body),
+    do:
+      body
+      |> Map.take(["feature", "state"])
+      |> Map.filter(fn {_key, value} -> is_binary(value) end)
+
+  defp beside(_code, _body), do: %{}
 
   @doc """
   `error` with `more` added to its message, keeping what it carries for `--json`, and added to the
