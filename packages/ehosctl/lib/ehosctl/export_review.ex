@@ -24,8 +24,8 @@ defmodule Ehosctl.ExportReview do
 
   # As many code points of a label as are shown.
   @label_shown 60
-  # Blank characters, some of which Unicode counts as letters or symbols.
-  @blanks ~r/[\p{Z}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]+/u
+  # Blank characters, some of which Unicode counts as letters or symbols, each with the marks on it.
+  @blanks ~r/(?:[\p{Z}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}\x{1D159}]\p{M}*)+/u
 
   @doc """
   Whether `state` is what EHOS says of the export document of a build or of a side of a promotion:

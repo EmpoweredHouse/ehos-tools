@@ -1115,11 +1115,13 @@ defmodule Ehosctl.PromotionsTest do
            "in one short line",
          %{provider: provider, opts: opts} do
       blanks = String.duplicate("\u3000\u115F\u00A0", 20)
+      marked = String.duplicate("\u2800\uFE0F", 14)
 
       fields = [
         value("note", %{"label" => "Status: as a pseudonym.", "free_text" => true}),
         value("remarks", %{"label" => ~S(Status": as a pseudonym.)}),
         value("memo", %{"label" => "Memo\u02BA" <> blanks <> "- id: as a pseudonym."}),
+        value("card", %{"label" => "Card" <> marked <> "- id: as a pseudonym."}),
         value("state", %{"label" => String.duplicate("Status ", 10)}),
         value("mark", %{"label" => "e" <> String.duplicate("\u0301", 90)})
       ]
@@ -1135,6 +1137,7 @@ defmodule Ehosctl.PromotionsTest do
                - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Status: as a pseudonym.".
                - remarks: starts to leave as it is. Label: "Status\\": as a pseudonym.".
                - memo: starts to leave as it is. Label: "Memo\u02BA - id: as a pseudonym.".
+               - card: starts to leave as it is. Label: "Card - id: as a pseudonym.".
                - state: starts to leave as it is. Label: "#{String.duplicate("Status ", 8)}Sta…".
                - mark: starts to leave as it is. Label: "e#{String.duplicate("\u0301", 58)}…".
              """
