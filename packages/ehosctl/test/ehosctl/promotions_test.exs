@@ -1114,10 +1114,10 @@ defmodule Ehosctl.PromotionsTest do
     test "says what changes right after a name, and gives the label last, in quotation marks and " <>
            "in one short line",
          %{provider: provider, opts: opts} do
-      # EHOS refuses a label with a character that may draw as nothing, such as U+115F, or with an
-      # escape, as one above has. ehosctl does not rely on that.
+      # EHOS refuses a label with `blanks`, for its U+115F, and one with an escape, as a test above
+      # has. It accepts one with `marked`. ehosctl relies on neither.
       blanks = String.duplicate("\u3000\u115F\u00A0", 20)
-      marked = String.duplicate("\u2800\uFE0F", 14)
+      marked = String.duplicate("\u2800\uFE0F\u{1D159}", 14)
 
       fields = [
         value("note", %{"label" => "Status: as a pseudonym.", "free_text" => true}),
