@@ -6575,7 +6575,7 @@ defmodule EhosPlatform.InstallTest do
             {%{"existingSecret" => "ehos-second-factor-key-restored"},
              "ehos-second-factor-key-restored"},
             {%{"existingSecret" => ""}, nil},
-            {%{"existingSecret" => 1234}, nil},
+            {%{"existingSecret" => 1234}, "1234"},
             {%{}, nil},
             {nil, nil}
           ] do
