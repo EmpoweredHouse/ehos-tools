@@ -898,8 +898,8 @@ defmodule Ehosctl.Output do
   Prints an error on stderr, as words or as a JSON object, and returns its kind's exit code.
 
   Under `--json`, the object is `{"error": {"kind", "message"}}`, and the fields of `refusal`
-  beside them: EHOS's `code`, and at a count of ephemeral environments the environments that hold
-  it (`Ehosctl.AtCount`), so a script matches a refusal by its code, not its sentence. As words,
+  beside them: EHOS's `code`, at a count of ephemeral environments the environments that hold
+  it (`Ehosctl.AtCount`), and for `enterprise_required` the feature and its state, so a script matches a refusal by its code, not its sentence. As words,
   the message already says what `refusal` holds; where it says more than the sentence, as the
   environments at the count, `refusal`'s `"message"` is the sentence `--json` prints.
 

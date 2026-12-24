@@ -265,6 +265,12 @@ defmodule Ehosctl.RefusalTest do
     assert Refusal.ehos(%{status: 409, body: body}, "EHOS") ==
              {:error, :failed, message,
               %{"code" => "enterprise_required", "feature" => "sso", "state" => "not_licensed"}}
+
+    # A state outside the three EHOS gives, and a feature that is no string, are left out.
+    odd = %{body | "state" => "gold", "feature" => ["sso"]}
+
+    assert Refusal.ehos(%{status: 409, body: odd}, "EHOS") ==
+             {:error, :failed, message, %{"code" => "enterprise_required"}}
   end
 
   test "every code refusals.md names has its kind" do

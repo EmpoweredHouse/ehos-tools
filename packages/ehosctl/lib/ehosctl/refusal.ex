@@ -89,7 +89,9 @@ defmodule Ehosctl.Refusal do
   no sentence of its own.
 
   A refusal with EHOS's code carries it, as `"code"`, for `--json` to print beside the kind and
-  the sentence (ehos-tools#781).
+  the sentence (ehos-tools#781). `enterprise_required` also carries the Enterprise feature that is
+  off and its state, as `"feature"` and `"state"`; a state outside the three EHOS gives is left
+  out.
   """
   @spec ehos(HTTP.answer(), String.t()) :: error()
   def ehos(%{status: status, body: body}, where) do
@@ -114,11 +116,14 @@ defmodule Ehosctl.Refusal do
 
   # What a refusal names beside its code, for a script to read: the Enterprise feature that is
   # off, and why (`not_licensed`, `starts_later` or `lapsed`).
-  defp beside("enterprise_required", %{} = body),
-    do:
-      body
-      |> Map.take(["feature", "state"])
-      |> Map.filter(fn {_key, value} -> is_binary(value) end)
+  defp beside("enterprise_required", %{} = body) do
+    body
+    |> Map.take(["feature", "state"])
+    |> Map.filter(fn
+      {"state", state} -> state in ~w(not_licensed starts_later lapsed)
+      {"feature", feature} -> is_binary(feature)
+    end)
+  end
 
   defp beside(_code, _body), do: %{}
 

@@ -76,44 +76,56 @@ defmodule Ehosctl.LicenseTest do
         %{"name" => "audit_export", "label" => "Export of the audit record", "on" => false}
       ]
 
-      api(provider, "GET", "/api/v1/license", 200, %{
+      reading = %{
         "identifier" => "installation-id",
         "state" => "ee",
         "in_force" => @ee,
         "licenses" => [@ee],
         "known_features" => ["sso", "audit_export"],
         "features" => features
-      })
-
-      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
-
-      assert stdout =~
-               "Enterprise features       Sign-in through the company's identity provider: on, " <>
-                 "Export of the audit record: off\n"
-
-      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
-      assert Jason.decode!(json)["features"] == features
-    end
-
-    test "says that this version knows no Enterprise feature, and reads a list it cannot read as none",
-         %{provider: provider, opts: opts} do
-      reading = %{
-        "identifier" => "installation-id",
-        "state" => "ce",
-        "in_force" => %{@ce | "in_force" => true},
-        "licenses" => [%{@ce | "in_force" => true}],
-        "known_features" => [],
-        "features" => []
       }
 
       api(provider, "GET", "/api/v1/license", 200, reading)
-      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
-      assert stdout =~ "Enterprise features       none in this version of EHOS\n"
 
-      api(provider, "GET", "/api/v1/license", 200, %{reading | "features" => [%{"name" => "sso"}]})
+      assert ehosctl(~w(license show), opts) ==
+               {0,
+                """
+                Installation identifier   installation-id
+                State                     Enterprise
+                Organization              Kestrow
+                Features                  sso
+                Valid until               16 December 2027, 10:00 UTC
+                Report                    every 7 days
+                Enterprise features       Sign-in through the company's identity provider: on, Export of the audit record: off
 
-      assert {0, stdout, ""} = ehosctl(~w(license show), opts)
-      refute stdout =~ "Enterprise features       "
+                EDITION     FEATURES  FROM                         UNTIL                        IN FORCE
+                Enterprise  sso       16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
+                """, ""}
+
+      api(provider, "GET", "/api/v1/license", 200, reading)
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+      assert Jason.decode!(json) == reading
+    end
+
+    test "says that this version of EHOS knows no Enterprise feature",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, community(%{"features" => []}))
+
+      assert ehosctl(~w(license show), opts) ==
+               {0, community_shown(["none in this version of EHOS"]), ""}
+    end
+
+    test "reads a list of features it cannot read as none, and the rest of the reading",
+         %{provider: provider, opts: opts} do
+      for features <- [
+            "sso",
+            [1],
+            [%{"name" => "sso"}],
+            [%{"name" => "sso", "label" => "Single sign-on", "on" => "yes"}]
+          ] do
+        api(provider, "GET", "/api/v1/license", 200, community(%{"features" => features}))
+        assert ehosctl(~w(license show), opts) == {0, community_shown([]), ""}
+      end
     end
 
     test "says EHOS's refusal of an action that needs an Enterprise feature that is off, and its state with --json",
@@ -1037,5 +1049,37 @@ defmodule Ehosctl.LicenseTest do
     stub(Ehosctl.TerminalMock, :read_input, fn count ->
       binary_part(input, 0, min(count, byte_size(input)))
     end)
+  end
+
+  # A reading with a Community license in force, and `more` in it.
+  defp community(more) do
+    Map.merge(
+      %{
+        "identifier" => "installation-id",
+        "state" => "ce",
+        "in_force" => %{@ce | "in_force" => true},
+        "licenses" => [%{@ce | "in_force" => true}],
+        "known_features" => []
+      },
+      more
+    )
+  end
+
+  # What `license show` prints of `community/1`, with an "Enterprise features" line for each of
+  # `features`, none or one.
+  defp community_shown(features) do
+    lines = Enum.map_join(features, fn said -> "Enterprise features       #{said}\n" end)
+
+    """
+    Installation identifier   installation-id
+    State                     Community
+    Organization              Kestrow
+    Features                  no Enterprise features
+    Valid until               no end
+    Report                    every 7 days
+    #{lines}
+    EDITION    FEATURES                FROM                         UNTIL   IN FORCE
+    Community  no Enterprise features  16 December 2026, 10:00 UTC  no end  yes
+    """
   end
 end

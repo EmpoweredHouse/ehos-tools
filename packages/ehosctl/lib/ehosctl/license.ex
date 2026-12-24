@@ -7,7 +7,7 @@ defmodule Ehosctl.License do
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
   `show` prints the identifier of the installation, its state, the license in force, each
-  Enterprise feature that EHOS knows and whether it is on (eh-os D-247), and each license the
+  Enterprise feature that EHOS knows and whether it is on, and each license the
   installation holds, and, from an EHOS that reports, the license server, the last
   registration, and when the last report was sent and its result; the report itself, a signed
   JWT, only under `--json`. `install` reads the license from a file, or from stdin as `-`, and
@@ -547,7 +547,7 @@ defmodule Ehosctl.License do
            "licenses" => Enum.map(licenses, &Map.take(&1, @fields)),
            "known_features" => known
          },
-         online(body) |> Map.merge(enterprise(body)) |> Map.merge(known(body))
+         online(body) |> Map.merge(enterprise(body)) |> Map.merge(feature_list(body))
        )}
     else
       Api.unexpected(installation)
@@ -583,13 +583,13 @@ defmodule Ehosctl.License do
   # An EHOS before eh-os D-247 has no `features`; one after lists each Enterprise feature it knows,
   # with its label and whether the license in force turns it on. A list ehosctl cannot read is
   # read as none, as a field that only informs.
-  defp known(%{"features" => features}) when is_list(features) do
+  defp feature_list(%{"features" => features}) when is_list(features) do
     if Enum.all?(features, &feature?/1),
       do: %{"features" => Enum.map(features, &Map.take(&1, ~w(name label on)))},
       else: %{}
   end
 
-  defp known(_body), do: %{}
+  defp feature_list(_body), do: %{}
 
   defp feature?(%{"name" => name, "label" => label, "on" => on}),
     do: is_binary(name) and is_binary(label) and is_boolean(on)
