@@ -1580,9 +1580,9 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "This deployment does not ask to read the company's people, and a deployment of " <>
-                    "ledger that runs or starts in staging does. Once this deployment is active, " <>
-                    "ledger cannot read them.\n\n"
+                  "A deployment of ledger that runs or starts in staging asks to read the " <>
+                    "company's people with people: read, and this one does not. Once this " <>
+                    "deployment is active, ledger cannot read them.\n\n"
                 ), ""}
 
       preview_answer(provider, 200, preview(%{"people" => %{"adds" => false}}))

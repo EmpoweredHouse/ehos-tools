@@ -1450,11 +1450,13 @@ defmodule Ehosctl.Deploy do
 
   defp people(nil, _app, _env), do: nil
 
+  # Also a deployment that asks for the people in parts (`ehos.yaml/v9`, eh-os D-259), which reads
+  # nobody yet: so the words name `people: read`, and do not say that this one asks for nothing.
   defp people(%{"removes" => true}, app, env),
     do: [
-      "This deployment does not ask to read the company's people, and a deployment of #{app} " <>
-        "that runs or starts in #{env} does. Once this deployment is active, #{app} cannot " <>
-        "read them."
+      "A deployment of #{app} that runs or starts in #{env} asks to read the company's people " <>
+        "with people: read, and this one does not. Once this deployment is active, #{app} " <>
+        "cannot read them."
     ]
 
   defp people(%{"adds" => true}, app, env),
