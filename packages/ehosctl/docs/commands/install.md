@@ -355,13 +355,14 @@ keeps it. If you restore a copy of the governance database, EHOS needs the key t
 With another key, EHOS refuses every code from an app that people added before.
 
 To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
-Base64, as EHOS made them. EHOS does not start with another form of the key.
+Base64, as EHOS made them. EHOS does not start with another form of the key. With the tunnel open,
+run this command with the name of your installation in place of `acme`:
 
 ```sh
-kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
+kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
 ```
 
-Then delete the file from your computer. Do not keep the key beside a copy of the governance
+kubectl says that it created the Secret. Only then delete the file from your computer. Do not keep the key beside a copy of the governance
 database: together, they give the secrets of the phones.
 
 After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
