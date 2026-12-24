@@ -354,9 +354,19 @@ encrypts the secret of each phone with the key of second factors. The chart make
 keeps it. If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
 With another key, EHOS refuses every code from an app that people added before.
 
-To give EHOS that key, put it in a Secret in `ehos-system`, under `second-factor-key`. Name the
-Secret in the chart's `governance.secondFactorKey.existingSecret` with Helm. `install` and `upgrade`
-have no option for the name. They keep the name that the installation has.
+To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
+Base64, as EHOS made them. EHOS does not start with another form of the key.
+
+```sh
+kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
+```
+
+Then delete the file from your computer. Do not keep the key beside a copy of the governance
+database: together, they give the secrets of the phones.
+
+After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
+Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
+has.
 
 ## What install refuses
 

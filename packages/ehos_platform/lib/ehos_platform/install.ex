@@ -2044,9 +2044,9 @@ defmodule EhosPlatform.Install do
   defp owner_read(owner), do: if(github_owner?(owner), do: owner)
 
   # eh-os D-257: empty for the Secret the chart makes. Helm's `--set` reads a name of digits as a
-  # number, which the chart quotes, so the revision runs with that Secret.
+  # number, which the chart quotes, so the revision runs with that Secret; it takes 0 as empty.
   defp secret_name(name) when is_binary(name) and name != "", do: name
-  defp secret_name(name) when is_integer(name), do: Integer.to_string(name)
+  defp secret_name(name) when is_integer(name) and name != 0, do: Integer.to_string(name)
   defp secret_name(_none), do: nil
 
   @doc """
