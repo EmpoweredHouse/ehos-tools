@@ -2139,6 +2139,34 @@ defmodule EhosPlatform.InstallTest do
              )
     end
 
+    test "does not advise against the chart's Secret when the caller asks for it", %{
+      opts: opts,
+      dir: dir
+    } do
+      test = self()
+
+      opts =
+        Keyword.merge(opts,
+          progress: &send(test, {:progress, &1}),
+          second_factor_key_secret: nil
+        )
+
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> second_factor_named(if Process.get(:charted), do: "", else: "office-key") end},
+        {{:kubectl, ["get", "secret", "office-key"]},
+         {Jason.encode!(second_factor("the company's key")), 0}}
+        | second_factor_answers(@second_factor, @second_factor)
+      ])
+
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+
+      refute Enum.any?(
+               drain(),
+               &match?({:progress, {:warning, "EHOS now reads" <> _rest, _}}, &1)
+             )
+    end
+
     test "says nothing of a new Secret's name that holds the same key of second factors",
          %{opts: opts, dir: dir} do
       record_calls([

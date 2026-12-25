@@ -316,8 +316,10 @@ defmodule EhosPlatform.Install do
       0.30.0 and 0.31.0, the list refused.
     * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
       of second factors (eh-os D-257), written into the chart's
-      `governance.secondFactorKey.existingSecret`, as `installed/1` reads it back. None leaves it
-      to the chart, which makes a Secret of its own and keeps it.
+      `governance.secondFactorKey.existingSecret`, as `installed/1` reads it back. None, or `nil`,
+      leaves it to the chart, which makes a Secret of its own and keeps it. A caller that leaves
+      the option out is warned through `:progress` when EHOS then reads another key from another
+      Secret than before; one that gives it, `nil` included, asked for that Secret.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -473,7 +475,7 @@ defmodule EhosPlatform.Install do
            second_factor_change(
              keys_before.second_factor,
              keys_after.second_factor,
-             Keyword.get(opts, :second_factor_key_secret)
+             second_factor_given(opts)
            ),
          :ok <- untold(dir, :second_factor_key, second_factor not in [:kept, :none]),
          :ok <- second_factor_replaced(target, second_factor),
@@ -558,8 +560,8 @@ defmodule EhosPlatform.Install do
   # another key from another Secret, `:unread` when that cannot be told after the chart, and
   # `:none` for an EHOS that has no such key, one before 0.48.0.
   #
-  # A Secret the caller named, `given`, replaced none: `from` is the last revision's, which may
-  # have failed, and then the run puts back the key EHOS had.
+  # A Secret the caller asked for, `given`, replaced none: `from` is the last revision's, which
+  # may have failed, and then the run puts back the key EHOS had.
   defp second_factor_change(_before, :unread, _given), do: :unread
   defp second_factor_change(_before, {_name, nil}, _given), do: :none
   defp second_factor_change({_name, hash}, {_name_after, hash}, _given), do: :kept
@@ -569,6 +571,15 @@ defmodule EhosPlatform.Install do
        do: {:replaced, from, to}
 
   defp second_factor_change(_before, _after, _given), do: :new
+
+  # The Secret the caller asked for: `nil` in the option is the chart's own, and `:none` is a caller
+  # that said nothing, which may not know that it drops a name.
+  defp second_factor_given(opts) do
+    case Keyword.fetch(opts, :second_factor_key_secret) do
+      {:ok, name} -> name || @second_factor_key
+      :error -> :none
+    end
+  end
 
   # Said at once, not in the report: a run that fails after the chart gives no report, and the
   # next one no longer sees the first Secret's name.

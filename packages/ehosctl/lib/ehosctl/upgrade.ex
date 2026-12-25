@@ -9,8 +9,8 @@ defmodule Ehosctl.Upgrade do
   the target, as `ehosctl changelog` prints them, and:
 
     * refuses a lower version unless `--allow-downgrade`, since migrations do not run backwards;
-    * changes nothing for the version that runs, which `install` installs again, and warns once of
-      the key of second factors, as an install does;
+    * changes nothing for the version that runs, which `install` installs again, and warns
+      once of the key of second factors, and again of a new key that an earlier run could not name;
     * asks first when a release on the way changes the governance database (`migrates` in its
       `release.json`, or none said), since EHOS keeps no backup of it (eh-os#249), and before any
       downgrade; `--yes` answers, and with no answer nothing changes.

@@ -354,15 +354,14 @@ encrypts the secret of each phone with the key of second factors. The chart make
 keeps it. If you lose the server, you lose the key also.
 
 `install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
-first time that they see it from your computer, and each time that it is new. Copy the key to the
-recovery kit of the company that owns the installation. Do not keep it beside a copy of the
-governance database. The
+first time that they see it from your computer, and each time that their run makes or changes it.
+Copy the key to the recovery kit of the company that owns the installation. Do not keep it beside a
+copy of the governance database. The
 [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors)
 gives the command.
 
-If EHOS starts to read another key from another Secret, `install` and `upgrade` name both Secrets.
-EHOS then refuses each code from an app that a person added with the first key. The warning says how
-to go back to the first key.
+`ehosctl` sees a new key only when its own run makes or changes the key. If you change the key or
+name another Secret with Helm, copy the new key to the recovery kit yourself.
 
 ## Keep the key of second factors in a Secret of your own
 
