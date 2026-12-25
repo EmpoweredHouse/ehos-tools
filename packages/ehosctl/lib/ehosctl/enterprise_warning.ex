@@ -64,13 +64,21 @@ defmodule Ehosctl.EnterpriseWarning do
   @spec line(String.t(), warning(), String.t()) :: {String.t(), String.t()}
   def line(name, {:ends, date}, show) do
     {"The Enterprise license of #{name} ends on #{day(date)}.",
-     "Run `#{show}` for the Enterprise features that then add nothing new."}
+     run(show, "for the Enterprise features that then add nothing new.")}
   end
 
   def line(name, {:ended, date}, show) do
     {"The Enterprise license of #{name} ended on #{day(date)}.",
-     "Run `#{show}` for the Enterprise features that add nothing new now."}
+     run(show, "for the Enterprise features that add nothing new now.")}
   end
+
+  # The command as a person pastes it, or the sentence without it when it cannot be printed.
+  defp run(show, rest),
+    do:
+      Ehosctl.Output.mentioned(
+        ["Run ", {:command, show}, " " <> rest],
+        "Show the license of the installation for the Enterprise features."
+      )
 
   defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 end

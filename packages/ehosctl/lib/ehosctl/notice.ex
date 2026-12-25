@@ -119,7 +119,7 @@ defmodule Ehosctl.Notice do
     # Nothing is asked, and no once-a-day warning said, unless the cache can be written first: a
     # cache directory that cannot keep what was learned would mean asking GitHub, and saying so,
     # after every command.
-    pending = enterprise(cache, chosen, now)
+    pending = enterprise(cache, context, now)
 
     written? =
       Enum.any?([stale, daily(cache, chosen, now), pending], &(&1 != [])) and
@@ -157,11 +157,14 @@ defmodule Ehosctl.Notice do
   end
 
   # eh-os D-247: the warning before the Enterprise license ends, from the header of an answer this
-  # command read, at most once a day for each installation.
-  defp enterprise(_cache, nil, _now), do: []
+  # command read, at most once a day for each installation. Not after a `license` command, whose
+  # `show` prints the warning itself and whose `install` may have just ended it: a later command
+  # says it.
+  defp enterprise(_cache, %{installation: nil}, _now), do: []
 
-  defp enterprise(cache, {name, %{"url" => url}} = chosen, now) do
+  defp enterprise(cache, %{installation: {name, %{"url" => url}} = chosen} = context, now) do
     with warning when warning != nil <- EnterpriseWarning.take(url),
+         false <- context.command == :license,
          false <- recent?(cache.installations[url][:enterprise_told_at], now) do
       [EnterpriseWarning.line(name, warning, Config.command("ehosctl license show", chosen))]
     else

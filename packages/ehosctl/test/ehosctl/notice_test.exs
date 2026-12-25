@@ -532,17 +532,17 @@ defmodule Ehosctl.NoticeTest do
       ends(provider, "ehos-enterprise-ends", "2026-11-10")
       opts = Keyword.put(opts, :notice, notice)
 
-      {0, plain, said} = ehosctl(~w(license show), opts)
+      {0, plain, said} = ehosctl(["roles"], opts)
       assert said == announced(provider) <> released() <> ends_line("ends on 10 November 2026")
 
       # An hour later, nothing: it was said today.
       earlier(dir, 1)
-      assert ehosctl(~w(license show), opts) == {0, plain, announced(provider)}
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
 
       # A day later, again.
       earlier(dir, 24)
 
-      assert ehosctl(~w(license show), opts) ==
+      assert ehosctl(["roles"], opts) ==
                {0, plain,
                 announced(provider) <> released() <> ends_line("ends on 10 November 2026")}
     end
@@ -553,38 +553,58 @@ defmodule Ehosctl.NoticeTest do
       opts = Keyword.put(opts, :notice, notice)
 
       ends(provider, "ehos-enterprise-ended", "2026-10-01")
-      assert {0, _plain, said} = ehosctl(~w(license show), opts)
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
       assert said == announced(provider) <> released() <> ended_line("ended on 1 October 2026")
 
       File.rm!(Path.join(dir, "notice.json"))
       ends(provider, "ehos-enterprise-ends", "soon")
-      assert {0, _plain, said} = ehosctl(~w(license show), opts)
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
       assert said == announced(provider) <> released()
 
       File.rm!(Path.join(dir, "notice.json"))
-      api(provider, "GET", "/api/v1/license", 200, @community)
-      assert {0, _plain, said} = ehosctl(~w(license show), opts)
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1/me/roles", fn _ ->
+        {200, %{"roles" => []}}
+      end)
+
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
       assert said == announced(provider) <> released()
+    end
+
+    test "says nothing after a license command, which shows the warning itself, and says it " <>
+           "after the next command",
+         %{provider: provider, opts: opts, notice: notice} do
+      ends(provider, "ehos-enterprise-ends", "2026-11-10")
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1/license", fn _ ->
+        {200, [{"ehos-enterprise-ends", "2026-11-10"}], @community}
+      end)
+
+      opts = Keyword.put(opts, :notice, notice)
+
+      assert {0, _shown, said} = ehosctl(~w(license show), opts)
+      assert said == announced(provider) <> released()
+
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
+      assert said == announced(provider) <> ends_line("ends on 10 November 2026")
     end
 
     test "never under --json or in CI", %{provider: provider, opts: opts, notice: notice} do
       ends(provider, "ehos-enterprise-ends", "2026-11-10")
 
-      {0, json, ""} = ehosctl(~w(license show --json), opts)
-
-      assert ehosctl(~w(license show --json), Keyword.put(opts, :notice, notice)) ==
-               {0, json, ""}
+      {0, json, ""} = ehosctl(["roles", "--json"], opts)
+      assert ehosctl(["roles", "--json"], Keyword.put(opts, :notice, notice)) == {0, json, ""}
 
       stub_env(Map.put(@env, "CI", "1"))
-      plain = ehosctl(~w(license show), opts)
-      assert ehosctl(~w(license show), Keyword.put(opts, :notice, notice)) == plain
+      plain = ehosctl(["roles"], opts)
+      assert ehosctl(["roles"], Keyword.put(opts, :notice, notice)) == plain
     end
   end
 
-  # `GET /api/v1/license` answers with the Enterprise header `name` set to `day`.
+  # `GET /api/v1/me/roles` answers no roles, with the Enterprise header `name` set to `day`.
   defp ends(provider, name, day) do
-    FakeProvider.stub_api(provider, "GET", "/api/v1/license", fn _ ->
-      {200, [{name, day}], @community}
+    FakeProvider.stub_api(provider, "GET", "/api/v1/me/roles", fn _ ->
+      {200, [{name, day}], %{"roles" => []}}
     end)
   end
 
