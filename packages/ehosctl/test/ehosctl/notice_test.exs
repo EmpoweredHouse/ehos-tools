@@ -506,6 +506,120 @@ defmodule Ehosctl.NoticeTest do
     end
   end
 
+  # eh-os D-247: EHOS sends the day the Enterprise license ends, or ended, in a header of each
+  # answer to a person; the notice says it at most once a day for each installation.
+  describe "while the Enterprise license ends soon or has ended" do
+    @community %{
+      "identifier" => "installation-id",
+      "state" => "ee",
+      "in_force" => nil,
+      "licenses" => [],
+      "known_features" => []
+    }
+
+    setup %{provider: provider, opts: opts} do
+      login!(provider, opts)
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1", fn _ ->
+        {200, %{@described | "requires" => %{}}}
+      end)
+
+      :ok
+    end
+
+    test "says the end once a day, after a command whose answer carried it",
+         %{provider: provider, opts: opts, notice: notice, cache_dir: dir} do
+      ends(provider, "ehos-enterprise-ends", "2026-11-10")
+      opts = Keyword.put(opts, :notice, notice)
+
+      {0, plain, said} = ehosctl(["roles"], opts)
+      assert said == announced(provider) <> released() <> ends_line("ends on 10 November 2026")
+
+      # An hour later, nothing: it was said today.
+      earlier(dir, 1)
+      assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
+
+      # A day later, again.
+      earlier(dir, 24)
+
+      assert ehosctl(["roles"], opts) ==
+               {0, plain,
+                announced(provider) <> released() <> ends_line("ends on 10 November 2026")}
+    end
+
+    test "says that it ended, and nothing for an answer with no header or a header that is " <>
+           "not a day",
+         %{provider: provider, opts: opts, notice: notice, cache_dir: dir} do
+      opts = Keyword.put(opts, :notice, notice)
+
+      ends(provider, "ehos-enterprise-ended", "2026-10-01")
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
+      assert said == announced(provider) <> released() <> ended_line("ended on 1 October 2026")
+
+      File.rm!(Path.join(dir, "notice.json"))
+      ends(provider, "ehos-enterprise-ends", "soon")
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
+      assert said == announced(provider) <> released()
+
+      File.rm!(Path.join(dir, "notice.json"))
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1/me/roles", fn _ ->
+        {200, %{"roles" => []}}
+      end)
+
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
+      assert said == announced(provider) <> released()
+    end
+
+    test "says nothing after a license command, which shows the warning itself, and says it " <>
+           "after the next command",
+         %{provider: provider, opts: opts, notice: notice} do
+      ends(provider, "ehos-enterprise-ends", "2026-11-10")
+
+      FakeProvider.stub_api(provider, "GET", "/api/v1/license", fn _ ->
+        {200, [{"ehos-enterprise-ends", "2026-11-10"}], @community}
+      end)
+
+      opts = Keyword.put(opts, :notice, notice)
+
+      assert {0, _shown, said} = ehosctl(~w(license show), opts)
+      assert said == announced(provider) <> released()
+
+      assert {0, _plain, said} = ehosctl(["roles"], opts)
+      assert said == announced(provider) <> ends_line("ends on 10 November 2026")
+    end
+
+    test "never under --json or in CI", %{provider: provider, opts: opts, notice: notice} do
+      ends(provider, "ehos-enterprise-ends", "2026-11-10")
+
+      {0, json, ""} = ehosctl(["roles", "--json"], opts)
+      assert ehosctl(["roles", "--json"], Keyword.put(opts, :notice, notice)) == {0, json, ""}
+
+      stub_env(Map.put(@env, "CI", "1"))
+      plain = ehosctl(["roles"], opts)
+      assert ehosctl(["roles"], Keyword.put(opts, :notice, notice)) == plain
+    end
+  end
+
+  # `GET /api/v1/me/roles` answers no roles, with the Enterprise header `name` set to `day`.
+  defp ends(provider, name, day) do
+    FakeProvider.stub_api(provider, "GET", "/api/v1/me/roles", fn _ ->
+      {200, [{name, day}], %{"roles" => []}}
+    end)
+  end
+
+  defp ends_line(said) do
+    "\e[33m! The Enterprise license of local #{said}.\e[0m\n" <>
+      "  Run `ehosctl license show --installation local` for the Enterprise features that " <>
+      "then add nothing new.\n"
+  end
+
+  defp ended_line(said) do
+    "\e[33m! The Enterprise license of local #{said}.\e[0m\n" <>
+      "  Run `ehosctl license show --installation local` for the Enterprise features that " <>
+      "add nothing new now.\n"
+  end
+
   # The notice's warning while no license is in force on the installation `name`.
   defp no_license(provider, name) do
     "\e[33m! No license is in force on #{name}.\e[0m\n" <>

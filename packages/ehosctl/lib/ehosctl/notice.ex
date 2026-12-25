@@ -13,6 +13,11 @@ defmodule Ehosctl.Notice do
   sign-in, since EHOS records each refused read. Each sign-in keeps its own state, which a
   403 or a 404 forgets. Saying it from the cache writes nothing.
 
+  At most once a day for each installation, it also says that the installation's Enterprise
+  license ends soon or has ended, when an answer the command read carried the header of that
+  warning (`Ehosctl.EnterpriseWarning`, eh-os D-247), and names `ehosctl license show` for the
+  features. When it said so last is kept as the installation's `enterprise_told_at`.
+
   It never gets in the way:
 
     * it stays silent in CI (`CI` set to anything), under `--json`, when stderr is not a
@@ -38,6 +43,7 @@ defmodule Ehosctl.Notice do
    "ehosctl": {"checked_at": "2026-10-11T09:00:00Z", "newest": "0.2.0"},
    "installations": {"https://ehos.example.com": {"checked_at": "…", "version": "0.5.0",
                      "requires": ">= 0.3.0-dev", "produces": ["ehos.api/v1"],
+                     "enterprise_told_at": "2026-10-11T09:00:00Z",
                      "licenses": {"<signed_in_at of a sign-in>": {"checked_at": "…",
                                   "read_at": "…", "state": "unregistered", "server": true,
                                   "pending_until": "…", "forbidden": false}}}}}
@@ -48,6 +54,7 @@ defmodule Ehosctl.Notice do
   alias Ehosctl.Api
   alias Ehosctl.Config
   alias Ehosctl.Credentials
+  alias Ehosctl.EnterpriseWarning
   alias Ehosctl.GitHub
   alias Ehosctl.HTTP
   alias Ehosctl.PrivateFile
@@ -112,24 +119,63 @@ defmodule Ehosctl.Notice do
     # Nothing is asked, and no once-a-day warning said, unless the cache can be written first: a
     # cache directory that cannot keep what was learned would mean asking GitHub, and saying so,
     # after every command.
-    written? = (stale != [] or daily(cache, chosen, now) != []) and write(dir, cache) == :ok
+    pending = enterprise(cache, context, now)
+
+    written? =
+      Enum.any?([stale, daily(cache, chosen, now), pending], &(&1 != [])) and
+        write(dir, cache) == :ok
 
     refreshed =
       if written? and stale != [],
         do: refresh(cache, stale, context, now, opts),
         else: cache
 
-    daily = if written?, do: daily(refreshed, chosen, now), else: []
+    daily = when_written(daily(refreshed, chosen, now), written?)
+    enterprise = when_written(pending, written?)
 
     # T-61: the license warning is said after every command from what is known, writes nothing,
     # and leaves the once-a-day warnings their day.
-    Enum.each(daily ++ license_lines(refreshed, context, stale, written?, now), &warn/1)
+    Enum.each(
+      daily ++ enterprise ++ license_lines(refreshed, context, stale, written?, now),
+      &warn/1
+    )
 
     cond do
-      daily != [] -> write(dir, %{refreshed | noticed_at: now})
+      daily ++ enterprise != [] -> write(dir, told(refreshed, daily, enterprise, chosen, now))
       written? -> write_if_changed(dir, cache, refreshed)
       true -> :ok
     end
+  end
+
+  defp when_written(lines, true = _written?), do: lines
+  defp when_written(_lines, false = _written?), do: []
+
+  # The cache once the once-a-day warnings `daily` and `enterprise` are said.
+  defp told(cache, daily, enterprise, chosen, now) do
+    cache = if daily != [], do: %{cache | noticed_at: now}, else: cache
+    if enterprise != [], do: enterprise_told(cache, chosen, now), else: cache
+  end
+
+  # eh-os D-247: the warning before the Enterprise license ends, from the header of an answer this
+  # command read, at most once a day for each installation. Not after a `license` command, whose
+  # `show` prints the warning itself and whose `install` may have just ended it: a later command
+  # says it.
+  defp enterprise(_cache, %{installation: nil}, _now), do: []
+
+  defp enterprise(cache, %{installation: {name, %{"url" => url}} = chosen} = context, now) do
+    with warning when warning != nil <- EnterpriseWarning.take(url),
+         false <- context.command == :license,
+         false <- recent?(cache.installations[url][:enterprise_told_at], now) do
+      [EnterpriseWarning.line(name, warning, Config.command("ehosctl license show", chosen))]
+    else
+      _none -> []
+    end
+  end
+
+  defp enterprise_told(cache, {_name, %{"url" => url}}, now) do
+    update_in(cache.installations[url], fn entry ->
+      Map.put(entry || %{checked_at: now}, :enterprise_told_at, now)
+    end)
   end
 
   defp daily(cache, chosen, now) do
@@ -172,6 +218,8 @@ defmodule Ehosctl.Notice do
 
   defp due?(nil, _now), do: true
   defp due?(noticed_at, now), do: not recent?(noticed_at, now)
+
+  defp recent?(nil, _now), do: false
 
   defp recent?(at, now) do
     seconds = DateTime.diff(now, at)
@@ -383,7 +431,7 @@ defmodule Ehosctl.Notice do
       case answer do
         {:described, described} ->
           (cache.installations[url] || %{})
-          |> Map.take([:licenses])
+          |> Map.take([:licenses, :enterprise_told_at])
           |> Map.merge(%{
             checked_at: now,
             version: described["version"],
@@ -505,7 +553,8 @@ defmodule Ehosctl.Notice do
           version: version,
           requires: requires,
           produces: produces,
-          licenses: licenses_entry(entry["licenses"])
+          licenses: licenses_entry(entry["licenses"]),
+          enterprise_told_at: moment(entry["enterprise_told_at"])
         }
         |> Map.reject(&is_nil(elem(&1, 1)))
       end
