@@ -7,8 +7,9 @@ defmodule Ehosctl.Db do
 
   - `db connect APP --env E [--write] [--ttl D]` opens a data session, starts `psql` on it in
     the terminal, and ends the session when `psql` exits (`Ehosctl.DataSession`);
-  - `db tunnel APP --env E [--write] [--ttl D]` opens one, prints how another client connects
-    to it, and keeps it until Ctrl-C or its end;
+  - `db tunnel APP --env E [--write] [--ttl D] [--json]` opens one, prints how another client
+    connects to it, and keeps it until Ctrl-C or its end; with `--json`, the values are one JSON
+    document, printed before the wait;
   - `db sessions APP --env E` lists the open data sessions of an application in an environment,
     for a person who may end them there; `db sessions --mine` lists the person's own;
   - `db end ID` ends a data session now: its person's, or one where the person manages role
@@ -118,14 +119,24 @@ defmodule Ehosctl.Db do
   defp said(nil), do: :ok
   defp said(sentence), do: Output.aside("ehosctl: " <> sentence)
 
-  defp run(:connect, psql, session, app, env, level) do
+  defp run(:connect, psql, session, app, env, level, _json?) do
     Output.aside(Output.outcome(:done, opened(session, app, env, level) <> " psql starts."))
     Ehosctl.Runner.current().foreground(psql, [], DataSession.libpq(session))
   end
 
-  defp run(:tunnel, sleep, session, app, env, level) do
+  # Under `--json`, the one document is printed whole before the wait, so a script reads it while
+  # the session is open; what happens after it goes to stderr.
+  defp run(:tunnel, sleep, session, app, env, level, json?) do
     terminal? = Ehosctl.Terminal.current().input_terminal?()
-    Output.result(%{text: opened_tunnel(session, app, env, level), json: nil}, false)
+
+    Output.result(
+      %{
+        text: opened_tunnel(session, app, env, level),
+        json: tunnel_json(session, app, env, level)
+      },
+      json?
+    )
+
     seconds = max(DateTime.diff(session.expires_at, Ehosctl.Clock.current().now()), 1)
     wait(terminal?, sleep, seconds, session.id)
     0
@@ -202,18 +213,7 @@ defmodule Ehosctl.Db do
            {"Password", "in the password file #{session.files.passfile}"},
            {"CA", root_cert}
          ] ++ schema_field(database) ++ [{"Options", options}]},
-        [
-          {"libpq",
-           "host=#{database.host} hostaddr=127.0.0.1 port=#{port} dbname=#{database.name} " <>
-             "user=#{database.user} sslmode=verify-full " <>
-             "sslrootcert=#{DataSession.quoted(root_cert)} " <>
-             "passfile=#{DataSession.quoted(session.files.passfile)} channel_binding=require " <>
-             "options=#{DataSession.quoted(options)}"},
-          {"JDBC",
-           "jdbc:postgresql://127.0.0.1:#{port}/#{database.name}?user=#{database.user}" <>
-             "&sslmode=verify-ca&sslrootcert=#{URI.encode_www_form(root_cert)}" <>
-             "&channelBinding=require#{current_schema(database)}"}
-        ]
+        [{"libpq", libpq(session)}, {"JDBC", jdbc(session)}]
       ]),
       "",
       "The client must verify the server against the CA and require channel binding: libpq 13 " <>
@@ -223,6 +223,54 @@ defmodule Ehosctl.Db do
       "",
       "Press Ctrl-C to end the data session. Without a terminal, it lasts until its end."
     ])
+  end
+
+  # The values of `connection/1`, for a script: the port a number, and a schema EHOS does not name
+  # null. It names the password file too, never the password.
+  defp tunnel_json(session, app, env, level) do
+    database = session.database
+
+    %{
+      session: %{
+        id: session.id,
+        application: app,
+        environment: env,
+        level: level,
+        expires_at: DateTime.to_iso8601(session.expires_at),
+        ends_with_role_binding: session.ends_with_role_binding
+      },
+      connection: %{
+        host: database.host,
+        address: "127.0.0.1",
+        port: session.port,
+        database: database.name,
+        user: database.user,
+        passfile: session.files.passfile,
+        ca: session.files.root_cert,
+        schema: database.schema,
+        options: DataSession.options(database),
+        libpq: libpq(session),
+        jdbc: jdbc(session)
+      }
+    }
+  end
+
+  defp libpq(session) do
+    database = session.database
+
+    "host=#{database.host} hostaddr=127.0.0.1 port=#{session.port} dbname=#{database.name} " <>
+      "user=#{database.user} sslmode=verify-full " <>
+      "sslrootcert=#{DataSession.quoted(session.files.root_cert)} " <>
+      "passfile=#{DataSession.quoted(session.files.passfile)} channel_binding=require " <>
+      "options=#{DataSession.quoted(DataSession.options(database))}"
+  end
+
+  defp jdbc(session) do
+    database = session.database
+
+    "jdbc:postgresql://127.0.0.1:#{session.port}/#{database.name}?user=#{database.user}" <>
+      "&sslmode=verify-ca&sslrootcert=#{URI.encode_www_form(session.files.root_cert)}" <>
+      "&channelBinding=require#{current_schema(database)}"
   end
 
   # An EHOS older than 0.32 names no schema.
@@ -273,7 +321,7 @@ defmodule Ehosctl.Db do
               "database client connects to it. Press Ctrl-C to end the data session.",
           args: [app: app_arg()],
           options: session_options(),
-          flags: session_flags()
+          flags: session_flags() ++ Output.json_flag()
         ],
         sessions: [
           name: "sessions",
@@ -379,7 +427,7 @@ defmodule Ehosctl.Db do
          {:ok, session} <- DataSession.listen(session, printer(session), opts) do
       # Whatever happens to the program, the session ends here, and its files go.
       try do
-        run(command, program, session, app, env, level)
+        run(command, program, session, app, env, level, Map.get(parsed.flags, :json, false))
       after
         Output.aside(DataSession.close(session, opts))
       end

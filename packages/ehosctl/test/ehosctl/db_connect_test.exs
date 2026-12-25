@@ -691,6 +691,64 @@ defmodule Ehosctl.DbConnectTest do
       # An EHOS older than 0.32 names no schema: the lines name none either.
       refute stdout =~ ~r/Schema|search_path|currentSchema/
     end
+
+    test "with --json, prints the values as one JSON document, then waits", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      # A second before the session's end: the wait lasts that second.
+      stub_now(~U[2026-10-28 12:59:59Z])
+      answer_session(provider, schemed(session(host, data, gateway), "Ledger_Staging"))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+
+      {0, stdout, stderr} =
+        ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts)
+
+      assert %{"connection" => connection} = document = JSON.decode!(stdout)
+      %{"passfile" => passfile, "ca" => root_cert} = connection
+      assert passfile =~ ~r/data-sessions\/\d+-\d+-#{@id}\.pgpass\z/
+
+      options =
+        "-c statement_timeout=5min -c lock_timeout=5s -c idle_in_transaction_session_timeout=1min " <>
+          ~s(-c search_path="Ledger_Staging")
+
+      assert document == %{
+               "session" => %{
+                 "id" => @id,
+                 "application" => "ledger",
+                 "environment" => "staging",
+                 "level" => "read",
+                 "expires_at" => "2026-10-28T13:00:00Z",
+                 "ends_with_role_binding" => false
+               },
+               "connection" => %{
+                 "host" => "ehos-ledger-rw.ehos-data.svc",
+                 "address" => "127.0.0.1",
+                 "port" => 54_321,
+                 "database" => "apps",
+                 "user" => "ehos_s_abc",
+                 "passfile" => passfile,
+                 "ca" => root_cert,
+                 "schema" => "Ledger_Staging",
+                 "options" => options,
+                 "libpq" =>
+                   "host=ehos-ledger-rw.ehos-data.svc hostaddr=127.0.0.1 port=54321 dbname=apps " <>
+                     "user=ehos_s_abc sslmode=verify-full sslrootcert='#{root_cert}' " <>
+                     "passfile='#{passfile}' channel_binding=require options='#{options}'",
+                 "jdbc" =>
+                   "jdbc:postgresql://127.0.0.1:54321/apps?user=ehos_s_abc&sslmode=verify-ca" <>
+                     "&sslrootcert=#{URI.encode_www_form(root_cert)}&channelBinding=require" <>
+                     "&currentSchema=%22Ledger_Staging%22"
+               }
+             }
+
+      assert stderr == "✓ Ended the data session #{@id}.\n"
+    end
   end
 
   describe "the events of a tunnel" do

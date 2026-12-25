@@ -112,6 +112,44 @@ that file.
 
 The data session stays open until you press Ctrl-C, or until it expires. Then `ehosctl` ends it.
 
+### Read the values in a script
+
+A script reads the values with `--json`, because the words for a person can change in any
+version. `ehosctl db tunnel <application> --env <environment> --json` prints one JSON object on
+stdout, and then it waits as without `--json`. The object comes before the wait, so the script can
+read it while the data session is open. `ehosctl` writes nothing more on stdout. What occurs after
+the object, such as the end of the data session, goes to stderr as words.
+
+```json
+{
+  "session": {
+    "id": "6f1c2a9e-5b7d-4c1e-9a2f-3d4e5f6a7b8c",
+    "application": "ledger",
+    "environment": "staging",
+    "level": "read",
+    "expires_at": "2026-10-28T13:00:00Z",
+    "ends_with_role_binding": false
+  },
+  "connection": {
+    "host": "ehos-ledger-rw.ehos-data.svc",
+    "address": "127.0.0.1",
+    "port": 54321,
+    "database": "apps",
+    "user": "ehos_s_abc",
+    "passfile": "<the path of the password file>",
+    "ca": "<the path of the CA file>",
+    "schema": "Ledger_Staging",
+    "options": "-c statement_timeout=5min …",
+    "libpq": "host=ehos-ledger-rw.ehos-data.svc hostaddr=127.0.0.1 port=54321 …",
+    "jdbc": "jdbc:postgresql://127.0.0.1:54321/apps?user=ehos_s_abc&…"
+  }
+}
+```
+
+`port` is a number. `schema` is `null` when EHOS does not name the schema. The object gives the
+path of the password file, not the password. Keep `ehosctl` running while the client is
+connected. When `ehosctl` stops, the tunnel closes, and the client loses its connection.
+
 The client must verify the server against the CA file and require channel binding. libpq 13
 and pgjdbc 42.7.12, and later versions, can do this. If the client cannot do it, do not use it.
 
