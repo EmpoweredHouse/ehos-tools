@@ -391,11 +391,14 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
   release before the write does not settle it: another install can land after any read, and
   Helm has no compare-and-set. Without a lock, such a step says what it found and writes
   nothing (#1674).
-- A change to the words or the lines a command prints can break a program that reads them, though
-  T-60 sends scripts to `--json`: a command with no `--json`, such as `db tunnel`, is read as
-  text. Search eh-os's tests and tooling for the command before the change is called a change
-  for people alone. eh-os's data sessions test read `db tunnel`'s old lines, and only the review
-  of eh-os's pin move found it (#1754, #1802).
+- A program can read the words or the lines that a command prints. T-60 sends scripts to
+  `--json`, but a command with no `--json` is read as text, and so are the words inside
+  `--json`, such as `.error.message`; only the fields and the exit codes are stable. Before the
+  review calls a change of words a change for people alone, search for the command and its words
+  in this repository's `.github/workflows/` and templates (`ehos-service.yml` matches a refusal's
+  sentence) and in eh-os (`gh search code --repo EmpoweredHouse/eh-os '<command>'`, or a checkout
+  of its `main`). In 0.75.0 the data sessions test of eh-os read the old lines of `db tunnel`,
+  and only the review of eh-os's pin move found it (#1754, #1802).
 
 ### Pins, releases and workflows
 
