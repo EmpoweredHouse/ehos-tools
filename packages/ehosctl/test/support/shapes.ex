@@ -183,13 +183,30 @@ defmodule Ehosctl.Shapes do
     if runs_bare?(path), do: [path | under], else: under
   end
 
-  defp runs_bare?([name]) do
-    command = Enum.find(Ehosctl.CLI.commands(), &(Atom.to_string(&1.name()) == name))
-    Code.ensure_loaded!(command)
-    function_exported?(command, :runs_bare?, 0) and command.runs_bare?()
+  # As `Ehosctl.CLI.main/2` runs a group: only a command, also one mounted under another, may run
+  # bare; a group a command declares in its own spec prints its help.
+  defp runs_bare?(path), do: bare?(Ehosctl.CLI.commands(), path)
+
+  defp bare?(commands, [name | rest]) do
+    case Enum.find(commands, &(Atom.to_string(&1.name()) == name)) do
+      nil -> false
+      command -> bare_command?(command, rest)
+    end
   end
 
-  defp runs_bare?(_path), do: false
+  defp bare?(_commands, []), do: false
+
+  defp bare_command?(command, rest) do
+    Code.ensure_loaded!(command)
+    bare_command?(command, rest, function_exported?(command, :runs_bare?, 0))
+  end
+
+  defp bare_command?(command, [], runs_bare?), do: runs_bare? and command.runs_bare?()
+
+  defp bare_command?(command, rest, _runs_bare?) do
+    under = if function_exported?(command, :mounted, 0), do: command.mounted(), else: []
+    bare?(under, rest)
+  end
 
   @doc """
   Whether `argv`, the arguments Mix was run with, run every test: `mix check`, or `mix test`
