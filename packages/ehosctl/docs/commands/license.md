@@ -51,7 +51,8 @@ The last report itself is a signed token that a person cannot read. `ehosctl lic
 prints it whole, as `report.last.body`.
 
 While the Enterprise license of an installation ends in 30 days or fewer, or ended in the last 30
-days, `ehosctl` says so after a command that used the installation, at most once a day. The line
+days, `ehosctl` says so after a command that used the installation, other than `ehosctl license`,
+at most once a day. The line
 gives the day and names `ehosctl license show`, which lists the features. Like the update notice,
 it goes to a terminal only, and never with `--json` or in CI.
 
