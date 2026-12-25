@@ -20,8 +20,9 @@ defmodule Ehosctl.Shapes do
   `@documents` the ones that print a document another wrote as JSON, whose stdout is exempt for
   good when they do, and whose stderr is still judged.
 
-  Every other command has a run the rules judge: `judged/1` notes each path judged, and
-  `refute_unjudged/1` fails a run of every test that leaves a command without one.
+  Every other command has a run the rules judge, each subcommand of a group its own:
+  `judged/1` notes each path judged, and `refute_unjudged/1` fails a run of every test that
+  leaves a command without one.
   """
 
   # Text that is not a result in the shapes, for good.
@@ -93,13 +94,7 @@ defmodule Ehosctl.Shapes do
 
   # A group of subcommands named without one prints its help, unless it is a command that runs
   # bare (`Ehosctl.CLI.main/2`).
-  defp group_help?(%Optimus{subcommands: [_ | _]}, [name]) do
-    command = Enum.find(Ehosctl.CLI.commands(), &(Atom.to_string(&1.name()) == name))
-    Code.ensure_loaded!(command)
-    not (function_exported?(command, :runs_bare?, 0) and command.runs_bare?())
-  end
-
-  defp group_help?(%Optimus{subcommands: [_ | _]}, _path), do: true
+  defp group_help?(%Optimus{subcommands: [_ | _]}, path), do: not runs_bare?(path)
   defp group_help?(_node, _path), do: false
 
   defp walk(%Optimus{subcommands: subcommands} = node, [word | words], path) do
@@ -137,12 +132,11 @@ defmodule Ehosctl.Shapes do
   end
 
   @doc """
-  After a run of every test, fails it, as a failed test does, when a command, or a command mounted
-  under another, has no run the rules judged (`judged/1`): it could print outside the shapes,
-  and no test would see it. A run under `--json` or of help is not judged, and a run of a
-  subcommand of a command that runs bare is not a run of the command. A run that names files,
-  lines or tags runs part of the tests, and is not judged. `argv` are the arguments Mix was run
-  with.
+  After a run of every test, fails it, as a failed test does, when a command that runs
+  (`unjudged/1`) has no run the rules judged (`judged/1`): it could print outside the shapes,
+  and no test would see it. A run under `--json` or of help is not judged. A run that names
+  files, lines or tags runs part of the tests, and is not judged. `argv` are the arguments Mix
+  was run with.
   """
   @spec refute_unjudged([String.t()]) :: :ok
   def refute_unjudged(argv) do
@@ -168,32 +162,34 @@ defmodule Ehosctl.Shapes do
   end
 
   @doc """
-  The paths of the commands, and of the commands mounted under them, that none of the `judged`
-  paths runs, but for those exempt for good. A judged path under a command's path runs it, as
-  a group of subcommands named alone prints its help, unless the command runs bare: then only
-  its own path does.
+  The paths of the commands that run, and that none of the `judged` paths is, but for those
+  exempt for good: each subcommand without subcommands of its own, whether a command declares
+  it or mounts it, and a command with subcommands that runs bare. A run of one subcommand is no
+  run of another in its group.
   """
   @spec unjudged([[String.t()]]) :: [[String.t()]]
   def unjudged(judged) do
-    for {path, command} <- Enum.flat_map(Ehosctl.CLI.commands(), &commands([], &1)),
+    for path <- runnable(optimus(), []),
         not Enum.any?(@permanent, &List.starts_with?(path, &1)),
-        not Enum.any?(judged, &runs?(&1, path, command)),
+        path not in judged,
         do: path
   end
 
-  defp commands(above, command) do
-    Code.ensure_loaded!(command)
-    path = above ++ [Atom.to_string(command.name())]
-    under = if function_exported?(command, :mounted, 0), do: command.mounted(), else: []
-    [{path, command} | Enum.flat_map(under, &commands(path, &1))]
+  defp runnable(%Optimus{subcommands: subcommands}, path) when subcommands in [nil, []],
+    do: [path]
+
+  defp runnable(%Optimus{subcommands: subcommands}, path) do
+    under = Enum.flat_map(subcommands, &runnable(&1, path ++ [&1.name]))
+    if runs_bare?(path), do: [path | under], else: under
   end
 
-  defp runs?(path, path, _command), do: true
+  defp runs_bare?([name]) do
+    command = Enum.find(Ehosctl.CLI.commands(), &(Atom.to_string(&1.name()) == name))
+    Code.ensure_loaded!(command)
+    function_exported?(command, :runs_bare?, 0) and command.runs_bare?()
+  end
 
-  defp runs?(judged, path, command),
-    do:
-      List.starts_with?(judged, path) and
-        not (function_exported?(command, :runs_bare?, 0) and command.runs_bare?())
+  defp runs_bare?(_path), do: false
 
   @doc """
   Whether `argv`, the arguments Mix was run with, run every test: `mix check`, or `mix test`
