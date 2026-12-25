@@ -237,16 +237,36 @@ defmodule Ehosctl.RefusalTest do
               )}
   end
 
-  test "an error's own advice joins its words, and the added commands are what to do" do
-    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+  test "an error's own advice comes after its reason, first in what to do, and the added commands follow it" do
+    advised =
+      Failure.new("Not a project.",
+        reason: "It has no mix.exs.",
+        advice: "Run the command in the project's directory."
+      )
+
     more = Failure.new(" Decided.", advice: "To see its state, run:", to_do: ["ehosctl apps"])
 
     assert Refusal.added({:error, :failed, advised}, more) ==
              {:error, :failed,
-              Failure.new(
-                "Not a project. Decided. Run the command in the project's directory.",
-                advice: "To see its state, run:",
+              Failure.new("Not a project. Decided.",
+                reason: "It has no mix.exs.",
+                advice: "Run the command in the project's directory. To see its state, run:",
                 to_do: ["ehosctl apps"]
+              )}
+
+    assert to_string(elem(Refusal.added({:error, :failed, advised}, more), 2)) ==
+             "Not a project. Decided. It has no mix.exs. Run the command in the project's " <>
+               "directory. To see its state, run: `ehosctl apps`."
+  end
+
+  test "an error's own advice stays alone when none of the added commands can be printed" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+    more = Failure.new(" Decided.", advice: "To see it, run:", to_do: ["ehosctl env show 'x\e'"])
+
+    assert Refusal.added({:error, :failed, advised}, more) ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided.",
+                advice: "Run the command in the project's directory."
               )}
   end
 

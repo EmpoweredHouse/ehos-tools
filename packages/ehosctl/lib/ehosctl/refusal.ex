@@ -133,8 +133,9 @@ defmodule Ehosctl.Refusal do
   `Ehosctl.Failure`: its words are added, and its advice and commands become what to do
   ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)),
   unless the error already says what to do: then it keeps its own commands, and the new ones
-  follow its words in a sentence. Advice of its own, with no command, joins its words. The sentence `--json` prints of an `Ehosctl.AtCount` refusal
-  gets the commands in that sentence too.
+  follow its words in a sentence. Advice of its own, with no command, comes first in what to do,
+  after its reason. The sentence `--json` prints of an `Ehosctl.AtCount` refusal gets the
+  commands in that sentence too.
 
       iex> Ehosctl.Refusal.added({:error, :failed, "Refused.", %{"code" => "in_use"}}, " Look.")
       {:error, :failed, "Refused. Look.", %{"code" => "in_use"}}
@@ -180,13 +181,15 @@ defmodule Ehosctl.Refusal do
   # An error that already says what to do keeps its commands: a sign-in to renew comes first.
   defp to_do(%Failure{to_do: [_ | _]} = failure, _more, words), do: Failure.added(failure, words)
 
-  # Its advice alone, which the added commands would replace, becomes words, so the commands are
-  # still what to do, for a script too.
-  defp to_do(%Failure{advice: advice} = failure, more, _words) when is_binary(advice),
-    do:
-      failure
-      |> Failure.added(" " <> advice)
-      |> Failure.with_to_do(more.advice, more.to_do)
+  # Its advice alone leads what to do, after its reason and what each program printed, and the
+  # added commands follow it. When none of them can be printed, its advice stays alone.
+  defp to_do(%Failure{advice: advice} = failure, more, _words) when is_binary(advice) do
+    case Failure.pasted(more.advice, more.to_do) do
+      {nil, []} -> failure
+      {nil, commands} -> Failure.with_to_do(failure, advice, commands)
+      {added, commands} -> Failure.with_to_do(failure, advice <> " " <> added, commands)
+    end
+  end
 
   defp to_do(message, more, _words), do: Failure.with_to_do(message, more.advice, more.to_do)
 
