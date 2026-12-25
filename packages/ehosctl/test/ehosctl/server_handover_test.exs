@@ -81,7 +81,7 @@ defmodule Ehosctl.ServerHandoverTest do
              A copy outside the server is a backup for a lost server. Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.
              ehosctl has no record that it told you about this backup on this machine. If the backup does not exist, make it while the tunnel is open:
                ehosctl server tunnel --installation acme
-               (umask 077; set -C; seal=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && printf '%s' "$seal" > openbao-seal-acme.json)
+               (unset seal; set +ax; umask 077; set -C; seal=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && printf '%s' "$seal" > openbao-seal-acme.json)
              Give the file to the company that owns the installation for its recovery kit, apart from the snapshots of OpenBao. Then remove it from the disk.
 
              Do not hand over the key of second factors
@@ -89,7 +89,7 @@ defmodule Ehosctl.ServerHandoverTest do
              A copy outside the server is a backup for a lost server. If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
              ehosctl has no record that it told you about this backup on this machine. If the backup does not exist, make it while the tunnel is open. If the installation names a Secret of its own for this key, put its name in place of ehos-governance-second-factor-key:
                ehosctl server tunnel --installation acme
-               (umask 077; set -C; key=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}') && [ -n "$key" ] && printf '%s' "$key" | base64 -d > second-factor-key-acme)
+               (unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}') && [ -n "$key" ] && printf '%s' "$key" | base64 -d > second-factor-key-acme)
              Give the file to the company that owns the installation for its recovery kit, apart from the copies of the governance database. Then remove it from the disk.
 
              The person makes these for themselves

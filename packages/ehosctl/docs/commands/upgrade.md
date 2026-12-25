@@ -53,7 +53,8 @@ Before `upgrade` changes anything:
   `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options,
   the allowed domains and `--github-app`. If `ehosctl` did not warn you of
   [the key of second factors](install.md#back-up-the-key-of-second-factors) on this computer,
-  `upgrade` also gives that warning here, one time.
+  `upgrade` also gives that warning here. It gives the warning again until the configuration of
+  `ehosctl` on this computer has the installation, which `login` or `install` adds.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.

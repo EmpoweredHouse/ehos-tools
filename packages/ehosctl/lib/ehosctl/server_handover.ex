@@ -16,8 +16,9 @@ defmodule Ehosctl.ServerHandover do
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
   writes nothing and reads no secret's value. What it says is built as data first, `facts/2` and
   then `sections/1`, whose commands `pasted/1` filters once for the words and `--json` (T-28). The secrets it names are
-  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key is not one it hands over,
-  since the person reads it from the cluster, and the copy outside the server is a backup.
+  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key and the key of second
+  factors are not ones it hands over, since the person reads them from the cluster, and the copy
+  outside the server is a backup.
   """
 
   @behaviour Ehosctl.Command
@@ -528,7 +529,7 @@ defmodule Ehosctl.ServerHandover do
           "backup does not exist, make it while the tunnel is open:",
         [
           "ehosctl server tunnel --installation #{word(n)}",
-          "(umask 077; set -C; seal=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
+          "(unset seal; set +ax; umask 077; set -C; seal=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
             "kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && " <>
             ~S(printf '%s' "$seal" > ) <> "#{word("openbao-seal-#{n}.json")})"
         ]
@@ -569,8 +570,9 @@ defmodule Ehosctl.ServerHandover do
       )
     ]
 
-  # The file holds the key as the guide's restore reads it, and is not left there empty when
-  # kubectl fails or the Secret has no such key.
+  # `unset` and `set +ax` keep the key out of the environment of base64 and out of a trace. The
+  # file holds the key as the guide's restore reads it, and is not left there empty when kubectl
+  # fails or the Secret has no such key.
   defp second_factor_backup(facts) do
     n = facts.name
 
@@ -582,7 +584,7 @@ defmodule Ehosctl.ServerHandover do
           "ehos-governance-second-factor-key:",
         [
           "ehosctl server tunnel --installation #{word(n)}",
-          "(umask 077; set -C; key=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
+          "(unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
             "kubectl -n ehos-system get secret ehos-governance-second-factor-key " <>
             ~S|-o jsonpath='{.data.second-factor-key}') && [ -n "$key" ] && | <>
             ~S(printf '%s' "$key" | base64 -d > ) <> "#{word("second-factor-key-#{n}")})"

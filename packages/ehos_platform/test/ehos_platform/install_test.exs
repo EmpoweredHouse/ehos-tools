@@ -2085,12 +2085,18 @@ defmodule EhosPlatform.InstallTest do
         {:warning,
          "EHOS now reads the key of second factors from #{@second_factor_place}, not from ehos-system/office-key.",
          "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
-           "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret."}
+           "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
+           "If you keep the new key, give a copy of it to the recovery kit of the company that owns the installation."}
 
       record_calls(renamed)
       assert {:ok, report} = Install.server(opts)
       assert report.secrets == without_second_factor(running(dir))
       assert warning in for({:progress, event} <- drain(), do: event)
+
+      # The new key is still one to store when the person keeps it.
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+      _said = drain()
 
       Process.delete(:charted)
 
@@ -2101,6 +2107,36 @@ defmodule EhosPlatform.InstallTest do
 
       assert {:error, _failed} = Install.server(opts)
       assert warning in for({:progress, event} <- drain(), do: event)
+    end
+
+    # The last revision failed and named the chart's Secret; the caller gives the deployed one's.
+    test "does not advise against the Secret of the key of second factors that the caller names",
+         %{opts: opts} do
+      test = self()
+
+      opts =
+        Keyword.merge(opts,
+          progress: &send(test, {:progress, &1}),
+          second_factor_key_secret: "office-key"
+        )
+
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> second_factor_named(if Process.get(:charted), do: "office-key", else: "") end},
+        {{:kubectl, ["get", "secret", "office-key"]},
+         {Jason.encode!(second_factor("the company's key")), 0}}
+        | second_factor_answers(@second_factor, @second_factor)
+      ])
+
+      assert {:ok, report} = Install.server(opts)
+
+      assert List.last(report.secrets) ==
+               %Secret{kind: :second_factor_key, place: "ehos-system/office-key", new?: true}
+
+      refute Enum.any?(
+               drain(),
+               &match?({:progress, {:warning, "EHOS now reads" <> _rest, _}}, &1)
+             )
     end
 
     test "says nothing of a new Secret's name that holds the same key of second factors",
@@ -6054,6 +6090,18 @@ defmodule EhosPlatform.InstallTest do
         assert Install.second_factor_key(named, opts) ==
                  %Secret{kind: :second_factor_key, place: "ehos-system/#{name}"}
       end
+    end
+
+    test "second_factor_key/2 is new once after a run that did not report it, and leaves the other kinds",
+         %{opts: opts, home: home} do
+      untold = Path.join([home, "acme", "secrets-untold.json"])
+      File.write!(untold, ~s(["openbao_key","second_factor_key"]))
+      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {Jason.encode!(@second_factor), 0} end)
+
+      key = %Secret{kind: :second_factor_key, place: @second_factor_place}
+      assert Install.second_factor_key(nil, opts) == %{key | new?: true}
+      assert File.read!(untold) == ~s(["openbao_key"])
+      assert Install.second_factor_key(nil, opts) == key
     end
 
     test "second_factor_key/2 is nil for an EHOS with no such key, and when kubectl cannot read it",

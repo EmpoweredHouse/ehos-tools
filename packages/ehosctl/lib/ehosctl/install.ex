@@ -2186,8 +2186,8 @@ defmodule Ehosctl.Install do
 
   @doc """
   The key of second factors (eh-os D-257) of the installation `name`, as a secret that is new, for
-  a command that installs nothing: `[]` when `ehosctl` told this machine of it, when `installed`,
-  what `installed/2` read, has none, and when it cannot be read. It marks the warning given, where
+  a command that installs nothing: `[]` when `ehosctl` told this machine of it and no run since
+  found it new, when `installed`, what `installed/2` read, has none, and when it cannot be read. It marks the warning given, where
   `config.json` holds the installation at the host that `installed` serves. `opts` as `call/3`'s.
   """
   @spec second_factor_key_untold(String.t(), Platform.installed(), keyword()) ::
@@ -2199,12 +2199,12 @@ defmodule Ehosctl.Install do
     install = Keyword.get(opts, :install, Platform)
     url = "https://#{installed.host}"
 
-    with false <- told_here?(config_dir, name, url),
-         %EhosPlatform.Secret{} = secret <-
+    with %EhosPlatform.Secret{} = secret <-
            install.second_factor_key(
              installed.second_factor_key_secret,
              platform_options(name, opts)
-           ) do
+           ),
+         true <- secret.new? or not told_here?(config_dir, name, url) do
       # A file that cannot be written only makes the next run warn again.
       _marked = Config.update(config_dir, &{:ok, marked(&1, name, url, secret)})
       [%{secret | new?: true}]

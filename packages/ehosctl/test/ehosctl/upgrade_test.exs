@@ -408,10 +408,8 @@ defmodule Ehosctl.UpgradeTest do
          %{opts: opts} do
       runs(recorded("0.7.0"), %{second_factor_key_secret: "office-key"})
 
-      Process.put(
-        {Platform, :second_factor_key},
-        %EhosPlatform.Secret{kind: :second_factor_key, place: "ehos-system/office-key"}
-      )
+      key = %EhosPlatform.Secret{kind: :second_factor_key, place: "ehos-system/office-key"}
+      Process.put({Platform, :second_factor_key}, key)
 
       :ok =
         Config.write(Config.put(%Config{}, "trial", "https://#{@host}"), opts[:config_dir])
@@ -432,7 +430,11 @@ defmodule Ehosctl.UpgradeTest do
       assert_received {:second_factor_key, "office-key"}
 
       assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
-      refute_received {:second_factor_key, _name}
+
+      # A run since then found the key new, and failed before it could say so.
+      Process.put({Platform, :second_factor_key}, %{key | new?: true})
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      Process.put({Platform, :second_factor_key}, key)
 
       # The configuration names another host: the mark there is not this installation's.
       other = Config.put(%Config{}, "trial", "https://ehos.other.example")
