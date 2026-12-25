@@ -510,7 +510,9 @@ defmodule Ehosctl.Install do
   take it and the allowed image prefixes do not hold its prefix either, and `:moved_image_prefix`, the prefix of the owner the chart no longer allows, which
   `:allowed_image_prefixes` gains so that running applications keep their images.
   With them, `:second_factor_key_secret`, the Secret the installation names for the key of second
-  factors (eh-os D-257), which no option changes.
+  factors (eh-os D-257), and `:own_secrets`, its other own Secrets and the ids of OpenBao's keys
+  (ehos-tools#1804), which no option changes. One that cannot be read is refused: the chart would
+  otherwise use another key.
   With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
   platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
@@ -519,7 +521,8 @@ defmodule Ehosctl.Install do
   @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
           {:ok, keyword()} | {:error, :invalid, String.t()}
   def kept(parsed, installed, version) do
-    with {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
+    with :ok <- own_secrets_read(installed),
+         {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
          {:ok, four_eyes} <- four_eyes(parsed, installed.four_eyes, version),
          {:ok, mail} <- mail(parsed, installed.mail),
          # eh-os D-155: kept, as Helm would otherwise empty the list, unless the options give
@@ -561,6 +564,9 @@ defmodule Ehosctl.Install do
          # eh-os D-257: kept, as the chart would otherwise make another key, and EHOS would refuse
          # every code from an app. An EHOS before it ignores the name.
          second_factor_key_secret: installed.second_factor_key_secret,
+         # ehos-tools#1804: kept, as the chart would otherwise make another key, or give OpenBao
+         # the id of another. An EHOS that does not know one ignores it.
+         own_secrets: installed.own_secrets,
          moved_image_prefix: moved,
          ingress_uncapped: ingress_uncapped,
          # Helm has no compare-and-set: the platform refuses to write over a release another
@@ -568,6 +574,23 @@ defmodule Ehosctl.Install do
          expected_mark: installed.mark
        ] ++ external}
     end
+  end
+
+  defp own_secrets_read(installed) do
+    unreadable = for {value, :unreadable} <- installed.own_secrets, do: value
+
+    unreadable =
+      if installed.second_factor_key_secret == :unreadable,
+        do: ["governance.secondFactorKey.existingSecret" | unreadable],
+        else: unreadable
+
+    if unreadable == [],
+      do: :ok,
+      else:
+        {:error, :invalid,
+         "ehosctl cannot read #{Enum.join(unreadable, ", ")} of the Helm release ehos as text, so " <>
+           "it cannot keep it, and EHOS would run with another key. Set it again with Helm and " <>
+           "--set-string, which stores it as text. ehosctl changed nothing."}
   end
 
   @doc """
@@ -1084,7 +1107,8 @@ defmodule Ehosctl.Install do
 
   @doc """
   Says on stderr each entry of `dataResources.external` that the running EHOS lists and that the
-  install leaves out (`t:EhosPlatform.Install.installed/0`'s `:warnings`). Always `:ok`.
+  install leaves out, and the names of Secrets that a failed change set
+  (`t:EhosPlatform.Install.installed/0`'s `:warnings`). Always `:ok`.
   """
   @spec warn_left_out(Platform.installed()) :: :ok
   def warn_left_out(installed) do
@@ -1885,7 +1909,8 @@ defmodule Ehosctl.Install do
   SMTP server `mail/2` gave (eh-os D-36), or none to send no mail,
   `:external_databases` and `:external_under_development`, what `external_databases/2` gave, or
   none for the chart's, `:second_factor_key_secret`, the Secret `kept/3` gave for the key of second
-  factors (eh-os D-257), or none for the one the chart makes, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
+  factors (eh-os D-257), or none for the one the chart makes, `:own_secrets`, the other Secrets
+  and the ids of OpenBao's keys it gave (ehos-tools#1804), or none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
   `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
@@ -1922,6 +1947,7 @@ defmodule Ehosctl.Install do
                external_databases: Keyword.get(opts, :external_databases),
                external_under_development: Keyword.get(opts, :external_under_development),
                second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
+               own_secrets: Keyword.get(opts, :own_secrets),
                smtp_password: smtp_password(opts, env),
                github_app:
                  with_owner(

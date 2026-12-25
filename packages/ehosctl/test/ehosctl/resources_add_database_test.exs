@@ -136,7 +136,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
         sign_in: %{"absolute" => "30d"},
         four_eyes: false,
         allowed_domains: ["client.example"],
-        second_factor_key_secret: "ehos-second-factor-key-restored"
+        second_factor_key_secret: "ehos-second-factor-key-restored",
+        own_secrets: %{"secrets.seal.existingSecret" => "office-seal"}
       })
 
       secret = mock_secret_created()
@@ -203,6 +204,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert server[:four_eyes] == false
       assert server[:allowed_domains] == ["client.example"]
       assert server[:second_factor_key_secret] == "ehos-second-factor-key-restored"
+      assert server[:own_secrets] == %{"secrets.seal.existingSecret" => "office-seal"}
 
       # The password reached the temporary file alone, which only this user could read and which
       # is gone.
@@ -774,6 +776,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             own_secrets: %{},
              warnings: [],
              revision: 3,
              last: nil

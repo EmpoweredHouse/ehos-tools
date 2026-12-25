@@ -348,6 +348,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
            github_app: nil,
            github_app_owner: nil,
            second_factor_key_secret: nil,
+           own_secrets: %{},
            warnings: [],
            revision: 3,
            last: nil

@@ -129,6 +129,17 @@ defmodule EhosPlatform.InstallTest do
   }
 
   # What server/1 records in the release's values, read back by installed/1.
+  # The chart's values that name an installation's own Secrets, as `installed/1` reads them.
+  @own_secrets %{
+    "secrets.seal.existingSecret" => "office-seal",
+    "secrets.seal.currentKeyId" => "2",
+    "secrets.seal.previousKeyId" => "ehos-1",
+    "governance.signingKeys.existingSecret" => "office-signing",
+    "governance.secretKeyBase.existingSecret" => "office-sessions",
+    "mcp.requestState.existingSecret" => "office-mcp",
+    "telemetry.store.existingSecret" => "office-logs"
+  }
+
   @installed %{"version" => "0.5.0", "image" => "i", "chart" => "c"}
 
   # A database outside the installation as the chart lists it (eh-os D-170).
@@ -1398,6 +1409,40 @@ defmodule EhosPlatform.InstallTest do
                      @github_app_values ++
                        ["--set-json", ~s(governance.github.app.owner="1234")],
                    restart: [restart_pending_step("ehos-github-app")]
+                 )
+               )
+    end
+
+    # ehos-tools#1804: each as a string, and no other value of the chart whoever gives it.
+    test "writes the installation's own Secrets and the ids of OpenBao's keys", %{
+      opts: opts,
+      dir: dir
+    } do
+      calls = record_calls()
+      own = Map.put(@own_secrets, "governance.host", "elsewhere.example.com")
+
+      assert opts |> Keyword.put(:own_secrets, own) |> Install.server() == {:ok, running(dir)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   extra: [
+                     "--set-json",
+                     ~s(secrets.seal.existingSecret="office-seal"),
+                     "--set-json",
+                     ~s(secrets.seal.currentKeyId="2"),
+                     "--set-json",
+                     ~s(secrets.seal.previousKeyId="ehos-1"),
+                     "--set-json",
+                     ~s(governance.signingKeys.existingSecret="office-signing"),
+                     "--set-json",
+                     ~s(governance.secretKeyBase.existingSecret="office-sessions"),
+                     "--set-json",
+                     ~s(mcp.requestState.existingSecret="office-mcp"),
+                     "--set-json",
+                     ~s(telemetry.store.existingSecret="office-logs")
+                   ]
                  )
                )
     end
@@ -6215,7 +6260,8 @@ defmodule EhosPlatform.InstallTest do
       mock_helm([
         history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}]),
         {Jason.encode!(%{"installed" => @installed}), 0},
-        manifest(nil)
+        manifest(nil),
+        {Jason.encode!(%{"installed" => @installed}), 0}
       ])
 
       assert Install.installed(opts) ==
@@ -6227,7 +6273,8 @@ defmodule EhosPlatform.InstallTest do
                     last: %{revision: 5, status: "failed", description: "failed at 5"}
                 }}
 
-      assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 4)
+      assert for({:helm, args} <- drain(), do: args) ==
+               helm_reads(home, 4) ++ [pending_values(home, 5)]
     end
 
     # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, has a Deployment
@@ -6578,7 +6625,7 @@ defmodule EhosPlatform.InstallTest do
       mock_helm([{"Error: release: not found\n", 1}])
       assert Install.installed(opts) == {:ok, installed(:none)}
 
-      mock_helm([history([{1, "failed"}])])
+      mock_helm([history([{1, "failed"}]), {"null\n", 0}])
 
       assert Install.installed(opts) ==
                {:ok,
@@ -6798,6 +6845,13 @@ defmodule EhosPlatform.InstallTest do
             {%{"existingSecret" => ""}, nil},
             {%{"existingSecret" => 1234}, "1234"},
             {%{"existingSecret" => 0}, nil},
+            {%{"existingSecret" => false}, nil},
+            {%{"existingSecret" => true}, "true"},
+            {%{"existingSecret" => 1.5}, "1.5"},
+            # Helm stores a number as a 64-bit float: this one may have been another.
+            {%{"existingSecret" => 12_345_678_901_234_567_890}, :unreadable},
+            {%{"existingSecret" => 1.0e30}, :unreadable},
+            {%{"existingSecret" => ["office-key"]}, :unreadable},
             {%{}, nil},
             {nil, nil}
           ] do
@@ -6813,6 +6867,107 @@ defmodule EhosPlatform.InstallTest do
         assert Install.installed(opts) ==
                  {:ok, %{installed(@installed) | second_factor_key_secret: expected}}
       end
+    end
+
+    # ehos-tools#1804: without them, the chart makes other keys, and gives OpenBao the id `ehos-1`.
+    test "reads the installation's own Secrets and the ids of OpenBao's keys", %{opts: opts} do
+      for {given, expected} <- [
+            {%{
+               "secrets" => %{
+                 "seal" => %{
+                   "existingSecret" => "office-seal",
+                   "currentKeyId" => 2,
+                   "previousKeyId" => "ehos-1"
+                 }
+               },
+               "governance" => %{
+                 "signingKeys" => %{"existingSecret" => "office-signing"},
+                 "secretKeyBase" => %{"existingSecret" => "office-sessions"}
+               },
+               "mcp" => %{"requestState" => %{"existingSecret" => "office-mcp"}},
+               "telemetry" => %{"store" => %{"existingSecret" => "office-logs"}}
+             }, @own_secrets},
+            {%{
+               "secrets" => %{
+                 "seal" => %{
+                   "existingSecret" => "",
+                   "currentKeyId" => 0,
+                   "previousKeyId" => 1.0e30
+                 }
+               },
+               "telemetry" => nil
+             },
+             %{
+               "secrets.seal.currentKeyId" => "0",
+               "secrets.seal.previousKeyId" => :unreadable
+             }}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(Map.put(given, "installed", @installed)), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | own_secrets: expected}}
+      end
+    end
+
+    # ehos-tools#1805: the settings are the deployed revision's, so these are lost.
+    test "warns of the names of Secrets that a later revision that failed set", %{
+      opts: opts,
+      home: home
+    } do
+      failed = %{
+        "governance" => %{
+          "secondFactorKey" => %{"existingSecret" => "office-key"},
+          "signingKeys" => %{"existingSecret" => "office-signing"}
+        },
+        "secrets" => %{"seal" => %{"currentKeyId" => "no id\e[2J"}}
+      }
+
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{
+           "installed" => @installed,
+           "governance" => %{"signingKeys" => %{"existingSecret" => "office-signing"}}
+         }), 0},
+        manifest(nil),
+        {Jason.encode!(failed), 0}
+      ])
+
+      assert {:ok, installed} = Install.installed(opts)
+
+      assert installed.warnings == [
+               {"The last change to EHOS, revision 5 of Helm, failed. ehosctl does not keep " <>
+                  "what it set: governance.secondFactorKey.existingSecret=office-key, " <>
+                  "secrets.seal.currentKeyId, with a value not shown.",
+                "ehosctl takes its settings from the last revision that Helm deployed. If EHOS " <>
+                  "must use what the failed change set, set it again with Helm after this " <>
+                  "command."}
+             ]
+
+      assert for({:helm, args} <- drain(), do: args) ==
+               helm_reads(home, 4) ++ [pending_values(home, 5)]
+    end
+
+    test "warns that it could not read a later revision that failed", %{opts: opts} do
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {"Error: release: not found", 1}
+      ])
+
+      assert {:ok, installed} = Install.installed(opts)
+
+      assert installed.warnings == [
+               {"The last change to EHOS, revision 5 of Helm, failed. ehosctl could not read " <>
+                  "what it set.",
+                "ehosctl takes its settings from the last revision that Helm deployed. If the " <>
+                  "failed change named a Secret of your own, set the name again with Helm " <>
+                  "after this command."}
+             ]
     end
 
     test "takes only hosts, senders and users an SMTP server and a header take" do
@@ -8370,6 +8525,7 @@ defmodule EhosPlatform.InstallTest do
       github_app: nil,
       github_app_owner: nil,
       second_factor_key_secret: nil,
+      own_secrets: %{},
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,

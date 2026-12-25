@@ -40,6 +40,9 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
   app on GitHub after you confirm the move.
 - the Secret of your own that holds the key of second factors, from EHOS 0.48.0. No option changes
   it: name it in the chart's `governance.secondFactorKey.existingSecret` with Helm.
+- your own Secrets for the other keys of EHOS, and the ids of the keys of OpenBao.
+  [Installing EHOS on the server](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)
+  lists them.
 
 [Installing EHOS on the server](install.md) says what each of these settings does.
 

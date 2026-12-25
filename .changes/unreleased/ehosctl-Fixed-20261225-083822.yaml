@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl install` and `upgrade` refuse the name of a Secret of your own that they cannot read exactly, and warn when the last change with Helm failed and named a Secret that they do not keep. Before, they left the name out with no message.
+time: 2026-12-25T08:38:22.192447+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1805

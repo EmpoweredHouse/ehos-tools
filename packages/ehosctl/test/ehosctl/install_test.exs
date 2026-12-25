@@ -54,6 +54,7 @@ defmodule Ehosctl.InstallTest do
            github_app: nil,
            github_app_owner: nil,
            second_factor_key_secret: nil,
+           own_secrets: %{},
            warnings: [],
            revision: nil,
            last: nil
@@ -2293,6 +2294,37 @@ defmodule Ehosctl.InstallTest do
     assert_server(opts, %{second_factor_key_secret: "ehos-second-factor-key-restored"})
   end
 
+  # ehos-tools#1804: with another key or id, OpenBao cannot read its data.
+  test "install keeps the other Secrets of the installation's own", %{opts: opts} do
+    own = %{
+      "secrets.seal.existingSecret" => "office-seal",
+      "secrets.seal.currentKeyId" => "ehos-2"
+    }
+
+    runs(%{running: @running, own_secrets: own})
+
+    assert {0, _installed, ""} = ehosctl(~w(install), opts)
+    assert_server(opts, %{own_secrets: own})
+  end
+
+  # ehos-tools#1805: dropped, EHOS would run with a key the chart makes.
+  test "install refuses a Secret's name it cannot read, and changes nothing", %{opts: opts} do
+    runs(%{
+      running: @running,
+      second_factor_key_secret: :unreadable,
+      own_secrets: %{"secrets.seal.existingSecret" => :unreadable}
+    })
+
+    assert ehosctl(~w(install), opts) ==
+             {2, "",
+              "ehosctl cannot read governance.secondFactorKey.existingSecret, " <>
+                "secrets.seal.existingSecret of the Helm release ehos as text, so it cannot " <>
+                "keep it, and EHOS would run with another key. Set it again with Helm and " <>
+                "--set-string, which stores it as text. ehosctl changed nothing.\n"}
+
+    refute_received {:server, _server}
+  end
+
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
   # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
@@ -2518,6 +2550,7 @@ defmodule Ehosctl.InstallTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             own_secrets: %{},
              warnings: [],
              revision: nil,
              last: nil
@@ -2588,6 +2621,7 @@ defmodule Ehosctl.InstallTest do
         external_databases: nil,
         external_under_development: nil,
         second_factor_key_secret: nil,
+        own_secrets: %{},
         smtp_password: nil,
         token: "ghp_token",
         username: nil,

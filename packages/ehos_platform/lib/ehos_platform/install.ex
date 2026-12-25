@@ -132,6 +132,17 @@ defmodule EhosPlatform.Install do
   # eh-os D-257: the Secret of the key of second factors the chart makes when
   # `governance.secondFactorKey.existingSecret` is empty.
   @second_factor_key "ehos-governance-second-factor-key"
+  # ehos-tools#1804: the chart's other values that name a Secret of the installation's own, and
+  # the ids of the keys in OpenBao's, which a rotation changes also in the Secret the chart makes.
+  @own_secrets [
+    "secrets.seal.existingSecret",
+    "secrets.seal.currentKeyId",
+    "secrets.seal.previousKeyId",
+    "governance.signingKeys.existingSecret",
+    "governance.secretKeyBase.existingSecret",
+    "mcp.requestState.existingSecret",
+    "telemetry.store.existingSecret"
+  ]
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
   # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
@@ -320,6 +331,9 @@ defmodule EhosPlatform.Install do
       leaves it to the chart, which makes a Secret of its own and keeps it. A caller that leaves
       the option out is warned through `:progress` when EHOS then reads another key from another
       Secret than before; one that gives it, `nil` included, asked for that Secret.
+    * `:own_secrets` — the installation's other own Secrets and the ids of OpenBao's keys, as
+      `installed/1` reads them back (`t:own_secrets/0`), each written into the chart's value of
+      that name. The chart makes a Secret, or uses its own id, for each one that is not there.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -442,6 +456,7 @@ defmodule EhosPlatform.Install do
              github_app: github_app_client_id(Keyword.get(opts, :github_app)),
              github_app_owner: github_app_owner(Keyword.get(opts, :github_app)),
              second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
+             own_secrets: Keyword.get(opts, :own_secrets),
              registry_auth: registry_auth,
              public_certificates: if(public, do: []),
              allowed_domains: allowed_domains,
@@ -676,8 +691,10 @@ defmodule EhosPlatform.Install do
   defp second_factor_read(_target, :unread), do: :unread
 
   defp second_factor_read(target, {:ok, values}) do
-    name = secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"]))
-    key_secret(target, name || @second_factor_key, &second_factor_hash/1)
+    case secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])) do
+      :unreadable -> :unread
+      name -> key_secret(target, name || @second_factor_key, &second_factor_hash/1)
+    end
   end
 
   defp key_secret(target, name, hash) do
@@ -716,8 +733,8 @@ defmodule EhosPlatform.Install do
   # The release's `secrets.seal.existingSecret`, else the name the chart gives the Secret it makes
   # when that value is empty, as before a release is installed.
   defp seal_name({:ok, values}) do
-    case at(values, ["secrets", "seal", "existingSecret"]) do
-      name when is_binary(name) and name != "" -> name
+    case secret_name(at(values, ["secrets", "seal", "existingSecret"])) do
+      name when is_binary(name) -> name
       _default -> @openbao_seal
     end
   end
@@ -1545,6 +1562,17 @@ defmodule EhosPlatform.Install do
         }
 
   @typedoc """
+  The Secrets of an installation's own that hold its keys, each by the chart's value that names it
+  (ehos-tools#1804): `governance.signingKeys.existingSecret`,
+  `governance.secretKeyBase.existingSecret`, `mcp.requestState.existingSecret`,
+  `telemetry.store.existingSecret` and `secrets.seal.existingSecret`; and the ids of the keys in
+  OpenBao's Secret, `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`. A value that was
+  not given is not there, and one that cannot be told as the chart read it is `:unreadable`. It
+  holds names alone, never a key. The key of second factors has a field of its own.
+  """
+  @type own_secrets :: %{String.t() => String.t() | :unreadable}
+
+  @typedoc """
   What runs on an installation's server, as `installed/1` reads it from the Helm release:
 
     * `:running` — `:none` where no revision of EHOS was ever deployed, `:unknown` where one was by
@@ -1570,7 +1598,10 @@ defmodule EhosPlatform.Install do
       `governance.github.app.owner`; `nil` when it was given none.
     * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
       of second factors (eh-os D-257), its `governance.secondFactorKey.existingSecret`; `nil`
-      when it was given none and runs with the Secret the chart makes;
+      when it was given none and runs with the Secret the chart makes, and `:unreadable` when the
+      value cannot be told as the chart read it, such as a number of more than 15 digits;
+    * `:own_secrets` — the installation's other own Secrets, and the ids of OpenBao's keys, that
+      revision was given (`t:own_secrets/0`);
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
     * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
@@ -1584,8 +1615,9 @@ defmodule EhosPlatform.Install do
       reads it: `true` for `true` or `"true"`, `false` for any other value, and `nil` when it was
       given none;
     * `:warnings` — a warning, `{head, explanation}`, for each entry of
-      `dataResources.external` that `:external_databases` leaves out, for the caller to say;
-      `[]` when none is;
+      `dataResources.external` that `:external_databases` leaves out, and one for the names of
+      Secrets that a last revision that failed set and the one that runs does not have, or for
+      such a revision that could not be read, for the caller to say; `[]` when none is;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1605,7 +1637,8 @@ defmodule EhosPlatform.Install do
           mail: mail() | :unreadable | nil,
           github_app: String.t() | :unreadable | nil,
           github_app_owner: String.t() | nil,
-          second_factor_key_secret: String.t() | nil,
+          second_factor_key_secret: String.t() | :unreadable | nil,
+          own_secrets: own_secrets(),
           allowed_domains: [String.t()] | nil,
           allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
@@ -1689,7 +1722,8 @@ defmodule EhosPlatform.Install do
   def installed(opts) do
     case deployed(opts) do
       {:ok, %{values: nil, last: last} = read} ->
-        {:ok, last |> placed(read, nil) |> nothing_running() |> Map.put(:mark, read.mark)}
+        nothing = last |> placed(read, nil) |> nothing_running()
+        {:ok, %{nothing | warnings: failed_names(nothing, read)} |> Map.put(:mark, read.mark)}
 
       {:ok, %{values: values, revision: revision, release: release, last: last} = read} ->
         recorded = recorded(values)
@@ -1699,6 +1733,7 @@ defmodule EhosPlatform.Install do
          |> Map.put(:four_eyes_runs, four_eyes_runs(read.runner, release, revision))
          |> Map.put(:revision, revision)
          |> Map.put(:last, placed(last, read, recorded.digest))
+         |> Map.update!(:warnings, &(&1 ++ failed_names(recorded, read)))
          |> Map.put(:mark, read.mark)}
 
       error ->
@@ -1927,6 +1962,7 @@ defmodule EhosPlatform.Install do
       github_app: nil,
       github_app_owner: nil,
       second_factor_key_secret: nil,
+      own_secrets: %{},
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
@@ -2063,6 +2099,7 @@ defmodule EhosPlatform.Install do
       github_app_owner: owner_read(at(values, ["governance", "github", "app", "owner"])),
       second_factor_key_secret:
         secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])),
+      own_secrets: own_secrets(values),
       allowed_domains: allowed_domains(values),
       allowed_image_prefixes:
         ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
@@ -2182,10 +2219,80 @@ defmodule EhosPlatform.Install do
   defp owner_read(owner), do: if(github_owner?(owner), do: owner)
 
   # eh-os D-257: empty for the Secret the chart makes. Helm's `--set` reads a name of digits as a
-  # number, which the chart quotes, so the revision runs with that Secret; it takes 0 as empty.
-  defp secret_name(name) when is_binary(name) and name != "", do: name
-  defp secret_name(name) when is_integer(name) and name != 0, do: Integer.to_string(name)
-  defp secret_name(_none), do: nil
+  # number and `true` as a boolean, which the chart writes as text, so the revision runs with that
+  # Secret; it takes 0 and false as empty. Helm stores a number as a 64-bit float, which keeps no
+  # integer above 2^53 whole, and the text of a float with an exponent is Go's own.
+  @exact_integer 9_007_199_254_740_992
+
+  defp secret_name(empty) when empty in [nil, "", 0, false], do: nil
+  defp secret_name(true), do: "true"
+  defp secret_name(name) when is_binary(name), do: name
+
+  defp secret_name(name) when is_integer(name) and abs(name) < @exact_integer,
+    do: Integer.to_string(name)
+
+  defp secret_name(name) when is_float(name) do
+    text = Float.to_string(name)
+    if String.contains?(text, "e"), do: :unreadable, else: text
+  end
+
+  defp secret_name(_other), do: :unreadable
+
+  defp own_secrets(values) do
+    for path <- @own_secrets,
+        value = own_secret(path, at(values, String.split(path, "."))),
+        into: %{},
+        do: {path, value}
+  end
+
+  # The chart writes this id as text whatever it is, so 0 is one, not empty.
+  defp own_secret("secrets.seal.currentKeyId", 0), do: "0"
+  defp own_secret(_path, value), do: secret_name(value)
+
+  # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
+  # later one that failed is left out of the next install, which the person must know. One that
+  # failed without a name the running one has loses none.
+  defp failed_names(running, %{last: %{status: "failed", revision: revision}} = read) do
+    failed = "The last change to EHOS, revision #{revision} of Helm, failed."
+    on_release = read.release ++ ["--output", "json"]
+
+    case values(read.runner, on_release, revision, read.opts) do
+      {:ok, values} ->
+        kept = Map.to_list(secret_names(running))
+        left_out(Map.to_list(secret_names(recorded(values))) -- kept, failed)
+
+      _unread ->
+        [
+          {"#{failed} ehosctl could not read what it set.",
+           "ehosctl takes its settings from the last revision that Helm deployed. If the failed " <>
+             "change named a Secret of your own, set the name again with Helm after this command."}
+        ]
+    end
+  end
+
+  defp failed_names(_running, _read), do: []
+
+  defp left_out([], _failed), do: []
+
+  defp left_out(names, failed),
+    do: [
+      {"#{failed} ehosctl does not keep what it set: " <>
+         "#{Enum.map_join(names, ", ", &named_value/1)}.",
+       "ehosctl takes its settings from the last revision that Helm deployed. If EHOS must use " <>
+         "what the failed change set, set it again with Helm after this command."}
+    ]
+
+  defp secret_names(%{own_secrets: own, second_factor_key_secret: nil}), do: own
+
+  defp secret_names(%{own_secrets: own, second_factor_key_secret: name}),
+    do: Map.put(own, "governance.secondFactorKey.existingSecret", name)
+
+  # Whoever ran Helm wrote the value: only one that can be a name or an id is shown.
+  defp named_value({path, value}) do
+    if is_binary(value) and value =~ ~r/\A[A-Za-z0-9_.-]{1,253}\z/,
+      do: "#{path}=#{value}",
+      else: "#{path}, with a value not shown"
+  end
 
   @doc """
   Whether `value` is the name of a GitHub organization, as the chart takes it for
@@ -5374,6 +5481,8 @@ defmodule EhosPlatform.Install do
       allows none.
     * `:second_factor_key_secret` — the chart's `governance.secondFactorKey.existingSecret`
       (eh-os D-257), the name of a Secret. None leaves it to the chart, which makes one.
+    * `:own_secrets` — the names of the installation's other own Secrets, and the ids of OpenBao's
+      keys (`t:own_secrets/0`), each the chart's value of that name. None leaves them to the chart.
     * `:external_databases` — the chart's `dataResources.external` (eh-os D-170), a list of
       `t:EhosPlatform.ExternalDatabases.entry/0`. None leaves it to the chart, which lists none.
     * `:external_under_development` — the chart's `dataResources.externalUnderDevelopment`, which
@@ -5629,6 +5738,8 @@ defmodule EhosPlatform.Install do
 
     # eh-os D-257: the installation's own Secret with the key of second factors. None: the chart's.
     second_factor_key = second_factor_key_args(Keyword.get(opts, :second_factor_key_secret))
+    # ehos-tools#1804: the other Secrets of the installation's own. None: the chart's.
+    own_secrets = own_secrets_args(Keyword.get(opts, :own_secrets))
 
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
@@ -5653,7 +5764,9 @@ defmodule EhosPlatform.Install do
       chart_values(target, repository, digest, ca_file, prefixes, pull?, {secret, issuers}) ++
       described ++
       recorded ++
-      sign_in ++ four_eyes ++ mail ++ github_app ++ second_factor_key ++ allowed ++ own ++ public
+      sign_in ++
+      four_eyes ++
+      mail ++ github_app ++ second_factor_key ++ own_secrets ++ allowed ++ own ++ public
   end
 
   # eh-os D-158: the chart's `publicCertificates`, with cert-manager's own HTTP-01 solver, so its
@@ -5726,6 +5839,17 @@ defmodule EhosPlatform.Install do
     do: ["--set-json", "governance.secondFactorKey.existingSecret=#{Jason.encode!(name)}"]
 
   defp second_factor_key_args(nil), do: []
+
+  # In the order of `@own_secrets`, and no other value of the chart, whatever the caller gives.
+  defp own_secrets_args(nil), do: []
+
+  defp own_secrets_args(own) when is_map(own) do
+    for path <- @own_secrets,
+        name = own[path],
+        is_binary(name),
+        arg <- ["--set-json", "#{path}=#{Jason.encode!(name)}"],
+        do: arg
+  end
 
   # A server reached with a user gets the Secret its password is in.
   defp smtp_with_secret(smtp) do

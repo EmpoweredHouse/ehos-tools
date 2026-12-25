@@ -386,6 +386,29 @@ After the Secret exists, name it in the chart's `governance.secondFactorKey.exis
 Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
 has.
 
+## Keep the other keys of EHOS in Secrets of your own
+
+The chart can also take these keys from Secrets that you make. Name each Secret with Helm in the
+value of the chart:
+
+| Value of the chart | What the Secret holds |
+| --- | --- |
+| `secrets.seal.existingSecret` | the key that unseals OpenBao |
+| `governance.signingKeys.existingSecret` | the keys that sign the credentials of EHOS |
+| `governance.secretKeyBase.existingSecret` | the key that signs the sessions of the console |
+| `mcp.requestState.existingSecret` | the key that the pods of the MCP server share |
+| `telemetry.store.existingSecret` | the passwords of the telemetry store |
+
+`install`, `upgrade` and the commands that change the list of external databases keep these names.
+They also keep `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`, the ids of the keys of
+OpenBao.
+
+Give each name to Helm with `--set-string`. Helm can store a value from `--set` as a number, and a
+long number can change. If `ehosctl` cannot read a name exactly, it refuses and changes nothing.
+
+The commands take the names from the last revision that Helm deployed. If a later revision failed
+and set another name, they warn you and do not keep that name.
+
 ## What install refuses
 
 Before it changes anything, `install` reads the version, the image and the chart from the Helm
