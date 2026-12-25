@@ -113,6 +113,16 @@ defmodule Ehosctl.Output do
   def printable?(text) when is_binary(text), do: EhosPlatform.Shell.printable?(text)
 
   @doc """
+  A day as a person reads it, for a value that is a day and not a moment, as the day EHOS says
+  an Enterprise license ends.
+
+      iex> Ehosctl.Output.day(~D[2026-11-10])
+      "10 November 2026"
+  """
+  @spec day(Date.t()) :: String.t()
+  def day(%Date{} = date), do: Calendar.strftime(date, "%-d %B %Y")
+
+  @doc """
   A moment as a person reads it, in UTC, the one form of a date in every table and line: a
   `DateTime`, or ISO 8601 as EHOS and `config.json` give it. A moment that is not there, `nil` or
   empty, is `none/0`. Text that is not ISO 8601 is shown as `Ehosctl.Refusal.shown/1` shows it:

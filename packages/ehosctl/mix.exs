@@ -96,7 +96,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.InstallationLine,
           Ehosctl.PlatformReport,
           Ehosctl.Refusal,
-          Ehosctl.Notice
+          Ehosctl.Notice,
+          Ehosctl.EnterpriseWarning
         ],
         "Local commands": [
           Ehosctl.Init,

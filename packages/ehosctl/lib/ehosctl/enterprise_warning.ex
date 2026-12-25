@@ -63,12 +63,12 @@ defmodule Ehosctl.EnterpriseWarning do
   """
   @spec line(String.t(), warning(), String.t()) :: {String.t(), String.t()}
   def line(name, {:ends, date}, show) do
-    {"The Enterprise license of #{name} ends on #{day(date)}.",
+    {"The Enterprise license of #{name} ends on #{Ehosctl.Output.day(date)}.",
      run(show, "for the Enterprise features that then add nothing new.")}
   end
 
   def line(name, {:ended, date}, show) do
-    {"The Enterprise license of #{name} ended on #{day(date)}.",
+    {"The Enterprise license of #{name} ended on #{Ehosctl.Output.day(date)}.",
      run(show, "for the Enterprise features that add nothing new now.")}
   end
 
@@ -79,6 +79,4 @@ defmodule Ehosctl.EnterpriseWarning do
         ["Run ", {:command, show}, " " <> rest],
         "Show the license of the installation for the Enterprise features."
       )
-
-  defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 end
