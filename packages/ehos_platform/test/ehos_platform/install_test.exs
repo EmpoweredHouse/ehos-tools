@@ -7036,42 +7036,31 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    test "reads every later revision that Helm lists", %{opts: opts} do
-      later = Enum.to_list(5..30)
-      seal = {Jason.encode!(%{"secrets" => %{"seal" => %{"currentKeyId" => "2"}}}), 0}
-      same = {Jason.encode!(%{"installed" => @installed}), 0}
-
-      mock_helm(
-        [
-          history([{4, "deployed"} | Enum.map(later, &{&1, "failed"})]),
-          same,
-          manifest(nil),
-          seal
-        ] ++ List.duplicate(same, 25)
-      )
-
-      assert {:ok, %{failed_seal: 5}} = Install.installed(opts)
-    end
-
-    test "warns of the later revisions that Helm no longer has", %{opts: opts} do
+    # Helm keeps 10 revisions by default, and one that is not read may have changed OpenBao's key.
+    test "tells the later revisions that it did not read", %{opts: opts} do
       same = {Jason.encode!(%{"installed" => @installed}), 0}
 
       explanation =
-        "If a person changed the key of OpenBao with Helm and that change did not succeed, " <>
-          "OpenBao can use another key than ehosctl gives it. Finish that change with Helm " <>
-          "before you use ehosctl."
+        "Helm no longer has each of them, or there are too many to read. If a person changed " <>
+          "the key of OpenBao in one, and that change did not succeed, OpenBao can use another " <>
+          "key than ehosctl gives it. Finish that change with Helm first."
 
-      for {listed, gone} <- [
-            {[6], "revision 5 of EHOS, so ehosctl cannot tell what it set."},
-            {[7, 8], "revisions 5, 6 of EHOS, so ehosctl cannot tell what they set."}
+      for {listed, unchecked, said} <- [
+            {6..6, [5], "revision 5 of Helm"},
+            {8..9, [5, 6, 7], "3 revisions of Helm, from 5 to 7"},
+            {5..26, [5, 6], "2 revisions of Helm, from 5 to 6"}
           ] do
+        read = min(Enum.count(listed), 20)
+
         mock_helm(
           [history([{4, "deployed"} | Enum.map(listed, &{&1, "failed"})]), same, manifest(nil)] ++
-            Enum.map(listed, fn _revision -> same end)
+            List.duplicate(same, read)
         )
 
-        assert {:ok, %{failed_seal: nil, warnings: warnings}} = Install.installed(opts)
-        assert warnings == [{"Helm no longer has " <> gone, explanation}]
+        assert {:ok, %{failed_seal: nil, unchecked: ^unchecked, warnings: warnings}} =
+                 Install.installed(opts)
+
+        assert warnings == [{"ehosctl did not check #{said}.", explanation}]
       end
     end
 
@@ -8650,6 +8639,7 @@ defmodule EhosPlatform.InstallTest do
       external_under_development: nil,
       warnings: [],
       failed_seal: nil,
+      unchecked: [],
       revision: if(running != :none, do: 1),
       last: nil,
       mark: if(running != :none, do: mark(1, "deployed"))

@@ -57,6 +57,7 @@ defmodule Ehosctl.InstallTest do
            own_secrets: %{},
            warnings: [],
            failed_seal: nil,
+           unchecked: [],
            revision: nil,
            last: nil
          }}
@@ -691,10 +692,11 @@ defmodule Ehosctl.InstallTest do
                                                     then links a GitHub account by signing
                                                     in with GitHub. Needs EHOS 0.40.0 or
                                                     later.
-                 --yes                              With --github-app, answer yes to its
-                                                    questions: replace the GitHub App, and
-                                                    use the app of any GitHub account when
-                                                    --github-app-owner names none.
+                 --yes                              Do not ask for confirmation. With
+                                                    --github-app, this also replaces the
+                                                    GitHub App, and uses the app of any
+                                                    GitHub account when --github-app-owner
+                                                    names none.
 
              OPTIONS:
 
@@ -2340,9 +2342,32 @@ defmodule Ehosctl.InstallTest do
                 "could then not open its data.\nWhat to do:\n  Finish the change with Helm, and " <>
                 "keep both keys and both ids until it ends. Go back with helm rollback only if " <>
                 "OpenBao did not start with the new key: its data names the id of the key. Do " <>
-                "not put one key under the id of another. Then run this command again.\n"}
+                "not put one key under the id of another. If that change left out your Secret or an " <>
+                "id by mistake, set the values of the last deployed revision again with Helm. " <>
+                "Then run this command again.\n"}
 
     refute_received {:server, _server}
+  end
+
+  # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
+  test "install asks before it goes on over revisions it did not check", %{opts: opts} do
+    warning = {"ehosctl did not check revision 5 of Helm.", "Finish that change first."}
+    runs(%{running: @running, unchecked: [5], warnings: [warning]})
+
+    stub(Ehosctl.TerminalMock, :gets, fn question ->
+      send(self(), {:asked, question})
+      "n\n"
+    end)
+
+    assert {0, stdout, stderr} = ehosctl(~w(install), opts)
+    assert stdout =~ "ehosctl changed nothing."
+    assert stderr =~ "ehosctl did not check revision 5 of Helm."
+    assert_received {:asked, "Install EHOS all the same? [y/N] "}
+    refute_received {:server, _server}
+
+    assert {0, _installed, _warned} = ehosctl(~w(install --yes), opts)
+    refute_received {:asked, _question}
+    assert_received {:server, _server}
   end
 
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
@@ -2573,6 +2598,7 @@ defmodule Ehosctl.InstallTest do
              own_secrets: %{},
              warnings: [],
              failed_seal: nil,
+             unchecked: [],
              revision: nil,
              last: nil
            },

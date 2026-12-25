@@ -1621,11 +1621,14 @@ defmodule EhosPlatform.Install do
       `dataResources.external` that `:external_databases` leaves out, and one for the names of
       Secrets that each later revision set and the one that runs does not have, for the caller
       to say; `[]` when none is, or when the last revision did not fail. A later revision that
-      cannot be read is an error then, and those that Helm no longer lists get a warning;
+      cannot be read is an error then, and `:unchecked` gets a warning;
+    * `:unchecked` — the numbers of the later revisions that were not read when the last one
+      failed, since Helm no longer lists them or more than 20 came after them; `[]` when each
+      was. One can have changed OpenBao's key, so a caller asks before it installs over them;
     * `:failed_seal` — the number of the last of those later revisions that set
       `secrets.seal`'s Secret or ids to others than the running one has, or left one of them
-      out, else `nil`: OpenBao may
-      hold its data under that key, so a caller does not install over it;
+      out, else `nil`: OpenBao may hold its data under that key, so a caller does not install
+      over it;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1653,6 +1656,7 @@ defmodule EhosPlatform.Install do
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           failed_seal: pos_integer() | nil,
+          unchecked: [pos_integer()],
           revision: pos_integer() | nil,
           mark: mark(),
           last:
@@ -2262,11 +2266,14 @@ defmodule EhosPlatform.Install do
 
   defp with_failed(installed, read) do
     with {:ok, changes} <- failed_changes(installed, read) do
+      unchecked = unchecked(read)
+
       {:ok,
        Map.merge(installed, %{
          warnings:
-           installed.warnings ++ unlisted(installed, read) ++ Enum.flat_map(changes, &left_out/1),
-         failed_seal: failed_seal(changes)
+           installed.warnings ++ not_checked(unchecked) ++ Enum.flat_map(changes, &left_out/1),
+         failed_seal: failed_seal(changes),
+         unchecked: unchecked
        })}
     end
   end
@@ -2280,7 +2287,7 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
   # later one that failed is left out of the next install. Each since is read, whatever its
   # status: one that ehosctl wrote after it no longer has the name, and a rollback that failed
-  # leaves it superseded. One without a name the running one has loses none, but OpenBao's key
+  # leaves it superseded. `unchecked/1` tells those that are not. One without a name the running one has loses none, but OpenBao's key
   # is another then too. One that cannot be read may have changed OpenBao's key, so nothing is
   # said to run.
   defp failed_changes(running, %{last: %{status: "failed"}} = read) do
@@ -2310,40 +2317,44 @@ defmodule EhosPlatform.Install do
 
   defp failed_changes(_running, _read), do: {:ok, []}
 
-  defp later(read), do: Enum.filter(read.revisions, &(&1.revision > (read.revision || 0)))
+  # The newest `@between_read`, more than the 10 revisions Helm keeps by default.
+  defp later(read) do
+    read.revisions
+    |> Enum.filter(&(&1.revision > (read.revision || 0)))
+    |> Enum.take(-@between_read)
+  end
+
+  # Helm removes the oldest revisions past its history's limit, but never the deployed one. They
+  # are not refused: many failed upgrades in a row are enough for it, and the only way out, a
+  # rollback, is the step that could keep OpenBao from its data.
+  defp unchecked(%{last: %{status: "failed", revision: last}} = read) do
+    first = (read.revision || 0) + 1
+    Enum.to_list(first..last//1) -- Enum.map(later(read), & &1.revision)
+  end
+
+  defp unchecked(_read), do: []
+
+  defp not_checked([]), do: []
+
+  defp not_checked(revisions) do
+    [
+      {"ehosctl did not check #{numbered(revisions)}.",
+       "Helm no longer has each of them, or there are too many to read. If a person changed the " <>
+         "key of OpenBao in one, and that change did not succeed, OpenBao can use another key " <>
+         "than ehosctl gives it. Finish that change with Helm first."}
+    ]
+  end
+
+  defp numbered([revision]), do: "revision #{revision} of Helm"
+
+  defp numbered([first | _] = revisions),
+    do: "#{length(revisions)} revisions of Helm, from #{first} to #{List.last(revisions)}"
 
   defp with_seal_defaults(names), do: Map.merge(@seal_defaults, names)
 
   defp seal(names), do: Map.filter(names, fn {path, _value} -> seal?(path) end)
 
   defp seal?(path), do: String.starts_with?(path, "secrets.seal.")
-
-  # Helm removes the oldest revisions past its history's limit, 10 by default, but never the
-  # deployed one. That is said and not refused: many failed upgrades in a row are enough for it,
-  # and the only way out, a rollback, is the step that could keep OpenBao from its data.
-  defp unlisted(%{last: %{status: "failed", revision: last}}, read) do
-    deployed = read.revision || 0
-    listed = Enum.map(later(read), & &1.revision)
-
-    case Enum.to_list((deployed + 1)..last//1) -- listed do
-      [] ->
-        []
-
-      gone ->
-        [
-          {"Helm no longer has #{revisions(gone)} of EHOS, so ehosctl cannot tell what " <>
-             "#{if match?([_], gone), do: "it", else: "they"} set.",
-           "If a person changed the key of OpenBao with Helm and that change did not succeed, " <>
-             "OpenBao can use another key than ehosctl gives it. Finish that change with Helm " <>
-             "before you use ehosctl."}
-        ]
-    end
-  end
-
-  defp unlisted(_installed, _read), do: []
-
-  defp revisions([revision]), do: "revision #{revision}"
-  defp revisions(gone), do: "revisions #{Enum.join(gone, ", ")}"
 
   defp left_out(%{names: []}), do: []
 

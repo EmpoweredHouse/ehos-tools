@@ -2135,6 +2135,7 @@ defmodule Ehosctl.UpgradeTest do
              own_secrets: %{},
              warnings: [],
              failed_seal: nil,
+             unchecked: [],
              revision: 3,
              last: nil
            },

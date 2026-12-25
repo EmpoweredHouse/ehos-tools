@@ -417,8 +417,9 @@ and set another name, they warn you and do not keep that name. If that revision 
 OpenBao, or left its Secret or an id out, the commands refuse and change nothing: OpenBao can use
 the new key already.
 
-Helm keeps 10 revisions by default. If it no longer has a revision after the last deployed one, the
-commands warn you: they cannot tell if that revision changed a key.
+Helm keeps 10 revisions by default, and the commands read the last 20 at most. If they could not
+read each revision after the last deployed one, they warn you and ask before they go on. With
+`--yes`, they do not ask.
 
 ## What install refuses
 

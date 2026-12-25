@@ -157,8 +157,8 @@ defmodule Ehosctl.Install do
             yes: [
               long: "--yes",
               help:
-                "With --github-app, answer yes to its questions: replace the GitHub App, and use " <>
-                  "the app of any GitHub account when --github-app-owner names none."
+                "Do not ask for confirmation. With --github-app, this also replaces the GitHub " <>
+                  "App, and uses the app of any GitHub account when --github-app-owner names none."
             ]
           ]
     ]
@@ -593,8 +593,9 @@ defmodule Ehosctl.Install do
          advice:
            "Finish the change with Helm, and keep both keys and both ids until it ends. Go back " <>
              "with helm rollback only if OpenBao did not start with the new key: its data names " <>
-             "the id of the key. Do not put one key under the id of another. Then run this " <>
-             "command again."
+             "the id of the key. Do not put one key under the id of another. If that change " <>
+             "left out your Secret or an id by mistake, set the values of the last deployed " <>
+             "revision again with Helm. Then run this command again."
        )}
 
   defp own_secrets_read(installed) do
@@ -1693,6 +1694,7 @@ defmodule Ehosctl.Install do
            github_app_secret(kept[:github_app], parsed, Ehosctl.SystemEnv.current().all()),
          :ok <- warn_relay(mail),
          :ok <- warn_left_out(installed),
+         :ok <- confirmed(unchecked_question(installed), parsed),
          :ok <- replacing_confirmed(parsed, installed, name) do
       host = parsed.options[:host] || installed.host
 
@@ -1719,6 +1721,11 @@ defmodule Ehosctl.Install do
       error -> error
     end
   end
+
+  # ehos-tools#1805: `warn_left_out/1` said what one of them can have done to OpenBao's key.
+  # `upgrade` and the commands that change external databases ask a question of their own.
+  defp unchecked_question(%{unchecked: []}), do: nil
+  defp unchecked_question(_installed), do: "Install EHOS all the same?"
 
   defp unchanged,
     do: {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
