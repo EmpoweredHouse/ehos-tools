@@ -347,6 +347,31 @@ on GitHub.
 `install` refuses to keep a client secret that the cluster holds for another app than the one EHOS
 runs with. Give `GITHUB_APP_CLIENT_SECRET` or `--github-app`.
 
+## Keep the key of second factors in a Secret of your own
+
+A person can protect their account with a code from an app on their phone. From EHOS 0.48.0, EHOS
+encrypts the secret of each phone with the key of second factors. The chart makes this key and
+keeps it. If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
+With another key, EHOS refuses every code from an app that people added before.
+
+To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
+Base64, as EHOS made them. EHOS does not start with another form of the key. With the tunnel open,
+run this command. Replace `acme` with the name of your installation, and `PATH` with the full path
+of the file, without `~`:
+
+```sh
+kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
+```
+
+kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
+installation also holds the key: if you lose the server, that copy is the only one. Then delete the
+file from your computer. Do not keep the key beside a copy of the governance database: together,
+they give the secrets of the phones.
+
+After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
+Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
+has.
+
 ## What install refuses
 
 Before it changes anything, `install` reads the version, the image and the chart from the Helm

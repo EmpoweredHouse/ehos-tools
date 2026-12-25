@@ -53,6 +53,7 @@ defmodule Ehosctl.InstallTest do
            external_under_development: nil,
            github_app: nil,
            github_app_owner: nil,
+           second_factor_key_secret: nil,
            warnings: [],
            revision: nil,
            last: nil
@@ -2247,6 +2248,15 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # eh-os D-257: as `upgrade` keeps it.
+  test "install keeps the Secret the installation names for the key of second factors",
+       %{opts: opts} do
+    runs(%{running: @running, second_factor_key_secret: "ehos-second-factor-key-restored"})
+
+    assert {0, _installed, ""} = ehosctl(~w(install), opts)
+    assert_server(opts, %{second_factor_key_secret: "ehos-second-factor-key-restored"})
+  end
+
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
   # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
@@ -2471,6 +2481,7 @@ defmodule Ehosctl.InstallTest do
              external_under_development: nil,
              github_app: nil,
              github_app_owner: nil,
+             second_factor_key_secret: nil,
              warnings: [],
              revision: nil,
              last: nil
@@ -2540,6 +2551,7 @@ defmodule Ehosctl.InstallTest do
         ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
+        second_factor_key_secret: nil,
         smtp_password: nil,
         token: "ghp_token",
         username: nil,

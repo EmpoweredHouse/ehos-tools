@@ -38,6 +38,8 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 - the GitHub App through which people link their GitHub accounts, from EHOS 0.40.0. `upgrade`
   refuses to move to an older EHOS while the installation has one. `--github-app` registers a new
   app on GitHub after you confirm the move.
+- the Secret of your own that holds the key of second factors, from EHOS 0.48.0. No option changes
+  it: name it in the chart's `governance.secondFactorKey.existingSecret` with Helm.
 
 [Installing EHOS on the server](install.md) says what each of these settings does.
 
