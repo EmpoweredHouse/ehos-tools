@@ -259,7 +259,32 @@ defmodule Ehosctl.RefusalTest do
                "directory. To see its state, run: `ehosctl apps`."
   end
 
-  test "an error's own advice stays alone when none of the added commands can be printed" do
+  test "an error's own advice leads the added commands when they come with no advice" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+    more = Failure.new(" Decided.", to_do: ["ehosctl apps"])
+
+    assert Refusal.added({:error, :failed, advised}, more) ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided.",
+                advice: "Run the command in the project's directory.",
+                to_do: ["ehosctl apps"]
+              )}
+  end
+
+  test "an error's own advice is followed by added advice that needs no command" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+
+    more =
+      Failure.new(" Decided.", advice: "Open the console.", to_do: ["ehosctl env show 'x\e'"])
+
+    assert Refusal.added({:error, :failed, advised}, more) ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided.",
+                advice: "Run the command in the project's directory. Open the console."
+              )}
+  end
+
+  test "an error's own advice stays alone when the added advice introduces commands that cannot be printed" do
     advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
     more = Failure.new(" Decided.", advice: "To see it, run:", to_do: ["ehosctl env show 'x\e'"])
 
