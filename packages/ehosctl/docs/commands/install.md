@@ -419,7 +419,7 @@ the new key already.
 
 Helm keeps 10 revisions by default, and the commands read the last 20 at most. If they could not
 read each revision after the last deployed one, they warn you and ask before they go on. With
-`--yes`, they do not ask.
+`--yes`, they do not ask. A run with no answer changes nothing.
 
 ## What install refuses
 

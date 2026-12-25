@@ -2287,9 +2287,9 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
   # later one that failed is left out of the next install. Each since is read, whatever its
   # status: one that ehosctl wrote after it no longer has the name, and a rollback that failed
-  # leaves it superseded. `unchecked/1` tells those that are not. One without a name the running one has loses none, but OpenBao's key
-  # is another then too. One that cannot be read may have changed OpenBao's key, so nothing is
-  # said to run.
+  # leaves it superseded. `unchecked/1` tells those not read. One without a name the running one
+  # has loses none, but OpenBao's key is another then too. One that cannot be read may have
+  # changed OpenBao's key, so nothing is said to run.
   defp failed_changes(running, %{last: %{status: "failed"}} = read) do
     on_release = read.release ++ ["--output", "json"]
     kept = with_seal_defaults(secret_names(running))

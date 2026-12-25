@@ -2342,8 +2342,9 @@ defmodule Ehosctl.InstallTest do
                 "could then not open its data.\nWhat to do:\n  Finish the change with Helm, and " <>
                 "keep both keys and both ids until it ends. Go back with helm rollback only if " <>
                 "OpenBao did not start with the new key: its data names the id of the key. Do " <>
-                "not put one key under the id of another. If that change left out your Secret or an " <>
-                "id by mistake, set the values of the last deployed revision again with Helm. " <>
+                "not put one key under the id of another. If that change set no new key, and " <>
+                "only left out your Secret or an id by mistake, set the values of the last " <>
+                "deployed revision again with Helm. " <>
                 "Then run this command again.\n"}
 
     refute_received {:server, _server}
@@ -2368,6 +2369,19 @@ defmodule Ehosctl.InstallTest do
     assert {0, _installed, _warned} = ehosctl(~w(install --yes), opts)
     refute_received {:asked, _question}
     assert_received {:server, _server}
+  end
+
+  test "install refuses when another command changed the release while it asked", %{opts: opts} do
+    runs(%{running: @running, unchecked: [5], mark: %{revision: 6}})
+
+    stub(Ehosctl.TerminalMock, :gets, fn _question ->
+      runs(%{running: @running, mark: %{revision: 7}})
+      "y\n"
+    end)
+
+    assert {1, "", stderr} = ehosctl(~w(install), opts)
+    assert stderr =~ "Run this command again."
+    refute_received {:server, _server}
   end
 
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept

@@ -594,8 +594,8 @@ defmodule Ehosctl.Install do
            "Finish the change with Helm, and keep both keys and both ids until it ends. Go back " <>
              "with helm rollback only if OpenBao did not start with the new key: its data names " <>
              "the id of the key. Do not put one key under the id of another. If that change " <>
-             "left out your Secret or an id by mistake, set the values of the last deployed " <>
-             "revision again with Helm. Then run this command again."
+             "set no new key, and only left out your Secret or an id by mistake, set the " <>
+             "values of the last deployed revision again with Helm. Then run this command again."
        )}
 
   defp own_secrets_read(installed) do
@@ -1722,16 +1722,22 @@ defmodule Ehosctl.Install do
     end
   end
 
-  # ehos-tools#1805: `warn_left_out/1` said what one of them can have done to OpenBao's key.
-  # `upgrade` and the commands that change external databases ask a question of their own.
-  defp unchecked_question(%{unchecked: []}), do: nil
-  defp unchecked_question(_installed), do: "Install EHOS all the same?"
+  @doc """
+  What a command asks before it installs over later revisions of the release that `installed/2`
+  did not read (`:unchecked`), when it asks nothing else: `warn_left_out/1` said what one of them
+  can have done to OpenBao's key. `nil` when it read each.
+  """
+  @spec unchecked_question(Platform.installed()) :: String.t() | nil
+  def unchecked_question(%{unchecked: []}), do: nil
+  def unchecked_question(_installed), do: "Install EHOS all the same?"
 
   defp unchanged,
     do: {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
 
   defp installed_held(parsed, {installed, wanted}, {name, host}, {opts, install_opts}) do
-    with {:ok, registered} <- registered_github_app(parsed, name, host, opts),
+    # The settings it keeps were read before its questions, which another command may outrun.
+    with :ok <- unmoved(installed, name, opts),
+         {:ok, registered} <- registered_github_app(parsed, name, host, opts),
          :ok <- unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)
