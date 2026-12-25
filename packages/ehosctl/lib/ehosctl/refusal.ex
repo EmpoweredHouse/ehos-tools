@@ -47,7 +47,7 @@ defmodule Ehosctl.Refusal do
              wider_than_asked domain_not_asked too_many_callers no_hosts hosts_changed
              callers_changed callers_not_held already_open already_ended too_many_sessions
              no_database outside_installation session_refused not_outside binding_ends
-             no_github_app)
+             no_github_app enterprise_required)
   @invalid ~w(invalid repository_required rejected invalid_image too_large across_the_line
               schema_too_long
               schema_too_long_elsewhere schema_reserved idempotency_key_required idempotency_key_invalid
@@ -89,7 +89,9 @@ defmodule Ehosctl.Refusal do
   no sentence of its own.
 
   A refusal with EHOS's code carries it, as `"code"`, for `--json` to print beside the kind and
-  the sentence (ehos-tools#781).
+  the sentence (ehos-tools#781). `enterprise_required` also carries the Enterprise feature that is
+  off and its state, as `"feature"` and `"state"`; a state outside the three EHOS gives is left
+  out.
   """
   @spec ehos(HTTP.answer(), String.t()) :: error()
   def ehos(%{status: status, body: body}, where) do
@@ -104,11 +106,26 @@ defmodule Ehosctl.Refusal do
         code && sentence(code, %{})
       ]) || unexplained(where, status, code)
 
-    coded(kind, message, code)
+    coded(kind, message, code, body)
   end
 
-  defp coded(kind, message, nil), do: {:error, kind, message}
-  defp coded(kind, message, code), do: {:error, kind, message, %{"code" => code}}
+  defp coded(kind, message, nil, _body), do: {:error, kind, message}
+
+  defp coded(kind, message, code, body),
+    do: {:error, kind, message, Map.put(beside(code, body), "code", code)}
+
+  # What a refusal names beside its code, for a script to read: the Enterprise feature that is
+  # off, and why (`not_licensed`, `starts_later` or `lapsed`).
+  defp beside("enterprise_required", %{} = body) do
+    body
+    |> Map.take(["feature", "state"])
+    |> Map.filter(fn
+      {"state", state} -> state in ~w(not_licensed starts_later lapsed)
+      {"feature", feature} -> is_binary(feature)
+    end)
+  end
+
+  defp beside(_code, _body), do: %{}
 
   @doc """
   `error` with `more` added to its message, keeping what it carries for `--json`, and added to the

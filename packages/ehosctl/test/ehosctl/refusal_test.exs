@@ -18,7 +18,8 @@ defmodule Ehosctl.RefusalTest do
   # (ehos-tools#1164). The codes of a link of a GitHub account are later still, from eh-os D-222
   # (ehos-tools#1581): `not_yours`, `not_permitted` and `denied` Refused, `no_github_app` a
   # Conflict, and `github_unavailable` and `too_many_attempts` Unavailable. `image_not_allowed`,
-  # Invalid, is later still, from eh-os D-237 (ehos-tools#1662).
+  # Invalid, is later still, from eh-os D-237 (ehos-tools#1662). `enterprise_required`, a
+  # Conflict, is later still, from eh-os D-247 (EmpoweredHouse/eh-os#2907).
   @refusals_md %{
     not_signed_in:
       ~w(bad_signature disabled expired malformed missing no_actor no_credential no_keys
@@ -28,7 +29,7 @@ defmodule Ehosctl.RefusalTest do
                  unscoped_grant workload not_agreed beyond_agreement not_a_person not_yours
                  not_permitted denied),
     failed:
-      ~w(not_outside already_bound already_linked already_registered already_requested already_set
+      ~w(enterprise_required not_outside already_bound already_linked already_registered already_requested already_set
                 binding_moved build_not_found candidate_gone changed conflict database_kept
                 default_taken host_too_long idempotency_key_reused in_use joined
                 last_administrator mail_required name_taken name_too_long no_application
@@ -247,6 +248,29 @@ defmodule Ehosctl.RefusalTest do
                 advice: "To see its state, run:",
                 to_do: ["ehosctl apps"]
               )}
+  end
+
+  test "an Enterprise feature that is off is a Conflict, said in EHOS's words, with the feature and its state for --json" do
+    message =
+      "The example feature sso is an Enterprise feature, and the license in force does not " <>
+        "turn it on. Ask an administrator of EHOS for an Enterprise license that names it."
+
+    body = %{
+      "error" => "enterprise_required",
+      "feature" => "sso",
+      "state" => "not_licensed",
+      "message" => message
+    }
+
+    assert Refusal.ehos(%{status: 409, body: body}, "EHOS") ==
+             {:error, :failed, message,
+              %{"code" => "enterprise_required", "feature" => "sso", "state" => "not_licensed"}}
+
+    # A state outside the three EHOS gives, and a feature that is no string, are left out.
+    odd = %{body | "state" => "gold", "feature" => ["sso"]}
+
+    assert Refusal.ehos(%{status: 409, body: odd}, "EHOS") ==
+             {:error, :failed, message, %{"code" => "enterprise_required"}}
   end
 
   test "every code refusals.md names has its kind" do

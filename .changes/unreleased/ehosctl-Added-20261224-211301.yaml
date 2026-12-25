@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl license show` lists each Enterprise feature that EHOS knows and whether it is on, from an EHOS that gives them. A refusal `enterprise_required`, for an action that needs an Enterprise feature that is off, is printed in EHOS''s words and exits with 1; with `--json`, the error also names the feature and its state.'
+time: 2026-12-24T21:13:01.409904+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2907
