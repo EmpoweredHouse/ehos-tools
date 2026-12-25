@@ -391,6 +391,18 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
   release before the write does not settle it: another install can land after any read, and
   Helm has no compare-and-set. Without a lock, such a step says what it found and writes
   nothing (#1674).
+- A program can read the words or the lines that a command prints. T-60 sends scripts to
+  `--json`. A program reads a command with no `--json` as text. It can also read the words
+  inside `--json`, such as `.error.message`. Only the names of the fields, the codes in them
+  (`.error.code`, `.error.kind`) and the exit codes are stable (`Ehosctl.Output.error/4`).
+  Before the review calls a change of words a change for people alone, search for the command
+  and its words in three places:
+  - this repository's `.github/workflows/`, where `ehos-service.yml` matches a refusal's sentence;
+  - `packages/ehos_app/priv/templates/`, where `ci.yml.eex` matches the same sentence;
+  - eh-os, with `gh search code --repo EmpoweredHouse/eh-os '<command>'` or a checkout of `main`.
+
+  In 0.75.0 the data sessions test of eh-os read the old lines of `db tunnel`, and only the
+  review of eh-os's pin move found it (#1754, #1802).
 
 ### Pins, releases and workflows
 
