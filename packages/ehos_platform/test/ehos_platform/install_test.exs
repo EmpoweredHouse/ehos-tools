@@ -1413,6 +1413,19 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    test "refuses a Secret's name that could not be read, before anything changes", %{opts: opts} do
+      opts =
+        Keyword.merge(opts,
+          second_factor_key_secret: :unreadable,
+          own_secrets: %{"secrets.seal.existingSecret" => :unreadable}
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "The text of governance.secondFactorKey.existingSecret, " <>
+                  "secrets.seal.existingSecret is not known exactly"}
+    end
+
     # ehos-tools#1804: each as a string, and no other value of the chart whoever gives it.
     test "writes the installation's own Secrets and the ids of OpenBao's keys", %{
       opts: opts,
@@ -6941,11 +6954,11 @@ defmodule EhosPlatform.InstallTest do
       assert {:ok, installed} = Install.installed(opts)
 
       assert installed.warnings == [
-               {"A change to EHOS, revision 5 of Helm, failed. ehosctl does not keep what it " <>
-                  "set: governance.secondFactorKey.existingSecret=office-key, " <>
+               {"A change to EHOS, revision 5 of Helm, did not succeed. ehosctl does not " <>
+                  "keep what it set: governance.secondFactorKey.existingSecret=office-key, " <>
                   "secrets.seal.currentKeyId, with a value not shown.",
                 "ehosctl takes its settings from the last revision that Helm deployed. If EHOS " <>
-                  "must use what the failed change set, set it again with Helm after this " <>
+                  "must use what that change set, set it again with Helm after this " <>
                   "command."}
              ]
 
@@ -6971,11 +6984,37 @@ defmodule EhosPlatform.InstallTest do
                Install.installed(opts)
 
       assert head ==
-               "A change to EHOS, revision 5 of Helm, failed. ehosctl does not keep what it " <>
-                 "set: governance.signingKeys.existingSecret=office-signing."
+               "A change to EHOS, revision 5 of Helm, did not succeed. ehosctl does not " <>
+                 "keep what it set: governance.signingKeys.existingSecret=office-signing."
     end
 
-    test "warns that it could not read a later revision that failed", %{opts: opts} do
+    test "reads a change that a failed rollback left superseded", %{opts: opts} do
+      mock_helm([
+        history([{4, "deployed"}, {5, "superseded"}, {6, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {Jason.encode!(%{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-2"}}}), 0},
+        {Jason.encode!(%{"installed" => @installed}), 0}
+      ])
+
+      assert {:ok, %{failed_seal: 5}} = Install.installed(opts)
+    end
+
+    test "takes the chart's own seal for the one that runs with none given", %{opts: opts} do
+      seal = %{"existingSecret" => "ehos-openbao-seal", "currentKeyId" => "ehos-1"}
+
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {Jason.encode!(%{"secrets" => %{"seal" => seal}}), 0}
+      ])
+
+      assert {:ok, %{failed_seal: nil, warnings: []}} = Install.installed(opts)
+    end
+
+    # It may have changed OpenBao's key: an install over it could keep OpenBao from its data.
+    test "says why it could not read a later revision that failed", %{opts: opts} do
       mock_helm([
         history([{4, "deployed"}, {5, "failed"}]),
         {Jason.encode!(%{"installed" => @installed}), 0},
@@ -6983,15 +7022,8 @@ defmodule EhosPlatform.InstallTest do
         {"Error: release: not found", 1}
       ])
 
-      assert {:ok, installed} = Install.installed(opts)
-
-      assert installed.warnings == [
-               {"A change to EHOS, revision 5 of Helm, failed. ehosctl could not read what it " <>
-                  "set.",
-                "ehosctl takes its settings from the last revision that Helm deployed. If the " <>
-                  "failed change named a Secret of your own, set the name again with Helm " <>
-                  "after this command."}
-             ]
+      assert {:error, message} = Install.installed(opts)
+      assert to_string(message) =~ "release: not found"
     end
 
     test "takes only hosts, senders and users an SMTP server and a header take" do

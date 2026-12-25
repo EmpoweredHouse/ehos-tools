@@ -2334,13 +2334,13 @@ defmodule Ehosctl.InstallTest do
 
     assert ehosctl(~w(install), opts) ==
              {2, "",
-              "ehosctl: A change to the key of OpenBao, revision 5 of Helm, failed. ehosctl " <>
-                "changed nothing.\n  OpenBao can use the key of that change already. ehosctl " <>
-                "keeps the settings of the last revision that Helm deployed, and OpenBao could " <>
-                "then not open its data.\nWhat to do:\n  Finish the change with Helm. If you go " <>
-                "back to the deployed revision with helm rollback, first make sure that the " <>
-                "Secret holds the key that OpenBao uses, under the id of that revision. Then run " <>
-                "this command again.\n"}
+              "ehosctl: A change to the key of OpenBao, revision 5 of Helm, did not succeed. " <>
+                "ehosctl changed nothing.\n  OpenBao can use the key of that change already. " <>
+                "ehosctl keeps the settings of the last revision that Helm deployed, and OpenBao " <>
+                "could then not open its data.\nWhat to do:\n  Finish the change with Helm, and " <>
+                "keep both keys and both ids until it ends. Go back with helm rollback only if " <>
+                "OpenBao did not start with the new key: its data names the id of the key. Do " <>
+                "not put one key under the id of another. Then run this command again.\n"}
 
     refute_received {:server, _server}
   end

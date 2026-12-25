@@ -519,7 +519,7 @@ defmodule Ehosctl.Install do
   their options keeps each.
   """
   @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
-          {:ok, keyword()} | {:error, :invalid, String.t()}
+          {:ok, keyword()} | {:error, :invalid, Failure.message()}
   def kept(parsed, installed, version) do
     with :ok <- seal_settled(installed),
          :ok <- own_secrets_read(installed),
@@ -585,15 +585,16 @@ defmodule Ehosctl.Install do
     do:
       {:error, :invalid,
        Failure.new(
-         "A change to the key of OpenBao, revision #{revision} of Helm, failed. ehosctl changed " <>
-           "nothing.",
+         "A change to the key of OpenBao, revision #{revision} of Helm, did not succeed. " <>
+           "ehosctl changed nothing.",
          reason:
            "OpenBao can use the key of that change already. ehosctl keeps the settings of the " <>
              "last revision that Helm deployed, and OpenBao could then not open its data.",
          advice:
-           "Finish the change with Helm. If you go back to the deployed revision with helm " <>
-             "rollback, first make sure that the Secret holds the key that OpenBao uses, under " <>
-             "the id of that revision. Then run this command again."
+           "Finish the change with Helm, and keep both keys and both ids until it ends. Go back " <>
+             "with helm rollback only if OpenBao did not start with the new key: its data names " <>
+             "the id of the key. Do not put one key under the id of another. Then run this " <>
+             "command again."
        )}
 
   defp own_secrets_read(installed) do

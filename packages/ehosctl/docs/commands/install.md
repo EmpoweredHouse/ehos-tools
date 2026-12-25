@@ -429,7 +429,9 @@ release, in its last deployed revision.
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
   `install` refuses, and says how to end it.
-- If a later revision failed, `install` says so, and installs.
+- If a later revision failed, `install` says so, and installs. If that revision changed the key of
+  OpenBao, or `ehosctl` cannot read it, `install` refuses.
+- If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 
 ## Next steps
 
