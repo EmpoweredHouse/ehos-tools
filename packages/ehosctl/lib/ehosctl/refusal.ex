@@ -182,12 +182,13 @@ defmodule Ehosctl.Refusal do
   defp to_do(%Failure{to_do: [_ | _]} = failure, _more, words), do: Failure.added(failure, words)
 
   # Its advice alone leads what to do, after its reason and what each program printed, and the
-  # added advice and commands follow it. Added advice that introduces only commands that cannot
+  # added advice and commands follow it; commands with no advice of their own get "Run:", so its
+  # advice does not seem to introduce them. Added advice that introduces only commands that cannot
   # be printed goes with them (`Ehosctl.Failure.pasted/2`), and its advice stays alone.
   defp to_do(%Failure{advice: advice} = failure, more, _words) when is_binary(advice) do
     case Failure.pasted(more.advice, more.to_do) do
       {nil, []} -> failure
-      {nil, commands} -> Failure.with_to_do(failure, advice, commands)
+      {nil, commands} -> Failure.with_to_do(failure, advice <> " Run:", commands)
       {added, commands} -> Failure.with_to_do(failure, advice <> " " <> added, commands)
     end
   end

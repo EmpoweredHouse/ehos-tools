@@ -262,13 +262,17 @@ defmodule Ehosctl.RefusalTest do
   test "an error's own advice leads the added commands when they come with no advice" do
     advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
     more = Failure.new(" Decided.", to_do: ["ehosctl apps"])
+    added = Refusal.added({:error, :failed, advised}, more)
 
-    assert Refusal.added({:error, :failed, advised}, more) ==
+    assert added ==
              {:error, :failed,
               Failure.new("Not a project. Decided.",
-                advice: "Run the command in the project's directory.",
+                advice: "Run the command in the project's directory. Run:",
                 to_do: ["ehosctl apps"]
               )}
+
+    assert to_string(elem(added, 2)) ==
+             "Not a project. Decided. Run the command in the project's directory. Run: `ehosctl apps`."
   end
 
   test "an error's own advice is followed by added advice that needs no command" do
