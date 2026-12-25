@@ -564,6 +564,11 @@ A test replaces a way out with a mock that checks the types of the behaviour, ne
   `test/conventions_test.exs`, and `<App>.Clock` (`lib/<app>/clock.ex`), the first way out, mocked
   in tests. It adds the clock only where the project has no `lib/<app>/clock.ex`.
 
+An earlier version wrote `test/conventions_test.exs` with the function
+`__eh_os_implementation__/0`, which `ehos_contract` now names `__ehos_implementation__/0`. An upgrade
+corrects the name and leaves the rest of the file as it is. If a symbolic link leads to the file,
+the installer does not change it, and a notice says what to change.
+
 Credo, the conventions test and the clock ask something of the code. So a project made before gets
 a notice that says how to add them, and its first `mix precommit` does not fail. `ehosctl verify`
 lints where `mix.lock` has Credo.
