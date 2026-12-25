@@ -7013,6 +7013,68 @@ defmodule EhosPlatform.InstallTest do
       assert {:ok, %{failed_seal: nil, warnings: []}} = Install.installed(opts)
     end
 
+    # OpenBao then used the chart's own Secret or id, or lost its previous key.
+    test "reads a failed revision that left out OpenBao's Secret or an id as a change", %{
+      opts: opts
+    } do
+      given = %{
+        "existingSecret" => "office-seal",
+        "currentKeyId" => "2",
+        "previousKeyId" => "1"
+      }
+
+      for left_out <- Map.keys(given) do
+        mock_helm([
+          history([{4, "deployed"}, {5, "failed"}]),
+          {Jason.encode!(%{"installed" => @installed, "secrets" => %{"seal" => given}}), 0},
+          manifest(nil),
+          {Jason.encode!(%{"secrets" => %{"seal" => Map.delete(given, left_out)}}), 0}
+        ])
+
+        assert {^left_out, {:ok, %{failed_seal: 5, warnings: []}}} =
+                 {left_out, Install.installed(opts)}
+      end
+    end
+
+    test "reads every later revision that Helm lists", %{opts: opts} do
+      later = Enum.to_list(5..30)
+      seal = {Jason.encode!(%{"secrets" => %{"seal" => %{"currentKeyId" => "2"}}}), 0}
+      same = {Jason.encode!(%{"installed" => @installed}), 0}
+
+      mock_helm(
+        [
+          history([{4, "deployed"} | Enum.map(later, &{&1, "failed"})]),
+          same,
+          manifest(nil),
+          seal
+        ] ++ List.duplicate(same, 25)
+      )
+
+      assert {:ok, %{failed_seal: 5}} = Install.installed(opts)
+    end
+
+    test "warns of the later revisions that Helm no longer has", %{opts: opts} do
+      same = {Jason.encode!(%{"installed" => @installed}), 0}
+
+      explanation =
+        "If a person changed the key of OpenBao with Helm and that change did not succeed, " <>
+          "OpenBao can use another key than ehosctl gives it. Finish that change with Helm " <>
+          "before you use ehosctl."
+
+      for {listed, gone} <- [
+            {[6], "revision 5 of EHOS, so ehosctl cannot tell what it set."},
+            {[7, 8], "revisions 5, 6 of EHOS, so ehosctl cannot tell what they set."}
+          ] do
+        mock_helm(
+          [history([{4, "deployed"} | Enum.map(listed, &{&1, "failed"})]), same, manifest(nil)] ++
+            Enum.map(listed, fn _revision -> same end)
+        )
+
+        assert {:ok, %{failed_seal: nil, warnings: warnings}} = Install.installed(opts)
+        assert warnings == [{"Helm no longer has " <> gone, explanation}]
+      end
+    end
+
     # It may have changed OpenBao's key: an install over it could keep OpenBao from its data.
     test "says why it could not read a later revision that failed", %{opts: opts} do
       mock_helm([

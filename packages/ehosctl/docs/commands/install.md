@@ -414,7 +414,11 @@ long number can change. If `ehosctl` cannot read a name exactly, it refuses and 
 
 The commands take the names from the last revision that Helm deployed. If a later revision failed
 and set another name, they warn you and do not keep that name. If that revision changed the key of
-OpenBao, the commands refuse and change nothing: OpenBao can use the new key already.
+OpenBao, or left its Secret or an id out, the commands refuse and change nothing: OpenBao can use
+the new key already.
+
+Helm keeps 10 revisions by default. If it no longer has a revision after the last deployed one, the
+commands warn you: they cannot tell if that revision changed a key.
 
 ## What install refuses
 
