@@ -778,6 +778,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              second_factor_key_secret: nil,
              own_secrets: %{},
              warnings: [],
+             failed_seal: nil,
              revision: 3,
              last: nil
            },

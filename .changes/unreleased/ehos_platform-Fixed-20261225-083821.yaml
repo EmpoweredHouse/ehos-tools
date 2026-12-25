@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Fixed
 body: |-
-    `ehosctl install`, `upgrade` and the commands that change external databases keep the Secrets of your own that hold the keys of OpenBao, credentials, sessions, the MCP server and the telemetry store, and the ids of the keys of OpenBao. Before, the next command left the names out, and EHOS used other keys.
+    `ehosctl install`, `upgrade` and the commands that change external databases keep the Secrets of your own that hold the keys of OpenBao, credentials, sessions, the MCP server and the telemetry store, and the ids of the keys of OpenBao. Before, the next command left the names out, and EHOS used other keys. `EhosPlatform.Install.installed/1` reads them as `:own_secrets`, and `server/1` and `chart/2` take them: a caller of its own passes them, or the chart goes back to its own keys.
 time: 2026-12-25T08:38:21.130626+01:00
 custom:
     Breaking: "No"

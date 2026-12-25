@@ -388,8 +388,14 @@ has.
 
 ## Keep the other keys of EHOS in Secrets of your own
 
-The chart can also take these keys from Secrets that you make. Name each Secret with Helm in the
-value of the chart:
+The chart can also take these keys from Secrets that you make.
+
+If EHOS runs already, first copy its present key into your Secret. With another key, OpenBao cannot
+open its data, and EHOS refuses the credentials that it signed before. Do not change the key of
+OpenBao with Helm by hand: `ehosctl` cannot change that key yet.
+
+Name each Secret with Helm in the value of the chart. The README of the chart says which fields each
+Secret has:
 
 | Value of the chart | What the Secret holds |
 | --- | --- |
@@ -407,7 +413,8 @@ Give each name to Helm with `--set-string`. Helm can store a value from `--set` 
 long number can change. If `ehosctl` cannot read a name exactly, it refuses and changes nothing.
 
 The commands take the names from the last revision that Helm deployed. If a later revision failed
-and set another name, they warn you and do not keep that name.
+and set another name, they warn you and do not keep that name. If that revision changed the key of
+OpenBao, the commands refuse and change nothing: OpenBao can use the new key already.
 
 ## What install refuses
 

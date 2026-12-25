@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Fixed
 body: |-
-    `ehosctl install` and `upgrade` refuse the name of a Secret of your own that they cannot read exactly, and warn when the last change with Helm failed and named a Secret that they do not keep. Before, they left the name out with no message.
+    `ehosctl install` and `upgrade` refuse the name of a Secret of your own that they cannot read exactly, and warn when a later change with Helm failed and named a Secret that they do not keep. After a failed change to the key of OpenBao, they refuse, because OpenBao can use the new key already. Before, they left the name out with no message. In `EhosPlatform.Install.installed/1`, `:second_factor_key_secret` and a value of `:own_secrets` can be `:unreadable`, which a caller refuses before `server/1`, and `:failed_seal` is the revision of a failed change to the key of OpenBao.
 time: 2026-12-25T08:38:22.192447+01:00
 custom:
     Breaking: "No"

@@ -334,6 +334,7 @@ defmodule EhosPlatform.Install do
     * `:own_secrets` — the installation's other own Secrets and the ids of OpenBao's keys, as
       `installed/1` reads them back (`t:own_secrets/0`), each written into the chart's value of
       that name. The chart makes a Secret, or uses its own id, for each one that is not there.
+      It takes no `:unreadable`: a caller refuses that value first.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -1599,7 +1600,7 @@ defmodule EhosPlatform.Install do
     * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
       of second factors (eh-os D-257), its `governance.secondFactorKey.existingSecret`; `nil`
       when it was given none and runs with the Secret the chart makes, and `:unreadable` when the
-      value cannot be told as the chart read it, such as a number of more than 15 digits;
+      value cannot be told as the chart read it, such as a number of 2^53 or more;
     * `:own_secrets` — the installation's other own Secrets, and the ids of OpenBao's keys, that
       revision was given (`t:own_secrets/0`);
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
@@ -1616,8 +1617,12 @@ defmodule EhosPlatform.Install do
       given none;
     * `:warnings` — a warning, `{head, explanation}`, for each entry of
       `dataResources.external` that `:external_databases` leaves out, and one for the names of
-      Secrets that a last revision that failed set and the one that runs does not have, or for
-      such a revision that could not be read, for the caller to say; `[]` when none is;
+      Secrets that each revision that failed since set and the one that runs does not have, or
+      for such a revision that could not be read, for the caller to say; `[]` when none is, or
+      when the last revision did not fail;
+    * `:failed_seal` — the number of the last of those failed revisions that set
+      `secrets.seal`'s Secret or ids to others than the running one has, else `nil`: OpenBao may
+      hold its data under that key, so a caller does not install over it;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1644,6 +1649,7 @@ defmodule EhosPlatform.Install do
           external_databases: [ExternalDatabases.entry()] | nil,
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
+          failed_seal: pos_integer() | nil,
           revision: pos_integer() | nil,
           mark: mark(),
           last:
@@ -1723,7 +1729,7 @@ defmodule EhosPlatform.Install do
     case deployed(opts) do
       {:ok, %{values: nil, last: last} = read} ->
         nothing = last |> placed(read, nil) |> nothing_running()
-        {:ok, %{nothing | warnings: failed_names(nothing, read)} |> Map.put(:mark, read.mark)}
+        {:ok, nothing |> with_failed(read) |> Map.put(:mark, read.mark)}
 
       {:ok, %{values: values, revision: revision, release: release, last: last} = read} ->
         recorded = recorded(values)
@@ -1733,7 +1739,7 @@ defmodule EhosPlatform.Install do
          |> Map.put(:four_eyes_runs, four_eyes_runs(read.runner, release, revision))
          |> Map.put(:revision, revision)
          |> Map.put(:last, placed(last, read, recorded.digest))
-         |> Map.update!(:warnings, &(&1 ++ failed_names(recorded, read)))
+         |> with_failed(read)
          |> Map.put(:mark, read.mark)}
 
       error ->
@@ -2220,8 +2226,8 @@ defmodule EhosPlatform.Install do
 
   # eh-os D-257: empty for the Secret the chart makes. Helm's `--set` reads a name of digits as a
   # number and `true` as a boolean, which the chart writes as text, so the revision runs with that
-  # Secret; it takes 0 and false as empty. Helm stores a number as a 64-bit float, which keeps no
-  # integer above 2^53 whole, and the text of a float with an exponent is Go's own.
+  # Secret; it takes 0 and false as empty. Helm reads a number as a 64-bit float, which cannot
+  # keep every integer above 2^53, and the text of a float with an exponent is Go's own.
   @exact_integer 9_007_199_254_740_992
 
   defp secret_name(empty) when empty in [nil, "", 0, false], do: nil
@@ -2245,42 +2251,68 @@ defmodule EhosPlatform.Install do
         do: {path, value}
   end
 
-  # The chart writes this id as text whatever it is, so 0 is one, not empty.
-  defp own_secret("secrets.seal.currentKeyId", 0), do: "0"
+  # The chart writes this id as text whatever it is, so 0 and false are ids, not empty.
+  defp own_secret("secrets.seal.currentKeyId", id) when id in [0, false], do: to_string(id)
   defp own_secret(_path, value), do: secret_name(value)
 
-  # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
-  # later one that failed is left out of the next install, which the person must know. One that
-  # failed without a name the running one has loses none.
-  defp failed_names(running, %{last: %{status: "failed", revision: revision}} = read) do
-    failed = "The last change to EHOS, revision #{revision} of Helm, failed."
-    on_release = read.release ++ ["--output", "json"]
+  defp with_failed(installed, read) do
+    changes = failed_changes(installed, read)
 
-    case values(read.runner, on_release, revision, read.opts) do
-      {:ok, values} ->
-        kept = Map.to_list(secret_names(running))
-        left_out(Map.to_list(secret_names(recorded(values))) -- kept, failed)
-
-      _unread ->
-        [
-          {"#{failed} ehosctl could not read what it set.",
-           "ehosctl takes its settings from the last revision that Helm deployed. If the failed " <>
-             "change named a Secret of your own, set the name again with Helm after this command."}
-        ]
-    end
+    Map.merge(installed, %{
+      warnings: installed.warnings ++ Enum.flat_map(changes, &left_out/1),
+      failed_seal: failed_seal(changes)
+    })
   end
 
-  defp failed_names(_running, _read), do: []
+  # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
+  # later one that failed is left out of the next install. Each that failed since is read: one
+  # that ehosctl wrote after it no longer has the name. The newest `@between_read`, more than the
+  # 10 revisions Helm keeps. One that failed without a name the running one has loses none.
+  defp failed_changes(running, %{last: %{status: "failed"}} = read) do
+    on_release = read.release ++ ["--output", "json"]
+    kept = Map.to_list(secret_names(running))
 
-  defp left_out([], _failed), do: []
+    read.revisions
+    |> Enum.filter(&(&1.status == "failed" and &1.revision > (read.revision || 0)))
+    |> Enum.take(-@between_read)
+    |> Enum.map(fn %{revision: revision} ->
+      case values(read.runner, on_release, revision, read.opts) do
+        {:ok, values} -> {revision, Map.to_list(secret_names(recorded(values))) -- kept}
+        _unread -> {revision, :unread}
+      end
+    end)
+  end
 
-  defp left_out(names, failed),
+  defp failed_changes(_running, _read), do: []
+
+  defp left_out({_revision, []}), do: []
+
+  defp left_out({revision, :unread}),
     do: [
-      {"#{failed} ehosctl does not keep what it set: " <>
-         "#{Enum.map_join(names, ", ", &named_value/1)}.",
+      {"A change to EHOS, revision #{revision} of Helm, failed. ehosctl could not read what it " <>
+         "set.",
+       "ehosctl takes its settings from the last revision that Helm deployed. If the failed " <>
+         "change named a Secret of your own, set the name again with Helm after this command."}
+    ]
+
+  defp left_out({revision, names}),
+    do: [
+      {"A change to EHOS, revision #{revision} of Helm, failed. ehosctl does not keep what it " <>
+         "set: #{Enum.map_join(names, ", ", &named_value/1)}.",
        "ehosctl takes its settings from the last revision that Helm deployed. If EHOS must use " <>
          "what the failed change set, set it again with Helm after this command."}
     ]
+
+  # The last of `changes` that set the Secret or an id of OpenBao's keys.
+  defp failed_seal(changes) do
+    changes
+    |> Enum.reverse()
+    |> Enum.find_value(fn {revision, names} ->
+      if is_list(names) and Enum.any?(names, &seal?/1), do: revision
+    end)
+  end
+
+  defp seal?({path, _value}), do: String.starts_with?(path, "secrets.seal.")
 
   defp secret_names(%{own_secrets: own, second_factor_key_secret: nil}), do: own
 
@@ -5844,12 +5876,13 @@ defmodule EhosPlatform.Install do
   defp own_secrets_args(nil), do: []
 
   defp own_secrets_args(own) when is_map(own) do
-    for path <- @own_secrets,
-        name = own[path],
-        is_binary(name),
-        arg <- ["--set-json", "#{path}=#{Jason.encode!(name)}"],
-        do: arg
+    Enum.flat_map(@own_secrets, &own_secret_args(&1, own[&1]))
   end
+
+  defp own_secret_args(_path, nil), do: []
+
+  defp own_secret_args(path, name) when is_binary(name),
+    do: ["--set-json", "#{path}=#{Jason.encode!(name)}"]
 
   # A server reached with a user gets the Secret its password is in.
   defp smtp_with_secret(smtp) do

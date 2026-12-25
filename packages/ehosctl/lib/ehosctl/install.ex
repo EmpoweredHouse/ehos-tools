@@ -511,8 +511,8 @@ defmodule Ehosctl.Install do
   `:allowed_image_prefixes` gains so that running applications keep their images.
   With them, `:second_factor_key_secret`, the Secret the installation names for the key of second
   factors (eh-os D-257), and `:own_secrets`, its other own Secrets and the ids of OpenBao's keys
-  (ehos-tools#1804), which no option changes. One that cannot be read is refused: the chart would
-  otherwise use another key.
+  (ehos-tools#1804), which no option changes. One that cannot be read is refused, and so is a failed
+  change of OpenBao's since: EHOS or OpenBao would otherwise use another key.
   With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
   platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
@@ -521,7 +521,8 @@ defmodule Ehosctl.Install do
   @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
           {:ok, keyword()} | {:error, :invalid, String.t()}
   def kept(parsed, installed, version) do
-    with :ok <- own_secrets_read(installed),
+    with :ok <- seal_settled(installed),
+         :ok <- own_secrets_read(installed),
          {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
          {:ok, four_eyes} <- four_eyes(parsed, installed.four_eyes, version),
          {:ok, mail} <- mail(parsed, installed.mail),
@@ -576,21 +577,41 @@ defmodule Ehosctl.Install do
     end
   end
 
+  # OpenBao may have sealed its data under the key a failed change named: the deployed revision's
+  # id then names another, and OpenBao cannot open the data.
+  defp seal_settled(%{failed_seal: nil}), do: :ok
+
+  defp seal_settled(%{failed_seal: revision}),
+    do:
+      {:error, :invalid,
+       Failure.new(
+         "A change to the key of OpenBao, revision #{revision} of Helm, failed. ehosctl changed " <>
+           "nothing.",
+         reason:
+           "OpenBao can use the key of that change already. ehosctl keeps the settings of the " <>
+             "last revision that Helm deployed, and OpenBao could then not open its data.",
+         advice:
+           "Finish the change with Helm. If you go back to the deployed revision with helm " <>
+             "rollback, first make sure that the Secret holds the key that OpenBao uses, under " <>
+             "the id of that revision. Then run this command again."
+       )}
+
   defp own_secrets_read(installed) do
-    unreadable = for {value, :unreadable} <- installed.own_secrets, do: value
-
-    unreadable =
+    second_factor =
       if installed.second_factor_key_secret == :unreadable,
-        do: ["governance.secondFactorKey.existingSecret" | unreadable],
-        else: unreadable
+        do: ["governance.secondFactorKey.existingSecret"],
+        else: []
 
-    if unreadable == [],
-      do: :ok,
-      else:
+    case second_factor ++ for({value, :unreadable} <- installed.own_secrets, do: value) do
+      [] ->
+        :ok
+
+      unreadable ->
         {:error, :invalid,
-         "ehosctl cannot read #{Enum.join(unreadable, ", ")} of the Helm release ehos as text, so " <>
-           "it cannot keep it, and EHOS would run with another key. Set it again with Helm and " <>
-           "--set-string, which stores it as text. ehosctl changed nothing."}
+         "ehosctl cannot read #{and_joined(unreadable)} of the Helm release ehos exactly, and " <>
+           "without the exact text EHOS would run with another key. Set the text again with " <>
+           "Helm and --set-string. ehosctl changed nothing."}
+    end
   end
 
   @doc """

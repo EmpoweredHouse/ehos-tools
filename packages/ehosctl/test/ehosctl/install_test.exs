@@ -56,6 +56,7 @@ defmodule Ehosctl.InstallTest do
            second_factor_key_secret: nil,
            own_secrets: %{},
            warnings: [],
+           failed_seal: nil,
            revision: nil,
            last: nil
          }}
@@ -2317,10 +2318,29 @@ defmodule Ehosctl.InstallTest do
 
     assert ehosctl(~w(install), opts) ==
              {2, "",
-              "ehosctl cannot read governance.secondFactorKey.existingSecret, " <>
-                "secrets.seal.existingSecret of the Helm release ehos as text, so it cannot " <>
-                "keep it, and EHOS would run with another key. Set it again with Helm and " <>
-                "--set-string, which stores it as text. ehosctl changed nothing.\n"}
+              "ehosctl cannot read governance.secondFactorKey.existingSecret and " <>
+                "secrets.seal.existingSecret of the Helm release ehos exactly, and without the " <>
+                "exact text EHOS would run with another key. Set the text again with Helm and " <>
+                "--set-string. ehosctl changed nothing.\n"}
+
+    refute_received {:server, _server}
+  end
+
+  # ehos-tools#1805: OpenBao may have moved to the key of the change that failed.
+  test "install refuses after a failed change to OpenBao's key, and changes nothing", %{
+    opts: opts
+  } do
+    runs(%{running: @running, failed_seal: 5})
+
+    assert ehosctl(~w(install), opts) ==
+             {2, "",
+              "ehosctl: A change to the key of OpenBao, revision 5 of Helm, failed. ehosctl " <>
+                "changed nothing.\n  OpenBao can use the key of that change already. ehosctl " <>
+                "keeps the settings of the last revision that Helm deployed, and OpenBao could " <>
+                "then not open its data.\nWhat to do:\n  Finish the change with Helm. If you go " <>
+                "back to the deployed revision with helm rollback, first make sure that the " <>
+                "Secret holds the key that OpenBao uses, under the id of that revision. Then run " <>
+                "this command again.\n"}
 
     refute_received {:server, _server}
   end
@@ -2552,6 +2572,7 @@ defmodule Ehosctl.InstallTest do
              second_factor_key_secret: nil,
              own_secrets: %{},
              warnings: [],
+             failed_seal: nil,
              revision: nil,
              last: nil
            },
