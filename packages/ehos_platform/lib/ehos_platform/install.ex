@@ -129,6 +129,9 @@ defmodule EhosPlatform.Install do
   # The Secret of OpenBao's key the chart makes when `secrets.seal.existingSecret` is empty: its
   # helper names it after OpenBao's own name, `ehos-openbao`.
   @openbao_seal "ehos-openbao-seal"
+  # eh-os D-257: the Secret of the key of second factors the chart makes when
+  # `governance.secondFactorKey.existingSecret` is empty.
+  @second_factor_key "ehos-governance-second-factor-key"
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
   # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
@@ -451,7 +454,7 @@ defmodule EhosPlatform.Install do
          # Written after the last read of the release before the cluster changes: refused later,
          # they would be left beside another command's release.
          written = fn -> held_written(target, smtp_password, github_app, opts) end,
-         seal_before = seal(target),
+         keys_before = keys(target),
          switched =
            switch(
              target,
@@ -461,10 +464,14 @@ defmodule EhosPlatform.Install do
              {record, written},
              opts
            ),
-         # Whatever the switch answered: Helm makes OpenBao's Secret before its wait, which can
-         # fail after it.
-         seal_after = seal(target),
-         :ok <- untold(dir, :openbao_key, seal_new?(seal_before, seal_after)),
+         # Whatever the switch answered: Helm makes the Secrets of the keys before its wait, which
+         # can fail after it.
+         keys_after = keys(target),
+         :ok <-
+           untold(dir, :openbao_key, seal_new?(keys_before.openbao, keys_after.openbao)),
+         second_factor = second_factor_change(keys_before.second_factor, keys_after.second_factor),
+         :ok <- untold(dir, :second_factor_key, second_factor in [:new, :unread]),
+         :ok <- second_factor_replaced(target, second_factor),
          {:ok, waiting} <- switched,
          # After what runs is recorded: a restart that fails leaves the record true, and the
          # Secret marked, so the next run restarts the plane again. The databases first, so the
@@ -477,7 +484,7 @@ defmodule EhosPlatform.Install do
              [{@smtp_secret, smtp_password}, {@github_app_secret, github_app}],
              opts
            ),
-         {:ok, untold} <- told(dir) do
+         {:ok, untold} <- told(dir, second_factor) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
 
@@ -488,7 +495,8 @@ defmodule EhosPlatform.Install do
           {smtp_password, github_app},
           :pull_credential in untold
         ) ++
-          seal_secret(seal_after, :openbao_key in untold)
+          seal_secret(keys_after.openbao, :openbao_key in untold) ++
+          second_factor_secret(second_factor, keys_after, :second_factor_key in untold)
 
       {:ok, %{running(host, digest, public, opts) | secrets: secrets}}
     end
@@ -540,12 +548,47 @@ defmodule EhosPlatform.Install do
   defp seal_new?(:unread, _after), do: true
   defp seal_new?({_name, before}, {_name_after, hash}), do: before != hash
 
+  # What the run did to the key of second factors (eh-os D-257), by a hash of the key alone: the
+  # same key under another Secret's name is no change. `{:replaced, from, to}` when EHOS now reads
+  # another key from another Secret, `:unread` when that cannot be told after the chart, and
+  # `:none` for an EHOS that has no such key, one before 0.48.0.
+  defp second_factor_change(_before, :unread), do: :unread
+  defp second_factor_change(_before, {_name, nil}), do: :none
+  defp second_factor_change({_name, hash}, {_name_after, hash}), do: :kept
+
+  defp second_factor_change({from, before}, {to, _hash}) when from != to and before != nil,
+    do: {:replaced, from, to}
+
+  defp second_factor_change(_before, _after), do: :new
+
+  # Said at once, not in the report: a run that fails after the chart gives no report, and the
+  # next one no longer sees the first Secret's name.
+  defp second_factor_replaced(target, {:replaced, from, to}) do
+    target.progress.(
+      {:warning,
+       "EHOS now reads the key of second factors from #{@namespace}/#{to}, not from #{@namespace}/#{from}.",
+       "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
+         "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret."}
+    )
+
+    :ok
+  end
+
+  defp second_factor_replaced(_target, _change), do: :ok
+
+  # A key that replaced another is not one to store: the warning above says what to do with it.
+  defp second_factor_secret(change, %{second_factor: {name, _hash}}, new?)
+       when change in [:new, :kept],
+       do: [%Secret{kind: :second_factor_key, place: "#{@namespace}/#{name}", new?: new?}]
+
+  defp second_factor_secret(_change, _keys, _new?), do: []
+
   # How long kubectl waits for the API server on a read.
   @request_timeout "--request-timeout=10s"
 
   # ehos-tools T-30: a secret this run made new stays new, in `secrets-untold.json` beside the
   # installation's other files, until a run reports it, so a run that fails after the chart made
-  # OpenBao's key, or after the pull credential was written, still warns on the next. The file
+  # one of the keys, or after the pull credential was written, still warns on the next. The file
   # names kinds alone, never a value.
   @untold "secrets-untold.json"
 
@@ -557,13 +600,15 @@ defmodule EhosPlatform.Install do
   end
 
   # The kinds a run made new and no run reported yet, the file removed, since this run reports
-  # them.
+  # them, all but a key of second factors it could not read, which stays for the next run: that
+  # one may then warn of a key that did not change.
   # sobelow_skip ["Traversal.FileModule"]
-  defp told(dir) do
+  defp told(dir, second_factor) do
     kinds = read_untold(dir)
 
     # A file left behind only makes the next run warn again: EHOS is installed all the same.
     _removed = File.rm(Path.join(dir, @untold))
+    _kept = untold(dir, :second_factor_key, second_factor == :unread)
     {:ok, Enum.flat_map(kinds, &known_kind/1)}
   end
 
@@ -579,14 +624,31 @@ defmodule EhosPlatform.Install do
 
   defp known_kind("pull_credential"), do: [:pull_credential]
   defp known_kind("openbao_key"), do: [:openbao_key]
+  defp known_kind("second_factor_key"), do: [:second_factor_key]
   defp known_kind(_other), do: []
 
-  # The Secret that holds OpenBao's key, as the chart names it from `secrets.seal.existingSecret`,
-  # and a hash of its uid and data, computed in memory and never kept, or nil when the cluster
-  # holds none; `:unread` when kubectl could not say. Never fails the run.
-  defp seal(target) do
-    name = seal_name(target)
+  # The keys whose loss nobody can undo, each as `{name, hash}` of the Secret that holds it, the
+  # hash nil when the cluster holds none, or `:unread` when kubectl or Helm could not say. A hash
+  # is computed in memory and never kept. Never fails the run.
+  defp keys(target) do
+    values = release_values(target)
 
+    %{
+      openbao: key_secret(target, seal_name(values), &seal_hash/1),
+      second_factor: second_factor_read(target, values)
+    }
+  end
+
+  # Not the chart's own name when the values could not be read: the installation may name another,
+  # and the wrong key would then be the one to store.
+  defp second_factor_read(_target, :unread), do: :unread
+
+  defp second_factor_read(target, {:ok, values}) do
+    name = secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"]))
+    key_secret(target, name || @second_factor_key, &second_factor_hash/1)
+  end
+
+  defp key_secret(target, name, hash) do
     args =
       kubectl_args(target, [
         "get",
@@ -602,7 +664,7 @@ defmodule EhosPlatform.Install do
       ])
 
     case target.runner.run("kubectl", args) do
-      {output, 0} -> {name, output |> object_in() |> seal_hash()}
+      {output, 0} -> {name, output |> object_in() |> hash.()}
       _failed -> :unread
     end
   end
@@ -614,22 +676,44 @@ defmodule EhosPlatform.Install do
 
   defp seal_hash(_none), do: nil
 
+  defp second_factor_hash({:ok, %{"data" => %{"second-factor-key" => key}}}) when is_binary(key),
+    do: :crypto.hash(:sha256, key)
+
+  defp second_factor_hash(_none), do: nil
+
   # The release's `secrets.seal.existingSecret`, else the name the chart gives the Secret it makes
   # when that value is empty, as before a release is installed.
-  defp seal_name(target) do
+  defp seal_name({:ok, values}) do
+    case at(values, ["secrets", "seal", "existingSecret"]) do
+      name when is_binary(name) and name != "" -> name
+      _default -> @openbao_seal
+    end
+  end
+
+  defp seal_name(:unread), do: @openbao_seal
+
+  # The values the release runs with, the chart's defaults among them; none before a release is
+  # installed.
+  defp release_values(target) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
     args =
       ["get", "values", "ehos", "--namespace", @namespace, "--all", "-o", "json"] ++
         ["--kube-context", target.context | kubeconfig]
 
-    with {output, 0} <- target.runner.run("helm", args),
-         {:ok, values} <- last_json(output),
-         name when is_binary(name) and name != "" <-
-           at(values, ["secrets", "seal", "existingSecret"]) do
-      name
-    else
-      _default -> @openbao_seal
+    case target.runner.run("helm", args) do
+      {output, 0} ->
+        case last_json(output) do
+          {:ok, values} when is_map(values) -> {:ok, values}
+          {:ok, nil} -> {:ok, %{}}
+          _other -> :unread
+        end
+
+      {output, status} when is_integer(status) ->
+        if String.contains?(output, "release: not found"), do: {:ok, %{}}, else: :unread
+
+      _not_run ->
+        :unread
     end
   end
 
@@ -1587,6 +1671,25 @@ defmodule EhosPlatform.Install do
 
       error ->
         error
+    end
+  end
+
+  @doc """
+  The key of second factors (eh-os D-257) the installation runs with, as a secret to report, for
+  a caller that installs nothing. `name` is the installation's own Secret, `installed/1`'s
+  `:second_factor_key_secret`, or `nil` for the one the chart makes.
+
+  `nil` when the cluster holds no such key, as with an EHOS before 0.48.0, and when it could not
+  be read. Changes nothing. Options as `installed/1`'s.
+  """
+  @spec second_factor_key(String.t() | nil, keyword()) :: Secret.t() | nil
+  def second_factor_key(name, opts) when is_binary(name) or is_nil(name) do
+    with {:ok, target} <- tunnel_target(opts),
+         {name, hash} when is_binary(hash) <-
+           key_secret(target, name || @second_factor_key, &second_factor_hash/1) do
+      %Secret{kind: :second_factor_key, place: "#{@namespace}/#{name}"}
+    else
+      _none -> nil
     end
   end
 

@@ -347,11 +347,25 @@ on GitHub.
 `install` refuses to keep a client secret that the cluster holds for another app than the one EHOS
 runs with. Give `GITHUB_APP_CLIENT_SECRET` or `--github-app`.
 
-## Keep the key of second factors in a Secret of your own
+## Back up the key of second factors
 
 A person can protect their account with a code from an app on their phone. From EHOS 0.48.0, EHOS
 encrypts the secret of each phone with the key of second factors. The chart makes this key and
-keeps it. If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
+keeps it. If you lose the server, you lose the key also.
+
+`install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
+first time that they see it from your computer, and each time that it is new. Copy the key to the
+recovery kit of the company that owns the installation, apart from the copies of the governance
+database. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors)
+gives the command.
+
+If EHOS starts to read another key from another Secret, `install` and `upgrade` name both Secrets.
+EHOS then refuses each code from an app that a person added with the first key.
+
+## Keep the key of second factors in a Secret of your own
+
+If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
 With another key, EHOS refuses every code from an app that people added before.
 
 To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in

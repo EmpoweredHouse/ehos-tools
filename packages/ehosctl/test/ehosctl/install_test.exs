@@ -277,6 +277,42 @@ defmodule Ehosctl.InstallTest do
       assert Config.read(opts[:config_dir]) == {:ok, before}
     end
 
+    test "warns of the key of second factors once, on a machine told of OpenBao's key before",
+         %{opts: opts} do
+      :ok =
+        Config.write(
+          Config.put_warned(
+            Config.put(%Config{}, "acme", "https://ehos.192-0-2-7.sslip.io"),
+            "acme",
+            :openbao_key_owner
+          ),
+          opts[:config_dir]
+        )
+
+      Process.put({Platform, :report}, %EhosPlatform.Report{
+        outcome: "EHOS is running at https://ehos.acme.example.",
+        secrets: [
+          %EhosPlatform.Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"},
+          %EhosPlatform.Secret{
+            kind: :second_factor_key,
+            place: "ehos-system/ehos-governance-second-factor-key"
+          }
+        ]
+      })
+
+      {0, first, ""} = ehosctl(~w(install --installation acme), opts)
+      {0, second, ""} = ehosctl(~w(install --installation acme), opts)
+
+      warning = "! If you restore the governance database without the key of second factors"
+      assert first =~ warning
+      refute first =~ "! Without OpenBao's key"
+      refute second =~ warning
+
+      {:ok, config} = Config.read(opts[:config_dir])
+
+      assert config.installations["acme"]["warned"] == ["openbao_key_owner", "second_factor_key"]
+    end
+
     test "tells a machine that T-30's warning marked where OpenBao's key goes now, once",
          %{opts: opts} do
       :ok =

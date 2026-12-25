@@ -51,7 +51,9 @@ Before `upgrade` changes anything:
   so the older code meets the database that the newer code left.
 - If the target is the version that runs, `upgrade` changes nothing. To install it again, run
   `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options,
-  the allowed domains and `--github-app`.
+  the allowed domains and `--github-app`. If `ehosctl` did not warn you of
+  [the key of second factors](install.md#back-up-the-key-of-second-factors) on this computer,
+  `upgrade` also gives that warning here, one time.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.

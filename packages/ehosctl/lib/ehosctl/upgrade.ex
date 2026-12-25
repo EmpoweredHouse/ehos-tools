@@ -9,7 +9,8 @@ defmodule Ehosctl.Upgrade do
   the target, as `ehosctl changelog` prints them, and:
 
     * refuses a lower version unless `--allow-downgrade`, since migrations do not run backwards;
-    * changes nothing for the version that runs, which `install` installs again;
+    * changes nothing for the version that runs, which `install` installs again, and warns once of
+      the key of second factors, as an install does;
     * asks first when a release on the way changes the governance database (`migrates` in its
       `release.json`, or none said), since EHOS keeps no backup of it (eh-os#249), and before any
       downgrade; `--yes` answers, and with no answer nothing changes.
@@ -170,7 +171,7 @@ defmodule Ehosctl.Upgrade do
 
   # The sign-in limits, four eyes, SMTP settings and allowed domains given are named in the
   # command that installs them, rather than dropped.
-  defp upgrade(:none, from, _target, _releases, _installed, name, parsed, _opts) do
+  defp upgrade(:none, from, _target, _releases, installed, name, parsed, opts) do
     limits =
       parsed
       |> Install.given_sign_in()
@@ -227,19 +228,15 @@ defmodule Ehosctl.Upgrade do
     if env["GITHUB_APP_CLIENT_SECRET"] not in [nil, ""],
       do: Ehosctl.Output.warn("ehosctl did not write GITHUB_APP_CLIENT_SECRET.")
 
-    {:ok,
-     %{
-       text:
-         Ehosctl.Output.lines([
-           Ehosctl.Output.outcome(
-             :unchanged,
-             "#{name} runs EHOS #{from.version} already. ehosctl changed nothing."
-           ),
-           "",
-           Ehosctl.Output.next([again])
-         ]),
-       json: nil
-     }}
+    report = %EhosPlatform.Report{
+      outcome: "#{name} runs EHOS #{from.version} already. ehosctl changed nothing.",
+      ending: :unchanged,
+      # Another machine, or an earlier ehosctl, may have moved it here with no warning.
+      secrets: Install.second_factor_key_untold(name, installed, opts),
+      next: [again]
+    }
+
+    {:ok, %{text: Ehosctl.PlatformReport.text(report), json: nil}}
   end
 
   defp upgrade(move, from, {target, described, wanted}, releases, installed, name, parsed, opts) do

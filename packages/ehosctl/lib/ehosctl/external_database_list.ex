@@ -128,8 +128,15 @@ defmodule Ehosctl.ExternalDatabaseList do
            ) do
       Install.warn_failed_before(installed)
 
-      with {:ok, said} <- change.done.(entry, name, read, opts),
-           do: {:ok, %{done | text: Output.lines([said, "", done.text])}}
+      case change.done.(entry, name, read, opts) do
+        {:ok, said} ->
+          {:ok, %{done | text: Output.lines([said, "", done.text])}}
+
+        # EHOS is installed, and a warning of a key is given once: it is printed all the same.
+        error ->
+          Output.result(done, false)
+          error
+      end
     end
   end
 
