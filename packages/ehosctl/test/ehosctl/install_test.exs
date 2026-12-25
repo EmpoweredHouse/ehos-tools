@@ -54,7 +54,10 @@ defmodule Ehosctl.InstallTest do
            github_app: nil,
            github_app_owner: nil,
            second_factor_key_secret: nil,
+           own_secrets: %{},
            warnings: [],
+           failed_seal: nil,
+           unchecked: [],
            revision: nil,
            last: nil
          }}
@@ -689,10 +692,11 @@ defmodule Ehosctl.InstallTest do
                                                     then links a GitHub account by signing
                                                     in with GitHub. Needs EHOS 0.40.0 or
                                                     later.
-                 --yes                              With --github-app, answer yes to its
-                                                    questions: replace the GitHub App, and
-                                                    use the app of any GitHub account when
-                                                    --github-app-owner names none.
+                 --yes                              Do not ask for confirmation. With
+                                                    --github-app, this also replaces the
+                                                    GitHub App, and uses the app of any
+                                                    GitHub account when --github-app-owner
+                                                    names none.
 
              OPTIONS:
 
@@ -2293,6 +2297,93 @@ defmodule Ehosctl.InstallTest do
     assert_server(opts, %{second_factor_key_secret: "ehos-second-factor-key-restored"})
   end
 
+  # ehos-tools#1804: with another key or id, OpenBao cannot read its data.
+  test "install keeps the other Secrets of the installation's own", %{opts: opts} do
+    own = %{
+      "secrets.seal.existingSecret" => "office-seal",
+      "secrets.seal.currentKeyId" => "ehos-2"
+    }
+
+    runs(%{running: @running, own_secrets: own})
+
+    assert {0, _installed, ""} = ehosctl(~w(install), opts)
+    assert_server(opts, %{own_secrets: own})
+  end
+
+  # ehos-tools#1805: dropped, EHOS would run with a key the chart makes.
+  test "install refuses a Secret's name it cannot read, and changes nothing", %{opts: opts} do
+    runs(%{
+      running: @running,
+      second_factor_key_secret: :unreadable,
+      own_secrets: %{"secrets.seal.existingSecret" => :unreadable}
+    })
+
+    assert ehosctl(~w(install), opts) ==
+             {2, "",
+              "ehosctl cannot read governance.secondFactorKey.existingSecret and " <>
+                "secrets.seal.existingSecret of the Helm release ehos exactly, and without the " <>
+                "exact text EHOS would run with another key. Set the text again with Helm and " <>
+                "--set-string. ehosctl changed nothing.\n"}
+
+    refute_received {:server, _server}
+  end
+
+  # ehos-tools#1805: OpenBao may have moved to the key of the change that failed.
+  test "install refuses after a failed change to OpenBao's key, and changes nothing", %{
+    opts: opts
+  } do
+    runs(%{running: @running, failed_seal: 5})
+
+    assert ehosctl(~w(install), opts) ==
+             {2, "",
+              "ehosctl: A change to the key of OpenBao, revision 5 of Helm, did not succeed. " <>
+                "ehosctl changed nothing.\n  OpenBao can use the key of that change already. " <>
+                "ehosctl keeps the settings of the last revision that Helm deployed, and OpenBao " <>
+                "could then not open its data.\nWhat to do:\n  Finish the change with Helm, and " <>
+                "keep both keys and both ids until it ends. Go back with helm rollback only if " <>
+                "OpenBao did not start with the new key: its data names the id of the key. Do " <>
+                "not put one key under the id of another. If that change set no new key, and " <>
+                "only left out your Secret or an id by mistake, set the values of the last " <>
+                "deployed revision again with Helm. " <>
+                "Then run this command again.\n"}
+
+    refute_received {:server, _server}
+  end
+
+  # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
+  test "install asks before it goes on over revisions it did not check", %{opts: opts} do
+    warning = {"ehosctl did not check revision 5 of Helm.", "Finish that change first."}
+    runs(%{running: @running, unchecked: [5], warnings: [warning]})
+
+    stub(Ehosctl.TerminalMock, :gets, fn question ->
+      send(self(), {:asked, question})
+      "n\n"
+    end)
+
+    assert {0, stdout, stderr} = ehosctl(~w(install), opts)
+    assert stdout =~ "ehosctl changed nothing."
+    assert stderr =~ "ehosctl did not check revision 5 of Helm."
+    assert_received {:asked, "Install EHOS all the same? [y/N] "}
+    refute_received {:server, _server}
+
+    assert {0, _installed, _warned} = ehosctl(~w(install --yes), opts)
+    refute_received {:asked, _question}
+    assert_received {:server, _server}
+  end
+
+  test "install refuses when another command changed the release while it asked", %{opts: opts} do
+    runs(%{running: @running, unchecked: [5], mark: %{revision: 6}})
+
+    stub(Ehosctl.TerminalMock, :gets, fn _question ->
+      runs(%{running: @running, mark: %{revision: 7}})
+      "y\n"
+    end)
+
+    assert {1, "", stderr} = ehosctl(~w(install), opts)
+    assert stderr =~ "Run this command again."
+    refute_received {:server, _server}
+  end
+
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
   # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
@@ -2518,7 +2609,10 @@ defmodule Ehosctl.InstallTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             own_secrets: %{},
              warnings: [],
+             failed_seal: nil,
+             unchecked: [],
              revision: nil,
              last: nil
            },
@@ -2588,6 +2682,7 @@ defmodule Ehosctl.InstallTest do
         external_databases: nil,
         external_under_development: nil,
         second_factor_key_secret: nil,
+        own_secrets: %{},
         smtp_password: nil,
         token: "ghp_token",
         username: nil,
