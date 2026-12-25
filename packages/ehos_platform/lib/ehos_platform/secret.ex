@@ -43,6 +43,7 @@ defmodule EhosPlatform.Secret do
           | :smtp_password
           | :github_app_client_secret
           | :openbao_key
+          | :second_factor_key
           | :console_tls_key
           | :refresh_token
           | :cached_credentials
@@ -66,6 +67,7 @@ defmodule EhosPlatform.Secret do
   @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md"
   @share "#{@guide}#share-an-installation-with-another-installation-administrator"
   @openbao "#{@guide}#backing-up-and-restoring-openbao"
+  @second_factor "#{@guide}#back-up-the-key-of-second-factors"
   @pull "#{@guide}#a-token-for-the-cluster"
 
   # Each kind: its label, its weight, its keeper, and, where it has them, a sentence of its own
@@ -170,6 +172,17 @@ defmodule EhosPlatform.Secret do
       keeper: :owner,
       note: "Keep it in another place than the snapshots.",
       guide: @openbao
+    },
+    # eh-os D-257: the last sentence is for an installation whose own Secret's name an earlier
+    # release of ehosctl dropped, which then runs with a key the chart made.
+    second_factor_key: %{
+      label: "Key of second factors",
+      weight:
+        "If you restore the governance database without the key of second factors, EHOS refuses every code from an app.",
+      keeper: :owner,
+      note:
+        "Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",
+      guide: @second_factor
     },
     console_tls_key: %{
       label: "Console TLS key",

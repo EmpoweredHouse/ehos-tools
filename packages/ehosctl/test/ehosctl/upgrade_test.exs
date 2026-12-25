@@ -5,6 +5,7 @@ defmodule Ehosctl.UpgradeTest do
   # The mark of a release another command changed since it was read.
   @moved %{revision: 4, status: "deployed", updated: "2026-12-15T10:00:00+00:00"}
 
+  alias Ehosctl.Config
   alias Ehosctl.FakeGitHub
   alias Ehosctl.FakeHTTP
 
@@ -78,6 +79,11 @@ defmodule Ehosctl.UpgradeTest do
 
     def mark(opts) do
       with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
+    end
+
+    def second_factor_key(name, _opts) do
+      send(self(), {:second_factor_key, name})
+      Process.get({__MODULE__, :second_factor_key})
     end
 
     def server(opts) do
@@ -396,6 +402,47 @@ defmodule Ehosctl.UpgradeTest do
                   "down to 0.5.0? [y/N] "},
                {:server, install(opts, "trial", "0.5.0")}
              ]
+    end
+
+    test "warns of the key of second factors once on the version that runs, and names its Secret",
+         %{opts: opts} do
+      runs(recorded("0.7.0"), %{second_factor_key_secret: "office-key"})
+
+      key = %EhosPlatform.Secret{kind: :second_factor_key, place: "ehos-system/office-key"}
+      Process.put({Platform, :second_factor_key}, key)
+
+      :ok =
+        Config.write(Config.put(%Config{}, "trial", "https://#{@host}"), opts[:config_dir])
+
+      warned = """
+      · trial runs EHOS 0.7.0 already. ehosctl changed nothing.
+        Key of second factors   ehos-system/office-key
+
+      ! If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
+        The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors
+
+      Next:
+        ehosctl install --installation trial --version 0.7.0
+      """
+
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      assert_received {:second_factor_key, "office-key"}
+
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
+
+      # A run since then found the key new, and failed before it could say so.
+      Process.put({Platform, :second_factor_key}, %{key | new?: true})
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      Process.put({Platform, :second_factor_key}, key)
+
+      # The configuration names another host: the mark there is not this installation's.
+      other = Config.put(%Config{}, "trial", "https://ehos.other.example")
+      :ok = Config.write(Config.put_warned(other, "trial", :second_factor_key), opts[:config_dir])
+      {:ok, before} = Config.read(opts[:config_dir])
+
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      assert Config.read(opts[:config_dir]) == {:ok, before}
     end
 
     test "changes nothing for the version that runs, and refuses it when its release changed", %{

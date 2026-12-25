@@ -78,8 +78,11 @@ defmodule Ehosctl.Install do
   that removes it is printed, also when the install fails after Helm wrote it.
   """
 
-  # The name under which config.json marks that OpenBao's key was warned of (T-30, T-36).
-  @openbao_mark :openbao_key_owner
+  # The keys whose warning is given once on each machine, also by a run that is not new for them,
+  # and the name under which config.json marks each. T-36 moved OpenBao's key from the shared
+  # password manager to the owner's recovery kit, so its mark has a new name: a machine marked
+  # with T-30's `openbao_key` is told the new keeper once.
+  @marks [openbao_key: :openbao_key_owner, second_factor_key: :second_factor_key]
   # eh-os D-222: the first EHOS with a GitHub App.
   @github_app_since "0.40.0"
   # eh-os D-237: the first EHOS whose chart reads `governance.github.app.owner`.
@@ -2136,12 +2139,11 @@ defmodule Ehosctl.Install do
               |> warned(name, report.secrets)}
            ) do
       warn_replaced(read.installations[name], name, url)
-      told? = Config.warned?(read, name, @openbao_mark) and read.installations[name]["url"] == url
 
       %{
         report
         | next: ["ehosctl login --installation #{name}" | report.next],
-          secrets: told_once(report.secrets, told?)
+          secrets: told_once(report.secrets, read, name, url)
       }
     else
       _not_kept ->
@@ -2159,25 +2161,69 @@ defmodule Ehosctl.Install do
     end
   end
 
-  # The mark is kept only when the report names OpenBao's key, whose warning is then given. T-36
-  # moved the key from the shared password manager to the owner's recovery kit, so the mark has a
-  # new name: a machine marked with T-30's `openbao_key` is told the new keeper once.
+  # A key is marked only when the report names it, since its warning is then given.
   defp warned(config, name, secrets) do
-    if Enum.any?(secrets, &(&1.kind == :openbao_key)),
-      do: Config.put_warned(config, name, @openbao_mark),
-      else: config
+    for {kind, mark} <- @marks, Enum.any?(secrets, &(&1.kind == kind)), reduce: config do
+      config -> Config.put_warned(config, name, mark)
+    end
   end
 
-  # OpenBao's key is new for a machine whose configuration does not mark its warning given, so
-  # that an installation made before T-30, or one installed from another machine, learns of it
-  # once.
-  defp told_once(secrets, true), do: secrets
-
-  defp told_once(secrets, false) do
-    Enum.map(secrets, fn
-      %EhosPlatform.Secret{kind: :openbao_key} = secret -> %{secret | new?: true}
-      secret -> secret
+  # A key is new for a machine whose configuration does not mark its warning given, so that an
+  # installation made before the warning, or one installed from another machine, learns of it once.
+  defp told_once(secrets, config, name, url) do
+    Enum.map(secrets, fn secret ->
+      if Keyword.has_key?(@marks, secret.kind) and not told?(config, name, url, secret.kind),
+        do: %{secret | new?: true},
+        else: secret
     end)
+  end
+
+  # The mark of an installation at another address is not this one's.
+  defp told?(config, name, url, kind),
+    do:
+      Config.warned?(config, name, Keyword.fetch!(@marks, kind)) and
+        config.installations[name]["url"] == url
+
+  @doc """
+  The key of second factors (eh-os D-257) of the installation `name`, as a secret that is new, for
+  a command that installs nothing: `[]` when `ehosctl` told this machine of it and no run since
+  found it new, when `installed`, what `installed/2` read, has none, and when it cannot be read. It marks the warning given, where
+  `config.json` holds the installation at the host that `installed` serves. `opts` as `call/3`'s.
+  """
+  @spec second_factor_key_untold(String.t(), Platform.installed(), keyword()) ::
+          [EhosPlatform.Secret.t()]
+  def second_factor_key_untold(name, installed, opts) do
+    config_dir =
+      Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(Ehosctl.SystemEnv.current().all()) end)
+
+    install = Keyword.get(opts, :install, Platform)
+    url = "https://#{installed.host}"
+
+    with %EhosPlatform.Secret{} = secret <-
+           install.second_factor_key(
+             installed.second_factor_key_secret,
+             platform_options(name, opts)
+           ),
+         true <- secret.new? or not told_here?(config_dir, name, url) do
+      # A file that cannot be written only makes the next run warn again.
+      _marked = Config.update(config_dir, &{:ok, marked(&1, name, url, secret)})
+      [%{secret | new?: true}]
+    else
+      _told_or_none -> []
+    end
+  end
+
+  defp told_here?(config_dir, name, url) do
+    case Config.read(config_dir) do
+      {:ok, config} -> told?(config, name, url, :second_factor_key)
+      {:error, _kind, _message} -> false
+    end
+  end
+
+  defp marked(config, name, url, secret) do
+    if config.installations[name]["url"] == url,
+      do: warned(config, name, [secret]),
+      else: config
   end
 
   # An installation of that name elsewhere is now this one, which the person should know: their

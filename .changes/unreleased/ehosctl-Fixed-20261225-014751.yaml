@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    If `ehosctl resources remove-database` installs EHOS but cannot delete the Secret of the database, it prints what the install said before the error. Before, a warning of the install was lost.
+time: 2026-12-25T01:47:51.715413+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2889
