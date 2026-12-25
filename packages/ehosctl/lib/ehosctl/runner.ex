@@ -58,6 +58,40 @@ defmodule Ehosctl.Runner do
               env :: [{String.t(), String.t() | nil}]
             ) :: non_neg_integer()
 
+  @typedoc """
+  How one program of `c:piped/4` ended: its exit status, or 128 and the number of the signal that
+  ended it, and what it printed on stderr. The status is `nil` when the time limit stopped it.
+  """
+  @type ended :: {status :: non_neg_integer() | nil, stderr :: String.t()}
+
+  @doc """
+  Runs `source` and gives its stdout, any bytes, to the standard input of `sink`, and reads the
+  same bytes on the way: for a copy that must be known whole. Each is a program and its
+  arguments. `sink` writes its result itself, to a file it is given the name of, which only this
+  user can read; its stdout goes nowhere. `source` reads nothing on its standard input. `env`
+  adds variables for `sink` alone, so a passphrase in it does not reach `source`.
+
+  Returns how each ended, and how the program that copies the bytes between them did
+  (`copier`), and the SHA-256 of the bytes, in lowercase hexadecimal. The bytes are whole only
+  when all three statuses are 0: a sink cannot tell the end of its input from a source cut in the
+  middle, and ends with 0.
+
+  `opts[:idle]` (required) is the longest wait, in milliseconds, for the next bytes, and for the
+  programs to end after the last ones. After it, every program is killed: each one still running
+  has no status, and there is no SHA-256.
+  """
+  @callback piped(
+              source :: [String.t(), ...],
+              sink :: [String.t(), ...],
+              env :: [{String.t(), String.t()}],
+              opts :: [idle: pos_integer()]
+            ) :: %{
+              source: ended(),
+              copier: ended(),
+              sink: ended(),
+              sha256: String.t() | nil
+            }
+
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
 
   @doc "The implementation the configuration chose."
@@ -77,6 +111,8 @@ defmodule Ehosctl.RunnerImpl do
   """
 
   @behaviour Ehosctl.Runner
+
+  alias EhosPlatform.TmpDir
 
   @impl true
   def run(program, args, opts) do
@@ -180,6 +216,120 @@ defmodule Ehosctl.RunnerImpl do
 
   # In single quotes, with each single quote closed, escaped and reopened, as `sh` reads it.
   defp quoted(word), do: "'" <> String.replace(word, "'", ~S('\'')) <> "'"
+
+  # A port gives one status and mixes stderr into the bytes or loses it, so `sh` runs the three
+  # programs and writes the status and the stderr of each into a private directory. `tee` copies
+  # the bytes to the port, which this process hashes: `ehosctl` does not pass them on itself, since
+  # a port cannot close a program's standard input and then wait for its status. `sh` holds the
+  # sink's variables in its environment, never in its arguments, which every user can list. As in
+  # `streamed/5`, the port has no flow control; hashing keeps ahead of what encrypts the bytes.
+  @impl true
+  def piped(source, sink, env, opts) do
+    idle = Keyword.fetch!(opts, :idle)
+
+    TmpDir.with_tmp_dir("ehos-pipe", fn dir ->
+      port =
+        Port.open({:spawn_executable, "/bin/sh"}, [
+          :in,
+          :binary,
+          :eof,
+          :exit_status,
+          args: ["-c", pipeline(source, sink, env), "sh", dir],
+          env: port_env(env)
+        ])
+
+      {:os_pid, group} = Port.info(port, :os_pid)
+      sha256 = hashed(port, group, idle, :crypto.hash_init(:sha256))
+
+      %{
+        source: ended(dir, "source"),
+        copier: ended(dir, "copier"),
+        sink: ended(dir, "sink"),
+        sha256: sha256
+      }
+    end)
+  end
+
+  # `umask` makes the file the sink writes private. Each program runs in a subshell of its own, so
+  # what `unset` takes out stays with the sink. File descriptor 3 is the port, for `tee` alone.
+  defp pipeline(source, sink, env) do
+    unset = Enum.map_join(env, fn {name, _value} -> "unset #{name}; " end)
+
+    programs = [
+      noted("source", unset <> command(source) <> " </dev/null 3>&-"),
+      noted("copier", unset <> "tee /dev/fd/3"),
+      noted("sink", command(sink) <> " >/dev/null 3>&-")
+    ]
+
+    "umask 077; { " <> Enum.join(programs, " | ") <> "; } 3>&1"
+  end
+
+  defp command(words), do: Enum.map_join(words, " ", &quoted/1)
+
+  defp noted(name, script),
+    do: ~s[{ (#{script}) 2>"$1/#{name}.stderr"; echo $? >"$1/#{name}.status"; }]
+
+  # The end of the bytes and the exit of `sh` come in either order.
+  defp hashed(port, group, idle, hash) do
+    receive do
+      {^port, {:data, bytes}} -> hashed(port, group, idle, :crypto.hash_update(hash, bytes))
+      {^port, :eof} -> exited(port, group, idle, hash)
+    after
+      idle -> killed(port, group)
+    end
+  end
+
+  defp exited(port, group, idle, hash) do
+    receive do
+      {^port, {:exit_status, _status}} ->
+        Port.close(port)
+        hash |> :crypto.hash_final() |> Base.encode16(case: :lower)
+    after
+      idle -> killed(port, group)
+    end
+  end
+
+  # OTP starts a port's program in a session of its own, so `sh` leads the process group that
+  # holds the three programs, and no other. There is no SHA-256 of bytes that were cut.
+  defp killed(port, group) do
+    {_printed, _status} =
+      System.cmd("/bin/sh", ["-c", ~s(kill -KILL "-$1"), "sh", Integer.to_string(group)],
+        stderr_to_stdout: true
+      )
+
+    receive do
+      {^port, {:exit_status, _status}} -> forgotten(port)
+    end
+  end
+
+  # What the killed programs had already written stays in this process's mailbox otherwise.
+  defp forgotten(port) do
+    receive do
+      {^port, _late} -> forgotten(port)
+    after
+      0 ->
+        Port.close(port)
+        nil
+    end
+  end
+
+  # A program the time limit stopped wrote no status: `sh`, which writes it, was killed too.
+  defp ended(dir, name) do
+    status =
+      case File.read(Path.join(dir, name <> ".status")) do
+        {:ok, written} -> written |> String.trim() |> Integer.parse() |> status()
+        {:error, :enoent} -> nil
+      end
+
+    {status, stderr(File.read(Path.join(dir, name <> ".stderr")))}
+  end
+
+  defp status({status, ""}), do: status
+  defp status(:error), do: nil
+
+  # Read as text for a person: a byte that is not UTF-8 would fail the message it goes in.
+  defp stderr({:ok, printed}), do: String.replace_invalid(printed)
+  defp stderr({:error, :enoent}), do: ""
 
   # This is the edge of the machine, so it reads this process's environment itself, not through
   # `Ehosctl.SystemEnv`: what it takes out is what the program would otherwise inherit.
