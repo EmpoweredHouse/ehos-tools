@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    The memory limit of the cert-manager controller is 272Mi, not 240Mi. When an installation with 1000 certificates issued them all again, the controller used 201 MiB, and on a larger installation it could pass 240Mi and restart again and again, so certificates stopped renewing. Each controller's limit now comes from its peak on such an installation, with 30% more; the other controllers' limits hold that peak and do not change. The next install or upgrade applies the new limit and restarts the cert-manager controller once.
+    The memory limit of the cert-manager controller is 272Mi, not 240Mi. On an installation with 1000 certificates that were all issued again at once, the controller used 201 MiB. On a larger installation it could pass 240Mi, and if it passed the limit again after each restart, certificates would stop renewing. Each controller's limit is now at least 30% above its peak measured on such an installation, with certificates issued by a CA and through ACME; only cert-manager's limit had to rise, and 272Mi holds about 1350 certificates issued at once. The next install or upgrade applies the new limit and restarts the cert-manager controller once.
 time: 2026-12-25T11:31:00.000000+01:00
 custom:
     Breaking: "No"

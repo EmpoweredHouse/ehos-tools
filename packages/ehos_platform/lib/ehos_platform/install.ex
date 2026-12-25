@@ -3888,30 +3888,39 @@ defmodule EhosPlatform.Install do
   # its values below. The requests come out of what an installation has for EHOS.
   #
   # eh-os D-241: each controller has a memory limit too, the largest of twice its request, 128Mi
-  # above it, and its documented worst case; Traefik's, sized for its connections, is at its
-  # values. The kubelet never evicts these pods, so without one a controller that leaked could take
-  # the node's memory; past it, Kubernetes restarts that controller alone, and a restart loop of
-  # cert-manager stops renewals. None has a CPU limit, which would slow its start.
+  # above it, its peak at start, and its documented worst case; Traefik's, sized for its
+  # connections, is at its values. The kubelet never evicts these pods, so without one a controller
+  # that leaked could take the node's memory; past it, Kubernetes restarts that controller alone,
+  # and one that passes it again on every start would stop renewing certificates or running
+  # failover. None has a CPU limit, which would slow its start.
   #
   # ehos-tools#1808: the worst case is 130% of the peak at the largest installation these values
-  # are sized for, rounded up to 16 MiB. EHOS caps no count of applications or environments, so that
-  # size is chosen: 500 environments of an application, each with a namespace that trust-manager
-  # writes to, 9 small Secrets, 2 addresses with a certificate each, and 4 database roles on one
-  # CloudNativePG cluster; 1000 certificates in all. On k3d, without limits, with every certificate
-  # issued again at once and each controller restarted, the peaks were cert-manager 201 MiB,
-  # cainjector 81, webhook 38, trust-manager 35 and CloudNativePG's operator 112. So:
+  # are sized for, rounded up to 16 MiB; the peaks below include each controller's start. EHOS caps
+  # no count of applications or environments, so that size is chosen: 500 environments of an
+  # application, each with a namespace that trust-manager writes to, 9 small Secrets, 2 addresses
+  # with a certificate each, and 4 database roles on one CloudNativePG cluster; 1000 certificates
+  # in all, beside 6 MB of Helm's release Secrets. It was measured on k3d, on a Docker VM that two
+  # other clusters shared, without limits, in two runs:
+  #
+  # - With a CA issuer: the load at once, every certificate issued again at once, and each
+  #   controller restarted. Peaks: cert-manager 201 MiB (while issuing), cainjector 81, webhook 38,
+  #   trust-manager 35, and CloudNativePG's operator 112 (beside the load, before the restart).
+  # - With an ACME issuer (Pebble) and HTTP-01, as addresses are issued: 1000 orders at once, more
+  #   than Let's Encrypt's rate limits let one account open in 3 hours, at most 60 challenges at a
+  #   time (cert-manager's default). Peaks: cert-manager 193 MiB with 420 issued and 580 in flight,
+  #   173 on a restart then, and cainjector 83 on that restart. The run stopped there, as the
+  #   machine slowed issuance to about 12 certificates a minute.
   #
   #   cert-manager  1.3 × 201 = 262 -> 272Mi, above 240Mi: its 112Mi request + 128Mi
-  #   cainjector    1.3 × 81  = 106, under 176Mi, its 48Mi request + 128Mi
+  #   cainjector    1.3 × 83  = 108, under 176Mi, its 48Mi request + 128Mi
   #   webhook       1.3 × 38  = 50,  under 176Mi
   #   trust-manager 1.3 × 35  = 46,  under 176Mi
   #   CloudNativePG 1.3 × 112 = 146, under 208Mi, its 80Mi request + 128Mi
   #
   # Each grows with what it keeps: cert-manager about 0.2 MiB a certificate when all are issued
-  # together, CloudNativePG's operator about 0.2 MiB an environment's roles. Not measured: issuance
-  # through ACME, whose orders Let's Encrypt's rate limits keep few, and more than one database
-  # cluster. Past that size a limit is low rather than high, so the values err upward. The limits
-  # are not added up (eh-os D-241), and the requests stay those of the reference installation, so
+  # together, so 272Mi holds about 1350 issued at once; CloudNativePG's operator about 0.2 MiB an
+  # environment's roles. Not measured: more than one database cluster. The limits are not added up
+  # (eh-os D-241), and the requests stay those of the reference installation, so
   # `minimum_server/0` holds.
   def prerequisite_releases(uncapped \\ []) do
     [

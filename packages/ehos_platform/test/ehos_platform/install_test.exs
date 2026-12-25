@@ -4907,8 +4907,8 @@ defmodule EhosPlatform.InstallTest do
     # At the pinned charts, cert-manager's top-level `resources` is its controller's, and its
     # cainjector and webhook have their own; trust-manager's and CloudNativePG's are their
     # operator's. Each controller's memory limit is the largest of twice its request, 128Mi above
-    # it and its worst case (eh-os D-241, #1808), Traefik's what its connections may take
-    # (EmpoweredHouse/eh-os#2438); none has a CPU limit.
+    # it, its peak at start and its worst case (eh-os D-241, #1808), Traefik's what its connections
+    # may take (EmpoweredHouse/eh-os#2438); none has a CPU limit.
     test "requests CPU and memory for every prerequisite's long-running pods, and limits their " <>
            "memory alone",
          %{target: target} do
