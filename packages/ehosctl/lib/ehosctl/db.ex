@@ -427,7 +427,7 @@ defmodule Ehosctl.Db do
          {:ok, session} <- DataSession.listen(session, printer(session), opts) do
       # Whatever happens to the program, the session ends here, and its files go.
       try do
-        run(command, program, session, app, env, level, Map.get(parsed.flags, :json, false))
+        run(command, program, session, app, env, level, parsed.flags[:json] == true)
       after
         Output.aside(DataSession.close(session, opts))
       end

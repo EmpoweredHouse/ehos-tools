@@ -700,11 +700,18 @@ defmodule Ehosctl.DbConnectTest do
       host: host,
       listener: listener
     } do
-      # A second before the session's end: the wait lasts that second.
-      stub_now(~U[2026-10-28 12:59:59Z])
       answer_session(provider, schemed(session(host, data, gateway), "Ledger_Staging"))
       expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
-      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+      test = self()
+
+      # The document is whole on stdout when the wait starts.
+      expect(Ehosctl.RunnerMock, :foreground, fn @sleep, ["3600"], [] ->
+        {_input, printed} = StringIO.contents(Process.group_leader())
+        send(test, {:printed_before_the_wait, printed})
+        130
+      end)
 
       {0, stdout, stderr} =
         ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts)
@@ -747,7 +754,8 @@ defmodule Ehosctl.DbConnectTest do
                }
              }
 
-      assert stderr == "✓ Ended the data session #{@id}.\n"
+      assert_received {:printed_before_the_wait, ^stdout}
+      assert stderr == "\e[32m✓\e[0m Ended the data session #{@id}.\n"
     end
   end
 

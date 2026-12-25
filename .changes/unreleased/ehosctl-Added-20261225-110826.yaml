@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Added
-body: '`ehosctl db tunnel --json` prints the values that a database client needs as one JSON object, before the command waits, so a script no longer reads them from the words.'
+body: |-
+    `ehosctl db tunnel --json` prints the values that a database client needs as one JSON object, before the command waits, so a script no longer reads them from the words.
 time: 2026-12-25T11:08:26.418799+01:00
 custom:
     Breaking: "No"
