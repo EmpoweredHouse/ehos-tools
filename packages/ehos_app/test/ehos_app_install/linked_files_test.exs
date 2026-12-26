@@ -148,17 +148,17 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
       File.ln_s!(Path.join(dir, "other/layouts.ex"), Path.join(dir, "shop/#{layouts}"))
 
       File.cd!(Path.join(dir, "shop"), fn ->
-        igniter = run_installer(phx_test_project())
+        # A logo of the project's own changes nothing in that: the header is the other checkout's.
+        igniter =
+          phx_test_project()
+          |> replace_file("priv/static/images/logo.svg", "<svg>Shop</svg>\n")
+          |> run_installer()
 
         assert content(igniter, layouts) == phoenix
+        assert notices_on(igniter, "#{layouts} still") == []
 
-        assert notices_on(igniter, layouts) == [
-                 """
-                 #{layouts} still links to Phoenix's site in the header of `Layouts.app/1`.
-                 The installer did not replace the header: a symbolic link leads to it, maybe from another checkout.
-                 Give it the application's name, and remove what is Phoenix's: each page that uses
-                 `Layouts.app/1` shows it.
-                 """
+        assert notices_on(igniter, "The header in #{layouts}") == [
+                 linked("The header in #{layouts}", "Phoenix")
                ]
       end)
     end

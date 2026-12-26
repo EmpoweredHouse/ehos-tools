@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.EhosApp.InstallTest.LayoutHeader do
-  # The header of `Layouts.app/1`, which every LiveView shows: Phoenix's sample until the
-  # installer gives the application one of its own.
+  # The header of `Layouts.app/1`, on each page that uses it: Phoenix's sample until the installer
+  # gives the application one of its own.
   use Mix.Tasks.EhosApp.InstallCase, async: true
 
   @layouts "lib/test_web/components/layouts.ex"
@@ -51,10 +51,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LayoutHeader do
       upgraded |> Igniter.compose_task("ehos_app.install", []) |> assert_unchanged()
     end
 
-    test "replaces a CRLF copy of Phoenix's header, in its own line endings" do
+    test "replaces Phoenix's header in a project with CRLF line endings, in those" do
       layouts =
         phx_test_project()
         |> edit_file(@layouts, &String.replace(&1, "\n", "\r\n"))
+        |> edit_file(@logo, &String.replace(&1, "\n", "\r\n"))
         |> install_on()
         |> content(@layouts)
 
@@ -68,7 +69,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LayoutHeader do
       igniter = install_on(theirs)
 
       assert content(igniter, @layouts) == content(theirs, @layouts)
-      assert notices_about(igniter, @layouts) == [notice("it is not as `phx.new` wrote it")]
+
+      assert notices_about(igniter, @layouts) == [
+               notice("it is not one that this version of ehos_app recognises")
+             ]
     end
 
     test "leaves Phoenix's header around the application's own logo, and says so" do
@@ -82,14 +86,82 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LayoutHeader do
              ]
     end
 
-    test "says nothing of a header of the application's own" do
+    test "says nothing of a header of the application's own, above a link to Phoenix's site" do
       own = String.replace(@application_header, "Test", "Our shop")
+      footer = ~s|    <footer><a href="https://phoenixframework.org/">Phoenix</a></footer>\n|
 
-      theirs = phx_test_project() |> edit_file(@layouts, &String.replace(&1, header(&1), own))
+      theirs =
+        phx_test_project() |> edit_file(@layouts, &String.replace(&1, header(&1), own <> footer))
+
       igniter = install_on(theirs)
 
       assert content(igniter, @layouts) == content(theirs, @layouts)
       assert notices_about(igniter, @layouts) == []
+    end
+
+    # What a developer changes in `app/1` above a header they never touched.
+    test "replaces Phoenix's header where app/1 opens in another way" do
+      opening = ~s|  def app(assigns) do\n    ~H"""\n|
+
+      changed = """
+        def app(%{flash: _flash} = assigns) when is_map(assigns) do
+          assigns = assign_new(assigns, :banner, fn -> "Closed today" end)
+
+          ~H\"""
+          <%!-- Read out first. --%>
+          <a href="#main">Skip to the content</a>
+      """
+
+      theirs = phx_test_project() |> edit_file(@layouts, &String.replace(&1, opening, changed))
+      assert content(theirs, @layouts) =~ changed
+      igniter = install_on(theirs)
+
+      assert content(igniter, @layouts) ==
+               theirs
+               |> content(@layouts)
+               |> then(&String.replace(&1, header(&1), @application_header))
+
+      assert notices_about(igniter, @layouts) == []
+    end
+
+    # As the formatter breaks a tag that is too long for one line.
+    test "says what is still Phoenix's in a header whose tag is on lines of its own" do
+      theirs =
+        phx_test_project()
+        |> edit_file(
+          @layouts,
+          &String.replace(&1, ~s|<header class="|, ~s|<header\n      id="top"\n      class="|)
+        )
+
+      igniter = install_on(theirs)
+
+      assert content(igniter, @layouts) == content(theirs, @layouts)
+
+      assert notices_about(igniter, @layouts) == [
+               notice("it is not one that this version of ehos_app recognises")
+             ]
+    end
+
+    test "replaces the header of app/1 alone, below another layout with Phoenix's" do
+      phoenix = phx_test_project() |> content(@layouts) |> header()
+      print = ~s|  def print(assigns) do\n    ~H"""\n#{phoenix}    """\n  end\n\n|
+
+      # Above the attributes of app/1, which belong to the function after them.
+      layouts =
+        phx_test_project()
+        |> edit_file(
+          @layouts,
+          &String.replace(
+            &1,
+            ~s|  @doc """\n  Renders your|,
+            print <> ~s|  @doc """\n  Renders your|
+          )
+        )
+        |> install_on()
+        |> content(@layouts)
+
+      [_module, printed, app | _rest] = String.split(layouts, "(assigns) do\n")
+      assert {header(printed), header(app)} == {phoenix, @application_header}
     end
   end
 

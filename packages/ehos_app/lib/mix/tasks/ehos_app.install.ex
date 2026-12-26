@@ -5398,76 +5398,115 @@ if Code.ensure_loaded?(Igniter) do
 
     defp phoenix_title_suffix, do: ~r/[ \t]+suffix=" · Phoenix Framework"/
 
-    # The header of `Layouts.app/1` as `phx.new` writes it, by the SHA-256 of its text with LF line
-    # endings: `phx_new` 1.8.14 and 1.8.15 wrote the first, and 1.8.16 to 1.8.18 the second. It
-    # names no application, so every project gets the same text. A later `phx_new` pin that
+    # The header of `Layouts.app/1` as `phx.new` writes it, by the SHA-256 of its text, from
+    # `<header` to `</header>` with LF line endings: `phx_new` 1.8.14 and 1.8.15 wrote the first,
+    # and 1.8.16 to 1.8.18 the second. It names no application, so every project `ehosctl init`
+    # makes gets the same text; `phx.new` with other options may not. A later `phx_new` pin that
     # changes it adds its hash here.
     @phoenix_headers [
-      "62b3348c921fd719bb7bbcf8a90954ded691f066f4eceb1e02c4e73452d728ac",
-      "4899df487b673cfe2b4002d3dd140fd2690b5403cff113772ea8c9d28060db79"
+      "d3e69c92e0dc8994d6255d5b84948b6dc2fde72bad170c11051d281cb300a464",
+      "c095f0550c1902deeba49b2285f8f59b3984999d8ccfc01b63b7fd48ec2c8c54"
     ]
     @phoenix_site ~s|<a href="https://phoenixframework.org/"|
 
-    # The SHA-256 of the logo `phx.new` writes, which its header shows. The file itself stays, since
-    # a page of the application may show it.
+    # The logo that `phx.new` writes and its header shows, by the SHA-256 of its text with LF line
+    # endings: each of those versions wrote the same. A later pin that changes it adds its hash
+    # here. The file itself stays, since a page of the application may show it.
     @phoenix_logo "priv/static/images/logo.svg"
-    @phoenix_logo_sha256 "a730517dbca12868ac89a0711edfef20cb65e2801d1ac7063338d04a98457f0f"
+    @phoenix_logos ["a730517dbca12868ac89a0711edfef20cb65e2801d1ac7063338d04a98457f0f"]
 
-    # Every LiveView shows the header of `Layouts.app/1`, which in a new project is a sample:
+    # The header of `Layouts.app/1`, on each page that uses it, is a sample in a new project:
     # Phoenix's logo and version, and links to its site. The application's names it, and keeps the
     # theme toggle. Only while the header is still Phoenix's, byte for byte, as with the home page,
     # so a later run changes nothing. One around a logo of the application's own is the
     # developer's already.
     defp layout_header(igniter, web) do
       case Igniter.Project.Module.find_module(igniter, Module.concat(web, Layouts)) do
-        {:ok, {igniter, source, _zipper}} -> layout_header_in(igniter, source)
-        {:error, igniter} -> igniter
+        {:ok, {igniter, source, _zipper}} ->
+          path = Rewrite.Source.get(source, :path)
+          layout_header(igniter, path, phoenix_site_header(Rewrite.Source.get(source, :content)))
+
+        {:error, igniter} ->
+          igniter
       end
     end
 
-    defp layout_header_in(igniter, source) do
-      path = Rewrite.Source.get(source, :path)
-      content = Rewrite.Source.get(source, :content)
-      igniter = Igniter.include_existing_file(igniter, @phoenix_logo)
-      logo = file_content(igniter, @phoenix_logo)
+    defp layout_header(igniter, _path, nil), do: igniter
+
+    defp layout_header(igniter, path, {_clause, header} = found) do
+      {own_logo?, igniter} = own_logo?(igniter)
 
       cond do
-        not String.contains?(content, @phoenix_site) ->
-          igniter
-
-        not phoenix_header?(content) ->
-          left_header(igniter, path, "it is not as `phx.new` wrote it")
-
-        logo != "" and sha256(logo) != @phoenix_logo_sha256 ->
-          left_header(igniter, path, "#{@phoenix_logo} is the application's own logo")
+        sha256(lf(header)) not in @phoenix_headers ->
+          left_header(igniter, path, "it is not one that this version of ehos_app recognises")
 
         linked?(path) ->
-          left_header(igniter, path, "a symbolic link leads to it, maybe from another checkout")
+          left_linked(igniter, "The header in #{path}", "Phoenix")
+
+        own_logo? ->
+          left_header(igniter, path, "#{@phoenix_logo} is the application's own logo")
 
         true ->
-          own_header(igniter, path, content)
+          own_header(igniter, path, found)
       end
+    end
+
+    # The header of `app/1` that links to Phoenix's site, with the text of the clause it is in, or
+    # `nil`. It is the first header of its clause, whatever comes before it. A header of another
+    # function is not on the pages that use `app/1`.
+    defp phoenix_site_header(content) do
+      Enum.find_value(app_clauses(content), fn clause ->
+        with [_before, rest] <- String.split(clause, "<header", parts: 2),
+             [inside, _after] <- String.split(rest, "</header>", parts: 2),
+             true <- String.contains?(inside, @phoenix_site) do
+          {clause, "<header" <> inside <> "</header>"}
+        else
+          _no_header_of_phoenix -> nil
+        end
+      end)
+    end
+
+    # The text of each clause of `app/1` with a `do` block, by the lines the parser gives it.
+    # Igniter found the module in this text, so it parses.
+    defp app_clauses(content) do
+      lines = String.split(content, "\n")
+
+      {_ast, clauses} =
+        content
+        |> Code.string_to_quoted!(emit_warnings: false, token_metadata: true)
+        |> Macro.prewalk([], fn
+          {:def, meta, [head | _body]} = definition, clauses ->
+            {definition, if(meta[:end] && app?(head), do: [meta | clauses], else: clauses)}
+
+          node, clauses ->
+            {node, clauses}
+        end)
+
+      for meta <- Enum.reverse(clauses) do
+        lines |> Enum.slice((meta[:line] - 1)..(meta[:end][:line] - 1)//1) |> Enum.join("\n")
+      end
+    end
+
+    defp app?({:when, _meta, [head, _guard]}), do: app?(head)
+    defp app?(head), do: match?({:app, _meta, [_assigns]}, head)
+
+    defp own_logo?(igniter) do
+      igniter = Igniter.include_existing_file(igniter, @phoenix_logo)
+      logo = file_content(igniter, @phoenix_logo)
+      {logo != "" and sha256(lf(logo)) not in @phoenix_logos, igniter}
     end
 
     # In the file's own line endings.
-    defp own_header(igniter, path, content) do
+    defp own_header(igniter, path, {clause, phoenix}) do
       name = inspect(Igniter.Project.Module.module_name_prefix(igniter))
-      header = render("layout_header.html.heex", name: name)
-      header = if content =~ "\r\n", do: String.replace(header, "\n", "\r\n"), else: header
-      updated = Regex.replace(header(), content, fn _phoenix -> header end, global: false)
+      header = "layout_header.html.heex" |> render(name: name) |> String.trim()
+      header = if phoenix =~ "\r\n", do: String.replace(header, "\n", "\r\n"), else: header
+      own = String.replace(clause, phoenix, header, global: false)
 
-      Igniter.update_file(igniter, path, &Rewrite.Source.update(&1, :content, updated))
+      Igniter.update_file(igniter, path, fn source ->
+        Rewrite.Source.update(source, :content, &String.replace(&1, clause, own, global: false))
+      end)
     end
-
-    defp phoenix_header?(content) do
-      case Regex.run(header(), content) do
-        [header] -> sha256(String.replace(header, "\r\n", "\n")) in @phoenix_headers
-        nil -> false
-      end
-    end
-
-    # The first header at the indentation Phoenix gives it, with its last line ending.
-    defp header, do: ~r/^    <header .*?^    <\/header>\r?\n/ms
 
     defp left_header(igniter, path, why) do
       Igniter.add_notice(igniter, """
@@ -5477,6 +5516,8 @@ if Code.ensure_loaded?(Igniter) do
       `Layouts.app/1` shows it.
       """)
     end
+
+    defp lf(content), do: String.replace(content, "\r\n", "\n")
 
     # `<body>` as Phoenix writes it, in the layout's own line endings. A function, not a
     # module attribute: a compiled regex cannot be stored in one under OTP 28.
