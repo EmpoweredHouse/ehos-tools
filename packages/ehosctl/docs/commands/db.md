@@ -147,7 +147,8 @@ the object, such as the end of the data session, goes to stderr as words.
 ```
 
 `port` is a number. `schema` is `null` when EHOS does not name the schema. The object gives the
-path of the password file, not the password. Keep `ehosctl` running while the client is
+path of the password file, not the password. The `jdbc` URL does not hold the options. If
+the client connects with `jdbc`, give it `options` too. Keep `ehosctl` running while the client is
 connected. When `ehosctl` stops, the tunnel closes, and the client loses its connection.
 
 The client must verify the server against the CA file and require channel binding. libpq 13

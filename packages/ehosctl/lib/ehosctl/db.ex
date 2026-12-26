@@ -38,7 +38,6 @@ defmodule Ehosctl.Db do
   require Ehosctl.Api
 
   @look "ehosctl db sessions --mine"
-  @sh "/bin/sh"
 
   defp named(app, env) do
     if Api.is_nameless(app) or Api.is_nameless(env),
@@ -149,17 +148,10 @@ defmodule Ehosctl.Db do
   defp wait(true, false, sleep, seconds, _id),
     do: Ehosctl.Runner.current().foreground(sleep, [Integer.to_string(seconds)], [])
 
-  # `script` copies all that its pseudo-terminal shows to ehosctl's stdout, also the echo of a
-  # key that the person types, such as `^C`, which would follow the JSON document. So under
-  # `--json` the terminal echoes nothing, and Ctrl-C still ends `sleep`. A key typed before
-  # `stty` runs, while the session opens, is still echoed: `script` takes no setting for that.
+  # Under `--json`, all that the wait's terminal shows goes to stderr, so a key that the person
+  # types, or the `^C` that ends the wait, cannot follow the JSON document on stdout.
   defp wait(true, true, sleep, seconds, _id),
-    do:
-      Ehosctl.Runner.current().foreground(
-        @sh,
-        ["-c", ~S(/bin/stty -echo; exec "$0" "$1"), sleep, Integer.to_string(seconds)],
-        []
-      )
+    do: Ehosctl.Runner.current().foreground_on_stderr(sleep, [Integer.to_string(seconds)], [])
 
   defp wait(false, _json?, _sleep, seconds, id) do
     receive do

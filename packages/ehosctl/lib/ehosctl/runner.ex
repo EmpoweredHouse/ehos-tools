@@ -47,6 +47,17 @@ defmodule Ehosctl.Runner do
               env :: [{String.t(), String.t() | nil}]
             ) :: non_neg_integer()
 
+  @doc """
+  Runs `program` as `foreground/3` does, but all that its terminal shows, the echo of a key the
+  person types among it, goes to `ehosctl`'s standard error, so its standard output keeps only
+  what `ehosctl` printed. For the wait of `ehosctl db tunnel --json`.
+  """
+  @callback foreground_on_stderr(
+              program :: String.t(),
+              args :: [String.t()],
+              env :: [{String.t(), String.t() | nil}]
+            ) :: non_neg_integer()
+
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
 
   @doc "The implementation the configuration chose."
@@ -119,11 +130,23 @@ defmodule Ehosctl.RunnerImpl do
   @impl true
   def foreground(program, args, env) do
     {script_args, env} = script(:os.type(), program, args, env)
+    run_script(@script, script_args, env)
+  end
 
+  # `script` writes what its pseudo-terminal shows to its own standard output, from the moment it
+  # starts, keys the person typed before among it; a shell gives it `ehosctl`'s standard error
+  # there instead, before `script` runs.
+  @impl true
+  def foreground_on_stderr(program, args, env) do
+    {script_args, env} = script(:os.type(), program, args, env)
+    run_script("/bin/sh", ["-c", ~S(exec "$0" "$@" >&2), @script | script_args], env)
+  end
+
+  defp run_script(executable, args, env) do
     port =
       Port.open(
-        {:spawn_executable, @script},
-        [:nouse_stdio, :exit_status, args: script_args, env: port_env(env)]
+        {:spawn_executable, executable},
+        [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
       )
 
     receive do
