@@ -38,6 +38,7 @@ defmodule Ehosctl.Db do
   require Ehosctl.Api
 
   @look "ehosctl db sessions --mine"
+  @sh "/bin/sh"
 
   defp named(app, env) do
     if Api.is_nameless(app) or Api.is_nameless(env),
@@ -138,17 +139,28 @@ defmodule Ehosctl.Db do
     )
 
     seconds = max(DateTime.diff(session.expires_at, Ehosctl.Clock.current().now()), 1)
-    wait(terminal?, sleep, seconds, session.id)
+    wait(terminal?, json?, sleep, seconds, session.id)
     0
   end
 
   # At a terminal, Ctrl-C ends the wait, and a session that ends sooner is said there. Without
   # one, as in a script, the wait lasts until the session's end, or until a tunnel says that it
   # ended (`printer/1`), or until the process is stopped, and then EHOS ends it at its time.
-  defp wait(true, sleep, seconds, _id),
+  defp wait(true, false, sleep, seconds, _id),
     do: Ehosctl.Runner.current().foreground(sleep, [Integer.to_string(seconds)], [])
 
-  defp wait(false, _sleep, seconds, id) do
+  # `script` copies all that its pseudo-terminal shows to ehosctl's stdout, also the echo of a
+  # key that the person types, such as `^C`, which would follow the JSON document. So under
+  # `--json` the terminal echoes nothing, and Ctrl-C still ends `sleep`.
+  defp wait(true, true, sleep, seconds, _id),
+    do:
+      Ehosctl.Runner.current().foreground(
+        @sh,
+        ["-c", ~S(stty -echo; exec "$0" "$1"), sleep, Integer.to_string(seconds)],
+        []
+      )
+
+  defp wait(false, _json?, _sleep, seconds, id) do
     receive do
       {:data_session_ended, ^id} -> :ok
     after

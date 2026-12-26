@@ -706,8 +706,16 @@ defmodule Ehosctl.DbConnectTest do
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
       test = self()
 
-      # The document is whole on stdout when the wait starts.
-      expect(Ehosctl.RunnerMock, :foreground, fn @sleep, ["3600"], [] ->
+      # The document is whole on stdout when the wait starts, and the wait's terminal echoes
+      # nothing that could follow it there.
+      expect(Ehosctl.RunnerMock, :foreground, fn "/bin/sh",
+                                                 [
+                                                   "-c",
+                                                   ~S(stty -echo; exec "$0" "$1"),
+                                                   @sleep,
+                                                   "3600"
+                                                 ],
+                                                 [] ->
         {_input, printed} = StringIO.contents(Process.group_leader())
         send(test, {:printed_before_the_wait, printed})
         130
