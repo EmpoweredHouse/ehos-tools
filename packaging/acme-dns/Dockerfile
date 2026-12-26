@@ -14,11 +14,11 @@ ARG ACME_DNS_COMMIT=4e5a69e5fb742dde4f755b7f56aee2aea76e19bf
 ARG ACME_DNS_VERSION=v2.0.2
 # The golang.org/x/net the build raises acme-dns's modules to (below), named once for the build
 # and the labels.
-ARG X_NET_VERSION=v0.63.0
+ARG X_NET_VERSION=v0.65.0
 
 # Go on Alpine, by the digest of its index: the standard library of a Go older than 1.27.3 has
 # advisories that 1.27.3 fixes.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 ARG ACME_DNS_COMMIT
 ARG X_NET_VERSION
 ADD https://github.com/acme-dns/acme-dns.git#${ACME_DNS_COMMIT} /src
@@ -38,7 +38,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 # Alpine, not a base with no shell: the installer registers acme-dns's one account through the
 # pod's own loopback, with BusyBox's wget, so the API is reached from no other address for it.
 # Alpine, by the digest of its index.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 ARG ACME_DNS_COMMIT
 ARG ACME_DNS_VERSION
 ARG X_NET_VERSION
