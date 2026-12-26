@@ -320,6 +320,33 @@ defmodule Ehosctl.DbConnectTest do
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
     end
 
+    # The tunnel puts these words into a libpq string and a JDBC URL without quotes; a space, a
+    # quote or an `&` would add a setting there, such as `sslmode=disable`.
+    test "ends a session whose answer names a word a connection string cannot hold", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host
+    } do
+      for {field, word} <- [
+            {"host", "ehos-ledger-rw sslmode=disable"},
+            {"name", "apps&sslmode=disable"},
+            {"user", "ehos_s_abc'"},
+            {"schema", "Ledger Staging"}
+          ] do
+        answer_session(provider, put_in(session(host, data, gateway), ["database", field], word))
+
+        {code, "", stderr} =
+          ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts)
+
+        assert {field, code, stderr =~ "answered with something ehosctl cannot read"} ==
+                 {field, 1, true}
+      end
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 4
+    end
+
     test "says how to end a session it refused, when EHOS does not end it", %{
       provider: provider,
       opts: opts,
