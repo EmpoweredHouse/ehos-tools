@@ -133,11 +133,13 @@ defmodule Ehosctl.RunnerImpl do
     run_script(@script, script_args, env)
   end
 
-  # `script` writes what its pseudo-terminal shows to its own standard output, from the moment it
-  # starts, keys the person typed before among it; a shell gives it `ehosctl`'s standard error
-  # there instead, before `script` runs.
+  # `script` writes all that its pseudo-terminal shows to its own standard output, from its start:
+  # also the echo of keys that the person typed while ehosctl worked. So a shell makes
+  # `ehosctl`'s standard error that output before `script` runs. A missing `script` raises here,
+  # as in `foreground/3`: the shell would only exit with 127.
   @impl true
   def foreground_on_stderr(program, args, env) do
+    File.exists?(@script) or raise ErlangError, original: :enoent
     {script_args, env} = script(:os.type(), program, args, env)
     run_script("/bin/sh", ["-c", ~S(exec "$0" "$@" >&2), @script | script_args], env)
   end

@@ -160,6 +160,27 @@ defmodule Ehosctl.RunnerTest do
            ]
   end
 
+  # The echo of Ctrl-C, which the person types, also goes to standard error, and Ctrl-C still
+  # reaches the program alone.
+  test "a foreground program on stderr echoes Ctrl-C on stderr, and gets it alone" do
+    program =
+      ~S(trap 'echo interrupted; exit 7' INT; echo ready; while :; do sleep 1; done)
+
+    terminal =
+      terminal(
+        ~S|Status = 'Elixir.Ehosctl.RunnerImpl':foreground_on_stderr(<<"/bin/sh">>, | <>
+          ~S|[<<"-c">>, list_to_binary(os:getenv("PROGRAM"))], []), |,
+        %{"PROGRAM" => program},
+        ~S(while IFS= read -r line; do echo "stdout: $line"; done)
+      )
+
+    ready = read_until(terminal, "ready", "")
+    Port.command(terminal, <<3>>)
+    {output, 0} = read_until_exit(terminal, ready)
+
+    assert lines(output) == ["ready", "^Cinterrupted", "stdout: status 7"]
+  end
+
   # A VM of its own, in a pseudo-terminal of `script` as a person's terminal holds `ehosctl`, with
   # its standard output a pipe, as Burrito's launcher makes it. It runs `eval`, Erlang that calls
   # `RunnerImpl` and leaves `Status`, with `vars` in its environment, then prints the status and
