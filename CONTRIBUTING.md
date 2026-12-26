@@ -465,6 +465,9 @@ request that moves `phx_new` says how to move the lock:
    `@phoenix_home_pages` in `ehos_app.install.ex`. Do the same in the welcome page's row of
    `packages/ehos_app/README.md`. If the page changed, add its hash to `@phoenix_home_pages`.
    Then say in that comment and that row which versions write each page.
+5. Do the same for the header of `Layouts.app/1` in `layouts.ex` and for `logo.svg`. Their hashes
+   are `@phoenix_headers` and `@phoenix_logos` in `ehos_app.install.ex`. The range is in the
+   comment above `@phoenix_headers`, and in "The header" of `packages/ehos_app/docs/installer.md`.
 
 The pull request needs a fragment of `ehosctl`. It needs one of `ehos_app` only when a hash was
 added. Otherwise its description has the line `No changelog (ehos_app): <why>`.
