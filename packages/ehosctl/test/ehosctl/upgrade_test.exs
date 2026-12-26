@@ -1842,7 +1842,7 @@ defmodule Ehosctl.UpgradeTest do
       assert {3, _stdout, stderr} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
 
       assert stderr =~
-               "Another install of trial runs: abc other@desk holds the installation's Lease"
+               "Another ehosctl command runs on trial: abc other@desk holds the installation's Lease"
 
       assert said() == []
     end

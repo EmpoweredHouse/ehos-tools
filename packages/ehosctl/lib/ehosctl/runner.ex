@@ -69,7 +69,8 @@ defmodule Ehosctl.Runner do
   same bytes on the way: for a copy that must be known whole. Each is a program and its
   arguments. `sink` writes its result itself, to a file it is given the name of, which only this
   user can read; its stdout goes nowhere. `source` reads nothing on its standard input. `env`
-  adds variables for `sink` alone, so a passphrase in it does not reach `source`.
+  adds variables for `sink` alone, so a passphrase in it does not reach `source`;
+  `opts[:source_env]` adds some for `source` alone, as to read back a file that a passphrase opens.
 
   Returns how each ended, and how the program that copies the bytes between them did
   (`copier`), and the SHA-256 of the bytes, in lowercase hexadecimal. The bytes are whole only
@@ -84,7 +85,7 @@ defmodule Ehosctl.Runner do
               source :: [String.t(), ...],
               sink :: [String.t(), ...],
               env :: [{String.t(), String.t()}],
-              opts :: [idle: pos_integer()]
+              opts :: [idle: pos_integer(), source_env: [{String.t(), String.t()}]]
             ) :: %{
               source: ended(),
               copier: ended(),
@@ -226,6 +227,7 @@ defmodule Ehosctl.RunnerImpl do
   @impl true
   def piped(source, sink, env, opts) do
     idle = Keyword.fetch!(opts, :idle)
+    source_env = Keyword.get(opts, :source_env, [])
 
     TmpDir.with_tmp_dir("ehos-pipe", fn dir ->
       port =
@@ -234,8 +236,8 @@ defmodule Ehosctl.RunnerImpl do
           :binary,
           :eof,
           :exit_status,
-          args: ["-c", pipeline(source, sink, env), "sh", dir],
-          env: port_env(env)
+          args: ["-c", pipeline(source, sink, {source_env, env}), "sh", dir],
+          env: port_env(source_env ++ env)
         ])
 
       {:os_pid, group} = Port.info(port, :os_pid)
@@ -252,17 +254,17 @@ defmodule Ehosctl.RunnerImpl do
 
   # `umask` makes the file the sink writes private. Each program runs in a subshell of its own, so
   # what `unset` takes out stays with the sink. File descriptor 3 is the port, for `tee` alone.
-  defp pipeline(source, sink, env) do
-    unset = Enum.map_join(env, fn {name, _value} -> "unset #{name}; " end)
-
+  defp pipeline(source, sink, {source_env, sink_env}) do
     programs = [
-      noted("source", unset <> command(source) <> " </dev/null 3>&-"),
-      noted("copier", unset <> "tee /dev/fd/3"),
-      noted("sink", command(sink) <> " >/dev/null 3>&-")
+      noted("source", unset(sink_env) <> command(source) <> " </dev/null 3>&-"),
+      noted("copier", unset(source_env ++ sink_env) <> "tee /dev/fd/3"),
+      noted("sink", unset(source_env) <> command(sink) <> " >/dev/null 3>&-")
     ]
 
     "umask 077; { " <> Enum.join(programs, " | ") <> "; } 3>&1"
   end
+
+  defp unset(env), do: Enum.map_join(env, fn {name, _value} -> "unset #{name}; " end)
 
   defp command(words), do: Enum.map_join(words, " ", &quoted/1)
 

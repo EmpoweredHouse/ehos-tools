@@ -32,7 +32,7 @@ defmodule Ehosctl.BackupPodTest do
         {"Warning: a line first\n" <> deployment("ehos-governance-db-app", "uri"), 0}
       end)
 
-      assert BackupPod.own_database(platform) == :ok
+      assert BackupPod.own_database(platform) == {:ok, "ehos@sha256:def"}
     end
 
     test "refuses an address from another Secret or key, a plain one, and none", %{
@@ -348,7 +348,12 @@ defmodule Ehosctl.BackupPodTest do
       })
 
   defp deployment(env) do
-    migrate = %{"name" => "migrate", "env" => [%{"name" => "PORT", "value" => "1"}, env]}
+    migrate = %{
+      "name" => "migrate",
+      "image" => "ehos@sha256:def",
+      "env" => [%{"name" => "PORT", "value" => "1"}, env]
+    }
+
     JSON.encode!(%{"spec" => %{"template" => %{"spec" => %{"initContainers" => [migrate]}}}})
   end
 

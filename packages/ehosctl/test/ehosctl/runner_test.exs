@@ -197,6 +197,18 @@ defmodule Ehosctl.RunnerTest do
                )
 
       assert File.read!(out) == "it's a passphrase|unset|unset"
+
+      # The other way round, to read back a file that a passphrase opens.
+      assert %{source: {0, "it's a passphrase|unset|unset"}, sink: {0, ""}} =
+               RunnerImpl.piped(
+                 sh(print <> " >&2"),
+                 sh(~s(cat >/dev/null; #{print} > "$1"), [out]),
+                 [],
+                 idle: 15_000,
+                 source_env: [{"AGE_PASSPHRASE", "it's a passphrase"}]
+               )
+
+      assert File.read!(out) == "unset|unset|unset"
     end
 
     test "gives each argument as it is, whatever a shell would read in it" do

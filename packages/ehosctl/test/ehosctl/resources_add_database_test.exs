@@ -268,9 +268,9 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert {0, _stdout, _stderr} = ehosctl(argv, opts)
 
       assert_received {:during, {3, _preview, stderr}}
-      assert stderr =~ "Another install of acme runs: "
+      assert stderr =~ "Another ehosctl command runs on acme: "
       assert stderr =~ "holds the installation's Lease until"
-      assert stderr =~ "ehosctl changed nothing. Run the command again once that install ended."
+      assert stderr =~ "ehosctl changed nothing. Run the command again once that command ended."
 
       # One install, one Secret written; the Lease is free again.
       assert_received {:server, _server}

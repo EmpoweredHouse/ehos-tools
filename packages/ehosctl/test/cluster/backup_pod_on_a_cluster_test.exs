@@ -33,7 +33,7 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
     tmp_dir: dir
   } do
     dump = Path.join(dir, "dump")
-    assert BackupPod.own_database(platform) == :ok
+    assert {:ok, _image_of_ehos} = BackupPod.own_database(platform)
     assert {:ok, image} = BackupPod.image(platform)
     assert image == cluster.image
 

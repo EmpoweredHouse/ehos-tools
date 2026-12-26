@@ -66,12 +66,13 @@ defmodule Ehosctl.BackupPod do
                ~s(--command='SELECT max(version\) FROM schema_migrations')
 
   @doc """
-  `:ok` when EHOS uses the database its chart makes; refused when it uses another one, which
-  `ehosctl` cannot copy, or when `ehosctl` cannot tell. It reads what runs, the Secret that the
+  The image of EHOS that runs, when it uses the database its chart makes; refused when it uses
+  another one, which `ehosctl` cannot copy, or when `ehosctl` cannot tell. It reads what runs, the Secret that the
   migrations of the Deployment `ehos-governance` take the database's address from, not the
   values of an install, which can differ from it.
   """
-  @spec own_database(keyword()) :: :ok | {:error, Output.kind(), Failure.message()}
+  @spec own_database(keyword()) ::
+          {:ok, image :: String.t()} | {:error, Output.kind(), Failure.message()}
   def own_database(platform) do
     with {:ok, output} <-
            kubectl(platform, ~w(get deployment ehos-governance --ignore-not-found -o json)),
@@ -98,7 +99,7 @@ defmodule Ehosctl.BackupPod do
     url = migrate["env"] |> List.wrap() |> Enum.find(%{}, &(&1["name"] == "DATABASE_URL"))
 
     if url |> get_in(["valueFrom", "secretKeyRef"]) |> chart_made?(),
-      do: :ok,
+      do: {:ok, migrate["image"]},
       else:
         {:error, :refused,
          Failure.new("ehosctl made no backup.",

@@ -42,6 +42,9 @@ defmodule Ehosctl.Server do
   these commands for the company that owns an installation, when its copy of the state is old or
   lost. It takes the modules of a release as `up` does, and keeps them once it succeeds.
 
+  `backup`, mounted here, writes an encrypted copy of EHOS's database to this computer
+  (`Ehosctl.ServerBackup`, T-62).
+
   `handover`, mounted here on the local plane, prints what another installation administrator
   needs to take the installation over (`Ehosctl.ServerHandover`).
   """
@@ -76,6 +79,7 @@ defmodule Ehosctl.Server do
     do: [
       Ehosctl.ServerAdmin,
       Ehosctl.ServerAllow,
+      Ehosctl.ServerBackup,
       Ehosctl.ServerHandover,
       Ehosctl.ServerExport,
       Ehosctl.ServerImport

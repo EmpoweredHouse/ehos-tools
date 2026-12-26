@@ -168,7 +168,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert {0, _stdout, _stderr} = ehosctl(argv, opts)
 
       assert_received {:during, {3, _preview, stderr}}
-      assert stderr =~ "Another install of acme runs: "
+      assert stderr =~ "Another ehosctl command runs on acme: "
       assert_received {:read_secret, _opts, "ledger"}
       refute_received {:read_secret, _opts, "ledger"}
       assert_received {:delete_secret, _opts, "ledger", _held}
