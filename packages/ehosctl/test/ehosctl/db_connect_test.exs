@@ -711,7 +711,7 @@ defmodule Ehosctl.DbConnectTest do
       expect(Ehosctl.RunnerMock, :foreground, fn "/bin/sh",
                                                  [
                                                    "-c",
-                                                   ~S(stty -echo; exec "$0" "$1"),
+                                                   ~S(/bin/stty -echo; exec "$0" "$1"),
                                                    @sleep,
                                                    "3600"
                                                  ],

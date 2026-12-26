@@ -151,12 +151,13 @@ defmodule Ehosctl.Db do
 
   # `script` copies all that its pseudo-terminal shows to ehosctl's stdout, also the echo of a
   # key that the person types, such as `^C`, which would follow the JSON document. So under
-  # `--json` the terminal echoes nothing, and Ctrl-C still ends `sleep`.
+  # `--json` the terminal echoes nothing, and Ctrl-C still ends `sleep`. A key typed before
+  # `stty` runs, while the session opens, is still echoed: `script` takes no setting for that.
   defp wait(true, true, sleep, seconds, _id),
     do:
       Ehosctl.Runner.current().foreground(
         @sh,
-        ["-c", ~S(stty -echo; exec "$0" "$1"), sleep, Integer.to_string(seconds)],
+        ["-c", ~S(/bin/stty -echo; exec "$0" "$1"), sleep, Integer.to_string(seconds)],
         []
       )
 
