@@ -10,16 +10,17 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
   # Not async: it captures stderr, and the cluster is one.
   use Ehosctl.Case, async: false
 
+  import Ehosctl.Cluster
+
   @moduletag :cluster
   @moduletag :tmp_dir
   @moduletag timeout: 600_000
 
-  @namespace "ehos-system"
   @database "ehos"
-  @name "judge"
+  @name Ehosctl.Cluster.installation()
   @passphrase "correct horse battery staple"
   # What the backup labels its Job, its pod and its network policy with.
-  @backup "app.kubernetes.io/component=backup"
+  @backup "ehos.empowered.house/backup=true"
 
   # Dumps the database as the backup's pod does: the bytes on stdout, their SHA-256 on stderr.
   @dump_with_sum """
@@ -30,26 +31,9 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
   """
 
   setup_all do
-    kubeconfig =
-      System.get_env("EHOSCTL_CLUSTER_KUBECONFIG") ||
-        raise "EHOSCTL_CLUSTER_KUBECONFIG names no kubeconfig: give the one of a cluster " <>
-                "with EHOS that was made for this test"
+    kubeconfig = kubeconfig!()
 
-    primary =
-      kubectl!(kubeconfig, [
-        "get",
-        "pods",
-        "--selector=cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
-        "--output=jsonpath={.items[0].metadata.name}"
-      ])
-
-    image =
-      kubectl!(kubeconfig, [
-        "get",
-        "pod",
-        primary,
-        ~S|--output=jsonpath={.spec.containers[?(@.name=="postgres")].image}|
-      ])
+    %{primary: primary, image: image} = database!(kubeconfig)
 
     # Nothing writes to the database while a copy is compared with it.
     replicas =
@@ -70,18 +54,7 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
   end
 
   setup %{tmp_dir: dir, ehos: cluster} do
-    # An installation's directory of this test's own: ehosctl reads the cluster's kubeconfig there,
-    # under the context it gives an installation of this name.
-    home = Path.join(dir, "home")
-    installation = Path.join([home, ".ehos", @name])
-    File.mkdir_p!(installation)
-    kubeconfig = Path.join(installation, "kubeconfig")
-    File.cp!(cluster.kubeconfig, kubeconfig)
-    File.chmod!(kubeconfig, 0o600)
-    context = kubeconfig |> kubectl!(~w(config current-context)) |> String.trim()
-    kubectl!(kubeconfig, ["config", "rename-context", context, "ehos-" <> @name])
-    File.write!(Path.join(installation, "installation.json"), ~s({"provider":"gcp"}))
-
+    home = home!(dir, cluster.kubeconfig)
     stub_home(home)
     stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
     Hammox.stub_with(Ehosctl.RunnerMock, Ehosctl.RunnerImpl)
@@ -89,7 +62,7 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
     # The cluster was made with no OpenTofu, so there is no state for the passphrase to open.
     Hammox.stub(Ehosctl.ServerStateMock, :check, fn @name, _parsed, _opts -> :ok end)
 
-    %{home: home, backups: Path.join(installation, "backups")}
+    %{home: home, backups: Path.join([home, ".ehos", @name, "backups"])}
   end
 
   test "a dump streamed through kubectl exec into age is whole, and loads into an equal database",
@@ -176,15 +149,14 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
     # A lock that pg_dump waits for keeps the backup in its middle until it is killed.
     lock = locked(cluster)
     on_exit(fn -> unlocked(cluster) end)
-    ehosctl = ehosctl_process(argv, home)
+    ehosctl = process("System.halt(Ehosctl.Application.run(System.argv()))", argv, home)
 
     eventually(60, fn ->
       refute_received {^ehosctl, {:exit_status, _status}}, "ehosctl ended before its dump"
       dumps(cluster) == 1
     end)
 
-    {:os_pid, pid} = Port.info(ehosctl, :os_pid)
-    {_printed, 0} = System.cmd("kill", ["-KILL", Integer.to_string(pid)])
+    kill!(ehosctl)
 
     eventually(180, fn -> running(cluster) == [] and dumps(cluster) == 0 end)
     assert Enum.filter(files(backups), &(Path.extname(&1) in [".age", ".json"])) == []
@@ -300,105 +272,15 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
     assert status == 0, "docker #{hd(args)} failed with #{status}:\n#{printed}"
   end
 
-  # Holds a table of the source against every reader, pg_dump among them, for ten minutes at most.
-  defp locked(cluster) do
-    [kubectl | args] = exec(cluster, psql("BEGIN; #{lock()}; SELECT pg_sleep(600)"))
-    Task.async(fn -> System.cmd(kubectl, args, stderr_to_stdout: true) end)
-  end
-
-  # The first table by name but the one of the migrations, which the backup itself reads.
-  defp lock do
-    """
-    DO $$ BEGIN EXECUTE format('LOCK TABLE %I.%I IN ACCESS EXCLUSIVE MODE', 'public',
-      (SELECT min(tablename::text) FROM pg_tables
-       WHERE schemaname = 'public' AND tablename <> 'schema_migrations')); END $$
-    """
-  end
-
-  defp unlocked(cluster) do
-    sql =
-      "SELECT pg_terminate_backend(pid) FROM pg_stat_activity " <>
-        "WHERE query LIKE '%pg_sleep(600)%' AND pid <> pg_backend_pid()"
-
-    [kubectl | args] = exec(cluster, psql(sql))
-    {_printed, 0} = System.cmd(kubectl, args)
-  end
-
-  # How many pg_dump the source serves.
-  defp dumps(cluster) do
-    sql = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'pg_dump'"
-    [kubectl | args] = exec(cluster, psql(sql))
-    {count, 0} = System.cmd(kubectl, args)
-    count |> String.trim() |> String.to_integer()
-  end
-
-  defp psql(sql), do: ["psql", "-U", "postgres", "-At", "-c", sql, @database]
-
   # What a backup made in the cluster that is still there.
   defp left_in(cluster),
-    do: objects(cluster, ["job,pod,networkpolicy", "--selector=" <> @backup])
+    do: objects(cluster.kubeconfig, ["job,pod,networkpolicy", "--selector=" <> @backup])
 
   defp running(cluster),
     do:
-      objects(cluster, ["pod", "--selector=" <> @backup, "--field-selector=status.phase=Running"])
-
-  defp objects(cluster, args) do
-    cluster.kubeconfig
-    |> kubectl!(["get", "--output=name" | args])
-    |> String.split("\n", trim: true)
-  end
-
-  # ehosctl in a VM of its own, which a test can kill, from the code of `dev`, whose ways out are
-  # the real ones.
-  defp ehosctl_process(argv, home) do
-    {_printed, 0} = System.cmd("mix", ["compile"], env: [{"MIX_ENV", "dev"}])
-    elixir = Path.expand("../../bin/elixir", :code.lib_dir(:elixir))
-    erlang = Path.join(:code.root_dir(), "bin")
-    code = Enum.flat_map(Path.wildcard("_build/dev/lib/*/ebin"), &["-pa", &1])
-    run = "System.halt(Ehosctl.Application.run(System.argv()))"
-
-    Port.open({:spawn_executable, elixir}, [
-      :binary,
-      :exit_status,
-      :stderr_to_stdout,
-      args: code ++ ["-e", run, "--" | argv],
-      env: [
-        {~c"HOME", String.to_charlist(home)},
-        {~c"PATH", String.to_charlist(erlang <> ":" <> System.fetch_env!("PATH"))}
-      ]
-    ])
-  end
-
-  defp eventually(seconds, check) do
-    cond do
-      check.() ->
-        :ok
-
-      seconds <= 0 ->
-        flunk("it did not happen in time")
-
-      true ->
-        Process.sleep(1_000)
-        eventually(seconds - 1, check)
-    end
-  end
-
-  defp exec(cluster, command) do
-    [program("kubectl"), "--kubeconfig", cluster.kubeconfig, "--namespace", @namespace] ++
-      ["exec", cluster.primary, "--container=postgres", "--" | command]
-  end
-
-  defp kubectl!(kubeconfig, args) do
-    {printed, status} =
-      System.cmd(
-        program("kubectl"),
-        ["--kubeconfig", kubeconfig, "--namespace", @namespace | args],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "kubectl #{hd(args)} failed with #{status}:\n#{printed}"
-    printed
-  end
-
-  defp program(name), do: System.find_executable(name) || flunk("#{name} is not on the PATH")
+      objects(cluster.kubeconfig, [
+        "pod",
+        "--selector=" <> @backup,
+        "--field-selector=status.phase=Running"
+      ])
 end

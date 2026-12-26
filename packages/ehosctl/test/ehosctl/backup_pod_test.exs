@@ -1,0 +1,388 @@
+defmodule Ehosctl.BackupPodTest do
+  # The pod of `ehosctl server backup` (ehos-tools#1795), with kubectl mocked. What it does in a
+  # cluster is in test/cluster/backup_pod_on_a_cluster_test.exs. Not async: it captures stderr.
+  use Ehosctl.Case, async: false
+
+  import ExUnit.CaptureIO
+
+  alias Ehosctl.BackupPod
+  alias Ehosctl.CommandRunnerMock
+  alias Ehosctl.Failure
+
+  doctest Ehosctl.BackupPod
+
+  @moduletag :tmp_dir
+
+  @image "ghcr.io/cloudnative-pg/postgresql:18.6@sha256:abc"
+  @label "ehos.empowered.house/backup"
+
+  setup %{tmp_dir: dir} do
+    File.mkdir_p!(Path.join(dir, "acme"))
+    kubeconfig = Path.join([dir, "acme", "kubeconfig"])
+    File.write!(kubeconfig, "")
+    platform = Ehosctl.Install.platform_options("acme", home: dir, runner: CommandRunnerMock)
+    %{platform: platform, kubeconfig: kubeconfig}
+  end
+
+  describe "own_database/1" do
+    test "takes the database EHOS's chart makes, after a warning of kubectl", %{
+      platform: platform
+    } do
+      mock_kubectl(fn ["get", "deployment", "ehos-governance" | _rest] ->
+        {"Warning: a line first\n" <> deployment("ehos-governance-db-app", "uri"), 0}
+      end)
+
+      assert BackupPod.own_database(platform) == :ok
+    end
+
+    test "refuses an address from another Secret or key, a plain one, and none", %{
+      platform: platform
+    } do
+      other = [
+        deployment("rds-owner", "url"),
+        deployment("ehos-governance-db-app", "password"),
+        deployment(%{"name" => "DATABASE_URL", "value" => "postgresql://db.example.com/ehos"}),
+        deployment(%{"name" => "OTHER", "value" => "1"}),
+        "{}"
+      ]
+
+      for deployment <- other do
+        mock_kubectl(fn ["get", "deployment" | _rest] -> {deployment, 0} end)
+
+        assert {:error, :refused, %Failure{said: "ehosctl made no backup.", reason: reason}} =
+                 BackupPod.own_database(platform)
+
+        assert reason =~ "a database that EHOS's chart did not make"
+      end
+    end
+
+    test "refuses when there is no Deployment to read it from", %{platform: platform} do
+      mock_kubectl(fn ["get", "deployment" | _rest] -> {"", 0} end)
+
+      assert {:error, :refused, %Failure{reason: reason}} = BackupPod.own_database(platform)
+      assert reason =~ "no Deployment ehos-governance"
+    end
+
+    test "gives what kubectl printed when it fails", %{platform: platform} do
+      mock_kubectl(fn _args -> {"connection refused\n", 1} end)
+
+      assert BackupPod.own_database(platform) ==
+               {:error, :failed,
+                Failure.new("`kubectl` failed with exit status 1.",
+                  tool_output: [{"kubectl", "connection refused\n"}]
+                )}
+    end
+  end
+
+  describe "image/1" do
+    test "is the image of the primary's postgres container", %{platform: platform} do
+      mock_kubectl(fn ["get", "pods", selector | _rest] ->
+        assert selector ==
+                 "--selector=cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary"
+
+        {pods([[{"sidecar", "other"}, {"postgres", @image}]]), 0}
+      end)
+
+      assert BackupPod.image(platform) == {:ok, @image}
+    end
+
+    test "fails with no primary, and with two", %{platform: platform} do
+      for primaries <- [[], [[{"postgres", @image}], [{"postgres", @image}]]] do
+        mock_kubectl(fn ["get", "pods" | _rest] -> {pods(primaries), 0} end)
+
+        assert {:error, :failed, %Failure{reason: reason}} = BackupPod.image(platform)
+        assert reason == "EHOS's database has no single primary instance now."
+      end
+    end
+  end
+
+  describe "with_pod/3" do
+    test "removes what is left, makes the pod, runs the work in it, and removes it", %{
+      platform: platform
+    } do
+      test = self()
+
+      stub_kubectl(fn args ->
+        send(test, step(args))
+        {"", 0}
+      end)
+
+      assert BackupPod.with_pod(platform, @image, fn ->
+               send(test, :work)
+               :copied
+             end) == :copied
+
+      assert received() == [
+               "delete job",
+               "delete networkpolicy",
+               "create -f",
+               "wait job/ehosctl-backup",
+               :work,
+               "delete job",
+               "delete networkpolicy"
+             ]
+    end
+
+    test "finds what to remove by its label, and waits until it is gone", %{platform: platform} do
+      test = self()
+
+      stub_kubectl(fn
+        ["delete", "job" | args] ->
+          send(test, args)
+          {"", 1}
+      end)
+
+      assert {:error, :failed, _message} =
+               BackupPod.with_pod(platform, @image, fn -> flunk("no work without a clean-up") end)
+
+      assert_received [
+        "--selector=ehos.empowered.house/backup=true",
+        "--cascade=foreground",
+        "--wait",
+        "--timeout=60s"
+      ]
+    end
+
+    test "says why the pod did not start, does no work, and removes it", %{platform: platform} do
+      test = self()
+
+      stub_kubectl(fn args ->
+        send(test, step(args))
+
+        case args do
+          ["wait" | _rest] -> {"error: timed out waiting for the condition\n", 1}
+          ["get", "pods" | _rest] -> {"ehosctl-backup-x 0/1 ImagePullBackOff\n", 0}
+          _other -> {"", 0}
+        end
+      end)
+
+      assert BackupPod.with_pod(platform, @image, fn -> flunk("there is no pod") end) ==
+               {:error, :failed,
+                Failure.new("The pod of the backup did not start, so ehosctl made no backup.",
+                  tool_output: [
+                    {"kubectl", "error: timed out waiting for the condition\n"},
+                    {"kubectl get pods", "ehosctl-backup-x 0/1 ImagePullBackOff\n"}
+                  ]
+                )}
+
+      assert Enum.take(received(), -2) == ["delete job", "delete networkpolicy"]
+    end
+
+    test "removes the pod when the work raises", %{platform: platform} do
+      test = self()
+
+      stub_kubectl(fn args ->
+        send(test, step(args))
+        {"", 0}
+      end)
+
+      assert_raise RuntimeError, "disk full", fn ->
+        BackupPod.with_pod(platform, @image, fn -> raise "disk full" end)
+      end
+
+      assert Enum.take(received(), -2) == ["delete job", "delete networkpolicy"]
+    end
+
+    test "keeps the answer of the work, and warns, when the pod is not removed after it", %{
+      platform: platform
+    } do
+      worked = :atomics.new(1, [])
+
+      stub_kubectl(fn
+        ["delete" | _rest] -> {"no answer\n", :atomics.get(worked, 1)}
+        _args -> {"", 0}
+      end)
+
+      warning =
+        capture_io(:stderr, fn ->
+          assert BackupPod.with_pod(platform, @image, fn ->
+                   :atomics.put(worked, 1, 1)
+                   :copied
+                 end) == :copied
+        end)
+
+      assert warning == """
+             ! ehosctl could not remove the pod of the backup, ehos-system/ehosctl-backup.
+               The pod ends by itself in about 2 minutes. The next backup removes what is left of it.
+             """
+    end
+  end
+
+  describe "manifest/1" do
+    test "has the policy before the Job, both with the label the clean-up finds" do
+      assert [policy, job] = BackupPod.manifest(@image)["items"]
+      assert {policy["kind"], job["kind"]} == {"NetworkPolicy", "Job"}
+
+      for object <- [policy, job] do
+        assert object["metadata"] == %{
+                 "name" => "ehosctl-backup",
+                 "namespace" => "ehos-system",
+                 "labels" => %{@label => "true"}
+               }
+      end
+    end
+
+    test "lets the pod reach DNS and the database alone" do
+      [policy, _job] = BackupPod.manifest(@image)["items"]
+      assert policy["spec"]["podSelector"] == %{"matchLabels" => %{@label => "true"}}
+      assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
+      refute Map.has_key?(policy["spec"], "ingress")
+
+      assert for(
+               %{"to" => [to], "ports" => ports} <- policy["spec"]["egress"],
+               do: {to["podSelector"]["matchLabels"], Enum.map(ports, & &1["port"])}
+             ) == [
+               {%{"k8s-app" => "kube-dns"}, [53, 53]},
+               {%{"cnpg.io/cluster" => "ehos-governance-db"}, [5432]}
+             ]
+    end
+
+    test "gives the pod the labels the database admits, and not the name EHOS's Service selects" do
+      assert job()["template"]["metadata"]["labels"] == %{
+               "app.kubernetes.io/instance" => "ehos",
+               "app.kubernetes.io/component" => "governance",
+               @label => "true"
+             }
+    end
+
+    test "runs the image once, as nobody, with no token, and nothing to write to but /tmp" do
+      pod = job()["template"]["spec"]
+      [container] = pod["containers"]
+
+      assert {job()["backoffLimit"], pod["restartPolicy"], pod["automountServiceAccountToken"]} ==
+               {0, "Never", false}
+
+      assert %{"runAsNonRoot" => true, "runAsUser" => 65_534} = pod["securityContext"]
+
+      assert container["securityContext"] == %{
+               "allowPrivilegeEscalation" => false,
+               "readOnlyRootFilesystem" => true,
+               "capabilities" => %{"drop" => ["ALL"]}
+             }
+
+      assert container["image"] == @image
+      assert container["resources"]["limits"]["memory"] == "512Mi"
+    end
+
+    test "only waits in the container, so that no dump reaches the pod's log" do
+      [container] = job()["template"]["spec"]["containers"]
+      refute inspect(container["command"]) =~ ~r/pg_dump|psql|DATABASE_URL/
+    end
+
+    test "mounts the certificate of the database's CA without its key, and holds the server to it" do
+      spec = job()["template"]["spec"]
+      [container] = spec["containers"]
+
+      assert List.last(spec["volumes"])["secret"] == %{
+               "secretName" => "ehos-governance-db-ca",
+               "items" => [%{"key" => "ca.crt", "path" => "ca.crt"}]
+             }
+
+      assert %{"name" => "PGSSLMODE", "value" => "verify-full"} in container["env"]
+    end
+  end
+
+  test "has the server drop the dump of a pod that ended, also while the dump waits for a lock" do
+    [container] = job()["template"]["spec"]["containers"]
+
+    assert %{"name" => "PGOPTIONS", "value" => "-c client_connection_check_interval=10s"} in container[
+             "env"
+           ]
+  end
+
+  describe "migration/1" do
+    test "is the last migration, after a warning of kubectl", %{platform: platform} do
+      mock_kubectl(fn ["exec", "job/ehosctl-backup", "--", "bash", "-c", query] ->
+        assert query =~ "SELECT max(version) FROM schema_migrations"
+        {"Warning: a line first\n20261214101500\n", 0}
+      end)
+
+      assert BackupPod.migration(platform) == {:ok, "20261214101500"}
+    end
+
+    test "fails when the database names none", %{platform: platform} do
+      mock_kubectl(fn ["exec" | _rest] -> {"\n", 0} end)
+
+      assert {:error, :failed, "EHOS's database names no migration" <> _} =
+               BackupPod.migration(platform)
+    end
+  end
+
+  test "dump/1 runs pg_dump through kubectl exec in the pod, with no terminal", %{
+    platform: platform,
+    kubeconfig: kubeconfig,
+    tmp_dir: dir
+  } do
+    kubectl = Path.join(dir, "kubectl")
+    File.write!(kubectl, "")
+    stub(Ehosctl.OSMock, :find_executable, fn "mise" -> "/mise" end)
+    stub(Ehosctl.RunnerMock, :run, fn "/mise", ["which", "kubectl" | _], _ -> {kubectl, 0} end)
+
+    assert {:ok, command} = BackupPod.dump(platform)
+    {script, command} = List.pop_at(command, -1)
+
+    assert command ==
+             [kubectl, "--kubeconfig", kubeconfig, "--context", "ehos-acme"] ++
+               ~w(--namespace ehos-system exec job/ehosctl-backup -- bash -c)
+
+    assert script =~ ~s(pg_dump --format=custom "$DATABASE_URL")
+  end
+
+  test "sum/1 takes one line, and neither two nor a cut one" do
+    line = "ehos-sha256 " <> String.duplicate("0a", 32) <> "\n"
+    assert BackupPod.sum(line <> line) == :error
+    assert BackupPod.sum("ehos-sha256 0a0a\n") == :error
+    assert BackupPod.sum("ehos-sha256 \n" <> line) == :error
+  end
+
+  defp job do
+    [_policy, job] = BackupPod.manifest(@image)["items"]
+    job["spec"]
+  end
+
+  defp deployment(secret, key),
+    do:
+      deployment(%{
+        "name" => "DATABASE_URL",
+        "valueFrom" => %{"secretKeyRef" => %{"name" => secret, "key" => key}}
+      })
+
+  defp deployment(env) do
+    migrate = %{"name" => "migrate", "env" => [%{"name" => "PORT", "value" => "1"}, env]}
+    JSON.encode!(%{"spec" => %{"template" => %{"spec" => %{"initContainers" => [migrate]}}}})
+  end
+
+  defp pods(pods) do
+    items =
+      for containers <- pods do
+        containers = for {name, image} <- containers, do: %{"name" => name, "image" => image}
+        %{"spec" => %{"containers" => containers}}
+      end
+
+    JSON.encode!(%{"items" => items})
+  end
+
+  # What kubectl does, in two words.
+  defp step([verb, what | _rest]), do: "#{verb} #{what}"
+
+  defp received do
+    receive do
+      step -> [step | received()]
+    after
+      0 -> []
+    end
+  end
+
+  defp mock_kubectl(answer),
+    do: expect(CommandRunnerMock, :run, fn "kubectl", args -> args |> command() |> answer.() end)
+
+  defp stub_kubectl(answer),
+    do: stub(CommandRunnerMock, :run, fn "kubectl", args -> args |> command() |> answer.() end)
+
+  # The arguments after those that name the cluster, the namespace and the time limit.
+  defp command([option, _value | rest]) when option in ~w(--kubeconfig --context --namespace),
+    do: command(rest)
+
+  defp command(["--request-timeout=" <> _time | rest]), do: command(rest)
+  defp command(args), do: args
+end

@@ -127,6 +127,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.TokenStore.SecretService,
           Ehosctl.TokenStore.File,
           Ehosctl.FileLock,
+          Ehosctl.BackupPod,
           Ehosctl.InstallLease,
           Ehosctl.KubectlDelete,
           Ehosctl.PrivateFile,
