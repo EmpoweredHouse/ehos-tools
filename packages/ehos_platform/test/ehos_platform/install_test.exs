@@ -4926,7 +4926,7 @@ defmodule EhosPlatform.InstallTest do
                  "cainjector.resources.limits.memory=176Mi",
                  "cainjector.resources.requests.cpu=10m",
                  "cainjector.resources.requests.memory=48Mi",
-                 "resources.limits.memory=336Mi",
+                 "resources.limits.memory=304Mi",
                  "resources.requests.cpu=20m",
                  "resources.requests.memory=112Mi",
                  "webhook.resources.limits.memory=176Mi",
@@ -9248,7 +9248,7 @@ defmodule EhosPlatform.InstallTest do
            "image.digest=" <>
              "sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8",
            "--set",
-           "resources.limits.memory=336Mi",
+           "resources.limits.memory=304Mi",
            "--set",
            "resources.requests.cpu=20m",
            "--set",

@@ -3899,32 +3899,30 @@ defmodule EhosPlatform.Install do
   # no count of applications or environments, so that size is chosen: 500 environments of an
   # application, each with a namespace that trust-manager writes to, 9 small Secrets, 2 addresses
   # with a certificate each, and 4 database roles on one CloudNativePG cluster; 1000 certificates
-  # in all, beside 6 MB of Helm's release Secrets. It was measured on k3d, on a Docker VM that two
-  # other clusters shared, without limits, in two runs:
+  # in all, beside 6 MB of Helm's release Secrets. It was measured on k3d, without limits, in two
+  # runs:
   #
-  # - With a CA issuer: the load in three steps, every certificate issued again at once, and each
-  #   controller restarted. Peaks: cert-manager 201 MiB (while issuing), cainjector 81, webhook 38,
-  #   trust-manager 35, and CloudNativePG's operator 112 (beside the load, before the restart).
-  # - With an ACME issuer (Pebble) and HTTP-01, as addresses are issued: 1000 orders at once, more
-  #   than Let's Encrypt's rate limits let one account open in 3 hours, at most 60 challenges at a
-  #   time (cert-manager's default). Peaks: cert-manager 193 MiB with 420 issued and 580 in flight,
-  #   173 on a restart then, and cainjector 83 on that restart. The run stopped there, as the
-  #   machine slowed issuance to about 12 certificates a minute. cert-manager had used 147 MiB
-  #   with none issued, so it grew about 0.11 MiB a certificate issued, and the line through
-  #   both gives 147 + 0.11 × 1000 = 257 MiB at 1000 issued. That extrapolation, not a
-  #   measurement, is its worst case, since a limit too low stops renewals.
+  # - With a CA issuer, on a Docker VM that two other clusters shared: the load in three steps,
+  #   every certificate issued again at once, and each controller restarted. Peaks: cert-manager
+  #   201 MiB (while issuing), cainjector 81, webhook 38, trust-manager 35, and CloudNativePG's
+  #   operator 112 (beside the load, before the restart).
+  # - With an ACME issuer (Pebble) and HTTP-01, as addresses are issued, cert-manager alone: 1000
+  #   orders at once, more than Let's Encrypt's rate limits let one account open in 3 hours, at
+  #   most 60 challenges at a time (cert-manager's default). All 1000 were issued, then
+  #   cert-manager restarted, then all 1000 issued again at once. Peaks: cert-manager 219 MiB
+  #   while issuing, 171 on the restart and 231 while issuing again; cainjector 79, webhook 43.
   #
-  #   cert-manager  1.3 × 257 = 334 -> 336Mi, above 240Mi: its 112Mi request + 128Mi
-  #   cainjector    1.3 × 83  = 108, under 176Mi, its 48Mi request + 128Mi
-  #   webhook       1.3 × 38  = 50,  under 176Mi
+  #   cert-manager  1.3 × 231 = 300 -> 304Mi, above 240Mi: its 112Mi request + 128Mi
+  #   cainjector    1.3 × 81  = 106, under 176Mi, its 48Mi request + 128Mi
+  #   webhook       1.3 × 43  = 56,  under 176Mi
   #   trust-manager 1.3 × 35  = 46,  under 176Mi
   #   CloudNativePG 1.3 × 112 = 146, under 208Mi, its 80Mi request + 128Mi
   #
-  # Each grows with what it keeps: cert-manager about 0.2 MiB a certificate when a CA issues all
-  # together, and 0.11 MiB through ACME; CloudNativePG's operator about 0.2 MiB an environment's
-  # roles. Not measured: ACME issuance past 420 of 1000, and more than one database cluster. The
-  # limits are not added up (eh-os D-241), and the requests stay those of the reference
-  # installation, so `minimum_server/0` holds.
+  # Each grows with what it keeps: cert-manager about 0.2 MiB a certificate when all are issued
+  # together, so 304Mi holds about 1300 issued at once; CloudNativePG's operator about 0.2 MiB an
+  # environment's roles. Not measured: more than one database cluster. The limits are not added up
+  # (eh-os D-241), and the requests stay those of the reference installation, so
+  # `minimum_server/0` holds.
   def prerequisite_releases(uncapped \\ []) do
     [
       %{
@@ -3968,7 +3966,7 @@ defmodule EhosPlatform.Install do
           "image" => %{"digest" => @cert_manager_controller},
           "resources" => %{
             "requests" => %{"cpu" => "20m", "memory" => "112Mi"},
-            "limits" => %{"memory" => "336Mi"}
+            "limits" => %{"memory" => "304Mi"}
           },
           "cainjector" => %{
             "image" => %{"digest" => @cert_manager_cainjector},
