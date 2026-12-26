@@ -134,11 +134,58 @@ defmodule Ehosctl.RunnerTest do
     assert {lines(output), status, File.read!(seen)} == {["status 0"], 0, "unset|" <> shell}
   end
 
+  # The VM's standard output is marked, so the test sees which of its two streams a line took.
+  # Through `foreground/3` the program's terminal reaches standard output; through
+  # `foreground_on_stderr/3`, standard error, which is the terminal itself here.
+  test "a foreground program on stderr shows its terminal on stderr, and gives its exit status" do
+    marked = ~S(while IFS= read -r line; do echo "stdout: $line"; done)
+
+    seen =
+      for function <- ~w(foreground foreground_on_stderr) do
+        terminal =
+          terminal(
+            ~s|Status = 'Elixir.Ehosctl.RunnerImpl':#{function}(<<"/bin/sh">>, | <>
+              ~S|[<<"-c">>, <<"echo shown; exit 3">>], []), |,
+            %{},
+            marked
+          )
+
+        {output, 0} = read_until_exit(terminal, "")
+        lines(output)
+      end
+
+    assert seen == [
+             ["stdout: shown", "stdout: status 3"],
+             ["shown", "stdout: status 3"]
+           ]
+  end
+
+  # The echo of Ctrl-C, which the person types, also goes to standard error, and Ctrl-C still
+  # reaches the program alone.
+  test "a foreground program on stderr echoes Ctrl-C on stderr, and gets it alone" do
+    program =
+      ~S(trap 'echo interrupted; exit 7' INT; echo ready; while :; do sleep 1; done)
+
+    terminal =
+      terminal(
+        ~S|Status = 'Elixir.Ehosctl.RunnerImpl':foreground_on_stderr(<<"/bin/sh">>, | <>
+          ~S|[<<"-c">>, list_to_binary(os:getenv("PROGRAM"))], []), |,
+        %{"PROGRAM" => program},
+        ~S(while IFS= read -r line; do echo "stdout: $line"; done)
+      )
+
+    ready = read_until(terminal, "ready", "")
+    Port.command(terminal, <<3>>)
+    {output, 0} = read_until_exit(terminal, ready)
+
+    assert lines(output) == ["ready", "^Cinterrupted", "stdout: status 7"]
+  end
+
   # A VM of its own, in a pseudo-terminal of `script` as a person's terminal holds `ehosctl`, with
   # its standard output a pipe, as Burrito's launcher makes it. It runs `eval`, Erlang that calls
   # `RunnerImpl` and leaves `Status`, with `vars` in its environment, then prints the status and
   # stops.
-  defp terminal(eval, vars) do
+  defp terminal(eval, vars, pipe \\ "cat") do
     eval =
       "application:ensure_all_started(elixir), " <>
         eval <> ~S|io:format("status ~p~n", [Status]), halt().|
@@ -154,7 +201,7 @@ defmodule Ehosctl.RunnerTest do
         "EVAL" => eval
       })
 
-    vm = ~S("$ERL" -noshell -pa "$EHOSCTL" "$EHOS_PLATFORM" "$ELIXIR" -eval "$EVAL" | cat)
+    vm = ~S("$ERL" -noshell -pa "$EHOSCTL" "$EHOS_PLATFORM" "$ELIXIR" -eval "$EVAL" | ) <> pipe
 
     Port.open({:spawn_executable, "/usr/bin/script"}, [
       :binary,

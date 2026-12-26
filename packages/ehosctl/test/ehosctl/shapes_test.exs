@@ -29,18 +29,22 @@ defmodule Ehosctl.ShapesTest do
     every = Shapes.unjudged([])
 
     assert Shapes.unjudged(every) == []
-    assert ~w(people) in every
+    assert ~w(people invite) in every
     assert ~w(server admin key) in every
+    assert ~w(apps) in every
+    refute ~w(people) in every
     refute ~w(logs) in every
     refute ~w(resources prepare-sql) in every
   end
 
-  test "takes a judged run of a subcommand as one of its group, but not of a command that runs bare" do
+  test "takes a judged run of a subcommand as no run of another in its group, nor of its group" do
     every = Shapes.unjudged([])
 
-    assert Shapes.unjudged((every -- [~w(people)]) ++ [~w(people invite)]) == []
-    assert Shapes.unjudged(every -- [~w(server), ~w(server admin)]) == []
+    assert Shapes.unjudged((every -- [~w(people invite)]) ++ [~w(people list)]) ==
+             [~w(people invite)]
+
     assert Shapes.unjudged((every -- [~w(apps)]) ++ [~w(apps review)]) == [~w(apps)]
+    assert Shapes.unjudged((every -- [~w(apps review)]) ++ [~w(apps)]) == [~w(apps review)]
     assert Shapes.unjudged(every -- [~w(server admin key)]) == [~w(server admin key)]
   end
 
