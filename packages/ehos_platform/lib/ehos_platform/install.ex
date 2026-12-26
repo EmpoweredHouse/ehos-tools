@@ -3899,21 +3899,23 @@ defmodule EhosPlatform.Install do
   # no count of applications or environments, so that size is chosen: 500 environments of an
   # application, each with a namespace that trust-manager writes to, 9 small Secrets, 2 addresses
   # with a certificate each, and 4 database roles on one CloudNativePG cluster; 1000 certificates
-  # in all, beside 6 MB of Helm's release Secrets. It was measured on k3d, without limits, in two
-  # runs:
+  # in all, beside 6 MB of Helm's release Secrets. It was measured on k3d, without limits, every 10
+  # seconds through metrics-server, so a spike between two samples is not seen; in two runs:
   #
   # - With a CA issuer, on a Docker VM that two other clusters shared: the load in three steps,
   #   every certificate issued again at once, and each controller restarted. Peaks: cert-manager
   #   201 MiB (while issuing), cainjector 81, webhook 38, trust-manager 35, and CloudNativePG's
   #   operator 112 (beside the load, before the restart).
-  # - With an ACME issuer (Pebble) and HTTP-01, as addresses are issued, cert-manager alone: 1000
-  #   orders at once, more than Let's Encrypt's rate limits let one account open in 3 hours, at
-  #   most 60 challenges at a time (cert-manager's default). All 1000 were issued, then
+  # - With an ACME issuer (Pebble) and HTTP-01, as addresses are issued, with the same objects but
+  #   no database roles, and with cert-manager alone of the controllers: 1000 orders at once,
+  #   more than Let's Encrypt's rate limits let one account open in 3 hours, at most 60
+  #   challenges at a time (cert-manager's default). All 1000 were issued, then
   #   cert-manager restarted, then all 1000 issued again at once. Peaks: cert-manager 219 MiB
   #   while issuing, 171 on the restart and 231 while issuing again; cainjector 79, webhook 43.
+  #   An earlier ACME run, which stopped at 420 of 1000, saw cainjector at 83 on a restart.
   #
   #   cert-manager  1.3 × 231 = 300 -> 304Mi, above 240Mi: its 112Mi request + 128Mi
-  #   cainjector    1.3 × 81  = 106, under 176Mi, its 48Mi request + 128Mi
+  #   cainjector    1.3 × 83  = 108, under 176Mi, its 48Mi request + 128Mi
   #   webhook       1.3 × 43  = 56,  under 176Mi
   #   trust-manager 1.3 × 35  = 46,  under 176Mi
   #   CloudNativePG 1.3 × 112 = 146, under 208Mi, its 80Mi request + 128Mi
