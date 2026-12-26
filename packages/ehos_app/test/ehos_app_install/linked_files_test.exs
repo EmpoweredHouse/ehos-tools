@@ -138,6 +138,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
         assert notices_on(igniter, home) == [linked(home, "Phoenix")]
       end)
     end
+
+    test "leaves Phoenix's header in a linked layout, and says so", %{tmp_dir: dir} do
+      layouts = "lib/test_web/components/layouts.ex"
+      phoenix = phx_test_project() |> content(layouts)
+      File.mkdir_p!(Path.join(dir, "other"))
+      File.write!(Path.join(dir, "other/layouts.ex"), phoenix)
+      File.mkdir_p!(Path.join(dir, "shop/#{Path.dirname(layouts)}"))
+      File.ln_s!(Path.join(dir, "other/layouts.ex"), Path.join(dir, "shop/#{layouts}"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        igniter = run_installer(phx_test_project())
+
+        assert content(igniter, layouts) == phoenix
+
+        assert notices_on(igniter, layouts) == [
+                 """
+                 #{layouts} still links to Phoenix's site in the header of `Layouts.app/1`.
+                 The installer did not replace the header: a symbolic link leads to it, maybe from another checkout.
+                 Give it the application's name, and remove what is Phoenix's: each page that uses
+                 `Layouts.app/1` shows it.
+                 """
+               ]
+      end)
+    end
   end
 
   defp run_installer(igniter), do: Igniter.compose_task(igniter, "ehos_app.install", [])

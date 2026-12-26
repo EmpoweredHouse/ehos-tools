@@ -30,6 +30,7 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
         imported in `assets/css/app.css` in place of Phoenix's daisyUI themes, and its fonts
         served by the endpoint. Declined once, by the comment above its import, it is never
         added back
+      * a header with the application's name in `Layouts.app/1`, in place of Phoenix's sample
       * a release and a Dockerfile, through `mix phx.gen.release --docker`, which fetches
         Tailwind with curl, and takes no build secret
       * a GitHub Actions workflow: the gates, then the image by digest and the manifest
@@ -524,6 +525,7 @@ if Code.ensure_loaded?(Igniter) do
       |> sign_in(app, web, endpoint, development?)
       |> bus_child(pins, repo)
       |> without_phoenix_title(app)
+      |> layout_header(web)
       |> endpoint_last(endpoint)
       |> Igniter.Project.TaskAliases.add_alias(:precommit, "ehos_contract.check",
         if_exists: :append
@@ -5395,6 +5397,86 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp phoenix_title_suffix, do: ~r/[ \t]+suffix=" · Phoenix Framework"/
+
+    # The header of `Layouts.app/1` as `phx.new` writes it, by the SHA-256 of its text with LF line
+    # endings: `phx_new` 1.8.14 and 1.8.15 wrote the first, and 1.8.16 to 1.8.18 the second. It
+    # names no application, so every project gets the same text. A later `phx_new` pin that
+    # changes it adds its hash here.
+    @phoenix_headers [
+      "62b3348c921fd719bb7bbcf8a90954ded691f066f4eceb1e02c4e73452d728ac",
+      "4899df487b673cfe2b4002d3dd140fd2690b5403cff113772ea8c9d28060db79"
+    ]
+    @phoenix_site ~s|<a href="https://phoenixframework.org/"|
+
+    # The SHA-256 of the logo `phx.new` writes, which its header shows. The file itself stays, since
+    # a page of the application may show it.
+    @phoenix_logo "priv/static/images/logo.svg"
+    @phoenix_logo_sha256 "a730517dbca12868ac89a0711edfef20cb65e2801d1ac7063338d04a98457f0f"
+
+    # Every LiveView shows the header of `Layouts.app/1`, which in a new project is a sample:
+    # Phoenix's logo and version, and links to its site. The application's names it, and keeps the
+    # theme toggle. Only while the header is still Phoenix's, byte for byte, as with the home page,
+    # so a later run changes nothing. One around a logo of the application's own is the
+    # developer's already.
+    defp layout_header(igniter, web) do
+      case Igniter.Project.Module.find_module(igniter, Module.concat(web, Layouts)) do
+        {:ok, {igniter, source, _zipper}} -> layout_header_in(igniter, source)
+        {:error, igniter} -> igniter
+      end
+    end
+
+    defp layout_header_in(igniter, source) do
+      path = Rewrite.Source.get(source, :path)
+      content = Rewrite.Source.get(source, :content)
+      igniter = Igniter.include_existing_file(igniter, @phoenix_logo)
+      logo = file_content(igniter, @phoenix_logo)
+
+      cond do
+        not String.contains?(content, @phoenix_site) ->
+          igniter
+
+        not phoenix_header?(content) ->
+          left_header(igniter, path, "it is not as `phx.new` wrote it")
+
+        logo != "" and sha256(logo) != @phoenix_logo_sha256 ->
+          left_header(igniter, path, "#{@phoenix_logo} is the application's own logo")
+
+        linked?(path) ->
+          left_header(igniter, path, "a symbolic link leads to it, maybe from another checkout")
+
+        true ->
+          own_header(igniter, path, content)
+      end
+    end
+
+    # In the file's own line endings.
+    defp own_header(igniter, path, content) do
+      name = inspect(Igniter.Project.Module.module_name_prefix(igniter))
+      header = render("layout_header.html.heex", name: name)
+      header = if content =~ "\r\n", do: String.replace(header, "\n", "\r\n"), else: header
+      updated = Regex.replace(header(), content, fn _phoenix -> header end, global: false)
+
+      Igniter.update_file(igniter, path, &Rewrite.Source.update(&1, :content, updated))
+    end
+
+    defp phoenix_header?(content) do
+      case Regex.run(header(), content) do
+        [header] -> sha256(String.replace(header, "\r\n", "\n")) in @phoenix_headers
+        nil -> false
+      end
+    end
+
+    # The first header at the indentation Phoenix gives it, with its last line ending.
+    defp header, do: ~r/^    <header .*?^    <\/header>\r?\n/ms
+
+    defp left_header(igniter, path, why) do
+      Igniter.add_notice(igniter, """
+      #{path} still links to Phoenix's site in the header of `Layouts.app/1`.
+      The installer did not replace the header: #{why}.
+      Give it the application's name, and remove what is Phoenix's: each page that uses
+      `Layouts.app/1` shows it.
+      """)
+    end
 
     # `<body>` as Phoenix writes it, in the layout's own line endings. A function, not a
     # module attribute: a compiled regex cannot be stored in one under OTP 28.
