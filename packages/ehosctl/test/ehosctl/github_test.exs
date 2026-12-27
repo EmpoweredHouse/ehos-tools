@@ -164,9 +164,8 @@ defmodule Ehosctl.GitHubTest do
 
         assert GitHub.releases("ehos", opts) ==
                  {:error, :failed,
-                  "GitHub does not show the releases in EmpoweredHouse/eh-os without a token, " <>
-                    "because the repository is private. Of the repositories of releases, only " <>
-                    "this one needs a token. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token " <>
+                  "GitHub does not show the releases in EmpoweredHouse/eh-os without a token. " <>
+                    "The repository is private, or does not exist. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token " <>
                     "that can read it, for example to the output of `gh auth token`."}
       end
     end
@@ -188,12 +187,17 @@ defmodule Ehosctl.GitHubTest do
       end
     end
 
-    test "without a token, a rate limit used up is said as one, not as a private repository",
+    test "without a token, a rate limit used up is said as one, with the token that raises it",
          %{api: api, opts: opts} do
       rate_limit_used_up(api, "EmpoweredHouse/eh-os/releases")
 
       stub_env(%{})
-      assert GitHub.releases("ehos", opts) == {:error, :failed, @rate_limit}
+
+      assert GitHub.releases("ehos", opts) ==
+               {:error, :failed,
+                "GitHub refused the request because the limit of requests is reached (HTTP 403). " <>
+                  "Without a token, GitHub allows 60 requests an hour from one address. Try " <>
+                  "again later, or set MISE_GITHUB_TOKEN or GITHUB_TOKEN."}
     end
 
     test "a rate limit used up says so", %{api: api, opts: opts} do

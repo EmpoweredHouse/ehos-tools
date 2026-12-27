@@ -48,7 +48,7 @@ defmodule Ehosctl.ServerHandoverTest do
 
              Put these in the password manager that the installation administrators share
              State passphrase. Without the state passphrase, ehosctl cannot change or remove the server.
-             The token of the machine account that the cluster pulls images with, a classic GitHub token with read:packages only. The cluster pulls the images of EHOS with this GitHub token until `ehosctl install` or `ehosctl upgrade` gives it another token. Give the company that owns the installation a copy for its recovery kit, with the sign-in of the machine account. If the cluster pulls with a token of your own, make a machine account first. The installation guide of EHOS says how, in "A token for the cluster". Then run `ehosctl install` with its token.
+             If the cluster pulls images with a token: the token of the machine account, a classic GitHub token with read:packages only. The cluster pulls the images of EHOS with this GitHub token until `ehosctl install` or `ehosctl upgrade` gives it another token. Give the company that owns the installation a copy for its recovery kit, with the sign-in of the machine account. If the cluster pulls with a token of your own, make a machine account first. The installation guide of EHOS says how, in "A token for the cluster". Then run `ehosctl install` with its token.
 
              The company that owns the installation keeps a recovery kit of its own
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
@@ -74,7 +74,7 @@ defmodule Ehosctl.ServerHandoverTest do
                ehosctl server admin remove YOUR_NAME --installation acme
              If the server still has the key that every administrator shared, removing you does not take it away. Once each administrator has a key of their own, the person removes it:
                ehosctl server admin remove shared --installation acme
-             After you leave, the person replaces the token of the machine account, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and its second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
+             If the cluster pulls images with the token of a machine account, the person replaces the token after you leave, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and its second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
 
              Do not hand over OpenBao's key
              The person reads OpenBao's key from the cluster, with their kubeconfig.
@@ -98,7 +98,7 @@ defmodule Ehosctl.ServerHandoverTest do
              Then the person signs in on their machine:
                gcloud auth application-default login
              Do not share your own access to the cloud account.
-             A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.
+             A GitHub token for the releases of EHOS, as GITHUB_TOKEN. Without a token, GitHub shows only public releases, and allows 60 requests an hour from one address.
 
              Let the person into EHOS
              Invite the person, and give them the role ehos.administrator on the whole platform:
@@ -127,7 +127,7 @@ defmodule Ehosctl.ServerHandoverTest do
              Import the file. FILE is the file that you sent. ehosctl keeps the state passphrase in the system's keychain, if it has one. It prints the next commands, for a hand-over or for a copy:
                ehosctl server import FILE
              After a hand-over, the person runs the allow that ehosctl prints, to admit their address on SSH. A copy runs no allow: the owner of the state admits the address.
-             Add the installation to ehosctl, with the token of the machine account from the password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: `ehosctl versions --installation acme` shows it to you.
+             Add the installation to ehosctl. If the password manager has the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs: `ehosctl versions --installation acme` shows it to you.
                ehosctl install --installation acme --version VERSION
                ehosctl login --installation acme
              On the server, `ehosctl install` changes only the token that the cluster pulls images with.
@@ -243,7 +243,8 @@ defmodule Ehosctl.ServerHandoverTest do
              {"If the server still has the key that every administrator shared, removing you " <>
                 "does not take it away. Once each administrator has a key of their own, the " <>
                 "person removes it:", ["ehosctl server admin remove shared --installation shop"]},
-             {"After you leave, the person replaces the token of the machine account, as the " <>
+             {"If the cluster pulls images with the token of a machine account, the person " <>
+                "replaces the token after you leave, as the " <>
                 "installation guide of EHOS says in \"If an installation administrator leaves\". " <>
                 "If you could sign in as the machine account, they first change its password and " <>
                 "its second factor. They make a new token, and run `ehosctl install` with it as " <>

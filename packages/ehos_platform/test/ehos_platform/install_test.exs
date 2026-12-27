@@ -13,6 +13,7 @@ defmodule EhosPlatform.InstallTest do
   alias EhosPlatform.IngressBounds
   alias EhosPlatform.Install
   alias EhosPlatform.PublicCertificates
+  alias EhosPlatform.RegistryMock
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
   alias EhosPlatform.Source
@@ -384,7 +385,8 @@ defmodule EhosPlatform.InstallTest do
         token: @token,
         username: "octocat",
         env: EnvMock,
-        clock: ClockMock
+        clock: ClockMock,
+        registry: RegistryMock
       ]
 
       # The environment holds nothing a test does not set, the system puts the operator's home at
@@ -2807,27 +2809,90 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    test "refuses a release's chart with no GHCR_TOKEN before it changes anything", %{
+    test "installs a release with no token and no held credential, pulling everything without one",
+         %{opts: opts, dir: dir} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      asked = mock_registry(fn _repository -> :ok end)
+      calls = record_calls([{pull_credential_step(), no_pull_credential()}])
+
+      assert Install.server(Keyword.merge(opts, source: source, token: nil)) ==
+               {:ok, without_pull_credential(running(dir))}
+
+      # No Secret is written or copied, the chart names none, and Helm gets no registry file.
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   credential: [pull_credential_step()],
+                   chart: pulled_chart_steps(chart, anonymous_values(dir), []) ++ seal_steps()
+                 )
+               )
+
+      assert asked.() == ["ghcr.io/empoweredhouse/charts/ehos", "ghcr.io/empoweredhouse/ehos"]
+    end
+
+    test "keeps the held credential for the images, and pulls a release's chart without a token",
+         %{opts: opts, dir: dir} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      asked = mock_registry(fn _repository -> :ok end)
+      calls = record_calls([{pull_credential_step(), {"secret/ehos-pull-credential\n", 0}}])
+
+      assert Install.server(Keyword.merge(opts, source: source, token: "")) ==
+               {:ok, running(dir, pull_new?: false)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   credential: [pull_credential_step()],
+                   chart: pulled_chart_steps(chart, ehos_values(dir), []) ++ seal_steps()
+                 )
+               )
+
+      assert asked.() == ["ghcr.io/empoweredhouse/charts/ehos"]
+    end
+
+    test "goes on without a token when GHCR gives no answer about its packages",
+         %{opts: opts, dir: dir} do
+      asked = mock_registry(fn _repository -> {:error, "GHCR answered 503"} end)
+      record_calls([{pull_credential_step(), no_pull_credential()}])
+
+      assert Install.server(Keyword.put(opts, :token, nil)) ==
+               {:ok, without_pull_credential(running(dir))}
+
+      assert asked.() == ["ghcr.io/empoweredhouse/ehos"]
+    end
+
+    test "refuses a package GHCR does not give without a token, before it changes anything", %{
       opts: opts,
       dir: dir
     } do
       chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      opts = Keyword.merge(opts, source: source, token: nil)
 
-      opts =
-        opts
-        |> Keyword.put(:source, %EhosPlatform.Source{chart: {:oci, chart}, modules: nil})
-        |> Keyword.put(:token, nil)
+      for {refused, held} <- [
+            {"ghcr.io/empoweredhouse/charts/ehos", no_pull_credential()},
+            {"ghcr.io/empoweredhouse/ehos", no_pull_credential()},
+            {"ghcr.io/empoweredhouse/charts/ehos", {"secret/ehos-pull-credential\n", 0}}
+          ] do
+        mock_registry(&if(&1 == refused, do: :refused, else: :ok))
+        calls = record_calls([{pull_credential_step(), held}])
 
-      calls = record_calls()
+        assert Install.server(opts) ==
+                 {:error,
+                  "GHCR refuses to give #{refused} without a token: the package is private, or " <>
+                    "does not exist. Set GHCR_TOKEN to a classic GitHub token with " <>
+                    "read:packages alone. Then run the command again"}
 
-      assert Install.server(opts) ==
-               {:error,
-                "EHOS's image and chart are in private GHCR packages: set GHCR_TOKEN to a " <>
-                  "classic GitHub token with read:packages alone (eh-os#218); Helm pulls the " <>
-                  "chart with it on every installation"}
-
-      assert calls.() ==
-               server_calls(dir, checked_steps() ++ [console_issuer_step()])
+        assert calls.() ==
+                 server_calls(
+                   dir,
+                   checked_steps() ++ [console_issuer_step(), pull_credential_step()]
+                 )
+      end
     end
 
     test "refuses a release's chart from another repository before it changes anything", %{
@@ -2867,6 +2932,26 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    test "says what to do when GHCR refuses Helm the chart without a token", %{opts: opts} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      denied = ~s(Error: GET "https://ghcr.io/token": response status code 403: denied: denied)
+      mock_registry(fn _repository -> :ok end)
+      record_calls([{{"helm", ["pull", chart]}, {denied, 1}}])
+
+      assert Install.server(Keyword.merge(opts, source: source, token: nil)) ==
+               {:error,
+                failed(
+                  "helm",
+                  denied,
+                  "\nGHCR refused EHOS's chart without GHCR_TOKEN: the package is private, or " <>
+                    "does not exist, or Helm used an old login for ghcr.io. Set GHCR_TOKEN to a " <>
+                    "classic GitHub token with read:packages alone. If the package is public, " <>
+                    "remove the old login with `helm registry logout ghcr.io` and `docker " <>
+                    "logout ghcr.io`"
+                )}
+    end
+
     test "names the server's command as the caller runs it", %{opts: opts, dir: dir} do
       File.rm!(Path.join(dir, "kubeconfig"))
 
@@ -2890,20 +2975,6 @@ defmodule EhosPlatform.InstallTest do
 
       assert Install.server(opts) ==
                {:error, failed("kubectl", "error: the server rejected [the token]")}
-    end
-
-    test "says how to give a token when there is none, in the cluster or the environment", %{
-      opts: opts
-    } do
-      record_calls([
-        {pull_credential_step(),
-         {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found|, 1}}
-      ])
-
-      assert Install.server(Keyword.put(opts, :token, "")) ==
-               {:error,
-                "EHOS's image is in a private GHCR package: set GHCR_TOKEN to a classic GitHub " <>
-                  "token with read:packages alone (eh-os#218), at least for the first installation"}
     end
 
     test "stops when the cluster cannot say whether it holds the credential, and installs nothing",
@@ -3054,7 +3125,8 @@ defmodule EhosPlatform.InstallTest do
         host: @public_host,
         public_certificates: true,
         dns: DnsMock,
-        certificate_log: CertificateLogMock
+        certificate_log: CertificateLogMock,
+        registry: RegistryMock
       ]
 
       stub(EnvMock, :get, fn _name -> nil end)
@@ -3083,6 +3155,47 @@ defmodule EhosPlatform.InstallTest do
         assert Install.server(Keyword.put(opts, :host, host)) == {:error, refusal}
         assert calls.() == server_calls(dir, checked_steps() ++ [console_issuer_step()])
       end
+    end
+
+    test "installs with no token and no held credential, writing no Secret for acme-dns's image",
+         %{opts: opts} do
+      asked = mock_registry(fn _repository -> :ok end)
+      calls = public_calls(issuer: "", pull: :none)
+      serve_zone(public_zone())
+
+      assert {:ok, report} = Install.server(Keyword.put(opts, :token, nil))
+
+      refute Enum.any?(report.secrets, &(&1.kind == :pull_credential))
+      assert asked.() == ["ghcr.io/empoweredhouse/ehos", "ghcr.io/empoweredhouse/acme-dns"]
+
+      steps = calls.()
+      assert Enum.any?(steps, fn {program, args} -> program == "helm" and "upgrade" in args end)
+
+      # Read only: written to no namespace, and named in no value of the chart.
+      assert for({_program, args} <- steps, arg <- args, arg =~ "ehos-pull-credential", do: arg)
+             |> Enum.uniq() == ["ehos-pull-credential"]
+
+      refute Enum.any?(steps, fn {_program, args} ->
+               "ehos-pull-credential" in args and "get" not in args
+             end)
+    end
+
+    test "refuses without a token when GHCR does not give acme-dns, before it changes anything",
+         %{opts: opts, dir: dir} do
+      mock_registry(&if(&1 == "ghcr.io/empoweredhouse/acme-dns", do: :refused, else: :ok))
+      calls = public_calls(issuer: "", pull: :none)
+
+      assert Install.server(Keyword.put(opts, :token, nil)) ==
+               {:error,
+                "GHCR refuses to give ghcr.io/empoweredhouse/acme-dns without a token: the " <>
+                  "package is private, or does not exist. Set GHCR_TOKEN to a classic GitHub " <>
+                  "token with read:packages alone. Then run the command again"}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 checked_steps() ++ [console_issuer_step(), pull_credential_step()]
+               )
     end
 
     test "refuses a server whose port 53 up did not open", %{opts: opts, dir: dir} do
@@ -4490,11 +4603,22 @@ defmodule EhosPlatform.InstallTest do
 
   defp public_calls(opts) do
     cluster = %{issuer: Keyword.fetch!(opts, :issuer), held?: Keyword.get(opts, :held, false)}
+    none? = opts[:pull] == :none
+    [asked, read] = [pull_credential_step(), held_credential_step()]
 
     record_calls(fn
-      "kubectl", args -> public_answer(step(args), cluster)
-      "helm", ["template" | _] -> {@rendered_issuers, 0}
-      _program, _args -> nil
+      "kubectl", args ->
+        case {:kubectl, step(args)} do
+          ^asked when none? -> no_pull_credential()
+          ^read when none? -> {"", 0}
+          {:kubectl, step} -> public_answer(step, cluster)
+        end
+
+      "helm", ["template" | _] ->
+        {@rendered_issuers, 0}
+
+      _program, _args ->
+        nil
     end)
   end
 
@@ -5565,9 +5689,9 @@ defmodule EhosPlatform.InstallTest do
                own_pull_credential?: true
              ) ==
                {:error,
-                "EHOS's keeper runs in ehos-data from EHOS's image, which is in a private GHCR " <>
-                  "package, and ehos-system holds no pull credential to copy: set GHCR_TOKEN to " <>
-                  "a classic GitHub token with read:packages"}
+                "EHOS's keeper runs in ehos-data and pulls EHOS's image with the pull credential, " <>
+                  "and ehos-system holds none to copy: set GHCR_TOKEN to a classic GitHub token " <>
+                  "with read:packages"}
 
       assert calls.() ==
                on_cluster(
@@ -8356,6 +8480,30 @@ defmodule EhosPlatform.InstallTest do
       answer
     end)
   end
+
+  # What GHCR answers of each package it is asked to give without a token, and the packages asked.
+  defp mock_registry(answer) do
+    {:ok, asked} = Agent.start_link(fn -> [] end)
+
+    stub(RegistryMock, :anonymous_pull, fn repository ->
+      Agent.update(asked, &[repository | &1])
+      answer.(repository)
+    end)
+
+    fn -> asked |> Agent.get(& &1) |> Enum.reverse() end
+  end
+
+  defp no_pull_credential,
+    do: {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found|, 1}
+
+  defp without_pull_credential(report),
+    do: %{report | secrets: Enum.reject(report.secrets, &(&1.kind == :pull_credential))}
+
+  # The chart's values when the cluster holds no pull credential: none names one.
+  defp anonymous_values(dir),
+    do:
+      chart_values(Path.join(dir, "ca.crt"), @host) ++
+        ["--set-json", ~s(installation={"name":"trial"})]
 
   # What installed/1 reads where `running` runs and nothing else was given.
   defp installed(running),

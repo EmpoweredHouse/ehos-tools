@@ -251,7 +251,7 @@ defmodule Ehosctl.DoctorTest do
 
               Tokens
               GitHub token   ✓ set in MISE_GITHUB_TOKEN, for the releases of EHOS
-              GHCR_TOKEN     · not set, for `ehosctl install`
+              GHCR_TOKEN     · not set, for `ehosctl install` with private packages
 
               For `ehosctl db connect`
               psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
@@ -297,7 +297,7 @@ defmodule Ehosctl.DoctorTest do
 
            Tokens
            GitHub token   ✓ set in MISE_GITHUB_TOKEN, for the releases of EHOS
-           GHCR_TOKEN     · not set, for `ehosctl install`
+           GHCR_TOKEN     · not set, for `ehosctl install` with private packages
 
            For `ehosctl db connect`
            psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
@@ -663,8 +663,7 @@ defmodule Ehosctl.DoctorTest do
            }
   end
 
-  # `server up` reads EHOS's releases from eh-os, a private repository (ehos-tools#657).
-  test "is not ready without a GitHub token for EHOS's releases, and names `gh auth token`",
+  test "is ready without a GitHub token, and recommends one",
        %{tmp_dir: home} do
     stub_env(%{})
 
@@ -678,13 +677,14 @@ defmodule Ehosctl.DoctorTest do
              github_token: "not set",
              github_token_variable: nil,
              ghcr_token: "not set",
-             ready: false
+             ready: true
            }
 
-    assert {1, output, ""} = ehosctl(["doctor"], [])
+    assert {0, output, ""} = ehosctl(["doctor"], [])
 
-    assert ("GitHub token   ✗ not set, for the releases of EHOS. Set MISE_GITHUB_TOKEN or " <>
-              "GITHUB_TOKEN, for example to the output of `gh auth token`.") in String.split(
+    assert ("GitHub token   · not set. Recommended: without a token, GitHub allows 60 requests " <>
+              "an hour from one address, and shows no private repository. Set " <>
+              "MISE_GITHUB_TOKEN or GITHUB_TOKEN.") in String.split(
              output,
              "\n"
            )
@@ -730,7 +730,7 @@ defmodule Ehosctl.DoctorTest do
 
               Tokens
               GitHub token   ✓ set in GITHUB_TOKEN, for the releases of EHOS
-              GHCR_TOKEN     · not set, for `ehosctl install`
+              GHCR_TOKEN     · not set, for `ehosctl install` with private packages
 
               For `ehosctl db connect`
               psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.

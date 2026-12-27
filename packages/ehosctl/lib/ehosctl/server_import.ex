@@ -665,8 +665,8 @@ defmodule Ehosctl.ServerImport do
             [
               Output.commands(
                 Output.mentioned([
-                  "Add the installation to ehosctl, with the token of the machine account as " <>
-                    "GHCR_TOKEN. VERSION is the version of EHOS that runs. ",
+                  "Add the installation to ehosctl. If the cluster pulls with the token of a " <>
+                    "machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. ",
                   {:command, "ehosctl versions --installation #{n}"},
                   " shows it:"
                 ]),

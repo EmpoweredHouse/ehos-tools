@@ -24,8 +24,8 @@ defmodule Ehosctl.GitHub do
   notes.
 
   GitHub's API is read with the token the developer already gives mise, `MISE_GITHUB_TOKEN`, else
-  `GITHUB_TOKEN`, when there is one: EHOS's own releases are in eh-os, which is private, and the
-  other repositories are public. The token is sent only to the API's own origin and never kept.
+  `GITHUB_TOKEN`, when there is one. A public repository needs none, but GitHub then allows 60
+  requests an hour from one address. The token is sent only to the API's own origin and never kept.
   An asset is downloaded through the API, which redirects to another host; that request carries no
   token. Without a token, eh-os is said to need one when GitHub does not show it.
 
@@ -46,8 +46,8 @@ defmodule Ehosctl.GitHub do
     "ehos_contract" => {"EmpoweredHouse/ehos_contract", "v"}
   }
 
-  # The one repository of releases GitHub shows only to a token: EHOS's own.
-  @private_repository @components |> Map.fetch!("ehos") |> elem(0)
+  # The one repository of releases that GitHub may not show without a token: EHOS's own.
+  @ehos_repository @components |> Map.fetch!("ehos") |> elem(0)
 
   # A page of 100 releases with descriptions of up to 125,000 characters each could reach 12.5 MB;
   # A component's name in the release.json of a release made before it was renamed:
@@ -548,17 +548,21 @@ defmodule Ehosctl.GitHub do
 
     message =
       case {status, token(env)} do
-        # Without a token GitHub allows 60 requests an hour, and says so with a 403.
+        {status, nil} when limited? ->
+          "GitHub refused the request because the limit of requests is reached " <>
+            "(HTTP #{status}). Without a token, GitHub allows 60 requests an hour from one " <>
+            "address. Try again later, or set MISE_GITHUB_TOKEN or GITHUB_TOKEN."
+
         {status, _token} when limited? ->
           "GitHub refused the request because the limit of requests is reached " <>
             "(HTTP #{status}). Try again later."
 
-        # A public repository needs no token, so its refusal falls to the clauses below.
-        {status, nil} when status in [401, 403, 404] and repository == @private_repository ->
-          "GitHub does not show the releases in #{repository} without a token, because the " <>
-            "repository is private. Of the repositories of releases, only this one needs a " <>
-            "token. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read it, for " <>
-            "example to the output of `gh auth token`."
+        # GitHub answers 404 for a private repository, as for one that is not there.
+        # The other repositories of releases are public, so their refusal falls to the clauses below.
+        {status, nil} when status in [401, 403, 404] and repository == @ehos_repository ->
+          "GitHub does not show the releases in #{repository} without a token. The repository " <>
+            "is private, or does not exist. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token " <>
+            "that can read it, for example to the output of `gh auth token`."
 
         {401, {name, _token}} ->
           "GitHub refused the token in #{name} (HTTP 401). The token is possibly expired. " <>

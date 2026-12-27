@@ -34,8 +34,8 @@ defmodule EhosPlatform.PublicCertificates do
   @pull_reasons ["ErrImagePull", "ImagePullBackOff"]
   @pull_failed "acme-dns's pod cannot pull its image"
   @pull_message @pull_failed <>
-                  " from GHCR, where it is a private package. The pull credential " <>
-                  "#{@namespace}/#{@pull_credential} is missing, or GHCR refuses it. " <>
+                  " from GHCR. The package is private or does not exist, or GHCR refuses " <>
+                  "the pull credential #{@namespace}/#{@pull_credential}. " <>
                   "Set GHCR_TOKEN to a classic GitHub token with read:packages. " <>
                   "Then run the command again"
   @cert_manager "cert-manager"
@@ -66,26 +66,25 @@ defmodule EhosPlatform.PublicCertificates do
   def roots,
     do: Path.join([Application.app_dir(:ehos_platform), "priv", "certificates", @roots])
 
+  @doc "The repository of acme-dns's image, which this package pins by digest."
+  @spec image_repository() :: String.t()
+  def image_repository, do: @acme_dns_image |> String.split("@") |> hd()
+
   @doc """
-  Gives `ehos-acme-dns` the pull credential for GHCR, where acme-dns's image is a private package,
-  as EHOS's is: written from `registry_auth`, `{username, token}`, as
-  `EhosPlatform.Install.write_pull_credential/5` writes it, or, when that is `nil`, copied from
-  `ehos-system`'s, which an earlier install wrote. Without either, it says the token is needed
-  rather than leave acme-dns waiting for an image it cannot pull.
+  Gives `ehos-acme-dns` the pull credential for GHCR, which acme-dns's image is pulled with: written
+  from `registry_auth`, `{username, token}`, as `EhosPlatform.Install.write_pull_credential/5`
+  writes it, or, when that is `nil`, copied from `ehos-system`'s, which an earlier install wrote.
+  Without either, nothing is written, and the image is pulled without a credential, which GHCR
+  allows for a public package.
   """
   @spec pull_credential(Install.t(), {String.t(), String.t()} | nil) ::
           :ok | {:error, Failure.message()}
   def pull_credential(%Install{} = target, {username, token}),
     do: Install.write_pull_credential(target, "ghcr.io", username, token, namespace())
 
-  def pull_credential(%Install{} = target, nil),
-    do:
-      Install.copy_pull_credential(
-        target,
-        namespace(),
-        "acme-dns's image is in a private GHCR package, and ehos-system holds no pull " <>
-          "credential to copy: set GHCR_TOKEN to a classic GitHub token with read:packages"
-      )
+  def pull_credential(%Install{} = target, nil) do
+    with :none <- Install.copy_pull_credential(target, namespace()), do: :ok
+  end
 
   # The Namespace of acme-dns.yaml, which goes whole in the server-side apply of the pull
   # credential: one of its name alone takes over the labels that the client-side apply of

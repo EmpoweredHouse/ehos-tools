@@ -746,7 +746,7 @@ defmodule Ehosctl.ServerExportTest do
                   ehosctl server allow --installation office
                   ehosctl server tunnel --installation office
 
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
 
@@ -1237,7 +1237,7 @@ defmodule Ehosctl.ServerExportTest do
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office
 
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
 
@@ -1348,7 +1348,7 @@ defmodule Ehosctl.ServerExportTest do
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office
 
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
 

@@ -121,7 +121,7 @@ defmodule EhosPlatform.PublicCertificatesTest do
       assert files.(closed) =~ ~s(domain = "_acme-dns.#{@host}")
       assert files.(closed) =~ ~s(records = [ "_acme-dns.#{@host}. NS #{@host}." ])
       refute files.(closed) =~ "ehos.localhost"
-      # Its image is in a private package, pulled with the installation's credential.
+      # Its image is pulled with the installation's credential, when it has one.
       assert files.(closed) =~ "name: ehos-pull-credential"
 
       %{"items" => [_namespace, %{"data" => %{"acmedns.json" => encoded}}]} =
@@ -299,9 +299,9 @@ defmodule EhosPlatform.PublicCertificatesTest do
 
     assert PublicCertificates.acme_dns(@target, image: @image) ==
              {:error,
-              "acme-dns's pod cannot pull its image from GHCR, where it is a private package. " <>
-                "The pull credential ehos-acme-dns/ehos-pull-credential is missing, or GHCR " <>
-                "refuses it. Set GHCR_TOKEN to a classic GitHub token with read:packages. Then " <>
+              "acme-dns's pod cannot pull its image from GHCR. The package is private or does not " <>
+                "exist, or GHCR refuses the pull credential ehos-acme-dns/ehos-pull-credential. " <>
+                "Set GHCR_TOKEN to a classic GitHub token with read:packages. Then " <>
                 "run the command again"}
 
     # ehos-tools#874: registration is closed again in the manifest, without a second rollout.
@@ -508,7 +508,7 @@ defmodule EhosPlatform.PublicCertificatesTest do
       end)
 
       assert {:error,
-              "acme-dns's pod cannot pull its image from GHCR, where it is a private " <> _} =
+              "acme-dns's pod cannot pull its image from GHCR. The package is private " <> _} =
                PublicCertificates.acme_dns(@target, image: @image)
     end
   end
@@ -669,13 +669,11 @@ defmodule EhosPlatform.PublicCertificatesTest do
              }
     end
 
-    test "says the token is needed when ehos-system holds no credential" do
-      record(fn _args -> {"", 0} end)
+    test "writes nothing when no token is given and ehos-system holds no credential" do
+      {calls, _files} = record(fn _args -> {"", 0} end)
 
-      assert PublicCertificates.pull_credential(@target, nil) ==
-               {:error,
-                "acme-dns's image is in a private GHCR package, and ehos-system holds no pull " <>
-                  "credential to copy: set GHCR_TOKEN to a classic GitHub token with read:packages"}
+      assert PublicCertificates.pull_credential(@target, nil) == :ok
+      assert calls.() == [@held_read]
     end
 
     test "says what kubectl said when it cannot read the credential" do

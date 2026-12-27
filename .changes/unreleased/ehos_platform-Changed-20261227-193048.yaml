@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.Install.server/1` installs with no token and no pull credential in the cluster. It asks GHCR first, through the new `EhosPlatform.Registry` (`:registry`), if each package that is to be pulled without a credential is public, and refuses before it changes anything when one is not. `EhosPlatform.PublicCertificates.pull_credential/2` writes nothing, and answers `:ok`, when there is no credential.
+time: 2026-12-27T19:30:48.962236+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2725

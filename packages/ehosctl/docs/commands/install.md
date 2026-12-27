@@ -8,7 +8,6 @@ defines the words of this page.
 ## Install EHOS the first time
 
 ```sh
-export GHCR_TOKEN=…                         # a classic token with read:packages alone
 ehosctl server tunnel --installation acme
 ehosctl install --installation acme         # the newest release; --version 0.5.0 for another
 ehosctl server invite you@example.com --installation acme   # the first person: the administrator
@@ -41,13 +40,36 @@ After a switch from the Traefik of k3s, the console is down until a command inst
 Run the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the
 settings that the other command installed. A change that starts after the last read is not seen.
 
-`install` needs a GitHub token to read the releases of EHOS while they are private. It also needs
-`GHCR_TOKEN` on each `install` while the packages of EHOS are private. The cluster pulls the image
-of EHOS with it and keeps it after the first install. Helm pulls the chart with it. Use the token
-of a machine account, not a token of your own. The machine account sees only the packages of the
-installation.
+## Give a token for private packages
+
+`install` needs no token for public packages. Without `GHCR_TOKEN`, it asks GHCR, the registry of
+GitHub, if each package of EHOS is public. If GHCR refuses one, the package is private or does not
+exist. `install` then stops before it changes the cluster, and names the package.
+
+Set `GHCR_TOKEN` when a package is private: a package of EHOS, or the image of one of your
+applications. It is a classic GitHub token with `read:packages` only.
+
+```sh
+read -rs GHCR_TOKEN && export GHCR_TOKEN
+ehosctl install --installation acme
+```
+
+- **With `GHCR_TOKEN`**, Helm pulls the chart with it. The cluster keeps it as its pull credential,
+  and pulls the images of EHOS and of your applications with it. A new token replaces the old one.
+- **Without it**, `install` keeps the pull credential that the cluster holds. If the cluster holds
+  none, it pulls every image without a credential, so it cannot run a private image of an
+  application. To add a credential later, run `install` again with `GHCR_TOKEN`.
+
+If the token in the cluster expired, GHCR can refuse it for a public package too. Run `install` with
+a new token.
+
+Use the token of a machine account, not a token of your own. The machine account sees only the
+packages of the installation.
 [A token for the cluster](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster)
 says how to make it.
+
+`install` reads the releases of EHOS from GitHub, with `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`, if
+one is set ([Before you start](versions.md#before-you-start)).
 
 ## Give the server enough CPU and memory
 
