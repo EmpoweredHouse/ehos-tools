@@ -168,6 +168,7 @@ defmodule Review.EhOsTest do
       assert Review.CheckoutImpl.gate(main, "refuse") == :refused
       assert Review.CheckoutImpl.gate(main, "fail") == {:error, {:exit, 5}}
       assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
+      assert Review.CheckoutImpl.gate(main, "chatter", 3_000) == {:error, :timeout}
       assert inputs() -- before == []
     end
 
@@ -194,6 +195,7 @@ defmodule Review.EhOsTest do
           "refuse" -> System.halt(2)
           "fail" -> System.halt(5)
           "hang" -> Process.sleep(:infinity)
+          "chatter" -> Stream.repeatedly(fn -> IO.write(String.duplicate("x", 65_536)) end) |> Stream.run()
         end
       end
     end

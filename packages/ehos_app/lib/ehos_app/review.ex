@@ -285,9 +285,8 @@ defmodule EhosApp.Review do
 
       with :ok <- head_stays(before),
            {:ok, dir} <- dir_before(input["cwd"], before),
-           :ok <- check_tree(dir, json, opts),
            {:ok, _notes} <- plugins(Keyword.get(opts, :project, "."), opts),
-           do: :ok
+           do: check_tree(dir, json, opts)
     end
   end
 

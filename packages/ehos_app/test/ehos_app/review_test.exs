@@ -538,6 +538,12 @@ defmodule EhosApp.ReviewTest do
             # A heredoc whose delimiter is not quoted runs what `$(…)` and backticks hold.
             "cat > f <<EOF\n$(gh pr create --fill)\nEOF",
             "cat > f <<EOF\ngh pr create\nEOF",
+            # The shell joins `E\` and `OF` into the delimiter, so its heredocs end elsewhere.
+            "cat <<EOF\nE\\\nOF\necho <<'A'\nEOF\ncat <<'B'\nA\ngh pr create\nB\n",
+            # A carriage return is part of the shell's word, so the delimiter is `EOF\r`.
+            "cat <<'EOF'\r\ntext\nEOF\r\ngh pr create\nEOF\n",
+            # A delimiter the shell reads with a quote in it ends the body where the reader would not.
+            "cat <<\"'#\"\ntext\n'#\ngh pr create\n#\n",
             # Text that goes to a program which may run it, or a command that may run a file.
             "cat <<'EOF' | sh\ngh pr create\nEOF",
             "echo 'gh pr create' | bash",
@@ -644,6 +650,19 @@ defmodule EhosApp.ReviewTest do
                  refusal,
                command
       end
+    end
+
+    test "refuses older plugins before it asks :other_repository", %{repo: repo, tmp_dir: tmp_dir} do
+      project = new_repo!(tmp_dir, "project")
+      pin_marketplace!(project)
+      mock_held(project, "ehos-dev-v0.11.0")
+
+      assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0" <> _} =
+               gate(hook(project, "cd #{repo} && gh pr create --fill"),
+                 claude: EhosApp.ClaudeMock,
+                 project: project,
+                 other_repository: other_repository()
+               )
     end
 
     test "reads 64 KB of what used to take seconds in a moment", %{repo: repo} do

@@ -35,10 +35,11 @@ defmodule EhosApp.Review.Shell do
   only where it starts a word.
 
   The command comes back as it is when anything in it is expanded by the shell, which may run
-  text in quotes: a `$` outside single quotes, a backtick, `((`, a `[` outside quotes, or a `$`
-  or a backtick in the body of a heredoc whose delimiter is not quoted. It comes back as it is,
-  too, when the reader cannot follow it: an assignment, a function's definition, a `(` right
-  after a word, a quote or a heredoc that does not close, or more than 64 KiB.
+  text in quotes: a `$` outside single quotes, a backtick, `((`, a `[` outside quotes, or a `$`,
+  a backtick or a backslash in the body of a heredoc whose delimiter is not quoted. It comes back
+  as it is, too, when the reader cannot follow it: an assignment, a function's definition, a `(`
+  right after a word, a heredoc delimiter other than a plain word, whole in quotes or after one
+  backslash, a quote or a heredoc that does not close, or more than 64 KiB.
 
       iex> EhosApp.Review.Shell.mask("echo 'gh pr create' > notes.md")
       "echo                > notes.md"
@@ -204,7 +205,7 @@ defmodule EhosApp.Review.Shell do
     redirect(after_operator, at, length, :redirect, state)
   end
 
-  defp walk(<<c, rest::binary>>, at, state) when c in ~c" \t\r",
+  defp walk(<<c, rest::binary>>, at, state) when c in ~c" \t",
     do: walk(rest, at + 1, finish_word(state, at))
 
   defp walk(<<_c, rest::binary>>, at, state), do: walk(rest, at + 1, start_word(state, at))
@@ -279,12 +280,20 @@ defmodule EhosApp.Review.Shell do
 
   defp program(command, _word), do: command
 
-  # A heredoc's delimiter: quoted in any part, its body is text; not quoted, the shell expands
-  # its body.
+  # A heredoc's delimiter: quoted, its body is text; not quoted, the shell expands its body. The
+  # reader takes a plain word, whole in quotes or after one backslash, and nothing else: in
+  # `<<"'#"` the shell keeps the `'`, and a delimiter it reads otherwise would end the body
+  # elsewhere.
   defp heredoc(state, word, strip) do
+    delimiter =
+      case Regex.run(~r/\A(?:'([\w.-]+)'|"([\w.-]+)"|\\([\w.-]+)|([\w.-]+))\z/, word) do
+        nil -> throw(:unsure)
+        groups -> groups |> tl() |> Enum.join()
+      end
+
     heredoc = %{
-      delimiter: String.replace(word, ["'", "\"", "\\"], ""),
-      quoted: String.contains?(word, ["'", "\"", "\\"]),
+      delimiter: delimiter,
+      quoted: delimiter != word,
       strip: strip,
       index: state.current.index
     }
@@ -307,8 +316,10 @@ defmodule EhosApp.Review.Shell do
 
   defp add_body(bodies, %{quoted: true, index: index}, _text, span), do: [{index, span} | bodies]
 
+  # The shell joins a line that ends in `\` with the next before it looks for the delimiter, so
+  # the reader gives up on a backslash too.
   defp add_body(bodies, %{quoted: false}, text, _span) do
-    if String.contains?(text, ["$", "`"]), do: throw(:unsure)
+    if String.contains?(text, ["$", "`", "\\"]), do: throw(:unsure)
     bodies
   end
 

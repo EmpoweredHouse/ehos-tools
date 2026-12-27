@@ -26,6 +26,9 @@ defmodule Review.Checkout do
   @callback gate(main :: Path.t(), json :: String.t()) ::
               :ok | :refused | {:error, :timeout | :not_installed | {:exit, pos_integer()}}
 
+  # The hook has 120 seconds, and lets the command through after them. Before this wait, the gate
+  # checks the plugins with two calls to `claude` of up to 20 seconds each: 40 + 60 leaves 20
+  # for Mix to start. Raise neither without the other.
   @doc "How long `gate/2` waits for eh-os's gate, in seconds."
   @spec timeout_seconds() :: pos_integer()
   def timeout_seconds, do: 60
@@ -116,14 +119,21 @@ defmodule Review.CheckoutImpl do
     wait(port, deadline)
   end
 
-  defp wait(port, deadline) do
+  # The time left is read before each receive: a message already waiting is taken before `after`,
+  # so a gate that keeps writing would otherwise outlast its deadline.
+  defp wait(port, deadline),
+    do: wait(port, deadline, deadline - System.monotonic_time(:millisecond))
+
+  defp wait(port, _deadline, left) when left <= 0, do: kill(port)
+
+  defp wait(port, deadline, left) do
     receive do
       {^port, {:data, _output}} -> wait(port, deadline)
       {^port, {:exit_status, 0}} -> :ok
       {^port, {:exit_status, 2}} -> :refused
       {^port, {:exit_status, status}} -> {:error, {:exit, status}}
     after
-      max(deadline - System.monotonic_time(:millisecond), 0) -> kill(port)
+      left -> kill(port)
     end
   end
 
