@@ -165,8 +165,10 @@ defmodule Ehosctl.EiRecipients do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], _parsed, opts) do
-    with {:ok, recipients} <- listed(opts),
-         do: {:ok, %{text: list(recipients), json: %{recipients: recipients}}}
+    with {:ok, recipients} <- listed(opts) do
+      installation = Keyword.fetch!(opts, :installation)
+      {:ok, %{text: list(recipients, installation), json: %{recipients: recipients}}}
+    end
   end
 
   def call([:add], parsed, opts) do
@@ -174,8 +176,8 @@ defmodule Ehosctl.EiRecipients do
 
     key_added(
       {@path, with_days(%{name: name}, options)},
-      options.key_file,
-      %{refused: &taken(&1, name, options.key_file, opts), said: &added/1},
+      options,
+      %{refused: &taken(&1, name, options, opts), said: &added/1},
       opts
     )
   end
@@ -186,7 +188,7 @@ defmodule Ehosctl.EiRecipients do
 
       key_added(
         {recipient_path(recipient) <> "/keys", with_days(%{}, parsed.options)},
-        parsed.options.key_file,
+        parsed.options,
         %{refused: &two_keys(&1, opts), said: &another_added(&1, older, opts)},
         opts
       )
@@ -243,11 +245,13 @@ defmodule Ehosctl.EiRecipients do
 
   # As EHOS's own 404 for an id it does not know: exit 1, with the list to look at.
   defp found(name, opts) do
-    with {:ok, recipients} <- listed(opts) do
-      case Enum.find(recipients, &(&1["name"] == name)) do
-        nil -> missing("EHOS has no recipient named #{Refusal.shown(name)}.", "recipients", opts)
-        recipient -> {:ok, recipient}
-      end
+    with {:ok, recipients} <- listed(opts), do: named(recipients, name, opts)
+  end
+
+  defp named(recipients, name, opts) do
+    case Enum.find(recipients, &(&1["name"] == name)) do
+      nil -> missing("EHOS has no recipient named #{Refusal.shown(name)}.", "recipients", opts)
+      recipient -> {:ok, recipient}
     end
   end
 
@@ -275,15 +279,24 @@ defmodule Ehosctl.EiRecipients do
 
   # The place of the key file is made before EHOS makes the key, and goes again when no key came
   # for it: EHOS gives the key one time, so a key with nowhere to go would be lost.
-  defp key_added({path, body}, file, words, opts) do
+  defp key_added({path, body}, options, words, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    with {:ok, created} <- place(file, opts) do
-      installation
-      |> Api.answer(:post, path, body, opts)
+    with {:ok, created} <- place(options.key_file, opts) do
+      created
+      |> asked(fn -> Api.answer(installation, :post, path, body, opts) end)
       |> given(installation, words.refused)
-      |> kept(created, file, words.said, installation)
+      |> kept(created, options, words.said, installation)
     end
+  end
+
+  # An exception on the way to EHOS, such as of a name that JSON cannot hold, leaves no file.
+  defp asked(created, ask) do
+    ask.()
+  rescue
+    exception ->
+      _left = PrivateFile.discard(created)
+      reraise exception, __STACKTRACE__
   end
 
   defp place(file, opts) do
@@ -300,10 +313,13 @@ defmodule Ehosctl.EiRecipients do
 
       {:error, reason} ->
         {:error, :failed,
-         "ehosctl cannot write #{Refusal.shown(file)}: #{:file.format_error(reason)}. EHOS made " <>
-           "no key."}
+         "ehosctl cannot make #{Refusal.shown(file)}: #{why(reason)}. EHOS made no key. Give " <>
+           "another file with --key-file."}
     end
   end
+
+  defp why(:shared), do: "other users of this computer could read it there"
+  defp why(reason), do: reason |> :file.format_error() |> to_string()
 
   # EHOS's answer to a new key: what may be said of it, apart from the contents of its file, which
   # hold the private half and are only written; its refusal with what `refused` adds; or an error
@@ -348,10 +364,10 @@ defmodule Ehosctl.EiRecipients do
     end)
   end
 
-  defp kept({:ok, key, contents}, created, file, said, installation) do
+  defp kept({:ok, key, contents}, created, options, said, installation) do
     case PrivateFile.fill(created, contents) do
       :ok ->
-        secrets = [%Secret{kind: :ei_key_file, place: file, new?: true}]
+        secrets = [%Secret{kind: :ei_key_file, place: options.key_file, new?: true}]
 
         {:ok,
          %{
@@ -360,47 +376,65 @@ defmodule Ehosctl.EiRecipients do
          }}
 
       {:error, reason} ->
-        PrivateFile.discard(created)
-        {:error, :failed, unwritten(key, file, reason, installation)}
+        failure = unwritten(key, reason, options, installation)
+        {:error, :failed, removed_too(PrivateFile.discard(created), failure, options.key_file)}
     end
   end
 
-  defp kept(error, created, _file, _said, _installation) do
-    PrivateFile.discard(created)
+  # The file is empty here: one that cannot be removed holds nothing.
+  defp kept(error, created, _options, _said, _installation) do
+    _left = PrivateFile.discard(created)
     error
   end
 
-  defp unwritten(%{recipient: %{"name" => name}, kid: kid}, file, reason, installation) do
+  # What was written before the failure can be the whole key.
+  defp removed_too(:ok, failure, _file), do: failure
+
+  defp removed_too({:error, reason}, failure, file),
+    do:
+      Failure.added(
+        failure,
+        " ehosctl cannot remove #{Refusal.shown(file)}, which can hold the key: #{why(reason)}. " <>
+          "Remove it."
+      )
+
+  defp unwritten(%{recipient: %{"name" => name}, kid: kid}, reason, options, installation) do
     Failure.new(
       "EHOS made the key #{Refusal.shown(kid)} for #{Refusal.shown(name)}, but ehosctl could " <>
-        "not write it to #{Refusal.shown(file)}: #{:file.format_error(reason)}. EHOS gives a " <>
-        "key file one time, so nobody can use this key.",
+        "not write it to #{Refusal.shown(options.key_file)}: #{why(reason)}. EHOS gives a key " <>
+        "file one time, so nobody can use this key.",
       # A full stop, not a colon: the id of a key can start with a hyphen, which no command
       # ehosctl offers holds, and the advice says to remove the key without its command too.
       advice: "Remove this key with `ehosctl ei-recipients keys remove`, then add another one.",
       to_do: [
         Config.command(remove_key_command(name, kid), installation),
-        Config.command(add_key_command(name, file), installation)
+        Config.command(add_key_command(name, options), installation)
       ]
     )
   end
 
-  defp add_key_command(name, file),
-    do: "ehosctl ei-recipients keys add #{Shell.word(name)} --key-file #{Shell.word(file)}"
+  # With the life that was asked for: without it, the key would live 365 days.
+  defp add_key_command(name, %{key_file: file, expires_in_days: days}) do
+    command = "ehosctl ei-recipients keys add #{Shell.word(name)} --key-file #{Shell.word(file)}"
+    if days, do: command <> " --expires-in-days #{days}", else: command
+  end
 
   defp remove_key_command(name, kid),
     do: "ehosctl ei-recipients keys remove #{Shell.word(name)} #{Shell.word(kid)}"
 
   # What EHOS's sentence leaves out: a recipient added again gets other pseudonyms, so for a key
-  # file that was lost the way is another key, not another recipient.
-  defp taken(%{"error" => "taken"}, name, file, opts),
+  # file that was lost the way is another key, not another recipient. The advice says so also where
+  # the command cannot be offered, as with a name that holds a backslash.
+  defp taken(%{"error" => "taken"}, name, options, opts),
     do:
       Failure.new("",
-        advice: "To give the recipient another key, run:",
-        to_do: [Config.command(add_key_command(name, file), Keyword.fetch!(opts, :installation))]
+        advice: "To give the recipient another key, use `ehosctl ei-recipients keys add`.",
+        to_do: [
+          Config.command(add_key_command(name, options), Keyword.fetch!(opts, :installation))
+        ]
       )
 
-  defp taken(_body, _name, _file, _opts), do: nil
+  defp taken(_body, _name, _options, _opts), do: nil
 
   defp two_keys(%{"error" => "two_keys"}, opts),
     do:
@@ -471,7 +505,7 @@ defmodule Ehosctl.EiRecipients do
   end
 
   # What EHOS's answers are (eh-os `docs/installation-api.md`); fields a later EHOS adds are
-  # dropped. `address` is null where the installation does not run the role.
+  # dropped. `address` is null, or left out, where the installation does not run the role.
   defp recipient?(%{"id" => id, "name" => name, "keys" => keys} = recipient) when is_list(keys),
     do:
       is_binary(id) and not Api.is_nameless(id) and is_binary(name) and
@@ -519,7 +553,7 @@ defmodule Ehosctl.EiRecipients do
 
   @columns ["RECIPIENT", "KEY", "ADDED", "ENDS"]
 
-  defp list([]),
+  defp list([], _installation),
     do:
       Output.outcome(
         :unchanged,
@@ -531,12 +565,12 @@ defmodule Ehosctl.EiRecipients do
         ])
       )
 
-  defp list([%{"address" => address} | _] = recipients),
+  defp list([recipient | _] = recipients, installation),
     do:
       Output.lines([
         recipients |> Enum.flat_map(&rows/1) |> Output.table(@columns),
         "",
-        read_at(address)
+        read_at(recipient["address"], installation)
       ])
 
   defp rows(%{"name" => name, "keys" => []}),
@@ -558,17 +592,25 @@ defmodule Ehosctl.EiRecipients do
   defp row(name, kid, added, ends),
     do: %{"RECIPIENT" => Refusal.shown(name), "KEY" => kid, "ADDED" => added, "ENDS" => ends}
 
-  # Each recipient has the same address, the role's.
-  defp read_at(nil),
-    do:
-      Output.mentioned([
-        "The installation does not run the role ei, so no recipient can read. The operator " <>
-          "turns the role on with ",
-        {:command, "ehosctl upgrade --ei"},
-        "."
-      ])
+  # Each recipient has the same address, the role's. `upgrade` changes nothing on the newest EHOS,
+  # which `install` installs again.
+  defp read_at(nil, installation) do
+    off = "The installation does not run the role ei, so no recipient can read. "
 
-  defp read_at(address), do: "The recipients read at #{Refusal.shown(address)}."
+    Output.mentioned(
+      [
+        off <> "The operator turns the role on with ",
+        {:command, Config.command("ehosctl upgrade --ei", installation)},
+        ", or, on the newest EHOS, with ",
+        {:command, Config.command("ehosctl install --ei", installation)},
+        "."
+      ],
+      off <> "The operator turns the role on with --ei."
+    )
+  end
+
+  defp read_at(address, _installation),
+    do: "The recipients read at #{Refusal.shown(address)}."
 
   defp key_text(key, secrets, said) do
     {places, warnings} = Output.secrets(secrets)

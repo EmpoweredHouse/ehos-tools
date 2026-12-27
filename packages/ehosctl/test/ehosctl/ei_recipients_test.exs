@@ -15,13 +15,13 @@ defmodule Ehosctl.EiRecipientsTest do
 
   @key %{
     "kid" => @kid,
-    "notAfter" => "2030-04-15T10:00:00.000000Z",
-    "addedAt" => "2030-01-15T10:00:00.000000Z"
+    "notAfter" => "2030-04-15T10:00:00Z",
+    "addedAt" => "2030-01-15T10:00:00Z"
   }
   @older_key %{
     "kid" => @older,
-    "notAfter" => "2030-02-01T09:30:00.000000Z",
-    "addedAt" => "2029-02-01T09:30:00.000000Z"
+    "notAfter" => "2030-02-01T09:30:00Z",
+    "addedAt" => "2029-02-01T09:30:00Z"
   }
   @recipient %{
     "id" => @id,
@@ -37,7 +37,7 @@ defmodule Ehosctl.EiRecipientsTest do
     "clientId" => "recipient:#{@id}",
     "tokenEndpoint" => "https://ehos.example.com/oauth/token",
     "roleAddress" => "https://ei.ehos.example.com/",
-    "notAfter" => "2030-04-15T10:00:00.000000Z",
+    "notAfter" => "2030-04-15T10:00:00Z",
     "privateJwk" => %{
       "kty" => "OKP",
       "crv" => "Ed25519",
@@ -64,7 +64,7 @@ defmodule Ehosctl.EiRecipientsTest do
   describe "ei-recipients" do
     test "lists each key of each recipient with its end, and says where the recipients read",
          %{provider: provider, opts: opts} do
-      ended = %{@older_key | "notAfter" => "2030-01-02T09:30:00.000000Z"}
+      ended = %{@older_key | "notAfter" => "2030-01-02T09:30:00Z"}
 
       listed(provider, [
         Map.put(@recipient, "keys", [ended, @key]),
@@ -105,13 +105,15 @@ defmodule Ehosctl.EiRecipientsTest do
 
     test "says that nobody can read where the installation does not run the role",
          %{provider: provider, opts: opts} do
-      listed(provider, [%{@recipient | "address" => nil}])
+      for recipient <- [%{@recipient | "address" => nil}, Map.delete(@recipient, "address")] do
+        listed(provider, [recipient])
+        assert {0, said, ""} = ehosctl(~w(ei-recipients), opts)
 
-      assert {0, said, ""} = ehosctl(~w(ei-recipients), opts)
-
-      assert said =~
-               "\n\nThe installation does not run the role ei, so no recipient can read. The " <>
-                 "operator turns the role on with `ehosctl upgrade --ei`.\n"
+        assert said =~
+                 "\n\nThe installation does not run the role ei, so no recipient can read. The " <>
+                   "operator turns the role on with `ehosctl upgrade --ei --installation local`, " <>
+                   "or, on the newest EHOS, with `ehosctl install --ei --installation local`.\n"
+      end
     end
 
     test "refuses an answer that is not a list of recipients", %{provider: provider, opts: opts} do
@@ -186,7 +188,7 @@ defmodule Ehosctl.EiRecipientsTest do
       assert JSON.decode!(json) == %{
                "recipient" => %{"id" => @id, "name" => "Empowered Intelligence"},
                "kid" => @kid,
-               "notAfter" => "2030-04-15T10:00:00.000000Z",
+               "notAfter" => "2030-04-15T10:00:00Z",
                "roleAddress" => "https://ei.ehos.example.com/",
                "secrets" => [
                  %{
@@ -223,8 +225,8 @@ defmodule Ehosctl.EiRecipientsTest do
 
       assert ehosctl(~w(ei-recipients add EI --key-file no-such-folder/ei.json), opts) ==
                {1, "",
-                "ehosctl cannot write no-such-folder/ei.json: no such file or " <>
-                  "directory. EHOS made no key.\n"}
+                "ehosctl cannot make no-such-folder/ei.json: no such file or directory. " <>
+                  "EHOS made no key. Give another file with --key-file.\n"}
 
       assert File.ls!(opts[:dir]) == ["ei-key.json"]
       assert FakeProvider.requests(provider, "POST " <> @path) == []
@@ -242,20 +244,38 @@ defmodule Ehosctl.EiRecipientsTest do
       assert FakeProvider.requests(provider, "POST " <> @path) == []
     end
 
-    test "leaves no file where EHOS refuses, and says its refusals in its words",
+    # Another recipient of the name would get other pseudonyms, so the way to a new key is said.
+    test "offers another key, that lives as long, where the name is taken",
          %{provider: provider, opts: opts} do
-      argv = ~w(ei-recipients add EI --key-file ei-key.json)
       api(provider, "POST", @path, 409, %{"error" => "taken", "message" => @taken})
+      argv = ~w(ei-recipients add EI --key-file ei-key.json)
 
-      # Another recipient of the name would get other pseudonyms, so the way to a new key is said.
-      assert ehosctl(argv, opts) ==
+      for {days, offered} <- [{[], ""}, {~w(--expires-in-days 30), " --expires-in-days 30"}] do
+        assert ehosctl(argv ++ days, opts) ==
+                 {1, "",
+                  """
+                  ehosctl: #{@taken}
+                  What to do:
+                    To give the recipient another key, use `ehosctl ei-recipients keys add`.
+                    ehosctl ei-recipients keys add EI --key-file ei-key.json#{offered} --installation local
+                  """}
+      end
+
+      # A command with a backslash is one no shell reads as another does, so it is not offered.
+      assert ehosctl(["ei-recipients", "add", "E\\I", "--key-file", "ei-key.json"], opts) ==
                {1, "",
                 """
                 ehosctl: #{@taken}
                 What to do:
-                  To give the recipient another key, run:
-                  ehosctl ei-recipients keys add EI --key-file ei-key.json --installation local
+                  To give the recipient another key, use `ehosctl ei-recipients keys add`.
                 """}
+
+      assert File.ls!(opts[:dir]) == []
+    end
+
+    test "leaves no file where EHOS refuses for want of a license, and says it in its words",
+         %{provider: provider, opts: opts} do
+      argv = ~w(ei-recipients add EI --key-file ei-key.json)
 
       message =
         "Export to Empowered Intelligence is an Enterprise feature, and the license in force " <>
@@ -327,17 +347,27 @@ defmodule Ehosctl.EiRecipientsTest do
 
       argv = ["ei-recipients", "add", "Empowered Intelligence", "--key-file", "ei-key.json"]
 
-      assert ehosctl(argv, opts) ==
+      assert ehosctl(argv ++ ["--expires-in-days", "30"], opts) ==
                {1, "",
                 """
                 ehosctl: EHOS made the key #{@kid} for Empowered Intelligence, but ehosctl could not write it to ei-key.json: no such file or directory. EHOS gives a key file one time, so nobody can use this key.
                 What to do:
                   Remove this key with `ehosctl ei-recipients keys remove`, then add another one.
                   ehosctl ei-recipients keys remove 'Empowered Intelligence' #{@kid} --installation local
-                  ehosctl ei-recipients keys add 'Empowered Intelligence' --key-file ei-key.json --installation local
+                  ehosctl ei-recipients keys add 'Empowered Intelligence' --key-file ei-key.json --expires-in-days 30 --installation local
                 """}
 
       assert File.ls!(opts[:dir]) == []
+    end
+
+    # JSON holds no such name, so asking EHOS raises.
+    test "leaves no file behind an exception", %{provider: provider, opts: opts} do
+      assert_raise ErlangError, fn ->
+        ehosctl(["ei-recipients", "add", <<255>>, "--key-file", "ei-key.json"], opts)
+      end
+
+      assert File.ls!(opts[:dir]) == []
+      assert FakeProvider.requests(provider, "POST " <> @path) == []
     end
   end
 
@@ -377,7 +407,7 @@ defmodule Ehosctl.EiRecipientsTest do
 
     test "names no older key where each one ended, and sends an empty object with no days",
          %{provider: provider, opts: opts} do
-      ended = %{@older_key | "notAfter" => "2030-01-20T07:59:59.000000Z"}
+      ended = %{@older_key | "notAfter" => "2030-01-20T07:59:59Z"}
       listed(provider, [%{@recipient | "keys" => [ended]}])
       api(provider, "POST", "#{@path}/#{@id}/keys", 201, @key_file)
 
