@@ -201,7 +201,7 @@ defmodule Ehosctl.ServerExportAgeTest do
   defp script({:unix, :darwin}, command), do: ["-q", "/dev/null" | command]
 
   defp script({:unix, _linux}, command),
-    do: ["-q", "-e", "-c", Enum.map_join(command, " ", &"'#{&1}'"), "/dev/null"]
+    do: ["-q", "-e", "-c", Enum.map_join(command, " ", &EhosPlatform.Shell.word/1), "/dev/null"]
 
   defp typed(port, answers, output) do
     receive do

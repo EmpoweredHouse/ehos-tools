@@ -108,6 +108,60 @@ defmodule Ehosctl.InstallationCopyTest do
     end
   end
 
+  # A block of a file's contents can look like a header, as in a file that is a tar itself.
+  test "opens a copy with a file that is a tar with what a copy may not hold", %{dir: dir} do
+    sparse = header("x", 0, "S", String.duplicate(<<0>>, 218) <> octal(1024 ** 3, 12))
+    large = member("PaxHeader", String.duplicate("a", 100_000), "x")
+    many = String.duplicate(extended("comment=x"), 5_000)
+    tar = sparse <> large <> many
+    File.write!(Path.join(dir, "release/nested.tar"), tar)
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    assert InstallationCopy.unpack(packed) ==
+             {:ok, @manifest,
+              [
+                {"release/nested.tar", tar},
+                {"release/release.json", "{}"},
+                {"terraform.tfstate", "state"}
+              ]}
+  end
+
+  # What follows a member is found by the size in its own header, and a directory has no contents.
+  test "refuses a sparse member behind a header that says another size" do
+    sparse = header("office/x", 0, "S", String.duplicate(<<0>>, 218) <> octal(1024 ** 3, 12))
+
+    for before <- [
+          extended("size=1024") <> header("office/y", 0, "0", ""),
+          header("office/y", 1024, "5", ""),
+          header("office/y", 1024, "2", "")
+        ] do
+      assert InstallationCopy.unpack(copy(before <> sparse)) ==
+               {:error,
+                "The copy holds a link or a special file. ehosctl reads regular files alone."}
+    end
+  end
+
+  test "packs a directory at the limit of files, and refuses one over it", %{dir: dir} do
+    for n <- 1..997, do: File.write!(Path.join(dir, "release/#{n}"), "")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+    assert {:ok, @manifest, files} = InstallationCopy.unpack(packed)
+    assert length(files) == 999
+
+    File.write!(Path.join(dir, "release/998"), "")
+    assert InstallationCopy.pack(dir, "office", @manifest) == over("#{dir} holds", "999 files")
+  end
+
+  test "refuses to pack a directory over the limit of size", %{dir: dir} do
+    sparse_file(Path.join(dir, "release/backup.bin"), 64 * 1024 * 1024)
+    assert InstallationCopy.pack(dir, "office", @manifest) == over("#{dir} holds", "64 MiB")
+  end
+
+  test "refuses to pack a record that import refuses", %{dir: dir} do
+    record = Path.join(dir, "installation.json")
+    sparse_file(record, 1024 * 1024 + 1)
+    assert InstallationCopy.pack(dir, "office", @manifest) == over("#{record} is", "1 MiB")
+  end
+
   test "refuses a header with a value that is no number" do
     assert_not_a_copy(copy(extended("size=zz") <> member("office/x", "")))
   end
@@ -119,6 +173,20 @@ defmodule Ehosctl.InstallationCopyTest do
 
     absurd = ~s({"format":#{String.duplicate("9", 50_000)},"installation":"office"})
     assert_not_a_copy(packed(member("ehos-export.json", absurd)))
+  end
+
+  defp over(path, limit),
+    do:
+      {:error,
+       "#{path} more than #{limit}, and ehosctl server import refuses such a copy. Move what " <>
+         "does not belong to the installation out of its directory."}
+
+  # A file of `size` bytes that takes no room on the disk.
+  defp sparse_file(path, size) do
+    {:ok, file} = :file.open(path, [:write, :raw])
+    {:ok, ^size} = :file.position(file, size)
+    :ok = :file.truncate(file)
+    :ok = :file.close(file)
   end
 
   defp assert_not_a_copy(packed) do
