@@ -44,6 +44,9 @@ defmodule Ehosctl.Server do
 
   `handover`, mounted here on the local plane, prints what another installation administrator
   needs to take the installation over (`Ehosctl.ServerHandover`).
+
+  `recovery-kit`, mounted here, writes the encrypted file from which the company that owns the
+  installation restores it (`Ehosctl.ServerRecoveryKit`, T-64).
   """
 
   @behaviour Ehosctl.Command
@@ -78,7 +81,8 @@ defmodule Ehosctl.Server do
       Ehosctl.ServerAllow,
       Ehosctl.ServerHandover,
       Ehosctl.ServerExport,
-      Ehosctl.ServerImport
+      Ehosctl.ServerImport,
+      Ehosctl.ServerRecoveryKit
     ]
 
   @where [
@@ -440,8 +444,8 @@ defmodule Ehosctl.Server do
   def with_lock(home, name, fun) do
     busy =
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
-        "this command again."
+        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, " <>
+        "run this command again."
 
     with :ok <- home_made(home),
          do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)

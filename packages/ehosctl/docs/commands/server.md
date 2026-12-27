@@ -392,7 +392,8 @@ added it.
 ([Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
 On Oracle Cloud, give `up` a profile that may change the server with `--oci-profile`, unless that
 profile is `DEFAULT`.
-Then put the new folder and the new passphrase in the recovery kit, in place of the old copy.
+Then write a new recovery kit with
+[`ehosctl server recovery-kit`](server-recovery-kit.md), in place of the old one.
 
 `adopt` refuses AWS and OVHcloud. On these providers, a new SSH key makes the server again, without
 its disk.

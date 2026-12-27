@@ -1,0 +1,262 @@
+defmodule EhosPlatform.RecoveryKeyTest do
+  use ExUnit.Case, async: true
+
+  import Hammox
+
+  alias EhosPlatform.CommandRunnerMock
+  alias EhosPlatform.RecoveryKey
+
+  doctest RecoveryKey
+
+  setup :verify_on_exit!
+
+  @moduletag :tmp_dir
+
+  # Bytes that are no text, as the chart makes OpenBao's key.
+  @current <<0, 255, 10, 13, 200>> <> :binary.copy(<<7>>, 27)
+  @previous :binary.copy(<<128>>, 32)
+  # The chart keeps the key of second factors as Base64 text, and the kit those bytes.
+  @second_factor Base.encode64(:binary.copy(<<9>>, 32))
+
+  @values %{
+    "secrets" => %{
+      "seal" => %{"existingSecret" => "", "currentKeyId" => "ehos-1", "previousKeyId" => ""}
+    },
+    "governance" => %{"secondFactorKey" => %{"existingSecret" => ""}}
+  }
+
+  setup %{tmp_dir: tmp_dir} do
+    home = Path.join(tmp_dir, "ehos")
+    File.mkdir_p!(Path.join(home, "acme"))
+    File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
+
+    %{
+      opts: [
+        server_command: "ehosctl server",
+        name_option: "--name",
+        runner: CommandRunnerMock,
+        home: home,
+        name: "acme"
+      ]
+    }
+  end
+
+  describe "read/1" do
+    test "gives the exact bytes of the chart's keys, with the id of OpenBao's", %{opts: opts} do
+      mock_cluster([{1, "deployed", @values}], %{
+        "ehos-openbao-seal" => %{"current" => @current},
+        "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
+      })
+
+      assert RecoveryKey.read(opts) ==
+               {:ok,
+                [
+                  %RecoveryKey{name: "openbao-current", id: "ehos-1", bytes: @current},
+                  %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
+                ]}
+    end
+
+    test "reads the installation's own Secrets, and the previous key of a rotation",
+         %{opts: opts} do
+      mock_cluster([{1, "superseded", @values}, {2, "deployed", own_values()}], %{
+        "own-seal" => %{"current" => @current, "previous" => @previous},
+        "own-factors" => %{"second-factor-key" => @second_factor}
+      })
+
+      assert RecoveryKey.read(opts) ==
+               {:ok,
+                [
+                  %RecoveryKey{name: "openbao-current", id: "key-2", bytes: @current},
+                  %RecoveryKey{name: "openbao-previous", id: "key-1", bytes: @previous},
+                  %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
+                ]}
+    end
+
+    test "gives a previous key that the chart is not given the id of", %{opts: opts} do
+      mock_cluster([{1, "deployed", @values}], %{
+        "ehos-openbao-seal" => %{"current" => @current, "previous" => @previous},
+        "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
+      })
+
+      {:ok, keys} = RecoveryKey.read(opts)
+
+      assert Enum.map(keys, &{&1.name, &1.id}) ==
+               [{"openbao-current", "ehos-1"}, {"openbao-previous", nil}, {"second-factor", nil}]
+    end
+
+    test "names a Secret or a field that is missing, and gives no key", %{opts: opts} do
+      seal = %{"current" => @current}
+      factors = %{"second-factor-key" => @second_factor}
+
+      for {secrets, said} <- [
+            {%{"own-factors" => factors},
+             "no Secret ehos-system/own-seal, which holds OpenBao's key. Do not restart OpenBao"},
+            {%{"own-seal" => %{"previous" => @previous}, "own-factors" => factors},
+             "The Secret ehos-system/own-seal has no key in its field `current`"},
+            {%{
+               "own-seal" => %{"current" => "", "previous" => @previous},
+               "own-factors" => factors
+             }, "The Secret ehos-system/own-seal has no key in its field `current`"},
+            {%{"own-seal" => seal, "own-factors" => factors},
+             "The Secret ehos-system/own-seal has no key in its field `previous`"},
+            {%{"own-seal" => Map.put(seal, "previous", @previous)},
+             "no Secret ehos-system/own-factors, which holds the key of second factors. EHOS before 0.48.0"},
+            {%{"own-seal" => Map.put(seal, "previous", @previous), "own-factors" => %{}},
+             "The Secret ehos-system/own-factors has no key in its field `second-factor-key`"}
+          ] do
+        mock_cluster([{1, "deployed", own_values()}], secrets)
+        assert {:error, message} = RecoveryKey.read(opts)
+        assert message =~ said
+      end
+    end
+
+    test "refuses when a later change that did not succeed names another key", %{opts: opts} do
+      mock_cluster([{1, "deployed", @values}, {2, "failed", own_values()}], %{})
+
+      assert {:error, message} = RecoveryKey.read(opts)
+      assert message =~ "revision 2 of Helm, names another Secret or id"
+    end
+
+    test "reads the keys when a later change that did not succeed names the same", %{opts: opts} do
+      mock_cluster([{1, "deployed", @values}, {2, "failed", @values}], %{
+        "ehos-openbao-seal" => %{"current" => @current},
+        "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
+      })
+
+      assert {:ok, [_current, _second_factor]} = RecoveryKey.read(opts)
+    end
+
+    test "refuses when Helm no longer lists a later change, or deployed none", %{opts: opts} do
+      mock_cluster([{1, "deployed", @values}, {3, "failed", @values}], %{})
+      assert {:error, message} = RecoveryKey.read(opts)
+      assert message =~ "since Helm revision 1"
+
+      mock_cluster([{1, "failed", @values}], %{})
+      assert {:error, message} = RecoveryKey.read(opts)
+      assert message =~ "Helm deployed no revision"
+    end
+
+    test "repeats nothing that kubectl printed when it can hold a key", %{opts: opts} do
+      encoded = Base.encode64(@current)
+
+      for printed <- [
+            {~s({"kind":"Secret","data":{"current":"#{encoded}"}), 0},
+            {~s({"kind":"Secret","data":{"current":"#{encoded}"}}), 1}
+          ] do
+        stub(CommandRunnerMock, :run, fn
+          "helm", args -> helm(args, [{1, "deployed", @values}])
+          "kubectl", _args -> printed
+        end)
+
+        assert {:error, message} = RecoveryKey.read(opts)
+        refute inspect(message) =~ encoded
+      end
+    end
+  end
+
+  test "a key shows no bytes when it is inspected" do
+    shown = inspect(%RecoveryKey{name: "second-factor", bytes: "the bytes of it"})
+    assert shown == ~s(#EhosPlatform.RecoveryKey<name: "second-factor", id: nil, ...>)
+  end
+
+  test "record/3 writes the hashes of the keys and the time, and no key", %{opts: opts} do
+    test = self()
+
+    expect(CommandRunnerMock, :run, fn "kubectl", args ->
+      path = List.last(args)
+      send(test, {:applied, step(args), File.read!(path)})
+      {"secret/ehos-recovery-kit serverside-applied\n", 0}
+    end)
+
+    keys = [
+      %RecoveryKey{name: "openbao-current", id: "ehos-1", bytes: @current},
+      %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
+    ]
+
+    assert RecoveryKey.record(keys, ~U[2026-12-28 10:00:00Z], opts) == :ok
+    assert_received {:applied, args, applied}
+
+    assert Enum.drop(args, -1) ==
+             ~w(--request-timeout=10s apply --server-side --force-conflicts --field-manager=ehosctl-recovery-kit -f)
+
+    refute File.exists?(List.last(args))
+
+    assert %{"metadata" => metadata, "kind" => "Secret", "data" => data} = Jason.decode!(applied)
+    assert metadata == %{"name" => "ehos-recovery-kit", "namespace" => "ehos-system"}
+
+    assert Map.new(data, fn {field, value} -> {field, Base.decode64!(value)} end) == %{
+             "written-at" => "2026-12-28T10:00:00Z",
+             "openbao-current-sha256" => hash(@current),
+             "second-factor-sha256" => hash(@second_factor)
+           }
+  end
+
+  test "record/3 says that kubectl failed", %{opts: opts} do
+    expect(CommandRunnerMock, :run, fn "kubectl", _args -> {"Error: forbidden", 1} end)
+
+    assert {:error, %EhosPlatform.Failure{tool_output: [{"kubectl", "Error: forbidden"}]}} =
+             RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts)
+  end
+
+  defp own_values do
+    %{
+      "secrets" => %{
+        "seal" => %{
+          "existingSecret" => "own-seal",
+          "currentKeyId" => "key-2",
+          "previousKeyId" => "key-1"
+        }
+      },
+      "governance" => %{"secondFactorKey" => %{"existingSecret" => "own-factors"}}
+    }
+  end
+
+  defp hash(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
+
+  # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes.
+  defp mock_cluster(revisions, secrets) do
+    stub(CommandRunnerMock, :run, fn
+      "helm", args -> helm(args, revisions)
+      "kubectl", args -> secret(step(args), secrets)
+    end)
+  end
+
+  defp helm(["history" | _args], revisions) do
+    listed =
+      for {revision, status, _values} <- revisions,
+          do: %{
+            "revision" => revision,
+            "status" => status,
+            "updated" => "2026-12-01T10:00:00Z",
+            "description" => ""
+          }
+
+    {Jason.encode!(listed), 0}
+  end
+
+  defp helm(["get", "values" | args], revisions) do
+    assert "--all" in args
+    revision = args |> Enum.at(Enum.find_index(args, &(&1 == "--revision")) + 1)
+
+    {_revision, _status, values} =
+      Enum.find(revisions, &(Integer.to_string(elem(&1, 0)) == revision))
+
+    {Jason.encode!(values), 0}
+  end
+
+  defp secret(["--request-timeout=10s", "get", "secret", name | rest], secrets) do
+    assert rest == ~w(-n ehos-system --ignore-not-found -o json)
+
+    case secrets do
+      %{^name => fields} ->
+        data = Map.new(fields, fn {field, bytes} -> {field, Base.encode64(bytes)} end)
+        {Jason.encode!(%{"kind" => "Secret", "data" => data}, pretty: true), 0}
+
+      _none ->
+        {"", 0}
+    end
+  end
+
+  # The arguments after those that name the cluster.
+  defp step(args), do: Enum.drop_while(args, &(&1 != "--request-timeout=10s"))
+end

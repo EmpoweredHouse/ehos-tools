@@ -10,7 +10,7 @@ defmodule Ehosctl.MixProject do
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
                     status domains assistant-clients license second-factor versions server install upgrade add-database server-invite
-                    server-admin server-handover server-export)
+                    server-admin server-handover server-export server-recovery-kit)
 
   def project do
     [

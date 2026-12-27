@@ -2867,7 +2867,7 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.

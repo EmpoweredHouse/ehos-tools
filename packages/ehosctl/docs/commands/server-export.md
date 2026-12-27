@@ -79,8 +79,9 @@ file is not there, the command says so. age encrypts only to an `ssh-ed25519` ke
 
 `--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
 terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
-channel than the file. The copy for the recovery kit of the company that owns the installation is
-such a file.
+channel than the file. For the recovery kit of the company that owns the installation, use
+[`ehosctl server recovery-kit`](server-recovery-kit.md). Its file also holds the keys of the
+installation.
 
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
@@ -178,6 +179,10 @@ until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE`
 import of that name can write over the passphrase under its own name. The command prints each of
 these commands only if it is safe to paste into a shell. Otherwise it prints only the name under
 which the keychain keeps the passphrase.
+
+`import` also opens a recovery kit. It writes the copy of the installation in the same way, and
+writes no key. It then says to keep the file, because the file holds the keys
+([Open the kit](server-recovery-kit.md#open-the-kit)).
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
