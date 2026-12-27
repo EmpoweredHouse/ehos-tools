@@ -170,11 +170,14 @@ defmodule Ehosctl.RunnerImpl do
   # A stop (`Ehosctl.Stop`) ends the program with SIGTERM to its process group, which `script`
   # made it lead, so a pager or a shell that it started ends with it. SIGTERM goes to `script`
   # itself only when no program came within 2 seconds: it ends BSD's `script` before it gives the
-  # person's terminal back, and leaves it raw. SIGKILL follows after a deadline, for a program
-  # that ignores SIGTERM, and `script` with it. A `script` that has ended before its program is found
-  # gets no signal, since its pid may be another process's by now. The stop is sent again once `script`
+  # person's terminal back, and leaves it raw. After a deadline, a program that ignores SIGTERM
+  # gets SIGKILL, and `script`, which then gives the terminal back as after any end of its
+  # program, gets SIGKILL only if it has not ended after a second deadline: a killed `script`
+  # leaves the terminal raw. A `script` that has ended before its program is found gets no
+  # signal, since its pid may be another process's by now. The stop is sent again once `script`
   # has ended, for the caller.
   @stop_deadline_ms 5_000
+  @script_deadline_ms 2_000
 
   defp stopping(port, script) do
     status =
@@ -189,12 +192,12 @@ defmodule Ehosctl.RunnerImpl do
 
   defp ending(port, script, program) do
     signal("-TERM", group(program, script))
-    deadline = Process.send_after(self(), {__MODULE__, :deadline}, @stop_deadline_ms)
-    status = stopped(port, script, program)
-    Process.cancel_timer(deadline)
+    timer = Process.send_after(self(), {__MODULE__, :program}, @stop_deadline_ms)
+    {status, timer} = stopped(port, script, program, timer)
+    Process.cancel_timer(timer)
 
     receive do
-      {__MODULE__, :deadline} -> :ok
+      {__MODULE__, _deadline} -> :ok
     after
       0 -> :ok
     end
@@ -202,18 +205,22 @@ defmodule Ehosctl.RunnerImpl do
     status
   end
 
-  defp stopped(port, script, program) do
+  defp stopped(port, script, program, timer) do
     receive do
       {^port, {:exit_status, status}} ->
-        status
+        {status, timer}
 
-      {__MODULE__, :deadline} ->
+      {__MODULE__, :program} ->
         signal("-KILL", group(program, script))
-        if program, do: signal("-KILL", Integer.to_string(script))
-        stopped(port, script, program)
+        timer = Process.send_after(self(), {__MODULE__, :script}, @script_deadline_ms)
+        stopped(port, script, program, timer)
+
+      {__MODULE__, :script} ->
+        signal("-KILL", Integer.to_string(script))
+        stopped(port, script, program, timer)
 
       {Ehosctl.Stop, :stopped} ->
-        stopped(port, script, program)
+        stopped(port, script, program, timer)
     end
   end
 
