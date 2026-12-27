@@ -27,11 +27,12 @@ ehosctl second-factor off
 
 ## What the requirement does
 
-- Before the day, EHOS mails each person who has no second factor, one time. EHOS also asks them
-  to add one at each sign-in.
+- When the day is set or moves, EHOS mails each person who has no second factor, if the
+  installation sends mail. EHOS does not mail them again when the same day is sent again.
+- Before the day, EHOS asks each person who has no second factor to add one at each sign-in.
 - From the day, a person with no second factor can open only the page that adds one. EHOS refuses
   the sign-in of their terminal, and does not renew its credential.
-- The day starts at 00:00 UTC.
+- The day starts at 00:00 UTC. A day of today puts the requirement in force at once.
 - The requirement applies to every person. It has no groups and no exceptions.
 - While a day is set, a person cannot remove their last second factor.
 
@@ -57,8 +58,8 @@ Without a second factor   12 people
 1. Tell the people of the company about the day.
 2. Run `ehosctl second-factor require --from DAY`. Give the day as `YYYY-MM-DD`, today or later.
 
-The same command moves a day that is set. EHOS mails each person who has no second factor when
-the day is set or moves. EHOS records each change, allowed or refused.
+The same command moves a day that is set. A day of today puts the requirement in force at once.
+EHOS records each change, allowed or refused.
 
 If you have no second factor, EHOS refuses the command as `no_second_factor`. If the license in
 force does not turn on `required_second_factor`, EHOS refuses as `enterprise_required`. To move the

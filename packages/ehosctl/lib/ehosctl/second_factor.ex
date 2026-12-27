@@ -7,8 +7,8 @@ defmodule Ehosctl.SecondFactor do
   the installation sets it. Each call needs `ehos.second_factor_requirement.manage` at the whole
   platform; EHOS decides and records each change, and its refusal is printed in its words.
 
-  Before the day, EHOS mails each person who has no second factor and asks them at each sign-in to
-  add one; from the day, which starts at 00:00 UTC, such a person can open only the page that adds
+  Before the day, EHOS asks each person who has no second factor at each sign-in to add one, and
+  mails them when the day is new, if the installation sends mail; from the day, which starts at 00:00 UTC, such a person can open only the page that adds
   one, and their terminal cannot sign in. `require` sets the day or moves it: turning the
   requirement on, or bringing the day earlier, needs the Enterprise feature
   `required_second_factor`, refused as `enterprise_required` otherwise, and the person who sets
@@ -46,8 +46,9 @@ defmodule Ehosctl.SecondFactor do
     [
       about:
         "Require a second factor of every person from a day, or turn the requirement off. " <>
-          "Before the day, EHOS mails each person who has no second factor. From the day, " <>
-          "such a person can open only the page that adds one, and cannot sign in a terminal.",
+          "Before the day, EHOS asks each person who has no second factor to add one. From " <>
+          "the day, such a person can open only the page that adds one, and cannot sign in a " <>
+          "terminal.",
       subcommands: [
         show: [
           name: "show",
@@ -69,8 +70,8 @@ defmodule Ehosctl.SecondFactor do
               required: true,
               parser: &day/1,
               help:
-                "The first day of the requirement, today or later. The day starts at 00:00 UTC. " <>
-                  "Format: YYYY-MM-DD."
+                "The first day of the requirement, today or later. The day starts at 00:00 UTC, " <>
+                  "so today puts the requirement in force at once. Format: YYYY-MM-DD."
             ]
           ],
           flags: Output.json_flag()
@@ -184,14 +185,25 @@ defmodule Ehosctl.SecondFactor do
       Output.outcome(
         :done,
         "EHOS requires a second factor of every person from #{from(reading["starts_on"])}.",
-        "Until then, EHOS mails each person who has no second factor, and asks them at each " <>
-          "sign-in to add one.\nFrom then on, a person with no second factor can open only the " <>
-          "page that adds one, and cannot sign in a terminal."
+        what_follows(reading["in_force"])
       ),
       "",
       Output.values(reading |> values() |> tl())
     ])
   end
+
+  @locked "a person with no second factor can open only the page that adds one, and cannot " <>
+            "sign in a terminal."
+
+  # EHOS mails only when the day is new and the installation sends mail, so the mail is said
+  # with both conditions.
+  defp what_follows(true), do: "This is in force now: " <> @locked
+
+  defp what_follows(false),
+    do:
+      "Until then, EHOS asks each person who has no second factor at each sign-in to add one.\n" <>
+        "If the day is new and the installation sends mail, EHOS mails them too.\n" <>
+        "From the day, " <> @locked
 
   defp turned_off(reading) do
     Output.lines([

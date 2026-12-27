@@ -103,8 +103,9 @@ defmodule Ehosctl.SecondFactorTest do
                {0,
                 """
                 ✓ EHOS requires a second factor of every person from 1 February 2030, 00:00 UTC.
-                  Until then, EHOS mails each person who has no second factor, and asks them at each sign-in to add one.
-                  From then on, a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+                  Until then, EHOS asks each person who has no second factor at each sign-in to add one.
+                  If the day is new and the installation sends mail, EHOS mails them too.
+                  From the day, a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
 
                   In force                  no
                   Without a second factor   12 people
@@ -121,6 +122,20 @@ defmodule Ehosctl.SecondFactorTest do
                json_request(@path, %{"starts_on" => "2030-02-01"}),
                json_request(@path, %{"starts_on" => "2026-12-27"})
              ]
+    end
+
+    test "says that a day of today is in force now", %{provider: provider, opts: opts} do
+      api(provider, "PUT", @path, 200, reading("2026-12-27", true, 0))
+
+      assert ehosctl(~w(second-factor require --from 2026-12-27), opts) ==
+               {0,
+                """
+                ✓ EHOS requires a second factor of every person from 27 December 2026, 00:00 UTC.
+                  This is in force now: a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+
+                  In force                  yes
+                  Without a second factor   no one
+                """, ""}
     end
 
     test "refuses a day that is not YYYY-MM-DD before anything is sent",
