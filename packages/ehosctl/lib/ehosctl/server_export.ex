@@ -21,6 +21,7 @@ defmodule Ehosctl.ServerExport do
   @applying ".terraform.tfstate.lock.info"
 
   alias Ehosctl.InstallationCopy
+  alias Ehosctl.NamedPipe
   alias Ehosctl.Output
   alias EhosPlatform.Server.AuthorizedKeys
   alias EhosPlatform.Shell
@@ -371,16 +372,17 @@ defmodule Ehosctl.ServerExport do
   defp stop(%Ehosctl.Failure{said: said}), do: stop(said)
   defp stop(said), do: if(String.ends_with?(said, [".", "!", "?"]), do: "", else: ".")
 
+  # The directory `tmp` holds the public keys and the encrypted copy. The plain one stays in
+  # memory, and goes to age through a pipe.
   defp written(tmp, age, copy) do
-    tar = Path.join(tmp, "copy.tgz")
     encrypted = Path.join(tmp, "copy.age")
 
-    with :ok <- packed(copy, tar),
-         :ok <- encrypted(tmp, age, copy.sealed, tar, encrypted),
+    with {:ok, packed} <- packed(copy),
+         :ok <- encrypted(tmp, age, copy.sealed, packed, encrypted),
          do: placed(encrypted, copy.output, copy.force?, fn -> unchanged(copy) end)
   end
 
-  defp packed(copy, tar) do
+  defp packed(copy) do
     manifest = %{
       "format" => InstallationCopy.format(),
       "installation" => copy.name,
@@ -391,8 +393,8 @@ defmodule Ehosctl.ServerExport do
       "ehosctl" => Ehosctl.version()
     }
 
-    case InstallationCopy.pack(copy.dir, copy.name, manifest, tar) do
-      :ok -> :ok
+    case InstallationCopy.pack(copy.dir, copy.name, manifest) do
+      {:ok, packed} -> {:ok, packed}
       {:error, message} -> {:error, :failed, message <> " ehosctl wrote nothing."}
     end
   end
@@ -417,23 +419,34 @@ defmodule Ehosctl.ServerExport do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp encrypted(tmp, age, {:to, keys}, tar, encrypted) do
+  defp encrypted(tmp, age, {:to, keys}, packed, encrypted) do
     recipients = Path.join(tmp, "recipients")
     File.write!(recipients, Enum.map_join(keys, "", fn {type, blob} -> "#{type} #{blob}\n" end))
 
-    case Ehosctl.Runner.current().run(age, ["-R", recipients, "-o", encrypted, tar], []) do
-      {_output, 0} -> :ok
-      {output, status} -> age_failed(status, output)
-    end
+    packed
+    |> NamedPipe.write(
+      &Ehosctl.Runner.current().run(age, ["-R", recipients, "-o", encrypted, &1], [])
+    )
+    |> read_by_age()
   end
 
   # age reads the passphrase at the terminal itself, which ehosctl cannot.
-  defp encrypted(_tmp, age, :passphrase, tar, encrypted) do
-    case Ehosctl.Runner.current().foreground(age, ["-p", "-o", encrypted, tar], []) do
-      0 -> :ok
-      status -> age_failed(status, "")
-    end
+  defp encrypted(_tmp, age, :passphrase, packed, encrypted) do
+    packed
+    |> NamedPipe.write(
+      &{"", Ehosctl.Runner.current().foreground(age, ["-p", "-o", encrypted, &1], [])}
+    )
+    |> read_by_age()
   end
+
+  # The encrypted copy is whole only when age succeeded and the pipe took every byte.
+  defp read_by_age({:ok, {_output, 0}, :ok}), do: :ok
+
+  defp read_by_age({:ok, {_output, 0}, {:error, _reason}}),
+    do: {:error, :failed, "age did not read the whole copy. ehosctl wrote nothing."}
+
+  defp read_by_age({:ok, {output, status}, _written}), do: age_failed(status, output)
+  defp read_by_age({:error, message}), do: {:error, :failed, message}
 
   defp age_failed(status, output),
     do:

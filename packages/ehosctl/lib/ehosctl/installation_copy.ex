@@ -2,7 +2,8 @@ defmodule Ehosctl.InstallationCopy do
   @moduledoc """
   The copy of an installation that one installation administrator hands another (T-45), before
   `age` encrypts it and after `age` opens it: a `tar.gz` of `~/.ehos/<name>/` and a manifest,
-  `ehos-export.json`, which holds the state passphrase.
+  `ehos-export.json`, which holds the state passphrase. It is packed and unpacked in memory, so
+  that `Ehosctl.NamedPipe` can take it to and from `age` with no plain copy on the disk.
 
   The copy leaves out what the next commands write again on the other workstation: OpenTofu's
   working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
@@ -19,6 +20,9 @@ defmodule Ehosctl.InstallationCopy do
   @max_bytes 64 * 1024 * 1024
   # An installation's folder without `tofu/` holds a few dozen files.
   @max_files 1_000
+  # What the tar around the files may add to them: a header for each, a second one for a long path,
+  # and the padding of both to whole blocks.
+  @max_tar_bytes @max_bytes + @max_files * 4_096
 
   @typedoc """
   What `ehos-export.json` holds: the format of the copy, the installation's name, the state
@@ -85,25 +89,68 @@ defmodule Ehosctl.InstallationCopy do
   def left_out?(path), do: String.ends_with?(path, ".tfplan")
 
   @doc """
-  Writes to `tar` the copy of the installation `name`, whose directory is `dir`, with `manifest`.
-  A link or a special file in the directory is refused: the copy holds regular files alone.
+  The most bytes a packed copy may have. A reader of one stops there, and answers `too_large/0`.
   """
-  # sobelow_skip ["Traversal.FileModule"]
-  @spec pack(Path.t(), String.t(), manifest(), Path.t()) :: :ok | {:error, String.t()}
-  def pack(dir, name, manifest, tar) do
-    with {:ok, files} <- files(dir, "") do
-      entries =
-        [{~c"#{@manifest}", JSON.encode!(manifest)}] ++
-          Enum.map(
-            files,
-            &{String.to_charlist("#{name}/#{&1}"), String.to_charlist(Path.join(dir, &1))}
-          )
+  @spec max_packed_bytes() :: pos_integer()
+  def max_packed_bytes, do: @max_tar_bytes
 
-      case :erl_tar.create(String.to_charlist(tar), entries, [:compressed]) do
-        :ok -> :ok
+  @doc "The refusal of a copy larger than an installation's folder."
+  @spec too_large() :: {:error, String.t()}
+  def too_large,
+    do:
+      {:error,
+       "The copy holds more than #{div(@max_bytes, 1024 * 1024)} MiB, more than an " <>
+         "installation's folder. ehosctl reads none of it."}
+
+  @doc """
+  The copy of the installation `name`, whose directory is `dir`, with `manifest`, as the bytes of a
+  `tar.gz`. A link or a special file in the directory is refused: the copy holds regular files
+  alone.
+  """
+  @spec pack(Path.t(), String.t(), manifest()) :: {:ok, binary()} | {:error, String.t()}
+  def pack(dir, name, manifest) do
+    with {:ok, files} <- files(dir, "") do
+      members = [
+        {JSON.encode!(manifest), @manifest}
+        | Enum.map(files, &{String.to_charlist(Path.join(dir, &1)), "#{name}/#{&1}"})
+      ]
+
+      case tar(members) do
+        {:ok, tar} -> {:ok, :zlib.gzip(tar)}
         {:error, reason} -> {:error, "ehosctl cannot write the copy: #{inspect(reason)}."}
       end
     end
+  end
+
+  # `:erl_tar` writes to a file or to what `init/3` is given: here, a file in memory. A member is
+  # its contents, a binary, or the path of its file, a charlist, and its name in the tar.
+  defp tar(members) do
+    with {:ok, memory} <- :file.open("", [:ram, :read, :write, :binary]) do
+      added = added(memory, members)
+      _closed = :file.close(memory)
+      added
+    end
+  end
+
+  defp added(memory, members) do
+    with {:ok, tar} <- :erl_tar.init(memory, :write, &in_memory/2),
+         :ok <- add_all(tar, members),
+         :ok <- :erl_tar.close(tar),
+         {:ok, size} <- :file.position(memory, :eof),
+         do: :file.pread(memory, 0, size)
+  end
+
+  defp in_memory(:write, {memory, bytes}), do: :file.write(memory, bytes)
+  defp in_memory(:position, {memory, position}), do: :file.position(memory, position)
+  defp in_memory(:close, _memory), do: :ok
+
+  defp add_all(tar, members) do
+    Enum.reduce_while(members, :ok, fn {contents, name}, :ok ->
+      case :erl_tar.add(tar, contents, String.to_charlist(name), []) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -153,14 +200,16 @@ defmodule Ehosctl.InstallationCopy do
   end
 
   @doc """
-  Reads the copy in `tar`: its manifest, and each file under the installation's directory, by its
-  path there. A copy of another format, one whose manifest names no installation that may be a
-  server's, or one that holds anything but regular files under that installation's directory, is
-  refused.
+  Reads the copy in `packed`, the bytes `pack/3` gives: its manifest, and each file under the
+  installation's directory, by its path there. A copy of another format, one whose manifest names no
+  installation that may be a server's, one that holds anything but regular files under that
+  installation's directory, or one of more than 64 MiB or 1000 files is refused. No more than that
+  is held in memory, whatever the size it inflates to.
   """
-  @spec unpack(Path.t()) :: {:ok, manifest(), [entry()]} | {:error, String.t()}
-  def unpack(tar) do
-    with {:ok, members} <- members(tar),
+  @spec unpack(binary()) :: {:ok, manifest(), [entry()]} | {:error, String.t()}
+  def unpack(packed) do
+    with {:ok, tar} <- inflated(packed),
+         {:ok, members} <- members(tar),
          :ok <- regular(members),
          :ok <- bounded(members),
          {:ok, files} <- extracted(tar),
@@ -170,8 +219,40 @@ defmodule Ehosctl.InstallationCopy do
     end
   end
 
+  # A small file can inflate to any size, so it is inflated a part at a time, up to the limit.
+  defp inflated(packed) do
+    zlib = :zlib.open()
+
+    try do
+      # The window's 15 bits, and 16 for gzip's header.
+      :ok = :zlib.inflateInit(zlib, 31)
+      inflated(zlib, :zlib.safeInflate(zlib, packed), 0, [])
+    rescue
+      # Bytes that are not gzip's, or that end too soon.
+      ErlangError -> not_a_copy()
+    after
+      :zlib.close(zlib)
+    end
+  end
+
+  defp inflated(zlib, {more, part}, size, parts) do
+    size = size + IO.iodata_length(part)
+
+    cond do
+      size > @max_tar_bytes -> too_large()
+      more == :continue -> inflated(zlib, :zlib.safeInflate(zlib, []), size, [parts, part])
+      true -> whole(zlib, [parts, part])
+    end
+  end
+
+  # `inflateEnd/1` raises when the stream stopped before its end.
+  defp whole(zlib, parts) do
+    :ok = :zlib.inflateEnd(zlib)
+    {:ok, IO.iodata_to_binary(parts)}
+  end
+
   defp members(tar) do
-    case :erl_tar.table(String.to_charlist(tar), [:compressed, :verbose]) do
+    case :erl_tar.table({:binary, tar}, [:verbose]) do
       {:ok, members} -> {:ok, members}
       {:error, _reason} -> not_a_copy()
     end
@@ -193,14 +274,11 @@ defmodule Ehosctl.InstallationCopy do
   defp bounded(members) do
     if Enum.sum_by(members, &elem(&1, 2)) <= @max_bytes,
       do: :ok,
-      else:
-        {:error,
-         "The copy holds more than #{div(@max_bytes, 1024 * 1024)} MiB, more than an " <>
-           "installation's folder. ehosctl reads none of it."}
+      else: too_large()
   end
 
   defp extracted(tar) do
-    case :erl_tar.extract(String.to_charlist(tar), [:compressed, :memory]) do
+    case :erl_tar.extract({:binary, tar}, [:memory]) do
       {:ok, files} ->
         {:ok, Enum.map(files, fn {path, contents} -> {to_string(path), contents} end)}
 

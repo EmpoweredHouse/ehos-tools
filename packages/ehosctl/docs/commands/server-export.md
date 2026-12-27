@@ -133,6 +133,10 @@ next commands of the person write again, and what holds a credential of this com
   (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
   `.<file>.<random>.tmp` of a write that did not finish.
 
+`export` makes the copy in memory and gives it to age through a named pipe. `import` reads what age
+opens in the same way. Neither command writes the unencrypted archive to the disk. After age opens
+the file, `import` writes the files of the installation to `~/.ehos/office/`.
+
 ## Import the file
 
 The person runs this on their computer:
