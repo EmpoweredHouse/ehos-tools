@@ -57,6 +57,8 @@ defmodule Ehosctl.EiRecipientsTest do
     stub_now(~U[2030-01-20 08:00:00Z])
     dir = Path.join(tmp_dir, "work")
     File.mkdir_p!(dir)
+    # Whatever the umask of who runs the tests.
+    File.chmod!(dir, 0o755)
 
     %{opts: Keyword.put(opts, :dir, dir), key_file: Path.join(dir, "ei-key.json")}
   end
@@ -212,8 +214,8 @@ defmodule Ehosctl.EiRecipientsTest do
       argv = ~w(ei-recipients add EI --key-file ei-key.json)
 
       exists =
-        "ehosctl: ei-key.json exists. ehosctl writes over no file. Remove it, or give another " <>
-          "file with --key-file. EHOS made no key.\n"
+        "ehosctl: ei-key.json exists. ehosctl writes over no file. EHOS made no key. Give " <>
+          "another file with --key-file.\n"
 
       File.write!(key_file, "mine")
       assert ehosctl(argv, opts) == {2, "", exists}
@@ -229,6 +231,20 @@ defmodule Ehosctl.EiRecipientsTest do
                   "EHOS made no key. Give another file with --key-file.\n"}
 
       assert File.ls!(opts[:dir]) == ["ei-key.json"]
+      assert FakeProvider.requests(provider, "POST " <> @path) == []
+    end
+
+    test "makes no file where others can write to its folder, and asks EHOS for no key then",
+         %{provider: provider, opts: opts} do
+      File.chmod!(opts[:dir], 0o777)
+
+      assert ehosctl(~w(ei-recipients add EI --key-file ei-key.json), opts) ==
+               {1, "",
+                "ehosctl cannot make ei-key.json: others can write to its folder, or its disk " <>
+                  "keeps no permissions, so they could read the key. EHOS made no key. Give " <>
+                  "another file with --key-file.\n"}
+
+      assert File.ls!(opts[:dir]) == []
       assert FakeProvider.requests(provider, "POST " <> @path) == []
     end
 
@@ -360,14 +376,19 @@ defmodule Ehosctl.EiRecipientsTest do
       assert File.ls!(opts[:dir]) == []
     end
 
-    # JSON holds no such name, so asking EHOS raises.
-    test "leaves no file behind an exception", %{provider: provider, opts: opts} do
+    test "leaves no file behind an exception or an exit", %{provider: provider, opts: opts} do
+      # JSON holds no such name, so asking EHOS raises.
       assert_raise ErlangError, fn ->
         ehosctl(["ei-recipients", "add", <<255>>, "--key-file", "ei-key.json"], opts)
       end
 
       assert File.ls!(opts[:dir]) == []
       assert FakeProvider.requests(provider, "POST " <> @path) == []
+
+      # As the HTTP client exits when its pool goes.
+      FakeProvider.stub_api(provider, "POST", @path, fn _request -> exit(:gone) end)
+      assert catch_exit(ehosctl(~w(ei-recipients add EI --key-file ei-key.json), opts)) == :gone
+      assert File.ls!(opts[:dir]) == []
     end
   end
 

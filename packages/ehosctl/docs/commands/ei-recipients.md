@@ -69,8 +69,10 @@ If the Enterprise license ends, a recipient reads until its last key ends.
 
 - `ehosctl` makes the file, readable only by you, before it asks EHOS for the key. It writes over no
   file. The file holds the private key, and `ehosctl` prints it nowhere else.
-- Most USB sticks keep no permissions of files, so they cannot protect the file. There, `ehosctl`
-  makes no file, and EHOS makes no key.
+- `ehosctl` makes no file in a folder that others can write to, or on a disk that keeps no
+  permissions, as most USB sticks. EHOS then makes no key. Use a folder of your own.
+- On macOS, the access list of a folder can still let another user of the computer read the file. So can
+  an external disk that ignores ownership. Keep the file in your home folder.
 - A key lives 365 days. `--expires-in-days` gives another number, from 1 to 365.
 - If the license in force does not turn on the feature, EHOS refuses as `enterprise_required`.
 - If EHOS does not answer, a key can exist that nobody has. `ehosctl` then says how to find it.

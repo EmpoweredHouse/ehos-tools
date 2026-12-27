@@ -109,79 +109,109 @@ defmodule EhosPlatform.PrivateFile do
   It is made as `write/2` makes one, inside a new directory that no other user can open, so nobody
   else can hold it open since before its mode was set. A hard link then gives it its name, and
   replaces nothing: where something has that name, a link that leads nowhere included, the answer
-  is `{:error, :eexist}`. What the secret needs is tried here, on the empty file: a filesystem that
-  cannot flush a file or link it gives its own error, and one that keeps no mode, where others could
-  read the file, `{:error, :shared}`.
+  is `{:error, :eexist}`.
+
+  The answer is `{:error, :shared}` where others could read the file all the same: on a filesystem
+  that keeps no mode, and in a directory where they can rename what is in it, and so put a
+  directory of their own in the place of the new one. What the secret needs is tried here, on the
+  empty file: a filesystem that cannot flush a file or link it gives its own error.
   """
   @spec create(Path.t()) :: {:ok, created()} | {:error, :shared | File.posix()}
-  # sobelow_skip ["Traversal.FileModule"]
   def create(file) do
-    dir = beside(file)
+    with :ok <- unshared(Path.dirname(file)),
+         :ok <- placed(file, beside(file)),
+         do: held(file)
+  end
 
+  # Whoever can write to a directory can rename what is in it, unless it is sticky, as `/tmp` is:
+  # then only an entry's owner can, and the directory's, who must be root here.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp unshared(dir) do
+    case File.stat(dir) do
+      {:ok, %File.Stat{mode: mode}} when (mode &&& 0o022) == 0 -> :ok
+      {:ok, %File.Stat{mode: mode, uid: 0}} when (mode &&& 0o1000) != 0 -> :ok
+      {:ok, _others_rename_in_it} -> {:error, :shared}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # A name left in `dir` would be a second one of the file, which nobody would look for: where it
+  # cannot be removed, neither name holds a secret.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp placed(file, dir) do
     with :ok <- File.mkdir(dir) do
       temporary = Path.join(dir, Path.basename(file))
+      linked = linked(dir, temporary, file)
+      _removed = File.rm(temporary)
 
-      dir
-      |> opened(temporary)
-      |> named(temporary, file)
-      |> cleaned(dir, temporary)
+      case {linked, File.rmdir(dir)} do
+        {:ok, {:error, reason}} ->
+          _removed = File.rm(file)
+          {:error, reason}
+
+        {linked, _removed} ->
+          linked
+      end
     end
   end
 
-  # Raw, so that the device answers for the file it opened, whatever has its name.
   # sobelow_skip ["Traversal.FileModule"]
-  defp opened(dir, temporary) do
+  defp linked(dir, temporary, file) do
     with :ok <- File.chmod(dir, 0o700),
-         do: :file.open(temporary, [:write, :exclusive, :raw, :binary])
+         {:ok, device} <- :file.open(temporary, [:write, :exclusive, :raw, :binary]),
+         private = private(device, temporary),
+         :ok <- :file.close(device),
+         :ok <- private,
+         do: File.ln(temporary, file)
   end
 
+  # Raw, so that the device answers for the file it opened.
   # sobelow_skip ["Traversal.FileModule"]
-  defp named({:ok, device}, temporary, file) do
+  defp private(device, temporary) do
     with :ok <- File.chmod(temporary, 0o600),
          :ok <- :file.sync(device),
-         {:ok, info} <- :file.read_file_info(device),
-         %File.Stat{mode: mode} = File.Stat.from_record(info),
-         true <- (mode &&& 0o077) == 0 || {:error, :shared},
-         :ok <- File.ln(temporary, file) do
-      {:ok, {file, device, identity(info)}}
-    else
-      {:error, reason} ->
-        _closed = :file.close(device)
-        {:error, reason}
+         {:ok, info} <- :file.read_file_info(device) do
+      if (File.Stat.from_record(info).mode &&& 0o077) == 0, do: :ok, else: {:error, :shared}
     end
   end
 
-  defp named(error, _temporary, _file), do: error
+  # Opened by its own name, once it has no other: a network filesystem keeps a file whose name goes
+  # while it is open under another one, and some number a file by its name.
+  defp held(file) do
+    with {:ok, device} <- :file.open(file, [:read, :write, :raw, :binary]),
+         {:ok, info} <- :file.read_file_info(device),
+         do: {:ok, {file, device, identity(info)}}
+  end
 
   @doc """
   Writes `contents` to the file that `create/1` made, and closes it. They go to that file alone:
   when it is at its path no more, nothing is written, not to what took its place either, and the
-  answer is `{:error, :enoent}`. After an error, `discard/1` it.
+  answer is `{:error, :enoent}`. After any other error, the file can hold them: `discard/1` it.
   """
   @spec fill(created(), iodata()) :: :ok | {:error, File.posix()}
   def fill({_file, device, _identity} = created, contents) do
-    with true <- in_place?(created) || {:error, :enoent},
+    with :ok <- in_place(created),
          :ok <- :file.write(device, contents),
          :ok <- :file.sync(device),
          do: :file.close(device)
   end
 
   @doc """
-  Closes the file that `create/1` made and removes it, with what a `fill/2` that failed wrote,
-  unless something took its place.
+  Closes the file that `create/1` made and removes it, with what a `fill/2` that failed wrote.
+  `:ok` says that it is removed. An error says that it can be there still, as on a disk that went
+  away: `{:error, :enoent}` where it is not at its path, and what took its place stays.
   """
   @spec discard(created()) :: :ok | {:error, File.posix()}
   # sobelow_skip ["Traversal.FileModule"]
   def discard({file, device, _identity} = created) do
     # Closed already where `fill/2` failed as it closed it.
     _closed = :file.close(device)
-    if in_place?(created), do: File.rm(file), else: :ok
+    with :ok <- in_place(created), do: File.rm(file)
   end
 
-  defp in_place?({file, _device, identity}) do
-    case :file.read_link_info(file) do
-      {:ok, info} -> identity(info) == identity
-      {:error, _reason} -> false
+  defp in_place({file, _device, identity}) do
+    with {:ok, info} <- :file.read_link_info(file) do
+      if identity(info) == identity, do: :ok, else: {:error, :enoent}
     end
   end
 

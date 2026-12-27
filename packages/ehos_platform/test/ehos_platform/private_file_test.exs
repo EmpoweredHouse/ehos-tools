@@ -61,6 +61,9 @@ defmodule EhosPlatform.PrivateFileTest do
 
   # EmpoweredHouse/ehos_contract#808: a file made before the secret it is for, which is given once.
   describe "create/1" do
+    # Whatever the umask of who runs the tests.
+    setup %{tmp_dir: dir}, do: File.chmod!(dir, 0o755)
+
     test "makes an empty file only its owner reads, which fill/2 then writes", %{tmp_dir: dir} do
       file = Path.join(dir, "key.json")
 
@@ -93,12 +96,25 @@ defmodule EhosPlatform.PrivateFileTest do
       assert dir |> File.ls!() |> Enum.sort() == ["key.json", "link.json"]
     end
 
+    # They could put a directory of their own in the place of the new one between two steps, and
+    # open the file in it first.
+    test "makes nothing where others can rename what is in the directory", %{tmp_dir: dir} do
+      # The last is sticky, but not root's: its owner can rename what is in it.
+      for mode <- [0o775, 0o757, 0o777, 0o1777] do
+        File.chmod!(dir, mode)
+        assert {mode, PrivateFile.create(Path.join(dir, "key.json"))} == {mode, {:error, :shared}}
+        assert File.ls!(dir) == []
+      end
+    end
+
     test "says why when the directory is not there", %{tmp_dir: dir} do
       assert PrivateFile.create(Path.join(dir, "missing/key.json")) == {:error, :enoent}
     end
   end
 
   describe "fill/2 and discard/1" do
+    setup %{tmp_dir: dir}, do: File.chmod!(dir, 0o755)
+
     test "leave what took the place of the file", %{tmp_dir: dir} do
       file = Path.join(dir, "key.json")
       {:ok, created} = PrivateFile.create(file)
@@ -106,7 +122,7 @@ defmodule EhosPlatform.PrivateFileTest do
       File.write!(file, "another's")
 
       assert PrivateFile.fill(created, "the key") == {:error, :enoent}
-      assert PrivateFile.discard(created) == :ok
+      assert PrivateFile.discard(created) == {:error, :enoent}
       assert File.read!(file) == "another's"
     end
 
@@ -121,12 +137,16 @@ defmodule EhosPlatform.PrivateFileTest do
       assert File.ls!(dir) == []
     end
 
-    test "say why when the file cannot be removed", %{tmp_dir: dir} do
-      {:ok, created} = PrivateFile.create(Path.join(dir, "key.json"))
-      File.chmod!(dir, 0o500)
+    # The file can hold the whole key then: a caller that says nobody has it says so wrongly.
+    test "say why when the file cannot be removed, or looked at", %{tmp_dir: dir} do
       on_exit(fn -> File.chmod!(dir, 0o700) end)
 
-      assert PrivateFile.discard(created) == {:error, :eacces}
+      for {name, mode} <- [{"removed.json", 0o500}, {"looked-at.json", 0o600}] do
+        {:ok, created} = PrivateFile.create(Path.join(dir, name))
+        File.chmod!(dir, mode)
+        assert {name, PrivateFile.discard(created)} == {name, {:error, :eacces}}
+        File.chmod!(dir, 0o700)
+      end
     end
   end
 

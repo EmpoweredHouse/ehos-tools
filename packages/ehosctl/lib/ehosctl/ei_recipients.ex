@@ -290,13 +290,13 @@ defmodule Ehosctl.EiRecipients do
     end
   end
 
-  # An exception on the way to EHOS, such as of a name that JSON cannot hold, leaves no file.
+  # Whatever stops the request, such as a name that JSON cannot hold, leaves no file.
   defp asked(created, ask) do
     ask.()
-  rescue
-    exception ->
+  catch
+    kind, reason ->
       _left = PrivateFile.discard(created)
-      reraise exception, __STACKTRACE__
+      :erlang.raise(kind, reason, __STACKTRACE__)
   end
 
   defp place(file, opts) do
@@ -308,8 +308,8 @@ defmodule Ehosctl.EiRecipients do
 
       {:error, :eexist} ->
         {:error, :invalid,
-         "#{Refusal.shown(file)} exists. ehosctl writes over no file. Remove it, or give " <>
-           "another file with --key-file. EHOS made no key."}
+         "#{Refusal.shown(file)} exists. ehosctl writes over no file. EHOS made no key. Give " <>
+           "another file with --key-file."}
 
       {:error, reason} ->
         {:error, :failed,
@@ -318,7 +318,10 @@ defmodule Ehosctl.EiRecipients do
     end
   end
 
-  defp why(:shared), do: "other users of this computer could read it there"
+  defp why(:shared),
+    do:
+      "others can write to its folder, or its disk keeps no permissions, so they could read the key"
+
   defp why(reason), do: reason |> :file.format_error() |> to_string()
 
   # EHOS's answer to a new key: what may be said of it, apart from the contents of its file, which
@@ -376,8 +379,8 @@ defmodule Ehosctl.EiRecipients do
          }}
 
       {:error, reason} ->
-        failure = unwritten(key, reason, options, installation)
-        {:error, :failed, removed_too(PrivateFile.discard(created), failure, options.key_file)}
+        left = left(reason, PrivateFile.discard(created), options.key_file)
+        {:error, :failed, unwritten(key, {reason, left}, options, installation)}
     end
   end
 
@@ -387,22 +390,22 @@ defmodule Ehosctl.EiRecipients do
     error
   end
 
-  # What was written before the failure can be the whole key.
-  defp removed_too(:ok, failure, _file), do: failure
+  # Who can have the key after a failure: nobody where nothing was written, as the file was not at
+  # its place, or where the file is removed. What was written otherwise can be the whole key.
+  defp left(:enoent, _discarded, _file), do: nobody()
+  defp left(_reason, :ok, _file), do: nobody()
 
-  defp removed_too({:error, reason}, failure, file),
+  defp left(_reason, {:error, reason}, file),
     do:
-      Failure.added(
-        failure,
-        " ehosctl cannot remove #{Refusal.shown(file)}, which can hold the key: #{why(reason)}. " <>
-          "Remove it."
-      )
+      "ehosctl cannot remove #{Refusal.shown(file)}, which can hold the key: #{why(reason)}. " <>
+        "Remove it."
 
-  defp unwritten(%{recipient: %{"name" => name}, kid: kid}, reason, options, installation) do
+  defp nobody, do: "EHOS gives a key file one time, so nobody can use this key."
+
+  defp unwritten(%{recipient: %{"name" => name}, kid: kid}, {reason, left}, options, installation) do
     Failure.new(
       "EHOS made the key #{Refusal.shown(kid)} for #{Refusal.shown(name)}, but ehosctl could " <>
-        "not write it to #{Refusal.shown(options.key_file)}: #{why(reason)}. EHOS gives a key " <>
-        "file one time, so nobody can use this key.",
+        "not write it to #{Refusal.shown(options.key_file)}: #{why(reason)}. #{left}",
       # A full stop, not a colon: the id of a key can start with a hyphen, which no command
       # ehosctl offers holds, and the advice says to remove the key without its command too.
       advice: "Remove this key with `ehosctl ei-recipients keys remove`, then add another one.",
