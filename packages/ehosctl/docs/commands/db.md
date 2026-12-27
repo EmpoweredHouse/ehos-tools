@@ -172,8 +172,13 @@ If the stop comes before `ehosctl` printed the values, it prints none. A second 
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
 `ehosctl` says on stderr how to end it.
 
-On macOS, a tunnel can wait at a terminal when SIGTERM goes to its whole process group, as
-`kill -- -<group>` sends. The terminal can then show no echo. Run `stty sane` to restore it.
+The terminal can show no echo after a stop in these cases:
+
+- On macOS, a tunnel waits at a terminal, and SIGTERM goes to its whole process group, as
+  `kill -- -<group>` sends.
+- The program that waits does not end, and `ehosctl` must stop the terminal session by force.
+
+Run `stty sane` to restore the terminal.
 
 `ehosctl` removes the password file and the CA file when the data session ends. If `ehosctl`
 cannot clean up, for example after SIGKILL, the next `ehosctl db connect` or `ehosctl db tunnel`
