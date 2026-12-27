@@ -147,6 +147,8 @@ defmodule Ehosctl.RefusalTest do
 
   # The codes refusals.md gives EHOS's API alone, for a pipeline's or a console's credential.
   @credential_codes ~w(deployment_identity no_console presented revoked)
+  # And those it gives EHOS's API alone for a recipient of the role `ei`.
+  @recipient_codes ~w(taken two_keys not_enabled)
 
   test "every sentence refusals.md gives a code is ehosctl's, word for word" do
     for {code, sentence} <- @sentences do
@@ -191,10 +193,10 @@ defmodule Ehosctl.RefusalTest do
     end
   end
 
-  test "an application answering with one of EHOS's credential codes is read as its own" do
+  test "an application answering with a code that EHOS alone gives is read as its own" do
     where = "https://shop.example.com"
 
-    for code <- @credential_codes do
+    for code <- @credential_codes ++ @recipient_codes do
       assert Refusal.application(%{status: 409, body: %{"error" => code}}, "orders.cancel", where) ==
                {:error, :failed, "#{where} answered HTTP 409: #{code}."}
 
