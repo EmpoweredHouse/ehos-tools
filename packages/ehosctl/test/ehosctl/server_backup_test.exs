@@ -396,7 +396,7 @@ defmodule Ehosctl.ServerBackupTest do
     test = self()
     cluster = Map.merge(%{ehos: @ehos, migration: "20261214101500", secret: nil}, changes)
 
-    stub(CommandRunnerMock, :run, fn "kubectl", args ->
+    stub(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit ->
       [verb, what | _rest] = args = command(args)
       send(test, {:step, "#{verb} #{what}"})
       {answer(args, cluster), 0}
@@ -404,7 +404,7 @@ defmodule Ehosctl.ServerBackupTest do
   end
 
   defp refute_cluster,
-    do: stub(CommandRunnerMock, :run, fn "kubectl", args -> flunk("ran #{inspect(args)}") end)
+    do: stub(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit -> flunk("ran #{inspect(args)}") end)
 
   defp answer(["get", "deployment" | _rest], cluster) do
     key = %{"name" => cluster.secret || "ehos-governance-db-app", "key" => "uri"}

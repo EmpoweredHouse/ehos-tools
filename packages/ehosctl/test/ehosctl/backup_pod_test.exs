@@ -15,6 +15,7 @@ defmodule Ehosctl.BackupPodTest do
 
   @image "ghcr.io/cloudnative-pg/postgresql:18.6@sha256:abc"
   @label "ehos.empowered.house/backup"
+  @run "0a1b2c3d4e5f6a7b"
 
   setup %{tmp_dir: dir} do
     File.mkdir_p!(Path.join(dir, "acme"))
@@ -143,7 +144,35 @@ defmodule Ehosctl.BackupPodTest do
       ]
     end
 
-    test "says why the pod did not start, does no work, and removes it", %{platform: platform} do
+    test "removes its own pod at the end, not the one of a backup that took the Lease", %{
+      platform: platform
+    } do
+      test = self()
+
+      stub_kubectl(fn
+        ["create", "-f", path] ->
+          [_policy, job] = JSON.decode!(File.read!(path))["items"]
+          send(test, {:made, job["metadata"]["labels"]["ehos.empowered.house/backup-run"]})
+          {"", 0}
+
+        ["delete", "job", selector | _rest] ->
+          send(test, {:deleted, selector})
+          {"", 0}
+
+        _args ->
+          {"", 0}
+      end)
+
+      assert BackupPod.with_pod(platform, @image, fn -> :copied end) == :copied
+
+      assert [{:deleted, "--selector=" <> @label <> "=true"}, {:made, run}, {:deleted, own}] =
+               received()
+
+      assert run =~ ~r/^[0-9a-f]{16}$/
+      assert own == "--selector=ehos.empowered.house/backup-run=" <> run
+    end
+
+    test "says why the pod did not get ready, does no work, and removes it", %{platform: platform} do
       test = self()
 
       stub_kubectl(fn args ->
@@ -158,7 +187,7 @@ defmodule Ehosctl.BackupPodTest do
 
       assert BackupPod.with_pod(platform, @image, fn -> flunk("there is no pod") end) ==
                {:error, :failed,
-                Failure.new("The pod of the backup did not start, so ehosctl made no backup.",
+                Failure.new("The pod of the backup did not get ready, so ehosctl made no backup.",
                   tool_output: [
                     {"kubectl", "error: timed out waiting for the condition\n"},
                     {"kubectl get pods", "ehosctl-backup-x 0/1 ImagePullBackOff\n"}
@@ -210,20 +239,20 @@ defmodule Ehosctl.BackupPodTest do
 
   describe "manifest/1" do
     test "has the policy before the Job, both with the label the clean-up finds" do
-      assert [policy, job] = BackupPod.manifest(@image)["items"]
+      assert [policy, job] = BackupPod.manifest(@image, @run)["items"]
       assert {policy["kind"], job["kind"]} == {"NetworkPolicy", "Job"}
 
       for object <- [policy, job] do
         assert object["metadata"] == %{
                  "name" => "ehosctl-backup",
                  "namespace" => "ehos-system",
-                 "labels" => %{@label => "true"}
+                 "labels" => %{@label => "true", "ehos.empowered.house/backup-run" => @run}
                }
       end
     end
 
     test "lets the pod reach DNS and the database alone" do
-      [policy, _job] = BackupPod.manifest(@image)["items"]
+      [policy, _job] = BackupPod.manifest(@image, @run)["items"]
       assert policy["spec"]["podSelector"] == %{"matchLabels" => %{@label => "true"}}
       assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
       refute Map.has_key?(policy["spec"], "ingress")
@@ -269,6 +298,26 @@ defmodule Ehosctl.BackupPodTest do
       refute inspect(container["command"]) =~ ~r/pg_dump|psql|DATABASE_URL/
     end
 
+    test "takes the connection from the environment, so that no argument shows the password" do
+      [container] = job()["template"]["spec"]["containers"]
+
+      assert for(
+               %{"name" => name, "valueFrom" => %{"secretKeyRef" => from}} <- container["env"],
+               do: {name, from["name"], from["key"]}
+             ) == [
+               {"PGHOST", "ehos-governance-db-app", "host"},
+               {"PGPORT", "ehos-governance-db-app", "port"},
+               {"PGDATABASE", "ehos-governance-db-app", "dbname"},
+               {"PGUSER", "ehos-governance-db-app", "username"},
+               {"PGPASSWORD", "ehos-governance-db-app", "password"}
+             ]
+    end
+
+    test "is ready once the database answers it" do
+      [container] = job()["template"]["spec"]["containers"]
+      assert container["readinessProbe"]["exec"]["command"] == ["pg_isready", "--quiet"]
+    end
+
     test "mounts the certificate of the database's CA without its key, and holds the server to it" do
       spec = job()["template"]["spec"]
       [container] = spec["containers"]
@@ -300,6 +349,34 @@ defmodule Ehosctl.BackupPodTest do
       assert BackupPod.migration(platform) == {:ok, "20261214101500"}
     end
 
+    test "gives its programs no address of the database, which holds the password", %{
+      platform: platform
+    } do
+      mock_kubectl(fn ["exec", _job, "--", "bash", "-c", query] ->
+        refute query =~ ~r/DATABASE_URL|PGPASSWORD/
+        {"20261214101500\n", 0}
+      end)
+
+      assert BackupPod.migration(platform) == {:ok, "20261214101500"}
+    end
+
+    test "is given up when the database does not answer, so the Lease is not kept", %{
+      platform: platform
+    } do
+      expect(CommandRunnerMock, :run_bounded, fn "kubectl", _args, 30_000 ->
+        {:error, :timeout}
+      end)
+
+      assert BackupPod.migration(platform) ==
+               {:error, :failed,
+                Failure.new("The cluster or EHOS's database gave no answer in time.",
+                  reason:
+                    "ehosctl stopped waiting, so that it does not block other ehosctl commands.",
+                  advice:
+                    "Make sure that ehosctl server tunnel is open, then run the command again."
+                )}
+    end
+
     test "fails when the database names none", %{platform: platform} do
       mock_kubectl(fn ["exec" | _rest] -> {"\n", 0} end)
 
@@ -325,7 +402,7 @@ defmodule Ehosctl.BackupPodTest do
              [kubectl, "--kubeconfig", kubeconfig, "--context", "ehos-acme"] ++
                ~w(--namespace ehos-system exec job/ehosctl-backup -- bash -c)
 
-    assert script =~ ~s(pg_dump --format=custom "$DATABASE_URL")
+    assert script =~ "pg_dump --format=custom |"
   end
 
   test "sum/1 takes one line, and neither two nor a cut one" do
@@ -336,7 +413,7 @@ defmodule Ehosctl.BackupPodTest do
   end
 
   defp job do
-    [_policy, job] = BackupPod.manifest(@image)["items"]
+    [_policy, job] = BackupPod.manifest(@image, @run)["items"]
     job["spec"]
   end
 
@@ -379,10 +456,16 @@ defmodule Ehosctl.BackupPodTest do
   end
 
   defp mock_kubectl(answer),
-    do: expect(CommandRunnerMock, :run, fn "kubectl", args -> args |> command() |> answer.() end)
+    do:
+      expect(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit ->
+        args |> command() |> answer.()
+      end)
 
   defp stub_kubectl(answer),
-    do: stub(CommandRunnerMock, :run, fn "kubectl", args -> args |> command() |> answer.() end)
+    do:
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit ->
+        args |> command() |> answer.()
+      end)
 
   # The arguments after those that name the cluster, the namespace and the time limit.
   defp command([option, _value | rest]) when option in ~w(--kubeconfig --context --namespace),

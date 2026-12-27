@@ -29,14 +29,30 @@ defmodule Ehosctl.BackupPod do
   @job "job/#{@name}"
   # The CloudNativePG Cluster of EHOS's chart, and the Secrets CloudNativePG makes for it.
   @cluster "ehos-governance-db"
-  @url_secret %{"name" => "ehos-governance-db-app", "key" => "uri"}
+  @owner_secret "ehos-governance-db-app"
+  @url_secret %{"name" => @owner_secret, "key" => "uri"}
+  # The variables of libpq, and the key of the owner's Secret that each one holds. The address of
+  # `@url_secret` is not used: as an argument of `pg_dump` it would show the password to each user
+  # of the server, in `/proc/<pid>/cmdline`, and libpq takes no address in `PGDATABASE`.
+  @connection [
+    {"PGHOST", "host"},
+    {"PGPORT", "port"},
+    {"PGDATABASE", "dbname"},
+    {"PGUSER", "username"},
+    {"PGPASSWORD", "password"}
+  ]
   @ca_secret "ehos-governance-db-ca"
   @ca_dir "/etc/ehos/database-ca"
 
-  # On the Job, its pod and the network policy: what the clean-up finds them by.
+  # On the Job, its pod and the network policy: what the clean-up finds them by. The first is on
+  # those of every backup, the second names the run that made them.
   @label "ehos.empowered.house/backup"
+  @run_label "ehos.empowered.house/backup-run"
 
+  # `--request-timeout` bounds a request, not a command that `kubectl exec` runs, so the program
+  # has a limit too: a query that waits for a lock would keep the installation's Lease.
   @request_timeout "--request-timeout=10s"
+  @limit 30_000
   @sign_every 30_000
   @silence_seconds 120
   # One sign, over a connection that may be gone: it is given up before the next is due.
@@ -56,14 +72,14 @@ defmodule Ehosctl.BackupPod do
   @dump """
   set -u; dir=$(mktemp -d) && mkfifo -m 600 "$dir/tap" || exit 1
   sha256sum <"$dir/tap" >"$dir/sum" & sum=$!
-  pg_dump --format=custom "$DATABASE_URL" | tee "$dir/tap"
+  pg_dump --format=custom | tee "$dir/tap"
   codes=("${PIPESTATUS[@]}"); wait "$sum"; summed=$?
   echo "ehos-sha256 $(cut -d' ' -f1 "$dir/sum")" >&2; rm -rf "$dir"
   [ "${codes[0]}" = 0 ] && [ "${codes[1]}" = 0 ] && [ "$summed" = 0 ]
   """
 
-  @migration ~s(psql --no-psqlrc --tuples-only --no-align "$DATABASE_URL" ) <>
-               ~s(--command='SELECT max(version\) FROM schema_migrations')
+  @migration "psql --no-psqlrc --tuples-only --no-align " <>
+               "--command='SELECT max(version) FROM schema_migrations'"
 
   @doc """
   The image of EHOS that runs, when it uses the database its chart makes; refused when it uses
@@ -143,22 +159,24 @@ defmodule Ehosctl.BackupPod do
        )}
 
   @doc """
-  Removes what an earlier backup left, makes the pod with `image`, waits until it runs, and
-  returns what `fun` returns, while it gives the pod its sign of life. The pod and its network
-  policy are removed after it, also when `fun` raises: when that fails, a warning says so, and
-  what `fun` returned stands.
+  Removes what an earlier backup left, makes the pod with `image`, waits until the database
+  answers it, and returns what `fun` returns, while it gives the pod its sign of life. The pod and
+  its network policy are removed after it, also when `fun` raises: when that fails, a warning says
+  so, and what `fun` returned stands. A run that lost the Lease removes its own pod alone, not
+  the one of the backup that took the Lease.
   """
   @spec with_pod(keyword(), String.t(), (-> result)) ::
           result | {:error, Output.kind(), Failure.message()}
         when result: term()
   def with_pod(platform, image, fun) do
-    with :ok <- cleared(platform) do
-      try do
-        with :ok <- made(platform, image), :ok <- running(platform), do: signed(platform, fun)
-      after
-        platform |> cleared() |> warned()
-      end
-    end
+    run = 8 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
+    with :ok <- cleared(platform, "#{@label}=true"), do: in_pod(platform, image, run, fun)
+  end
+
+  defp in_pod(platform, image, run, fun) do
+    with :ok <- made(platform, image, run), :ok <- ready(platform), do: signed(platform, fun)
+  after
+    platform |> cleared("#{@run_label}=#{run}") |> warned()
   end
 
   defp warned(:ok), do: :ok
@@ -171,40 +189,39 @@ defmodule Ehosctl.BackupPod do
       )
 
   # The pod first, and until it is gone: the policy is what bounds it.
-  defp cleared(platform) do
-    with {:ok, _output} <- removed(platform, "job"),
-         {:ok, _output} <- removed(platform, "networkpolicy"),
+  defp cleared(platform, selector) do
+    with {:ok, _output} <- removed(platform, "job", selector),
+         {:ok, _output} <- removed(platform, "networkpolicy", selector),
          do: :ok
   end
 
-  defp removed(platform, kind) do
-    kubectl(
+  defp removed(platform, kind, selector) do
+    waiting(
       platform,
-      ["delete", kind, "--selector=#{@label}=true", "--cascade=foreground"] ++
+      ["delete", kind, "--selector=#{selector}", "--cascade=foreground"] ++
         ["--wait", "--timeout=60s"],
-      # `--request-timeout` would cut the wait.
-      []
+      90_000
     )
   end
 
-  defp made(platform, image) do
+  defp made(platform, image, run) do
     TmpDir.with_tmp_dir("ehos-backup", fn dir ->
       path = Path.join(dir, "backup.json")
-      :ok = File.write(path, JSON.encode!(manifest(image)), [:exclusive])
+      :ok = File.write(path, JSON.encode!(manifest(image, run)), [:exclusive])
       with {:ok, _output} <- kubectl(platform, ["create", "-f", path]), do: :ok
     end)
   end
 
-  defp running(platform) do
+  defp ready(platform) do
     wait = ["wait", @job, "--for=jsonpath={.status.ready}=1", "--timeout=180s"]
 
-    case kubectl(platform, wait, []) do
+    case waiting(platform, wait, 200_000) do
       {:ok, _output} ->
         :ok
 
       {:error, kind, message} ->
         {:error, kind,
-         Failure.new("The pod of the backup did not start, so ehosctl made no backup.",
+         Failure.new("The pod of the backup did not get ready, so ehosctl made no backup.",
            tool_output: printed(message) ++ pods(platform)
          )}
     end
@@ -213,7 +230,8 @@ defmodule Ehosctl.BackupPod do
   defp printed(%Failure{tool_output: printed}), do: printed
   defp printed(_sentence), do: []
 
-  # Why it did not start, as far as the list of pods says it, such as `ImagePullBackOff`.
+  # Why it is not ready, as far as the list of pods says it, such as `ImagePullBackOff`. A pod that
+  # runs and is not ready does not reach the database.
   defp pods(platform) do
     case kubectl(platform, ["get", "pods", "--selector=#{@label}=true"]) do
       {:ok, output} -> [{"kubectl get pods", output}]
@@ -312,17 +330,17 @@ defmodule Ehosctl.BackupPod do
 
   @doc """
   The network policy and the Job, in the order they are made, so that the policy is there before
-  the pod is.
+  the pod is. `run` is the id of the backup that makes them.
   """
-  @spec manifest(String.t()) :: map()
-  def manifest(image),
-    do: %{"apiVersion" => "v1", "kind" => "List", "items" => [policy(), job(image)]}
+  @spec manifest(String.t(), String.t()) :: map()
+  def manifest(image, run),
+    do: %{"apiVersion" => "v1", "kind" => "List", "items" => [policy(run), job(image, run)]}
 
-  defp policy,
+  defp policy(run),
     do: %{
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "NetworkPolicy",
-      "metadata" => metadata(),
+      "metadata" => metadata(run),
       "spec" => %{
         "podSelector" => %{"matchLabels" => %{@label => "true"}},
         "policyTypes" => ["Ingress", "Egress"],
@@ -349,19 +367,23 @@ defmodule Ehosctl.BackupPod do
       }
     }
 
-  defp job(image),
+  defp job(image, run),
     do: %{
       "apiVersion" => "batch/v1",
       "kind" => "Job",
-      "metadata" => metadata(),
+      "metadata" => metadata(run),
       "spec" => %{
         "backoffLimit" => 0,
         "template" => %{"metadata" => %{"labels" => pod_labels()}, "spec" => pod(image)}
       }
     }
 
-  defp metadata,
-    do: %{"name" => @name, "namespace" => @namespace, "labels" => %{@label => "true"}}
+  defp metadata(run),
+    do: %{
+      "name" => @name,
+      "namespace" => @namespace,
+      "labels" => %{@label => "true", @run_label => run}
+    }
 
   # The database's network policy admits a pod by the first two. `app.kubernetes.io/name` is left
   # out, since the Service and the other policies of EHOS's console select their pods by it.
@@ -392,15 +414,14 @@ defmodule Ehosctl.BackupPod do
           "image" => image,
           "imagePullPolicy" => "IfNotPresent",
           "command" => ["bash", "-c", @wait],
-          "env" => [
-            %{"name" => "DATABASE_URL", "valueFrom" => %{"secretKeyRef" => @url_secret}},
-            # For libpq: the server is held to the CA, and to its name.
-            %{"name" => "PGSSLMODE", "value" => "verify-full"},
-            %{"name" => "PGSSLROOTCERT", "value" => @ca_dir <> "/ca.crt"},
-            # The server looks for a client only when it writes to it. A dump that waits for a
-            # lock would keep the locks it already holds, long after its pod ended.
-            %{"name" => "PGOPTIONS", "value" => "-c client_connection_check_interval=10s"}
-          ],
+          "env" => environment(),
+          # Ready once the database answers: a cluster can admit a new pod to the database only
+          # some seconds after the pod started.
+          "readinessProbe" => %{
+            "exec" => %{"command" => ["pg_isready", "--quiet"]},
+            "periodSeconds" => 5,
+            "timeoutSeconds" => 5
+          },
           "resources" => %{
             "requests" => %{"cpu" => "50m", "memory" => "64Mi"},
             "limits" => %{"memory" => "512Mi", "ephemeral-storage" => "64Mi"}
@@ -429,9 +450,34 @@ defmodule Ehosctl.BackupPod do
       ]
     }
 
-  defp kubectl(platform, args, timeout \\ [@request_timeout]) do
-    with {:ok, target} <- target(platform),
-         do: "kubectl" |> target.runner.run(in_namespace(target, timeout ++ args)) |> answered()
+  defp environment do
+    connection =
+      for {variable, key} <- @connection do
+        reference = %{"name" => @owner_secret, "key" => key}
+        %{"name" => variable, "valueFrom" => %{"secretKeyRef" => reference}}
+      end
+
+    connection ++
+      [
+        # The server is held to the CA, and to its name.
+        %{"name" => "PGSSLMODE", "value" => "verify-full"},
+        %{"name" => "PGSSLROOTCERT", "value" => @ca_dir <> "/ca.crt"},
+        # The server looks for a client only when it writes to it. A dump that waits for a lock
+        # would keep the locks it already holds, long after its pod ended.
+        %{"name" => "PGOPTIONS", "value" => "-c client_connection_check_interval=10s"}
+      ]
+  end
+
+  defp kubectl(platform, args), do: waiting(platform, [@request_timeout | args], @limit)
+
+  # A `kubectl` that waits for the cluster, which `--request-timeout` would cut, for `limit`
+  # milliseconds at most.
+  defp waiting(platform, args, limit) do
+    with {:ok, target} <- target(platform) do
+      "kubectl"
+      |> target.runner.run_bounded(in_namespace(target, args), limit)
+      |> answered()
+    end
   end
 
   defp target(platform) do
@@ -444,6 +490,14 @@ defmodule Ehosctl.BackupPod do
 
   defp answered({output, 0}), do: {:ok, output}
   defp answered({:error, :not_found}), do: no_kubectl()
+
+  defp answered({:error, :timeout}),
+    do:
+      {:error, :failed,
+       Failure.new("The cluster or EHOS's database gave no answer in time.",
+         reason: "ehosctl stopped waiting, so that it does not block other ehosctl commands.",
+         advice: "Make sure that ehosctl server tunnel is open, then run the command again."
+       )}
 
   defp answered({output, status}),
     do:

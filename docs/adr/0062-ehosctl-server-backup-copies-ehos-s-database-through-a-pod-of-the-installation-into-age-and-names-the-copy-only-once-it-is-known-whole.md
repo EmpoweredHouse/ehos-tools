@@ -54,8 +54,10 @@ Chosen: **1.1, 2.1, 3.1 and 4.1.**
 
 **The pod.** A Job in `ehos-system` runs the image of the database's primary, behind a network
 policy that is made first and admits DNS and the database alone. Its container only waits;
-`pg_dump` runs through `kubectl exec`, so its output reaches `ehosctl` and no log. Its labels are
-those the database's policy admits and one of its own, never `app.kubernetes.io/name`, by which
+`pg_dump` runs through `kubectl exec`, so its output reaches `ehosctl` and no log. It takes the
+address and the password of the database from its environment, never from its arguments, which
+each user of the server can read. The pod's labels are
+those the database's policy admits and its own, never `app.kubernetes.io/name`, by which
 EHOS's Service and other policies select.
 
 **The stream.** `kubectl` writes into `age` on the operator's computer. `ehosctl` keeps the status

@@ -94,6 +94,10 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
       dumps(cluster) == 1
     end)
 
+    # Each user of the server reads the arguments of the programs that run on it.
+    assert arguments(cluster) =~ "pg_dump --format=custom"
+    refute arguments(cluster) =~ password(cluster)
+
     kill!(ehosctl)
     assert [_pod] = running(cluster)
 
@@ -118,6 +122,24 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
 
     kubectl!(cluster.kubeconfig, ["exec", "job/ehosctl-backup", "--", "bash", "-c", connect]) =~
       "yes"
+  end
+
+  # What `/proc` shows of the programs in the pod, without the program that reads it.
+  defp arguments(cluster) do
+    read = "for file in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <\"$file\"; echo; done 2>/dev/null"
+    kubectl!(cluster.kubeconfig, ["exec", "job/ehosctl-backup", "--", "bash", "-c", read])
+  end
+
+  defp password(cluster) do
+    path = "--output=jsonpath={.data.password}"
+
+    password =
+      cluster.kubeconfig
+      |> kubectl!(["get", "secret", "ehos-governance-db-app", path])
+      |> Base.decode64!()
+
+    assert byte_size(password) > 8
+    password
   end
 
   defp left_in(cluster),
