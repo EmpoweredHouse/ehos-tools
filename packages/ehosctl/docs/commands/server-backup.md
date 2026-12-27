@@ -143,8 +143,3 @@ With `--json`, the command prints what the JSON file holds, and these fields:
 - [Upgrade EHOS on the server](upgrade.md)
 - [The server under an installation](server.md)
 - [Give an installation to another installation administrator in a file](server-export.md)
-
-## Background
-
-- [T-62](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0062-ehosctl-server-backup-copies-ehos-s-database-through-a-pod-of-the-installation-into-age-and-names-the-copy-only-once-it-is-known-whole.md):
-  the pod, the two files, and how the command knows that a copy is whole.
