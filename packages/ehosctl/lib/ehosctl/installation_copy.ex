@@ -333,10 +333,10 @@ defmodule Ehosctl.InstallationCopy do
   # because the names of many take gigabytes in `:erl_tar`'s table.
   defp readable(tar), do: readable(tar, 0, 0)
 
+  defp readable(_tar, members, _headers) when members > @max_files, do: too_many()
+
   # The first empty block ends a tar, or makes `:erl_tar` refuse it.
   defp readable(<<0::size(512)-unit(8), _rest::binary>>, _members, _headers), do: :ok
-
-  defp readable(_tar, members, _headers) when members > @max_files, do: too_many()
 
   defp readable(<<block::binary-size(512), rest::binary>>, members, headers) do
     with true <- header?(block),

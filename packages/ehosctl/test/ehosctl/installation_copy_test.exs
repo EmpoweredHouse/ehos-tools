@@ -210,6 +210,12 @@ defmodule Ehosctl.InstallationCopyTest do
     Process.exit(writer, :kill)
   end
 
+  test "refuses one file more than the limit, which the manifest counts to" do
+    files = fn count -> for n <- 1..count, into: "", do: header("office/#{n}", 0, "0", "") end
+    assert {:ok, @manifest, _files} = InstallationCopy.unpack(copy(files.(999)))
+    assert InstallationCopy.unpack(copy(files.(1_000))) == too_many()
+  end
+
   test "refuses many members before their names take memory" do
     many = String.duplicate(header(String.duplicate("a", 100), 0, "0", ""), 50_000)
     packed = copy(many)
@@ -221,10 +227,7 @@ defmodule Ehosctl.InstallationCopyTest do
         InstallationCopy.unpack(packed)
       end)
 
-    assert Task.await(refused) ==
-             {:error,
-              "The copy holds more than 1000 files, more than an installation's folder. " <>
-                "ehosctl reads none of it."}
+    assert Task.await(refused) == too_many()
   end
 
   test "refuses a header with a value that is no number" do
@@ -245,6 +248,12 @@ defmodule Ehosctl.InstallationCopyTest do
       {:error,
        "#{dir} holds more than #{limit}, and ehosctl server import refuses such a copy. Move " <>
          "what does not belong to the installation out of the directory."}
+
+  defp too_many,
+    do:
+      {:error,
+       "The copy holds more than 1000 files, more than an installation's folder. ehosctl reads " <>
+         "none of it."}
 
   defp appended(file) do
     :ok = :file.write(file, "a line\n")
