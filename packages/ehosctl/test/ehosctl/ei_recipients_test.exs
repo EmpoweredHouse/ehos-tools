@@ -113,8 +113,9 @@ defmodule Ehosctl.EiRecipientsTest do
 
         assert said =~
                  "\n\nThe installation does not run the role ei, so no recipient can read. The " <>
-                   "operator turns the role on with `ehosctl upgrade --ei --installation local`, " <>
-                   "or, on the newest EHOS, with `ehosctl install --ei --installation local`.\n"
+                   "operator turns the role on with `ehosctl install --version VERSION --ei " <>
+                   "--installation local`. VERSION is the version of EHOS that runs, which " <>
+                   "`ehosctl versions --installation local` shows.\n"
       end
     end
 

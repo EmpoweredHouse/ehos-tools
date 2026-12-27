@@ -304,9 +304,9 @@ cluster.
 Production data then leaves the installation. Before you turn the role on, make sure that the data
 processing agreement of your company covers the recipient. EHOS does not check this.
 
-1. If the installation runs the newest release of EHOS, run
-   `ehosctl install --installation acme --ei`. If a newer release is there, run
-   `ehosctl upgrade --installation acme --ei`.
+1. To keep the version of EHOS that runs, run
+   `ehosctl install --installation acme --version VERSION --ei`. `ehosctl versions` shows VERSION. To
+   move to a newer release at the same time, run `ehosctl upgrade --installation acme --ei`.
 2. If `ehosctl` prints a DNS record under the address of the role, make that record at your DNS
    provider. Recipients cannot reach the role before it exists.
 3. Back up the [pseudonym key](#back-up-the-pseudonym-key).
