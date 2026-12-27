@@ -136,7 +136,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
         sign_in: %{"absolute" => "30d"},
         four_eyes: false,
         allowed_domains: ["client.example"],
-        second_factor_key_secret: "ehos-second-factor-key-restored"
+        second_factor_key_secret: "ehos-second-factor-key-restored",
+        own_secrets: %{"secrets.seal.existingSecret" => "office-seal"}
       })
 
       secret = mock_secret_created()
@@ -203,6 +204,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert server[:four_eyes] == false
       assert server[:allowed_domains] == ["client.example"]
       assert server[:second_factor_key_secret] == "ehos-second-factor-key-restored"
+      assert server[:own_secrets] == %{"secrets.seal.existingSecret" => "office-seal"}
 
       # The password reached the temporary file alone, which only this user could read and which
       # is gone.
@@ -496,20 +498,19 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
     } do
       FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.50.0")])
 
-      runs(%{
-        running: %{@running | "version" => "0.50.0"},
-        ei: true,
-        ei_pseudonym_key_secret: "office-pseudonyms",
-        ei_cursor_key_secret: "office-cursors"
-      })
+      own = %{
+        "ei.pseudonymKey.existingSecret" => "office-pseudonyms",
+        "ei.cursorKey.existingSecret" => "office-cursors"
+      }
+
+      runs(%{running: %{@running | "version" => "0.50.0"}, ei: true, own_secrets: own})
 
       mock_secret_created()
 
       assert {0, _stdout, _stderr} = ehosctl(argv, opts)
       assert_received {:server, server}
       assert server[:ei] == true
-      assert server[:ei_pseudonym_key_secret] == "office-pseudonyms"
-      assert server[:ei_cursor_key_secret] == "office-cursors"
+      assert server[:own_secrets] == own
     end
 
     # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.
@@ -798,10 +799,11 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             own_secrets: %{},
              ei: nil,
-             ei_pseudonym_key_secret: nil,
-             ei_cursor_key_secret: nil,
              warnings: [],
+             failed_seal: nil,
+             unchecked: [],
              revision: 3,
              last: nil
            },

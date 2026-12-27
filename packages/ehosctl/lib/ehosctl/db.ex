@@ -121,7 +121,8 @@ defmodule Ehosctl.Db do
 
   defp run(:connect, psql, session, app, env, level, _json?) do
     Output.aside(Output.outcome(:done, opened(session, app, env, level) <> " psql starts."))
-    Ehosctl.Runner.current().foreground(psql, [], DataSession.libpq(session))
+    status = Ehosctl.Runner.current().foreground(psql, [], DataSession.libpq(session))
+    if stopped?(), do: Output.stopped(), else: status
   end
 
   # Under `--json`, the one document is printed whole before the wait, so a script reads it while
@@ -139,25 +140,45 @@ defmodule Ehosctl.Db do
 
     seconds = max(DateTime.diff(session.expires_at, Ehosctl.Clock.current().now()), 1)
     wait(terminal?, json?, sleep, seconds, session.id)
-    0
+  end
+
+  # A stop that came while EHOS opened the session, before there was a wait to end; or one that
+  # ended a program at a terminal, which `Ehosctl.Runner` leaves for its caller.
+  defp stopped? do
+    receive do
+      {Ehosctl.Stop, :stopped} -> true
+    after
+      0 -> false
+    end
+  end
+
+  defp not_stopped, do: if(stopped?(), do: Output.stopped(), else: :ok)
+
+  defp stopped_in_cleanup(result) do
+    if result != Output.stopped() and stopped?(), do: Output.stopped(), else: result
   end
 
   # At a terminal, Ctrl-C ends the wait, and a session that ends sooner is said there. Without
   # one, as in a script, the wait lasts until the session's end, or until a tunnel says that it
-  # ended (`printer/1`), or until the process is stopped, and then EHOS ends it at its time.
-  defp wait(true, false, sleep, seconds, _id),
-    do: Ehosctl.Runner.current().foreground(sleep, [Integer.to_string(seconds)], [])
+  # ended (`printer/1`), or until `ehosctl` is stopped (`Ehosctl.Stop`), which exits 143.
+  defp wait(true, false, sleep, seconds, _id) do
+    Ehosctl.Runner.current().foreground(sleep, [Integer.to_string(seconds)], [])
+    if stopped?(), do: Output.stopped(), else: 0
+  end
 
   # Under `--json`, all that the wait's terminal shows goes to stderr, so a key that the person
   # types, or the `^C` that ends the wait, cannot follow the JSON document on stdout.
-  defp wait(true, true, sleep, seconds, _id),
-    do: Ehosctl.Runner.current().foreground_on_stderr(sleep, [Integer.to_string(seconds)], [])
+  defp wait(true, true, sleep, seconds, _id) do
+    Ehosctl.Runner.current().foreground_on_stderr(sleep, [Integer.to_string(seconds)], [])
+    if stopped?(), do: Output.stopped(), else: 0
+  end
 
   defp wait(false, _json?, _sleep, seconds, id) do
     receive do
-      {:data_session_ended, ^id} -> :ok
+      {:data_session_ended, ^id} -> 0
+      {Ehosctl.Stop, :stopped} -> Output.stopped()
     after
-      seconds * 1000 -> :ok
+      seconds * 1000 -> 0
     end
   end
 
@@ -428,14 +449,25 @@ defmodule Ehosctl.Db do
          {:ok, seconds} <- ttl_seconds(ttl),
          :ok <- terminal(command, tunnel(parsed, installation)),
          {:ok, program} <- program(command, tunnel(parsed, installation)),
+         # From before EHOS opens the session until the VM halts, a stop ends the wait, not
+         # `ehosctl`, so the session is ended below, also when the stop comes twice.
+         :ok <- Ehosctl.Stop.current().arm(),
+         # A stop already told before EHOS is asked opens no session; a later one ends it below.
+         :ok <- not_stopped(),
          {:ok, session} <- DataSession.open(installation, app, env, level, seconds, opts),
          {:ok, session} <- DataSession.listen(session, printer(session), opts) do
-      # Whatever happens to the program, the session ends here, and its files go.
-      try do
-        run(command, program, session, app, env, level, parsed.flags[:json] == true)
-      after
-        Output.aside(DataSession.close(session, opts))
-      end
+      # Whatever happens to the program, the session ends here, and its files go. A stop that comes
+      # while EHOS ends the session still makes the command's result a stop.
+      result =
+        try do
+          if stopped?(),
+            do: Output.stopped(),
+            else: run(command, program, session, app, env, level, parsed.flags[:json] == true)
+        after
+          Output.aside(DataSession.close(session, opts))
+        end
+
+      stopped_in_cleanup(result)
     end
   end
 

@@ -470,10 +470,47 @@ their run makes or changes the key.
 
 If you restore a copy of the governance database on a new server, EHOS needs the key that it took when
 the copy was made. Put it in a Secret of your own, and name the Secret in the chart's
-`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. If the key is
-lost for good, [accept a new one](ei-recipients.md#show-or-replace-the-pseudonym-key). `install` and
-`upgrade` have no option for the name. They keep it, and they keep the name in
-`ei.cursorKey.existingSecret` too.
+`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
+`upgrade` have no option for the name. They keep it, as the next section says.
+
+If the key is lost for good, [accept a new one](ei-recipients.md#show-or-replace-the-pseudonym-key).
+
+## Keep the other keys of EHOS in Secrets of your own
+
+The chart can also take these keys from Secrets that you make.
+
+If EHOS runs already, first copy its present key into your Secret. With another key, OpenBao cannot
+open its data, and EHOS refuses the credentials that it signed before. Do not change the key of
+OpenBao with Helm by hand: `ehosctl` cannot change that key yet.
+
+Name each Secret with Helm in the value of the chart. The README of the chart says which fields each
+Secret has:
+
+| Value of the chart | What the Secret holds |
+| --- | --- |
+| `secrets.seal.existingSecret` | the key that unseals OpenBao |
+| `governance.signingKeys.existingSecret` | the keys that sign the credentials of EHOS |
+| `governance.secretKeyBase.existingSecret` | the key that signs the sessions of the console |
+| `mcp.requestState.existingSecret` | the key that the pods of the MCP server share |
+| `telemetry.store.existingSecret` | the passwords of the telemetry store |
+| `ei.pseudonymKey.existingSecret` | the pseudonym key of the role `ei` |
+| `ei.cursorKey.existingSecret` | the key that the pods of the role `ei` share |
+
+`install`, `upgrade` and the commands that change the list of external databases keep these names.
+They also keep `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`, the ids of the keys of
+OpenBao.
+
+Give each name to Helm with `--set-string`. Helm can store a value from `--set` as a number, and a
+long number can change. If `ehosctl` cannot read a name exactly, it refuses and changes nothing.
+
+The commands take the names from the last revision that Helm deployed. If a later revision failed
+and set another name, they warn you and do not keep that name. If that revision changed the key of
+OpenBao, or left its Secret or an id out, the commands refuse and change nothing: OpenBao can use
+the new key already.
+
+Helm keeps 10 revisions by default, and the commands read the last 20 at most. If they could not
+read each revision after the last deployed one, they warn you and ask before they go on. With
+`--yes`, they do not ask. A run with no answer changes nothing.
 
 ## What install refuses
 
@@ -489,7 +526,9 @@ release, in its last deployed revision.
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
   `install` refuses, and says how to end it.
-- If a later revision failed, `install` says so, and installs.
+- If a later revision failed, `install` says so, and installs. If that revision changed the key of
+  OpenBao, or `ehosctl` cannot read it, `install` refuses.
+- If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 
 ## Next steps
 

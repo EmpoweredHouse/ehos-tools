@@ -89,8 +89,8 @@ defmodule Ehosctl.UpgradeTest do
       Process.get({__MODULE__, :second_factor_key})
     end
 
-    def ei_pseudonym_key(name, _opts) do
-      send(self(), {:ei_pseudonym_key, name})
+    def ei_pseudonym_key(own, _opts) do
+      send(self(), {:ei_pseudonym_key, own})
       Process.get({__MODULE__, :ei_pseudonym_key})
     end
 
@@ -465,7 +465,8 @@ defmodule Ehosctl.UpgradeTest do
       assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
       refute_received {:ei_pseudonym_key, _name}
 
-      runs(recorded("0.7.0"), %{ei: true, ei_pseudonym_key_secret: "office-key"})
+      own = %{"ei.pseudonymKey.existingSecret" => "office-key"}
+      runs(recorded("0.7.0"), %{ei: true, own_secrets: own})
 
       assert ehosctl(~w(upgrade), opts) ==
                {0,
@@ -481,7 +482,7 @@ defmodule Ehosctl.UpgradeTest do
                   ehosctl install --installation trial --version 0.7.0
                 """, ""}
 
-      assert_received {:ei_pseudonym_key, "office-key"}
+      assert_received {:ei_pseudonym_key, ^own}
       assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
     end
 
@@ -505,6 +506,34 @@ defmodule Ehosctl.UpgradeTest do
                   "changed nothing.\n"}
 
       assert said() == []
+    end
+
+    # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
+    test "asks before it goes on over revisions it did not check, with no migration", %{
+      github: github,
+      opts: opts
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.7.0", %{"migrates" => false}),
+        release("0.6.0", %{"migrates" => false})
+      ])
+
+      runs(recorded("0.6.0"), %{
+        unchecked: [5],
+        warnings: [{"ehosctl did not check revision 5 of Helm.", "Finish that change first."}]
+      })
+
+      test_pid = self()
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test_pid, {:asked, question})
+        "n\n"
+      end)
+
+      assert {0, stdout, stderr} = ehosctl(~w(upgrade), opts)
+      assert stdout =~ "ehosctl changed nothing."
+      assert stderr =~ "ehosctl did not check revision 5 of Helm."
+      assert said() == [{:asked, "Install EHOS all the same? [y/N] "}]
     end
 
     test "frames the notes as another program's text, a line a terminal would act on escaped", %{
@@ -1266,7 +1295,8 @@ defmodule Ehosctl.UpgradeTest do
     end
 
     test "keeps it and says where it runs, and the flags stop and start it", %{opts: opts} do
-      runs(recorded("0.50.0"), %{ei: true, ei_pseudonym_key_secret: "office-key"})
+      own = %{"ei.pseudonymKey.existingSecret" => "office-key"}
+      runs(recorded("0.50.0"), %{ei: true, own_secrets: own})
 
       assert ehosctl(~w(upgrade --yes), opts) ==
                {0,
@@ -1277,8 +1307,7 @@ defmodule Ehosctl.UpgradeTest do
                 ), ""}
 
       assert said() == [
-               {:server,
-                install(opts, "trial", "0.51.0", ei: true, ei_pseudonym_key_secret: "office-key")}
+               {:server, install(opts, "trial", "0.51.0", ei: true, own_secrets: own)}
              ]
 
       assert ehosctl(~w(upgrade --no-ei --yes), opts) ==
@@ -1290,8 +1319,7 @@ defmodule Ehosctl.UpgradeTest do
                 ), ""}
 
       assert said() == [
-               {:server,
-                install(opts, "trial", "0.51.0", ei: false, ei_pseudonym_key_secret: "office-key")}
+               {:server, install(opts, "trial", "0.51.0", ei: false, own_secrets: own)}
              ]
 
       runs(recorded("0.50.0"), %{ei: false})
@@ -2122,6 +2150,24 @@ defmodule Ehosctl.UpgradeTest do
            ]
   end
 
+  # ehos-tools#1804: with another key or id, OpenBao cannot read its data.
+  test "upgrade keeps the other Secrets of the installation's own", %{opts: opts, github: github} do
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.49.0", %{"migrates" => false}),
+      release("0.48.0", %{"migrates" => false})
+    ])
+
+    own = %{
+      "secrets.seal.existingSecret" => "office-seal",
+      "secrets.seal.currentKeyId" => "ehos-2"
+    }
+
+    runs(recorded("0.48.0"), %{own_secrets: own})
+
+    assert {0, _moved, ""} = ehosctl(~w(upgrade --yes), opts)
+    assert said() == [{:server, install(opts, "trial", "0.49.0", own_secrets: own)}]
+  end
+
   # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
   describe "upgrade's GitHub App owner" do
     setup %{github: github} do
@@ -2266,10 +2312,11 @@ defmodule Ehosctl.UpgradeTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             own_secrets: %{},
              ei: nil,
-             ei_pseudonym_key_secret: nil,
-             ei_cursor_key_secret: nil,
              warnings: [],
+             failed_seal: nil,
+             unchecked: [],
              revision: 3,
              last: nil
            },
@@ -2303,9 +2350,8 @@ defmodule Ehosctl.UpgradeTest do
         external_databases: nil,
         external_under_development: nil,
         second_factor_key_secret: nil,
+        own_secrets: %{},
         ei: nil,
-        ei_pseudonym_key_secret: nil,
-        ei_cursor_key_secret: nil,
         smtp_password: nil,
         github_app: nil,
         token: "ghp_token",

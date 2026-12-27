@@ -41,6 +41,9 @@ defmodule EhosApp.Review do
     * `:command` - the `EhosApp.Command` used by the Codex plugin check
     * `:claude` - the `EhosApp.Claude` that `EhosApp.Plugins.check/2` asks, `EhosApp.ClaudeImpl`
       unless given
+    * `:other_repository` - `{module, opts}`, an `EhosApp.Review.OtherRepository` that `gate/2`
+      asks about a working tree of another repository than the session's project, with `opts`;
+      unless given, the gate looks for the tree's mark there as for any other
   """
   @type option ::
           {:marks, String.t()}
@@ -51,6 +54,7 @@ defmodule EhosApp.Review do
           | {:claude, module()}
           | {:harness, :codex}
           | {:command, module()}
+          | {:other_repository, {module(), keyword()}}
 
   @defaults [
     marks: "ehos-app-review",
@@ -226,6 +230,17 @@ defmodule EhosApp.Review do
   Anything the gate cannot understand is refused rather than let through: the hook exists to stop
   unreviewed pull requests, not to guess.
 
+  Text that a command only writes does not open a pull request: a comment, and a quoted word or
+  the body of a quoted heredoc (`<<'EOF'`) of `cat`, `tee` or `echo` whose output goes to no
+  other command, when no program in the command may run text or a file and the shell expands
+  nothing in it (`EhosApp.Review.Shell.mask/1`). Any other text, such as `bash -c '…'` or an
+  unquoted heredoc, is read as a command.
+
+  With `:other_repository`, a working tree of another repository than the session's project
+  (another git common directory) is not checked for a mark: once the command passes every other
+  check here, the option's module decides, as `EhosApp.Review.OtherRepository` says. ehos-tools
+  hands a checkout of eh-os to eh-os's own gate this way.
+
   A command that opens a pull request is refused, too, while the machine holds older plugins than
   the `.claude/settings.json` of the session's project pins, or no install that a session there
   loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-53): the reviews
@@ -248,19 +263,19 @@ defmodule EhosApp.Review do
   def gate(json, opts \\ []) do
     with {:ok, input} <- decode(json),
          {:ok, command} <- command(input) do
-      readable(fn -> gate_command(input, command, opts) end)
+      readable(fn -> gate_command(json, input, command, opts) end)
     end
   end
 
-  defp gate_command(input, command, opts) do
+  defp gate_command(json, input, command, opts) do
     with :ok <- not_too_long(command) do
-      gate_opening(input, command, openings(command), opts)
+      gate_opening({json, input}, command, openings(command), opts)
     end
   end
 
-  defp gate_opening(_input, _command, [], _opts), do: :ok
+  defp gate_opening(_hook, _command, [], _opts), do: :ok
 
-  defp gate_opening(input, command, [start | _later], opts) do
+  defp gate_opening({json, input}, command, [start | _later], opts) do
     if names_other_branch_or_repo?(command, start) do
       {:error,
        "the review mark covers the checked-out HEAD alone; open the pull request from " <>
@@ -270,9 +285,31 @@ defmodule EhosApp.Review do
 
       with :ok <- head_stays(before),
            {:ok, dir} <- dir_before(input["cwd"], before),
-           :ok <- check(dir, opts),
            {:ok, _notes} <- plugins(Keyword.get(opts, :project, "."), opts),
-           do: :ok
+           do: check_tree(dir, json, opts)
+    end
+  end
+
+  # The tree's mark, or, for a tree of another repository than the session's project, the
+  # answer of the caller's `:other_repository`, when it gives one.
+  defp check_tree(dir, json, opts) do
+    case Keyword.get(opts, :other_repository) do
+      nil -> check(dir, opts)
+      other -> check_tree(dir, json, other, opts)
+    end
+  end
+
+  # Two working trees are of one repository when they share git's common directory, as every
+  # worktree of a repository does.
+  defp check_tree(dir, json, {module, other_opts}, opts) do
+    with {:ok, theirs} <- git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+         {:ok, ours} <-
+           git(Keyword.get(opts, :project, "."), [
+             "rev-parse",
+             "--path-format=absolute",
+             "--git-common-dir"
+           ]) do
+      if theirs == ours, do: check(dir, opts), else: module.check(dir, json, other_opts)
     end
   end
 
@@ -424,12 +461,14 @@ defmodule EhosApp.Review do
   # the subcommand cannot be told from a value without parsing the shell. So the first word
   # after `pr` is gh's subcommand only when no flag comes before it and it is one of gh's
   # (`create`, `new`, `checkout`, `view`, …); otherwise the command opens a pull request if
-  # `create` or `new` comes anywhere after `gh pr` in it. That errs towards refusing.
+  # `create` or `new` comes anywhere after `gh pr` in it. That errs towards refusing. Text the
+  # command only writes, such as a quoted heredoc that `cat` writes to a file, is blanked first
+  # (`EhosApp.Review.Shell.mask/1`, ehos-tools#1803), at the same positions.
   @pr_subcommands ~w(create new checkout view list status diff merge close reopen edit comment
                      review ready checks lock unlock revert update-branch)
 
   defp openings(command) do
-    for words <- simple_commands(command),
+    for words <- command |> EhosApp.Review.Shell.mask() |> simple_commands(),
         {at, after_pr, last} <- gh_pr(words, ["create", "new"]),
         subcommand?(after_pr, ["create", "new"], at, last),
         do: at
