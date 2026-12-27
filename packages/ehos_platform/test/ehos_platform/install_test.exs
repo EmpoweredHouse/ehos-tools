@@ -40,6 +40,8 @@ defmodule EhosPlatform.InstallTest do
   @ca_pem File.read!("test/support/fixtures/certificates/ca-excluding-ip.pem")
   @names_only_pem File.read!("test/support/fixtures/certificates/ca-names-only.pem")
   @example_org_pem File.read!("test/support/fixtures/certificates/ca-example-org.pem")
+  # One for a host of sslip.io that a person chose, not `ehos.<address>`.
+  @own_sslip_pem File.read!("test/support/fixtures/certificates/ca-own-sslip.pem")
   # The installation's CA for another host, as it was before `--host` moved it (eh-os D-124).
   @other_host_pem File.read!("test/support/fixtures/certificates/ca-other-host.pem")
   @host "ehos.152-70-8-238.sslip.io"
@@ -2282,7 +2284,34 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) == {:ok, running(dir, ei: [])}
     end
 
+    test "names the pseudonym key as new after a failed run, also when a run without the role came between",
+         %{opts: opts, dir: dir} do
+      with_role = Keyword.put(opts, :ei, true)
+
+      record_calls([
+        {{:kubectl, ["get", "clusters.postgresql.cnpg.io"]}, {"The connection was refused", 1}}
+        | key_answers(nil, @pseudonym, "ehos-ei-pseudonym-key")
+      ])
+
+      assert {:error, _failed} = Install.server(with_role)
+
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir)}
+      assert Install.server(with_role) == {:ok, running(dir, ei: [new?: true])}
+      assert Install.server(with_role) == {:ok, running(dir, ei: [])}
+    end
+
     # The names under an sslip.io host, and under one with public certificates, resolve already.
+    test "says no DNS record for the role ei under any host of sslip.io", %{opts: opts} do
+      record_calls([
+        {{:kubectl, ["get", "secret", "ehos-local-ca"]}, {Base.encode64(@own_sslip_pem), 0}}
+      ])
+
+      host = "acme.152-70-8-238.sslip.io"
+      assert {:ok, report} = opts |> Keyword.merge(ei: true, host: host) |> Install.server()
+      assert List.last(report.values) == {"Role ei", "https://ei.#{host}/"}
+    end
+
     test "says which DNS record the role ei needs under a host of the company's own", %{
       opts: opts
     } do

@@ -649,12 +649,13 @@ defmodule EhosPlatform.Install do
 
   defp pseudonym_secret(_change, _keys, _new?), do: []
 
-  # The keys whose warning stays for the next run, which may then warn of a key that did not
-  # change: a key of second factors this run could not read, or that replaced another, and a
-  # pseudonym key it could not read.
+  # The keys this run does not report. A warning that waits for one stays for the next run, which
+  # may then warn of a key that did not change: a key of second factors this run could not read, or
+  # that replaced another, and a pseudonym key it could not read, or did not look for, as it does
+  # not run the role `ei`.
   defp unsaid(second_factor, pseudonym) do
     if(second_factor in [:new, :kept, :none], do: [], else: [:second_factor_key]) ++
-      if(pseudonym == :unread, do: [:ei_pseudonym_key], else: [])
+      if(pseudonym in [:unread, :none], do: [:ei_pseudonym_key], else: [])
   end
 
   # How long kubectl waits for the API server on a read.
@@ -673,16 +674,19 @@ defmodule EhosPlatform.Install do
     write_file(Path.join(dir, @untold), Jason.encode_to_iodata!(kinds))
   end
 
-  # The kinds a run made new and no run reported yet, the file removed, since this run reports
-  # them, all but the `unsaid` ones, which stay for the next run.
+  # The kinds a run made new and no run reported yet, which this run reports: the file then holds
+  # the `unsaid` ones among them alone, or goes.
   # sobelow_skip ["Traversal.FileModule"]
   defp told(dir, unsaid) do
-    kinds = read_untold(dir)
+    unsaid = Enum.map(unsaid, &Atom.to_string/1)
+    {left, told} = dir |> read_untold() |> Enum.split_with(&(&1 in unsaid))
+    file = Path.join(dir, @untold)
 
     # A file left behind only makes the next run warn again: EHOS is installed all the same.
-    _removed = File.rm(Path.join(dir, @untold))
-    Enum.each(unsaid, &untold(dir, &1, true))
-    {:ok, Enum.flat_map(kinds, &known_kind/1)}
+    _left =
+      if left == [], do: File.rm(file), else: write_file(file, Jason.encode_to_iodata!(left))
+
+    {:ok, Enum.flat_map(told, &known_kind/1)}
   end
 
   # Whether a run left `kind` untold, which this call reports: the other kinds stay for the next
@@ -981,21 +985,24 @@ defmodule EhosPlatform.Install do
     ]
 
   # The address of the role `ei`, and the DNS record it needs. sslip.io answers for every name under
-  # its host, and the records of public certificates name each one under the console's
+  # its own, and the records of public certificates name each one under the console's host
   # (`EhosPlatform.DomainRecords`), so only another host of the company's own may lack the record.
   defp role(host, public, opts) do
     if Keyword.get(opts, :ei) == true,
-      do: [{"Role ei", "https://ei.#{host}/"} | role_record(host, public, sslip_address(host))],
+      do: [{"Role ei", "https://ei.#{host}/"} | role_record(host, public)],
       else: []
   end
 
-  defp role_record(host, nil, nil),
-    do: [
-      {"DNS record",
-       "ei.#{host} needs an A record with the address of the server, unless *.#{host} has one."}
-    ]
+  defp role_record(host, nil) do
+    if String.ends_with?(host, ".sslip.io"),
+      do: [],
+      else: [
+        {"DNS record",
+         "ei.#{host} needs an A record with the address of the server, unless *.#{host} has one."}
+      ]
+  end
 
-  defp role_record(_host, _public, _sslip), do: []
+  defp role_record(_host, _public), do: []
 
   # The CI that ehos_app generates reads two variables of its repository: the address, which a
   # new host changes, and the CA, which a move to Let's Encrypt makes stale (ehos-tools#901). Only
