@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1795]
 ---
 
-# T-62 · `ehosctl server backup` copies EHOS's database through a pod of the installation into `age`, and gives the copy its name only once it is known whole
+# T-64 · `ehosctl server backup` copies EHOS's database through a pod of the installation into `age`, and gives the copy its name only once it is known whole
 
 ## In short
 

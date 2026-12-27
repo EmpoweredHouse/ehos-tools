@@ -7,7 +7,6 @@ instance in the installation. This page is for the installation administrator. T
 defines the words of this page.
 
 ```sh
-export GHCR_TOKEN=…                                # as for install
 ehosctl server tunnel --installation acme
 ehosctl resources add-database ledger --installation acme \
   --host ledger-db.acme.example --database apps --version 17 \
@@ -28,7 +27,8 @@ ehosctl resources add-database ledger --installation acme \
   Cloud SQL writes the name of an instance in this form.
 - The managing role exists on the server. It is not a superuser.
   [Prepare the database](#prepare-the-database) tells how to make it.
-- The tunnel to the server is open, and `GHCR_TOKEN` is set, as for `ehosctl upgrade`.
+- The tunnel to the server is open. If the packages of EHOS are private, `GHCR_TOKEN` is set, as
+  for `ehosctl upgrade`.
 - This machine can reach GitHub, where `ehosctl` reads the release of the EHOS that runs.
 
 ## Prepare the database

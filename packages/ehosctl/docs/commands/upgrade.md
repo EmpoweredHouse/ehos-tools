@@ -6,7 +6,6 @@ the installation administrator. The
 defines the words of this page.
 
 ```sh
-export GHCR_TOKEN=…                                # as for install
 ehosctl server tunnel --installation acme
 ehosctl upgrade --installation acme                # to the newest release, after its notes
 ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to names
@@ -17,7 +16,8 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 1. `upgrade` reads what runs, as `install` does.
 2. It prints the notes of each release after the one that runs, up to the target, as `changelog`
    prints them.
-3. It installs the target, as `install` does.
+3. It installs the target, as `install` does. It needs `GHCR_TOKEN` only for
+   [private packages](install.md#give-a-token-for-private-packages).
 
 `upgrade` keeps these settings of the EHOS that runs, unless you give others:
 

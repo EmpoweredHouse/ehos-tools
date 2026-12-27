@@ -43,7 +43,7 @@ defmodule Ehosctl.Server do
   lost. It takes the modules of a release as `up` does, and keeps them once it succeeds.
 
   `backup`, mounted here, writes an encrypted copy of EHOS's database to this computer
-  (`Ehosctl.ServerBackup`, T-62).
+  (`Ehosctl.ServerBackup`, T-64).
 
   `handover`, mounted here on the local plane, prints what another installation administrator
   needs to take the installation over (`Ehosctl.ServerHandover`).

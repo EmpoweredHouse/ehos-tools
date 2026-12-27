@@ -33,8 +33,9 @@ defmodule Ehosctl.Doctor do
       credentials are present. gcloud gives up on each request Google does not answer in 20
       seconds, which bounds a request, not a whole run of gcloud;
     * **the GitHub token `server up` reads EHOS's releases with** (`Ehosctl.GitHub.token/1`), by
-      the variable it is in, and `GHCR_TOKEN`, which `ehosctl install` pulls EHOS's image with, as
-      set or not.
+      the variable it is in, and `GHCR_TOKEN`, which `ehosctl install` pulls private packages
+      with, as set or not. Both are optional and count in no verdict: without a token, GitHub shows
+      public releases and allows 60 requests an hour from one address.
 
   With `--installation`, else `EHOSCTL_INSTALLATION`, it also reads that installation's server
   over SSH, as `ehosctl server admin list` does (eh-os D-199): its installation administrators,
@@ -45,7 +46,7 @@ defmodule Ehosctl.Doctor do
   without `--installation` or `EHOSCTL_INSTALLATION`, `doctor` checks this machine alone, and runs
   no OpenTofu that could meet an `up` on the same state.
 
-  It exits 0 when every tool, `ssh` and the GitHub token are there and at least one provider's
+  It exits 0 when every tool and `ssh` are there and at least one provider's
   account is seen, and 1 otherwise, after printing the report either way. GCP credentials that
   give no access token, or a project whose policies stop `server up`, are not an account to use.
   It installs nothing and changes nothing (ehos-tools#657).
@@ -98,8 +99,8 @@ defmodule Ehosctl.Doctor do
     do: [
       about:
         "Check that this machine has what the platform commands need: OpenTofu, Helm and " <>
-          "kubectl at the versions of EHOS, ssh, a cloud account and a GitHub token. It installs " <>
-          "nothing.",
+          "kubectl at the versions of EHOS, ssh and a cloud account. It also shows if a GitHub " <>
+          "token is set. It installs nothing.",
       options: [
         installation: [
           long: "--installation",
@@ -169,7 +170,7 @@ defmodule Ehosctl.Doctor do
       github_token: if(github_token_variable, do: "set", else: "not set"),
       github_token_variable: github_token_variable,
       ghcr_token: if(present?(env.("GHCR_TOKEN")), do: "set", else: "not set"),
-      ready: ready?(tools, ssh, accounts, github_token_variable)
+      ready: ready?(tools, ssh, accounts)
     }
   end
 
@@ -264,9 +265,9 @@ defmodule Ehosctl.Doctor do
     end
   end
 
-  defp ready?(tools, ssh, accounts, github_token_variable) do
+  defp ready?(tools, ssh, accounts) do
     Enum.all?(tools, &(&1.state == "installed")) and ssh == "found" and
-      Enum.any?(accounts, &(&1.state == "found")) and github_token_variable != nil
+      Enum.any?(accounts, &(&1.state == "found"))
   end
 
   defp tools(mise), do: Enum.map(Tools.all(), &tool(&1, mise))
@@ -717,8 +718,9 @@ defmodule Ehosctl.Doctor do
       if report.github_token_variable,
         do: "set in #{report.github_token_variable}, for the releases of EHOS",
         else:
-          "not set, for the releases of EHOS. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN, for " <>
-            "example to the output of `gh auth token`."
+          "not set. Recommended: without a token, GitHub allows 60 requests an hour from one " <>
+            "address. `ehosctl server up` needs one if the releases of EHOS are private. Set " <>
+            "MISE_GITHUB_TOKEN or GITHUB_TOKEN."
 
     [
       verdict(report.ready),
@@ -735,14 +737,14 @@ defmodule Ehosctl.Doctor do
            {"GitHub token",
             marked(
               report.github_token_variable != nil,
-              :failed,
+              :unchanged,
               github_token
             )},
            {"GHCR_TOKEN",
             marked(
               report.ghcr_token == "set",
               :unchanged,
-              report.ghcr_token <> ", for `ehosctl install`"
+              report.ghcr_token <> ", for `ehosctl install` with private packages"
             )}
          ]}
       ]),

@@ -39,6 +39,7 @@ defmodule EhosPlatform.Install do
   alias EhosPlatform.Move
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicCertificates
+  alias EhosPlatform.RegistryImpl
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
   alias EhosPlatform.Server
@@ -212,9 +213,13 @@ defmodule EhosPlatform.Install do
 
   The console's host is `ehos.<a-b-c-d>.sslip.io`, from the address the tunnel goes to, so no
   domain is needed: sslip.io answers every name under it with that address. The image is the
-  published one, by digest, from GHCR, whose packages are private: the pull credential is written
-  from `GHCR_TOKEN`, a classic token with `read:packages` alone, and kept in the cluster, so a
-  later run needs no token unless it replaces it.
+  published one, by digest, from GHCR. With `GHCR_TOKEN`, a classic token with `read:packages`
+  alone, the pull credential is written from it and kept in the cluster, for EHOS's image and for
+  the private images of applications. Without it, a credential the cluster already holds is kept,
+  and with none there either, the images are pulled without a credential. Helm pulls a release's
+  chart with the token, or without one. Without it, the chart is pulled once, and GHCR is asked for
+  each image that is to be pulled without a credential (`EhosPlatform.Registry`), before anything
+  changes: a package that GHCR refuses, as it does a private one, ends the install there.
 
   A server made before EHOS installed its own Traefik runs k3s's, and is switched, with
   `:switch_traefik` alone, since it takes the console and its applications down for a few minutes
@@ -284,7 +289,10 @@ defmodule EhosPlatform.Install do
       installation. Defaults to false.
     * `:release_option` — as for `EhosPlatform.Server`: the option of the server's `up` that names
       an EHOS release (`--version` for `ehosctl`). None: the sentences name the release in words.
-    * `:token` — the pull credential's token. Defaults to `GHCR_TOKEN`.
+    * `:token` — the pull credential's token. Defaults to `GHCR_TOKEN`. None keeps the credential
+      the cluster holds, or installs without one, above.
+    * `:registry` — the `EhosPlatform.Registry` asked, without a token, whether EHOS's images can
+      be pulled. Defaults to `EhosPlatform.RegistryImpl`.
     * `:username` — the GitHub user the token belongs to. Defaults to `GHCR_USERNAME`, or the
       GitHub CLI's user.
     * `:switch_traefik` — `true` to switch a server that runs k3s's Traefik, above.
@@ -409,7 +417,7 @@ defmodule EhosPlatform.Install do
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
          :ok <- held(opts, "the pull credential"),
-         {:ok, registry_auth, pull_new?} <- credential(target, opts),
+         {:ok, registry_auth, pull_held?, pull_new?} <- credential(target, public, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
          {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
@@ -432,8 +440,8 @@ defmodule EhosPlatform.Install do
              ca_file: if(public, do: PublicCertificates.roots(), else: ca_file),
              allowed_image_prefixes:
                ImagePrefixes.with_ehos(Keyword.get(opts, :allowed_image_prefixes)),
-             pull_credential?: true,
-             own_pull_credential?: true,
+             pull_credential?: pull_held?,
+             own_pull_credential?: pull_held?,
              installation: installation,
              installed: Keyword.get(opts, :installed),
              sign_in: Keyword.get(opts, :sign_in),
@@ -500,7 +508,7 @@ defmodule EhosPlatform.Install do
           public,
           ca_file,
           {smtp_password, github_app},
-          :pull_credential in untold
+          {pull_held?, :pull_credential in untold}
         ) ++
           seal_secret(keys_after.openbao, :openbao_key in untold) ++
           second_factor_secret(second_factor, keys_after, :second_factor_key in untold)
@@ -510,9 +518,15 @@ defmodule EhosPlatform.Install do
   end
 
   # What an installation keeps that a person must know of (ehos-tools T-30): the pull credential,
-  # new when this run wrote another token, and what the cluster keeps, which gives no warning.
-  defp installed_secrets(public, ca_file, {smtp_password, github_app}, pull_new?) do
-    [%Secret{kind: :pull_credential, place: "#{@namespace}/#{@pull_credential}", new?: pull_new?}] ++
+  # when the cluster holds one, new when this run wrote another token, and what the cluster keeps,
+  # which gives no warning.
+  defp installed_secrets(public, ca_file, {smtp_password, github_app}, {pull_held?, pull_new?}) do
+    pull_place = "#{@namespace}/#{@pull_credential}"
+
+    if(pull_held?,
+      do: [%Secret{kind: :pull_credential, place: pull_place, new?: pull_new?}],
+      else: []
+    ) ++
       if(smtp_password == :none,
         do: [],
         else: [%Secret{kind: :smtp_password, place: "#{@namespace}/#{@smtp_secret}"}]
@@ -3436,46 +3450,82 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # The token is written when given, so running again with a new one rotates it; without one,
-  # the credential already in the cluster is kept. The user and token, when given, are what Helm
-  # pulls a release's chart with too, from the same private registry. Also whether the token is
-  # new for the cluster, which pulled with another one, or none, before (ehos-tools T-30).
-  defp credential(target, opts) do
-    token = Keyword.get_lazy(opts, :token, fn -> Env.from(opts).get("GHCR_TOKEN") end)
+  # The token is written when given, so running again with a new one rotates it; without one, the
+  # credential already in the cluster is kept, and with none there, everything is pulled without
+  # one. The user and token, when given, are what Helm pulls a release's chart with too. Also
+  # whether the cluster then holds a credential, and whether the token is new for the cluster,
+  # which pulled with another one, or none, before (ehos-tools T-30).
+  defp credential(target, public, opts) do
+    case given_token(opts) do
+      nil ->
+        with {:ok, held?} <- pull_credential(target),
+             :ok <- chart_pulls(target),
+             :ok <- pulled_anonymously(uncredentialed(public, held?), target, opts) do
+          target.progress.({:step, without_token(held?)})
+          {:ok, nil, held?, false}
+        end
 
-    cond do
-      is_binary(token) and String.trim(token) != "" ->
-        token = String.trim(token)
-
+      token ->
         with {:ok, username} <- username(target, opts),
              {:ok, held} <- held_token_hash(target),
              :ok <- write_pull_credential(target, @registry, username, token),
-             do: {:ok, {username, token}, held != token_hash(token)}
+             do: {:ok, {username, token}, true, held != token_hash(token)}
+    end
+  end
 
-      # A release's chart is pulled with the token on every install, while it is private.
-      match?(%Source{chart: {:oci, _}}, target.source) ->
+  defp given_token(opts) do
+    token = Keyword.get_lazy(opts, :token, fn -> Env.from(opts).get("GHCR_TOKEN") end)
+    if is_binary(token) and String.trim(token) != "", do: String.trim(token)
+  end
+
+  defp without_token(true),
+    do: "Keeping the pull credential #{@pull_credential} the cluster holds"
+
+  defp without_token(false),
+    do:
+      "Installing without a pull credential: GHCR_TOKEN is not set, and the cluster holds no " <>
+        "credential"
+
+  # A release's chart, pulled once before anything changes, as Helm pulls it later: an old login
+  # Helm finds for GHCR, in its own store, in Docker's or in the system's keychain, is then met
+  # before the cluster changes, and no option of Helm's leaves all of them out.
+  defp chart_pulls(%__MODULE__{source: %Source{chart: {:oci, _reference}}} = target) do
+    TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
+      with {:ok, _package} <- chart_reference(target, dir, nil), do: :ok
+    end)
+  end
+
+  defp chart_pulls(_checkout), do: :ok
+
+  # The images of EHOS that the nodes pull with no credential: none while the cluster holds one.
+  defp uncredentialed(_public, true), do: []
+  defp uncredentialed(nil, false), do: [@repository]
+  defp uncredentialed(_public, false), do: [@repository, PublicCertificates.image_repository()]
+
+  # Asked before anything changes: a node that cannot pull an image shows only in Helm's wait, ten
+  # minutes later. No answer is no refusal, since the nodes may reach GHCR where this machine does
+  # not, but it is said.
+  defp pulled_anonymously([], _target, _opts), do: :ok
+
+  defp pulled_anonymously([repository | rest], target, opts) do
+    case Keyword.get(opts, :registry, RegistryImpl).anonymous_pull(repository) do
+      :ok ->
+        pulled_anonymously(rest, target, opts)
+
+      {:error, reason} ->
+        target.progress.(
+          {:warning, "ehosctl could not check that #{repository} is public (#{reason}).",
+           "The install goes on. If the package is private, the cluster cannot pull it. Then set " <>
+             "GHCR_TOKEN, and run the command again."}
+        )
+
+        pulled_anonymously(rest, target, opts)
+
+      :refused ->
         {:error,
-         "EHOS's image and chart are in private GHCR packages: set GHCR_TOKEN to a classic " <>
-           "GitHub token with read:packages alone (eh-os#218); Helm pulls the chart with it on " <>
-           "every installation"}
-
-      true ->
-        case pull_credential(target) do
-          {:ok, true} ->
-            target.progress.(
-              {:step, "Keeping the pull credential #{@pull_credential} the cluster holds"}
-            )
-
-            {:ok, nil, false}
-
-          {:ok, false} ->
-            {:error,
-             "EHOS's image is in a private GHCR package: set GHCR_TOKEN to a classic GitHub " <>
-               "token with read:packages alone (eh-os#218), at least for the first installation"}
-
-          error ->
-            error
-        end
+         "GHCR refuses to give #{repository} without a token: the package is private, or does " <>
+           "not exist. Set GHCR_TOKEN to a classic GitHub token with read:packages alone. Then " <>
+           "run the command again"}
     end
   end
 
@@ -5003,7 +5053,7 @@ defmodule EhosPlatform.Install do
 
     * `:external_databases` and `:external_under_development` — as for `chart/2`.
     * `:token` and `:username` — what Helm pulls the chart with, as for `server/1`; without a
-      token, Helm's own login.
+      token, Helm's own login, if any.
     * `:name`, `:home`, `:runner`, `:env`, `:progress`, `:server_command`, `:name_option`,
       `:name_in_commands` — as for `server/1`.
   """
@@ -5043,14 +5093,12 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # A release's chart is pulled with the token while it is private; without one, Helm's own login.
+  # A release's chart is pulled with the token when one is given; without one, with Helm's own
+  # login, if any.
   defp render_auth(target, opts) do
-    token = Keyword.get_lazy(opts, :token, fn -> Env.from(opts).get("GHCR_TOKEN") end)
-
-    if is_binary(token) and String.trim(token) != "" do
-      with {:ok, username} <- username(target, opts), do: {:ok, {username, String.trim(token)}}
-    else
-      {:ok, nil}
+    case given_token(opts) do
+      nil -> {:ok, nil}
+      token -> with {:ok, username} <- username(target, opts), do: {:ok, {username, token}}
     end
   end
 
@@ -5386,8 +5434,8 @@ defmodule EhosPlatform.Install do
     * `:allowed_image_prefixes` — where a pod in an environment may pull from (D-55).
     * `:pull_credential?` — whether `ehos-system` holds the pull credential, which is then given
       to environments (D-55).
-    * `:own_pull_credential?` — whether EHOS's own pods pull with it too, as on a server, whose
-      EHOS image comes from the private registry; the local cluster's comes from its own. Then
+    * `:own_pull_credential?` — whether EHOS's own pods pull with it too, as on a server that
+      holds one; the local cluster's image comes from its own registry. Then
       `ehos-data`, where EHOS's keeper runs (eh-os D-171), is made before the chart, as the chart
       makes it, and given a copy of the credential `ehos-system` holds, which must be there
       first: without it, nothing is installed.
@@ -5461,9 +5509,27 @@ defmodule EhosPlatform.Install do
             "10m"
           ] ++ values
         )
+        |> or_expired(opts)
       end
     end)
   end
+
+  # A credential the cluster held before this run was tested by nothing in it, and a node does not
+  # pull a public image without a credential that GHCR refuses.
+  defp or_expired({:error, message} = error, opts) do
+    if opts[:own_pull_credential?] && !opts[:registry_auth],
+      do:
+        {:error,
+         Failure.added(
+           message,
+           "\nThe cluster pulls images with the pull credential it held before this run, " <>
+             "#{@namespace}/#{@pull_credential}. If its token expired, GHCR refuses it: set " <>
+             "GHCR_TOKEN to a new token, and run the command again"
+         )},
+      else: error
+  end
+
+  defp or_expired(result, _opts), do: result
 
   # eh-os D-170: the databases outside the installation go to Helm in a values file only this
   # user reads, removed after, never in an argument: each holds a CA's PEM, an RDS bundle is
@@ -5493,28 +5559,29 @@ defmodule EhosPlatform.Install do
   # drops or changes one must change data-namespace.yaml with it.
   defp data_pull_credential(_target, false), do: :ok
 
-  defp data_pull_credential(target, true),
-    do:
-      copy_pull_credential(
-        target,
-        @data_namespace_manifest |> manifest() |> YamlElixir.read_from_file!(),
-        "EHOS's keeper runs in #{@data_namespace} from EHOS's image, which is in a private " <>
-          "GHCR package, and #{@namespace} holds no pull credential to copy: set GHCR_TOKEN " <>
-          "to a classic GitHub token with read:packages"
-      )
+  defp data_pull_credential(target, true) do
+    namespace = @data_namespace_manifest |> manifest() |> YamlElixir.read_from_file!()
+
+    with :none <- copy_pull_credential(target, namespace) do
+      {:error,
+       "EHOS's keeper runs in #{@data_namespace} and pulls EHOS's image with the pull " <>
+         "credential, and #{@namespace} holds none to copy: set GHCR_TOKEN to a classic GitHub " <>
+         "token with read:packages"}
+    end
+  end
 
   @doc false
   # Copies the pull credential `ehos-system` holds into `namespace`, a name or the Namespace to
-  # apply with it, as `apply_secret/5` writes a Secret; `none` is the refusal when `ehos-system`
-  # holds none. `EhosPlatform.PublicCertificates` copies it into acme-dns's namespace through it.
-  @spec copy_pull_credential(t(), String.t() | map(), String.t()) ::
-          :ok | {:error, Failure.message()}
-  def copy_pull_credential(%__MODULE__{} = target, namespace, none) do
+  # apply with it, as `apply_secret/5` writes a Secret; `:none` when `ehos-system` holds none.
+  # `EhosPlatform.PublicCertificates` copies it into acme-dns's namespace through it.
+  @spec copy_pull_credential(t(), String.t() | map()) ::
+          :ok | :none | {:error, Failure.message()}
+  def copy_pull_credential(%__MODULE__{} = target, namespace) do
     # Before kubectl: a namespace of another shape fails before the credential is read.
     namespace = namespace_document(namespace)
 
     with {:ok, encoded} <- held_pull_credential(target),
-         do: copy_credential(encoded, target, namespace, none)
+         do: copy_credential(encoded, target, namespace)
   end
 
   # The `.dockerconfigjson` of the pull credential `ehos-system` holds, in base64, or "". Read as
@@ -5565,7 +5632,7 @@ defmodule EhosPlatform.Install do
 
   defp token_hash(token), do: :crypto.hash(:sha256, token)
 
-  defp copy_credential(encoded, target, {name, namespace}, none) do
+  defp copy_credential(encoded, target, {name, namespace}) do
     case Base.decode64(encoded) do
       {:ok, json} when json != "" ->
         target.progress.({:step, "Copying the pull credential into #{name}/#{@pull_credential}"})
@@ -5574,7 +5641,7 @@ defmodule EhosPlatform.Install do
         apply_secret(target, secret, hidden, "[the credential]", namespace)
 
       _none ->
-        {:error, none}
+        :none
     end
   end
 
@@ -5825,10 +5892,11 @@ defmodule EhosPlatform.Install do
   defp chart_reference(%__MODULE__{source: %Source{chart: {:directory, chart}}} = target, dir, _),
     do: package(target.runner, chart, dir)
 
-  # The chart is in GHCR, private while EHOS's packages are (eh-os D-92). Helm is given the
-  # credential the image is pulled with, in a registry configuration in the Docker format, only
+  # The chart is in GHCR (eh-os D-92). Helm is given the token the image is pulled with, when this
+  # run has one, in a registry configuration in the Docker format, only
   # this user reads, for the pull alone: it is removed as soon as the chart is here, not kept for
-  # the install's ten minutes. Without one, Helm's own login is used.
+  # the install's ten minutes. Without one, Helm uses its own login for GHCR, if it has one, and
+  # else pulls anonymously.
   # sobelow_skip ["Traversal.FileModule"]
   defp pull(target, reference, dir, auth) do
     registry = Path.join(dir, "registry.json")
@@ -5898,8 +5966,10 @@ defmodule EhosPlatform.Install do
         {:error,
          Failure.added(
            message,
-           "\nEHOS's chart is in a private GHCR package: set GHCR_TOKEN to a classic GitHub " <>
-             "token with read:packages alone (eh-os#218)"
+           "\nGHCR refused EHOS's chart without GHCR_TOKEN: the package is private, or does not " <>
+             "exist, or Helm used an old login for ghcr.io. Set GHCR_TOKEN to a classic GitHub " <>
+             "token with read:packages alone. If the package is public, remove the old login " <>
+             "with `helm registry logout ghcr.io` and `docker logout ghcr.io`"
          )}
     end
   end

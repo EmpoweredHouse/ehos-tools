@@ -2,7 +2,7 @@ defmodule Ehosctl.ServerBackup do
   @moduledoc """
   `ehosctl server backup [--installation NAME] [--to KEY…]`: writes an encrypted copy of EHOS's
   own database to `~/.ehos/<name>/backups`, and a JSON file beside it that says what the copy is
-  (T-62). Plain `age` opens the copy and `pg_restore` loads it, with no `ehosctl`.
+  (T-64). Plain `age` opens the copy and `pg_restore` loads it, with no `ehosctl`.
 
   The dump is made in a pod of the installation (`Ehosctl.BackupPod`) and goes through
   `kubectl exec` into `age` on this computer, never to a disk in plain text. The copy takes its

@@ -322,6 +322,36 @@ defmodule Ehosctl.RunnerTest do
     assert lines(output) == ["ready", "^Cinterrupted", "stdout: status 7"]
   end
 
+  # A stop (`Ehosctl.Stop`) ends the program under `script` with SIGTERM to its process group,
+  # never `script` itself, so `script` ends as it does after the program and gives the person's
+  # terminal back as it was; the stop is left for the caller. A stop that comes at once comes
+  # before `script` has started the program; a program that ignores SIGTERM is killed after a
+  # deadline.
+  test "a foreground program ends on a stop, and the person's terminal is given back" do
+    for {program, wait} <- [
+          {~S(echo ready; while :; do sleep 1; done), 1000},
+          {~S(while :; do sleep 1; done), 0},
+          {~S(trap '' TERM; echo ready; while :; do sleep 1; done), 1000}
+        ] do
+      terminal =
+        terminal(
+          ~S|Self = self(), | <>
+            ~S|spawn(fun() -> timer:sleep(list_to_integer(os:getenv("WAIT"))), | <>
+            ~S|Self ! {'Elixir.Ehosctl.Stop', stopped} end), | <>
+            ~S|Status = 'Elixir.Ehosctl.RunnerImpl':foreground(<<"/bin/sh">>, | <>
+            ~S|[<<"-c">>, list_to_binary(os:getenv("PROGRAM"))], []), | <>
+            ~S|receive {'Elixir.Ehosctl.Stop', stopped} -> io:format("stop kept~n") | <>
+            ~S|after 0 -> ok end, |,
+          %{"PROGRAM" => program, "WAIT" => Integer.to_string(wait)},
+          ~S(cat; stty -a | tr ' ' '\n' | grep -x -e -icanon -e icanon)
+        )
+
+      {output, 0} = read_until_exit(terminal, "")
+      [kept, "status " <> _status, mode] = output |> lines() |> Enum.reject(&(&1 == "ready"))
+      assert {program, kept, mode} == {program, "stop kept", "icanon"}
+    end
+  end
+
   # A VM of its own, in a pseudo-terminal of `script` as a person's terminal holds `ehosctl`, with
   # its standard output a pipe, as Burrito's launcher makes it. It runs `eval`, Erlang that calls
   # `RunnerImpl` and leaves `Status`, with `vars` in its environment, then prints the status and

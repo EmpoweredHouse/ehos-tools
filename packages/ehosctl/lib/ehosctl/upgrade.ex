@@ -66,7 +66,8 @@ defmodule Ehosctl.Upgrade do
     [
       about:
         "Move EHOS on the server of an installation to another release, through the tunnel to " <>
-          "the server. ehosctl shows the release notes first. Needs GHCR_TOKEN, and " <>
+          "the server. ehosctl shows the release notes first. Needs GHCR_TOKEN " <>
+          "only for private packages, and " <>
           "SMTP_PASSWORD for a user of an SMTP server.",
       options:
         [

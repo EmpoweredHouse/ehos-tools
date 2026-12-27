@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl install` and `upgrade` need `GHCR_TOKEN` only for private packages. Without it, they keep the pull credential that the cluster holds, or install without one, and Helm pulls the chart without a token. If GHCR does not give a package of EHOS without a token, they name the package and stop before they change the cluster. `ehosctl doctor` recommends a GitHub token, and no longer answers "Not ready" without one.
+time: 2026-12-27T19:30:48.940025+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2725

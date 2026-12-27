@@ -48,6 +48,9 @@ Run `ehosctl db connect <application> --env <environment>`.
 `ehosctl` exits with the exit code of `psql`. Ctrl-C in `psql` stops a query, as usual. It does
 not stop `ehosctl`.
 
+If SIGTERM stops `ehosctl`, for example from another terminal, `ehosctl` stops `psql` and ends
+the data session. It exits with code 143. `psql` loses a transaction that it did not commit.
+
 - `--write` opens a data session that can change the data. Without it, the data session can only
   read.
 - `--ttl` sets how long the data session lasts, such as `30m` or `2h`. The default is 1 hour. The
@@ -155,8 +158,31 @@ connected. When `ehosctl` stops, the tunnel closes, and the client loses its con
 The client must verify the server against the CA file and require channel binding. libpq 13
 and pgjdbc 42.7.12, and later versions, can do this. If the client cannot do it, do not use it.
 
-`ehosctl` removes the password file and the CA file when the data session ends. If a person stops
-`ehosctl` by force, the next `ehosctl db connect` or `ehosctl db tunnel` removes them.
+### Stop the tunnel from a script
+
+A script that started `ehosctl db tunnel` in the background can stop it with SIGTERM, for example
+with `kill $!`. A process manager that sends SIGTERM, and SIGTERM to a tunnel that waits at a
+terminal, have the same result:
+
+1. `ehosctl` asks EHOS to end the data session.
+2. It closes the tunnel, and removes the password file and the CA file.
+3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
+
+If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
+interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
+`ehosctl` says on stderr how to end it.
+
+The terminal can show no echo after a stop in these cases:
+
+- On macOS, a tunnel waits at a terminal, and SIGTERM goes to its whole process group, as
+  `kill -- -<group>` sends.
+- The program that waits does not end, and `ehosctl` must stop the terminal session by force.
+
+Run `stty sane` to restore the terminal.
+
+`ehosctl` removes the password file and the CA file when the data session ends. If `ehosctl`
+cannot clean up, for example after SIGKILL, the next `ehosctl db connect` or `ehosctl db tunnel`
+removes them.
 
 ## List the open data sessions
 

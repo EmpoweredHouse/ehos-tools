@@ -19,9 +19,10 @@ defmodule Ehosctl.Install do
   that failed is said. The console's host is the one the running EHOS serves, unless `--host`
   names another, so installing the same version again keeps its address.
 
-  The registry credential is `GHCR_TOKEN`, a classic token with `read:packages` alone: the cluster
-  keeps it for the image after the first install, and Helm pulls the chart with it while EHOS's
-  packages are private. Once EHOS runs, the installation is put in `config.json`
+  The registry credential is `GHCR_TOKEN`, a classic token with `read:packages` alone, which
+  private packages need: the cluster keeps it for the images after the first install, and Helm
+  pulls the chart with it. Without it, the credential that the cluster holds stays, and what has
+  none is pulled anonymously. Once EHOS runs, the installation is put in `config.json`
   under its name, with the console's address and the installation's CA, so `ehosctl login
   --installation <name>` needs no `EHOSCTL_CA_FILE` (T-13, T-14). `upgrade` installs through
   `install/4` too.
@@ -116,7 +117,8 @@ defmodule Ehosctl.Install do
     [
       about:
         "Install a release of EHOS on the server of an installation, through the tunnel to the " <>
-          "server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.",
+          "server. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of " <>
+          "an SMTP server.",
       options:
         [
           installation: [
