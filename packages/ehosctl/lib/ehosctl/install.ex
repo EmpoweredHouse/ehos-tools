@@ -1785,6 +1785,18 @@ defmodule Ehosctl.Install do
   end
 
   @doc """
+  What runs on the installation `name`'s server, and nothing of its settings
+  (`EhosPlatform.Install.what_runs/1`), for a command that installs nothing. `opts` as
+  `call/3`'s.
+  """
+  @spec what_runs(String.t(), keyword()) ::
+          {:ok, Platform.what_runs()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
+  def what_runs(name, opts) do
+    install = Keyword.get(opts, :install, Platform)
+    platform(install.what_runs(platform_options(name, opts)))
+  end
+
+  @doc """
   `:ok` unless the release's last revision is one Helm is still on: `pending-install`,
   `pending-upgrade`, `pending-rollback`, `uninstalling` or `unknown`. An operation on it is
   running, or one was interrupted, and nothing is changed under it. A last revision that failed is

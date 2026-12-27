@@ -29,7 +29,7 @@ defmodule Ehosctl.ServerBackupTest do
   defmodule Platform do
     @moduledoc false
 
-    def installed(_opts), do: Process.get({__MODULE__, :installed})
+    def what_runs(_opts), do: Process.get({__MODULE__, :what_runs})
   end
 
   setup %{tmp_dir: dir} do
@@ -552,10 +552,10 @@ defmodule Ehosctl.ServerBackupTest do
 
   # What Helm recorded: EHOS 0.48.0, but for `changes`.
   defp runs(changes) do
-    installed =
+    recorded =
       Map.merge(%{running: %{"version" => "0.48.0"}, digest: @digest, last: nil}, changes)
 
-    Process.put({Platform, :installed}, {:ok, installed})
+    Process.put({Platform, :what_runs}, {:ok, recorded})
   end
 
   # kubectl, as the platform runs it: each step is sent to the test.

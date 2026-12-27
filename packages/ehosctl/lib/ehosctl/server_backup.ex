@@ -204,7 +204,7 @@ defmodule Ehosctl.ServerBackup do
   # Under the Lease: what runs is read here, so that nothing changes it before the dump.
   defp copied(copy, lease, opts) do
     with :ok <- copy.dir |> partial() |> partial_removed(lease),
-         {:ok, installed} <- Install.installed(copy.name, opts),
+         {:ok, installed} <- Install.what_runs(copy.name, opts),
          :ok <- not_stopped(),
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),

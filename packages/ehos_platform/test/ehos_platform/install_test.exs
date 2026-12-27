@@ -6442,6 +6442,37 @@ defmodule EhosPlatform.InstallTest do
                helm_reads(home, 4) ++ [pending_values(home, 5)]
     end
 
+    test "what_runs/1 reads the deployed revision alone, also when a failed one since cannot be read",
+         %{opts: opts, home: home} do
+      # No answer is left for revision 5: reading it would fail the test.
+      mock_helm([
+        history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed, "image" => %{"digest" => @digest}}), 0}
+      ])
+
+      assert Install.what_runs(opts) ==
+               {:ok,
+                %{
+                  running: @installed,
+                  digest: @digest,
+                  last: %{revision: 5, status: "failed", description: "failed at 5"}
+                }}
+
+      assert for({:helm, args} <- drain(), do: args) == Enum.take(helm_reads(home, 4), 2)
+    end
+
+    test "what_runs/1 says that nothing runs when no revision was deployed", %{opts: opts} do
+      mock_helm([history([{1, "failed"}])])
+
+      assert Install.what_runs(opts) ==
+               {:ok,
+                %{
+                  running: :none,
+                  digest: nil,
+                  last: %{revision: 1, status: "failed", description: "failed at 1"}
+                }}
+    end
+
     # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, has a Deployment
     # that names its image, by digest; one Helm did not reach still names the deployed image.
     test "says whether a pending revision is applied, from the image each Deployment names", %{
