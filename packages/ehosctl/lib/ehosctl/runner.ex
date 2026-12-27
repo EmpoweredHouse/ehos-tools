@@ -168,13 +168,25 @@ defmodule Ehosctl.RunnerImpl do
   end
 
   # A stop (`Ehosctl.Stop`) ends the program with SIGTERM to its process group, which `script`
-  # made it lead, so a pager or a shell that it started ends with it. Never `script` itself first:
-  # SIGTERM ends BSD's `script` before it gives the person's terminal back, and leaves it raw.
-  # SIGKILL follows after a deadline, for a program that ignores SIGTERM, and `script` with it
-  # when its program never came. The stop is sent again once `script` has ended, for the caller.
+  # made it lead, so a pager or a shell that it started ends with it. SIGTERM goes to `script`
+  # itself only when no program came within 2 seconds: it ends BSD's `script` before it gives the
+  # person's terminal back, and leaves it raw. SIGKILL follows after a deadline, for a program
+  # that ignores SIGTERM, and `script` with it. A `script` that ended before the stop was read gets
+  # no signal, since its pid may be another process's by now. The stop is sent again once `script`
+  # has ended, for the caller.
   @stop_deadline_ms 5_000
 
   defp stopping(port, script) do
+    receive do
+      {^port, {:exit_status, status}} ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        status
+    after
+      0 -> ending(port, script)
+    end
+  end
+
+  defp ending(port, script) do
     program = program_of(script)
     signal("-TERM", group(program, script))
     deadline = Process.send_after(self(), {__MODULE__, :deadline}, @stop_deadline_ms)
