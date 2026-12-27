@@ -37,6 +37,8 @@ defmodule Ehosctl.Cluster do
     context = copy |> kubectl!(~w(config current-context)) |> String.trim()
     kubectl!(copy, ["config", "rename-context", context, "ehos-" <> @installation])
     File.write!(Path.join(installation, "installation.json"), ~s({"provider":"gcp"}))
+    # By this file ehosctl knows that the installation has a server.
+    File.write!(Path.join(installation, "server.tfvars.json"), "{}")
     home
   end
 

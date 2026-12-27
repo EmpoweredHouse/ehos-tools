@@ -125,10 +125,14 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
   } do
     Hammox.stub(Ehosctl.RunnerMock, :piped, fn source, sink, env, opts ->
       cut = ["/bin/sh", "-c", ~s("$@" | head -c 4096; exit 1), "sh" | source]
-      Ehosctl.RunnerImpl.piped(cut, sink, env, opts)
+      result = Ehosctl.RunnerImpl.piped(cut, sink, env, opts)
+      send(self(), {:cut, result})
+      result
     end)
 
-    assert {1, _stdout, _stderr} = ehosctl(~w(server backup --installation #{@name}), [])
+    assert {1, "", stderr} = ehosctl(~w(server backup --installation #{@name}), [])
+    assert_received {:cut, %{source: {1, _printed}, copier: {0, ""}, sink: {0, ""}}}
+    assert stderr =~ "The dump of EHOS's database stopped before its end."
     assert files(backups) == []
     assert left_in(cluster) == []
   end
