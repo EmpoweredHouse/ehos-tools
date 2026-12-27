@@ -14,9 +14,14 @@ defmodule EhosApp.Review.Shell do
   # The programs whose quoted text is only written: to a file, or to the terminal.
   @writers ~w(cat tee echo printf)
   # Programs that run no text they are given, and no file a writer may have written. Any other
-  # program in the command, such as `sh` or `python3`, or one named by a variable, may run what
-  # a writer wrote, so the command is read word by word, as before.
-  @inert @writers ++ ~w(cd mkdir ls cp mv rm touch git gh)
+  # program in the command, such as `sh` or `python3`, or one named by a variable or a command
+  # substitution, may run what a writer wrote, so the command is read word by word, as before.
+  # `git` and `gh` are not among them: their aliases, hooks and settings run shell text.
+  @inert @writers ++ ~w(cd mkdir ls cp mv rm touch)
+  # The directories a program named by its path may be in.
+  @system_directories ~w(/bin/ /usr/bin/)
+  # Beyond this, the scan's time is not worth it: the command is read word by word.
+  @max_bytes 65_536
 
   @doc ~S"""
   Returns `command` with the text it only writes blanked, byte for byte, so that positions in it
@@ -24,11 +29,13 @@ defmodule EhosApp.Review.Shell do
   (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) of `cat`, `tee`, `echo` or `printf`.
 
   A writer's text is blanked only when its output goes to no other command (no `|`), it runs in
-  no subshell or command substitution, and every program in the command runs no text it is given
-  (`cd`, `mkdir`, `ls`, `cp`, `mv`, `rm`, `touch`, `git`, `gh` and the writers). A heredoc whose
-  delimiter is not quoted is not blanked: the shell runs its `$(…)`. A command the reader cannot
-  follow, with `$'…'`, a quote or a heredoc that does not close, or a `$(` or a backtick inside
-  double quotes, comes back as it is.
+  no subshell or command substitution, the command has no command substitution, and every
+  program in the command runs no text it is given (`cd`, `mkdir`, `ls`, `cp`, `mv`, `rm`,
+  `touch` and the writers, by name or in `/bin` or `/usr/bin`). A heredoc whose delimiter is not
+  quoted is not blanked: the shell runs its `$(…)`. A `#` starts a comment only where it starts
+  a word. A command the reader cannot follow comes back as it is: one with `$'…'` or `${`, a
+  quote or a heredoc that does not close, a `$(` or a backtick inside double quotes, a function's
+  definition, or more than 64 KiB.
 
       iex> EhosApp.Review.Shell.mask("echo 'gh pr create' > notes.md")
       "echo                > notes.md"
@@ -37,6 +44,8 @@ defmodule EhosApp.Review.Shell do
       "echo 'gh pr create' | sh"
   """
   @spec mask(String.t()) :: String.t()
+  def mask(command) when byte_size(command) > @max_bytes, do: command
+
   def mask(command) do
     case scan(command) do
       {:ok, state} -> blank(command, spans(state))
@@ -44,9 +53,9 @@ defmodule EhosApp.Review.Shell do
     end
   end
 
-  defp spans(%{commands: commands, comments: comments, bodies: bodies}) do
+  defp spans(%{commands: commands, comments: comments, bodies: bodies} = state) do
     written =
-      if Enum.all?(commands, &inert?/1),
+      if not state.substituted and Enum.all?(commands, &inert?/1),
         do: commands |> Enum.filter(&writer?/1) |> Enum.flat_map(&written(&1, bodies)),
         else: []
 
@@ -64,11 +73,17 @@ defmodule EhosApp.Review.Shell do
 
   defp writer?(_command), do: false
 
-  # A program named literally, quoted in pieces or not, by its path or not; never one that a
-  # variable or a substitution names.
+  # A program named literally, quoted in pieces or not, by its name or its path in a system
+  # directory; never one that a variable or a substitution names, nor a copy elsewhere.
   defp program_in?(word, programs) do
+    name = String.replace(word, ["'", "\"", "\\"], "")
+
     not String.contains?(word, ["$", "`"]) and
-      word |> String.replace(["'", "\"", "\\"], "") |> Path.basename() |> Kernel.in(programs)
+      (name in programs or
+         Enum.any?(
+           @system_directories,
+           &(Path.dirname(name) <> "/" == &1 and Path.basename(name) in programs)
+         ))
   end
 
   defp blank(command, spans) do
@@ -92,6 +107,7 @@ defmodule EhosApp.Review.Shell do
       commands: [],
       current: new_command(0, false),
       word: nil,
+      substituted: false,
       depth: 0,
       backtick: false,
       pending: [],
@@ -113,16 +129,17 @@ defmodule EhosApp.Review.Shell do
     %{state | commands: Enum.reverse(state.commands)}
   end
 
-  defp walk(<<"\\\n", rest::binary>>, at, state),
-    do: walk(rest, at + 2, finish_word(state, at))
+  # The shell joins the two lines, so a word goes on across them.
+  defp walk(<<"\\\n", rest::binary>>, at, state), do: walk(rest, at + 2, state)
 
   defp walk(<<"\\", _c, rest::binary>>, at, state), do: walk(rest, at + 2, start_word(state, at))
   defp walk(<<"\\">>, _at, _state), do: throw(:unsure)
   defp walk(<<"$'", _rest::binary>>, _at, _state), do: throw(:unsure)
   defp walk(<<"$\"", _rest::binary>>, _at, _state), do: throw(:unsure)
+  defp walk(<<"${", _rest::binary>>, _at, _state), do: throw(:unsure)
 
   defp walk(<<"$(", rest::binary>>, at, state),
-    do: walk(rest, at + 2, state |> separate(at) |> nest(1))
+    do: walk(rest, at + 2, %{state | substituted: true} |> separate(at) |> nest(1))
 
   defp walk(<<"'", rest::binary>>, at, state) do
     case :binary.match(rest, "'") do
@@ -135,14 +152,9 @@ defmodule EhosApp.Review.Shell do
     do: quoted(rest, at, double_quoted(rest, 1) + 1, state)
 
   defp walk(<<"#", rest::binary>>, at, %{word: nil} = state) do
-    length =
-      case :binary.match(rest, "\n") do
-        :nomatch -> byte_size(rest) + 1
-        {newline, 1} -> newline + 1
-      end
-
-    state = %{state | comments: [{at, length} | state.comments]}
-    walk(binary_part(rest, length - 1, byte_size(rest) - length + 1), at + length, state)
+    if comment?(state.src, at),
+      do: comment(rest, at, state),
+      else: walk(rest, at + 1, start_word(state, at))
   end
 
   defp walk(<<"\n", rest::binary>>, at, state) do
@@ -165,14 +177,20 @@ defmodule EhosApp.Review.Shell do
   defp walk(<<c, rest::binary>>, at, state) when c in ~c";&",
     do: walk(rest, at + 1, separate(state, at))
 
-  defp walk(<<"(", rest::binary>>, at, state),
-    do: walk(rest, at + 1, state |> separate(at) |> nest(1))
+  # A `(` right after a word, or before a `)`, defines a function, whose body runs later under a
+  # writer's name, or assigns an array; neither is followed.
+  defp walk(<<"(", _rest::binary>>, _at, %{word: word}) when word != nil, do: throw(:unsure)
+
+  defp walk(<<"(", rest::binary>>, at, state) do
+    if Regex.match?(~r/\A[ \t]*\)/, rest), do: throw(:unsure)
+    walk(rest, at + 1, state |> separate(at) |> nest(1))
+  end
 
   defp walk(<<")", rest::binary>>, at, state),
     do: walk(rest, at + 1, state |> separate(at) |> nest(-1))
 
   defp walk(<<"`", rest::binary>>, at, state) do
-    state = separate(state, at)
+    state = separate(%{state | substituted: true}, at)
     state = %{state | backtick: not state.backtick}
     walk(rest, at + 1, %{state | current: renest(state)})
   end
@@ -196,6 +214,26 @@ defmodule EhosApp.Review.Shell do
 
   defp walk(<<_c, rest::binary>>, at, state), do: walk(rest, at + 1, start_word(state, at))
 
+  # A `#` starts a comment where it starts a word: first, or after a blank, a newline or an
+  # operator, never right after a `)` or a backtick, nor a line the shell joins to the one before.
+  defp comment?(_src, 0), do: true
+
+  defp comment?(src, at) do
+    binary_part(src, at - 1, 1) in [" ", "\t", "\n", ";", "&", "|", "("] and
+      not (at >= 2 and binary_part(src, at - 2, 2) == "\\\n")
+  end
+
+  defp comment(rest, at, state) do
+    length =
+      case :binary.match(rest, "\n") do
+        :nomatch -> byte_size(rest) + 1
+        {newline, 1} -> newline + 1
+      end
+
+    state = %{state | comments: [{at, length} | state.comments]}
+    walk(binary_part(rest, length - 1, byte_size(rest) - length + 1), at + length, state)
+  end
+
   defp skip_operator(<<c, rest::binary>>) when c in ~c"<>&", do: skip_operator(rest)
   defp skip_operator(rest), do: rest
 
@@ -207,10 +245,12 @@ defmodule EhosApp.Review.Shell do
   end
 
   # The length of a double-quoted span after its opening quote, the closing one included. A `$(`
-  # or a backtick in it is run, so the command is not read further.
+  # or a backtick in it is run, and a `${` may hold quotes of its own, so the command is not read
+  # further.
   defp double_quoted(<<"\\", _c, rest::binary>>, length), do: double_quoted(rest, length + 2)
   defp double_quoted(<<"\"", _rest::binary>>, length), do: length
   defp double_quoted(<<"$(", _rest::binary>>, _length), do: throw(:unsure)
+  defp double_quoted(<<"${", _rest::binary>>, _length), do: throw(:unsure)
   defp double_quoted(<<"`", _rest::binary>>, _length), do: throw(:unsure)
   defp double_quoted(<<_c, rest::binary>>, length), do: double_quoted(rest, length + 1)
   defp double_quoted(<<>>, _length), do: throw(:unsure)
@@ -257,12 +297,13 @@ defmodule EhosApp.Review.Shell do
       index: state.current.index
     }
 
-    %{state | pending: state.pending ++ [heredoc], current: %{state.current | redirect: nil}}
+    %{state | pending: [heredoc | state.pending], current: %{state.current | redirect: nil}}
   end
 
   defp heredoc_bodies(rest, at, %{pending: pending} = state) do
     {rest, at, bodies} =
-      Enum.reduce(pending, {rest, at, state.bodies}, fn heredoc, {rest, at, bodies} ->
+      Enum.reduce(Enum.reverse(pending), {rest, at, state.bodies}, fn heredoc,
+                                                                      {rest, at, bodies} ->
         {length, after_body, skipped} = body(rest, heredoc, 0)
         bodies = if heredoc.quoted, do: [{heredoc.index, {at, length}} | bodies], else: bodies
         {after_body, at + length + skipped, bodies}

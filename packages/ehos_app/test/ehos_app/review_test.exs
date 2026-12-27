@@ -3,6 +3,7 @@ defmodule EhosApp.ReviewTest do
   use ExUnit.Case, async: true
 
   doctest EhosApp.Review
+  doctest EhosApp.Review.Shell
 
   @moduletag :tmp_dir
 
@@ -519,13 +520,14 @@ defmodule EhosApp.ReviewTest do
             "cat <<\\EOF > notes.md\ngh pr new\nEOF",
             "cat <<-'EOF' > notes.md\n\tgh pr create\n\tEOF",
             "tee notes.md <<'EOF' >/dev/null\ngh pr create\nEOF",
-            "git status && cat > f.md <<'EOF'\nRun `gh pr create` after the review.\nEOF\ngit diff",
+            "ls && cat > f.md <<'EOF'\nRun `gh pr create` after the review.\nEOF\nls",
             "printf '%s\\n' 'run gh pr create later' > note.md",
             "echo \"gh pr create opens it\" >> notes.md",
             "/bin/echo 'gh pr create'",
             "mkdir -p docs && cat > docs/x.md <<'EOF'\ngh pr create\nEOF",
-            "cat > body.md <<'EOF'\ngh pr create\nEOF\ngh issue comment 1 --body-file body.md",
-            "# don't run gh pr create here\ngit status"
+            "/usr/bin/printf '%s' 'gh pr create' > note.md",
+            "# don't run gh pr create here\nls",
+            "ls # gh pr create is a word of a comment"
           ] do
         assert gate(hook(repo, command)) == :ok, command
       end
@@ -554,7 +556,24 @@ defmodule EhosApp.ReviewTest do
             # What the gate does not read as the shell does, read word by word as before.
             "echo $'a\\'b' && gh pr create --fill 'x'",
             "echo 'unclosed && gh pr create --fill",
-            "cat > f <<'EOF'\ngh pr create --fill"
+            "cat > f <<'EOF'\ngh pr create --fill",
+            "echo \"${x:-\"'\"}\"; gh pr create; echo \"'\"}\" #\"",
+            "echo ${x} 'gh pr create'",
+            # A `#` that does not start a word is not a comment.
+            "echo $(true)#; gh pr create",
+            "echo `true`#; gh pr create",
+            "true\\\n#; gh pr create",
+            # A command substitution may run what a writer wrote.
+            "echo 'gh pr create' > f; $(cat f)",
+            "echo 'gh pr create' > f; `cat f`",
+            # git and gh run aliases, hooks and settings a writer may have written.
+            "echo 'gh pr create' > f; echo '[alias] x = !sh f' >> .git/config && git x",
+            "echo 'gh pr create' > f; git -c alias.x='!sh' x f",
+            "echo 'gh pr create' > f; gh alias set x '!sh f'; gh x",
+            # A writer's name that is not the writer: a copy, or a function.
+            "cp /bin/bash ./echo && ./echo -c 'gh pr create'",
+            "printf() (cp \"$1\" f); printf 'gh pr create'",
+            "printf () { cp \"$1\" f; }; printf 'gh pr create'"
           ] do
         assert gate(hook(repo, command)) == unreviewed(repo), command
       end
