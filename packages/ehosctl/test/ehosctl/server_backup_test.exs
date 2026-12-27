@@ -360,7 +360,10 @@ defmodule Ehosctl.ServerBackupTest do
     stub_cluster(%{on_list: fn -> FakeLease.taken(lease, "abc other@desk") end})
 
     assert {1, "", stderr} = ehosctl(@backup, opts)
-    assert stderr =~ "This run lost the installation's Lease: another ehosctl command took it"
+
+    assert stderr =~
+             "This run lost the installation's Lease, and another ehosctl command may run now."
+
     assert File.ls!(backups) == []
     assert Enum.filter(steps(), &(&1 =~ ~r/^(create|delete)/)) == []
   end

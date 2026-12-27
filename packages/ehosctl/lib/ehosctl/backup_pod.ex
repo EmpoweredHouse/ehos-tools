@@ -164,8 +164,8 @@ defmodule Ehosctl.BackupPod do
   @doc """
   Removes what an earlier backup left, makes the pod with `image`, waits until the database
   answers it, and returns what `fun` returns for its Job, while it gives the pod its sign of life.
-  `held` says whether this run still holds the Lease: when it does not, its refusal is returned
-  and nothing is removed. The pod and its network policy are removed after it, also when `fun`
+  `held` says whether this run still holds the Lease: when it does not, its refusal is returned,
+  and no pod is made and none of another run is removed. The pod and its network policy are removed after it, also when `fun`
   raises: when that fails, a warning says so, and what `fun` returned stands.
   """
   @spec with_pod(keyword(), String.t(), (-> :ok | refused), (job() -> result)) ::
@@ -183,15 +183,22 @@ defmodule Ehosctl.BackupPod do
 
     with {:ok, output} <- kubectl(platform, list),
          :ok <- held.(),
-         :ok <- names_removed(platform, ~r/^job\S*\/\S+$/m, output),
-         do: names_removed(platform, ~r/^networkpolicy\S*\/\S+$/m, output)
+         do: output |> earlier() |> names_removed(platform, held)
   end
 
-  defp names_removed(platform, kind, output) do
-    case kind |> Regex.scan(output) |> List.flatten() do
-      [] -> :ok
-      names -> removed(platform, names)
-    end
+  # The name of each run, whichever of its two objects is listed.
+  defp earlier(output) do
+    ~r{^(?:job|networkpolicy)\S*/(\S+)$}m
+    |> Regex.scan(output, capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.uniq()
+  end
+
+  defp names_removed([], _platform, _held), do: :ok
+
+  # The Lease is asked again, since the wait can be long enough to lose it.
+  defp names_removed(names, platform, held) do
+    with :ok <- pods_removed(platform, names), do: held.()
   end
 
   defp in_pod(platform, image, run, fun) do
@@ -200,7 +207,7 @@ defmodule Ehosctl.BackupPod do
     with :ok <- made(platform, image, run),
          do: signed(platform, job, fn -> once_ready(platform, job, run, fun) end)
   after
-    platform |> own_removed(run) |> warned(run)
+    platform |> pods_removed([name(run)]) |> warned(run)
   end
 
   # Under the signs of life: a database that is slow to answer would use up the 2 minutes the pod
@@ -218,15 +225,14 @@ defmodule Ehosctl.BackupPod do
         "The pod ends by itself in about 2 minutes. The next backup removes what is left of it."
       )
 
-  # The pod first, and until it is gone: the policy is what bounds it.
-  defp own_removed(platform, run) do
-    with :ok <- removed(platform, ["job/#{name(run)}"]),
-         do: removed(platform, ["networkpolicy/#{name(run)}"])
+  # The pods first, and until they are gone: the policy of each is what bounds it.
+  defp pods_removed(platform, names) do
+    with :ok <- removed(platform, "job", names), do: removed(platform, "networkpolicy", names)
   end
 
-  defp removed(platform, names) do
+  defp removed(platform, kind, names) do
     args =
-      ["delete" | names] ++
+      ["delete" | Enum.map(names, &"#{kind}/#{&1}")] ++
         ["--ignore-not-found", "--cascade=foreground", "--wait", "--timeout=60s"]
 
     with {:ok, _output} <- waiting(platform, args, 90_000), do: :ok

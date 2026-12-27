@@ -80,13 +80,17 @@ Helm recorded.
 though it installs nothing: an install would change the database under the dump. T-58 stands as it
 is; the messages of the Lease now say "another ehosctl command". The last migration and the image
 of EHOS are read before and after the dump, and a change fails the command. A Lease that was lost
-with neither changed gives a warning, and the copy stays.
+after the pod was made, with neither changed, gives a warning, and the copy stays.
 
 **The end.** `ehosctl` gives the pod a sign of life every 30 seconds, and the pod ends after 2
 minutes without one. The session of `pg_dump` has PostgreSQL look every 10 seconds whether its
 client is there (`client_connection_check_interval`): without it, a dump that waits for a lock kept
-its own locks after its pod had ended. Each backup first removes what an earlier one left, by
-label, and the files that end in `.part`.
+its own locks after its pod had ended.
+
+Each run's Job and network policy have a name of their own, so a run never uses another's pod. Each
+backup first removes the files that end in `.part`, and what an earlier backup left in the cluster.
+It lists that by label, asks the cluster whether this run still holds the Lease, and deletes the
+listed names alone. A run that lost the Lease by then fails, with no pod made.
 
 **A database that EHOS's chart did not make** is refused, by the Secret that the Deployment
 `ehos-governance` reads its address from.

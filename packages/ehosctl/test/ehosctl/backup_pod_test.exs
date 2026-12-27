@@ -103,9 +103,15 @@ defmodule Ehosctl.BackupPodTest do
     test "makes the pod, runs the work in it, and removes it", %{platform: platform} do
       test = self()
 
-      stub_kubectl(fn args ->
-        send(test, step(args))
-        {"", 0}
+      stub_kubectl(fn
+        ["create", "-f", path] ->
+          items = JSON.decode!(File.read!(path))["items"]
+          send(test, {:made, Enum.map(items, & &1["metadata"]["name"])})
+          {"", 0}
+
+        args ->
+          send(test, step(args))
+          {"", 0}
       end)
 
       assert BackupPod.with_pod(platform, @image, &held/0, fn job ->
@@ -113,41 +119,60 @@ defmodule Ehosctl.BackupPodTest do
                :copied
              end) == :copied
 
-      assert ["get job,networkpolicy", "create -f", "wait " <> job, {:work, job} | removed] =
-               received()
+      assert ["get job,networkpolicy", {:made, [name, name]} | steps] = received()
+      assert name =~ ~r/^ehosctl-backup-[0-9a-f]{16}$/
 
-      assert "job/ehosctl-backup-" <> run = job
-      assert run =~ ~r/^[0-9a-f]{16}$/
-
-      assert removed == ["delete " <> job, "delete networkpolicy/ehosctl-backup-" <> run]
+      assert steps == [
+               "wait job/" <> name,
+               {:work, "job/" <> name},
+               "delete job/" <> name,
+               "delete networkpolicy/" <> name
+             ]
     end
 
-    test "first removes by name what earlier backups left, and waits until it is gone", %{
+    test "first removes what earlier backups left, the pod of a policy that is alone too", %{
       platform: platform
     } do
       test = self()
 
       stub_kubectl(fn
         ["get", "job,networkpolicy", "--selector=" <> @label <> "=true", "-o", "name"] ->
-          {"Warning: a line first\njob.batch/ehosctl-backup-a\njob.batch/ehosctl-backup-b\n" <>
-             "networkpolicy.networking.k8s.io/ehosctl-backup-a\n", 0}
+          {"Warning: a line first\njob.batch/ehosctl-backup-a\n" <>
+             "networkpolicy.networking.k8s.io/ehosctl-backup-a\n" <>
+             "networkpolicy.networking.k8s.io/ehosctl-backup-b\n", 0}
 
         ["delete" | args] ->
           send(test, args)
-          {"", if(match?(["networkpolicy" <> _ | _], args), do: 1, else: 0)}
+          {"", 0}
       end)
 
-      assert {:error, :failed, _message} =
-               BackupPod.with_pod(platform, @image, &held/0, fn _job ->
-                 flunk("no work without a clean-up")
-               end)
+      # The Lease is lost during the wait, so no pod is made.
+      lost = {:error, :failed, "lost"}
+
+      held = fn ->
+        if Process.put(:asked, true), do: lost, else: :ok
+      end
+
+      assert BackupPod.with_pod(platform, @image, held, fn _job -> flunk("no work") end) == lost
 
       waits = ["--ignore-not-found", "--cascade=foreground", "--wait", "--timeout=60s"]
 
       assert received() == [
-               ["job.batch/ehosctl-backup-a", "job.batch/ehosctl-backup-b" | waits],
-               ["networkpolicy.networking.k8s.io/ehosctl-backup-a" | waits]
+               ["job/ehosctl-backup-a", "job/ehosctl-backup-b" | waits],
+               ["networkpolicy/ehosctl-backup-a", "networkpolicy/ehosctl-backup-b" | waits]
              ]
+    end
+
+    test "keeps the policy of an earlier pod that it could not remove, and does no work", %{
+      platform: platform
+    } do
+      stub_kubectl(fn
+        ["get" | _rest] -> {"job.batch/ehosctl-backup-a\n", 0}
+        ["delete", "job/ehosctl-backup-a" | _rest] -> {"timed out\n", 1}
+      end)
+
+      assert {:error, :failed, _message} =
+               BackupPod.with_pod(platform, @image, &held/0, fn _job -> flunk("no work") end)
     end
 
     test "removes and makes nothing when the Lease was lost before the clean-up", %{

@@ -50,7 +50,9 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
       # The policy holds: the database answers, and the cluster's API does not.
       assert reaches?(cluster, job, "ehos-governance-db-rw", 5432)
       refute reaches?(cluster, job, "kubernetes.default.svc", 443)
+      :done
     end)
+    |> then(&assert(&1 == :done))
 
     assert <<"PGDMP", _rest::binary>> = File.read!(dump)
     assert left_in(cluster) == []
@@ -64,7 +66,9 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
       Process.sleep(140_000)
       assert [_pod] = running(cluster)
       assert {:ok, _version} = BackupPod.migration(platform, job)
+      :done
     end)
+    |> then(&assert(&1 == :done))
 
     assert left_in(cluster) == []
   end

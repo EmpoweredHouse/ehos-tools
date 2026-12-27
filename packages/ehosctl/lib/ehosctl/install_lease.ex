@@ -90,7 +90,7 @@ defmodule Ehosctl.InstallLease do
 
       {:ok, _another_or_none} ->
         {:error, :failed,
-         "This run lost the installation's Lease: another ehosctl command took it, and may run now."}
+         "This run lost the installation's Lease, and another ehosctl command may run now."}
 
       {:error, message} ->
         {:error, :failed, Ehosctl.PlatformReport.failure(message)}

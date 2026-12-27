@@ -283,8 +283,6 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
-    # A read after a renewal with no answer shows this run as holder whether the write went
-    # through or not: only the renewal time it wrote moves the deadline.
     test "confirm/1 asks the cluster who holds the Lease", %{opts: opts} do
       agent = Ehosctl.FakeLease.stub()
 
@@ -304,6 +302,8 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
+    # A read after a renewal with no answer shows this run as holder whether the write went
+    # through or not: only the renewal time it wrote moves the deadline.
     test "a renewal with no answer moves the deadline only once the Lease shows it",
          %{opts: opts, monotonic: monotonic} do
       test = self()
