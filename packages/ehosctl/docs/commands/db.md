@@ -48,6 +48,9 @@ Run `ehosctl db connect <application> --env <environment>`.
 `ehosctl` exits with the exit code of `psql`. Ctrl-C in `psql` stops a query, as usual. It does
 not stop `ehosctl`.
 
+If SIGTERM stops `ehosctl`, for example from another terminal, `ehosctl` stops `psql` and ends
+the data session. It exits with code 143. `psql` loses a transaction that it did not commit.
+
 - `--write` opens a data session that can change the data. Without it, the data session can only
   read.
 - `--ttl` sets how long the data session lasts, such as `30m` or `2h`. The default is 1 hour. The
@@ -158,7 +161,8 @@ and pgjdbc 42.7.12, and later versions, can do this. If the client cannot do it,
 ### Stop the tunnel from a script
 
 A script that started `ehosctl db tunnel` in the background can stop it with SIGTERM, for example
-with `kill $!`. A process manager that sends SIGTERM has the same result:
+with `kill $!`. A process manager that sends SIGTERM, and SIGTERM to a tunnel that waits at a
+terminal, have the same result:
 
 1. `ehosctl` asks EHOS to end the data session.
 2. It closes the tunnel, and removes the password file and the CA file.
@@ -167,6 +171,9 @@ with `kill $!`. A process manager that sends SIGTERM has the same result:
 If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
 `ehosctl` says on stderr how to end it.
+
+On macOS, a tunnel can wait at a terminal when SIGTERM goes to its whole process group, as
+`kill -- -<group>` sends. The terminal can then show no echo. Run `stty sane` to restore it.
 
 `ehosctl` removes the password file and the CA file when the data session ends. If `ehosctl`
 cannot clean up, for example after SIGKILL, the next `ehosctl db connect` or `ehosctl db tunnel`

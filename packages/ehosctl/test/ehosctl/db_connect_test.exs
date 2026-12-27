@@ -41,6 +41,36 @@ defmodule Ehosctl.DbConnectTest do
   end
 
   describe "db connect" do
+    # The runner ends psql on a stop and leaves the stop for the command (`Ehosctl.Runner`).
+    test "ends the session and exits 143 when stopped while psql runs", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      test = self()
+
+      expect(Ehosctl.RunnerMock, :foreground, fn @psql, [], env ->
+        files = env |> Map.new() |> Map.take(["PGPASSFILE", "PGSSLROOTCERT"]) |> Map.values()
+        send(test, {:files, files})
+        send(self(), {Ehosctl.Stop, :stopped})
+        15
+      end)
+
+      {code, "", stderr} = ehosctl(["db", "connect", "ledger", "--env", "staging"], opts)
+      assert_received {:files, files}
+
+      assert {code, String.ends_with?(stderr, "✓ Ended the data session #{@id}.\n")} ==
+               {143, true}
+
+      assert Enum.map(files, &File.exists?/1) == [false, false]
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
     test "opens a session with a verifier and a key, runs psql through the tunnel, and ends it",
          %{
            provider: provider,
@@ -717,6 +747,36 @@ defmodule Ehosctl.DbConnectTest do
 
       # An EHOS older than 0.32 names no schema: the lines name none either.
       refute stdout =~ ~r/Schema|search_path|currentSchema/
+    end
+
+    test "at a terminal, ends the session and exits 143 when stopped while it waits", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      stub(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+
+      stop = fn _program, _args, [] ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        15
+      end
+
+      stub(Ehosctl.RunnerMock, :foreground, stop)
+      stub(Ehosctl.RunnerMock, :foreground_on_stderr, stop)
+
+      for json <- [[], ["--json"]] do
+        {code, _stdout, stderr} =
+          ehosctl(["db", "tunnel", "ledger", "--env", "staging" | json], opts)
+
+        assert {json, code, stderr} == {json, 143, "✓ Ended the data session #{@id}.\n"}
+      end
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 2
     end
 
     # A script that started `db tunnel &` stops it with `kill $!`, or a process manager with

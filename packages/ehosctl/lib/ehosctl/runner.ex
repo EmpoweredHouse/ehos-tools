@@ -40,6 +40,10 @@ defmodule Ehosctl.Runner do
   keys that send a signal, such as Ctrl-C, reach it alone, not `ehosctl`. `env` adds variables,
   and takes out each one given as `nil`. For `psql` in `ehosctl db connect`, and for the wait of
   `ehosctl db tunnel`.
+
+  A stop that reaches the caller while the program runs (`Ehosctl.Stop`) ends the program, and
+  the person's terminal is given back as it was. The status is then the program's, and the stop
+  is left in the caller's mailbox, so the caller can tell a stop from the program's own end.
   """
   @callback foreground(
               program :: String.t(),
@@ -50,7 +54,8 @@ defmodule Ehosctl.Runner do
   @doc """
   Runs `program` as `foreground/3` does, but all that its terminal shows, the echo of a key the
   person types among it, goes to `ehosctl`'s standard error, so its standard output keeps only
-  what `ehosctl` printed. For the wait of `ehosctl db tunnel --json`.
+  what `ehosctl` printed. For the wait of `ehosctl db tunnel --json`. A stop ends the program as
+  in `foreground/3`.
   """
   @callback foreground_on_stderr(
               program :: String.t(),
@@ -151,9 +156,99 @@ defmodule Ehosctl.RunnerImpl do
         [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
       )
 
+    {:os_pid, script} = Port.info(port, :os_pid)
+    running(port, script)
+  end
+
+  defp running(port, script) do
     receive do
       {^port, {:exit_status, status}} -> status
+      {Ehosctl.Stop, :stopped} -> stopping(port, script)
     end
+  end
+
+  # A stop (`Ehosctl.Stop`) ends the program with SIGTERM to its process group, which `script`
+  # made it lead, so a pager or a shell that it started ends with it. Never `script` itself first:
+  # SIGTERM ends BSD's `script` before it gives the person's terminal back, and leaves it raw.
+  # SIGKILL follows after a deadline, for a program that ignores SIGTERM, and `script` with it
+  # when its program never came. The stop is sent again once `script` has ended, for the caller.
+  @stop_deadline_ms 5_000
+
+  defp stopping(port, script) do
+    program = program_of(script)
+    signal("-TERM", group(program, script))
+    deadline = Process.send_after(self(), {__MODULE__, :deadline}, @stop_deadline_ms)
+    status = stopped(port, script, program)
+    Process.cancel_timer(deadline)
+
+    receive do
+      {__MODULE__, :deadline} -> :ok
+    after
+      0 -> :ok
+    end
+
+    send(self(), {Ehosctl.Stop, :stopped})
+    status
+  end
+
+  defp stopped(port, script, program) do
+    receive do
+      {^port, {:exit_status, status}} ->
+        status
+
+      {__MODULE__, :deadline} ->
+        signal("-KILL", group(program, script))
+        if program, do: signal("-KILL", Integer.to_string(script))
+        stopped(port, script, program)
+
+      {Ehosctl.Stop, :stopped} ->
+        stopped(port, script, program)
+    end
+  end
+
+  defp group(nil, script), do: Integer.to_string(script)
+  defp group(program, _script), do: "-" <> Integer.to_string(program)
+
+  # A signal to a process that has already ended, or to a group that has none left, fails with
+  # nothing to do.
+  defp signal(signal, target),
+    do: System.cmd("/bin/kill", [signal, "--", target], stderr_to_stdout: true)
+
+  # The program `script` started, asked for again for up to 2 seconds while `script` has not
+  # started it yet; `nil` when it never comes. On Linux it is read from `/proc`, where `ps` may be
+  # BusyBox's; on macOS from `ps`.
+  defp program_of(script, tries \\ 40)
+  defp program_of(_script, 0), do: nil
+
+  defp program_of(script, tries) do
+    case Enum.find(processes(), fn {_pid, parent} -> parent == script end) do
+      {pid, _parent} ->
+        pid
+
+      nil ->
+        Process.sleep(50)
+        program_of(script, tries - 1)
+    end
+  end
+
+  defp processes do
+    if File.dir?("/proc/self"), do: proc_processes(), else: ps_processes()
+  end
+
+  defp proc_processes do
+    for name <- File.ls!("/proc"),
+        {pid, ""} <- [Integer.parse(name)],
+        {:ok, stat} <- [File.read("/proc/#{name}/stat")],
+        [_all, parent] <- [Regex.run(~r/\A.*\) \S+ (\d+)/s, stat)],
+        do: {pid, String.to_integer(parent)}
+  end
+
+  defp ps_processes do
+    {listed, 0} = System.cmd("/bin/ps", ["-A", "-o", "pid=,ppid="])
+
+    for line <- String.split(listed, "\n", trim: true),
+        [pid, parent] <- [String.split(line)],
+        do: {String.to_integer(pid), String.to_integer(parent)}
   end
 
   # No typescript is kept (`/dev/null`), and `script` says nothing of its own (`-q`). BSD's

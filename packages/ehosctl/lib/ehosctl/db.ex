@@ -121,7 +121,8 @@ defmodule Ehosctl.Db do
 
   defp run(:connect, psql, session, app, env, level, _json?) do
     Output.aside(Output.outcome(:done, opened(session, app, env, level) <> " psql starts."))
-    Ehosctl.Runner.current().foreground(psql, [], DataSession.libpq(session))
+    status = Ehosctl.Runner.current().foreground(psql, [], DataSession.libpq(session))
+    if stopped?(), do: Output.stopped(), else: status
   end
 
   # Under `--json`, the one document is printed whole before the wait, so a script reads it while
@@ -141,7 +142,8 @@ defmodule Ehosctl.Db do
     wait(terminal?, json?, sleep, seconds, session.id)
   end
 
-  # A stop that came while EHOS opened the session, before there was a wait to end.
+  # A stop that came while EHOS opened the session, before there was a wait to end; or one that
+  # ended a program at a terminal, which `Ehosctl.Runner` leaves for its caller.
   defp stopped? do
     receive do
       {Ehosctl.Stop, :stopped} -> true
@@ -155,14 +157,14 @@ defmodule Ehosctl.Db do
   # ended (`printer/1`), or until `ehosctl` is stopped (`Ehosctl.Stop`), which exits 143.
   defp wait(true, false, sleep, seconds, _id) do
     Ehosctl.Runner.current().foreground(sleep, [Integer.to_string(seconds)], [])
-    0
+    if stopped?(), do: Output.stopped(), else: 0
   end
 
   # Under `--json`, all that the wait's terminal shows goes to stderr, so a key that the person
   # types, or the `^C` that ends the wait, cannot follow the JSON document on stdout.
   defp wait(true, true, sleep, seconds, _id) do
     Ehosctl.Runner.current().foreground_on_stderr(sleep, [Integer.to_string(seconds)], [])
-    0
+    if stopped?(), do: Output.stopped(), else: 0
   end
 
   defp wait(false, _json?, _sleep, seconds, id) do

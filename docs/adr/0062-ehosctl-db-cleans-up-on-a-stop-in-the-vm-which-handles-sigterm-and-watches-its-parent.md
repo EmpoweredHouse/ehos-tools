@@ -62,6 +62,10 @@ keep, and the commands that hold something open are the only ones that need it.
 - tells the command `{Ehosctl.Stop, :stopped}` on either, and gives OTP's handler back when the
   command ends.
 
+At a terminal, `Ehosctl.RunnerImpl` ends the program that waits under `script` (`sleep` or
+`psql`) with SIGTERM to its process group, never `script` first, and SIGKILL after 5 seconds; then
+`script` gives the terminal back, and the stop is left for the command.
+
 The command ends its wait on that message and exits 143 after the cleanup, as a shell gives for a
 program that SIGTERM stopped. The update notice stays silent after a stop.
 
@@ -78,15 +82,18 @@ program that SIGTERM stopped. The update notice stays silent after a stop.
 - Bad, because a stop that comes while EHOS opens the session is acted on only when that request
   returns, within its timeout.
 - Bad, because SIGTERM to a whole process group while a wait runs at a terminal on macOS also ends
-  `script`, which leaves the terminal raw; `stty sane` restores it. Accepted in the plan's red team.
+  `script`, which leaves the terminal raw; `stty sane` restores it. util-linux's `script` 2.41
+  gives the terminal back on SIGTERM. Accepted in the plan's red team.
 - Neutral: the loop forks `ps` or `sed` and `sleep` once a second while a data session is open.
 
 ### Confirmation
 
 - `Ehosctl.StopTest`: in a VM of its own whose parent is a shell, SIGTERM to the VM and the end of
   the shell are each a stop, and the loop ends with the VM. Each case fails without its part.
-- `Ehosctl.DbConnectTest`: a stop during the wait, or before it, ends the session, removes the
-  files and exits 143.
+- `Ehosctl.RunnerTest`: in a pseudo-terminal, a stop ends the program, also one that ignores
+  SIGTERM or has not started yet, and the terminal is back in canonical mode.
+- `Ehosctl.DbConnectTest`: a stop during the wait, before it, or while `psql` runs, ends the
+  session, removes the files and exits 143.
 
 ## Pros and cons of the options
 
