@@ -182,11 +182,20 @@ defmodule Ehosctl.ServerImport do
       end)
 
     case read do
-      {:ok, 0, {:ok, packed}} -> unpacked(InstallationCopy.unpack(packed))
-      {:ok, 0, {:error, :too_large}} -> unpacked(InstallationCopy.too_large())
-      {:ok, 0, {:error, reason}} -> not_read(reason)
-      {:ok, status, _read} -> not_opened(status, identities)
-      {:error, message} -> {:error, :failed, message}
+      {:ok, 0, {:ok, packed}} ->
+        unpacked(InstallationCopy.unpack(packed))
+
+      {:ok, 0, {:error, :too_large}} ->
+        unpacked(InstallationCopy.too_large())
+
+      {:ok, 0, {:error, reason}} ->
+        not_read(reason)
+
+      {:ok, status, _read} ->
+        not_opened(status, identities)
+
+      {:error, message} ->
+        {:error, :failed, Ehosctl.Failure.added(message, " ehosctl imported nothing.")}
     end
   end
 

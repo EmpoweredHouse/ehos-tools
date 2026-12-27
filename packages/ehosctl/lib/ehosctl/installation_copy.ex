@@ -23,6 +23,10 @@ defmodule Ehosctl.InstallationCopy do
   # What the tar around the files may add to them: a header for each, a second one for a long path,
   # and the padding of both to whole blocks.
   @max_tar_bytes @max_bytes + @max_files * 4_096
+  # A long path or a file's attributes take far less than this in a member's extended header, and
+  # the manifest holds a few short values.
+  @max_header_bytes 16 * 1024
+  @max_manifest_bytes 64 * 1024
 
   @typedoc """
   What `ehos-export.json` holds: the format of the copy, the installation's name, the state
@@ -203,12 +207,13 @@ defmodule Ehosctl.InstallationCopy do
   Reads the copy in `packed`, the bytes `pack/3` gives: its manifest, and each file under the
   installation's directory, by its path there. A copy of another format, one whose manifest names no
   installation that may be a server's, one that holds anything but regular files under that
-  installation's directory, or one of more than 64 MiB or 1000 files is refused. No more than that
-  is held in memory, whatever the size it inflates to.
+  installation's directory, or one of more than 64 MiB or 1000 files is refused. Whoever has the
+  receiver's public key can write the file, so what it inflates to is bounded before it is read.
   """
   @spec unpack(binary()) :: {:ok, manifest(), [entry()]} | {:error, String.t()}
   def unpack(packed) do
     with {:ok, tar} <- inflated(packed),
+         :ok <- readable(tar),
          {:ok, members} <- members(tar),
          :ok <- regular(members),
          :ok <- bounded(members),
@@ -251,19 +256,68 @@ defmodule Ehosctl.InstallationCopy do
     {:ok, IO.iodata_to_binary(parts)}
   end
 
+  # What `:erl_tar` would read without a bound: a sparse member of a few bytes, whose holes it
+  # fills in memory or reads for ever, and an extended header of any size. It reads a header only
+  # at a whole block, so each block that could be one is looked at, wherever the members start.
+  defp readable(<<block::binary-size(512), rest::binary>>) do
+    case unbounded(block) do
+      :no -> readable(rest)
+      :sparse -> special_file()
+      :header -> not_a_copy()
+    end
+  end
+
+  defp readable(_padding), do: :ok
+
+  defp unbounded(<<_before::binary-size(156), type, _rest::binary>> = block)
+       when type in ~c"SxgLK",
+       do: if(header?(block), do: unbounded(type, block), else: :no)
+
+  defp unbounded(_block), do: :no
+
+  defp unbounded(?S, _block), do: :sparse
+
+  defp unbounded(_extended, <<_before::binary-size(124), size::binary-size(12), _rest::binary>>) do
+    case octal(size) do
+      {:ok, size} when size <= @max_header_bytes -> :no
+      _large_or_not_octal -> :header
+    end
+  end
+
+  # A header holds the sum of its bytes, in which the sum's own 8 count as spaces. Some programs
+  # add the bytes as signed numbers.
+  defp header?(<<before::binary-size(148), sum::binary-size(8), rest::binary>>) do
+    bytes = :binary.bin_to_list(before) ++ ~c"        " ++ :binary.bin_to_list(rest)
+    signed = Enum.sum_by(bytes, &if(&1 > 127, do: &1 - 256, else: &1))
+    octal(sum) in [{:ok, Enum.sum(bytes)}, {:ok, signed}]
+  end
+
+  # As `:erl_tar` reads a number: spaces and zero bytes count for nothing, wherever they are.
+  defp octal(field) do
+    case field |> String.replace([" ", <<0>>], "") |> Integer.parse(8) do
+      {number, ""} -> {:ok, number}
+      _other -> :error
+    end
+  end
+
+  # `:erl_tar` raises on some values it cannot read, such as a time that is no number.
   defp members(tar) do
     case :erl_tar.table({:binary, tar}, [:verbose]) do
       {:ok, members} -> {:ok, members}
       {:error, _reason} -> not_a_copy()
     end
+  rescue
+    _unreadable -> not_a_copy()
   end
 
   defp regular(members) do
     if Enum.all?(members, &(elem(&1, 1) in [:regular, :directory])),
       do: :ok,
-      else:
-        {:error, "The copy holds a link or a special file. ehosctl reads regular files alone."}
+      else: special_file()
   end
+
+  defp special_file,
+    do: {:error, "The copy holds a link or a special file. ehosctl reads regular files alone."}
 
   defp bounded(members) when length(members) > @max_files,
     do:
@@ -285,14 +339,18 @@ defmodule Ehosctl.InstallationCopy do
       {:error, _reason} ->
         not_a_copy()
     end
+  rescue
+    _unreadable -> not_a_copy()
   end
 
   defp manifest(files) do
-    with {_path, contents} <- List.keyfind(files, @manifest, 0),
+    with {_path, contents} when byte_size(contents) <= @max_manifest_bytes <-
+           List.keyfind(files, @manifest, 0),
          {:ok, %{"format" => @format} = manifest} <- JSON.decode(contents) do
       {:ok, manifest}
     else
-      {:ok, %{"format" => format}} when is_integer(format) and format > @format ->
+      {:ok, %{"format" => format}}
+      when is_integer(format) and format > @format and format < 1_000 ->
         {:error,
          "The copy is of format #{format}, which a later ehosctl wrote. Upgrade ehosctl, then " <>
            "import it again."}

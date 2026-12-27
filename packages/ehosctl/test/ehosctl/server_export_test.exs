@@ -453,6 +453,25 @@ defmodule Ehosctl.ServerExportTest do
       assert giver |> File.ls!() |> Enum.sort() == [".ehos", "office.age", "office.age.part"]
     end
 
+    test "writes nothing, and says so, when it cannot make a pipe", %{giver: giver, age: age} do
+      installation(giver)
+      mock_check()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["which", "age" | _tool], _opts ->
+        {age <> "\n", 0}
+      end)
+
+      stub(Ehosctl.OSMock, :find_executable, fn
+        "mise" -> "/mise"
+        "mkfifo" -> nil
+      end)
+
+      assert ehosctl(~w(server export --installation office --passphrase), []) ==
+               {Ehosctl.Output.code(:failed), "",
+                "ehosctl cannot find mkfifo, with which it passes a secret to a program " <>
+                  "without a file on the disk. ehosctl wrote nothing.\n"}
+    end
+
     test "writes nothing when age says that it succeeded and did not read the copy", %{
       giver: giver,
       age: age

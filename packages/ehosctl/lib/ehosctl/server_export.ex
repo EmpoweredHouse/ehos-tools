@@ -446,7 +446,9 @@ defmodule Ehosctl.ServerExport do
     do: {:error, :failed, "age did not read the whole copy. ehosctl wrote nothing."}
 
   defp read_by_age({:ok, {output, status}, _written}), do: age_failed(status, output)
-  defp read_by_age({:error, message}), do: {:error, :failed, message}
+
+  defp read_by_age({:error, message}),
+    do: {:error, :failed, Ehosctl.Failure.added(message, " ehosctl wrote nothing.")}
 
   defp age_failed(status, output),
     do:

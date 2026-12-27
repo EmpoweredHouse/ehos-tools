@@ -22,7 +22,8 @@ defmodule Ehosctl.NamedPipe do
   Gives `contents` to the program that `fun` runs, which reads them once from the pipe.
 
   Returns what `fun` returned, and `:ok` when the pipe took every byte, or `{:error, :epipe}` when
-  the program ended before that, or never opened the pipe. `{:error, message}` says that there is
+  the program ended before that, or never opened the pipe. The pipe takes some 64 KB ahead of the
+  program, so `:ok` alone does not say that the program read them: its own success does. `{:error, message}` says that there is
   no pipe, and then `fun` was not called.
   """
   @spec write(binary(), (Path.t() -> result)) ::
@@ -64,18 +65,21 @@ defmodule Ehosctl.NamedPipe do
       # Held open both ways while the program runs, which never waits for another side: the
       # reader opens at once, the bytes of a program that ends before they are read are kept, and
       # the reader comes to the end when this closes, whether the program opened the pipe or not.
-      {:ok, held} = :file.open(pipe, [:read, :write, :raw, :binary])
-      reader = reader(pipe, max_bytes)
-
-      result =
-        try do
-          fun.(pipe)
-        after
-          :file.close(held)
-        end
-
-      {:ok, result, Task.await(reader, :infinity)}
+      with {:ok, held} <- opened(pipe, [:read, :write]),
+           {:ok, result, reader} <- while_held(held, pipe, max_bytes, fun),
+           do: {:ok, result, Task.await(reader, :infinity)}
     end)
+  end
+
+  defp while_held(held, pipe, max_bytes, fun) do
+    with {:ok, reader} <- reader(pipe, max_bytes), do: {:ok, fun.(pipe), reader}
+  after
+    :file.close(held)
+  end
+
+  defp opened(pipe, modes) do
+    with {:error, reason} <- :file.open(pipe, [:raw, :binary | modes]),
+         do: {:error, "ehosctl cannot open a pipe: #{:file.format_error(reason)}."}
   end
 
   defp with_pipe(fun) do
@@ -141,24 +145,32 @@ defmodule Ehosctl.NamedPipe do
     end
   end
 
-  # Returns once the reader has the pipe open, so that none of the bytes can go before it.
+  # Returns once the reader has the pipe open, so that none of the bytes can go before it. It says
+  # so when it cannot open it: `ehosctl` traps exits, so a crash there would leave this waiting.
   defp reader(pipe, max_bytes) do
     caller = self()
     ref = make_ref()
 
     reader =
       Task.async(fn ->
-        {:ok, file} = :file.open(pipe, [:read, :raw, :binary])
-        send(caller, ref)
-        read = read_all(file, max_bytes, 0, [])
-        _closed = :file.close(file)
-        read
+        opened = opened(pipe, [:read])
+        send(caller, {ref, elem(opened, 0)})
+        read_and_closed(opened, max_bytes)
       end)
 
     receive do
-      ^ref -> reader
+      {^ref, :ok} -> {:ok, reader}
+      {^ref, :error} -> Task.await(reader)
     end
   end
+
+  defp read_and_closed({:ok, file}, max_bytes) do
+    read = read_all(file, max_bytes, 0, [])
+    _closed = :file.close(file)
+    read
+  end
+
+  defp read_and_closed({:error, message}, _max_bytes), do: {:error, message}
 
   defp read_all(file, max_bytes, size, parts) do
     case :file.read(file, @chunk) do
