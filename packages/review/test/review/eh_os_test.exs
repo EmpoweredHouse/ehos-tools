@@ -1,0 +1,263 @@
+defmodule Review.EhOsTest do
+  # A session started in ehos-tools that opens a pull request in a checkout of eh-os: the gate
+  # runs its own checks, then hands the input to eh-os's gate, here `Review.CheckoutMock`. The
+  # repositories are real, so that the gate tells eh-os's tree from ehos-tools' as git does.
+  use ExUnit.Case, async: true
+
+  @moduletag :tmp_dir
+
+  setup {Hammox, :verify_on_exit!}
+
+  @eh_os "git@github.com:EmpoweredHouse/eh-os.git"
+  @other_branch "the review mark covers the checked-out HEAD alone; open the pull request from " <>
+                  "a checkout of its branch, without --head, --repo or GH_REPO"
+
+  setup %{tmp_dir: tmp_dir} do
+    project = new_repo!(tmp_dir, "ehos-tools")
+    tree = new_repo!(tmp_dir, "eh-os-worktree")
+    main = Path.join(tmp_dir, "eh-os")
+    File.mkdir_p!(Path.join(main, "tools/ehos_dev"))
+    File.write!(Path.join(main, "tools/ehos_dev/mix.exs"), "")
+    %{project: project, tree: tree, main: main}
+  end
+
+  test "lets the pull request through when eh-os's gate does", %{
+    project: project,
+    tree: tree,
+    main: main
+  } do
+    json = hook(project, "cd #{tree} && gh pr create --fill")
+    mock_checkout(tree, main, @eh_os)
+    mock_gate(main, json, :ok)
+
+    assert gate(json, project) == :ok
+  end
+
+  test "refuses it when eh-os's gate does, and says where to see why, not what it printed", %{
+    project: project,
+    tree: tree,
+    main: main
+  } do
+    json = hook(project, "cd #{tree} && gh pr create --fill")
+    mock_checkout(tree, main, "https://github.com/EmpoweredHouse/eh-os")
+    mock_gate(main, json, :refused)
+
+    assert gate(json, project) ==
+             {:error,
+              "eh-os's review gate refused this pull request. To see why, run " <>
+                "`mix ehos.review check` and `mix ehos.review plugins` in #{tree}, then open " <>
+                "it again."}
+  end
+
+  test "refuses it when eh-os's gate does not answer in time, or fails to run", %{
+    project: project,
+    tree: tree,
+    main: main
+  } do
+    json = hook(project, "cd #{tree} && gh pr create --fill")
+
+    for {answer, refusal} <- [
+          {{:error, :timeout},
+           "eh-os's review gate, `mix ehos.review gate` in #{main}, did not answer within 60 " <>
+             "seconds. Build it there first (`mix deps.get && mix compile`), then open the pull " <>
+             "request again."},
+          {{:error, {:exit, 1}},
+           "eh-os's review gate, `mix ehos.review gate` in #{main}, failed to run (exit status " <>
+             "1). Run it there to see the error, then open the pull request again."},
+          {{:error, :not_installed}, "`env` is not installed, so eh-os's review gate cannot run"}
+        ] do
+      mock_checkout(tree, main, @eh_os)
+      mock_gate(main, json, answer)
+
+      assert gate(json, project) == {:error, refusal}
+    end
+  end
+
+  test "refuses, without asking eh-os, what eh-os's gate would let through unchecked", %{
+    project: project,
+    tree: tree
+  } do
+    for {command, refusal} <- [
+          {"cd #{tree} && gh pr new --fill",
+           "eh-os's review gate checks a command that names `gh pr create` alone; open the " <>
+             "pull request in #{tree} with `gh pr create`"},
+          {"cd #{tree} && gh pr --draft create",
+           "eh-os's review gate checks a command that names `gh pr create` alone; open the " <>
+             "pull request in #{tree} with `gh pr create`"},
+          {"cd #{tree} && gh pr create --fill -R EmpoweredHouse/eh-os", @other_branch}
+        ] do
+      assert gate(hook(project, command), project) == {:error, refusal}, command
+    end
+  end
+
+  test "refuses a checkout of any repository but eh-os", %{
+    project: project,
+    tree: tree,
+    main: main
+  } do
+    json = hook(project, "cd #{tree} && gh pr create --fill")
+
+    for origin <- ["git@github.com:EmpoweredHouse/ehos_contract.git", nil] do
+      mock_checkout(tree, main, origin)
+
+      assert gate(json, project) ==
+               {:error,
+                "#{main} is a checkout of another repository than this session's, and not of " <>
+                  "EmpoweredHouse/eh-os: this gate hands a checkout of another repository only " <>
+                  "to eh-os's review gate"}
+    end
+  end
+
+  test "refuses a checkout of eh-os whose main working tree holds no tools/ehos_dev", %{
+    project: project,
+    tree: tree,
+    tmp_dir: tmp_dir
+  } do
+    json = hook(project, "cd #{tree} && gh pr create --fill")
+    elsewhere = Path.join(tmp_dir, "elsewhere")
+    mock_checkout(tree, elsewhere, @eh_os)
+
+    assert gate(json, project) ==
+             {:error,
+              "#{elsewhere} is a checkout of another repository than this session's, and not " <>
+                "of EmpoweredHouse/eh-os: this gate hands a checkout of another repository only " <>
+                "to eh-os's review gate"}
+  end
+
+  test "is the gate ehos-tools gives a tree of another repository, read with git", %{
+    project: project,
+    tree: tree
+  } do
+    # The tree's repository has no origin: not eh-os.
+    assert Review.gate(hook(project, "cd #{tree} && gh pr create --fill"), project: project) ==
+             {:error,
+              "#{real(tree)} is a checkout of another repository than this session's, and not of " <>
+                "EmpoweredHouse/eh-os: this gate hands a checkout of another repository only to " <>
+                "eh-os's review gate"}
+  end
+
+  describe "Review.CheckoutImpl" do
+    test "names the main working tree of any worktree, and the origin", %{
+      project: project,
+      tree: tree,
+      tmp_dir: tmp_dir
+    } do
+      git!(tree, ["remote", "add", "origin", @eh_os])
+      worktree = Path.join(tmp_dir, "second")
+      git!(tree, ["worktree", "add", "--quiet", "-b", "second", worktree])
+
+      assert Review.CheckoutImpl.main_worktree(worktree) == {:ok, real(tree)}
+      assert Review.CheckoutImpl.origin(worktree) == @eh_os
+      assert Review.CheckoutImpl.origin(project) == nil
+    end
+
+    test "says so for a bare repository", %{tmp_dir: tmp_dir} do
+      bare = Path.join(tmp_dir, "bare.git")
+      {_output, 0} = System.cmd("git", ["init", "--quiet", "--bare", bare])
+
+      assert Review.CheckoutImpl.main_worktree(bare) ==
+               {:error, "#{real(bare)} is a bare repository, with no working tree to judge"}
+    end
+
+    test "runs the gate of the checkout with the input, gives its verdict, and leaves no input",
+         %{tmp_dir: tmp_dir} do
+      main = fake_eh_os!(tmp_dir)
+      before = inputs()
+
+      assert Review.CheckoutImpl.gate(main, "pass") == :ok
+      assert Review.CheckoutImpl.gate(main, "refuse") == :refused
+      assert Review.CheckoutImpl.gate(main, "fail") == {:error, {:exit, 5}}
+      assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
+      assert Review.CheckoutImpl.gate(main, "chatter", 3_000) == {:error, :timeout}
+      assert inputs() -- before == []
+    end
+
+    test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
+      assert Review.CheckoutImpl.gate(Path.join(tmp_dir, "missing"), "{}") ==
+               {:error, {:exit, 3}}
+    end
+  end
+
+  # A checkout whose `mix ehos.review gate` answers what its input says.
+  defp fake_eh_os!(tmp_dir) do
+    main = Path.join(tmp_dir, "eh-os")
+    File.mkdir_p!(main)
+
+    File.write!(Path.join(main, "mix.exs"), """
+    defmodule FakeEhOs.MixProject do
+      use Mix.Project
+
+      def project, do: [app: :fake_eh_os, version: "0.1.0", aliases: ["ehos.review": &review/1]]
+
+      defp review(["gate"]) do
+        case IO.binread(:eof) do
+          "pass" -> System.halt(0)
+          "refuse" -> System.halt(2)
+          "fail" -> System.halt(5)
+          "hang" -> Process.sleep(:infinity)
+          "chatter" -> Stream.repeatedly(fn -> IO.write(String.duplicate("x", 65_536)) end) |> Stream.run()
+        end
+      end
+    end
+    """)
+
+    main
+  end
+
+  defp inputs, do: Path.wildcard(Path.join(System.tmp_dir!(), "ehos-tools-review-gate-*"))
+
+  defp gate(json, project),
+    do:
+      Review.gate(json,
+        project: project,
+        other_repository: {Review.EhOs, checkout: Review.CheckoutMock}
+      )
+
+  defp mock_checkout(tree, main, origin) do
+    Hammox.expect(Review.CheckoutMock, :main_worktree, fn ^tree -> {:ok, main} end)
+    Hammox.expect(Review.CheckoutMock, :origin, fn ^main -> origin end)
+  end
+
+  defp mock_gate(main, json, answer),
+    do: Hammox.expect(Review.CheckoutMock, :gate, fn ^main, ^json -> answer end)
+
+  # git names a directory by its real path, which a temporary one's may not be.
+  defp real(dir) do
+    {output, 0} = System.cmd("pwd", ["-P"], cd: dir)
+    String.trim(output)
+  end
+
+  defp hook(cwd, command),
+    do:
+      JSON.encode!(%{
+        "cwd" => cwd,
+        "tool_name" => "Bash",
+        "tool_input" => %{"command" => command}
+      })
+
+  defp new_repo!(tmp_dir, name) do
+    repo = Path.join(tmp_dir, name)
+    File.mkdir_p!(repo)
+    git!(repo, ["init", "--quiet", "--initial-branch=main"])
+    File.write!(Path.join(repo, "file.txt"), name)
+    git!(repo, ["add", "file.txt"])
+
+    git!(repo, [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      "first"
+    ])
+
+    repo
+  end
+
+  defp git!(repo, args) do
+    {output, 0} = System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
+    String.trim(output)
+  end
+end

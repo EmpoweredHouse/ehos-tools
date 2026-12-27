@@ -3,6 +3,7 @@ defmodule EhosApp.ReviewTest do
   use ExUnit.Case, async: true
 
   doctest EhosApp.Review
+  doctest EhosApp.Review.Shell
 
   @moduletag :tmp_dir
 
@@ -510,6 +511,160 @@ defmodule EhosApp.ReviewTest do
       end
     end
 
+    test "lets through text that cat, tee or echo only write, which names the command",
+         %{repo: repo} do
+      # Unreviewed HEAD: anything read as opening a pull request would be refused.
+      for command <- [
+            "cat > issue.md <<'EOF'\nThe hook refuses gh pr create.\nEOF",
+            "cat <<\"EOF\" > notes.md\ngh pr create --fill\nEOF",
+            "cat <<\\EOF > notes.md\ngh pr new\nEOF",
+            "cat <<-'EOF' > notes.md\n\tgh pr create\n\tEOF",
+            "tee notes.md <<'EOF' >/dev/null\ngh pr create\nEOF",
+            "ls && cat > f.md <<'EOF'\nRun `gh pr create` after the review.\nEOF\nls",
+            "echo 'run gh pr create later' > note.md && touch done",
+            "echo \"gh pr create opens it\" >> notes.md",
+            "/bin/echo 'gh pr create'",
+            "mkdir -p docs && cat > docs/x.md <<'EOF'\ngh pr create\nEOF",
+            "/usr/bin/tee note.md <<'EOF'\ngh pr create\nEOF",
+            "# don't run gh pr create here\nls",
+            "ls # gh pr create is a word of a comment"
+          ] do
+        assert gate(hook(repo, command)) == :ok, command
+      end
+    end
+
+    test "reads as a command any text that a command may run", %{repo: repo} do
+      for command <- [
+            # A heredoc whose delimiter is not quoted runs what `$(…)` and backticks hold.
+            "cat > f <<EOF\n$(gh pr create --fill)\nEOF",
+            "cat > f <<EOF\ngh pr create\nEOF",
+            # The shell joins `E\` and `OF` into the delimiter, so its heredocs end elsewhere.
+            "cat <<EOF\nE\\\nOF\necho <<'A'\nEOF\ncat <<'B'\nA\ngh pr create\nB\n",
+            # A carriage return is part of the shell's word, so the delimiter is `EOF\r`.
+            "cat <<'EOF'\r\ntext\nEOF\r\ngh pr create\nEOF\n",
+            # A delimiter the shell reads with a quote in it ends the body where the reader would not.
+            "cat <<\"'#\"\ntext\n'#\ngh pr create\n#\n",
+            # Text that goes to a program which may run it, or a command that may run a file.
+            "cat <<'EOF' | sh\ngh pr create\nEOF",
+            "echo 'gh pr create' | bash",
+            "cat > run.sh <<'EOF'\ngh pr create\nEOF\nbash run.sh",
+            "x=$(echo 'gh pr create'); $x",
+            "echo \"$(gh pr create)\"",
+            "echo \"`gh pr create`\"",
+            # Text that cat, tee or echo do not write: another program's argument.
+            "gh issue create --body 'gh pr create'",
+            "bash -c 'gh pr create'",
+            "python3 -c 'gh pr create'",
+            "\"gh\" pr create",
+            # Quotes the shell does not see: an apostrophe in a comment, or after a `\`.
+            "# don't merge yet\ngh pr create --fill\n# that's all",
+            "echo \\'; gh pr create; echo \\'",
+            # What the gate does not read as the shell does, read word by word as before.
+            "echo $'a\\'b' && gh pr create --fill 'x'",
+            "echo 'unclosed && gh pr create --fill",
+            "cat > f <<'EOF'\ngh pr create --fill",
+            "echo \"${x:-\"'\"}\"; gh pr create; echo \"'\"}\" #\"",
+            "echo ${x} 'gh pr create'",
+            # A `#` that does not start a word is not a comment.
+            "echo $(true)#; gh pr create",
+            "echo `true`#; gh pr create",
+            "true\\\n#; gh pr create",
+            # A command substitution may run what a writer wrote.
+            "echo 'gh pr create' > f; $(cat f)",
+            "echo 'gh pr create' > f; `cat f`",
+            # git and gh run aliases, hooks and settings a writer may have written.
+            "echo 'gh pr create' > f; echo '[alias] x = !sh f' >> .git/config && git x",
+            "echo 'gh pr create' > f; git -c alias.x='!sh' x f",
+            "echo 'gh pr create' > f; gh alias set x '!sh f'; gh x",
+            # A writer's name that is not the writer: a copy, or a function.
+            "cp /bin/bash ./echo && ./echo -c 'gh pr create'",
+            "printf() (cp \"$1\" f); printf 'gh pr create'",
+            "printf () { cp \"$1\" f; }; printf 'gh pr create'",
+            # printf's -v evaluates the subscript of the name it is given.
+            "printf -v 'a[$(gh pr create)]' x",
+            # An assignment changes which program a name runs.
+            "cp /bin/bash cat; PATH=. cat -c 'gh pr create'",
+            "PATH=. cat 'gh pr create'",
+            # Arithmetic, a subscript and an unquoted heredoc run what they expand.
+            "(( 1 #$(gh pr create)\n))",
+            "echo $[ 1 #`gh pr create`\n]",
+            "a[1 #$(gh pr create)\n]=1",
+            "echo $x['$(gh pr create)']",
+            "echo 'gh pr create' > f; cat <<E\n$(sh f)\nE",
+            "echo 'gh pr create' > f; cat <<E\n`sh f`\nE"
+          ] do
+        assert gate(hook(repo, command)) == unreviewed(repo), command
+      end
+    end
+
+    test "asks :other_repository about a tree of another repository than the project's", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      project = new_repo!(tmp_dir, "project")
+      command = "cd #{repo} && gh pr create --fill"
+      json = hook(project, command)
+      mock_other_repository(repo, json, :ok)
+
+      assert gate(json, project: project, other_repository: other_repository()) == :ok
+
+      mock_other_repository(repo, json, {:error, "refused there"})
+
+      assert gate(json, project: project, other_repository: other_repository()) ==
+               {:error, "refused there"}
+    end
+
+    test "checks a tree of the project's own repository for its mark, with :other_repository",
+         %{repo: repo} do
+      assert gate(hook(repo, "gh pr create --fill"),
+               project: repo,
+               other_repository: other_repository()
+             ) == unreviewed(repo)
+    end
+
+    test "looks for the mark in a tree of another repository without :other_repository", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      project = new_repo!(tmp_dir, "project")
+
+      assert gate(hook(project, "cd #{repo} && gh pr create --fill"), project: project) ==
+               unreviewed(repo)
+    end
+
+    test "refuses what it refuses anywhere before it asks :other_repository", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      project = new_repo!(tmp_dir, "project")
+
+      for {command, refusal} <- [
+            {"cd #{repo} && gh pr create --fill -R o/r", {:error, @other_branch}},
+            {"cd #{repo} && git commit -m y && gh pr create --fill", {:error, @moves_head}},
+            {"cd #{repo} && cd x && gh pr create --fill", {:error, @cannot_tell}}
+          ] do
+        assert gate(hook(project, command),
+                 project: project,
+                 other_repository: other_repository()
+               ) ==
+                 refusal,
+               command
+      end
+    end
+
+    test "refuses older plugins before it asks :other_repository", %{repo: repo, tmp_dir: tmp_dir} do
+      project = new_repo!(tmp_dir, "project")
+      pin_marketplace!(project)
+      mock_held(project, "ehos-dev-v0.11.0")
+
+      assert {:error, "This machine has the marketplace ehos-tools at ehos-dev-v0.11.0" <> _} =
+               gate(hook(project, "cd #{repo} && gh pr create --fill"),
+                 claude: EhosApp.ClaudeMock,
+                 project: project,
+                 other_repository: other_repository()
+               )
+    end
+
     test "reads 64 KB of what used to take seconds in a moment", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 
@@ -626,6 +781,22 @@ defmodule EhosApp.ReviewTest do
     File.write!(Path.join(repo, ".codex/config.toml"), EhosApp.CodexPlugins.config())
     git!(repo, ["add", ".codex"])
     commit!(repo, "Codex marketplace configuration")
+  end
+
+  defp new_repo!(tmp_dir, name) do
+    repo = Path.join(tmp_dir, name)
+    File.mkdir_p!(repo)
+    git!(repo, ["init", "--quiet", "--initial-branch=main"])
+    commit!(repo, "first")
+    repo
+  end
+
+  defp other_repository, do: {EhosApp.OtherRepositoryMock, [answer: :mocked]}
+
+  defp mock_other_repository(dir, json, result) do
+    Hammox.expect(EhosApp.OtherRepositoryMock, :check, fn ^dir, ^json, [answer: :mocked] ->
+      result
+    end)
   end
 
   defp mock_no_claude do
