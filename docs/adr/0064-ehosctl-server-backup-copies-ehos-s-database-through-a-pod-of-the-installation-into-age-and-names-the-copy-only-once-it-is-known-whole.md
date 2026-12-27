@@ -91,7 +91,7 @@ client is there (`client_connection_check_interval`): without it, a dump that wa
 its own locks after its pod had ended.
 
 A stop that `ehosctl` can see, SIGTERM or the end of the process that started it, ends the dump at
-once, as in
+once. This extends to `server backup` what `ehosctl db` does by
 [T-62](0062-ehosctl-db-cleans-up-on-a-stop-in-the-vm-which-handles-sigterm-and-watches-its-parent.md).
 `ehosctl` then removes the pod and frees the Lease, leaves no copy, and exits with 143. Without it,
 `kill $!` would end only the launcher, and the dump would keep the upgrade waiting to its end. A stop
@@ -116,6 +116,9 @@ Lease by then fails, with no pod made.
 - Bad, because the copy is as safe as the state passphrase: whoever has both reads the database.
 - Bad, because a computer that sleeps for more than 2 minutes during a backup loses it, and the
   operator runs the command again.
+- Bad, because a stop outside the dump waits for the step that runs: up to 10 seconds while the pod
+  gets ready, and as long as OpenTofu, Helm or a delete in the cluster takes. A process manager that
+  kills `ehosctl` before that leaves the pod and the Lease to their 2 minutes.
 - Bad, because `server import --force` of the same name can move the installation's folder while a
   backup writes in it, as it can under `install` and `upgrade`
   ([T-54](0054-ehosctl-server-tunnel-and-server-import-hold-the-installation-s-lock-too.md)). The

@@ -215,6 +215,33 @@ defmodule Ehosctl.BackupPodTest do
     end
 
     # Its dump holds locks that the run which took the Lease would wait for.
+    test "waits no longer for a pod once the run may not go on, and removes it", %{
+      platform: platform
+    } do
+      test = self()
+
+      stub_kubectl(fn args ->
+        send(test, step(args))
+
+        if hd(args) == "wait",
+          do: {"error: timed out waiting for the condition\n", 1},
+          else: {"", 0}
+      end)
+
+      # The clean-up asks once, and each wait that ended without the pod ready asks again.
+      assert BackupPod.with_pod(platform, @image, stopped_after(2), fn _job ->
+               flunk("the pod is not ready")
+             end) == 143
+
+      assert ["get job,networkpolicy", "create -f", "wait job/" <> name | steps] = received()
+
+      assert steps == [
+               "wait job/" <> name,
+               "delete job/" <> name,
+               "delete networkpolicy/" <> name
+             ]
+    end
+
     test "gives the pod no more signs of life once the Lease is lost", %{platform: platform} do
       test = self()
       lost = :atomics.new(1, [])
@@ -494,6 +521,16 @@ defmodule Ehosctl.BackupPodTest do
   end
 
   defp held, do: :ok
+
+  # Yes for `yes` times, then a stop.
+  defp stopped_after(yes) do
+    asked = :counters.new(1, [])
+
+    fn ->
+      :counters.add(asked, 1, 1)
+      if :counters.get(asked, 1) > yes, do: 143, else: :ok
+    end
+  end
 
   # How many processes watch this one. ExUnit's own is among them.
   defp watchers do

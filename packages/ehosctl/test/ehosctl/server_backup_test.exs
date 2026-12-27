@@ -382,11 +382,21 @@ defmodule Ehosctl.ServerBackupTest do
       end
     end
 
-    test "before the pod is made, makes none", %{opts: opts, backups: backups} do
+    test "before the Lease is taken, asks the cluster nothing, and says nothing under --json", %{
+      opts: opts
+    } do
       expect(Ehosctl.StopMock, :arm, fn -> stop() end)
+      refute_cluster()
+      stub(ClusterLeaseMock, :read, fn _platform -> flunk("asked for the Lease") end)
+
+      assert {143, "", ""} = ehosctl(@backup ++ ["--json"], opts)
+    end
+
+    test "while an earlier backup is removed, makes no pod", %{opts: opts, backups: backups} do
+      stub_cluster(%{on_list: fn -> stop() end})
 
       assert {143, "", _stderr} = ehosctl(@backup, opts)
-      refute "create -f" in steps()
+      assert Enum.filter(steps(), &(&1 =~ ~r/^(create|delete)/)) == []
       assert File.ls!(backups) == []
     end
   end

@@ -86,12 +86,19 @@ defmodule Ehosctl.ServerBackup do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
+    # First: a launcher that ended before it is not seen (`Ehosctl.Stop`), and OpenTofu or mise can
+    # work for a while before the Lease is taken.
+    :ok = Stop.current().arm()
+    parsed |> backup(opts) |> ended(parsed.flags[:json] == true)
+  end
+
+  defp backup(parsed, opts) do
     with {:ok, keys} <- Age.recipients(parsed.options.to),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, sealed} <- sealed(keys, name, parsed, opts),
          {:ok, age} <- Age.executable("encrypt the copy"),
          {:ok, dir} <- directory(name, opts),
-         :ok <- Stop.current().arm() do
+         :ok <- not_stopped() do
       copy = %{
         name: name,
         dir: dir,
@@ -100,17 +107,17 @@ defmodule Ehosctl.ServerBackup do
         platform: Install.platform_options(name, opts)
       }
 
-      name |> InstallLease.held(opts, &copied(copy, &1, opts)) |> ended()
+      InstallLease.held(name, opts, &copied(copy, &1, opts))
     end
   end
 
   # A stop also fails the step it interrupts, so it is what the command says. One that came once
   # the copy was finished changes nothing: the copy is there.
-  defp ended({:ok, _output} = finished), do: finished
+  defp ended({:ok, _output} = finished, _json?), do: finished
 
-  defp ended(result) do
+  defp ended(result, json?) do
     if result == Output.stopped() or Stop.stopped?() do
-      Output.aside(Output.outcome(:failed, "ehosctl was stopped, and made no backup."))
+      Output.aside(Output.outcome(:failed, "ehosctl was stopped, and made no backup."), json?)
       Output.stopped()
     else
       result
@@ -201,7 +208,6 @@ defmodule Ehosctl.ServerBackup do
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),
          {:ok, copy} <- copy |> named(installed, ehos, postgresql) |> fresh(),
-         :ok <- not_stopped(),
          do: written(copy, installed, lease)
   end
 
@@ -229,12 +235,11 @@ defmodule Ehosctl.ServerBackup do
            BackupPod.with_pod(
              copy.platform,
              copy.postgresql,
-             fn -> InstallLease.confirm(lease) end,
+             fn -> held(lease) end,
              &dumped(copy, &1)
            ),
          copy = Map.merge(copy, dumped),
          :ok <- read_back(copy),
-         :ok <- not_stopped(),
          {:ok, copy} <- published(copy) do
       warnings = unsettled(installed.last, copy.name) ++ lost(InstallLease.confirm(lease))
       {:ok, %{text: text(copy), json: json(copy, warnings), warnings: warnings}}
@@ -242,6 +247,10 @@ defmodule Ehosctl.ServerBackup do
   after
     File.rm(copy.part)
   end
+
+  # What `Ehosctl.BackupPod` asks before it goes on. The process that gives the signs of life asks
+  # too: no stop comes to that one, and it ends with this one.
+  defp held(lease), do: with(:ok <- not_stopped(), do: InstallLease.confirm(lease))
 
   # Not `Path.wildcard/1`, which reads a bracket in the path of the home folder as a pattern.
   # sobelow_skip ["Traversal.FileModule"]
@@ -299,6 +308,7 @@ defmodule Ehosctl.ServerBackup do
          {:ok, dump} <- BackupPod.dump(copy.platform, job),
          :ok <- Output.progress("Copying EHOS's database to this computer"),
          {sink, env} = sealing(copy),
+         :ok <- not_stopped(),
          {:ok, sum} <- whole(Runner.current().piped(dump, sink, env, idle: @idle)),
          {:ok, migration_after} <- BackupPod.migration(copy.platform, job),
          {:ok, ehos_after} <- BackupPod.own_database(copy.platform),
@@ -396,6 +406,7 @@ defmodule Ehosctl.ServerBackup do
   # sobelow_skip ["Traversal.FileModule"]
   defp published(copy) do
     with {:ok, sha256} <- file_sha256(copy.part),
+         :ok <- not_stopped(),
          :ok <- File.rename(copy.part, copy.file),
          copy = Map.put(copy, :sha256, sha256),
          :ok <- described(copy) do
@@ -404,6 +415,9 @@ defmodule Ehosctl.ServerBackup do
       {:error, reason} ->
         {:error, :failed,
          "ehosctl cannot write the backup in #{copy.dir}: #{:file.format_error(reason)}."}
+
+      stopped ->
+        stopped
     end
   end
 

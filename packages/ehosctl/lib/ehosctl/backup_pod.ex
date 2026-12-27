@@ -54,6 +54,8 @@ defmodule Ehosctl.BackupPod do
   # has a limit too: a query that waits for a lock would keep the installation's Lease.
   @request_timeout "--request-timeout=10s"
   @limit 30_000
+  # The waits of 10 seconds for a pod that gets ready.
+  @ready_tries 18
   @sign_every 30_000
   @silence_seconds 120
   # One sign, over a connection that may be gone: it is given up before the next is due.
@@ -165,16 +167,18 @@ defmodule Ehosctl.BackupPod do
   @doc """
   Removes what an earlier backup left, makes the pod with `image`, waits until the database
   answers it, and returns what `fun` returns for its Job, while it gives the pod its sign of life.
-  `held` says whether this run still holds the Lease. It is asked before the clean-up, and again
-  after one that removed something: when it does not, its refusal is returned, no pod is made, and
-  no pod of a later run is removed. It is asked before each sign of life too, in another process:
+  `held` says whether this run still holds the Lease, and may go on. It is asked before the
+  clean-up, again after one that removed something, and every 10 seconds while the pod gets ready:
+  what it answers other than `:ok` is returned, `fun` does not run, and no pod of a later run is
+  removed. It is asked before each sign of life too, in another process:
   a pod whose run lost the Lease gets none, and ends 2 minutes after its last one. The pod and its
   network policy are removed after it, also when `fun` raises: when that fails, a warning says so,
   and what `fun` returned stands. `opts` may name `:sign_every`, the milliseconds between two signs.
   """
   @spec with_pod(keyword(), String.t(), (-> :ok | refused), (job() -> result), keyword()) ::
           result | refused
-        when result: term(), refused: {:error, Output.kind(), Failure.message()}
+        when result: term(),
+             refused: {:error, Output.kind(), Failure.message()} | non_neg_integer()
   def with_pod(platform, image, held, fun, opts \\ []) do
     run = 8 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
     signs = {held, Keyword.get(opts, :sign_every, @sign_every)}
@@ -206,19 +210,19 @@ defmodule Ehosctl.BackupPod do
     with :ok <- pods_removed(platform, names), do: held.()
   end
 
-  defp in_pod(platform, image, run, signs, fun) do
+  defp in_pod(platform, image, run, {held, _every} = signs, fun) do
     job = "job/#{name(run)}"
 
     with :ok <- made(platform, image, run),
-         do: signed(platform, job, signs, fn -> once_ready(platform, job, run, fun) end)
+         do: signed(platform, job, signs, fn -> once_ready(platform, job, {run, held}, fun) end)
   after
     platform |> pods_removed([name(run)]) |> warned(run)
   end
 
   # Under the signs of life: a database that is slow to answer would use up the 2 minutes the pod
   # lives without one.
-  defp once_ready(platform, job, run, fun) do
-    with :ok <- ready(platform, job, run), do: fun.(job)
+  defp once_ready(platform, job, {run, held}, fun) do
+    with :ok <- ready(platform, job, {run, held}, @ready_tries), do: fun.(job)
   end
 
   defp warned(:ok, _run), do: :ok
@@ -253,21 +257,33 @@ defmodule Ehosctl.BackupPod do
     end)
   end
 
-  defp ready(platform, job, run) do
-    wait = ["wait", job, "--for=jsonpath={.status.ready}=1", "--timeout=180s"]
+  # In short waits, so that a run that may not go on learns it soon.
+  defp ready(platform, job, {run, _held} = asked, tries) do
+    wait = ["wait", job, "--for=jsonpath={.status.ready}=1", "--timeout=10s"]
 
-    case waiting(platform, wait, 200_000) do
+    case waiting(platform, wait, @limit) do
       {:ok, _output} ->
         :ok
 
       {:error, kind, message} ->
-        {:error, kind,
-         Failure.new("The pod of the backup did not get ready, so ehosctl made no backup.",
-           reason: "The pod did not start, or EHOS's database did not answer it.",
-           tool_output: printed(message) ++ pods(platform, run)
-         )}
+        if tries > 1 and timed_out?(message),
+          do: ready_yet(platform, job, asked, tries - 1),
+          else: {:error, kind, not_ready(platform, run, message)}
     end
   end
+
+  defp ready_yet(platform, job, {_run, held} = asked, tries),
+    do: with(:ok <- held.(), do: ready(platform, job, asked, tries))
+
+  defp timed_out?(message),
+    do: Enum.any?(printed(message), fn {_tool, said} -> said =~ "timed out waiting" end)
+
+  defp not_ready(platform, run, message),
+    do:
+      Failure.new("The pod of the backup did not get ready, so ehosctl made no backup.",
+        reason: "The pod did not start, or EHOS's database did not answer it.",
+        tool_output: printed(message) ++ pods(platform, run)
+      )
 
   defp printed(%Failure{tool_output: printed}), do: printed
   defp printed(_sentence), do: []
