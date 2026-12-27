@@ -226,6 +226,12 @@ defmodule EhosApp.Review do
   Anything the gate cannot understand is refused rather than let through: the hook exists to stop
   unreviewed pull requests, not to guess.
 
+  Text that a command only writes does not open a pull request: a comment, and a quoted word or
+  the body of a quoted heredoc (`<<'EOF'`) of `cat`, `tee`, `echo` or `printf` whose output goes
+  to no other command, when no program in the command may run text or a file
+  (`EhosApp.Review.Shell.mask/1`). Any other text, such as `bash -c '…'` or an unquoted heredoc,
+  is read as a command.
+
   A command that opens a pull request is refused, too, while the machine holds older plugins than
   the `.claude/settings.json` of the session's project pins, or no install that a session there
   loads of a plugin it enables (`EhosApp.Plugins.check/2`, ehos-tools T-22, T-53): the reviews
@@ -424,12 +430,14 @@ defmodule EhosApp.Review do
   # the subcommand cannot be told from a value without parsing the shell. So the first word
   # after `pr` is gh's subcommand only when no flag comes before it and it is one of gh's
   # (`create`, `new`, `checkout`, `view`, …); otherwise the command opens a pull request if
-  # `create` or `new` comes anywhere after `gh pr` in it. That errs towards refusing.
+  # `create` or `new` comes anywhere after `gh pr` in it. That errs towards refusing. Text the
+  # command only writes, such as a quoted heredoc that `cat` writes to a file, is blanked first
+  # (`EhosApp.Review.Shell.mask/1`, ehos-tools#1803), at the same positions.
   @pr_subcommands ~w(create new checkout view list status diff merge close reopen edit comment
                      review ready checks lock unlock revert update-branch)
 
   defp openings(command) do
-    for words <- simple_commands(command),
+    for words <- command |> EhosApp.Review.Shell.mask() |> simple_commands(),
         {at, after_pr, last} <- gh_pr(words, ["create", "new"]),
         subcommand?(after_pr, ["create", "new"], at, last),
         do: at

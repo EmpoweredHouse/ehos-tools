@@ -510,6 +510,56 @@ defmodule EhosApp.ReviewTest do
       end
     end
 
+    test "lets through text that cat, tee, echo or printf only write, which names the command",
+         %{repo: repo} do
+      # Unreviewed HEAD: anything read as opening a pull request would be refused.
+      for command <- [
+            "cat > issue.md <<'EOF'\nThe hook refuses gh pr create.\nEOF",
+            "cat <<\"EOF\" > notes.md\ngh pr create --fill\nEOF",
+            "cat <<\\EOF > notes.md\ngh pr new\nEOF",
+            "cat <<-'EOF' > notes.md\n\tgh pr create\n\tEOF",
+            "tee notes.md <<'EOF' >/dev/null\ngh pr create\nEOF",
+            "git status && cat > f.md <<'EOF'\nRun `gh pr create` after the review.\nEOF\ngit diff",
+            "printf '%s\\n' 'run gh pr create later' > note.md",
+            "echo \"gh pr create opens it\" >> notes.md",
+            "/bin/echo 'gh pr create'",
+            "mkdir -p docs && cat > docs/x.md <<'EOF'\ngh pr create\nEOF",
+            "cat > body.md <<'EOF'\ngh pr create\nEOF\ngh issue comment 1 --body-file body.md",
+            "# don't run gh pr create here\ngit status"
+          ] do
+        assert gate(hook(repo, command)) == :ok, command
+      end
+    end
+
+    test "reads as a command any text that a command may run", %{repo: repo} do
+      for command <- [
+            # A heredoc whose delimiter is not quoted runs what `$(…)` and backticks hold.
+            "cat > f <<EOF\n$(gh pr create --fill)\nEOF",
+            "cat > f <<EOF\ngh pr create\nEOF",
+            # Text that goes to a program which may run it, or a command that may run a file.
+            "cat <<'EOF' | sh\ngh pr create\nEOF",
+            "echo 'gh pr create' | bash",
+            "cat > run.sh <<'EOF'\ngh pr create\nEOF\nbash run.sh",
+            "x=$(echo 'gh pr create'); $x",
+            "echo \"$(gh pr create)\"",
+            "echo \"`gh pr create`\"",
+            # Text that cat, tee, echo or printf do not write: another program's argument.
+            "gh issue create --body 'gh pr create'",
+            "bash -c 'gh pr create'",
+            "python3 -c 'gh pr create'",
+            "\"gh\" pr create",
+            # Quotes the shell does not see: an apostrophe in a comment, or after a `\`.
+            "# don't merge yet\ngh pr create --fill\n# that's all",
+            "echo \\'; gh pr create; echo \\'",
+            # What the gate does not read as the shell does, read word by word as before.
+            "echo $'a\\'b' && gh pr create --fill 'x'",
+            "echo 'unclosed && gh pr create --fill",
+            "cat > f <<'EOF'\ngh pr create --fill"
+          ] do
+        assert gate(hook(repo, command)) == unreviewed(repo), command
+      end
+    end
+
     test "reads 64 KB of what used to take seconds in a moment", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 
