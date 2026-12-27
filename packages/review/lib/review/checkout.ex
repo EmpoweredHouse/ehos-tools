@@ -44,13 +44,20 @@ defmodule Review.CheckoutImpl do
   @impl true
   def main_worktree(dir) do
     with {:ok, list} <- git(dir, ["worktree", "list", "--porcelain"]) do
-      case Regex.run(~r/\Aworktree (.+)\n(bare$)?/m, list, capture: :all_but_first) do
-        [main] -> {:ok, main}
-        [main, "bare"] -> {:error, "#{main} is a bare repository, with no working tree to judge"}
-        nil -> {:error, "`git worktree list` named no main working tree for #{dir}"}
-      end
+      first_worktree(
+        Regex.run(~r/\Aworktree (.+)\n(bare$)?/m, list, capture: :all_but_first),
+        dir
+      )
     end
   end
+
+  defp first_worktree([main], _dir), do: {:ok, main}
+
+  defp first_worktree([main, "bare"], _dir),
+    do: {:error, "#{main} is a bare repository, with no working tree to judge"}
+
+  defp first_worktree(nil, dir),
+    do: {:error, "`git worktree list` named no main working tree for #{dir}"}
 
   @impl true
   def origin(dir) do
@@ -61,30 +68,39 @@ defmodule Review.CheckoutImpl do
   end
 
   @impl true
-  def gate(main, json) do
+  def gate(main, json), do: gate(main, json, Review.Checkout.timeout_seconds() * 1000)
+
+  @doc false
+  # The same, waiting `timeout` milliseconds.
+  @spec gate(Path.t(), String.t(), pos_integer()) ::
+          :ok | :refused | {:error, :timeout | :not_installed | {:exit, pos_integer()}}
+  def gate(main, json, timeout) do
     case System.find_executable("env") do
       nil -> {:error, :not_installed}
-      env -> with_input(json, &run(env, main, &1))
+      env -> with_input(json, &run(env, main, &1, timeout))
     end
   end
 
-  # The file's name is random, so that no other user makes it first, and one left by a run that
+  # The file is made in a directory of its own that only this user can enter, before the file
+  # exists, so that no other user can open it in the moment before it is closed to them. The
+  # directory's name is random, so that no other user makes it first, and one left by a run that
   # was killed never stops the next.
   defp with_input(json, fun) do
     name = Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
-    path = Path.join(System.tmp_dir!(), "ehos-tools-review-gate-" <> name)
-    File.write!(path, "", [:exclusive])
+    dir = Path.join(System.tmp_dir!(), "ehos-tools-review-gate-" <> name)
+    File.mkdir!(dir)
 
     try do
-      File.chmod!(path, 0o600)
-      File.write!(path, json)
+      File.chmod!(dir, 0o700)
+      path = Path.join(dir, "input.json")
+      File.write!(path, json, [:exclusive])
       fun.(path)
     after
-      File.rm(path)
+      File.rm_rf(dir)
     end
   end
 
-  defp run(env, main, input) do
+  defp run(env, main, input, timeout) do
     unset = Enum.flat_map(@mix_variables, &["-u", &1])
 
     port =
@@ -96,7 +112,7 @@ defmodule Review.CheckoutImpl do
         args: unset ++ ["sh", "-c", @script, "sh", main, input]
       ])
 
-    deadline = System.monotonic_time(:millisecond) + Review.Checkout.timeout_seconds() * 1000
+    deadline = System.monotonic_time(:millisecond) + timeout
     wait(port, deadline)
   end
 

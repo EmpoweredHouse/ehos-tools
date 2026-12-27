@@ -159,11 +159,50 @@ defmodule Review.EhOsTest do
                {:error, "#{real(bare)} is a bare repository, with no working tree to judge"}
     end
 
+    test "runs the gate of the checkout with the input, gives its verdict, and leaves no input",
+         %{tmp_dir: tmp_dir} do
+      main = fake_eh_os!(tmp_dir)
+      before = inputs()
+
+      assert Review.CheckoutImpl.gate(main, "pass") == :ok
+      assert Review.CheckoutImpl.gate(main, "refuse") == :refused
+      assert Review.CheckoutImpl.gate(main, "fail") == {:error, {:exit, 5}}
+      assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
+      assert inputs() == before
+    end
+
     test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
       assert Review.CheckoutImpl.gate(Path.join(tmp_dir, "missing"), "{}") ==
                {:error, {:exit, 3}}
     end
   end
+
+  # A checkout whose `mix ehos.review gate` answers what its input says.
+  defp fake_eh_os!(tmp_dir) do
+    main = Path.join(tmp_dir, "eh-os")
+    File.mkdir_p!(main)
+
+    File.write!(Path.join(main, "mix.exs"), """
+    defmodule FakeEhOs.MixProject do
+      use Mix.Project
+
+      def project, do: [app: :fake_eh_os, version: "0.1.0", aliases: ["ehos.review": &review/1]]
+
+      defp review(["gate"]) do
+        case IO.binread(:eof) do
+          "pass" -> System.halt(0)
+          "refuse" -> System.halt(2)
+          "fail" -> System.halt(5)
+          "hang" -> Process.sleep(:infinity)
+        end
+      end
+    end
+    """)
+
+    main
+  end
+
+  defp inputs, do: Path.wildcard(Path.join(System.tmp_dir!(), "ehos-tools-review-gate-*"))
 
   defp gate(json, project),
     do:
