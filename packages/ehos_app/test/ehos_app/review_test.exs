@@ -511,7 +511,7 @@ defmodule EhosApp.ReviewTest do
       end
     end
 
-    test "lets through text that cat, tee, echo or printf only write, which names the command",
+    test "lets through text that cat, tee or echo only write, which names the command",
          %{repo: repo} do
       # Unreviewed HEAD: anything read as opening a pull request would be refused.
       for command <- [
@@ -521,11 +521,11 @@ defmodule EhosApp.ReviewTest do
             "cat <<-'EOF' > notes.md\n\tgh pr create\n\tEOF",
             "tee notes.md <<'EOF' >/dev/null\ngh pr create\nEOF",
             "ls && cat > f.md <<'EOF'\nRun `gh pr create` after the review.\nEOF\nls",
-            "printf '%s\\n' 'run gh pr create later' > note.md",
+            "echo 'run gh pr create later' > note.md && touch done",
             "echo \"gh pr create opens it\" >> notes.md",
             "/bin/echo 'gh pr create'",
             "mkdir -p docs && cat > docs/x.md <<'EOF'\ngh pr create\nEOF",
-            "/usr/bin/printf '%s' 'gh pr create' > note.md",
+            "/usr/bin/tee note.md <<'EOF'\ngh pr create\nEOF",
             "# don't run gh pr create here\nls",
             "ls # gh pr create is a word of a comment"
           ] do
@@ -545,7 +545,7 @@ defmodule EhosApp.ReviewTest do
             "x=$(echo 'gh pr create'); $x",
             "echo \"$(gh pr create)\"",
             "echo \"`gh pr create`\"",
-            # Text that cat, tee, echo or printf do not write: another program's argument.
+            # Text that cat, tee or echo do not write: another program's argument.
             "gh issue create --body 'gh pr create'",
             "bash -c 'gh pr create'",
             "python3 -c 'gh pr create'",
@@ -573,7 +573,19 @@ defmodule EhosApp.ReviewTest do
             # A writer's name that is not the writer: a copy, or a function.
             "cp /bin/bash ./echo && ./echo -c 'gh pr create'",
             "printf() (cp \"$1\" f); printf 'gh pr create'",
-            "printf () { cp \"$1\" f; }; printf 'gh pr create'"
+            "printf () { cp \"$1\" f; }; printf 'gh pr create'",
+            # printf's -v evaluates the subscript of the name it is given.
+            "printf -v 'a[$(gh pr create)]' x",
+            # An assignment changes which program a name runs.
+            "cp /bin/bash cat; PATH=. cat -c 'gh pr create'",
+            "PATH=. cat 'gh pr create'",
+            # Arithmetic, a subscript and an unquoted heredoc run what they expand.
+            "(( 1 #$(gh pr create)\n))",
+            "echo $[ 1 #`gh pr create`\n]",
+            "a[1 #$(gh pr create)\n]=1",
+            "echo $x['$(gh pr create)']",
+            "echo 'gh pr create' > f; cat <<E\n$(sh f)\nE",
+            "echo 'gh pr create' > f; cat <<E\n`sh f`\nE"
           ] do
         assert gate(hook(repo, command)) == unreviewed(repo), command
       end

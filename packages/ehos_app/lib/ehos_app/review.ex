@@ -231,10 +231,10 @@ defmodule EhosApp.Review do
   unreviewed pull requests, not to guess.
 
   Text that a command only writes does not open a pull request: a comment, and a quoted word or
-  the body of a quoted heredoc (`<<'EOF'`) of `cat`, `tee`, `echo` or `printf` whose output goes
-  to no other command, when no program in the command, nor a command substitution, may run text
-  or a file (`EhosApp.Review.Shell.mask/1`). Any other text, such as `bash -c '…'` or an unquoted heredoc,
-  is read as a command.
+  the body of a quoted heredoc (`<<'EOF'`) of `cat`, `tee` or `echo` whose output goes to no
+  other command, when no program in the command may run text or a file and the shell expands
+  nothing in it (`EhosApp.Review.Shell.mask/1`). Any other text, such as `bash -c '…'` or an
+  unquoted heredoc, is read as a command.
 
   With `:other_repository`, a working tree of another repository than the session's project
   (another git common directory) is not checked for a mark: once the command passes every other

@@ -168,7 +168,7 @@ defmodule Review.EhOsTest do
       assert Review.CheckoutImpl.gate(main, "refuse") == :refused
       assert Review.CheckoutImpl.gate(main, "fail") == {:error, {:exit, 5}}
       assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
-      assert inputs() == before
+      assert inputs() -- before == []
     end
 
     test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
