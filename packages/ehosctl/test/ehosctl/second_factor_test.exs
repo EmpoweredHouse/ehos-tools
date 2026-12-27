@@ -104,7 +104,7 @@ defmodule Ehosctl.SecondFactorTest do
                 """
                 ✓ EHOS requires a second factor of every person from 1 February 2030, 00:00 UTC.
                   Until then, EHOS asks each person who has no second factor at each sign-in to add one.
-                  If the day is new and the installation sends mail, EHOS mails them too.
+                  If the day is set or moves and the installation sends mail, EHOS mails them too.
                   From the day, a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
 
                   In force                  no
@@ -194,21 +194,20 @@ defmodule Ehosctl.SecondFactorTest do
     test "require says that a change was done, but not as asked, when the day is not the one sent",
          %{provider: provider, opts: opts} do
       api(provider, "PUT", @path, 200, reading("2030-03-01", false, 3))
-      assert {1, "", stderr} = ehosctl(~w(second-factor require --from 2030-02-01), opts)
-      assert stderr =~ "It answered that something was done, but not as what was asked."
-      assert stderr =~ "ehosctl second-factor show"
+
+      assert ehosctl(~w(second-factor require --from 2030-02-01), opts) ==
+               {1, "", not_as_asked(provider)}
 
       api(provider, "PUT", @path, 200, reading(nil, false, 3))
-      assert {1, "", stderr} = ehosctl(~w(second-factor require --from 2030-02-01), opts)
-      assert stderr =~ "It answered that something was done, but not as what was asked."
+
+      assert ehosctl(~w(second-factor require --from 2030-02-01), opts) ==
+               {1, "", not_as_asked(provider)}
     end
 
     test "off says that a change was done, but not as asked, when a day stays",
          %{provider: provider, opts: opts} do
       api(provider, "DELETE", @path, 200, reading("2030-02-01", false, 3))
-      assert {1, "", stderr} = ehosctl(~w(second-factor off --yes), opts)
-      assert stderr =~ "It answered that something was done, but not as what was asked."
-      assert stderr =~ "ehosctl second-factor show"
+      assert ehosctl(~w(second-factor off --yes), opts) == {1, "", not_as_asked(provider)}
     end
   end
 
@@ -273,4 +272,11 @@ defmodule Ehosctl.SecondFactorTest do
     stub(Ehosctl.TerminalMock, :error_terminal?, fn -> false end)
     stub(Ehosctl.TerminalMock, :gets, fn _prompt -> flunk("ehosctl asked without a terminal") end)
   end
+
+  # What ehosctl says when EHOS answers for another change than the one asked.
+  defp not_as_asked(provider),
+    do:
+      "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It answered " <>
+        "that something was done, but not as what was asked.\nWhat to do:\n  See what was " <>
+        "done:\n  ehosctl second-factor show --installation local\n"
 end

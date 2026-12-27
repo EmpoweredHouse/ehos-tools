@@ -8,8 +8,9 @@ defmodule Ehosctl.SecondFactor do
   platform; EHOS decides and records each change, and its refusal is printed in its words.
 
   Before the day, EHOS asks each person who has no second factor at each sign-in to add one, and
-  mails them when the day is new, if the installation sends mail; from the day, which starts at 00:00 UTC, such a person can open only the page that adds
-  one, and their terminal cannot sign in. `require` sets the day or moves it: turning the
+  mails them when the day is set or moves, if the installation sends mail; from the day, which
+  starts at 00:00 UTC, such a person can open only the page that adds one, and their terminal
+  cannot sign in. `require` sets the day or moves it: turning the
   requirement on, or bringing the day earlier, needs the Enterprise feature
   `required_second_factor`, refused as `enterprise_required` otherwise, and the person who sets
   the day must have a second factor of their own. `off` turns the requirement off, which needs no
@@ -209,14 +210,14 @@ defmodule Ehosctl.SecondFactor do
   @locked "a person with no second factor can open only the page that adds one, and cannot " <>
             "sign in a terminal."
 
-  # EHOS mails only when the day is new and the installation sends mail, so the mail is said
+  # EHOS mails only when the day is set or moves and the installation sends mail, so the mail is said
   # with both conditions.
   defp what_follows(true), do: "This is in force now: " <> @locked
 
   defp what_follows(false),
     do:
       "Until then, EHOS asks each person who has no second factor at each sign-in to add one.\n" <>
-        "If the day is new and the installation sends mail, EHOS mails them too.\n" <>
+        "If the day is set or moves and the installation sends mail, EHOS mails them too.\n" <>
         "From the day, " <> @locked
 
   defp turned_off(reading) do

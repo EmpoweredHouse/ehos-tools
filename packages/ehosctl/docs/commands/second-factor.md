@@ -58,7 +58,7 @@ Without a second factor   12 people
 1. Tell the people of the company about the day.
 2. Run `ehosctl second-factor require --from DAY`. Give the day as `YYYY-MM-DD`, today or later.
 
-The same command moves a day that is set. A day of today puts the requirement in force at once.
+The same command moves a day that is set.
 EHOS records each change, allowed or refused.
 
 If you have no second factor, EHOS refuses the command as `no_second_factor`. If the license in
