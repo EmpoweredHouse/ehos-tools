@@ -1,0 +1,7 @@
+project: ehos_app
+kind: Added
+body: The review gate takes `:other_repository`, a module it asks about a working tree of another repository than the session's project, once the command passes its other checks.
+time: 2026-12-27T16:05:39.016972+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1803

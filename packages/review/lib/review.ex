@@ -13,11 +13,15 @@ defmodule Review do
   The gate is `EhosApp.Review`, the one every application `ehos_app` generates has (T-17): this
   module gives it ehos-tools' marks, under `ehos-tools-review/` in the repository's common git
   directory, and messages that name this repository's skill and task. What a mark is, what the
-  hook refuses and what a description must hold are documented there.
+  hook refuses and what a description must hold are documented there. A pull request opened in a
+  checkout of eh-os, from a session started here, is handed to eh-os's own gate (`Review.EhOs`,
+  T-62).
   """
 
   @opts [
     marks: "ehos-tools-review",
+    # A checkout of eh-os goes to eh-os's own gate, and any other repository's is refused (T-62).
+    other_repository: {Review.EhOs, []},
     unreviewed:
       "Follow the ehos-dev:pre-pr-review skill (this repository's part is .claude/review.md): " <>
         "review the change, settle what the reviews find, pass `mix check` in each package it " <>
@@ -30,8 +34,9 @@ defmodule Review do
   ]
 
   @doc """
-  What ehos-tools gives `EhosApp.Review`: the directory its marks go in, `ehos-tools-review`, and
-  the messages that tell an author what to do, which name this repository's skill and task.
+  What ehos-tools gives `EhosApp.Review`: the directory its marks go in, `ehos-tools-review`, the
+  messages that tell an author what to do, which name this repository's skill and task, and
+  `Review.EhOs` for a working tree of another repository.
   """
   @spec options() :: [EhosApp.Review.option()]
   def options, do: @opts
@@ -67,8 +72,10 @@ defmodule Review do
   the hook shows Claude: `check/1`'s message for an unreviewed `HEAD`, or why the command is
   refused when the gate cannot read it, it names a branch or repository other than the tree's, it
   moves `HEAD` before it opens the pull request, or it changes directory in a way the gate cannot
-  follow. `EhosApp.Review.gate/2` says in full what it refuses, and which options it takes, such
-  as `:project`, the directory whose pins it reads, and `:claude`; they replace this repository's.
+  follow. A working tree of another repository goes to `Review.EhOs`: eh-os's own gate decides
+  for a checkout of eh-os, and any other is refused. `EhosApp.Review.gate/2` says in full what it
+  refuses, and which options it takes, such as `:project`, the directory whose pins it reads,
+  `:claude` and `:other_repository`; they replace this repository's.
 
       iex> input = ~s({"cwd": "/repo", "tool_input": {"command": "git status"}})
       iex> Review.gate(input)

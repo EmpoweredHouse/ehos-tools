@@ -560,6 +560,61 @@ defmodule EhosApp.ReviewTest do
       end
     end
 
+    test "asks :other_repository about a tree of another repository than the project's", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      project = new_repo!(tmp_dir, "project")
+      command = "cd #{repo} && gh pr create --fill"
+      json = hook(project, command)
+      mock_other_repository(repo, json, :ok)
+
+      assert gate(json, project: project, other_repository: other_repository()) == :ok
+
+      mock_other_repository(repo, json, {:error, "refused there"})
+
+      assert gate(json, project: project, other_repository: other_repository()) ==
+               {:error, "refused there"}
+    end
+
+    test "checks a tree of the project's own repository for its mark, with :other_repository",
+         %{repo: repo} do
+      assert gate(hook(repo, "gh pr create --fill"),
+               project: repo,
+               other_repository: other_repository()
+             ) == unreviewed(repo)
+    end
+
+    test "looks for the mark in a tree of another repository without :other_repository", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      project = new_repo!(tmp_dir, "project")
+
+      assert gate(hook(project, "cd #{repo} && gh pr create --fill"), project: project) ==
+               unreviewed(repo)
+    end
+
+    test "refuses what it refuses anywhere before it asks :other_repository", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      project = new_repo!(tmp_dir, "project")
+
+      for {command, refusal} <- [
+            {"cd #{repo} && gh pr create --fill -R o/r", {:error, @other_branch}},
+            {"cd #{repo} && git commit -m y && gh pr create --fill", {:error, @moves_head}},
+            {"cd #{repo} && cd x && gh pr create --fill", {:error, @cannot_tell}}
+          ] do
+        assert gate(hook(project, command),
+                 project: project,
+                 other_repository: other_repository()
+               ) ==
+                 refusal,
+               command
+      end
+    end
+
     test "reads 64 KB of what used to take seconds in a moment", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 
@@ -676,6 +731,22 @@ defmodule EhosApp.ReviewTest do
     File.write!(Path.join(repo, ".codex/config.toml"), EhosApp.CodexPlugins.config())
     git!(repo, ["add", ".codex"])
     commit!(repo, "Codex marketplace configuration")
+  end
+
+  defp new_repo!(tmp_dir, name) do
+    repo = Path.join(tmp_dir, name)
+    File.mkdir_p!(repo)
+    git!(repo, ["init", "--quiet", "--initial-branch=main"])
+    commit!(repo, "first")
+    repo
+  end
+
+  defp other_repository, do: {EhosApp.OtherRepositoryMock, [answer: :mocked]}
+
+  defp mock_other_repository(dir, json, result) do
+    Hammox.expect(EhosApp.OtherRepositoryMock, :check, fn ^dir, ^json, [answer: :mocked] ->
+      result
+    end)
   end
 
   defp mock_no_claude do

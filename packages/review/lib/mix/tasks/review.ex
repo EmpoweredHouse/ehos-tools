@@ -15,8 +15,8 @@ defmodule Mix.Tasks.Review do
   the repository this package is in, whichever worktree of it is checked out here
   (`Review.record/1`, `Review.check/1`). `gate` reads the hook's input from standard input and,
   for a command that opens a pull request, checks the working tree that command runs in
-  (`Review.gate/1`). It refuses with status 2, which makes Claude Code refuse the command and
-  show why. The hook in `.claude/settings.json` runs it for a Bash call whose input names `gh`,
+  (`Review.gate/1`); in a checkout of eh-os, eh-os's own gate decides (`Review.EhOs`). It
+  refuses with status 2, which makes Claude Code refuse the command and show why. The hook in `.claude/settings.json` runs it for a Bash call whose input names `gh`,
   then `pr`, then `create` or `new`, and the gate decides whether the command opens a pull
   request.
 
