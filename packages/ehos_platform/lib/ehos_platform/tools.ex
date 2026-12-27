@@ -8,8 +8,9 @@ defmodule EhosPlatform.Tools do
   machine that runs `ehosctl server` for an installation runs the same OpenTofu.
 
   `age`, which `ehosctl server export` and `import` run to encrypt an installation's copy to the
-  person who takes it (T-45), is pinned beside them, apart from `all/0`: no command of this package
-  runs it, and `ehosctl server up` does not need it.
+  person who takes it (T-45), and `ehosctl server backup` to encrypt a copy of EHOS's database, is
+  pinned beside them, apart from `all/0`: no command of this package runs it, and `ehosctl server
+  up` does not need it.
 
   `ssh`, `sh` and `gh` are the system's, at whatever version it has.
   """

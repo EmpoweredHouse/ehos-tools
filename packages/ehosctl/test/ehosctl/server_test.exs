@@ -1757,14 +1757,19 @@ defmodule Ehosctl.ServerTest do
       backups = Path.join([home, "acme", "backups"])
       File.mkdir_p!(backups)
       File.write!(Path.join(backups, "ehos-acme-0.48.0-20261226T100000Z.age"), "")
+      kept = {"The folder stays on this computer.", "To remove it: rm -r acme"}
+      answer_platform(:down, {:ok, %EhosPlatform.Report{outcome: "Removed.", warnings: [kept]}})
 
       assert ehosctl(~w(server down --installation acme --yes), opts) ==
                {0,
                 """
-                ✓ down done.
+                ✓ Removed.
 
                 ! If you remove the folder of the installation, you remove the backups of the database of EHOS in #{backups} with it.
                   Move them to another place first. Keep the state passphrase, or the private key of --to, as long as you keep them.
+
+                ! The folder stays on this computer.
+                  To remove it: rm -r acme
                 """, ""}
     end
 

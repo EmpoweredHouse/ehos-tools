@@ -44,8 +44,9 @@ defmodule Ehosctl.BackupPod do
   @ca_secret "ehos-governance-db-ca"
   @ca_dir "/etc/ehos/database-ca"
 
-  # On the Job, its pod and the network policy: what the clean-up finds them by. The first is on
-  # those of every backup, the second names the run that made them.
+  # What the clean-up finds the Job and the network policy by: the first is on those of every
+  # backup, and on the pod for the policy, and the second names the run that made them. The pod
+  # goes with its Job.
   @label "ehos.empowered.house/backup"
   @run_label "ehos.empowered.house/backup-run"
 
@@ -174,9 +175,16 @@ defmodule Ehosctl.BackupPod do
   end
 
   defp in_pod(platform, image, run, fun) do
-    with :ok <- made(platform, image, run), :ok <- ready(platform), do: signed(platform, fun)
+    with :ok <- made(platform, image, run),
+         do: signed(platform, fn -> once_ready(platform, fun) end)
   after
     platform |> cleared("#{@run_label}=#{run}") |> warned()
+  end
+
+  # Under the signs of life: a database that is slow to answer would use up the 2 minutes the pod
+  # lives without one.
+  defp once_ready(platform, fun) do
+    with :ok <- ready(platform), do: fun.()
   end
 
   defp warned(:ok), do: :ok
@@ -222,6 +230,7 @@ defmodule Ehosctl.BackupPod do
       {:error, kind, message} ->
         {:error, kind,
          Failure.new("The pod of the backup did not get ready, so ehosctl made no backup.",
+           reason: "The pod did not start, or EHOS's database did not answer it.",
            tool_output: printed(message) ++ pods(platform)
          )}
     end

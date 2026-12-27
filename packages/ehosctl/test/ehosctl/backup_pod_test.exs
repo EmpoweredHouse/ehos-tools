@@ -144,6 +144,25 @@ defmodule Ehosctl.BackupPodTest do
       ]
     end
 
+    test "gives the pod its signs of life while it waits for the database", %{
+      platform: platform
+    } do
+      watchers = watchers()
+
+      stub_kubectl(fn
+        ["wait" | _rest] ->
+          # The process that gives them watches this one, which it gives them for.
+          assert watched_by?(watchers + 1, 100)
+          {"", 0}
+
+        _args ->
+          {"", 0}
+      end)
+
+      assert BackupPod.with_pod(platform, @image, fn -> :copied end) == :copied
+      assert watchers() == watchers
+    end
+
     test "removes its own pod at the end, not the one of a backup that took the Lease", %{
       platform: platform
     } do
@@ -188,6 +207,7 @@ defmodule Ehosctl.BackupPodTest do
       assert BackupPod.with_pod(platform, @image, fn -> flunk("there is no pod") end) ==
                {:error, :failed,
                 Failure.new("The pod of the backup did not get ready, so ehosctl made no backup.",
+                  reason: "The pod did not start, or EHOS's database did not answer it.",
                   tool_output: [
                     {"kubectl", "error: timed out waiting for the condition\n"},
                     {"kubectl get pods", "ehosctl-backup-x 0/1 ImagePullBackOff\n"}
@@ -410,6 +430,19 @@ defmodule Ehosctl.BackupPodTest do
     assert BackupPod.sum(line <> line) == :error
     assert BackupPod.sum("ehos-sha256 0a0a\n") == :error
     assert BackupPod.sum("ehos-sha256 \n" <> line) == :error
+  end
+
+  # How many processes watch this one. ExUnit's own is among them.
+  defp watchers do
+    {:monitored_by, watchers} = Process.info(self(), :monitored_by)
+    length(watchers)
+  end
+
+  defp watched_by?(_count, 0), do: false
+
+  defp watched_by?(count, tries) do
+    Process.sleep(10)
+    watchers() == count or watched_by?(count, tries - 1)
   end
 
   defp job do
