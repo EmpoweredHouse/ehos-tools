@@ -283,6 +283,22 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
+    test "confirm/1 answers no for a Lease of this run that expired", %{opts: opts} do
+      Ehosctl.FakeLease.stub()
+
+      InstallLease.held("acme", opts, fn lease ->
+        # Awake again after a sleep, before the next renewal: any run can take the Lease now.
+        stub(ClockMock, :now, fn -> DateTime.add(@now, 120) end)
+        assert InstallLease.confirm(lease) == :ok
+        stub(ClockMock, :now, fn -> DateTime.add(@now, 121) end)
+
+        assert {:error, :failed, "This run lost the installation's Lease" <> _} =
+                 InstallLease.confirm(lease)
+
+        @done
+      end)
+    end
+
     test "confirm/1 asks the cluster who holds the Lease", %{opts: opts} do
       agent = Ehosctl.FakeLease.stub()
 

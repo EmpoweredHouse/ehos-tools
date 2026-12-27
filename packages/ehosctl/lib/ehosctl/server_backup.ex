@@ -176,13 +176,10 @@ defmodule Ehosctl.ServerBackup do
     end
   end
 
-  # Under the Lease: what runs is read here, so that nothing changes it before the dump. No other
-  # backup runs now, so each partial file is of one that stopped. At the end this may not hold, if
-  # the Lease was lost, so `written/3` removes its own file alone.
+  # Under the Lease: what runs is read here, so that nothing changes it before the dump.
   defp copied(copy, lease, opts) do
-    partial_removed(copy.dir)
-
-    with {:ok, installed} <- Install.installed(copy.name, opts),
+    with :ok <- copy.dir |> partial() |> partial_removed(lease),
+         {:ok, installed} <- Install.installed(copy.name, opts),
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),
          {:ok, copy} <- copy |> named(installed, ehos, postgresql) |> fresh(),
@@ -226,9 +223,16 @@ defmodule Ehosctl.ServerBackup do
     File.rm(copy.part)
   end
 
+  defp partial(dir), do: dir |> Path.join("ehos-*.part") |> Path.wildcard()
+
+  defp partial_removed([], _lease), do: :ok
+
+  # Listed first, then the Lease is confirmed: a run that lost it never holds it again, so a yes
+  # says that no later backup had started when the files were listed, and none of them is its own.
   # sobelow_skip ["Traversal.FileModule"]
-  defp partial_removed(dir),
-    do: dir |> Path.join("ehos-*.age.part") |> Path.wildcard() |> Enum.each(&File.rm/1)
+  defp partial_removed(files, lease) do
+    with :ok <- InstallLease.confirm(lease), do: Enum.each(files, &File.rm/1)
+  end
 
   defp named(copy, installed, ehos, postgresql) do
     version = version(installed, ehos)
@@ -240,7 +244,7 @@ defmodule Ehosctl.ServerBackup do
       version: version,
       made_at: made_at,
       file: file,
-      part: file <> ".part",
+      part: "#{file}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part",
       about: Path.rootname(file) <> ".json",
       ehos: ehos,
       recorded_digest: installed.digest,

@@ -78,7 +78,8 @@ defmodule Ehosctl.ServerBackupTest do
     } do
       mock_stream(fn sink, env ->
         assert ["/usr/bin/env" | rest] = sink
-        assert Enum.take(rest, -6) == [age, "-j", "batchpass", "-e", "-o", part(backups)]
+        assert [^age, "-j", "batchpass", "-e", "-o", part] = Enum.take(rest, -6)
+        assert_part(part, backups)
         assert "PATH=#{Path.dirname(age)}:/usr/bin" in rest
         assert env == [{"AGE_PASSPHRASE", @passphrase}]
         refute inspect(sink) =~ @passphrase
@@ -184,9 +185,11 @@ defmodule Ehosctl.ServerBackupTest do
       stub(Ehosctl.ServerStateMock, :check, fn _name, _parsed, _opts -> flunk("no passphrase") end)
 
       mock_stream(fn sink, env ->
-        assert sink ==
-                 [age, "-e", "-o", part(backups)] ++
-                   ["-r", "ssh-ed25519 #{elem(anna_key, 1)}"] ++
+        assert [^age, "-e", "-o", part | recipients] = sink
+        assert_part(part, backups)
+
+        assert recipients ==
+                 ["-r", "ssh-ed25519 #{elem(anna_key, 1)}"] ++
                    ["-r", "ssh-ed25519 #{elem(jan_key, 1)}"]
 
         assert env == []
@@ -407,11 +410,31 @@ defmodule Ehosctl.ServerBackupTest do
     File.mkdir_p!(backups)
     File.chmod!(backups, 0o700)
     kept = ["ehos-acme-0.47.0-20261201T100000Z.age", "ehos-acme-0.47.0-20261201T100000Z.json"]
-    for file <- ["ehos-acme-0.48.0-20261225T100000Z.age.part" | kept], do: touch(backups, file)
+    stopped = "ehos-acme-0.48.0-20261225T100000Z.age.0123456789ab.part"
+    for file <- [stopped | kept], do: touch(backups, file)
     mock_stream(fn _sink, _env -> :ok end, %{source: {1, ""}})
 
     assert {1, "", _stderr} = ehosctl(@backup, opts)
     assert backups |> File.ls!() |> Enum.sort() == kept
+  end
+
+  test "leaves the partial file of the backup that took the Lease", %{
+    opts: opts,
+    backups: backups
+  } do
+    File.mkdir_p!(backups)
+    File.chmod!(backups, 0o700)
+    running = "ehos-acme-0.48.0-20261226T100200Z.age.0123456789ab.part"
+    touch(backups, running)
+    # This computer slept after it took the Lease, and that backup took it since.
+    other = %{holder: "abc other@desk", renewed: @now, duration: 120, version: "2"}
+    expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
+    stub(ClusterLeaseMock, :read, fn _platform -> {:ok, other} end)
+
+    assert {1, "", stderr} = ehosctl(@backup, opts)
+    assert stderr =~ "This run lost the installation's Lease"
+    assert File.ls!(backups) == [running]
+    assert steps() == []
   end
 
   test "is refused when other users can open the folder of the backups", %{
@@ -429,7 +452,14 @@ defmodule Ehosctl.ServerBackupTest do
   defp touch(dir, file), do: File.write!(Path.join(dir, file), "x")
   defp mode(path), do: File.stat!(path).mode &&& 0o777
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
-  defp part(backups), do: Path.join(backups, "ehos-acme-0.48.0-20261226T100000Z.age.part")
+
+  # Each run's own, so that no run writes or removes another's.
+  defp assert_part(part, backups) do
+    assert Path.dirname(part) == backups
+
+    assert Path.basename(part) =~
+             ~r/^ehos-acme-0\.48\.0-20261226T100000Z\.age\.[0-9a-f]{12}\.part$/
+  end
 
   defp public_key do
     {public, _private} = :crypto.generate_key(:eddsa, :ed25519)

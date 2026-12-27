@@ -87,10 +87,11 @@ minutes without one. The session of `pg_dump` has PostgreSQL look every 10 secon
 client is there (`client_connection_check_interval`): without it, a dump that waits for a lock kept
 its own locks after its pod had ended.
 
-Each run's Job and network policy have a name of their own, so a run never uses another's pod. Each
-backup first removes the files that end in `.part`, and what an earlier backup left in the cluster.
-It lists that by label, asks the cluster whether this run still holds the Lease, and deletes the
-listed names alone. A run that lost the Lease by then fails, with no pod made.
+Each run's Job, network policy and `.part` file have a name of their own, so a run never uses
+another's. Each backup first removes the `.part` files, and what an earlier backup left in the
+cluster, which it lists by label. For both, it lists the names, asks the cluster whether this run
+still holds a Lease that has not expired, and deletes the listed names alone. A run that lost the
+Lease by then fails, with no pod made.
 
 **A database that EHOS's chart did not make** is refused, by the Secret that the Deployment
 `ehos-governance` reads its address from.
