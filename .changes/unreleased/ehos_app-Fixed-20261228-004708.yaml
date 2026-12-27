@@ -1,0 +1,8 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    The review gate reads a word of a command without the quotes and backslashes in it, as the shell does. The hook that the installer writes does not yet start the gate for a command whose words hold quotes.
+time: 2026-12-28T00:47:08.212354+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1832

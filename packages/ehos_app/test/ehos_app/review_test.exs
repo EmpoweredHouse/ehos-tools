@@ -277,6 +277,18 @@ defmodule EhosApp.ReviewTest do
       assert gate(hook(repo, "gh pr create --fill")) == unreviewed(repo)
     end
 
+    test "reads a word with quotes or a backslash inside it as the shell does", %{repo: repo} do
+      for command <- [
+            "gh pr cre''ate --fill",
+            "gh pr cr\"ea\"te --fill",
+            "g\"h\" pr create --fill",
+            "gh p'r' new",
+            "gh pr cr\\eate --fill"
+          ] do
+        assert gate(hook(repo, command)) == unreviewed(repo), command
+      end
+    end
+
     test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 

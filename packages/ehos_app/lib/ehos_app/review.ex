@@ -224,7 +224,8 @@ defmodule EhosApp.Review do
 
   A command that does not open a pull request passes. One that does, as `gh pr create` or its
   alias `gh pr new`, passes only when the working tree it runs in has its `HEAD` marked as
-  reviewed. One that names a branch or a repository other than that tree's (`--head`, `--repo`,
+  reviewed. The gate reads a word without the quotes and backslashes in it, as the shell does:
+  `gh pr cre''ate` opens a pull request too. One that names a branch or a repository other than that tree's (`--head`, `--repo`,
   `GH_REPO`) is refused, since the mark covers the tree's `HEAD` alone; so is one where anything
   after the command opens names such a flag, a later command or the body's text included.
   Anything the gate cannot understand is refused rather than let through: the hook exists to stop
@@ -510,7 +511,8 @@ defmodule EhosApp.Review do
   defp subcommand?(_after_pr, _names, at, last), do: last > at
 
   # The words of each simple command, with where each starts in the command. A word is read
-  # without the quotes, `$(`, parentheses and backticks around it, and a `\` before it.
+  # without the quotes in it, the `$(`, parentheses and backticks around it, and a `\` before
+  # any of its bytes.
   defp simple_commands(command) do
     # Same length: a `\` continuation becomes two spaces, so positions stay the command's.
     text = String.replace(command, "\\\n", "  ")
@@ -523,9 +525,24 @@ defmodule EhosApp.Review do
     |> Enum.map(fn words -> Enum.map(words, fn {at, word} -> {at, bare(word)} end) end)
   end
 
+  # The shell joins the parts of a word, quoted or not, so `cre''ate` and `cr\eate` run
+  # `create` (ehos-tools#1832). Quotes inside a word are dropped, and a `\` before a byte keeps
+  # the byte alone; a `\` inside single quotes, which the shell keeps, is dropped too, which can
+  # only read more words as gh's.
   defp bare(word) do
-    word |> strip_quotes() |> String.reverse() |> strip_quotes() |> String.reverse()
+    word
+    |> unquote_word()
+    |> strip_quotes()
+    |> String.reverse()
+    |> strip_quotes()
+    |> String.reverse()
   end
+
+  defp unquote_word(word), do: unquote_word(word, [])
+  defp unquote_word(<<?\\, c, rest::binary>>, acc), do: unquote_word(rest, [acc, c])
+  defp unquote_word(<<c, rest::binary>>, acc) when c in ~c"'\"", do: unquote_word(rest, acc)
+  defp unquote_word(<<c, rest::binary>>, acc), do: unquote_word(rest, [acc, c])
+  defp unquote_word(<<>>, acc), do: IO.iodata_to_binary(acc)
 
   # The command up to the last one that opens a pull request: a directory change, or a move of
   # HEAD, anywhere before it decides where that one, or an earlier one, runs, and what it sends.
