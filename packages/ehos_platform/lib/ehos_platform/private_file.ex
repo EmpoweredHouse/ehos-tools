@@ -3,6 +3,8 @@ defmodule EhosPlatform.PrivateFile do
   Writes a file that only its owner can read, from before it holds a byte, and whole: a command
   cut short leaves the file before, never half of a new one (ehos-tools T-30). An installation's
   files in `~/.ehos/<name>/` and `ehosctl`'s configuration and sign-ins are written so.
+
+  `create/1` makes such a file before the secret it is for, wherever a person asked for it.
   """
 
   import Bitwise
@@ -49,11 +51,7 @@ defmodule EhosPlatform.PrivateFile do
   # neither written through nor removed.
   # sobelow_skip ["Traversal.FileModule"]
   defp written_whole(file, contents) do
-    dir =
-      Path.join(
-        Path.dirname(file),
-        ".#{Path.basename(file)}.#{Base.url_encode64(:crypto.strong_rand_bytes(9))}.tmp"
-      )
+    dir = beside(file)
 
     with :ok <- File.mkdir(dir) do
       temporary = Path.join(dir, Path.basename(file))
@@ -64,6 +62,13 @@ defmodule EhosPlatform.PrivateFile do
       |> cleaned(dir, temporary)
     end
   end
+
+  defp beside(file),
+    do:
+      Path.join(
+        Path.dirname(file),
+        ".#{Path.basename(file)}.#{Base.url_encode64(:crypto.strong_rand_bytes(9))}.tmp"
+      )
 
   defp written(dir, temporary, contents) do
     with :ok <- File.chmod(dir, 0o700),
@@ -91,6 +96,98 @@ defmodule EhosPlatform.PrivateFile do
     _removed = File.rm(temporary)
     _removed = File.rmdir(dir)
     result
+  end
+
+  @typedoc "A file that `create/1` made and holds open."
+  @opaque created :: {Path.t(), :file.fd(), {non_neg_integer(), non_neg_integer()}}
+
+  @doc """
+  Makes `file`, empty and readable only by its owner, and holds it open, for a secret that is given
+  one time: its place is certain before the secret is asked for. Then `fill/2` it, or `discard/1`
+  it.
+
+  It is made as `write/2` makes one, inside a new directory that no other user can open, so nobody
+  else can hold it open since before its mode was set. A hard link then gives it its name, and
+  replaces nothing: where something has that name, a link that leads nowhere included, the answer
+  is `{:error, :eexist}`. What the secret needs is tried here, on the empty file: a filesystem that
+  cannot flush a file or link it gives its own error, and one that keeps no mode, where others could
+  read the file, `{:error, :shared}`.
+  """
+  @spec create(Path.t()) :: {:ok, created()} | {:error, :shared | File.posix()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def create(file) do
+    dir = beside(file)
+
+    with :ok <- File.mkdir(dir) do
+      temporary = Path.join(dir, Path.basename(file))
+
+      dir
+      |> opened(temporary)
+      |> named(temporary, file)
+      |> cleaned(dir, temporary)
+    end
+  end
+
+  # Raw, so that the device answers for the file it opened, whatever has its name.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp opened(dir, temporary) do
+    with :ok <- File.chmod(dir, 0o700),
+         do: :file.open(temporary, [:write, :exclusive, :raw, :binary])
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp named({:ok, device}, temporary, file) do
+    with :ok <- File.chmod(temporary, 0o600),
+         :ok <- :file.sync(device),
+         {:ok, info} <- :file.read_file_info(device),
+         %File.Stat{mode: mode} = File.Stat.from_record(info),
+         true <- (mode &&& 0o077) == 0 || {:error, :shared},
+         :ok <- File.ln(temporary, file) do
+      {:ok, {file, device, identity(info)}}
+    else
+      {:error, reason} ->
+        _closed = :file.close(device)
+        {:error, reason}
+    end
+  end
+
+  defp named(error, _temporary, _file), do: error
+
+  @doc """
+  Writes `contents` to the file that `create/1` made, and closes it. They go to that file alone:
+  when it is at its path no more, nothing is written, not to what took its place either, and the
+  answer is `{:error, :enoent}`. After an error, `discard/1` it.
+  """
+  @spec fill(created(), iodata()) :: :ok | {:error, File.posix()}
+  def fill({_file, device, _identity} = created, contents) do
+    with true <- in_place?(created) || {:error, :enoent},
+         :ok <- :file.write(device, contents),
+         :ok <- :file.sync(device),
+         do: :file.close(device)
+  end
+
+  @doc """
+  Closes the file that `create/1` made and removes it, with what a `fill/2` that failed wrote,
+  unless something took its place.
+  """
+  @spec discard(created()) :: :ok | {:error, File.posix()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def discard({file, device, _identity} = created) do
+    # Closed already where `fill/2` failed as it closed it.
+    _closed = :file.close(device)
+    if in_place?(created), do: File.rm(file), else: :ok
+  end
+
+  defp in_place?({file, _device, identity}) do
+    case :file.read_link_info(file) do
+      {:ok, info} -> identity(info) == identity
+      {:error, _reason} -> false
+    end
+  end
+
+  defp identity(info) do
+    %File.Stat{major_device: device, inode: inode} = File.Stat.from_record(info)
+    {device, inode}
   end
 
   @doc """

@@ -59,6 +59,77 @@ defmodule EhosPlatform.PrivateFileTest do
     assert PrivateFile.write(Path.join([dir, "gone", "kubeconfig"]), "x") == {:error, :enoent}
   end
 
+  # EmpoweredHouse/ehos_contract#808: a file made before the secret it is for, which is given once.
+  describe "create/1" do
+    test "makes an empty file only its owner reads, which fill/2 then writes", %{tmp_dir: dir} do
+      file = Path.join(dir, "key.json")
+
+      {:ok, created} = PrivateFile.create(file)
+      assert {File.read!(file), mode(file), File.ls!(dir)} == {"", 0o600, ["key.json"]}
+
+      assert PrivateFile.fill(created, ["the ", "key"]) == :ok
+      assert {File.read!(file), mode(file), File.ls!(dir)} == {"the key", 0o600, ["key.json"]}
+    end
+
+    # Whoever opened the file before its mode was set would read the secret through it later.
+    test "has the file at its path never while others could open it", %{tmp_dir: dir} do
+      files = for n <- 1..200, do: Path.join(dir, "key-#{n}")
+      watcher = Task.async(fn -> Enum.map(files, &first_mode/1) end)
+      for file <- files, do: {:ok, _created} = PrivateFile.create(file)
+
+      assert watcher |> Task.await(:infinity) |> Enum.uniq() == [0o600]
+    end
+
+    test "makes nothing over what has the name, a link that leads nowhere included",
+         %{tmp_dir: dir} do
+      file = Path.join(dir, "key.json")
+      File.write!(file, "mine")
+      link = Path.join(dir, "link.json")
+      File.ln_s!(Path.join(dir, "nowhere"), link)
+
+      assert PrivateFile.create(file) == {:error, :eexist}
+      assert PrivateFile.create(link) == {:error, :eexist}
+      assert File.read!(file) == "mine"
+      assert dir |> File.ls!() |> Enum.sort() == ["key.json", "link.json"]
+    end
+
+    test "says why when the directory is not there", %{tmp_dir: dir} do
+      assert PrivateFile.create(Path.join(dir, "missing/key.json")) == {:error, :enoent}
+    end
+  end
+
+  describe "fill/2 and discard/1" do
+    test "leave what took the place of the file", %{tmp_dir: dir} do
+      file = Path.join(dir, "key.json")
+      {:ok, created} = PrivateFile.create(file)
+      File.rm!(file)
+      File.write!(file, "another's")
+
+      assert PrivateFile.fill(created, "the key") == {:error, :enoent}
+      assert PrivateFile.discard(created) == :ok
+      assert File.read!(file) == "another's"
+    end
+
+    test "remove the file, also once it is closed, as after a close that failed", %{tmp_dir: dir} do
+      {:ok, empty} = PrivateFile.create(Path.join(dir, "empty.json"))
+      assert PrivateFile.discard(empty) == :ok
+
+      {:ok, filled} = PrivateFile.create(Path.join(dir, "filled.json"))
+      assert PrivateFile.fill(filled, "the key") == :ok
+      assert PrivateFile.discard(filled) == :ok
+
+      assert File.ls!(dir) == []
+    end
+
+    test "say why when the file cannot be removed", %{tmp_dir: dir} do
+      {:ok, created} = PrivateFile.create(Path.join(dir, "key.json"))
+      File.chmod!(dir, 0o500)
+      on_exit(fn -> File.chmod!(dir, 0o700) end)
+
+      assert PrivateFile.discard(created) == {:error, :eacces}
+    end
+  end
+
   test "removes what a killed write left, and nothing else", %{tmp_dir: dir} do
     left = Path.join(dir, ".kubeconfig.Zm9vYmFyYmF6.tmp")
     File.mkdir_p!(left)
@@ -142,4 +213,12 @@ defmodule EhosPlatform.PrivateFileTest do
   end
 
   defp mode(path), do: Bitwise.band(File.stat!(path).mode, 0o777)
+
+  # The mode of `file` as soon as it is there.
+  defp first_mode(file) do
+    case :file.read_file_info(file, [:raw]) do
+      {:ok, info} -> Bitwise.band(File.Stat.from_record(info).mode, 0o777)
+      {:error, :enoent} -> first_mode(file)
+    end
+  end
 end
