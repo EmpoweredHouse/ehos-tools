@@ -16,8 +16,8 @@ ARG ACME_DNS_VERSION=v2.0.2
 # and the labels.
 ARG X_NET_VERSION=v0.65.0
 
-# Go on Alpine, by the digest of its index: the standard library of a Go older than 1.27.3 has
-# advisories that 1.27.3 fixes.
+# Go on Alpine, by the digest of its index: the standard library of a Go older than 1.27.5 has
+# advisories that 1.27.5 fixes.
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 ARG ACME_DNS_COMMIT
 ARG X_NET_VERSION
@@ -25,7 +25,7 @@ ADD https://github.com/acme-dns/acme-dns.git#${ACME_DNS_COMMIT} /src
 WORKDIR /src
 # acme-dns v2.0.2 pins golang.org/x/crypto, x/net and x/text at versions with HIGH advisories,
 # which its DNS and HTTP servers use. x/net is raised to `X_NET_VERSION`, which fixes its own
-# (CVE-2026-78661 needs v0.62.0 or later), and its go.mod raises x/crypto, x/text and the other
+# (CVE-2026-97044 needs v0.64.0 or later), and its go.mod raises x/crypto, x/text and the other
 # x/ modules past theirs. x/net is named by version and the go.mod files it brings are fixed, so
 # the build stays the same, and Go checks what it downloads against the checksum database. Done
 # before the target is named, so both architectures share the step. Remove this when a release
