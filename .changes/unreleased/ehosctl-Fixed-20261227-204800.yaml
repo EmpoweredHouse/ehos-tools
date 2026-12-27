@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server export` refuses a directory that holds more than 64 MiB or 999 files, or a record of more than 1 MiB, and writes no file. Before, it wrote a file that `ehosctl server import` refused, also with `--hand-over`.
+time: 2026-12-27T20:48:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1825
