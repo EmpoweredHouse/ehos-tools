@@ -3515,8 +3515,8 @@ defmodule EhosPlatform.Install do
       {:error, reason} ->
         target.progress.(
           {:warning, "ehosctl could not check that #{repository} is public (#{reason}).",
-           "The install goes on. If the package is private, the cluster cannot pull it, and the " <>
-             "install fails after 10 minutes. Then set GHCR_TOKEN, and run the command again."}
+           "The install goes on. If the package is private, the cluster cannot pull it. Then set " <>
+             "GHCR_TOKEN, and run the command again."}
         )
 
         pulled_anonymously(rest, target, opts)

@@ -70,7 +70,8 @@ In bash:
 `install` does not check the credential that the cluster holds. If its token expired, GHCR can refuse
 it for a public package too, and the install fails after 10 minutes. Run `install` with a new token.
 If every package is public, you can remove the credential instead. Delete the Secret
-`ehos-pull-credential` in the namespace `ehos-system`, and then run `install` without a token.
+`ehos-pull-credential` in the namespaces `ehos-system` and `ehos-data`, and then run `install`
+without a token. If nothing else uses the token, revoke it on GitHub.
 
 Use the token of a machine account, not a token of your own. The machine account sees only the
 packages of the installation.

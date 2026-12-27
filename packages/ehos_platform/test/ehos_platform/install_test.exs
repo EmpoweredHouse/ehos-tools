@@ -2867,7 +2867,9 @@ defmodule EhosPlatform.InstallTest do
       assert_received {:progress,
                        {:warning,
                         "ehosctl could not check that ghcr.io/empoweredhouse/ehos is public " <>
-                          "(GHCR answered 503).", _then}}
+                          "(GHCR answered 503).",
+                        "The install goes on. If the package is private, the cluster cannot pull " <>
+                          "it. Then set GHCR_TOKEN, and run the command again."}}
     end
 
     test "refuses an image GHCR does not give without a token, before it changes anything", %{
