@@ -128,6 +128,8 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 - If your computer sleeps for more than 2 minutes, the pod ends and the command fails. Run the
   command again.
 - The command stops if no data arrives for 5 minutes.
+- Do not run `ehosctl server import --force` for the same installation during a backup. It moves the
+  folder that the backup writes to, and the backup fails.
 - `ehosctl server export` leaves the copies out of its file.
   An `ehosctl` that has no `server backup` puts them in. Before you export with it, move the copies.
   If you do not, `ehosctl server import` can refuse the file as too large. Then export again with an

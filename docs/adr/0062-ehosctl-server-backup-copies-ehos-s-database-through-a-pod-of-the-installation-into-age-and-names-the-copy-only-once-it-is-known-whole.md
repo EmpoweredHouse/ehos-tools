@@ -83,7 +83,8 @@ of EHOS are read before and after the dump, and a change fails the command. A Le
 after the pod was made, with neither changed, gives a warning, and the copy stays.
 
 **The end.** `ehosctl` gives the pod a sign of life every 30 seconds, and the pod ends after 2
-minutes without one. The session of `pg_dump` has PostgreSQL look every 10 seconds whether its
+minutes without one. Before each sign it asks the cluster whether this run still holds the Lease,
+and gives none without it: the locks of its dump would block the upgrade that took the Lease. The session of `pg_dump` has PostgreSQL look every 10 seconds whether its
 client is there (`client_connection_check_interval`): without it, a dump that waits for a lock kept
 its own locks after its pod had ended.
 
@@ -106,6 +107,12 @@ Lease by then fails, with no pod made.
 - Bad, because the copy is as safe as the state passphrase: whoever has both reads the database.
 - Bad, because a computer that sleeps for more than 2 minutes during a backup loses it, and the
   operator runs the command again.
+- Bad, because `server import --force` of the same name can move the installation's folder while a
+  backup writes in it, as it can under `install` and `upgrade`
+  ([T-54](0054-ehosctl-server-tunnel-and-server-import-hold-the-installation-s-lock-too.md)). The
+  backup then fails, and what it wrote stays, encrypted, in the folder that was moved. The
+  installation's lock would prevent it, but would refuse `allow` and `tunnel` as long as the dump
+  takes.
 - Bad, because with `--to` nobody has opened the finished copy until the person with the key does.
 - Bad, because the copy starts on the computer that holds the installation's folder, and is lost
   with it unless the operator moves it. The command says so.

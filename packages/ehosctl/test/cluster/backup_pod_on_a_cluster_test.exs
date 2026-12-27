@@ -73,6 +73,24 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
     assert left_in(cluster) == []
   end
 
+  test "the pod ends by itself while ehosctl works, once the Lease is lost", %{
+    ehos: cluster,
+    platform: platform
+  } do
+    lost = :atomics.new(1, [])
+    held = fn -> if :atomics.get(lost, 1) == 1, do: {:error, :failed, "lost"}, else: :ok end
+
+    BackupPod.with_pod(platform, cluster.image, held, fn _job ->
+      assert [_pod] = running(cluster)
+      :atomics.put(lost, 1, 1)
+      eventually(160, fn -> running(cluster) == [] end)
+      :done
+    end)
+    |> then(&assert(&1 == :done))
+
+    assert left_in(cluster) == []
+  end
+
   test "the pod of a killed ehosctl ends with its dump, and the next one removes what is left", %{
     ehos: cluster,
     platform: platform,

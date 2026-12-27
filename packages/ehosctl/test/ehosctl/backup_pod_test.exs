@@ -99,7 +99,7 @@ defmodule Ehosctl.BackupPodTest do
     end
   end
 
-  describe "with_pod/4" do
+  describe "with_pod/5" do
     test "makes the pod, runs the work in it, and removes it", %{platform: platform} do
       test = self()
 
@@ -212,6 +212,41 @@ defmodule Ehosctl.BackupPodTest do
 
       assert BackupPod.with_pod(platform, @image, &held/0, fn _job -> :copied end) == :copied
       assert watchers() == watchers
+    end
+
+    # Its dump holds locks that the run which took the Lease would wait for.
+    test "gives the pod no more signs of life once the Lease is lost", %{platform: platform} do
+      test = self()
+      lost = :atomics.new(1, [])
+
+      stub_kubectl(fn
+        ["exec", job, "--", "bash", "-c", "touch /tmp/alive"] ->
+          send(test, {:sign, job})
+          {"", 0}
+
+        _args ->
+          {"", 0}
+      end)
+
+      held = fn ->
+        answer = if :atomics.get(lost, 1) == 1, do: {:error, :failed, "lost"}, else: :ok
+        send(test, {:asked, answer})
+        answer
+      end
+
+      work = fn job ->
+        assert_receive {:sign, ^job}, 1_000
+        :atomics.put(lost, 1, 1)
+        # Two refusals: the sign that was on its way before the first one has arrived by then.
+        assert_receive {:asked, {:error, :failed, "lost"}}, 1_000
+        _signs = received()
+        assert_receive {:asked, {:error, :failed, "lost"}}, 1_000
+        assert_receive {:asked, {:error, :failed, "lost"}}, 1_000
+        refute_received {:sign, _job}
+        :copied
+      end
+
+      assert BackupPod.with_pod(platform, @image, held, work, sign_every: 10) == :copied
     end
 
     test "says why the pod did not get ready, does no work, and removes it", %{platform: platform} do

@@ -8,9 +8,10 @@ defmodule Ehosctl.BackupPod do
   (`image/1`), whose `pg_dump` is never older than the server, and connects as the database's
   owner, as EHOS's migrations do.
 
-  `ehosctl` gives the pod a sign of life every 30 seconds (`with_pod/4`). A pod without one for 2
-  minutes ends, and with it a `pg_dump` that holds locks the next upgrade would wait for: that is
-  what ends it when `ehosctl` was killed. What such a run left is removed before the next pod.
+  `ehosctl` gives the pod a sign of life every 30 seconds (`with_pod/5`), while it holds the Lease.
+  A pod without one for 2 minutes ends, and with it a `pg_dump` that holds locks the next upgrade
+  would wait for: that is what ends it when `ehosctl` was killed, or lost the Lease to that
+  upgrade. What such a run left is removed before the next pod.
 
   Only the database that EHOS's chart makes is copied: `own_database/1` refuses another one. The
   caller holds the installation's Lease (`Ehosctl.InstallLease`). Each run has a Job of its own
@@ -166,15 +167,18 @@ defmodule Ehosctl.BackupPod do
   answers it, and returns what `fun` returns for its Job, while it gives the pod its sign of life.
   `held` says whether this run still holds the Lease. It is asked before the clean-up, and again
   after one that removed something: when it does not, its refusal is returned, no pod is made, and
-  no pod of a later run is removed. The pod and its network policy are removed after it, also when
-  `fun` raises: when that fails, a warning says so, and what `fun` returned stands.
+  no pod of a later run is removed. It is asked before each sign of life too, in another process:
+  a pod whose run lost the Lease gets none, and ends within 2 minutes. The pod and its network
+  policy are removed after it, also when `fun` raises: when that fails, a warning says so, and what
+  `fun` returned stands. `opts` may name `:sign_every`, the milliseconds between two signs.
   """
-  @spec with_pod(keyword(), String.t(), (-> :ok | refused), (job() -> result)) ::
+  @spec with_pod(keyword(), String.t(), (-> :ok | refused), (job() -> result), keyword()) ::
           result | refused
         when result: term(), refused: {:error, Output.kind(), Failure.message()}
-  def with_pod(platform, image, held, fun) do
+  def with_pod(platform, image, held, fun, opts \\ []) do
     run = 8 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
-    with :ok <- earlier_removed(platform, held), do: in_pod(platform, image, run, fun)
+    signs = {held, Keyword.get(opts, :sign_every, @sign_every)}
+    with :ok <- earlier_removed(platform, held), do: in_pod(platform, image, run, signs, fun)
   end
 
   # Listed before the Lease is asked: while this run held it, no backup that took it later had made
@@ -202,11 +206,11 @@ defmodule Ehosctl.BackupPod do
     with :ok <- pods_removed(platform, names), do: held.()
   end
 
-  defp in_pod(platform, image, run, fun) do
+  defp in_pod(platform, image, run, signs, fun) do
     job = "job/#{name(run)}"
 
     with :ok <- made(platform, image, run),
-         do: signed(platform, job, fn -> once_ready(platform, job, run, fun) end)
+         do: signed(platform, job, signs, fn -> once_ready(platform, job, run, fun) end)
   after
     platform |> pods_removed([name(run)]) |> warned(run)
   end
@@ -278,40 +282,42 @@ defmodule Ehosctl.BackupPod do
   end
 
   # The signs come from a process of their own, which ends with this one, however it ends.
-  defp signed(platform, job, fun) do
+  defp signed(platform, job, signs, fun) do
     caller = self()
 
-    {:ok, signs} =
+    {:ok, signing} =
       Task.start(fn ->
         Process.monitor(caller)
-        signing(platform, job)
+        signing(platform, job, signs)
       end)
 
     try do
       fun.()
     after
-      ended = Process.monitor(signs)
-      Process.exit(signs, :kill)
+      ended = Process.monitor(signing)
+      Process.exit(signing, :kill)
 
       receive do
-        {:DOWN, ^ended, :process, _signs, _reason} -> :ok
+        {:DOWN, ^ended, :process, _signing, _reason} -> :ok
       end
     end
   end
 
   # A sign that does not arrive is not an error of its own: the next one may, and a pod that ended
-  # ends the dump, which says so.
-  defp signing(platform, job) do
+  # ends the dump, which says so. Without the Lease, a sign would keep the dump's locks in the way
+  # of the run that took it. A late renewal can still pass, so the Lease is asked each time.
+  defp signing(platform, job, {held, every} = signs) do
     receive do
       {:DOWN, _ref, :process, _caller, _reason} -> :ok
     after
-      @sign_every ->
-        with {:ok, target} <- Install.lease_target(platform) do
+      every ->
+        with :ok <- held.(),
+             {:ok, target} <- Install.lease_target(platform) do
           args = in_namespace(target, ["exec", job, "--", "bash", "-c", @sign])
           target.runner.run_bounded("kubectl", args, @sign_timeout)
         end
 
-        signing(platform, job)
+        signing(platform, job, signs)
     end
   end
 
