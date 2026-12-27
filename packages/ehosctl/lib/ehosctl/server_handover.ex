@@ -319,8 +319,8 @@ defmodule Ehosctl.ServerHandover do
   defp pull_token,
     do:
       say(
-        "The token of the machine account that the cluster pulls images with, a classic GitHub " <>
-          "token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
+        "If the cluster pulls images with a token: the token of the machine account, a classic " <>
+          "GitHub token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
           "that owns the installation a copy for its recovery kit, with the sign-in of the " <>
           "machine account. If the cluster pulls with a token of your own, make a machine " <>
           "account first. The installation guide of EHOS says how, in \"A token for the " <>
@@ -332,7 +332,8 @@ defmodule Ehosctl.ServerHandover do
   defp replaced_token,
     do:
       say(
-        "After you leave, the person replaces the token of the machine account, as the " <>
+        "If the cluster pulls images with the token of a machine account, the person replaces " <>
+          "the token after you leave, as the " <>
           "installation guide of EHOS says in \"If an installation administrator leaves\". If " <>
           "you could sign in as the machine account, they first change its password and its " <>
           "second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. " <>
@@ -605,7 +606,10 @@ defmodule Ehosctl.ServerHandover do
         cloud(facts) ++
           [
             say("Do not share your own access to the cloud account."),
-            say("A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.")
+            say(
+              "A GitHub token for the releases of EHOS, as GITHUB_TOKEN. Without a token, GitHub " <>
+                "shows only public releases, and allows 60 requests an hour from one address."
+            )
           ]
     }
   end
@@ -795,8 +799,8 @@ defmodule Ehosctl.ServerHandover do
         ),
         run(
           Output.mentioned([
-            "Add the installation to ehosctl, with the token of the machine account from the " <>
-              "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ",
+            "Add the installation to ehosctl. If the password manager has the token of a " <>
+              "machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs: ",
             {:command, "ehosctl versions --installation #{n}"},
             " shows it to you."
           ]),

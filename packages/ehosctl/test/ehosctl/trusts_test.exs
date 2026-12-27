@@ -293,7 +293,8 @@ defmodule Ehosctl.TrustsTest do
       assert ehosctl(~w(trusts add --app ledger --repo acme/ledger --ref refs/heads/main), opts) ==
                {1, "",
                 "ehosctl: GitHub refused the request because the limit of requests is reached " <>
-                  "(HTTP 403). Try again later.\n"}
+                  "(HTTP 403). Without a token, GitHub allows 60 requests an hour from one address. " <>
+                  "Try again later, or set MISE_GITHUB_TOKEN or GITHUB_TOKEN.\n"}
     end
 
     test "prints EHOS's refusal in its words", %{provider: provider, opts: opts} do

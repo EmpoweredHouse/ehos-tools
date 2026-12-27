@@ -67,8 +67,9 @@ The sections come in this order:
    in the recovery kit of the company that owns the installation. If EHOS runs on a restored
    governance database without this key, it refuses every code from an app. If `ehosctl` did not
    warn you of the key on this machine, the section gives the command that makes the backup.
-7. **What the person makes for themselves:** a sign-in to the cloud account, and their own
-   `GITHUB_TOKEN`. The person runs `ehosctl install` with the token of the machine account as
+7. **What the person makes for themselves:** a sign-in to the cloud account, and a
+   `GITHUB_TOKEN` of their own, which GitHub needs only for private releases or many requests. If the
+   cluster pulls with the token of a machine account, the person runs `ehosctl install` with it as
    `GHCR_TOKEN`. A person of the company that owns the installation gives the
    sign-in the role that the provider needs, such as `roles/compute.admin` on Google Cloud. On Oracle Cloud, the section names the profile of
    `~/.oci/config` that their `server up` reads, with the tenancy and the region of the server.

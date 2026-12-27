@@ -418,6 +418,12 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, %{host: "ehos.acme.example.org", username: "octocat"})
     end
 
+    test "installs without GHCR_TOKEN, and gives the platform no token", %{opts: opts} do
+      stub_env(Map.delete(@env, "GHCR_TOKEN"))
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, %{token: nil})
+    end
+
     test "installs the release --version names, and refuses one EHOS does not have", %{opts: opts} do
       {0, _stdout, ""} = ehosctl(~w(install --version 0.5.0), opts)
       assert_server(opts, %{installed: %{@running | "version" => "0.5.0"}})
@@ -631,7 +637,7 @@ defmodule Ehosctl.InstallTest do
 
       assert help == """
              ehosctl #{Ehosctl.version()}
-             Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
+             Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
                  ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]

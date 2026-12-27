@@ -56,8 +56,8 @@ Credentials, OpenStack's `clouds.yaml`); none is written into the installation.
 
 An installation named `trial`, on Oracle Cloud, from an eh-os checkout. The state's passphrase is
 `EHOS_STATE_PASSPHRASE`, the key the operator logs in with the one `up` recorded, else
-`~/.ssh/ehos_oci`, and the token that pulls EHOS's image `GHCR_TOKEN`, each unless the options give
-another.
+`~/.ssh/ehos_oci`, and the token that pulls private packages `GHCR_TOKEN`, each unless the options give
+another. With no token, public packages are pulled without one.
 
 ```elixir
 source = EhosPlatform.Source.checkout("/src/eh-os")

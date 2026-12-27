@@ -12,7 +12,7 @@
 # start no workflow, so CI would not run on it. The App's Client ID and key are the secrets
 # RENOVATE_APP_CLIENT_ID and RENOVATE_APP_PRIVATE_KEY of the `renovate` environment, whose
 # deployment branches are `main` alone, so a workflow on another branch cannot read them. Renovate
-# reads the private image in GHCR with the job's own GITHUB_TOKEN, which can only read packages.
+# reads the image in GHCR with the job's own GITHUB_TOKEN, which can only read packages.
 name: Renovate
 
 on:
