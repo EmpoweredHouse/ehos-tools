@@ -258,8 +258,9 @@ defmodule Ehosctl.EiRecipientsTest do
                 """}
 
       message =
-        "The license in force does not turn on the Enterprise feature " <>
-          "empowered_intelligence_export. Ask EmpoweredHouse for an Enterprise license."
+        "Export to Empowered Intelligence is an Enterprise feature, and the license in force " <>
+          "does not turn it on. Install an Enterprise license that names it on the License page, " <>
+          "or with `ehosctl license install <file>`."
 
       api(provider, "POST", @path, 409, %{
         "error" => "enterprise_required",
@@ -331,7 +332,7 @@ defmodule Ehosctl.EiRecipientsTest do
                 """
                 ehosctl: EHOS made the key #{@kid} for Empowered Intelligence, but ehosctl could not write it to ei-key.json: no such file or directory. EHOS gives a key file one time, so nobody can use this key.
                 What to do:
-                  Remove the key, then add another one:
+                  Remove this key with `ehosctl ei-recipients keys remove`, then add another one.
                   ehosctl ei-recipients keys remove 'Empowered Intelligence' #{@kid} --installation local
                   ehosctl ei-recipients keys add 'Empowered Intelligence' --key-file ei-key.json --installation local
                 """}
@@ -532,7 +533,8 @@ defmodule Ehosctl.EiRecipientsTest do
       assert FakeProvider.requests(provider, "DELETE #{@path}/#{@id}/keys/#{@kid}") == []
     end
 
-    # A key's id is a hash in base64url, so 1 in 64 starts with a hyphen.
+    # A key's id is a hash in base64url, so 1 in 64 starts with a hyphen. ehosctl offers no command
+    # that holds one (`Ehosctl.Output.pastable?/1`), and a person can still give it.
     test "takes the id of a key that starts with a hyphen", %{provider: provider, opts: opts} do
       for kid <- ["-" <> @kid, "--" <> @kid] do
         key = %{@key | "kid" => kid}

@@ -375,9 +375,11 @@ defmodule Ehosctl.EiRecipients do
       "EHOS made the key #{Refusal.shown(kid)} for #{Refusal.shown(name)}, but ehosctl could " <>
         "not write it to #{Refusal.shown(file)}: #{:file.format_error(reason)}. EHOS gives a " <>
         "key file one time, so nobody can use this key.",
-      advice: "Remove the key, then add another one:",
+      # A full stop, not a colon: the id of a key can start with a hyphen, which no command
+      # ehosctl offers holds, and the advice says to remove the key without its command too.
+      advice: "Remove this key with `ehosctl ei-recipients keys remove`, then add another one.",
       to_do: [
-        Config.command("ehosctl ei-recipients keys remove #{key_words(name, kid)}", installation),
+        Config.command(remove_key_command(name, kid), installation),
         Config.command(add_key_command(name, file), installation)
       ]
     )
@@ -386,13 +388,8 @@ defmodule Ehosctl.EiRecipients do
   defp add_key_command(name, file),
     do: "ehosctl ei-recipients keys add #{Shell.word(name)} --key-file #{Shell.word(file)}"
 
-  # A key's id is base64url, which every shell reads as it is. One of them can start with a hyphen,
-  # and `keys remove` takes that as the id, so it is not quoted as `Shell.word/1` would quote it,
-  # which would leave the command out of what is printed.
-  defp key_words(name, kid) do
-    id = if kid =~ ~r/\A[A-Za-z0-9_-]+\z/, do: kid, else: Shell.word(kid)
-    "#{Shell.word(name)} #{id}"
-  end
+  defp remove_key_command(name, kid),
+    do: "ehosctl ei-recipients keys remove #{Shell.word(name)} #{Shell.word(kid)}"
 
   # What EHOS's sentence leaves out: a recipient added again gets other pseudonyms, so for a key
   # file that was lost the way is another key, not another recipient.
@@ -596,10 +593,7 @@ defmodule Ehosctl.EiRecipients do
   # At most one other key is live, as EHOS keeps two at most.
   defp another_added(name, [older | _], opts) do
     command =
-      Config.command(
-        "ehosctl ei-recipients keys remove #{key_words(name, older["kid"])}",
-        Keyword.fetch!(opts, :installation)
-      )
+      Config.command(remove_key_command(name, older["kid"]), Keyword.fetch!(opts, :installation))
 
     [
       Output.outcome(
