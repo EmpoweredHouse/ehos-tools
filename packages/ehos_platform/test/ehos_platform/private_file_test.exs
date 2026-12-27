@@ -99,12 +99,29 @@ defmodule EhosPlatform.PrivateFileTest do
     # They could put a directory of their own in the place of the new one between two steps, and
     # open the file in it first.
     test "makes nothing where others can rename what is in the directory", %{tmp_dir: dir} do
-      # The last is sticky, but not root's: its owner can rename what is in it.
-      for mode <- [0o775, 0o757, 0o777, 0o1777] do
-        File.chmod!(dir, mode)
+      # The last is sticky, but not root's: its owner can rename what is in it. The program sets it,
+      # since Erlang leaves the sticky bit out.
+      for mode <- ~w(775 757 777 1777) do
+        {"", 0} = System.cmd("chmod", [mode, dir])
+        assert Integer.to_string(Bitwise.band(File.stat!(dir).mode, 0o7777), 8) == mode
         assert {mode, PrivateFile.create(Path.join(dir, "key.json"))} == {mode, {:error, :shared}}
         assert File.ls!(dir) == []
       end
+    end
+
+    # The name can be gone as the file is opened by it, and the open then makes one that others read.
+    test "holds no other file than the one it made", %{tmp_dir: dir} do
+      files = for n <- 1..300, do: Path.join(dir, "key-#{n}")
+      remover = Task.async(fn -> Enum.each(files, &remove/1) end)
+
+      filled =
+        for file <- files, do: with({:ok, made} <- PrivateFile.create(file), do: fill(made))
+
+      Task.await(remover, :infinity)
+
+      refused = [{:error, :enoent}, {:error, :shared}]
+      assert Enum.uniq(filled) -- [:private | refused] == []
+      assert Enum.any?(filled, &(&1 in refused))
     end
 
     test "says why when the directory is not there", %{tmp_dir: dir} do
@@ -233,6 +250,23 @@ defmodule EhosPlatform.PrivateFileTest do
   end
 
   defp mode(path), do: Bitwise.band(File.stat!(path).mode, 0o777)
+
+  # Removes `file` once, as soon as it is there.
+  defp remove(file) do
+    case :file.delete(file, [:raw]) do
+      :ok -> :ok
+      {:error, :enoent} -> remove(file)
+    end
+  end
+
+  # Fills the file, and says if only its owner can read what holds the key, wherever its name is.
+  defp fill({_file, device, _identity} = created) do
+    {:ok, info} = :file.read_file_info(device)
+
+    with :ok <- PrivateFile.fill(created, "the key") do
+      if Bitwise.band(File.Stat.from_record(info).mode, 0o077) == 0, do: :private, else: :readable
+    end
+  end
 
   # The mode of `file` as soon as it is there.
   defp first_mode(file) do

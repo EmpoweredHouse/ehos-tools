@@ -320,7 +320,8 @@ defmodule Ehosctl.EiRecipients do
 
   defp why(:shared),
     do:
-      "others can write to its folder, or its disk keeps no permissions, so they could read the key"
+      "its group or others can write to its folder, or its disk keeps no permissions, so they " <>
+        "could read the key"
 
   defp why(reason), do: reason |> :file.format_error() |> to_string()
 

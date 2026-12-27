@@ -113,18 +113,23 @@ defmodule EhosPlatform.PrivateFile do
 
   The answer is `{:error, :shared}` where others could read the file all the same: on a filesystem
   that keeps no mode, and in a directory where they can rename what is in it, and so put a
-  directory of their own in the place of the new one. What the secret needs is tried here, on the
-  empty file: a filesystem that cannot flush a file or link it gives its own error.
+  directory of their own in the place of the new one. What the secret needs is tried here, before
+  it is asked for: a filesystem that has no room, or cannot flush a file or link it, gives its own
+  error.
   """
   @spec create(Path.t()) :: {:ok, created()} | {:error, :shared | File.posix()}
   def create(file) do
     with :ok <- unshared(Path.dirname(file)),
-         :ok <- placed(file, beside(file)),
-         do: held(file)
+         {:ok, made} <- placed(file, beside(file)),
+         {:error, reason} <- held(file, made) do
+      _removed = removed(file, identity(made))
+      {:error, reason}
+    end
   end
 
   # Whoever can write to a directory can rename what is in it, unless it is sticky, as `/tmp` is:
-  # then only an entry's owner can, and the directory's, who must be root here.
+  # then only an entry's owner can, and the directory's, who must be root here. The directories
+  # above it are not asked.
   # sobelow_skip ["Traversal.FileModule"]
   defp unshared(dir) do
     case File.stat(dir) do
@@ -135,52 +140,77 @@ defmodule EhosPlatform.PrivateFile do
     end
   end
 
-  # A name left in `dir` would be a second one of the file, which nobody would look for: where it
-  # cannot be removed, neither name holds a secret.
   # sobelow_skip ["Traversal.FileModule"]
   defp placed(file, dir) do
     with :ok <- File.mkdir(dir) do
       temporary = Path.join(dir, Path.basename(file))
       linked = linked(dir, temporary, file)
       _removed = File.rm(temporary)
-
-      case {linked, File.rmdir(dir)} do
-        {:ok, {:error, reason}} ->
-          _removed = File.rm(file)
-          {:error, reason}
-
-        {linked, _removed} ->
-          linked
-      end
+      alone(linked, File.rmdir(dir), file)
     end
   end
+
+  # A name left in the directory would be a second one of the file, which nobody would look for, so
+  # neither name holds a secret then.
+  defp alone({:ok, made}, {:error, reason}, file) do
+    _removed = removed(file, identity(made))
+    {:error, left_there(reason)}
+  end
+
+  defp alone(linked, _removed, _file), do: linked
+
+  # `rmdir` says "exists" of a directory that is not empty, as `create/1` does of a name taken.
+  defp left_there(:eexist), do: :enotempty
+  defp left_there(reason), do: reason
 
   # sobelow_skip ["Traversal.FileModule"]
   defp linked(dir, temporary, file) do
     with :ok <- File.chmod(dir, 0o700),
          {:ok, device} <- :file.open(temporary, [:write, :exclusive, :raw, :binary]),
-         private = private(device, temporary),
+         tried = tried(device, temporary),
          :ok <- :file.close(device),
-         :ok <- private,
-         do: File.ln(temporary, file)
+         {:ok, made} <- tried,
+         :ok <- File.ln(temporary, file),
+         do: {:ok, made}
   end
 
-  # Raw, so that the device answers for the file it opened.
+  # What a secret needs of its place: a mode, room, and a flush.
   # sobelow_skip ["Traversal.FileModule"]
-  defp private(device, temporary) do
+  defp tried(device, temporary) do
     with :ok <- File.chmod(temporary, 0o600),
+         :ok <- :file.write(device, <<0::size(4096)-unit(8)>>),
          :ok <- :file.sync(device),
-         {:ok, info} <- :file.read_file_info(device) do
-      if (File.Stat.from_record(info).mode &&& 0o077) == 0, do: :ok, else: {:error, :shared}
+         {:ok, 0} <- :file.position(device, 0),
+         :ok <- :file.truncate(device),
+         do: private(device)
+  end
+
+  # The file a device holds, as it is itself, whatever has its name: only its owner reads it.
+  defp private(device) do
+    with {:ok, info} <- :file.read_file_info(device) do
+      stat = File.Stat.from_record(info)
+      if (stat.mode &&& 0o077) == 0, do: {:ok, stat}, else: {:error, :shared}
     end
   end
 
   # Opened by its own name, once it has no other: a network filesystem keeps a file whose name goes
-  # while it is open under another one, and some number a file by its name.
-  defp held(file) do
+  # while it is open under another one, and some number a file by its name. The name can lead to
+  # another file by now, and the open makes one where it is gone, so what was opened is asked too:
+  # it is private, empty and of the same owner, or no secret goes to it.
+  defp held(file, made) do
     with {:ok, device} <- :file.open(file, [:read, :write, :raw, :binary]),
-         {:ok, info} <- :file.read_file_info(device),
-         do: {:ok, {file, device, identity(info)}}
+         do: same({file, device}, made, private(device))
+  end
+
+  defp same({file, device}, %{uid: owner}, {:ok, %{uid: owner, size: 0} = there}),
+    do: {:ok, {file, device, identity(there)}}
+
+  defp same({_file, device}, _made, {:ok, _another}), do: closed(device, :enoent)
+  defp same({_file, device}, _made, {:error, reason}), do: closed(device, reason)
+
+  defp closed(device, reason) do
+    _closed = :file.close(device)
+    {:error, reason}
   end
 
   @doc """
@@ -189,8 +219,8 @@ defmodule EhosPlatform.PrivateFile do
   answer is `{:error, :enoent}`. After any other error, the file can hold them: `discard/1` it.
   """
   @spec fill(created(), iodata()) :: :ok | {:error, File.posix()}
-  def fill({_file, device, _identity} = created, contents) do
-    with :ok <- in_place(created),
+  def fill({file, device, identity}, contents) do
+    with :ok <- in_place(file, identity),
          :ok <- :file.write(device, contents),
          :ok <- :file.sync(device),
          do: :file.close(device)
@@ -202,23 +232,26 @@ defmodule EhosPlatform.PrivateFile do
   away: `{:error, :enoent}` where it is not at its path, and what took its place stays.
   """
   @spec discard(created()) :: :ok | {:error, File.posix()}
-  # sobelow_skip ["Traversal.FileModule"]
-  def discard({file, device, _identity} = created) do
+  def discard({file, device, identity}) do
     # Closed already where `fill/2` failed as it closed it.
     _closed = :file.close(device)
-    with :ok <- in_place(created), do: File.rm(file)
+    removed(file, identity)
   end
 
-  defp in_place({file, _device, identity}) do
-    with {:ok, info} <- :file.read_link_info(file) do
-      if identity(info) == identity, do: :ok, else: {:error, :enoent}
+  # The file of `identity` alone, never another that has its name.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp removed(file, identity) do
+    with :ok <- in_place(file, identity), do: File.rm(file)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp in_place(file, identity) do
+    with {:ok, stat} <- File.lstat(file) do
+      if identity(stat) == identity, do: :ok, else: {:error, :enoent}
     end
   end
 
-  defp identity(info) do
-    %File.Stat{major_device: device, inode: inode} = File.Stat.from_record(info)
-    {device, inode}
-  end
+  defp identity(%File.Stat{major_device: device, inode: inode}), do: {device, inode}
 
   @doc """
   Removes from `dir` what a `write/2` killed before its rename left there: a directory named

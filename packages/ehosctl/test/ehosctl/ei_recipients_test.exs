@@ -241,9 +241,9 @@ defmodule Ehosctl.EiRecipientsTest do
 
       assert ehosctl(~w(ei-recipients add EI --key-file ei-key.json), opts) ==
                {1, "",
-                "ehosctl cannot make ei-key.json: others can write to its folder, or its disk " <>
-                  "keeps no permissions, so they could read the key. EHOS made no key. Give " <>
-                  "another file with --key-file.\n"}
+                "ehosctl cannot make ei-key.json: its group or others can write to its folder, " <>
+                  "or its disk keeps no permissions, so they could read the key. EHOS made no " <>
+                  "key. Give another file with --key-file.\n"}
 
       assert File.ls!(opts[:dir]) == []
       assert FakeProvider.requests(provider, "POST " <> @path) == []
@@ -375,6 +375,23 @@ defmodule Ehosctl.EiRecipientsTest do
                 """}
 
       assert File.ls!(opts[:dir]) == []
+    end
+
+    test "says that the file can hold the key, when it cannot be removed",
+         %{provider: provider, opts: opts} do
+      on_exit(fn -> File.chmod!(opts[:dir], 0o755) end)
+
+      # The folder cannot be looked into once EHOS made the key.
+      FakeProvider.stub_api(provider, "POST", @path, fn _request ->
+        File.chmod!(opts[:dir], 0o600)
+        {201, @key_file}
+      end)
+
+      assert {1, "", stderr} = ehosctl(~w(ei-recipients add EI --key-file ei-key.json), opts)
+
+      assert stderr =~
+               "but ehosctl could not write it to ei-key.json: permission denied. ehosctl cannot " <>
+                 "remove ei-key.json, which can hold the key: permission denied. Remove it.\n"
     end
 
     test "leaves no file behind an exception or an exit", %{provider: provider, opts: opts} do
