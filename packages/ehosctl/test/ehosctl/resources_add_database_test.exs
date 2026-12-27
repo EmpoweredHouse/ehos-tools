@@ -488,6 +488,30 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       refute_received {:render, _opts}
     end
 
+    # Helm would otherwise stop the role, and give it another pseudonym key.
+    test "keeps the role ei and the names of the Secrets with its keys", %{
+      opts: opts,
+      argv: argv,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.50.0")])
+
+      runs(%{
+        running: %{@running | "version" => "0.50.0"},
+        ei: true,
+        ei_pseudonym_key_secret: "office-pseudonyms",
+        ei_cursor_key_secret: "office-cursors"
+      })
+
+      mock_secret_created()
+
+      assert {0, _stdout, _stderr} = ehosctl(argv, opts)
+      assert_received {:server, server}
+      assert server[:ei] == true
+      assert server[:ei_pseudonym_key_secret] == "office-pseudonyms"
+      assert server[:ei_cursor_key_secret] == "office-cursors"
+    end
+
     # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.
     test "lists a lowered channel binding, and warns before it asks", %{
       opts: opts,
@@ -774,6 +798,9 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             ei: nil,
+             ei_pseudonym_key_secret: nil,
+             ei_cursor_key_secret: nil,
              warnings: [],
              revision: 3,
              last: nil

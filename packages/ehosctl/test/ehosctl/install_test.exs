@@ -54,6 +54,9 @@ defmodule Ehosctl.InstallTest do
            github_app: nil,
            github_app_owner: nil,
            second_factor_key_secret: nil,
+           ei: nil,
+           ei_pseudonym_key_secret: nil,
+           ei_cursor_key_secret: nil,
            warnings: [],
            revision: nil,
            last: nil
@@ -640,7 +643,7 @@ defmodule Ehosctl.InstallTest do
              Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
-                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
+                 ehosctl install [--four-eyes] [--no-four-eyes] [--ei] [--no-ei] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
              FLAGS:
 
@@ -654,6 +657,15 @@ defmodule Ehosctl.InstallTest do
                                                     it as a self-approval. For an
                                                     installation of one person. Later
                                                     upgrades keep it.
+                 --ei                               Run the role ei. A recipient, a system
+                                                    outside the installation, reads through
+                                                    it what production applications export.
+                                                    To add a recipient, the installation
+                                                    needs an Enterprise license. Needs EHOS
+                                                    0.50.0 or later.
+                 --no-ei                            Stop the role ei: no recipient can read.
+                                                    The recipients, their keys and the
+                                                    pseudonym key stay.
                  --no-mail                          Stop the mail of EHOS: EHOS forgets its
                                                     SMTP server. The password stays in the
                                                     cluster.
@@ -2290,6 +2302,76 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # The role `ei` stays as the running EHOS has it, since Helm would otherwise stop it.
+  describe "install's role ei" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.50.0"), release("0.49.0")])
+      %{running: %{@running | "version" => "0.50.0"}}
+    end
+
+    test "is given to the platform, and what EHOS runs with is kept, with the names of its Secrets",
+         %{opts: opts, running: running} do
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, %{installed: running, ei: nil})
+
+      {0, _stdout, ""} = ehosctl(~w(install --ei), opts)
+      assert_server(opts, %{installed: running, ei: true})
+
+      secrets = %{
+        ei_pseudonym_key_secret: "office-pseudonyms",
+        ei_cursor_key_secret: "office-cursors"
+      }
+
+      runs(Map.merge(%{running: running, ei: true}, secrets))
+
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, Map.merge(%{installed: running, ei: true}, secrets))
+
+      {0, _stdout, ""} = ehosctl(~w(install --no-ei), opts)
+      assert_server(opts, Map.merge(%{installed: running, ei: false}, secrets))
+    end
+
+    test "is refused both ways at once", %{opts: opts} do
+      assert ehosctl(~w(install --ei --no-ei), opts) ==
+               {2, "", "ehosctl: Give --ei or --no-ei, not both.\n"}
+
+      refute_received {:server, _server}
+    end
+
+    test "is refused for an EHOS that has no such role", %{opts: opts} do
+      for flag <- ~w(--ei --no-ei) do
+        assert ehosctl(["install", "--version", "0.49.0", flag], opts) ==
+                 {2, "",
+                  "ehosctl: EHOS 0.49.0 has no role ei, which starts in 0.50.0. Leave out " <>
+                    "#{flag}, or install 0.50.0 or later.\n"}
+      end
+
+      refute_received {:server, _server}
+    end
+
+    test "warns of the pseudonym key once on each machine", %{opts: opts} do
+      Process.put({Platform, :report}, %EhosPlatform.Report{
+        outcome: "EHOS is running at https://ehos.acme.example.",
+        secrets: [
+          %EhosPlatform.Secret{
+            kind: :ei_pseudonym_key,
+            place: "ehos-system/ehos-ei-pseudonym-key"
+          }
+        ]
+      })
+
+      {0, first, ""} = ehosctl(~w(install --installation acme --ei), opts)
+      {0, second, ""} = ehosctl(~w(install --installation acme --ei), opts)
+
+      warning = "! If the pseudonym key is lost after a recipient has read"
+      assert first =~ warning
+      refute second =~ warning
+
+      {:ok, config} = Config.read(opts[:config_dir])
+      assert config.installations["acme"]["warned"] == ["ei_pseudonym_key"]
+    end
+  end
+
   # eh-os D-257: as `upgrade` keeps it.
   test "install keeps the Secret the installation names for the key of second factors",
        %{opts: opts} do
@@ -2524,6 +2606,9 @@ defmodule Ehosctl.InstallTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             ei: nil,
+             ei_pseudonym_key_secret: nil,
+             ei_cursor_key_secret: nil,
              warnings: [],
              revision: nil,
              last: nil
@@ -2594,6 +2679,9 @@ defmodule Ehosctl.InstallTest do
         external_databases: nil,
         external_under_development: nil,
         second_factor_key_secret: nil,
+        ei: nil,
+        ei_pseudonym_key_secret: nil,
+        ei_cursor_key_secret: nil,
         smtp_password: nil,
         token: "ghp_token",
         username: nil,

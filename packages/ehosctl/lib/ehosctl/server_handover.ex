@@ -64,7 +64,8 @@ defmodule Ehosctl.ServerHandover do
     :email,
     :op?,
     :openbao_warned?,
-    :second_factor_warned?
+    :second_factor_warned?,
+    :pseudonym_warned?
   ]
   defstruct @enforce_keys
 
@@ -91,7 +92,8 @@ defmodule Ehosctl.ServerHandover do
     * `op?`, whether 1Password's CLI is on the path;
     * `openbao_warned?`, whether `ehosctl install` warned of OpenBao's key on this machine;
     * `second_factor_warned?`, whether `install` or `upgrade` warned of the key of second factors
-      (eh-os D-257) on this machine.
+      (eh-os D-257) on this machine;
+    * `pseudonym_warned?`, whether either warned of the pseudonym key of the role `ei` on it.
   """
   @type t :: %__MODULE__{
           name: String.t(),
@@ -107,7 +109,8 @@ defmodule Ehosctl.ServerHandover do
           email: String.t() | nil,
           op?: boolean(),
           openbao_warned?: boolean(),
-          second_factor_warned?: boolean()
+          second_factor_warned?: boolean(),
+          pseudonym_warned?: boolean()
         }
 
   @typedoc """
@@ -206,7 +209,8 @@ defmodule Ehosctl.ServerHandover do
          email: opts[:email],
          op?: Ehosctl.OS.current().find_executable("op") != nil,
          openbao_warned?: warned?(name, [:openbao_key, :openbao_key_owner], opts),
-         second_factor_warned?: warned?(name, [:second_factor_key], opts)
+         second_factor_warned?: warned?(name, [:second_factor_key], opts),
+         pseudonym_warned?: warned?(name, [:ei_pseudonym_key], opts)
        }}
     end
   end
@@ -244,6 +248,7 @@ defmodule Ehosctl.ServerHandover do
       add(facts),
       openbao(facts),
       second_factor(facts),
+      pseudonym(facts),
       their_own(facts),
       in_ehos(facts),
       certificates_section(facts),
@@ -366,7 +371,8 @@ defmodule Ehosctl.ServerHandover do
           "The recovery kit holds the state passphrase, a copy of the installation made after " <>
             "each `ehosctl server up`, the backup of OpenBao's key, the backup of the key of " <>
             "second factors, and the sign-in and the token of the machine account that the " <>
-            "cluster pulls images with."
+            "cluster pulls images with. If the role ei runs, it also holds the backup of the " <>
+            "pseudonym key."
         ),
         run(
           "Write the copy with a passphrase. age asks for it, and the recovery kit keeps it " <>
@@ -557,43 +563,72 @@ defmodule Ehosctl.ServerHandover do
           "A copy outside the server is a backup for a lost server. " <>
             Secret.weight(:second_factor_key)
         )
-        | second_factor_backup(facts)
+        | key_backup(facts.second_factor_warned?, facts, %{
+            secret: "ehos-governance-second-factor-key",
+            field: "second-factor-key",
+            file: "second-factor-key",
+            apart: ", apart from the copies of the governance database"
+          })
       ]
     }
   end
 
-  defp second_factor_backup(%{second_factor_warned?: true}),
+  # As for the key of second factors, only the cluster says if the role runs.
+  defp pseudonym(facts) do
+    %{
+      id: :pseudonym,
+      title: "Do not hand over the pseudonym key",
+      parts: [
+        say(
+          "The installation has this key if the role ei runs, or ran. The person reads it from " <>
+            "the cluster, with their kubeconfig."
+        ),
+        say(
+          "A copy outside the server is a backup for a lost server. " <>
+            Secret.weight(:ei_pseudonym_key)
+        )
+        | key_backup(facts.pseudonym_warned?, facts, %{
+            secret: "ehos-ei-pseudonym-key",
+            field: "key",
+            file: "ei-pseudonym-key",
+            apart: ""
+          })
+      ]
+    }
+  end
+
+  # The backup of a key that the chart makes: `field` of the Secret `secret`, in a file named for
+  # the installation. `unset` and `set +ax` keep the key out of the environment of base64 and out
+  # of a trace. The file holds the key as the guide's restore reads it, and is not left there empty
+  # when kubectl fails or the Secret has no such key.
+  defp key_backup(true, _facts, key),
     do: [
       say(
         "ehosctl told you on this machine to keep this backup. Make sure that the recovery kit " <>
-          "of the company that owns the installation holds it, apart from the copies of the " <>
-          "governance database."
+          "of the company that owns the installation holds it#{key.apart}."
       )
     ]
 
-  # `unset` and `set +ax` keep the key out of the environment of base64 and out of a trace. The
-  # file holds the key as the guide's restore reads it, and is not left there empty when kubectl
-  # fails or the Secret has no such key.
-  defp second_factor_backup(facts) do
+  defp key_backup(false, facts, key) do
     n = facts.name
 
     [
       run(
         "ehosctl has no record that it told you about this backup on this machine. If the " <>
           "backup does not exist, make it while the tunnel is open. If the installation names a " <>
-          "Secret of its own for this key, put its name in place of " <>
-          "ehos-governance-second-factor-key:",
+          "Secret of its own for this key, put its name in place of #{key.secret}:",
         [
           "ehosctl server tunnel --installation #{word(n)}",
           "(unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
-            "kubectl -n ehos-system get secret ehos-governance-second-factor-key " <>
-            ~S|-o jsonpath='{.data.second-factor-key}') && [ -n "$key" ] && | <>
-            ~S(printf '%s' "$key" | base64 -d > ) <> "#{word("second-factor-key-#{n}")})"
+            "kubectl -n ehos-system get secret #{key.secret} " <>
+            "-o jsonpath='{.data.#{key.field}}') && " <>
+            ~S([ -n "$key" ] && printf '%s' "$key" | base64 -d > ) <>
+            "#{word("#{key.file}-#{n}")})"
         ]
       ),
       say(
-        "Give the file to the company that owns the installation for its recovery kit, apart " <>
-          "from the copies of the governance database. Then remove it from the disk."
+        "Give the file to the company that owns the installation for its recovery kit" <>
+          "#{key.apart}. Then remove it from the disk."
       )
     ]
   end
