@@ -67,8 +67,18 @@ defmodule Ehosctl.StopImpl do
       )
 
     parent = watch_parent()
+    watching(parent)
     send(caller, {ref, :armed})
     loop(caller, caller_ref, parent)
+  end
+
+  # The command goes on only once the loop has read the parent it watches: a launcher that ends
+  # after that is a stop. A loop that ended at once leaves its exit for `loop/3`, as a stop.
+  defp watching(parent) do
+    receive do
+      {^parent, {:data, _watching}} -> :ok
+      {^parent, {:exit_status, _status}} = ended -> send(self(), ended)
+    end
   end
 
   defp loop(caller, caller_ref, parent) do
@@ -118,6 +128,7 @@ defmodule Ehosctl.StopImpl do
     fi
   }
   first=$(parent "$1") && [ -n "$first" ] || exit 0
+  echo watching
   while now=$(parent "$1") && [ "$now" = "$first" ]; do sleep 1; done
   """
 
