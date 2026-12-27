@@ -269,8 +269,9 @@ defmodule Ehosctl.Builds do
 
   # eh-os D-260: EHOS keeps a build whose export document it refuses and answers as it does for
   # any other, so without this the person learns nothing of the refusal. A state that this ehosctl
-  # does not know, as a later EHOS may give, is said as EHOS gives it. As an error does, each of
-  # these warnings gives the reasons before what to do.
+  # does not know, as a later EHOS may give, is said as EHOS gives it. Each of these warnings gives
+  # the reasons before what to do, as an error does. A warning is cut at 64 KiB: EHOS gives at most
+  # 50 reasons of 256 characters, so what to do stays in it.
   defp export_warnings(%{"ei_export" => %{"state" => "paused", "reasons" => reasons}}, app),
     do: [
       {"EHOS refused the export document of the build.",

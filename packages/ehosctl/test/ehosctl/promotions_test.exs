@@ -1114,9 +1114,9 @@ defmodule Ehosctl.PromotionsTest do
     test "says what changes right after a name, and gives the label last, in quotation marks and " <>
            "in one short line",
          %{provider: provider, opts: opts} do
-      # EHOS refuses a label with `blanks`, for its U+115F, and one with an escape, as a test above
-      # has. It accepts one with `marked`. ehosctl relies on neither.
-      blanks = String.duplicate("\u3000\u115F\u00A0", 20)
+      # EHOS refuses a label with `blanks`, for its Hangul fillers, and one with an escape, as a test
+      # above has. It accepts one with `marked`. ehosctl relies on neither.
+      blanks = String.duplicate("\u3000\u115F\u1160\u3164\uFFA0\u00A0", 20)
       marked = String.duplicate("\u2800\uFE0F\u{1D159}", 14)
 
       fields = [
