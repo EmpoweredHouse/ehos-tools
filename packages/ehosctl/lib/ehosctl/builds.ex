@@ -269,39 +269,37 @@ defmodule Ehosctl.Builds do
 
   # eh-os D-260: EHOS keeps a build whose export document it refuses and answers as it does for
   # any other, so without this the person learns nothing of the refusal. A state that this ehosctl
-  # does not know, as a later EHOS may give, is said as EHOS gives it.
+  # does not know, as a later EHOS may give, is said as EHOS gives it. As an error does, each of
+  # these warnings gives the reasons before what to do.
   defp export_warnings(%{"ei_export" => %{"state" => "paused", "reasons" => reasons}}, app),
     do: [
       {"EHOS refused the export document of the build.",
-       with_reasons(
+       explained([
+         reasons(reasons),
          "EHOS registered the build, and you can deploy it. In an environment that runs the " <>
            "build, no view of #{Refusal.shown(app)} leaves the installation. Correct what the " <>
-           "reasons name, then register a new build.",
-         reasons
-       )}
+           "reasons name, then register a new build."
+       ])}
     ]
 
   defp export_warnings(%{"ei_export" => %{"state" => state, "reasons" => reasons}}, _app)
        when state not in ~w(exported none),
        do: [
          {"EHOS gives the export document of the build a state that this ehosctl does not know.",
-          with_reasons(
+          explained([
             "EHOS registered the build. The state of its export document is " <>
-              "#{Refusal.shown(state)}. Upgrade ehosctl to read what this state means.",
-            reasons
-          )}
+              "#{Refusal.shown(state)}.",
+            reasons(reasons),
+            "Upgrade ehosctl to read what this state means."
+          ])}
        ]
 
   defp export_warnings(_build, _app), do: []
 
-  defp with_reasons(explanation, []), do: explanation
+  defp explained(parts), do: parts |> List.flatten() |> Enum.join("\n")
 
-  defp with_reasons(explanation, reasons),
-    do:
-      Enum.join(
-        [explanation <> " The reasons:" | Enum.map(reasons, &("- " <> Refusal.shown(&1)))],
-        "\n"
-      )
+  defp reasons([]), do: []
+  defp reasons(reasons), do: ["The reasons:" | Enum.map(reasons, &("- " <> Refusal.shown(&1)))]
 
   # An EHOS before it took a utility service's OpenAPI file refuses the part with words of its
   # own. Its routes say whether it is one, and if so, the refusal says what to do.

@@ -421,13 +421,14 @@ defmodule Ehosctl.BuildsTest do
       head = "EHOS refused the export document of the build."
 
       explanation =
-        "EHOS registered the build, and you can deploy it. In an environment that runs the " <>
-          "build, no view of ledger leaves the installation. Correct what the reasons name, " <>
-          "then register a new build. The reasons:\n" <>
+        "The reasons:\n" <>
           "- export document: /views/0/title: names note, which is not a field of the view " <>
           "that leaves\n" <>
           ~S(- "export document: /application: is orders\e[2J, and the manifest deploys ledger; a ) <>
-          ~S(document describes the application it comes with")
+          ~S(document describes the application it comes with") <>
+          "\nEHOS registered the build, and you can deploy it. In an environment that runs the " <>
+          "build, no view of ledger leaves the installation. Correct what the reasons name, " <>
+          "then register a new build."
 
       assert ehosctl(command, opts) ==
                {0, registered_said(),
@@ -446,13 +447,12 @@ defmodule Ehosctl.BuildsTest do
       head =
         "EHOS gives the export document of the build a state that this ehosctl does not know."
 
-      explanation =
-        "EHOS registered the build. The state of its export document is partly. Upgrade ehosctl " <>
-          "to read what this state means."
+      state = "EHOS registered the build. The state of its export document is partly.\n"
+      to_do = "Upgrade ehosctl to read what this state means."
 
       for {reasons, said} <- [
-            {[], explanation},
-            {["orders is too large"], explanation <> " The reasons:\n- orders is too large"}
+            {[], state <> to_do},
+            {["orders is too large"], state <> "The reasons:\n- orders is too large\n" <> to_do}
           ] do
         build = person_build(%{"ei_export" => %{"state" => "partly", "reasons" => reasons}})
         answer(provider, "POST", 201, %{"build" => build})
