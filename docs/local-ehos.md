@@ -48,12 +48,15 @@ it acts only on the local cluster.
    `_build/k3d/ca.crt`.
 
 2. Give the cluster the token, then deploy EHOS again. `read -rs` waits for the token without
-   showing it, and keeps it out of the history of your shell. EHOS gives the token to each of its
-   environments, so that they can pull the image of the application.
+   showing it, and keeps it out of the history of your shell. `kubectl` reads the token from its
+   standard input. So other users of the computer do not see it in the list of processes, and no
+   program gets it in its environment. EHOS gives the token to each of its environments, so that
+   they can pull the image of the application.
 
    ```sh
-   read -rs GHCR_TOKEN
-   kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --docker-server=ghcr.io --docker-username=<your GitHub user> --docker-password="$GHCR_TOKEN"
+   (unset v; set +ax; IFS= read -rs v &&
+     printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s"}}}' '<your GitHub user>' "$v" |
+     kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
    mix ehos.cluster deploy
    ```
 

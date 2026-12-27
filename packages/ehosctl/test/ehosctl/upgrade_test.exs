@@ -5,6 +5,7 @@ defmodule Ehosctl.UpgradeTest do
   # The mark of a release another command changed since it was read.
   @moved %{revision: 4, status: "deployed", updated: "2026-12-15T10:00:00+00:00"}
 
+  alias Ehosctl.Config
   alias Ehosctl.FakeGitHub
   alias Ehosctl.FakeHTTP
 
@@ -78,6 +79,11 @@ defmodule Ehosctl.UpgradeTest do
 
     def mark(opts) do
       with {:ok, installed} <- installed(opts), do: {:ok, installed.mark}
+    end
+
+    def second_factor_key(name, _opts) do
+      send(self(), {:second_factor_key, name})
+      Process.get({__MODULE__, :second_factor_key})
     end
 
     def server(opts) do
@@ -398,6 +404,47 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
+    test "warns of the key of second factors once on the version that runs, and names its Secret",
+         %{opts: opts} do
+      runs(recorded("0.7.0"), %{second_factor_key_secret: "office-key"})
+
+      key = %EhosPlatform.Secret{kind: :second_factor_key, place: "ehos-system/office-key"}
+      Process.put({Platform, :second_factor_key}, key)
+
+      :ok =
+        Config.write(Config.put(%Config{}, "trial", "https://#{@host}"), opts[:config_dir])
+
+      warned = """
+      · trial runs EHOS 0.7.0 already. ehosctl changed nothing.
+        Key of second factors   ehos-system/office-key
+
+      ! If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
+        The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors
+
+      Next:
+        ehosctl install --installation trial --version 0.7.0
+      """
+
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      assert_received {:second_factor_key, "office-key"}
+
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
+
+      # A run since then found the key new, and failed before it could say so.
+      Process.put({Platform, :second_factor_key}, %{key | new?: true})
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      Process.put({Platform, :second_factor_key}, key)
+
+      # The configuration names another host: the mark there is not this installation's.
+      other = Config.put(%Config{}, "trial", "https://ehos.other.example")
+      :ok = Config.write(Config.put_warned(other, "trial", :second_factor_key), opts[:config_dir])
+      {:ok, before} = Config.read(opts[:config_dir])
+
+      assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
+      assert Config.read(opts[:config_dir]) == {:ok, before}
+    end
+
     test "changes nothing for the version that runs, and refuses it when its release changed", %{
       opts: opts
     } do
@@ -418,6 +465,34 @@ defmodule Ehosctl.UpgradeTest do
                   "changed nothing.\n"}
 
       assert said() == []
+    end
+
+    # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
+    test "asks before it goes on over revisions it did not check, with no migration", %{
+      github: github,
+      opts: opts
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.7.0", %{"migrates" => false}),
+        release("0.6.0", %{"migrates" => false})
+      ])
+
+      runs(recorded("0.6.0"), %{
+        unchecked: [5],
+        warnings: [{"ehosctl did not check revision 5 of Helm.", "Finish that change first."}]
+      })
+
+      test_pid = self()
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test_pid, {:asked, question})
+        "n\n"
+      end)
+
+      assert {0, stdout, stderr} = ehosctl(~w(upgrade), opts)
+      assert stdout =~ "ehosctl changed nothing."
+      assert stderr =~ "ehosctl did not check revision 5 of Helm."
+      assert said() == [{:asked, "Install EHOS all the same? [y/N] "}]
     end
 
     test "frames the notes as another program's text, a line a terminal would act on escaped", %{
@@ -692,7 +767,7 @@ defmodule Ehosctl.UpgradeTest do
                {0,
                 """
                 ehosctl #{Ehosctl.version()}
-                Move EHOS on the server of an installation to another release, through the tunnel to the server. ehosctl shows the release notes first. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
+                Move EHOS on the server of an installation to another release, through the tunnel to the server. ehosctl shows the release notes first. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of an SMTP server.
 
                 USAGE:
                     ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--no-allowed-image-prefixes] [--github-app] [--no-ingress-uncapped] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
@@ -1902,6 +1977,45 @@ defmodule Ehosctl.UpgradeTest do
     end
   end
 
+  # eh-os D-257: Helm reuses no value of the release, and a chart without the name makes another key,
+  # with which EHOS refuses every code from an app.
+  test "upgrade keeps the Secret the installation names for the key of second factors",
+       %{opts: opts, github: github} do
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.49.0", %{"migrates" => false}),
+      release("0.48.0", %{"migrates" => false})
+    ])
+
+    runs(recorded("0.48.0"), %{second_factor_key_secret: "ehos-second-factor-key-restored"})
+
+    assert {0, _moved, ""} = ehosctl(~w(upgrade --yes), opts)
+
+    assert said() == [
+             {:server,
+              install(opts, "trial", "0.49.0",
+                second_factor_key_secret: "ehos-second-factor-key-restored"
+              )}
+           ]
+  end
+
+  # ehos-tools#1804: with another key or id, OpenBao cannot read its data.
+  test "upgrade keeps the other Secrets of the installation's own", %{opts: opts, github: github} do
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.49.0", %{"migrates" => false}),
+      release("0.48.0", %{"migrates" => false})
+    ])
+
+    own = %{
+      "secrets.seal.existingSecret" => "office-seal",
+      "secrets.seal.currentKeyId" => "ehos-2"
+    }
+
+    runs(recorded("0.48.0"), %{own_secrets: own})
+
+    assert {0, _moved, ""} = ehosctl(~w(upgrade --yes), opts)
+    assert said() == [{:server, install(opts, "trial", "0.49.0", own_secrets: own)}]
+  end
+
   # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
   describe "upgrade's GitHub App owner" do
     setup %{github: github} do
@@ -2045,7 +2159,11 @@ defmodule Ehosctl.UpgradeTest do
              external_under_development: nil,
              github_app: nil,
              github_app_owner: nil,
+             second_factor_key_secret: nil,
+             own_secrets: %{},
              warnings: [],
+             failed_seal: nil,
+             unchecked: [],
              revision: 3,
              last: nil
            },
@@ -2078,6 +2196,8 @@ defmodule Ehosctl.UpgradeTest do
         ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
+        second_factor_key_secret: nil,
+        own_secrets: %{},
         smtp_password: nil,
         github_app: nil,
         token: "ghp_token",

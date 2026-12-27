@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl server import` refuses at once a file made to stop it. Anyone with your public key can encrypt a file to it. Before, such a file of a few hundred bytes could make the import run without an end or take gigabytes of memory. Import a file only when you know where it came from.
+time: 2026-12-27T18:44:41.923896+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820

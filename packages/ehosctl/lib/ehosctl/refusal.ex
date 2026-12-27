@@ -47,7 +47,7 @@ defmodule Ehosctl.Refusal do
              wider_than_asked domain_not_asked too_many_callers no_hosts hosts_changed
              callers_changed callers_not_held already_open already_ended too_many_sessions
              no_database outside_installation session_refused not_outside binding_ends
-             no_github_app)
+             no_github_app enterprise_required no_second_factor)
   @invalid ~w(invalid repository_required rejected invalid_image too_large across_the_line
               schema_too_long
               schema_too_long_elsewhere schema_reserved idempotency_key_required idempotency_key_invalid
@@ -57,7 +57,8 @@ defmodule Ehosctl.Refusal do
               invalid_expiry not_ephemeral ephemeral value_in_query invalid_email
               invalid_name
               not_claimable name_not_its_own platform_role environment_only not_a_service
-              reason_required invalid_reason invalid_duration not_expiring image_not_allowed)
+              reason_required invalid_reason invalid_duration not_expiring image_not_allowed
+              date_passed)
   @unreachable ~w(cluster_refused being_removed not_mailed ehos_unavailable not_supplied too_many_calls
                   temporarily_unavailable logs_unavailable too_many_tails
                   secrets_unavailable too_many_invitations mail_disabled too_many_messages
@@ -89,7 +90,9 @@ defmodule Ehosctl.Refusal do
   no sentence of its own.
 
   A refusal with EHOS's code carries it, as `"code"`, for `--json` to print beside the kind and
-  the sentence (ehos-tools#781).
+  the sentence (ehos-tools#781). `enterprise_required` also carries the Enterprise feature that is
+  off and its state, as `"feature"` and `"state"`; a state outside the three EHOS gives is left
+  out.
   """
   @spec ehos(HTTP.answer(), String.t()) :: error()
   def ehos(%{status: status, body: body}, where) do
@@ -104,11 +107,26 @@ defmodule Ehosctl.Refusal do
         code && sentence(code, %{})
       ]) || unexplained(where, status, code)
 
-    coded(kind, message, code)
+    coded(kind, message, code, body)
   end
 
-  defp coded(kind, message, nil), do: {:error, kind, message}
-  defp coded(kind, message, code), do: {:error, kind, message, %{"code" => code}}
+  defp coded(kind, message, nil, _body), do: {:error, kind, message}
+
+  defp coded(kind, message, code, body),
+    do: {:error, kind, message, Map.put(beside(code, body), "code", code)}
+
+  # What a refusal names beside its code, for a script to read: the Enterprise feature that is
+  # off, and why (`not_licensed`, `starts_later` or `lapsed`).
+  defp beside("enterprise_required", %{} = body) do
+    body
+    |> Map.take(["feature", "state"])
+    |> Map.filter(fn
+      {"state", state} -> state in ~w(not_licensed starts_later lapsed)
+      {"feature", feature} -> is_binary(feature)
+    end)
+  end
+
+  defp beside(_code, _body), do: %{}
 
   @doc """
   `error` with `more` added to its message, keeping what it carries for `--json`, and added to the
@@ -116,8 +134,9 @@ defmodule Ehosctl.Refusal do
   `Ehosctl.Failure`: its words are added, and its advice and commands become what to do
   ([T-60](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0060-every-ehosctl-command-answers-in-t-28-s-shapes-a-record-in-fields-a-command-to-run-under-next-and-text-is-for-people.md)),
   unless the error already says what to do: then it keeps its own commands, and the new ones
-  follow its words in a sentence. Advice of its own, with no command, joins its words. The sentence `--json` prints of an `Ehosctl.AtCount` refusal
-  gets the commands in that sentence too.
+  follow its words in a sentence. Advice of its own, with no command, comes first in what to do,
+  after its reason. The sentence `--json` prints of an `Ehosctl.AtCount` refusal gets the
+  commands in that sentence too.
 
       iex> Ehosctl.Refusal.added({:error, :failed, "Refused.", %{"code" => "in_use"}}, " Look.")
       {:error, :failed, "Refused. Look.", %{"code" => "in_use"}}
@@ -163,13 +182,17 @@ defmodule Ehosctl.Refusal do
   # An error that already says what to do keeps its commands: a sign-in to renew comes first.
   defp to_do(%Failure{to_do: [_ | _]} = failure, _more, words), do: Failure.added(failure, words)
 
-  # Its advice alone, which the added commands would replace, becomes words, so the commands are
-  # still what to do, for a script too.
-  defp to_do(%Failure{advice: advice} = failure, more, _words) when is_binary(advice),
-    do:
-      failure
-      |> Failure.added(" " <> advice)
-      |> Failure.with_to_do(more.advice, more.to_do)
+  # Its advice alone leads what to do, after its reason and what each program printed, and the
+  # added advice and commands follow it; commands with no advice of their own get "Run:", so its
+  # advice does not seem to introduce them. Added advice that introduces only commands that cannot
+  # be printed goes with them (`Ehosctl.Failure.pasted/2`), and its advice stays alone.
+  defp to_do(%Failure{advice: advice} = failure, more, _words) when is_binary(advice) do
+    case Failure.pasted(more.advice, more.to_do) do
+      {nil, []} -> failure
+      {nil, commands} -> Failure.with_to_do(failure, advice <> " Run:", commands)
+      {added, commands} -> Failure.with_to_do(failure, advice <> " " <> added, commands)
+    end
+  end
 
   defp to_do(message, more, _words), do: Failure.with_to_do(message, more.advice, more.to_do)
 

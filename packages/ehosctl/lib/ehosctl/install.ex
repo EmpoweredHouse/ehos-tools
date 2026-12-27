@@ -19,9 +19,10 @@ defmodule Ehosctl.Install do
   that failed is said. The console's host is the one the running EHOS serves, unless `--host`
   names another, so installing the same version again keeps its address.
 
-  The registry credential is `GHCR_TOKEN`, a classic token with `read:packages` alone: the cluster
-  keeps it for the image after the first install, and Helm pulls the chart with it while EHOS's
-  packages are private. Once EHOS runs, the installation is put in `config.json`
+  The registry credential is `GHCR_TOKEN`, a classic token with `read:packages` alone, which
+  private packages need: the cluster keeps it for the images after the first install, and Helm
+  pulls the chart with it. Without it, the credential that the cluster holds stays, and what has
+  none is pulled anonymously. Once EHOS runs, the installation is put in `config.json`
   under its name, with the console's address and the installation's CA, so `ehosctl login
   --installation <name>` needs no `EHOSCTL_CA_FILE` (T-13, T-14). `upgrade` installs through
   `install/4` too.
@@ -78,8 +79,11 @@ defmodule Ehosctl.Install do
   that removes it is printed, also when the install fails after Helm wrote it.
   """
 
-  # The name under which config.json marks that OpenBao's key was warned of (T-30, T-36).
-  @openbao_mark :openbao_key_owner
+  # The keys whose warning is given once on each machine, also by a run that is not new for them,
+  # and the name under which config.json marks each. T-36 moved OpenBao's key from the shared
+  # password manager to the owner's recovery kit, so its mark has a new name: a machine marked
+  # with T-30's `openbao_key` is told the new keeper once.
+  @marks [openbao_key: :openbao_key_owner, second_factor_key: :second_factor_key]
   # eh-os D-222: the first EHOS with a GitHub App.
   @github_app_since "0.40.0"
   # eh-os D-237: the first EHOS whose chart reads `governance.github.app.owner`.
@@ -113,7 +117,8 @@ defmodule Ehosctl.Install do
     [
       about:
         "Install a release of EHOS on the server of an installation, through the tunnel to the " <>
-          "server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.",
+          "server. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of " <>
+          "an SMTP server.",
       options:
         [
           installation: [
@@ -154,8 +159,8 @@ defmodule Ehosctl.Install do
             yes: [
               long: "--yes",
               help:
-                "With --github-app, answer yes to its questions: replace the GitHub App, and use " <>
-                  "the app of any GitHub account when --github-app-owner names none."
+                "Do not ask for confirmation. With --github-app, this also replaces the GitHub " <>
+                  "App, and uses the app of any GitHub account when --github-app-owner names none."
             ]
           ]
     ]
@@ -506,15 +511,21 @@ defmodule Ehosctl.Install do
   `:owner_not_given`, the organization `--github-app-owner` names when the EHOS is too early to
   take it and the allowed image prefixes do not hold its prefix either, and `:moved_image_prefix`, the prefix of the owner the chart no longer allows, which
   `:allowed_image_prefixes` gains so that running applications keep their images.
+  With them, `:second_factor_key_secret`, the Secret the installation names for the key of second
+  factors (eh-os D-257), and `:own_secrets`, its other own Secrets and the ids of OpenBao's keys
+  (ehos-tools#1804), which no option changes. One that cannot be read is refused, and so is a failed
+  change of OpenBao's since: EHOS or OpenBao would otherwise use another key.
   With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
   platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
   their options keeps each.
   """
   @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
-          {:ok, keyword()} | {:error, :invalid, String.t()}
+          {:ok, keyword()} | {:error, :invalid, Failure.message()}
   def kept(parsed, installed, version) do
-    with {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
+    with :ok <- seal_settled(installed),
+         :ok <- own_secrets_read(installed),
+         {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
          {:ok, four_eyes} <- four_eyes(parsed, installed.four_eyes, version),
          {:ok, mail} <- mail(parsed, installed.mail),
          # eh-os D-155: kept, as Helm would otherwise empty the list, unless the options give
@@ -553,12 +564,57 @@ defmodule Ehosctl.Install do
          # eh-os D-237: an owner of its own, for the app `registered_github_app/4` registers too.
          github_app_owner: owner,
          owner_not_given: owner_not_given(parsed, owner, prefixes),
+         # eh-os D-257: kept, as the chart would otherwise make another key, and EHOS would refuse
+         # every code from an app. An EHOS before it ignores the name.
+         second_factor_key_secret: installed.second_factor_key_secret,
+         # ehos-tools#1804: kept, as the chart would otherwise make another key, or give OpenBao
+         # the id of another. An EHOS that does not know one ignores it.
+         own_secrets: installed.own_secrets,
          moved_image_prefix: moved,
          ingress_uncapped: ingress_uncapped,
          # Helm has no compare-and-set: the platform refuses to write over a release another
          # command changed since `installed` was read.
          expected_mark: installed.mark
        ] ++ external}
+    end
+  end
+
+  # OpenBao may have sealed its data under the key a failed change named: the deployed revision's
+  # id then names another, and OpenBao cannot open the data.
+  defp seal_settled(%{failed_seal: nil}), do: :ok
+
+  defp seal_settled(%{failed_seal: revision}),
+    do:
+      {:error, :invalid,
+       Failure.new(
+         "A change to the key of OpenBao, revision #{revision} of Helm, did not succeed. " <>
+           "ehosctl changed nothing.",
+         reason:
+           "OpenBao can use the key of that change already. ehosctl keeps the settings of the " <>
+             "last revision that Helm deployed, and OpenBao could then not open its data.",
+         advice:
+           "Finish the change with Helm, and keep both keys and both ids until it ends. Go back " <>
+             "with helm rollback only if OpenBao did not start with the new key: its data names " <>
+             "the id of the key. Do not put one key under the id of another. If that change " <>
+             "set no new key, and only left out your Secret or an id by mistake, set the " <>
+             "values of the last deployed revision again with Helm. Then run this command again."
+       )}
+
+  defp own_secrets_read(installed) do
+    second_factor =
+      if installed.second_factor_key_secret == :unreadable,
+        do: ["governance.secondFactorKey.existingSecret"],
+        else: []
+
+    case second_factor ++ for({value, :unreadable} <- installed.own_secrets, do: value) do
+      [] ->
+        :ok
+
+      unreadable ->
+        {:error, :invalid,
+         "ehosctl cannot read #{and_joined(unreadable)} of the Helm release ehos exactly, and " <>
+           "without the exact text EHOS would run with another key. Set the text again with " <>
+           "Helm and --set-string. ehosctl changed nothing."}
     end
   end
 
@@ -1076,7 +1132,8 @@ defmodule Ehosctl.Install do
 
   @doc """
   Says on stderr each entry of `dataResources.external` that the running EHOS lists and that the
-  install leaves out (`t:EhosPlatform.Install.installed/0`'s `:warnings`). Always `:ok`.
+  install leaves out, and the names of Secrets that a failed change set
+  (`t:EhosPlatform.Install.installed/0`'s `:warnings`). Always `:ok`.
   """
   @spec warn_left_out(Platform.installed()) :: :ok
   def warn_left_out(installed) do
@@ -1639,6 +1696,7 @@ defmodule Ehosctl.Install do
            github_app_secret(kept[:github_app], parsed, Ehosctl.SystemEnv.current().all()),
          :ok <- warn_relay(mail),
          :ok <- warn_left_out(installed),
+         :ok <- confirmed(unchecked_question(installed), parsed),
          :ok <- replacing_confirmed(parsed, installed, name) do
       host = parsed.options[:host] || installed.host
 
@@ -1666,11 +1724,22 @@ defmodule Ehosctl.Install do
     end
   end
 
+  @doc """
+  What a command asks before it installs over later revisions of the release that `installed/2`
+  did not read (`:unchecked`), when it asks nothing else: `warn_left_out/1` said what one of them
+  can have done to OpenBao's key. `nil` when it read each.
+  """
+  @spec unchecked_question(Platform.installed()) :: String.t() | nil
+  def unchecked_question(%{unchecked: []}), do: nil
+  def unchecked_question(_installed), do: "Install EHOS all the same?"
+
   defp unchanged,
     do: {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
 
   defp installed_held(parsed, {installed, wanted}, {name, host}, {opts, install_opts}) do
-    with {:ok, registered} <- registered_github_app(parsed, name, host, opts),
+    # The settings it keeps were read before its questions, which another command may outrun.
+    with :ok <- unmoved(installed, name, opts),
+         {:ok, registered} <- registered_github_app(parsed, name, host, opts),
          :ok <- unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)
@@ -1876,7 +1945,9 @@ defmodule Ehosctl.Install do
   `:four_eyes`, what `four_eyes/3` gave (eh-os D-105), or none for the chart's, and `:mail`, the
   SMTP server `mail/2` gave (eh-os D-36), or none to send no mail,
   `:external_databases` and `:external_under_development`, what `external_databases/2` gave, or
-  none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
+  none for the chart's, `:second_factor_key_secret`, the Secret `kept/3` gave for the key of second
+  factors (eh-os D-257), or none for the one the chart makes, `:own_secrets`, the other Secrets
+  and the ids of OpenBao's keys it gave (ehos-tools#1804), or none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
   `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
@@ -1912,6 +1983,8 @@ defmodule Ehosctl.Install do
                ingress_uncapped: Keyword.get(opts, :ingress_uncapped),
                external_databases: Keyword.get(opts, :external_databases),
                external_under_development: Keyword.get(opts, :external_under_development),
+               second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
+               own_secrets: Keyword.get(opts, :own_secrets),
                smtp_password: smtp_password(opts, env),
                github_app:
                  with_owner(
@@ -2129,12 +2202,11 @@ defmodule Ehosctl.Install do
               |> warned(name, report.secrets)}
            ) do
       warn_replaced(read.installations[name], name, url)
-      told? = Config.warned?(read, name, @openbao_mark) and read.installations[name]["url"] == url
 
       %{
         report
         | next: ["ehosctl login --installation #{name}" | report.next],
-          secrets: told_once(report.secrets, told?)
+          secrets: told_once(report.secrets, read, name, url)
       }
     else
       _not_kept ->
@@ -2152,25 +2224,69 @@ defmodule Ehosctl.Install do
     end
   end
 
-  # The mark is kept only when the report names OpenBao's key, whose warning is then given. T-36
-  # moved the key from the shared password manager to the owner's recovery kit, so the mark has a
-  # new name: a machine marked with T-30's `openbao_key` is told the new keeper once.
+  # A key is marked only when the report names it, since its warning is then given.
   defp warned(config, name, secrets) do
-    if Enum.any?(secrets, &(&1.kind == :openbao_key)),
-      do: Config.put_warned(config, name, @openbao_mark),
-      else: config
+    for {kind, mark} <- @marks, Enum.any?(secrets, &(&1.kind == kind)), reduce: config do
+      config -> Config.put_warned(config, name, mark)
+    end
   end
 
-  # OpenBao's key is new for a machine whose configuration does not mark its warning given, so
-  # that an installation made before T-30, or one installed from another machine, learns of it
-  # once.
-  defp told_once(secrets, true), do: secrets
-
-  defp told_once(secrets, false) do
-    Enum.map(secrets, fn
-      %EhosPlatform.Secret{kind: :openbao_key} = secret -> %{secret | new?: true}
-      secret -> secret
+  # A key is new for a machine whose configuration does not mark its warning given, so that an
+  # installation made before the warning, or one installed from another machine, learns of it once.
+  defp told_once(secrets, config, name, url) do
+    Enum.map(secrets, fn secret ->
+      if Keyword.has_key?(@marks, secret.kind) and not told?(config, name, url, secret.kind),
+        do: %{secret | new?: true},
+        else: secret
     end)
+  end
+
+  # The mark of an installation at another address is not this one's.
+  defp told?(config, name, url, kind),
+    do:
+      Config.warned?(config, name, Keyword.fetch!(@marks, kind)) and
+        config.installations[name]["url"] == url
+
+  @doc """
+  The key of second factors (eh-os D-257) of the installation `name`, as a secret that is new, for
+  a command that installs nothing: `[]` when `ehosctl` told this machine of it and no run since
+  found it new, when `installed`, what `installed/2` read, has none, and when it cannot be read. It marks the warning given, where
+  `config.json` holds the installation at the host that `installed` serves. `opts` as `call/3`'s.
+  """
+  @spec second_factor_key_untold(String.t(), Platform.installed(), keyword()) ::
+          [EhosPlatform.Secret.t()]
+  def second_factor_key_untold(name, installed, opts) do
+    config_dir =
+      Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(Ehosctl.SystemEnv.current().all()) end)
+
+    install = Keyword.get(opts, :install, Platform)
+    url = "https://#{installed.host}"
+
+    with %EhosPlatform.Secret{} = secret <-
+           install.second_factor_key(
+             installed.second_factor_key_secret,
+             platform_options(name, opts)
+           ),
+         true <- secret.new? or not told_here?(config_dir, name, url) do
+      # A file that cannot be written only makes the next run warn again.
+      _marked = Config.update(config_dir, &{:ok, marked(&1, name, url, secret)})
+      [%{secret | new?: true}]
+    else
+      _told_or_none -> []
+    end
+  end
+
+  defp told_here?(config_dir, name, url) do
+    case Config.read(config_dir) do
+      {:ok, config} -> told?(config, name, url, :second_factor_key)
+      {:error, _kind, _message} -> false
+    end
+  end
+
+  defp marked(config, name, url, secret) do
+    if config.installations[name]["url"] == url,
+      do: warned(config, name, [secret]),
+      else: config
   end
 
   # An installation of that name elsewhere is now this one, which the person should know: their

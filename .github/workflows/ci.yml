@@ -255,7 +255,8 @@ jobs:
           persist-credentials: false
       # Each package's toolchain: `packages/ehosctl/.tool-versions` for the CLI, the root
       # one for the template, the design system and the review gate, with
-      # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests.
+      # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests. The
+      # CLI's has age too, for the tests of `server export` that run it.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           working_directory: packages/${{ matrix.package }}

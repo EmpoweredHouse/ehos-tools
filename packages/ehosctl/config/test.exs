@@ -17,3 +17,4 @@ config :ehosctl, Ehosctl.HTTP, impl: Ehosctl.HTTPMock
 config :ehosctl, Ehosctl.SignIn, impl: Ehosctl.SignInMock
 config :ehosctl, Ehosctl.SystemKeychain, impl: Ehosctl.SystemKeychainMock
 config :ehosctl, Ehosctl.Tunnel, impl: Ehosctl.TunnelMock
+config :ehosctl, Ehosctl.Stop, impl: Ehosctl.StopMock

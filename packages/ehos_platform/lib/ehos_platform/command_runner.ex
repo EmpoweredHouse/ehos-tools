@@ -51,9 +51,10 @@ defmodule EhosPlatform.CommandRunnerImpl do
   @moduledoc """
   The `EhosPlatform.CommandRunner` that runs programs on this machine with `System.cmd/3`.
 
-  A program gets this process's environment without `EHOS_STATE_PASSPHRASE`, unless its caller
-  sets that variable itself: `tofu` gets the passphrase of the state as `TF_VAR_state_passphrase`
-  alone, and no other program this module starts gets it.
+  A program gets this process's environment without the secrets that `withheld/0` names, unless
+  its caller sets them itself. `tofu` gets the passphrase of the state as
+  `TF_VAR_state_passphrase` alone. Helm and `kubectl` get the token of `GHCR_TOKEN` in a file, and
+  only for a call that needs it.
   """
 
   @behaviour EhosPlatform.CommandRunner
@@ -131,14 +132,16 @@ defmodule EhosPlatform.CommandRunnerImpl do
     end
   end
 
-  # The passphrase that opens an installation's state, which ehosctl and eh-os's Mix tasks read
-  # from their own environment: a kubectl exec-credential plugin, a Helm plugin or an ssh
-  # `SendEnv EHOS_*` line would otherwise receive it (ehos-tools#1106).
-  @withheld ["EHOS_STATE_PASSPHRASE"]
+  # The passphrase that opens an installation's state, and the token its images are pulled with,
+  # which ehosctl and eh-os's Mix tasks read from their own environment: a kubectl exec-credential
+  # plugin, a Helm plugin or an ssh `SendEnv` line would otherwise receive them (ehos-tools#1106,
+  # ehos-tools#1829).
+  @withheld ["EHOS_STATE_PASSPHRASE", "GHCR_TOKEN"]
 
   @doc """
   The variables a program started here does not get from this process's environment, unless its
-  caller sets them: `EHOS_STATE_PASSPHRASE`. `ehosctl`'s own runner withholds them too.
+  caller sets them: `EHOS_STATE_PASSPHRASE` and `GHCR_TOKEN`. `ehosctl`'s own runner withholds
+  them too.
   """
   @spec withheld() :: [String.t()]
   def withheld, do: @withheld

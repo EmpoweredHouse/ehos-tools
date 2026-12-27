@@ -13,6 +13,7 @@ defmodule Ehosctl.Output do
   | 3 | `:refused` | EHOS refused the request |
   | 4 | `:not_signed_in` | No installation is signed in to, or its sign-in has expired |
   | 5 | `:unreachable` | The installation did not answer, or what a command waited for may still change |
+  | 143 | | `ehosctl db tunnel` or `ehosctl db connect` was stopped, by SIGTERM or the end of the process that started it, and ended its data session first (`stopped/0`) |
 
   `ehosctl init` is the exception it was before: when a step fails, it exits with that step's
   own exit code.
@@ -80,6 +81,13 @@ defmodule Ehosctl.Output do
   @spec codes() :: keyword(pos_integer())
   def codes, do: @codes
 
+  @doc """
+  The exit code of a command that was stopped and cleaned up first (`Ehosctl.Stop`): 143, as a
+  shell gives for a program that SIGTERM ended.
+  """
+  @spec stopped() :: pos_integer()
+  def stopped, do: 143
+
   @doc "The exit code of a kind of error."
   @spec code(kind()) :: pos_integer()
   def code(kind), do: Keyword.fetch!(@codes, kind)
@@ -111,6 +119,16 @@ defmodule Ehosctl.Output do
   @spec printable?(String.t()) :: boolean()
   # One rule with the one `Ehosctl.Failure.pasted/2` leaves commands out by.
   def printable?(text) when is_binary(text), do: EhosPlatform.Shell.printable?(text)
+
+  @doc """
+  A day as a person reads it, for a value that is a day and not a moment, as the day EHOS says
+  an Enterprise license ends.
+
+      iex> Ehosctl.Output.day(~D[2026-11-10])
+      "10 November 2026"
+  """
+  @spec day(Date.t()) :: String.t()
+  def day(%Date{} = date), do: Calendar.strftime(date, "%-d %B %Y")
 
   @doc """
   A moment as a person reads it, in UTC, the one form of a date in every table and line: a
@@ -898,8 +916,8 @@ defmodule Ehosctl.Output do
   Prints an error on stderr, as words or as a JSON object, and returns its kind's exit code.
 
   Under `--json`, the object is `{"error": {"kind", "message"}}`, and the fields of `refusal`
-  beside them: EHOS's `code`, and at a count of ephemeral environments the environments that hold
-  it (`Ehosctl.AtCount`), so a script matches a refusal by its code, not its sentence. As words,
+  beside them: EHOS's `code`, at a count of ephemeral environments the environments that hold
+  it (`Ehosctl.AtCount`), and for `enterprise_required` the feature and its state, so a script matches a refusal by its code, not its sentence. As words,
   the message already says what `refusal` holds; where it says more than the sentence, as the
   environments at the count, `refusal`'s `"message"` is the sentence `--json` prints.
 

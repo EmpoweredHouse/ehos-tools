@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Security
+body: |-
+    A program that `EhosPlatform.CommandRunnerImpl` starts no longer gets `GHCR_TOKEN` from the environment of the caller. If a program that you start needs it, such as `ehosctl`, give it with `run_env/3`.
+time: 2026-12-27T23:32:49.45762+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1829

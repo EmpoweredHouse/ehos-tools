@@ -41,6 +41,62 @@ defmodule Ehosctl.DbConnectTest do
   end
 
   describe "db connect" do
+    # The runner ends psql on a stop and leaves the stop for the command (`Ehosctl.Runner`).
+    test "ends the session and exits 143 when stopped while psql runs", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      test = self()
+
+      expect(Ehosctl.RunnerMock, :foreground, fn @psql, [], env ->
+        files = env |> Map.new() |> Map.take(["PGPASSFILE", "PGSSLROOTCERT"]) |> Map.values()
+        send(test, {:files, files})
+        send(self(), {Ehosctl.Stop, :stopped})
+        15
+      end)
+
+      {code, "", stderr} = ehosctl(["db", "connect", "ledger", "--env", "staging"], opts)
+      assert_received {:files, files}
+
+      assert {code, String.ends_with?(stderr, "✓ Ended the data session #{@id}.\n")} ==
+               {143, true}
+
+      assert Enum.map(files, &File.exists?/1) == [false, false]
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
+    # psql ended on its own, and the stop came while ehosctl closed the tunnel and ended the session.
+    test "exits 143 when stopped while it ends the session", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      expect(Ehosctl.RunnerMock, :foreground, fn @psql, [], _env -> 0 end)
+
+      expect(Ehosctl.TunnelMock, :close, fn ^listener ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        :ok
+      end)
+
+      {code, "", stderr} = ehosctl(["db", "connect", "ledger", "--env", "staging"], opts)
+
+      assert {code, String.ends_with?(stderr, "✓ Ended the data session #{@id}.\n")} ==
+               {143, true}
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
     test "opens a session with a verifier and a key, runs psql through the tunnel, and ends it",
          %{
            provider: provider,
@@ -318,6 +374,33 @@ defmodule Ehosctl.DbConnectTest do
       assert code == 1
       assert stderr =~ "answered with something ehosctl cannot read"
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
+    end
+
+    # The tunnel puts these words into a libpq string and a JDBC URL without quotes; a space, a
+    # quote or an `&` would add a setting there, such as `sslmode=disable`.
+    test "ends a session whose answer names a word a connection string cannot hold", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host
+    } do
+      for {field, word} <- [
+            {"host", "ehos-ledger-rw sslmode=disable"},
+            {"name", "apps&sslmode=disable"},
+            {"user", "ehos_s_abc'"},
+            {"schema", "Ledger Staging"}
+          ] do
+        answer_session(provider, put_in(session(host, data, gateway), ["database", field], word))
+
+        {code, "", stderr} =
+          ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts)
+
+        assert {field, code, stderr =~ "answered with something ehosctl cannot read"} ==
+                 {field, 1, true}
+      end
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 4
     end
 
     test "says how to end a session it refused, when EHOS does not end it", %{
@@ -691,6 +774,170 @@ defmodule Ehosctl.DbConnectTest do
       # An EHOS older than 0.32 names no schema: the lines name none either.
       refute stdout =~ ~r/Schema|search_path|currentSchema/
     end
+
+    test "at a terminal, ends the session and exits 143 when stopped while it waits", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      stub(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+
+      stop = fn _program, _args, [] ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        15
+      end
+
+      stub(Ehosctl.RunnerMock, :foreground, stop)
+      stub(Ehosctl.RunnerMock, :foreground_on_stderr, stop)
+
+      for json <- [[], ["--json"]] do
+        {code, _stdout, stderr} =
+          ehosctl(["db", "tunnel", "ledger", "--env", "staging" | json], opts)
+
+        assert {json, code, stderr} == {json, 143, "✓ Ended the data session #{@id}.\n"}
+      end
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 2
+    end
+
+    # A script that started `db tunnel &` stops it with `kill $!`, or a process manager with
+    # SIGTERM: either reaches `ehosctl` as a stop, here twice, as a repeated `kill` sends it.
+    test "without a terminal, ends the session and exits 143 when stopped while it waits", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      expect(Ehosctl.TunnelMock, :close, fn ^listener -> :ok end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+      expect(Ehosctl.StopMock, :arm, fn -> stop_in_wait(self(), 2) end)
+
+      {code, stdout, stderr} = ehosctl(["db", "tunnel", "ledger", "--env", "staging"], opts)
+      [_all, passfile] = Regex.run(~r/Password +in the password file (\S+)/, stdout)
+      [_all, root_cert] = Regex.run(~r/CA +(\S+)/, stdout)
+
+      assert {code, stderr} == {143, "✓ Ended the data session #{@id}.\n"}
+      assert {File.exists?(passfile), File.exists?(root_cert)} == {false, false}
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
+    # Stopped after EHOS opened the session, before its wait: the session is ended at once, with no
+    # document for a script to read, since it no longer opens anything.
+    test "ends a session stopped before its wait, and prints none of its values", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+
+      expect(Ehosctl.TunnelMock, :listen, fn _listen ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        {:ok, listener}
+      end)
+
+      assert ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts) ==
+               {143, "", "✓ Ended the data session #{@id}.\n"}
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
+    # Stopped before EHOS was asked for a session: none is opened.
+    test "opens no session when stopped before it asks EHOS for one", %{
+      provider: provider,
+      opts: opts
+    } do
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+
+      expect(Ehosctl.StopMock, :arm, fn ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        :ok
+      end)
+
+      assert ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts) ==
+               {143, "", ""}
+
+      assert FakeProvider.requests(provider, "POST #{@sessions}") == []
+    end
+
+    test "with --json, prints the values as one JSON document, then waits", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, schemed(session(host, data, gateway), "Ledger_Staging"))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+      test = self()
+
+      # The document is whole on stdout when the wait starts, and all that the wait's terminal
+      # shows goes to stderr.
+      expect(Ehosctl.RunnerMock, :foreground_on_stderr, fn @sleep, ["3600"], [] ->
+        {_input, printed} = StringIO.contents(Process.group_leader())
+        send(test, {:printed_before_the_wait, printed})
+        130
+      end)
+
+      {0, stdout, stderr} =
+        ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts)
+
+      assert %{"connection" => connection} = document = JSON.decode!(stdout)
+      %{"passfile" => passfile, "ca" => root_cert} = connection
+      assert passfile =~ ~r/data-sessions\/\d+-\d+-#{@id}\.pgpass\z/
+
+      options =
+        "-c statement_timeout=5min -c lock_timeout=5s -c idle_in_transaction_session_timeout=1min " <>
+          ~s(-c search_path="Ledger_Staging")
+
+      assert document == %{
+               "session" => %{
+                 "id" => @id,
+                 "application" => "ledger",
+                 "environment" => "staging",
+                 "level" => "read",
+                 "expires_at" => "2026-10-28T13:00:00Z",
+                 "ends_with_role_binding" => false
+               },
+               "connection" => %{
+                 "host" => "ehos-ledger-rw.ehos-data.svc",
+                 "address" => "127.0.0.1",
+                 "port" => 54_321,
+                 "database" => "apps",
+                 "user" => "ehos_s_abc",
+                 "passfile" => passfile,
+                 "ca" => root_cert,
+                 "schema" => "Ledger_Staging",
+                 "options" => options,
+                 "libpq" =>
+                   "host=ehos-ledger-rw.ehos-data.svc hostaddr=127.0.0.1 port=54321 dbname=apps " <>
+                     "user=ehos_s_abc sslmode=verify-full sslrootcert='#{root_cert}' " <>
+                     "passfile='#{passfile}' channel_binding=require options='#{options}'",
+                 "jdbc" =>
+                   "jdbc:postgresql://127.0.0.1:54321/apps?user=ehos_s_abc&sslmode=verify-ca" <>
+                     "&sslrootcert=#{URI.encode_www_form(root_cert)}&channelBinding=require" <>
+                     "&currentSchema=%22Ledger_Staging%22"
+               }
+             }
+
+      assert_received {:printed_before_the_wait, ^stdout}
+      assert stderr == "\e[32m✓\e[0m Ended the data session #{@id}.\n"
+    end
   end
 
   describe "the events of a tunnel" do
@@ -782,4 +1029,29 @@ defmodule Ehosctl.DbConnectTest do
 
   defp given(%{certificate: pem, key_sha256: key_sha256}),
     do: %{"certificate" => pem, "keySha256" => key_sha256}
+
+  # Stops `command` `times` times once it waits for the session's end, the wait with no terminal.
+  defp stop_in_wait(command, times) do
+    spawn(fn ->
+      waiting(command)
+      for _time <- 1..times, do: send(command, {Ehosctl.Stop, :stopped})
+    end)
+
+    :ok
+  end
+
+  # Ends also once the command has, so that a command that never waits leaves no poller behind.
+  defp waiting(command) do
+    case Process.info(command, :current_function) do
+      {:current_function, {Ehosctl.Db, :wait, 5}} ->
+        :ok
+
+      nil ->
+        :ok
+
+      _elsewhere ->
+        Process.sleep(10)
+        waiting(command)
+    end
+  end
 end

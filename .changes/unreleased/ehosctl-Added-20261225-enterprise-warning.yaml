@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    While the Enterprise license of an installation ends in 30 days or fewer, or ended in the last 30 days, `ehosctl` says so after a command that used the installation, at most once a day, and names `ehosctl license show`. `license show` prints the day the Enterprise licenses end, EHOS's warning and each day on which Enterprise features ended, and no longer says that the features of an ended license are off: what they set up still holds.
+time: 2026-12-25T10:00:00.000000Z
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2924

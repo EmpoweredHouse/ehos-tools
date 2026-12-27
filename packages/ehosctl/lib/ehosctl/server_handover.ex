@@ -16,8 +16,9 @@ defmodule Ehosctl.ServerHandover do
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
   writes nothing and reads no secret's value. What it says is built as data first, `facts/2` and
   then `sections/1`, whose commands `pasted/1` filters once for the words and `--json` (T-28). The secrets it names are
-  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key is not one it hands over,
-  since the person reads it from the cluster, and the copy outside the server is a backup.
+  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key and the key of second
+  factors are not ones it hands over, since the person reads them from the cluster, and the copy
+  outside the server is a backup.
   """
 
   @behaviour Ehosctl.Command
@@ -62,7 +63,8 @@ defmodule Ehosctl.ServerHandover do
     :host,
     :email,
     :op?,
-    :openbao_warned?
+    :openbao_warned?,
+    :second_factor_warned?
   ]
   defstruct @enforce_keys
 
@@ -87,7 +89,9 @@ defmodule Ehosctl.ServerHandover do
     * `host`, the console's host, from `install.json`, or `nil`;
     * `email`, the person's, or `nil`;
     * `op?`, whether 1Password's CLI is on the path;
-    * `openbao_warned?`, whether `ehosctl install` warned of OpenBao's key on this machine.
+    * `openbao_warned?`, whether `ehosctl install` warned of OpenBao's key on this machine;
+    * `second_factor_warned?`, whether `install` or `upgrade` warned of the key of second factors
+      (eh-os D-257) on this machine.
   """
   @type t :: %__MODULE__{
           name: String.t(),
@@ -102,7 +106,8 @@ defmodule Ehosctl.ServerHandover do
           host: String.t() | nil,
           email: String.t() | nil,
           op?: boolean(),
-          openbao_warned?: boolean()
+          openbao_warned?: boolean(),
+          second_factor_warned?: boolean()
         }
 
   @typedoc """
@@ -179,6 +184,7 @@ defmodule Ehosctl.ServerHandover do
     home = Ehosctl.Server.home(opts)
     dir = Path.join(home, name)
 
+    # T-30's mark of OpenBao's key, or T-36's: either way `install` told this machine to keep it.
     with {:ok, place} <- recorded(dir, "installation.json"),
          {:ok, vars} <- recorded(dir, "server.tfvars.json"),
          {:ok, installed} <- recorded(dir, "install.json"),
@@ -199,7 +205,8 @@ defmodule Ehosctl.ServerHandover do
          host: printable(installed["host"]),
          email: opts[:email],
          op?: Ehosctl.OS.current().find_executable("op") != nil,
-         openbao_warned?: openbao_warned?(name, opts)
+         openbao_warned?: warned?(name, [:openbao_key, :openbao_key_owner], opts),
+         second_factor_warned?: warned?(name, [:second_factor_key], opts)
        }}
     end
   end
@@ -236,6 +243,7 @@ defmodule Ehosctl.ServerHandover do
       owner(facts),
       add(facts),
       openbao(facts),
+      second_factor(facts),
       their_own(facts),
       in_ehos(facts),
       certificates_section(facts),
@@ -311,8 +319,8 @@ defmodule Ehosctl.ServerHandover do
   defp pull_token,
     do:
       say(
-        "The token of the machine account that the cluster pulls images with, a classic GitHub " <>
-          "token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
+        "If the cluster pulls images with a token: the token of the machine account, a classic " <>
+          "GitHub token with read:packages only. #{Secret.weight(:pull_credential)} Give the company " <>
           "that owns the installation a copy for its recovery kit, with the sign-in of the " <>
           "machine account. If the cluster pulls with a token of your own, make a machine " <>
           "account first. The installation guide of EHOS says how, in \"A token for the " <>
@@ -324,7 +332,8 @@ defmodule Ehosctl.ServerHandover do
   defp replaced_token,
     do:
       say(
-        "After you leave, the person replaces the token of the machine account, as the " <>
+        "If the cluster pulls images with the token of a machine account, the person replaces " <>
+          "the token after you leave, as the " <>
           "installation guide of EHOS says in \"If an installation administrator leaves\". If " <>
           "you could sign in as the machine account, they first change its password and its " <>
           "second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. " <>
@@ -355,8 +364,9 @@ defmodule Ehosctl.ServerHandover do
         ),
         say(
           "The recovery kit holds the state passphrase, a copy of the installation made after " <>
-            "each `ehosctl server up`, the backup of OpenBao's key, and the sign-in and the token " <>
-            "of the machine account that the cluster pulls images with."
+            "each `ehosctl server up`, the backup of OpenBao's key, the backup of the key of " <>
+            "second factors, and the sign-in and the token of the machine account that the " <>
+            "cluster pulls images with."
         ),
         run(
           "Write the copy with a passphrase. age asks for it, and the recovery kit keeps it " <>
@@ -520,7 +530,7 @@ defmodule Ehosctl.ServerHandover do
           "backup does not exist, make it while the tunnel is open:",
         [
           "ehosctl server tunnel --installation #{word(n)}",
-          "(umask 077; set -C; seal=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
+          "(unset seal; set +ax; umask 077; set -C; seal=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
             "kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && " <>
             ~S(printf '%s' "$seal" > ) <> "#{word("openbao-seal-#{n}.json")})"
         ]
@@ -528,6 +538,62 @@ defmodule Ehosctl.ServerHandover do
       say(
         "Give the file to the company that owns the installation for its recovery kit, apart " <>
           "from the snapshots of OpenBao. Then remove it from the disk."
+      )
+    ]
+  end
+
+  # eh-os D-257. Only the cluster says which EHOS runs, and if it names a Secret of the
+  # installation's own, so the section says both.
+  defp second_factor(facts) do
+    %{
+      id: :second_factor,
+      title: "Do not hand over the key of second factors",
+      parts: [
+        say(
+          "EHOS 0.48.0 or later has this key. The person reads it from the cluster, with their " <>
+            "kubeconfig."
+        ),
+        say(
+          "A copy outside the server is a backup for a lost server. " <>
+            Secret.weight(:second_factor_key)
+        )
+        | second_factor_backup(facts)
+      ]
+    }
+  end
+
+  defp second_factor_backup(%{second_factor_warned?: true}),
+    do: [
+      say(
+        "ehosctl told you on this machine to keep this backup. Make sure that the recovery kit " <>
+          "of the company that owns the installation holds it, apart from the copies of the " <>
+          "governance database."
+      )
+    ]
+
+  # `unset` and `set +ax` keep the key out of the environment of base64 and out of a trace. The
+  # file holds the key as the guide's restore reads it, and is not left there empty when kubectl
+  # fails or the Secret has no such key.
+  defp second_factor_backup(facts) do
+    n = facts.name
+
+    [
+      run(
+        "ehosctl has no record that it told you about this backup on this machine. If the " <>
+          "backup does not exist, make it while the tunnel is open. If the installation names a " <>
+          "Secret of its own for this key, put its name in place of " <>
+          "ehos-governance-second-factor-key:",
+        [
+          "ehosctl server tunnel --installation #{word(n)}",
+          "(unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
+            "kubectl -n ehos-system get secret ehos-governance-second-factor-key " <>
+            ~S|-o jsonpath='{.data.second-factor-key}') && [ -n "$key" ] && | <>
+            ~S(printf '%s' "$key" | base64 -d > ) <> "#{word("second-factor-key-#{n}")})"
+        ]
+      ),
+      say(
+        "Give the file to the company that owns the installation for its recovery kit, apart " <>
+          "from the copies of the governance database. Then remove it from the disk."
       )
     ]
   end
@@ -540,7 +606,10 @@ defmodule Ehosctl.ServerHandover do
         cloud(facts) ++
           [
             say("Do not share your own access to the cloud account."),
-            say("A GitHub token that reads the releases of EHOS, as GITHUB_TOKEN.")
+            say(
+              "A GitHub token for the releases of EHOS, as GITHUB_TOKEN. Without a token, GitHub " <>
+                "shows only public releases, and allows 60 requests an hour from one address."
+            )
           ]
     }
   end
@@ -730,8 +799,8 @@ defmodule Ehosctl.ServerHandover do
         ),
         run(
           Output.mentioned([
-            "Add the installation to ehosctl, with the token of the machine account from the " <>
-              "password manager as GHCR_TOKEN. VERSION is the version of EHOS that runs: ",
+            "Add the installation to ehosctl. If the password manager has the token of a " <>
+              "machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs: ",
             {:command, "ehosctl versions --installation #{n}"},
             " shows it to you."
           ]),
@@ -999,18 +1068,13 @@ defmodule Ehosctl.ServerHandover do
     end)
   end
 
-  defp openbao_warned?(name, opts) do
+  defp warned?(name, marks, opts) do
     env = Ehosctl.SystemEnv.current().all()
     config_dir = Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(env) end)
 
     case Config.read(config_dir) do
-      # T-30's mark, or T-36's: either way `install` told this machine to keep a backup.
-      {:ok, config} ->
-        Config.warned?(config, name, :openbao_key) or
-          Config.warned?(config, name, :openbao_key_owner)
-
-      {:error, _kind, _message} ->
-        false
+      {:ok, config} -> Enum.any?(marks, &Config.warned?(config, name, &1))
+      {:error, _kind, _message} -> false
     end
   end
 

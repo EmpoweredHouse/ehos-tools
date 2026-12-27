@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl deploy --preview` says what it compares mail and people with. EHOS counts each deployment of the application that runs or starts in the environment, not only the current one. The output of `--json` does not change.
+time: 2026-12-24T04:52:29.257297+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2881

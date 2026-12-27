@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    The memory limit of the cert-manager controller is 304Mi, not 240Mi. On an installation with 1000 certificates from Let's Encrypt's protocol (ACME) that were all issued again at once, the controller used 231 MiB. On a larger installation it could pass 240Mi, and if it passed the limit again after each restart, certificates would stop renewing. Each controller's limit is now at least 30% above its peak on such an installation; only cert-manager's limit had to rise, and 304Mi holds about 1300 certificates issued at once. The next install or upgrade applies the new limit and restarts the cert-manager controller once.
+time: 2026-12-25T11:31:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1808

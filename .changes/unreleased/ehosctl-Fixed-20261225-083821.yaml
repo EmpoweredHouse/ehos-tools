@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl install`, `upgrade` and the commands that change external databases keep the Secrets of your own that hold the keys of OpenBao, credentials, sessions, the MCP server and the telemetry store, and the ids of the keys of OpenBao. Before, the next command left the names out, and EHOS used other keys.
+time: 2026-12-25T08:38:21.130627+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1804

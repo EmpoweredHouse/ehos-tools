@@ -65,6 +65,231 @@ defmodule Ehosctl.LicenseTest do
                 """, ""}
     end
 
+    test "lists each Enterprise feature the installation knows, and whether it is on",
+         %{provider: provider, opts: opts} do
+      features = [
+        %{
+          "name" => "sso",
+          "label" => "Sign-in through the company's identity provider",
+          "on" => true
+        },
+        %{"name" => "audit_export", "label" => "Export of the audit record", "on" => false}
+      ]
+
+      reading = %{
+        "identifier" => "installation-id",
+        "state" => "ee",
+        "in_force" => @ee,
+        "licenses" => [@ee],
+        "known_features" => ["sso", "audit_export"],
+        "features" => features
+      }
+
+      api(provider, "GET", "/api/v1/license", 200, reading)
+
+      assert ehosctl(~w(license show), opts) ==
+               {0,
+                """
+                Installation identifier   installation-id
+                State                     Enterprise
+                Organization              Kestrow
+                Features                  sso
+                Valid until               16 December 2027, 10:00 UTC
+                Report                    every 7 days
+                Enterprise features       Sign-in through the company's identity provider: on, Export of the audit record: off
+
+                EDITION     FEATURES  FROM                         UNTIL                        IN FORCE
+                Enterprise  sso       16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
+                """, ""}
+
+      api(provider, "GET", "/api/v1/license", 200, reading)
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+      assert Jason.decode!(json) == reading
+    end
+
+    test "says when Enterprise ends, EHOS's warning before it, and each lapse",
+         %{provider: provider, opts: opts} do
+      warning = %{
+        "state" => "ending",
+        "ends_at" => "2027-12-16T10:00:00Z",
+        "date" => "2027-12-16",
+        "days_left" => 7,
+        "closable" => false,
+        "features" => [%{"name" => "sso", "label" => "Single sign-on"}],
+        "message" =>
+          "The Enterprise license of this installation ends on 16 December 2027. Then single " <>
+            "sign-on adds nothing new. Install a new Enterprise license on the License page, " <>
+            "or with `ehosctl license install <file>`."
+      }
+
+      lapse = %{
+        "date" => "2026-12-01",
+        "features" => [%{"name" => "audit_export", "label" => "Export of the audit record"}],
+        "message" =>
+          "The Enterprise license ended on 1 December 2026, so export of the audit record adds " <>
+            "nothing new. What it set up still holds."
+      }
+
+      reading = %{
+        "identifier" => "installation-id",
+        "state" => "ee",
+        "in_force" => @ee,
+        "licenses" => [@ee],
+        "known_features" => ["sso"],
+        "enterprise" => %{
+          "ends_at" => "2027-12-16T10:00:00Z",
+          "days_left" => 7,
+          "renewal_from" => "2027-10-17T10:00:00Z",
+          "renewal_open" => true,
+          "ended" => false,
+          "notice" => "ending"
+        },
+        "warning" => warning,
+        "lapses" => [lapse]
+      }
+
+      api(provider, "GET", "/api/v1/license", 200, reading)
+
+      assert ehosctl(~w(license show), opts) ==
+               {0,
+                """
+                Installation identifier   installation-id
+                State                     Enterprise
+                Organization              Kestrow
+                Features                  sso
+                Valid until               16 December 2027, 10:00 UTC
+                Report                    every 7 days
+                Enterprise ends           16 December 2027, 10:00 UTC, in 7 days
+
+                #{warning["message"]}
+                #{lapse["message"]}
+
+                EDITION     FEATURES  FROM                         UNTIL                        IN FORCE
+                Enterprise  sso       16 December 2026, 10:00 UTC  16 December 2027, 10:00 UTC  yes
+                """, ""}
+
+      api(provider, "GET", "/api/v1/license", 200, reading)
+      assert {0, json, ""} = ehosctl(~w(license show --json), opts)
+
+      assert Jason.decode!(json) == %{
+               reading
+               | "enterprise" => %{
+                   "ends_at" => "2027-12-16T10:00:00Z",
+                   "days_left" => 7,
+                   "ended" => false
+                 },
+                 "warning" => Map.take(warning, ~w(state date days_left message)),
+                 "lapses" => [Map.take(lapse, ~w(date message))]
+             }
+    end
+
+    test "says a lapse once when the warning is about it, and that Enterprise ended",
+         %{provider: provider, opts: opts} do
+      message =
+        "The Enterprise license ended on 1 December 2026, so single sign-on adds nothing new. " <>
+          "What it set up still holds."
+
+      api(
+        provider,
+        "GET",
+        "/api/v1/license",
+        200,
+        community(%{
+          "state" => "ee_lapsed",
+          "enterprise" => %{
+            "ends_at" => "2026-12-01T10:00:00Z",
+            "days_left" => 0,
+            "ended" => true
+          },
+          "warning" => %{
+            "state" => "lapsed",
+            "date" => "2026-12-01",
+            "days_left" => 0,
+            "message" => message <> " Ask an administrator of EHOS for a new Enterprise license."
+          },
+          "lapses" => [%{"date" => "2026-12-01", "message" => message}]
+        })
+      )
+
+      assert {0, shown, ""} = ehosctl(~w(license show), opts)
+
+      assert shown =~
+               "State                     Community: the Enterprise license has ended, and its features add nothing new\n"
+
+      assert shown =~ "Enterprise ended          1 December 2026, 10:00 UTC\n"
+
+      assert shown =~
+               "\n\n#{message} Ask an administrator of EHOS for a new Enterprise license.\n\nEDITION"
+    end
+
+    test "leaves out an end, a warning or lapses it cannot read, and shows the rest",
+         %{provider: provider, opts: opts} do
+      for broken <- [
+            %{"enterprise" => %{"ends_at" => "soon", "days_left" => 7, "ended" => false}},
+            %{"warning" => %{"state" => "ending", "date" => "2027-12-16", "days_left" => 7}},
+            %{
+              "warning" => %{"state" => "over", "date" => "x", "days_left" => 7, "message" => ""}
+            },
+            %{"lapses" => [%{"date" => "2026-12-01"}]},
+            %{"lapses" => "none"}
+          ] do
+        api(provider, "GET", "/api/v1/license", 200, community(broken))
+        assert ehosctl(~w(license show), opts) == {0, community_shown([]), ""}
+      end
+    end
+
+    test "says that this version of EHOS knows no Enterprise feature",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", "/api/v1/license", 200, community(%{"features" => []}))
+
+      assert ehosctl(~w(license show), opts) ==
+               {0, community_shown(["none in this version of EHOS"]), ""}
+    end
+
+    test "reads a list of features it cannot read as none, and the rest of the reading",
+         %{provider: provider, opts: opts} do
+      for features <- [
+            "sso",
+            [1],
+            [%{"name" => "sso"}],
+            [%{"name" => "sso", "label" => "Single sign-on", "on" => "yes"}]
+          ] do
+        api(provider, "GET", "/api/v1/license", 200, community(%{"features" => features}))
+        assert ehosctl(~w(license show), opts) == {0, community_shown([]), ""}
+      end
+    end
+
+    test "says EHOS's refusal of an action that needs an Enterprise feature that is off, and its state with --json",
+         %{provider: provider, opts: opts} do
+      message =
+        "The Enterprise license ended on 20 January 2030, so the example feature sso adds " <>
+          "nothing new. What it set up still holds. Ask an administrator of EHOS for a new " <>
+          "Enterprise license."
+
+      body = %{
+        "error" => "enterprise_required",
+        "feature" => "sso",
+        "state" => "lapsed",
+        "message" => message
+      }
+
+      api(provider, "GET", "/api/v1/license", 409, body)
+      assert ehosctl(~w(license show), opts) == {1, "", "ehosctl: #{message}\n"}
+
+      api(provider, "GET", "/api/v1/license", 409, body)
+      assert {1, "", json} = ehosctl(~w(license show --json), opts)
+
+      assert Jason.decode!(json) == %{
+               "error" => %{
+                 "code" => "enterprise_required",
+                 "feature" => "sso",
+                 "state" => "lapsed",
+                 "kind" => "failed",
+                 "message" => message
+               }
+             }
+    end
+
     test "says that an installation with no license is unregistered",
          %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/license", 200, %{
@@ -955,5 +1180,37 @@ defmodule Ehosctl.LicenseTest do
     stub(Ehosctl.TerminalMock, :read_input, fn count ->
       binary_part(input, 0, min(count, byte_size(input)))
     end)
+  end
+
+  # A reading with a Community license in force, and `more` in it.
+  defp community(more) do
+    Map.merge(
+      %{
+        "identifier" => "installation-id",
+        "state" => "ce",
+        "in_force" => %{@ce | "in_force" => true},
+        "licenses" => [%{@ce | "in_force" => true}],
+        "known_features" => []
+      },
+      more
+    )
+  end
+
+  # What `license show` prints of `community/1`, with an "Enterprise features" line for each of
+  # `features`, none or one.
+  defp community_shown(features) do
+    lines = Enum.map_join(features, fn said -> "Enterprise features       #{said}\n" end)
+
+    """
+    Installation identifier   installation-id
+    State                     Community
+    Organization              Kestrow
+    Features                  no Enterprise features
+    Valid until               no end
+    Report                    every 7 days
+    #{lines}
+    EDITION    FEATURES                FROM                         UNTIL   IN FORCE
+    Community  no Enterprise features  16 December 2026, 10:00 UTC  no end  yes
+    """
   end
 end

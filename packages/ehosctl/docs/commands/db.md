@@ -48,6 +48,9 @@ Run `ehosctl db connect <application> --env <environment>`.
 `ehosctl` exits with the exit code of `psql`. Ctrl-C in `psql` stops a query, as usual. It does
 not stop `ehosctl`.
 
+If SIGTERM stops `ehosctl`, for example from another terminal, `ehosctl` stops `psql` and ends
+the data session. It exits with code 143. `psql` loses a transaction that it did not commit.
+
 - `--write` opens a data session that can change the data. Without it, the data session can only
   read.
 - `--ttl` sets how long the data session lasts, such as `30m` or `2h`. The default is 1 hour. The
@@ -112,11 +115,74 @@ that file.
 
 The data session stays open until you press Ctrl-C, or until it expires. Then `ehosctl` ends it.
 
+### Read the values in a script
+
+A script reads the values with `--json`, because the words for a person can change in any
+version. `ehosctl db tunnel <application> --env <environment> --json` prints one JSON object on
+stdout, and then it waits as without `--json`. The object comes before the wait, so the script can
+read it while the data session is open. `ehosctl` writes nothing more on stdout. What occurs after
+the object, such as the end of the data session, goes to stderr as words.
+
+```json
+{
+  "session": {
+    "id": "6f1c2a9e-5b7d-4c1e-9a2f-3d4e5f6a7b8c",
+    "application": "ledger",
+    "environment": "staging",
+    "level": "read",
+    "expires_at": "2026-10-28T13:00:00Z",
+    "ends_with_role_binding": false
+  },
+  "connection": {
+    "host": "ehos-ledger-rw.ehos-data.svc",
+    "address": "127.0.0.1",
+    "port": 54321,
+    "database": "apps",
+    "user": "ehos_s_abc",
+    "passfile": "<the path of the password file>",
+    "ca": "<the path of the CA file>",
+    "schema": "Ledger_Staging",
+    "options": "-c statement_timeout=5min …",
+    "libpq": "host=ehos-ledger-rw.ehos-data.svc hostaddr=127.0.0.1 port=54321 …",
+    "jdbc": "jdbc:postgresql://127.0.0.1:54321/apps?user=ehos_s_abc&…"
+  }
+}
+```
+
+`port` is a number. `schema` is `null` when EHOS does not name the schema. The object gives the
+path of the password file, not the password. The `jdbc` URL names the schema, but not the
+timeouts of `options`. If the client connects with `jdbc`, give it `options` as pgjdbc's `options`
+property too. Keep `ehosctl` running while the client is
+connected. When `ehosctl` stops, the tunnel closes, and the client loses its connection.
+
 The client must verify the server against the CA file and require channel binding. libpq 13
 and pgjdbc 42.7.12, and later versions, can do this. If the client cannot do it, do not use it.
 
-`ehosctl` removes the password file and the CA file when the data session ends. If a person stops
-`ehosctl` by force, the next `ehosctl db connect` or `ehosctl db tunnel` removes them.
+### Stop the tunnel from a script
+
+A script that started `ehosctl db tunnel` in the background can stop it with SIGTERM, for example
+with `kill $!`. A process manager that sends SIGTERM, and SIGTERM to a tunnel that waits at a
+terminal, have the same result:
+
+1. `ehosctl` asks EHOS to end the data session.
+2. It closes the tunnel, and removes the password file and the CA file.
+3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
+
+If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
+interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
+`ehosctl` says on stderr how to end it.
+
+The terminal can show no echo after a stop in these cases:
+
+- On macOS, a tunnel waits at a terminal, and SIGTERM goes to its whole process group, as
+  `kill -- -<group>` sends.
+- The program that waits does not end, and `ehosctl` must stop the terminal session by force.
+
+Run `stty sane` to restore the terminal.
+
+`ehosctl` removes the password file and the CA file when the data session ends. If `ehosctl`
+cannot clean up, for example after SIGKILL, the next `ehosctl db connect` or `ehosctl db tunnel`
+removes them.
 
 ## List the open data sessions
 

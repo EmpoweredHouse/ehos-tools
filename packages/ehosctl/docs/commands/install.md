@@ -8,7 +8,6 @@ defines the words of this page.
 ## Install EHOS the first time
 
 ```sh
-export GHCR_TOKEN=…                         # a classic token with read:packages alone
 ehosctl server tunnel --installation acme
 ehosctl install --installation acme         # the newest release; --version 0.5.0 for another
 ehosctl server invite you@example.com --installation acme   # the first person: the administrator
@@ -41,13 +40,46 @@ After a switch from the Traefik of k3s, the console is down until a command inst
 Run the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the
 settings that the other command installed. A change that starts after the last read is not seen.
 
-`install` needs a GitHub token to read the releases of EHOS while they are private. It also needs
-`GHCR_TOKEN` on each `install` while the packages of EHOS are private. The cluster pulls the image
-of EHOS with it and keeps it after the first install. Helm pulls the chart with it. Use the token
-of a machine account, not a token of your own. The machine account sees only the packages of the
-installation.
+## Give a token for private packages
+
+`install` needs no token for public packages. Without `GHCR_TOKEN`, it first pulls the chart. If the
+cluster has no pull credential, it also asks GHCR, the registry of GitHub, if each image of EHOS is
+public. If GHCR refuses a package, the package is private or does not exist. `install` then stops
+before it changes the cluster.
+
+Set `GHCR_TOKEN` when a package is private: a package of EHOS, or the image of one of your
+applications. It is a classic GitHub token with `read:packages` only. Give it to one command in a
+subshell. In zsh, the shell of macOS:
+
+```sh
+(unset v; set +ax; IFS= read -rs 'v?GHCR token: ' && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+```
+
+In bash:
+
+```sh
+(unset v; set +ax; IFS= read -rsp 'GHCR token: ' v && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+```
+
+- **With `GHCR_TOKEN`**, Helm pulls the chart with it. The cluster keeps it as its pull credential,
+  and pulls the images of EHOS and of your applications with it. A new token replaces the old one.
+- **Without it**, `install` keeps the pull credential that the cluster holds. If the cluster holds
+  none, it pulls every image without a credential, so it cannot run a private image of an
+  application. To add a credential later, run `install` again with `GHCR_TOKEN`.
+
+`install` does not check the credential that the cluster holds. If its token expired, GHCR can refuse
+it for a public package too, and the install fails after 10 minutes. Run `install` with a new token.
+If every package is public, you can remove the credential instead. Delete the Secret
+`ehos-pull-credential` in the namespaces `ehos-system` and `ehos-data`, and then run `install`
+without a token. If nothing else uses the token, revoke it on GitHub.
+
+Use the token of a machine account, not a token of your own. The machine account sees only the
+packages of the installation.
 [A token for the cluster](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#a-token-for-the-cluster)
 says how to make it.
+
+`install` reads the releases of EHOS from GitHub, with `MISE_GITHUB_TOKEN`, else `GITHUB_TOKEN`, if
+one is set ([Before you start](versions.md#before-you-start)).
 
 ## Give the server enough CPU and memory
 
@@ -347,6 +379,80 @@ on GitHub.
 `install` refuses to keep a client secret that the cluster holds for another app than the one EHOS
 runs with. Give `GITHUB_APP_CLIENT_SECRET` or `--github-app`.
 
+## Back up the key of second factors
+
+A person can protect their account with a code from an app on their phone. From EHOS 0.48.0, EHOS
+encrypts the secret of each phone with the key of second factors. The chart makes this key and
+keeps it. If you lose the server, you lose the key also.
+
+`install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
+first time that they see it from your computer, and each time that their run makes or changes it.
+Copy the key to the recovery kit of the company that owns the installation. Do not keep it beside a
+copy of the governance database. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors)
+gives the command.
+
+`ehosctl` sees a new key only when its own run makes or changes the key. If you change the key or
+name another Secret with Helm, copy the new key to the recovery kit yourself.
+
+## Keep the key of second factors in a Secret of your own
+
+If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
+With another key, EHOS refuses every code from an app that people added before.
+
+To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
+Base64, as EHOS made them. EHOS does not start with another form of the key. With the tunnel open,
+run this command. Replace `acme` with the name of your installation, and `PATH` with the full path
+of the file, without `~`:
+
+```sh
+kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
+```
+
+kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
+installation also holds the key: if you lose the server, that copy is the only one. Then delete the
+file from your computer. Do not keep the key beside a copy of the governance database: together,
+they give the secrets of the phones.
+
+After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
+Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
+has.
+
+## Keep the other keys of EHOS in Secrets of your own
+
+The chart can also take these keys from Secrets that you make.
+
+If EHOS runs already, first copy its present key into your Secret. With another key, OpenBao cannot
+open its data, and EHOS refuses the credentials that it signed before. Do not change the key of
+OpenBao with Helm by hand: `ehosctl` cannot change that key yet.
+
+Name each Secret with Helm in the value of the chart. The README of the chart says which fields each
+Secret has:
+
+| Value of the chart | What the Secret holds |
+| --- | --- |
+| `secrets.seal.existingSecret` | the key that unseals OpenBao |
+| `governance.signingKeys.existingSecret` | the keys that sign the credentials of EHOS |
+| `governance.secretKeyBase.existingSecret` | the key that signs the sessions of the console |
+| `mcp.requestState.existingSecret` | the key that the pods of the MCP server share |
+| `telemetry.store.existingSecret` | the passwords of the telemetry store |
+
+`install`, `upgrade` and the commands that change the list of external databases keep these names.
+They also keep `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`, the ids of the keys of
+OpenBao.
+
+Give each name to Helm with `--set-string`. Helm can store a value from `--set` as a number, and a
+long number can change. If `ehosctl` cannot read a name exactly, it refuses and changes nothing.
+
+The commands take the names from the last revision that Helm deployed. If a later revision failed
+and set another name, they warn you and do not keep that name. If that revision changed the key of
+OpenBao, or left its Secret or an id out, the commands refuse and change nothing: OpenBao can use
+the new key already.
+
+Helm keeps 10 revisions by default, and the commands read the last 20 at most. If they could not
+read each revision after the last deployed one, they warn you and ask before they go on. With
+`--yes`, they do not ask. A run with no answer changes nothing.
+
 ## What install refuses
 
 Before it changes anything, `install` reads the version, the image and the chart from the Helm
@@ -360,7 +466,9 @@ release, in its last deployed revision.
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
   `install` refuses, and says how to end it.
-- If a later revision failed, `install` says so, and installs.
+- If a later revision failed, `install` says so, and installs. If that revision changed the key of
+  OpenBao, or `ehosctl` cannot read it, `install` refuses.
+- If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 
 ## Next steps
 

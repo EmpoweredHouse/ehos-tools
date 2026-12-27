@@ -188,7 +188,7 @@ jobs:
             echo
             echo "## How the pin moves"
             echo
-            echo "1. The fix reaches the image's source, \`packaging/acme-dns/Dockerfile\`: a newer Go or Alpine digest, a newer acme-dns tag, or a newer \`X_NET_VERSION\`. Renovate opens that pull request on its next run (T-24); open it by hand if it has not."
+            echo "1. The fix reaches the image's source, \`packaging/acme-dns/Dockerfile\`: a newer Go or Alpine digest, a newer acme-dns tag, or a newer \`X_NET_VERSION\`. Renovate opens that pull request on its next run (T-24); open it by hand if it has not. BusyBox alone needs no change of the source if Alpine's package repository has the fix: run the \`acme-dns image\` workflow by hand on \`main\`, which publishes it."
             echo "2. Merging it publishes a new index: the \`acme-dns image\` workflow on \`main\` scans it by digest for both architectures and tags it \`latest\` once both are clean."
             echo "3. \`@acme_dns_image\` in \`$PIN_FILE\` moves to that digest by a pull request: Renovate opens it on its next run, or at once with \`gh workflow run Renovate\`. This workflow scans the new pin on that pull request."
             echo "4. \`ehos_platform\` and \`ehosctl\` are released with it. An installation takes the new image when it is installed again with that \`ehosctl\`."

@@ -9,7 +9,7 @@ defmodule Ehosctl.MixProject do
   # first, then the local commands, signing in, the governed commands, and the platform's last.
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
-                    status domains assistant-clients license versions server install upgrade add-database server-invite
+                    status domains assistant-clients license second-factor versions server install upgrade add-database server-invite
                     server-admin server-handover server-export)
 
   def project do
@@ -96,7 +96,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.InstallationLine,
           Ehosctl.PlatformReport,
           Ehosctl.Refusal,
-          Ehosctl.Notice
+          Ehosctl.Notice,
+          Ehosctl.EnterpriseWarning
         ],
         "Local commands": [
           Ehosctl.Init,
@@ -179,6 +180,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.AssistantClients,
           Ehosctl.Versions,
           Ehosctl.License,
+          Ehosctl.SecondFactor,
           Ehosctl.Changelog
         ],
         "EHOS's API": [
@@ -208,6 +210,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerExport,
           Ehosctl.ServerImport,
           Ehosctl.InstallationCopy,
+          Ehosctl.NamedPipe,
           Ehosctl.Age,
           Ehosctl.ServerState,
           Ehosctl.StatePassphrase,
@@ -257,6 +260,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.SystemEnvImpl,
           Ehosctl.Here,
           Ehosctl.HereImpl,
+          Ehosctl.Stop,
+          Ehosctl.StopImpl,
           Ehosctl.SystemKeychain,
           Ehosctl.SystemKeychainImpl,
           Ehosctl.Terminal,

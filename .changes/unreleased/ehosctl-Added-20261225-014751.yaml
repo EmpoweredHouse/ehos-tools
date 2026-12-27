@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl install` and `upgrade` name the Secret that holds the key of second factors, and warn you to give the key to the recovery kit: the first time on each computer, and each time the command makes or changes the key. If you restore the governance database without this key, EHOS refuses every code from an app. `upgrade` gives the warning also when the version runs already. `server handover` has a section for the key, with the command that makes the backup, and `server down` says how long to keep it.
+time: 2026-12-25T01:47:51.683268+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2889

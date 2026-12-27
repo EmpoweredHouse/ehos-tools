@@ -6,8 +6,9 @@ defmodule Ehosctl.License do
   D-212), as the console's License page does. Each call needs `ehos.license.manage` at the whole
   platform; EHOS decides and records it, and its refusal is printed in its words.
 
-  `show` prints the identifier of the installation, its state, the license in force and each
-  license the installation holds, and, from an EHOS that reports, the license server, the last
+  `show` prints the identifier of the installation, its state, the license in force, each
+  Enterprise feature that EHOS knows and whether it is on, and each license the
+  installation holds, and, from an EHOS that reports, the license server, the last
   registration, and when the last report was sent and its result; the report itself, a signed
   JWT, only under `--json`. `install` reads the license from a file, or from stdin as `-`, and
   sends it as it is: EHOS checks it, with no connection to EmpoweredHouse. `register` asks EHOS
@@ -546,7 +547,10 @@ defmodule Ehosctl.License do
            "licenses" => Enum.map(licenses, &Map.take(&1, @fields)),
            "known_features" => known
          },
-         Map.merge(online(body), enterprise(body))
+         online(body)
+         |> Map.merge(enterprise(body))
+         |> Map.merge(feature_list(body))
+         |> Map.merge(warnings(body))
        )}
     else
       Api.unexpected(installation)
@@ -578,6 +582,63 @@ defmodule Ehosctl.License do
       "report" => Map.take(body["report"], ~w(full next_at last))
     }
   end
+
+  # An EHOS before eh-os D-247 has no `features`; one after lists each Enterprise feature it knows,
+  # with its label and whether the license in force turns it on. A list ehosctl cannot read is
+  # read as none, as a field that only informs.
+  defp feature_list(%{"features" => features}) when is_list(features) do
+    if Enum.all?(features, &feature?/1),
+      do: %{"features" => Enum.map(features, &Map.take(&1, ~w(name label on)))},
+      else: %{}
+  end
+
+  defp feature_list(_body), do: %{}
+
+  defp feature?(%{"name" => name, "label" => label, "on" => on}),
+    do: is_binary(name) and is_binary(label) and is_boolean(on)
+
+  defp feature?(_feature), do: false
+
+  # An EHOS before eh-os D-247's warnings has no `enterprise`, `warning` and `lapses`; one after has
+  # all three. Each only informs, so a value ehosctl cannot read is left out rather than refused.
+  defp warnings(body) do
+    %{}
+    |> kept("enterprise", body["enterprise"], &ends?/1, ~w(ends_at days_left ended))
+    |> kept("warning", body["warning"], &warning?/1, ~w(state date days_left message))
+    |> lapses(body["lapses"])
+  end
+
+  defp kept(reading, key, value, valid?, fields) do
+    if is_map(value) and valid?.(value),
+      do: Map.put(reading, key, Map.take(value, fields)),
+      else: reading
+  end
+
+  defp lapses(reading, lapses) when is_list(lapses) do
+    if Enum.all?(lapses, &lapse?/1),
+      do: Map.put(reading, "lapses", Enum.map(lapses, &Map.take(&1, ~w(date message)))),
+      else: reading
+  end
+
+  defp lapses(reading, _lapses), do: reading
+
+  defp ends?(%{"days_left" => days, "ended" => ended} = enterprise)
+       when is_integer(days) and is_boolean(ended),
+       do: time?(enterprise["ends_at"])
+
+  defp ends?(_enterprise), do: false
+
+  defp warning?(%{"state" => state, "days_left" => days} = warning)
+       when state in ["ending", "lapsed"] and is_integer(days),
+       do: lapse?(warning)
+
+  defp warning?(_warning), do: false
+
+  defp lapse?(%{"date" => date, "message" => message})
+       when is_binary(date) and is_binary(message),
+       do: match?({:ok, _date}, Date.from_iso8601(date)) and String.valid?(message)
+
+  defp lapse?(_lapse), do: false
 
   # An EHOS before Enterprise requests has no `enterprise_request`; one after has it, `null` when the
   # installation has no request. A state outside the protocol's bounds is read as none, as the protocol
@@ -700,14 +761,28 @@ defmodule Ehosctl.License do
         [
           {"Installation identifier", Refusal.shown(reading["identifier"])},
           {"State", state(reading["state"])}
-          | in_force_fields(reading["in_force"])
+          | in_force_fields(reading["in_force"]) ++
+              ends_fields(reading["enterprise"]) ++ feature_fields(reading)
         ],
         online_fields(reading)
       ]),
+      warning_lines(reading),
       "",
       table(reading["licenses"]),
       ask_enterprise(reading, installation)
     ])
+  end
+
+  # EHOS's sentences, with each control or format character shown as its code. The warning is
+  # the first lapse when the warning is about one, so that lapse is not said twice.
+  defp warning_lines(reading) do
+    warning = reading["warning"]
+    lapses = Enum.reject(reading["lapses"] || [], &(warning && &1["date"] == warning["date"]))
+
+    case Enum.reject([warning | lapses], &is_nil/1) do
+      [] -> nil
+      said -> Output.lines(["" | Enum.map(said, &Refusal.shown(&1["message"]))])
+    end
   end
 
   defp online_fields(%{"report" => report} = reading) do
@@ -772,6 +847,30 @@ defmodule Ehosctl.License do
   defp last_report(nil), do: "never sent"
   defp last_report(last), do: "#{Output.date(last["sent_at"])}, #{Refusal.shown(last["result"])}"
 
+  defp ends_fields(%{"ended" => false} = enterprise),
+    do: [{"Enterprise ends", "#{Output.date(enterprise["ends_at"])}, in #{days(enterprise)}"}]
+
+  defp ends_fields(%{"ended" => true} = enterprise),
+    do: [{"Enterprise ended", Output.date(enterprise["ends_at"])}]
+
+  defp ends_fields(_none), do: []
+
+  defp days(%{"days_left" => 1}), do: "1 day"
+  defp days(%{"days_left" => days}), do: "#{days} days"
+
+  defp feature_fields(%{"features" => features}),
+    do: [{"Enterprise features", feature_states(features)}]
+
+  defp feature_fields(_reading), do: []
+
+  defp feature_states([]), do: "none in this version of EHOS"
+
+  defp feature_states(features),
+    do: Enum.map_join(features, ", ", &"#{Refusal.shown(&1["label"])}: #{on(&1["on"])}")
+
+  defp on(true), do: "on"
+  defp on(false), do: "off"
+
   defp in_force_fields(nil), do: []
 
   defp in_force_fields(license),
@@ -814,7 +913,7 @@ defmodule Ehosctl.License do
   defp state("ee"), do: "Enterprise"
 
   defp state("ee_lapsed"),
-    do: "Community: the Enterprise license has ended, and its features are off"
+    do: "Community: the Enterprise license has ended, and its features add nothing new"
 
   defp edition("ce"), do: "Community"
   defp edition("ee"), do: "Enterprise"

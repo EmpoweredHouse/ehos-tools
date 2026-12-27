@@ -7,6 +7,7 @@ defmodule EhosPlatform.SecretTest do
 
   @share "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#share-an-installation-with-another-installation-administrator"
   @openbao "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao"
+  @second_factor "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors"
 
   test "has the kinds of secret of the inventory on ehos-tools#1013, each with a label, a weight and a keeper" do
     assert Secret.kinds() == [
@@ -24,6 +25,7 @@ defmodule EhosPlatform.SecretTest do
              :smtp_password,
              :github_app_client_secret,
              :openbao_key,
+             :second_factor_key,
              :console_tls_key,
              :refresh_token,
              :cached_credentials,
@@ -68,6 +70,7 @@ defmodule EhosPlatform.SecretTest do
              smtp_password: "SMTP password",
              github_app_client_secret: "GitHub App client secret",
              openbao_key: "OpenBao's key",
+             second_factor_key: "Key of second factors",
              console_tls_key: "Console TLS key",
              refresh_token: "Sign-in",
              cached_credentials: "Cached credentials",
@@ -88,6 +91,7 @@ defmodule EhosPlatform.SecretTest do
              encrypted_state: :shared_and_owner,
              shared_ssh_key: :shared,
              openbao_key: :owner,
+             second_factor_key: :owner,
              ssh_key: :own,
              kubeconfig: :own,
              k3s_kubeconfig: :own,
@@ -127,6 +131,13 @@ defmodule EhosPlatform.SecretTest do
               "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. " <>
                 "Keep it in another place than the snapshots.\nThe installation guide says how: " <>
                 @openbao}
+
+    assert warning(:second_factor_key) ==
+             {"If you restore the governance database without the key of second factors, EHOS refuses every code from an app.",
+              "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. " <>
+                "Keep it in another place than the copies of the database: a person who has both can make the codes. " <>
+                "If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.\nThe installation guide says how: " <>
+                @second_factor}
 
     assert warning(:shared_ssh_key) ==
              {"The shared SSH key gives a shell on the server, as root, to each person who holds it.",

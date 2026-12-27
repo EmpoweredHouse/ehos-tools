@@ -13,6 +13,7 @@ defmodule EhosPlatform.InstallTest do
   alias EhosPlatform.IngressBounds
   alias EhosPlatform.Install
   alias EhosPlatform.PublicCertificates
+  alias EhosPlatform.RegistryMock
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
   alias EhosPlatform.Source
@@ -53,6 +54,12 @@ defmodule EhosPlatform.InstallTest do
     },
     "data" => %{"current" => Base.encode64("thirty-two bytes of a seal key!!")}
   }
+  # eh-os D-257: the key of second factors as the chart made it.
+  @second_factor %{
+    "metadata" => %{"name" => "ehos-governance-second-factor-key"},
+    "data" => %{"second-factor-key" => Base.encode64("the key of the first Secret")}
+  }
+  @second_factor_place "ehos-system/ehos-governance-second-factor-key"
   # The `.dockerconfigjson` of the pull credential ehos-system holds.
   @held_credential Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}}))
   # eh-os D-117: the console's Certificate as a chart that makes it renders it, its keys in another
@@ -120,6 +127,17 @@ defmodule EhosPlatform.InstallTest do
     "apiVersion" => "v1",
     "kind" => "Namespace",
     "metadata" => %{"name" => "ehos-system"}
+  }
+
+  # The chart's values that name an installation's own Secrets, as `installed/1` reads them.
+  @own_secrets %{
+    "secrets.seal.existingSecret" => "office-seal",
+    "secrets.seal.currentKeyId" => "2",
+    "secrets.seal.previousKeyId" => "ehos-1",
+    "governance.signingKeys.existingSecret" => "office-signing",
+    "governance.secretKeyBase.existingSecret" => "office-sessions",
+    "mcp.requestState.existingSecret" => "office-mcp",
+    "telemetry.store.existingSecret" => "office-logs"
   }
 
   # What server/1 records in the release's values, read back by installed/1.
@@ -378,7 +396,8 @@ defmodule EhosPlatform.InstallTest do
         token: @token,
         username: "octocat",
         env: EnvMock,
-        clock: ClockMock
+        clock: ClockMock,
+        registry: RegistryMock
       ]
 
       # The environment holds nothing a test does not set, the system puts the operator's home at
@@ -1396,6 +1415,75 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    test "refuses a Secret's name that could not be read, before anything changes", %{opts: opts} do
+      opts =
+        Keyword.merge(opts,
+          second_factor_key_secret: :unreadable,
+          own_secrets: %{"secrets.seal.existingSecret" => :unreadable}
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "The text of governance.secondFactorKey.existingSecret, " <>
+                  "secrets.seal.existingSecret is not known exactly"}
+    end
+
+    # ehos-tools#1804: each as a string, and no other value of the chart whoever gives it.
+    test "writes the installation's own Secrets and the ids of OpenBao's keys", %{
+      opts: opts,
+      dir: dir
+    } do
+      calls = record_calls()
+      own = Map.put(@own_secrets, "governance.host", "elsewhere.example.com")
+
+      assert opts |> Keyword.put(:own_secrets, own) |> Install.server() == {:ok, running(dir)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   extra: [
+                     "--set-json",
+                     ~s(secrets.seal.existingSecret="office-seal"),
+                     "--set-json",
+                     ~s(secrets.seal.currentKeyId="2"),
+                     "--set-json",
+                     ~s(secrets.seal.previousKeyId="ehos-1"),
+                     "--set-json",
+                     ~s(governance.signingKeys.existingSecret="office-signing"),
+                     "--set-json",
+                     ~s(governance.secretKeyBase.existingSecret="office-sessions"),
+                     "--set-json",
+                     ~s(mcp.requestState.existingSecret="office-mcp"),
+                     "--set-json",
+                     ~s(telemetry.store.existingSecret="office-logs")
+                   ]
+                 )
+               )
+    end
+
+    # eh-os D-257: JSON, so a name of digits alone stays a string.
+    test "writes the Secret that holds the key of second factors, as a string", %{
+      opts: opts,
+      dir: dir
+    } do
+      calls = record_calls()
+
+      assert opts |> Keyword.put(:second_factor_key_secret, "1234") |> Install.server() ==
+               {:ok, running(dir)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   extra: [
+                     "--set-json",
+                     ~s(governance.secondFactorKey.existingSecret="1234")
+                   ]
+                 )
+               )
+    end
+
     test "refuses an owner of the GitHub App that is not a GitHub organization's name, before anything changes",
          %{opts: opts} do
       for owner <- [
@@ -1930,7 +2018,7 @@ defmodule EhosPlatform.InstallTest do
 
       assert {:ok, report} = Install.server(opts)
 
-      assert List.last(report.secrets) ==
+      assert Enum.find(report.secrets, &(&1.kind == :openbao_key)) ==
                %Secret{kind: :openbao_key, place: "ehos-system/office-seal", new?: true}
     end
 
@@ -2005,6 +2093,175 @@ defmodule EhosPlatform.InstallTest do
 
       assert report.secrets ==
                Enum.reject(running(dir).secrets, &(&1.kind == :openbao_key))
+    end
+
+    test "names the key of second factors as new when the chart makes its Secret or its key changes",
+         %{opts: opts, dir: dir} do
+      record_calls(second_factor_answers(nil, @second_factor))
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+
+      relabelled = put_in(@second_factor, ["metadata", "uid"], "another")
+      record_calls(second_factor_answers(@second_factor, relabelled))
+      assert Install.server(opts) == {:ok, running(dir)}
+
+      record_calls(second_factor_answers(@second_factor, second_factor("another key")))
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+    end
+
+    test "names no key of second factors for an EHOS that has none", %{opts: opts, dir: dir} do
+      record_calls(second_factor_answers(nil, nil))
+
+      assert {:ok, report} = Install.server(opts)
+      assert report.secrets == without_second_factor(running(dir))
+    end
+
+    test "names the Secret the installation has for the key of second factors", %{opts: opts} do
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]}, second_factor_named("office-key")},
+        {{:kubectl, ["get", "secret", "office-key"]}, {Jason.encode!(@second_factor), 0}}
+      ])
+
+      assert {:ok, report} = Install.server(opts)
+
+      assert List.last(report.secrets) ==
+               %Secret{kind: :second_factor_key, place: "ehos-system/office-key"}
+    end
+
+    test "says at once that EHOS reads another key of second factors from another Secret, also when the run fails",
+         %{opts: opts, dir: dir} do
+      test = self()
+      opts = Keyword.put(opts, :progress, &send(test, {:progress, &1}))
+
+      # The release names office-key until the chart, and the chart's own Secret after it.
+      renamed = [
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> second_factor_named(if Process.get(:charted), do: "", else: "office-key") end},
+        {{:kubectl, ["get", "secret", "office-key"]},
+         {Jason.encode!(second_factor("the company's key")), 0}}
+        | second_factor_answers(nil, @second_factor)
+      ]
+
+      warning =
+        {:warning,
+         "EHOS now reads the key of second factors from #{@second_factor_place}, not from ehos-system/office-key.",
+         "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
+           "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
+           "If you keep the new key, give a copy of it to the recovery kit of the company that owns the installation."}
+
+      record_calls(renamed)
+      assert {:ok, report} = Install.server(opts)
+      assert report.secrets == without_second_factor(running(dir))
+      assert warning in for({:progress, event} <- drain(), do: event)
+
+      # The new key is still one to store when the person keeps it.
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+      _said = drain()
+
+      Process.delete(:charted)
+
+      record_calls([
+        {{:kubectl, ["get", "clusters.postgresql.cnpg.io"]}, {"The connection was refused", 1}}
+        | renamed
+      ])
+
+      assert {:error, _failed} = Install.server(opts)
+      assert warning in for({:progress, event} <- drain(), do: event)
+    end
+
+    # The last revision failed and named the chart's Secret; the caller gives the deployed one's.
+    test "does not advise against the Secret of the key of second factors that the caller names",
+         %{opts: opts} do
+      test = self()
+
+      opts =
+        Keyword.merge(opts,
+          progress: &send(test, {:progress, &1}),
+          second_factor_key_secret: "office-key"
+        )
+
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> second_factor_named(if Process.get(:charted), do: "office-key", else: "") end},
+        {{:kubectl, ["get", "secret", "office-key"]},
+         {Jason.encode!(second_factor("the company's key")), 0}}
+        | second_factor_answers(@second_factor, @second_factor)
+      ])
+
+      assert {:ok, report} = Install.server(opts)
+
+      assert List.last(report.secrets) ==
+               %Secret{kind: :second_factor_key, place: "ehos-system/office-key", new?: true}
+
+      refute Enum.any?(
+               drain(),
+               &match?({:progress, {:warning, "EHOS now reads" <> _rest, _}}, &1)
+             )
+    end
+
+    test "does not advise against the chart's Secret when the caller asks for it", %{
+      opts: opts,
+      dir: dir
+    } do
+      test = self()
+
+      opts =
+        Keyword.merge(opts,
+          progress: &send(test, {:progress, &1}),
+          second_factor_key_secret: nil
+        )
+
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> second_factor_named(if Process.get(:charted), do: "", else: "office-key") end},
+        {{:kubectl, ["get", "secret", "office-key"]},
+         {Jason.encode!(second_factor("the company's key")), 0}}
+        | second_factor_answers(@second_factor, @second_factor)
+      ])
+
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+
+      refute Enum.any?(
+               drain(),
+               &match?({:progress, {:warning, "EHOS now reads" <> _rest, _}}, &1)
+             )
+    end
+
+    test "says nothing of a new Secret's name that holds the same key of second factors",
+         %{opts: opts, dir: dir} do
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> second_factor_named(if Process.get(:charted), do: "", else: "office-key") end},
+        {{:kubectl, ["get", "secret", "office-key"]}, {Jason.encode!(@second_factor), 0}}
+        | second_factor_answers(nil, @second_factor)
+      ])
+
+      assert Install.server(opts) == {:ok, running(dir)}
+    end
+
+    test "names the key of second factors as new on the run after one that could not read it, once",
+         %{opts: opts, dir: dir} do
+      record_calls(second_factor_answers(@second_factor, :failed))
+      assert {:ok, report} = Install.server(opts)
+      assert report.secrets == without_second_factor(running(dir))
+
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
+
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir)}
+    end
+
+    test "does not name the chart's own Secret when Helm cannot say which one holds the key of second factors",
+         %{opts: opts, dir: dir} do
+      calls = record_calls([{{:helm, ["get", "values", "ehos"]}, {"Error: timed out", 1}}])
+
+      assert {:ok, report} = Install.server(opts)
+      assert report.secrets == without_second_factor(running(dir))
+
+      refute Enum.any?(calls.(), fn {_program, args} ->
+               "ehos-governance-second-factor-key" in args
+             end)
     end
 
     test "keeps the credential the cluster holds when no token is given", %{opts: opts, dir: dir} do
@@ -2610,27 +2867,111 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    test "refuses a release's chart with no GHCR_TOKEN before it changes anything", %{
+    test "installs a release with no token and no held credential, pulling everything without one",
+         %{opts: opts, dir: dir} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      asked = mock_registry(fn _repository -> :ok end)
+      calls = record_calls([{pull_credential_step(), no_pull_credential()}])
+
+      assert Install.server(Keyword.merge(opts, source: source, token: nil)) ==
+               {:ok, without_pull_credential(running(dir))}
+
+      # No Secret is written or copied, the chart names none, and Helm gets no registry file.
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   credential: [pull_credential_step(), chart_pull_step(chart)],
+                   chart: pulled_chart_steps(chart, anonymous_values(dir), []) ++ seal_steps()
+                 )
+               )
+
+      assert asked.() == ["ghcr.io/empoweredhouse/ehos"]
+    end
+
+    test "keeps the held credential for the images, and pulls a release's chart without a token",
+         %{opts: opts, dir: dir} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      asked = mock_registry(fn _repository -> :ok end)
+      calls = record_calls([{pull_credential_step(), {"secret/ehos-pull-credential\n", 0}}])
+
+      assert Install.server(Keyword.merge(opts, source: source, token: "")) ==
+               {:ok, running(dir, pull_new?: false)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   credential: [pull_credential_step(), chart_pull_step(chart)],
+                   chart: pulled_chart_steps(chart, ehos_values(dir), []) ++ seal_steps()
+                 )
+               )
+
+      # The held credential pulls the images, so none is asked for.
+      assert asked.() == []
+    end
+
+    test "goes on without a token when GHCR gives no answer about an image, and says so",
+         %{opts: opts, dir: dir} do
+      mock_registry(fn _repository -> {:error, "GHCR answered 503"} end)
+      record_calls([{pull_credential_step(), no_pull_credential()}])
+      test = self()
+      opts = Keyword.merge(opts, token: nil, progress: &send(test, {:progress, &1}))
+
+      assert Install.server(opts) == {:ok, without_pull_credential(running(dir))}
+
+      assert_received {:progress,
+                       {:warning,
+                        "ehosctl could not check that ghcr.io/empoweredhouse/ehos is public " <>
+                          "(GHCR answered 503).",
+                        "The install goes on. If the package is private, the cluster cannot pull " <>
+                          "it. Then set GHCR_TOKEN, and run the command again."}}
+    end
+
+    test "refuses an image GHCR does not give without a token, before it changes anything", %{
       opts: opts,
       dir: dir
     } do
       chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      mock_registry(fn _repository -> :refused end)
+      calls = record_calls([{pull_credential_step(), no_pull_credential()}])
 
-      opts =
-        opts
-        |> Keyword.put(:source, %EhosPlatform.Source{chart: {:oci, chart}, modules: nil})
-        |> Keyword.put(:token, nil)
-
-      calls = record_calls()
-
-      assert Install.server(opts) ==
+      assert Install.server(Keyword.merge(opts, source: source, token: nil)) ==
                {:error,
-                "EHOS's image and chart are in private GHCR packages: set GHCR_TOKEN to a " <>
-                  "classic GitHub token with read:packages alone (eh-os#218); Helm pulls the " <>
-                  "chart with it on every installation"}
+                "GHCR refuses to give ghcr.io/empoweredhouse/ehos without a token: the package " <>
+                  "is private, or does not exist. Set GHCR_TOKEN to a classic GitHub token with " <>
+                  "read:packages alone. Then run the command again"}
 
       assert calls.() ==
-               server_calls(dir, checked_steps() ++ [console_issuer_step()])
+               server_calls(
+                 dir,
+                 checked_steps() ++
+                   [console_issuer_step(), pull_credential_step(), chart_pull_step(chart)]
+               )
+    end
+
+    test "says that a held credential may have expired when the chart fails with it, and not with a token",
+         %{opts: opts} do
+      timed_out = "Error: context deadline exceeded"
+      upgrade = {"helm", ["upgrade", "--install", "ehos"]}
+
+      expired =
+        "\nThe cluster pulls images with the pull credential it held before this run, " <>
+          "ehos-system/ehos-pull-credential. If its token expired, GHCR refuses it: set " <>
+          "GHCR_TOKEN to a new token, and run the command again"
+
+      for {token, said} <- [{nil, expired}, {@token, ""}] do
+        record_calls([
+          {pull_credential_step(), {"secret/ehos-pull-credential\n", 0}},
+          {upgrade, {timed_out, 1}}
+        ])
+
+        assert Install.server(Keyword.put(opts, :token, token)) ==
+                 {:error, failed("helm", timed_out, said)}
+      end
     end
 
     test "refuses a release's chart from another repository before it changes anything", %{
@@ -2670,6 +3011,33 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    test "says what to do when GHCR refuses Helm the chart without a token, before anything changes",
+         %{opts: opts, dir: dir} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      source = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      denied = ~s(Error: GET "https://ghcr.io/token": response status code 403: denied: denied)
+      calls = record_calls([{{"helm", ["pull", chart]}, {denied, 1}}])
+
+      assert Install.server(Keyword.merge(opts, source: source, token: nil)) ==
+               {:error,
+                failed(
+                  "helm",
+                  denied,
+                  "\nGHCR refused EHOS's chart without GHCR_TOKEN: the package is private, or " <>
+                    "does not exist, or Helm used an old login for ghcr.io. Set GHCR_TOKEN to a " <>
+                    "classic GitHub token with read:packages alone. If the package is public, " <>
+                    "remove the old login with `helm registry logout ghcr.io` and `docker " <>
+                    "logout ghcr.io`"
+                )}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 checked_steps() ++
+                   [console_issuer_step(), pull_credential_step(), chart_pull_step(chart)]
+               )
+    end
+
     test "names the server's command as the caller runs it", %{opts: opts, dir: dir} do
       File.rm!(Path.join(dir, "kubeconfig"))
 
@@ -2693,20 +3061,6 @@ defmodule EhosPlatform.InstallTest do
 
       assert Install.server(opts) ==
                {:error, failed("kubectl", "error: the server rejected [the token]")}
-    end
-
-    test "says how to give a token when there is none, in the cluster or the environment", %{
-      opts: opts
-    } do
-      record_calls([
-        {pull_credential_step(),
-         {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found|, 1}}
-      ])
-
-      assert Install.server(Keyword.put(opts, :token, "")) ==
-               {:error,
-                "EHOS's image is in a private GHCR package: set GHCR_TOKEN to a classic GitHub " <>
-                  "token with read:packages alone (eh-os#218), at least for the first installation"}
     end
 
     test "stops when the cluster cannot say whether it holds the credential, and installs nothing",
@@ -2857,7 +3211,8 @@ defmodule EhosPlatform.InstallTest do
         host: @public_host,
         public_certificates: true,
         dns: DnsMock,
-        certificate_log: CertificateLogMock
+        certificate_log: CertificateLogMock,
+        registry: RegistryMock
       ]
 
       stub(EnvMock, :get, fn _name -> nil end)
@@ -2886,6 +3241,47 @@ defmodule EhosPlatform.InstallTest do
         assert Install.server(Keyword.put(opts, :host, host)) == {:error, refusal}
         assert calls.() == server_calls(dir, checked_steps() ++ [console_issuer_step()])
       end
+    end
+
+    test "installs with no token and no held credential, writing no Secret for acme-dns's image",
+         %{opts: opts} do
+      asked = mock_registry(fn _repository -> :ok end)
+      calls = public_calls(issuer: "", pull: :none)
+      serve_zone(public_zone())
+
+      assert {:ok, report} = Install.server(Keyword.put(opts, :token, nil))
+
+      refute Enum.any?(report.secrets, &(&1.kind == :pull_credential))
+      assert asked.() == ["ghcr.io/empoweredhouse/ehos", "ghcr.io/empoweredhouse/acme-dns"]
+
+      steps = calls.()
+      assert Enum.any?(steps, fn {program, args} -> program == "helm" and "upgrade" in args end)
+
+      # Written to no namespace, and named in no value of the chart; an old copy is removed.
+      assert for({_program, args} <- steps, arg <- args, arg =~ "ehos-pull-credential", do: arg)
+             |> Enum.uniq() == ["ehos-pull-credential"]
+
+      refute Enum.any?(steps, fn {_program, args} ->
+               "ehos-pull-credential" in args and "get" not in args and "delete" not in args
+             end)
+    end
+
+    test "refuses without a token when GHCR does not give acme-dns, before it changes anything",
+         %{opts: opts, dir: dir} do
+      mock_registry(&if(&1 == "ghcr.io/empoweredhouse/acme-dns", do: :refused, else: :ok))
+      calls = public_calls(issuer: "", pull: :none)
+
+      assert Install.server(Keyword.put(opts, :token, nil)) ==
+               {:error,
+                "GHCR refuses to give ghcr.io/empoweredhouse/acme-dns without a token: the " <>
+                  "package is private, or does not exist. Set GHCR_TOKEN to a classic GitHub " <>
+                  "token with read:packages alone. Then run the command again"}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 checked_steps() ++ [console_issuer_step(), pull_credential_step()]
+               )
     end
 
     test "refuses a server whose port 53 up did not open", %{opts: opts, dir: dir} do
@@ -3499,7 +3895,8 @@ defmodule EhosPlatform.InstallTest do
                %Secret{kind: :acme_dns_account, place: "cert-manager/ehos-acme-dns"},
                %Secret{kind: :console_tls_key, place: "ehos-system/ehos-governance-public-tls"},
                %Secret{kind: :ca_certificate, place: Path.join(dir, "ca.crt")},
-               %Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"}
+               %Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"},
+               %Secret{kind: :second_factor_key, place: @second_factor_place}
              ]
 
       assert report.next == [
@@ -4292,11 +4689,22 @@ defmodule EhosPlatform.InstallTest do
 
   defp public_calls(opts) do
     cluster = %{issuer: Keyword.fetch!(opts, :issuer), held?: Keyword.get(opts, :held, false)}
+    none? = opts[:pull] == :none
+    [asked, read] = [pull_credential_step(), held_credential_step()]
 
     record_calls(fn
-      "kubectl", args -> public_answer(step(args), cluster)
-      "helm", ["template" | _] -> {@rendered_issuers, 0}
-      _program, _args -> nil
+      "kubectl", args ->
+        case {:kubectl, step(args)} do
+          ^asked when none? -> no_pull_credential()
+          ^read when none? -> {"", 0}
+          {:kubectl, step} -> public_answer(step, cluster)
+        end
+
+      "helm", ["template" | _] ->
+        {@rendered_issuers, 0}
+
+      _program, _args ->
+        nil
     end)
   end
 
@@ -4708,9 +5116,9 @@ defmodule EhosPlatform.InstallTest do
 
     # At the pinned charts, cert-manager's top-level `resources` is its controller's, and its
     # cainjector and webhook have their own; trust-manager's and CloudNativePG's are their
-    # operator's. Each controller's memory limit is the larger of twice its request and 128Mi above
-    # it (eh-os D-241), Traefik's what its connections may take (EmpoweredHouse/eh-os#2438); none
-    # has a CPU limit.
+    # operator's. Each controller's memory limit is the largest of twice its request, 128Mi above
+    # it, its peak at start and its worst case (eh-os D-241, #1808), Traefik's what its connections
+    # may take (EmpoweredHouse/eh-os#2438); none has a CPU limit.
     test "requests CPU and memory for every prerequisite's long-running pods, and limits their " <>
            "memory alone",
          %{target: target} do
@@ -4728,7 +5136,7 @@ defmodule EhosPlatform.InstallTest do
                  "cainjector.resources.limits.memory=176Mi",
                  "cainjector.resources.requests.cpu=10m",
                  "cainjector.resources.requests.memory=48Mi",
-                 "resources.limits.memory=240Mi",
+                 "resources.limits.memory=304Mi",
                  "resources.requests.cpu=20m",
                  "resources.requests.memory=112Mi",
                  "webhook.resources.limits.memory=176Mi",
@@ -5367,9 +5775,9 @@ defmodule EhosPlatform.InstallTest do
                own_pull_credential?: true
              ) ==
                {:error,
-                "EHOS's keeper runs in ehos-data from EHOS's image, which is in a private GHCR " <>
-                  "package, and ehos-system holds no pull credential to copy: set GHCR_TOKEN to " <>
-                  "a classic GitHub token with read:packages"}
+                "EHOS's keeper runs in ehos-data and pulls EHOS's image with the pull credential, " <>
+                  "and ehos-system holds none to copy: set GHCR_TOKEN to a classic GitHub token " <>
+                  "with read:packages"}
 
       assert calls.() ==
                on_cluster(
@@ -5897,6 +6305,51 @@ defmodule EhosPlatform.InstallTest do
       }
     end
 
+    test "second_factor_key/2 reads the Secret the installation names, or the chart's, and changes nothing",
+         %{opts: opts, home: home} do
+      cluster = [
+        "--kubeconfig",
+        Path.join([home, "acme", "kubeconfig"]),
+        "--context",
+        "ehos-acme"
+      ]
+
+      for {named, name} <- [
+            {nil, "ehos-governance-second-factor-key"},
+            {"office-key", "office-key"}
+          ] do
+        {:kubectl, args} = second_factor_step(name)
+
+        expect(CommandRunnerMock, :run, fn "kubectl", given ->
+          assert given == cluster ++ args
+          {Jason.encode!(@second_factor), 0}
+        end)
+
+        assert Install.second_factor_key(named, opts) ==
+                 %Secret{kind: :second_factor_key, place: "ehos-system/#{name}"}
+      end
+    end
+
+    test "second_factor_key/2 is new once after a run that did not report it, and leaves the other kinds",
+         %{opts: opts, home: home} do
+      untold = Path.join([home, "acme", "secrets-untold.json"])
+      File.write!(untold, ~s(["openbao_key","second_factor_key"]))
+      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {Jason.encode!(@second_factor), 0} end)
+
+      key = %Secret{kind: :second_factor_key, place: @second_factor_place}
+      assert Install.second_factor_key(nil, opts) == %{key | new?: true}
+      assert File.read!(untold) == ~s(["openbao_key"])
+      assert Install.second_factor_key(nil, opts) == key
+    end
+
+    test "second_factor_key/2 is nil for an EHOS with no such key, and when kubectl cannot read it",
+         %{opts: opts} do
+      for answer <- [{"", 0}, {"The connection to the server was refused", 1}] do
+        expect(CommandRunnerMock, :run, fn "kubectl", _args -> answer end)
+        assert Install.second_factor_key(nil, opts) == nil
+      end
+    end
+
     test "mark/1 reads the release's last revision, whatever its status, from the history alone",
          %{opts: opts, home: home} do
       for {answer, expected} <- [
@@ -5972,7 +6425,8 @@ defmodule EhosPlatform.InstallTest do
       mock_helm([
         history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}]),
         {Jason.encode!(%{"installed" => @installed}), 0},
-        manifest(nil)
+        manifest(nil),
+        {Jason.encode!(%{"installed" => @installed}), 0}
       ])
 
       assert Install.installed(opts) ==
@@ -5984,7 +6438,8 @@ defmodule EhosPlatform.InstallTest do
                     last: %{revision: 5, status: "failed", description: "failed at 5"}
                 }}
 
-      assert for({:helm, args} <- drain(), do: args) == helm_reads(home, 4)
+      assert for({:helm, args} <- drain(), do: args) ==
+               helm_reads(home, 4) ++ [pending_values(home, 5)]
     end
 
     # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, has a Deployment
@@ -6335,7 +6790,7 @@ defmodule EhosPlatform.InstallTest do
       mock_helm([{"Error: release: not found\n", 1}])
       assert Install.installed(opts) == {:ok, installed(:none)}
 
-      mock_helm([history([{1, "failed"}])])
+      mock_helm([history([{1, "failed"}]), {"null\n", 0}])
 
       assert Install.installed(opts) ==
                {:ok,
@@ -6542,6 +6997,236 @@ defmodule EhosPlatform.InstallTest do
                  {:ok,
                   %{installed(@installed) | github_app: "Iv23liAbC", github_app_owner: expected}}
       end
+    end
+
+    # eh-os D-257: the Secret an installation names for the key of second factors, for the next
+    # install to keep: without it, the chart makes a new key and refuses every code from an app.
+    test "reads the Secret the deployed revision was given for the key of second factors", %{
+      opts: opts
+    } do
+      for {given, expected} <- [
+            {%{"existingSecret" => "ehos-second-factor-key-restored"},
+             "ehos-second-factor-key-restored"},
+            {%{"existingSecret" => ""}, nil},
+            {%{"existingSecret" => 1234}, "1234"},
+            {%{"existingSecret" => 0}, nil},
+            {%{"existingSecret" => false}, nil},
+            {%{"existingSecret" => true}, "true"},
+            {%{"existingSecret" => 1.5}, "1.5"},
+            # Helm stores a number as a 64-bit float: this one may have been another.
+            {%{"existingSecret" => 12_345_678_901_234_567_890}, :unreadable},
+            {%{"existingSecret" => 1.0e30}, :unreadable},
+            {%{"existingSecret" => ["office-key"]}, :unreadable},
+            {%{}, nil},
+            {nil, nil}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{
+             "installed" => @installed,
+             "governance" => %{"secondFactorKey" => given}
+           }), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | second_factor_key_secret: expected}}
+      end
+    end
+
+    # ehos-tools#1804: without them, the chart makes other keys, and gives OpenBao the id `ehos-1`.
+    test "reads the installation's own Secrets and the ids of OpenBao's keys", %{opts: opts} do
+      for {given, expected} <- [
+            {%{
+               "secrets" => %{
+                 "seal" => %{
+                   "existingSecret" => "office-seal",
+                   "currentKeyId" => 2,
+                   "previousKeyId" => "ehos-1"
+                 }
+               },
+               "governance" => %{
+                 "signingKeys" => %{"existingSecret" => "office-signing"},
+                 "secretKeyBase" => %{"existingSecret" => "office-sessions"}
+               },
+               "mcp" => %{"requestState" => %{"existingSecret" => "office-mcp"}},
+               "telemetry" => %{"store" => %{"existingSecret" => "office-logs"}}
+             }, @own_secrets},
+            {%{
+               "secrets" => %{
+                 "seal" => %{
+                   "existingSecret" => "",
+                   "currentKeyId" => 0,
+                   "previousKeyId" => 1.0e30
+                 }
+               },
+               "telemetry" => nil
+             },
+             %{
+               "secrets.seal.currentKeyId" => "0",
+               "secrets.seal.previousKeyId" => :unreadable
+             }},
+            {%{"secrets" => %{"seal" => %{"currentKeyId" => false}}},
+             %{"secrets.seal.currentKeyId" => "false"}}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(Map.put(given, "installed", @installed)), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | own_secrets: expected}}
+      end
+    end
+
+    # ehos-tools#1805: the settings are the deployed revision's, so these are lost.
+    test "warns of the names of Secrets that a later revision that failed set", %{
+      opts: opts,
+      home: home
+    } do
+      failed = %{
+        "governance" => %{
+          "secondFactorKey" => %{"existingSecret" => "office-key"},
+          "signingKeys" => %{"existingSecret" => "office-signing"}
+        },
+        "secrets" => %{"seal" => %{"currentKeyId" => "no id\e[2J"}}
+      }
+
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{
+           "installed" => @installed,
+           "governance" => %{"signingKeys" => %{"existingSecret" => "office-signing"}}
+         }), 0},
+        manifest(nil),
+        {Jason.encode!(failed), 0}
+      ])
+
+      assert {:ok, installed} = Install.installed(opts)
+
+      assert installed.warnings == [
+               {"A change to EHOS, revision 5 of Helm, did not succeed. ehosctl does not " <>
+                  "keep what it set: governance.secondFactorKey.existingSecret=office-key, " <>
+                  "secrets.seal.currentKeyId, with a value not shown.",
+                "ehosctl takes its settings from the last revision that Helm deployed. If EHOS " <>
+                  "must use what that change set, set it again with Helm after this " <>
+                  "command."}
+             ]
+
+      assert installed.failed_seal == 5
+
+      assert for({:helm, args} <- drain(), do: args) ==
+               helm_reads(home, 4) ++ [pending_values(home, 5)]
+    end
+
+    # An install of ehosctl's own that failed after it has the running names alone.
+    test "warns of a name that an earlier one of the failed revisions set", %{opts: opts} do
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}, {6, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {Jason.encode!(%{
+           "governance" => %{"signingKeys" => %{"existingSecret" => "office-signing"}}
+         }), 0},
+        {Jason.encode!(%{"installed" => @installed}), 0}
+      ])
+
+      assert {:ok, %{failed_seal: nil, warnings: [{head, _explanation}]}} =
+               Install.installed(opts)
+
+      assert head ==
+               "A change to EHOS, revision 5 of Helm, did not succeed. ehosctl does not " <>
+                 "keep what it set: governance.signingKeys.existingSecret=office-signing."
+    end
+
+    test "reads a change that a failed rollback left superseded", %{opts: opts} do
+      mock_helm([
+        history([{4, "deployed"}, {5, "superseded"}, {6, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {Jason.encode!(%{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-2"}}}), 0},
+        {Jason.encode!(%{"installed" => @installed}), 0}
+      ])
+
+      assert {:ok, %{failed_seal: 5}} = Install.installed(opts)
+    end
+
+    test "takes the chart's own seal for the one that runs with none given", %{opts: opts} do
+      seal = %{"existingSecret" => "ehos-openbao-seal", "currentKeyId" => "ehos-1"}
+
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {Jason.encode!(%{"secrets" => %{"seal" => seal}}), 0}
+      ])
+
+      assert {:ok, %{failed_seal: nil, warnings: []}} = Install.installed(opts)
+    end
+
+    # OpenBao then used the chart's own Secret or id, or lost its previous key.
+    test "reads a failed revision that left out OpenBao's Secret or an id as a change", %{
+      opts: opts
+    } do
+      given = %{
+        "existingSecret" => "office-seal",
+        "currentKeyId" => "2",
+        "previousKeyId" => "1"
+      }
+
+      for left_out <- Map.keys(given) do
+        mock_helm([
+          history([{4, "deployed"}, {5, "failed"}]),
+          {Jason.encode!(%{"installed" => @installed, "secrets" => %{"seal" => given}}), 0},
+          manifest(nil),
+          {Jason.encode!(%{"secrets" => %{"seal" => Map.delete(given, left_out)}}), 0}
+        ])
+
+        assert {^left_out, {:ok, %{failed_seal: 5, warnings: []}}} =
+                 {left_out, Install.installed(opts)}
+      end
+    end
+
+    # Helm keeps 10 revisions by default, and one that is not read may have changed OpenBao's key.
+    test "tells the later revisions that it did not read", %{opts: opts} do
+      same = {Jason.encode!(%{"installed" => @installed}), 0}
+
+      explanation =
+        "Helm no longer has each of them, or there are too many to read. If a person changed " <>
+          "the key of OpenBao in one, and that change did not succeed, OpenBao can use another " <>
+          "key than ehosctl gives it. Finish that change with Helm first."
+
+      for {listed, unchecked, said} <- [
+            {6..6, [5], "revision 5 of Helm"},
+            {8..9, [5, 6, 7], "3 revisions of Helm, from 5 to 7"},
+            {5..26, [5, 6], "2 revisions of Helm, from 5 to 6"}
+          ] do
+        read = min(Enum.count(listed), 20)
+
+        mock_helm(
+          [history([{4, "deployed"} | Enum.map(listed, &{&1, "failed"})]), same, manifest(nil)] ++
+            List.duplicate(same, read)
+        )
+
+        assert {:ok, %{failed_seal: nil, unchecked: ^unchecked, warnings: warnings}} =
+                 Install.installed(opts)
+
+        assert warnings == [{"ehosctl did not check #{said}.", explanation}]
+      end
+    end
+
+    # It may have changed OpenBao's key: an install over it could keep OpenBao from its data.
+    test "says why it could not read a later revision that failed", %{opts: opts} do
+      mock_helm([
+        history([{4, "deployed"}, {5, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed}), 0},
+        manifest(nil),
+        {"Error: release: not found", 1}
+      ])
+
+      assert {:error, message} = Install.installed(opts)
+      assert to_string(message) =~ "release: not found"
     end
 
     test "takes only hosts, senders and users an SMTP server and a header take" do
@@ -7502,6 +8187,10 @@ defmodule EhosPlatform.InstallTest do
       ] ->
         {Jason.encode!(@seal, pretty: true), 0}
 
+      # The key of second factors, the same before the chart and after it.
+      ["get", "secret", "ehos-governance-second-factor-key" | _] ->
+        {Jason.encode!(@second_factor), 0}
+
       ["get", "secret", "ehos-local-ca" | _] ->
         {"Warning: a line first\n" <> Base.encode64(@ca_pem), 0}
 
@@ -7540,6 +8229,10 @@ defmodule EhosPlatform.InstallTest do
 
   # Helm lists no release, as `--output json` says it: `[]`.
   defp answer("helm", ["list" | _]), do: {"[]", 0}
+
+  # What the release of EHOS runs with, asked before the first install.
+  defp answer("helm", ["get", "values", "ehos", "--namespace", "ehos-system", "--all" | _]),
+    do: {"Error: release: not found\n", 1}
 
   defp answer(_program, _args), do: {"", 0}
 
@@ -8078,6 +8771,34 @@ defmodule EhosPlatform.InstallTest do
     end)
   end
 
+  # What GHCR answers of each package it is asked to give without a token, and the packages asked.
+  defp mock_registry(answer) do
+    {:ok, asked} = Agent.start_link(fn -> [] end)
+
+    stub(RegistryMock, :anonymous_pull, fn repository ->
+      Agent.update(asked, &[repository | &1])
+      answer.(repository)
+    end)
+
+    fn -> asked |> Agent.get(& &1) |> Enum.reverse() end
+  end
+
+  # A release's chart pulled with no registry configuration, before anything changes.
+  defp chart_pull_step(chart),
+    do: {"helm", ["pull", chart, "--destination", tmp("ehos-cluster", "chart")]}
+
+  defp no_pull_credential,
+    do: {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found|, 1}
+
+  defp without_pull_credential(report),
+    do: %{report | secrets: Enum.reject(report.secrets, &(&1.kind == :pull_credential))}
+
+  # The chart's values when the cluster holds no pull credential: none names one.
+  defp anonymous_values(dir),
+    do:
+      chart_values(Path.join(dir, "ca.crt"), @host) ++
+        ["--set-json", ~s(installation={"name":"trial"})]
+
   # What installed/1 reads where `running` runs and nothing else was given.
   defp installed(running),
     do: %{
@@ -8090,11 +8811,15 @@ defmodule EhosPlatform.InstallTest do
       mail: nil,
       github_app: nil,
       github_app_owner: nil,
+      second_factor_key_secret: nil,
+      own_secrets: %{},
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
       external_under_development: nil,
       warnings: [],
+      failed_seal: nil,
+      unchecked: [],
       revision: if(running != :none, do: 1),
       last: nil,
       mark: if(running != :none, do: mark(1, "deployed"))
@@ -8306,8 +9031,16 @@ defmodule EhosPlatform.InstallTest do
     }
   end
 
+  # The values of a release that names the Secret `name` for the key of second factors.
+  defp second_factor_named(name),
+    do: {Jason.encode!(%{"governance" => %{"secondFactorKey" => %{"existingSecret" => name}}}), 0}
+
+  defp without_second_factor(report),
+    do: Enum.reject(report.secrets, &(&1.kind == :second_factor_key))
+
   # What an installation under its own CA keeps (ehos-tools T-30): the pull credential, new when
-  # `:pull_new?` says, the SMTP password when `:smtp?`, and OpenBao's key, new when `:seal_new?`.
+  # `:pull_new?` says, the SMTP password when `:smtp?`, OpenBao's key, new when `:seal_new?`, and
+  # the key of second factors, new when `:second_factor_new?`.
   defp installed_secrets(dir, opts) do
     [
       %Secret{
@@ -8332,6 +9065,11 @@ defmodule EhosPlatform.InstallTest do
           kind: :openbao_key,
           place: "ehos-system/ehos-openbao-seal",
           new?: Keyword.get(opts, :seal_new?, false)
+        },
+        %Secret{
+          kind: :second_factor_key,
+          place: @second_factor_place,
+          new?: Keyword.get(opts, :second_factor_new?, false)
         }
       ]
   end
@@ -8578,9 +9316,21 @@ defmodule EhosPlatform.InstallTest do
   defp data_credential_steps,
     do: [held_credential_step() | secret_steps("ehos-pull-credential", "ehos-data")]
 
-  # The answers to OpenBao's Secret `name`: `before` until Helm installs the chart, `after` since;
-  # nil for none, and `:failed` for a kubectl that cannot read it.
-  defp seal_answers(before, after_, name \\ "ehos-openbao-seal") do
+  # The answers to OpenBao's Secret `name`, as `key_answers/3` gives them.
+  defp seal_answers(before, after_, name \\ "ehos-openbao-seal"),
+    do: key_answers(before, after_, name)
+
+  # The answers to the Secret of the key of second factors, as `key_answers/3` gives them.
+  defp second_factor_answers(before, after_),
+    do: key_answers(before, after_, "ehos-governance-second-factor-key")
+
+  # The key of second factors with the value `value`.
+  defp second_factor(value),
+    do: put_in(@second_factor, ["data", "second-factor-key"], Base.encode64(value))
+
+  # The answers to the Secret `name`: `before` until Helm installs the chart, `after` since; nil
+  # for none, and `:failed` for a kubectl that cannot read it.
+  defp key_answers(before, after_, name) do
     Process.delete(:charted)
 
     read = [
@@ -8609,8 +9359,8 @@ defmodule EhosPlatform.InstallTest do
     ]
   end
 
-  # OpenBao's key, read before the chart and after it (ehos-tools T-30): the name the release's
-  # values give, and the Secret of that name.
+  # OpenBao's key and the key of second factors, read before the chart and after it (ehos-tools
+  # T-30): the names the release's values give, and the Secrets of those names.
   defp seal_steps,
     do: [
       {:helm, ["get", "values", "ehos", "--namespace", "ehos-system", "--all", "-o", "json"]},
@@ -8625,8 +9375,24 @@ defmodule EhosPlatform.InstallTest do
          "--request-timeout=10s",
          "-o",
          "json"
-       ]}
+       ]},
+      second_factor_step()
     ]
+
+  defp second_factor_step(name \\ "ehos-governance-second-factor-key"),
+    do:
+      {:kubectl,
+       [
+         "get",
+         "secret",
+         name,
+         "-n",
+         "ehos-system",
+         "--ignore-not-found",
+         "--request-timeout=10s",
+         "-o",
+         "json"
+       ]}
 
   defp held_credential_step,
     do:
@@ -8927,7 +9693,7 @@ defmodule EhosPlatform.InstallTest do
            "image.digest=" <>
              "sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8",
            "--set",
-           "resources.limits.memory=240Mi",
+           "resources.limits.memory=304Mi",
            "--set",
            "resources.requests.cpu=20m",
            "--set",
