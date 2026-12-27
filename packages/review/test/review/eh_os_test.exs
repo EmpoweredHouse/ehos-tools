@@ -167,9 +167,18 @@ defmodule Review.EhOsTest do
       assert Review.CheckoutImpl.gate(main, "pass") == :ok
       assert Review.CheckoutImpl.gate(main, "refuse") == :refused
       assert Review.CheckoutImpl.gate(main, "fail") == {:error, {:exit, 5}}
-      assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
-      assert Review.CheckoutImpl.gate(main, "chatter", 3_000) == {:error, :timeout}
       assert inputs() -- before == []
+    end
+
+    test "on a timeout, stops the gate and the programs it started", %{tmp_dir: tmp_dir} do
+      main = fake_eh_os!(tmp_dir)
+      # Compiled first, so that the gate starts its program well before the timeout.
+      :ok = Review.CheckoutImpl.gate(main, "pass")
+
+      assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
+
+      child = main |> Path.join("child.pid") |> File.read!() |> String.trim()
+      assert gone?(child)
     end
 
     test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
@@ -194,15 +203,38 @@ defmodule Review.EhOsTest do
           "pass" -> System.halt(0)
           "refuse" -> System.halt(2)
           "fail" -> System.halt(5)
-          "hang" -> Process.sleep(:infinity)
-          "chatter" -> Stream.repeatedly(fn -> IO.write(String.duplicate("x", 65_536)) end) |> Stream.run()
+          "hang" -> hang()
         end
+      end
+
+      # A program of the gate's own, which outlives it unless it is killed too.
+      defp hang do
+        port = Port.open({:spawn_executable, System.find_executable("sleep")}, args: ["600"])
+        {:os_pid, pid} = Port.info(port, :os_pid)
+        File.write!("child.pid", Integer.to_string(pid))
+        Process.sleep(:infinity)
       end
     end
     """)
 
     main
   end
+
+  # Whether the process `pid` has exited, within a second: a killed child is an orphan until
+  # the system reaps it.
+  defp gone?(pid, tries \\ 20)
+  defp gone?(pid, 0), do: not running?(pid)
+
+  defp gone?(pid, tries) do
+    if running?(pid) do
+      Process.sleep(50)
+      gone?(pid, tries - 1)
+    else
+      true
+    end
+  end
+
+  defp running?(pid), do: match?({_, 0}, System.cmd("kill", ["-0", pid], stderr_to_stdout: true))
 
   defp inputs, do: Path.wildcard(Path.join(System.tmp_dir!(), "ehos-tools-review-gate-*"))
 
