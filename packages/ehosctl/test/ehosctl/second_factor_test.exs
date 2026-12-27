@@ -175,6 +175,28 @@ defmodule Ehosctl.SecondFactorTest do
     end
   end
 
+  describe "an answer for another change" do
+    test "require says that a change was done, but not as asked, when the day is not the one sent",
+         %{provider: provider, opts: opts} do
+      api(provider, "PUT", @path, 200, reading("2030-03-01", false, 3))
+      assert {1, "", stderr} = ehosctl(~w(second-factor require --from 2030-02-01), opts)
+      assert stderr =~ "It answered that something was done, but not as what was asked."
+      assert stderr =~ "ehosctl second-factor show"
+
+      api(provider, "PUT", @path, 200, reading(nil, false, 3))
+      assert {1, "", stderr} = ehosctl(~w(second-factor require --from 2030-02-01), opts)
+      assert stderr =~ "It answered that something was done, but not as what was asked."
+    end
+
+    test "off says that a change was done, but not as asked, when a day stays",
+         %{provider: provider, opts: opts} do
+      api(provider, "DELETE", @path, 200, reading("2030-02-01", false, 3))
+      assert {1, "", stderr} = ehosctl(~w(second-factor off --yes), opts)
+      assert stderr =~ "It answered that something was done, but not as what was asked."
+      assert stderr =~ "ehosctl second-factor show"
+    end
+  end
+
   describe "second-factor off" do
     test "turns the requirement off with --yes, and says what stays",
          %{provider: provider, opts: opts} do

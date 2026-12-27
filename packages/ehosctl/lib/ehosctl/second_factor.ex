@@ -107,19 +107,34 @@ defmodule Ehosctl.SecondFactor do
     end
   end
 
+  # A reading with another day than the one sent, or with a day after `off`, means another change
+  # landed between EHOS's decision and its answer: it is said as not what was asked, not as done.
   def call([:require], %{options: %{from: day}}, opts),
-    do: write({:put, @path, %{starts_on: day}}, &required/1, opts)
+    do:
+      write(
+        {:put, @path, %{starts_on: day}},
+        &(reading?(&1) and &1["starts_on"] == day),
+        &required/1,
+        opts
+      )
 
   def call([:off], parsed, opts) do
-    with :ok <- confirmed(parsed), do: write({:delete, @path, nil}, &turned_off/1, opts)
+    with :ok <- confirmed(parsed),
+         do:
+           write(
+             {:delete, @path, nil},
+             &(reading?(&1) and is_nil(&1["starts_on"])),
+             &turned_off/1,
+             opts
+           )
   end
 
-  defp write(change, said, opts),
+  defp write(change, valid?, said, opts),
     do:
       Api.write(
         opts,
         change,
-        [status: 200, key: nil, valid?: &reading?/1, only: &only/1, look: @look],
+        [status: 200, key: nil, valid?: valid?, only: &only/1, look: @look],
         said
       )
 
