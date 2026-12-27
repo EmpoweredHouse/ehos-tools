@@ -152,6 +152,8 @@ defmodule Ehosctl.Db do
     end
   end
 
+  defp not_stopped, do: if(stopped?(), do: Output.stopped(), else: :ok)
+
   defp stopped_in_cleanup(result) do
     if result != Output.stopped() and stopped?(), do: Output.stopped(), else: result
   end
@@ -450,6 +452,8 @@ defmodule Ehosctl.Db do
          # From before EHOS opens the session until the VM halts, a stop ends the wait, not
          # `ehosctl`, so the session is ended below, also when the stop comes twice.
          :ok <- Ehosctl.Stop.current().arm(),
+         # A stop that came before EHOS is asked for a session opens none.
+         :ok <- not_stopped(),
          {:ok, session} <- DataSession.open(installation, app, env, level, seconds, opts),
          {:ok, session} <- DataSession.listen(session, printer(session), opts) do
       # Whatever happens to the program, the session ends here, and its files go. A stop that comes

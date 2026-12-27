@@ -841,7 +841,24 @@ defmodule Ehosctl.DbConnectTest do
       listener: listener
     } do
       answer_session(provider, session(host, data, gateway))
-      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+
+      expect(Ehosctl.TunnelMock, :listen, fn _listen ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        {:ok, listener}
+      end)
+
+      assert ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts) ==
+               {143, "", "✓ Ended the data session #{@id}.\n"}
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
+    # Stopped before EHOS was asked for a session: none is opened.
+    test "opens no session when stopped before it asks EHOS for one", %{
+      provider: provider,
+      opts: opts
+    } do
       stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
 
       expect(Ehosctl.StopMock, :arm, fn ->
@@ -850,9 +867,9 @@ defmodule Ehosctl.DbConnectTest do
       end)
 
       assert ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts) ==
-               {143, "", "✓ Ended the data session #{@id}.\n"}
+               {143, "", ""}
 
-      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+      assert FakeProvider.requests(provider, "POST #{@sessions}") == []
     end
 
     test "with --json, prints the values as one JSON document, then waits", %{
