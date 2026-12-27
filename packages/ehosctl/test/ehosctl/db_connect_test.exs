@@ -793,7 +793,7 @@ defmodule Ehosctl.DbConnectTest do
       expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
       expect(Ehosctl.TunnelMock, :close, fn ^listener -> :ok end)
       stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
-      expect(Ehosctl.StopMock, :arm, fn -> stop_later(self(), 2) end)
+      expect(Ehosctl.StopMock, :arm, fn -> stop_in_wait(self(), 2) end)
 
       {code, stdout, stderr} = ehosctl(["db", "tunnel", "ledger", "--env", "staging"], opts)
       [_all, passfile] = Regex.run(~r/Password +in the password file (\S+)/, stdout)
@@ -987,15 +987,24 @@ defmodule Ehosctl.DbConnectTest do
   defp given(%{certificate: pem, key_sha256: key_sha256}),
     do: %{"certificate" => pem, "keySha256" => key_sha256}
 
-  # Stops `command` `times` times, a moment after it is armed: while it waits.
-  defp stop_later(command, times) do
+  # Stops `command` `times` times once it waits for the session's end, the wait with no terminal.
+  defp stop_in_wait(command, times) do
     spawn(fn ->
-      for _time <- 1..times do
-        Process.sleep(100)
-        send(command, {Ehosctl.Stop, :stopped})
-      end
+      waiting(command)
+      for _time <- 1..times, do: send(command, {Ehosctl.Stop, :stopped})
     end)
 
     :ok
+  end
+
+  defp waiting(command) do
+    case Process.info(command, :current_function) do
+      {:current_function, {Ehosctl.Db, :wait, 5}} ->
+        :ok
+
+      _elsewhere ->
+        Process.sleep(10)
+        waiting(command)
+    end
   end
 end

@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Fixed
-body: '`ehosctl db tunnel` and `ehosctl db connect` end their data session, close the tunnel and remove the password file and the CA file when SIGTERM stops them, as `kill $!` in a script or a process manager sends, and exit 143. At a terminal, the program that waits ends first and the terminal is given back. Before, the stop ended only the launcher, and the session stayed open until it expired.'
+body: |-
+    `ehosctl db tunnel` and `ehosctl db connect` end their data session, close the tunnel and remove the password file and the CA file when SIGTERM stops them, as `kill $!` in a script or a process manager sends, and exit 143. At a terminal, the program that waits ends first and the terminal is given back. Before, the stop ended only the launcher, and the session stayed open until it expired.
 time: 2026-12-27T16:07:27.655779+01:00
 custom:
     Breaking: "No"
