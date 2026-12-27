@@ -19,6 +19,9 @@ defmodule Ehosctl.EiRecipients do
   and changes it by its id. One added again after a removal is another recipient, for which EHOS
   makes other pseudonyms, so `remove` says so before it asks. `--json` prints EHOS's answer, kept
   to the fields read, and for a new key its id, its end and the place of its file.
+
+  `pseudonym-key`, mounted here, is the key that EHOS makes their pseudonyms with
+  (`Ehosctl.EiPseudonymKey`).
   """
 
   @behaviour Ehosctl.Command
@@ -38,7 +41,7 @@ defmodule Ehosctl.EiRecipients do
 
   @path "/api/v1/ei-recipients"
   @look "ehosctl ei-recipients"
-  @fields ~w(id name clientId address pseudonymGeneration keys)
+  @fields ~w(id name clientId address pseudonymGeneration lastEnd keys)
   @key_fields ~w(kid notAfter addedAt)
   @most_days 365
 
@@ -56,6 +59,9 @@ defmodule Ehosctl.EiRecipients do
 
   @impl Ehosctl.Command
   def runs_bare?, do: true
+
+  @impl Ehosctl.Command
+  def mounted, do: [Ehosctl.EiPseudonymKey]
 
   @impl Ehosctl.Command
   def spec do

@@ -124,14 +124,55 @@ The recipients read at https://ei.ehos.client.example/.
 A key that ended stays in the list as `ended`, until you remove it. If the installation does not run
 the role, the list says so.
 
+## See what applications export
+
+`ehosctl ei-exports` shows each application in production, with the views that leave and the names of
+their fields. It also shows what does not leave, with the reason:
+
+```text
+planning in production
+Version          sha256:1a2b3c4d5e6f
+State            Its views leave to each recipient
+Leaves           orders: order_id, due_on
+Does not leave   operator_notes: the contract blocks the view
+
+Each recipient also reads the description of the business of each application.
+```
+
+If EHOS refused the export document of a deployment, no view of that application leaves. The reasons
+say what to correct. The command needs no license.
+
+## Show or replace the pseudonym key
+
+EHOS remembers the fingerprint of the key that it makes pseudonyms with, and refuses every read with
+another key. `ehosctl ei-recipients pseudonym-key` shows the fingerprint. It never shows the key.
+
+If EHOS refused the last read because of another key, the command shows that key as offered:
+
+1. If the recovery kit holds the old key, restore it, and restart the role. The
+   [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+   says how. Nothing then changes for the recipients.
+2. If the old key is lost, run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+
+**`accept` gives each recipient a new pseudonym for each person.** Each recipient must then read every
+view again from the start. It cannot connect the new pseudonyms to the old ones. You cannot undo
+this. `ehosctl` asks first. Give `--yes` to accept without a question.
+
+After `accept`, copy the new key to the recovery kit. EHOS does not take a key that it replaced
+before. If it is offered, a pod of the role still runs with it: restart the role.
+
 ## JSON
 
 - `ehosctl ei-recipients --json` gives `recipients`, each as EHOS gives it: `id`, `name`,
-  `clientId`, `address`, `pseudonymGeneration` and `keys`. Each key has a `kid`, `notAfter` and
-  `addedAt`.
+  `clientId`, `address`, `pseudonymGeneration`, `lastEnd` and `keys`. Each key has a `kid`, `notAfter`
+  and `addedAt`. `lastEnd` is the latest end of each key that the recipient ever had.
 - `add --json` and `keys add --json` give the `recipient`, the `kid`, `notAfter` and `roleAddress`.
   `secrets` gives the place of the key file. No field gives the private key.
 - `remove --json` gives the recipient as it was, and `keys remove --json` gives the key.
+- `ehosctl ei-exports --json` gives `exports`, each with its `environment`, `application`,
+  `deployment`, `version`, `state`, `reasons`, `views` and `notExported`.
+- `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
+  `acceptable`.
 
 ## Next steps
 

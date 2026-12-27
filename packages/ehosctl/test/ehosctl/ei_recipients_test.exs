@@ -29,6 +29,7 @@ defmodule Ehosctl.EiRecipientsTest do
     "clientId" => "recipient:#{@id}",
     "address" => "https://ei.ehos.example.com/",
     "pseudonymGeneration" => 1,
+    "lastEnd" => "2030-04-15T10:00:00Z",
     "keys" => [@key]
   }
   @key_file %{

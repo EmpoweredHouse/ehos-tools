@@ -470,7 +470,8 @@ their run makes or changes the key.
 
 If you restore a copy of the governance database on a new server, EHOS needs the key of the first
 read. Put it in a Secret of your own, and name the Secret in the chart's
-`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
+`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. If the key is
+lost for good, [accept a new one](ei-recipients.md#show-or-replace-the-pseudonym-key). `install` and
 `upgrade` have no option for the name. They keep it, and they keep the name in
 `ei.cursorKey.existingSecret` too.
 

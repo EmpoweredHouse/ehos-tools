@@ -17,6 +17,7 @@ defmodule Ehosctl.CommandTest do
     assistants: :governed,
     "assistant-clients": :governed,
     "ei-recipients": :governed,
+    "ei-exports": :governed,
     license: :governed,
     "second-factor": :governed,
     roles: :governed,
@@ -59,6 +60,7 @@ defmodule Ehosctl.CommandTest do
   # A command mounted under another as a subcommand, by its path, with its own plane: chosen in
   # review as a command's is.
   @mounted_planes %{
+    [:"ei-recipients", :"pseudonym-key"] => :governed,
     [:resources, :"add-database"] => :platform,
     [:resources, :"mark-gone"] => :platform,
     [:resources, :"remove-database"] => :platform,
@@ -83,6 +85,7 @@ defmodule Ehosctl.CommandTest do
     assistants: :sign_in,
     "assistant-clients": :access,
     "ei-recipients": :access,
+    "ei-exports": :access,
     license: :installation,
     "second-factor": :installation,
     installations: :sign_in,
