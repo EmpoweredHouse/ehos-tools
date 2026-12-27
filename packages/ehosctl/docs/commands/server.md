@@ -397,7 +397,9 @@ its disk.
 
 ## Remove the server
 
-You cannot undo `down`. EHOS makes no backups yet. `down` removes:
+You cannot undo `down`. EHOS makes no backups by itself. To keep a copy of the database of EHOS, run
+`ehosctl server backup` first ([Backing up the database of EHOS](server-backup.md)). The copy does
+not hold the databases of the applications. `down` removes:
 
 - the server and its disk, with the database of EHOS and the database of each application on it;
 - its network;
@@ -430,10 +432,12 @@ folder holds the encrypted state and the variables of the server. `ehosctl serve
 server again from them. `down` gives the place of the state, and a warning with the command that
 removes the folder. If you do not make the server again:
 
-1. Remove the folder.
+1. If the folder holds backups of the database of EHOS, in `backups/`, move them to another place.
+   `down` warns you of them. Then remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
    installation administrators share, and from the recovery kit of the company that owns the
-   installation. Keep the passphrase if another installation uses it. Keep
+   installation. Keep the passphrase if another installation uses it, or if a
+   backup of the database of EHOS opens with it. Keep
    the SSH key if you use it for another server. Keep OpenBao's key while you keep its snapshots.
    Keep the key of second factors while you keep a copy of the governance database.
    If no other installation pulls with the machine account that the cluster pulls images with,
@@ -446,6 +450,7 @@ removes the folder. If you do not make the server again:
 ## Next steps
 
 - [Install EHOS on the server](install.md)
+- [Back up the database of EHOS](server-backup.md)
 - [Invite the first person](server-invite.md)
 - [Add and remove the installation administrators of the server](server-admin.md)
 - [Admit SSH from the addresses of a person](#admit-ssh-from-the-addresses-of-a-person)

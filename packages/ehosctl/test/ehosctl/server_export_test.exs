@@ -1226,7 +1226,7 @@ defmodule Ehosctl.ServerExportTest do
                 If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
 
-                If you remove the folder that was moved, remove the passphrase of that installation too:
+                If you remove the folder that was moved, and no backup of its database needs the passphrase, remove the passphrase of that installation too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
@@ -1338,7 +1338,7 @@ defmodule Ehosctl.ServerExportTest do
                   State passphrase   Kept in macOS's keychain
                   Its passphrase     In macOS's keychain, as #{kept}
 
-                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, remove its passphrase too.
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, and no backup of its database needs its passphrase, remove its passphrase too.
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
 
@@ -2109,6 +2109,30 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
+    # An ehosctl that did not know the backups exported them with the folder.
+    test "leaves the backups of an older export out, whatever their size and number", %{
+      receiver: receiver
+    } do
+      tar = Path.join(receiver, "older.tgz")
+      large = :binary.copy(<<0>>, 65 * 1024 * 1024)
+      small = for n <- 1..1_001, do: {~c"office/Backups/#{n}.age", ""}
+
+      :ok =
+        :erl_tar.create(
+          String.to_charlist(tar),
+          [
+            {~c"ehos-export.json", ~s({"format":1,"installation":"office"})},
+            {~c"office/installation.json", ~s({"provider":"gcp"})},
+            {~c"office/backups/large.age", large}
+          ] ++ small,
+          [:compressed]
+        )
+
+      assert Ehosctl.InstallationCopy.unpack(tar) ==
+               {:ok, %{"format" => 1, "installation" => "office"},
+                [{"installation.json", ~s({"provider":"gcp"})}]}
+    end
+
     # A kubeconfig of the sender's would point the receiver's install at their cluster.
     test "refuses a copy with a file that export leaves out", %{receiver: receiver, age: age} do
       stub_home(receiver)
@@ -2207,7 +2231,7 @@ defmodule Ehosctl.ServerExportTest do
                  "keychain keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
                  "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "folder that you moved and no backup of its database uses that passphrase, remove it:\n" <>
                  "    security delete-generic-password -s ehosctl-state-passphrase -a office\n"
 
       Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" -> nil end)
@@ -2219,7 +2243,7 @@ defmodule Ehosctl.ServerExportTest do
                  "keychain keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
                  "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it from macOS's keychain.\n"
+                 "folder that you moved and no backup of its database uses that passphrase, remove it from macOS's keychain.\n"
     end
 
     test "names the commands of the system's tool that read and remove an item" do
@@ -2332,6 +2356,8 @@ defmodule Ehosctl.ServerExportTest do
     File.write!(Path.join(dir, "tofu/providers/registry.opentofu.org/provider"), "binary")
     File.write!(Path.join(dir, "kubeconfig"), "admin")
     File.write!(Path.join(dir, "tunnel.pid"), "123")
+    File.mkdir_p!(Path.join(dir, "backups"))
+    File.write!(Path.join(dir, "backups/ehos-office-0.48.0-20261203T090000Z.age"), "a backup")
     # What a command that stopped can leave.
     File.write!(Path.join(dir, "adopt.tfstate"), "plain state")
     File.write!(Path.join(dir, "up.tfplan"), "plan")

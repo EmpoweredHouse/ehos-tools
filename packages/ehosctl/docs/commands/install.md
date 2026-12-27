@@ -24,22 +24,21 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
    needs no `EHOSCTL_CA_FILE`.
 
 `install` keeps the settings that EHOS has, as each section below says. Before it registers a GitHub
-App or changes the cluster, `install` takes the lock of the installation, a Lease in the cluster.
-It holds the lock until it ends. While another install of the installation holds it, from any computer,
-`install` changes nothing. The refusal says who holds the lock and until when: run `install` again
-once that install ended. If a computer whose clock is ahead of this one holds the lock, the refusal
-gives the `kubectl` command that deletes it. Run it only when you know that the install on that
-computer ended. Kubernetes refuses the delete once that install renewed the lock again. If
-`install` loses the lock after Helm installed the chart, it stops before its next step, names the
-steps that did not run, and gives the command that installs the same version again, which does
-them. If an older `ehosctl` installs or upgrades EHOS while `install` runs,
-`install` does not write over it. It reads the release of
-EHOS again before it names a new host in the cluster, and just before it installs the chart. It
-stops there if the release changed. What `install` wrote before stays, such as the prerequisites,
-and possibly the secrets you gave it.
-After a switch from the Traefik of k3s, the console is down until a command installs the chart.
-Run the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the
-settings that the other command installed. A change that starts after the last read is not seen.
+App or changes the cluster, `install` takes the lock of the installation, a Lease in the cluster. It
+holds the lock until it ends. While another `ehosctl` command, such as `upgrade` or `server backup`,
+holds it, from any computer, `install` changes nothing. The refusal says who holds the lock and
+until when: run `install` again once that command ended. If a computer whose clock is ahead of this
+one holds the lock, the refusal gives the `kubectl` command that deletes it. Run it only when you
+know that the command on that computer ended. Kubernetes refuses the delete once that command
+renewed the lock again. If `install` loses the lock after Helm installed the chart, it stops before
+its next step, names the steps that did not run, and gives the command that installs the same
+version again, which does them. If an older `ehosctl` installs or upgrades EHOS while `install`
+runs, `install` does not write over it. It reads the release of EHOS again before it names a new
+host in the cluster, and just before it installs the chart. It stops there if the release changed.
+What `install` wrote before stays, such as the prerequisites, and possibly the secrets you gave it.
+After a switch from the Traefik of k3s, the console is down until a command installs the chart. Run
+the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the settings
+that the other command installed. A change that starts after the last read is not seen.
 
 `install` needs a GitHub token to read the releases of EHOS while they are private. It also needs
 `GHCR_TOKEN` on each `install` while the packages of EHOS are private. The cluster pulls the image

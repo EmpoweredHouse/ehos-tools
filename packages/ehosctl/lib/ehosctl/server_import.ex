@@ -769,7 +769,8 @@ defmodule Ehosctl.ServerImport do
         [read]
       ),
       Output.commands(
-        "If you remove the folder that was moved, remove the passphrase of that installation too:",
+        "If you remove the folder that was moved, and no backup of its database needs the " <>
+          "passphrase, remove the passphrase of that installation too:",
         [remove]
       )
     ]
@@ -781,7 +782,7 @@ defmodule Ehosctl.ServerImport do
     do: [
       "If you put the installation that was there back in its place, set " <>
         "EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, " <>
-        "remove its passphrase too."
+        "and no backup of its database needs its passphrase, remove its passphrase too."
     ]
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []

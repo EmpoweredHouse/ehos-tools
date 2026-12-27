@@ -6,7 +6,8 @@ defmodule Ehosctl.InstallationCopy do
 
   The copy leaves out what the next commands write again on the other workstation: OpenTofu's
   working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
-  kubeconfig, the cluster's administrator credential. A copy that is read back holds only regular
+  kubeconfig, the cluster's administrator credential. It leaves out the backups of EHOS's database
+  too (`Ehosctl.ServerBackup`), which can be larger than all the rest. A copy that is read back holds only regular
   files under one directory, the installation's, so that it cannot write anywhere else, and none
   of those: a kubeconfig or a tunnel's record from the sender would point the receiver's commands
   at a cluster of the sender's choice.
@@ -53,6 +54,11 @@ defmodule Ehosctl.InstallationCopy do
       iex> Ehosctl.InstallationCopy.left_out?("terraform.tfstate")
       false
 
+  The backups of EHOS's database stay on the computer that made them:
+
+      iex> Ehosctl.InstallationCopy.left_out?("backups/ehos-office-0.48.0-20261226T100000Z.age")
+      true
+
   A command that stopped can leave a plan, the plain state of an `adopt`, or the directory of a
   write that `EhosPlatform.PrivateFile` had not finished, which may hold the kubeconfig:
 
@@ -74,6 +80,8 @@ defmodule Ehosctl.InstallationCopy do
   @spec left_out?(Path.t()) :: boolean()
   def left_out?("tofu"), do: true
   def left_out?("tofu/" <> _rest), do: true
+  def left_out?("backups"), do: true
+  def left_out?("backups/" <> _rest), do: true
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
   def left_out?("adopt." <> _rest), do: true
@@ -154,7 +162,8 @@ defmodule Ehosctl.InstallationCopy do
 
   @doc """
   Reads the copy in `tar`: its manifest, and each file under the installation's directory, by its
-  path there. A copy of another format, one whose manifest names no installation that may be a
+  path there. The backups that an export of an `ehosctl` that did not know them holds are left
+  out, unread. A copy of another format, one whose manifest names no installation that may be a
   server's, or one that holds anything but regular files under that installation's directory, is
   refused.
   """
@@ -162,8 +171,9 @@ defmodule Ehosctl.InstallationCopy do
   def unpack(tar) do
     with {:ok, members} <- members(tar),
          :ok <- regular(members),
+         members = Enum.reject(members, &backup?(elem(&1, 0))),
          :ok <- bounded(members),
-         {:ok, files} <- extracted(tar),
+         {:ok, files} <- extracted(tar, Enum.map(members, &elem(&1, 0))),
          {:ok, manifest} <- manifest(files),
          {:ok, name} <- name(manifest) do
       entries(List.keydelete(files, @manifest, 0), name, manifest)
@@ -184,6 +194,14 @@ defmodule Ehosctl.InstallationCopy do
         {:error, "The copy holds a link or a special file. ehosctl reads regular files alone."}
   end
 
+  # In any case of its letters, as macOS's file system reads it.
+  defp backup?(path) do
+    case path |> to_string() |> String.downcase() |> String.split("/") do
+      [_installation, "backups" | _rest] -> true
+      _other -> false
+    end
+  end
+
   defp bounded(members) when length(members) > @max_files,
     do:
       {:error,
@@ -199,8 +217,8 @@ defmodule Ehosctl.InstallationCopy do
            "installation's folder. ehosctl reads none of it."}
   end
 
-  defp extracted(tar) do
-    case :erl_tar.extract(String.to_charlist(tar), [:compressed, :memory]) do
+  defp extracted(tar, paths) do
+    case :erl_tar.extract(String.to_charlist(tar), [:compressed, :memory, files: paths]) do
       {:ok, files} ->
         {:ok, Enum.map(files, fn {path, contents} -> {to_string(path), contents} end)}
 

@@ -910,8 +910,9 @@ defmodule Ehosctl.Server do
   defp differs_advice(_name, :leftover),
     do:
       "ehosctl finds no state that it can use in the folder of the installation. The folder " <>
-        "can hold a backup or a copy of a state, or files that ehosctl cannot read. ehosctl " <>
-        "uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while the folder can need it."
+        "can hold a backup of the database, a backup or a copy of a state, or files that " <>
+        "ehosctl cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+        "while the folder can need it."
 
   defp differs_advice(_name, :state),
     do:
@@ -922,10 +923,14 @@ defmodule Ehosctl.Server do
     store = Ehosctl.StatePassphrase.current()
 
     case remove_command(name) do
-      nil -> "If no folder that you moved uses that passphrase, remove it from #{store.where()}."
-      remove -> "If no folder that you moved uses that passphrase, remove it:\n  #{remove}"
+      nil -> "#{unused("that")}, remove it from #{store.where()}."
+      remove -> "#{unused("that")}, remove it:\n  #{remove}"
     end
   end
+
+  # A backup that `ehosctl server backup` wrote opens with the state passphrase of its day.
+  defp unused(which),
+    do: "If no folder that you moved and no backup of its database uses #{which} passphrase"
 
   # The command that removes the keychain's item of `name`, when a person can paste it.
   defp remove_command(name) do
@@ -964,8 +969,8 @@ defmodule Ehosctl.Server do
 
   # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
   # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
-  # copy in plain text that an `adopt` that stopped leaves), or a folder that cannot be looked
-  # into; else nothing.
+  # copy in plain text that an `adopt` that stopped leaves, or a backup of the database), or a
+  # folder that cannot be looked into; else nothing.
   # sobelow_skip ["Traversal.FileModule"]
   defp folder(dir) do
     cond do
@@ -973,6 +978,9 @@ defmodule Ehosctl.Server do
         :state
 
       Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &maybe?(dir, &1)) ->
+        :leftover
+
+      backups?(dir) ->
         :leftover
 
       true ->
@@ -994,7 +1002,8 @@ defmodule Ehosctl.Server do
       reason:
         "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but " <>
           "ehosctl finds no state that it can use in the folder of the installation. The " <>
-          "folder can hold a backup or a copy of a state, or files that ehosctl cannot read. " <>
+          "folder can hold a backup of the database, a backup or a copy of a state, or files " <>
+          "that ehosctl cannot read. " <>
           "ehosctl does not make a new state with that passphrase.",
       advice:
         "Keep that passphrase while the folder can need it. If ehosctl cannot read the " <>
@@ -1017,14 +1026,13 @@ defmodule Ehosctl.Server do
       nil ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice:
-            "#{set} If no folder that you moved uses the old passphrase, remove it from #{where}."
+          advice: "#{set} #{unused("the old")}, remove it from #{where}."
         )
 
       remove ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice: "#{set} If no folder that you moved uses the old passphrase, remove it:",
+          advice: "#{set} #{unused("the old")}, remove it:",
           to_do: [remove]
         )
     end
@@ -1073,6 +1081,7 @@ defmodule Ehosctl.Server do
     do:
       platform_opts
       |> server.down()
+      |> backups_warning(Platform.dir(platform_opts))
       |> forget_warning(platform_opts[:name], opts)
       |> keychain_warning(platform_opts[:name])
       |> platform()
@@ -1096,6 +1105,31 @@ defmodule Ehosctl.Server do
   # Whether `up` applied the modules: its success, or its error's mark.
   defp applied?({:ok, _report}), do: true
   defp applied?({:error, message}), do: EhosPlatform.Failure.applied?(message)
+
+  # What `down` removed was the database: the copies in the folder that `down` says how to remove
+  # may be all that is left of it.
+  defp backups_warning({:ok, %Report{} = report}, dir) do
+    if backups?(dir) do
+      warning =
+        {"#{Path.join(dir, "backups")} holds backups of the database of EHOS.",
+         "Move them to another place before you remove the folder. Keep the state passphrase, " <>
+           "or the private key of --to, as long as you keep them."}
+
+      {:ok, %{report | warnings: report.warnings ++ [warning]}}
+    else
+      {:ok, report}
+    end
+  end
+
+  defp backups_warning(result, _dir), do: result
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp backups?(dir) do
+    case File.ls(Path.join(dir, "backups")) do
+      {:ok, names} -> Enum.any?(names, &(Path.extname(&1) == ".age"))
+      {:error, _reason} -> false
+    end
+  end
 
   # After `down`, ehosctl still knows the installation, and may keep a sign-in to it, which the
   # removal of the server's folder does not end: a warning says how to forget both, for a server
@@ -1130,7 +1164,8 @@ defmodule Ehosctl.Server do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
          "ehosctl server up reads it there to make the server again. If you remove the " <>
-           "folder, remove the passphrase too:\n  #{remove}"}
+           "folder, and no backup of its database needs the passphrase, remove the passphrase " <>
+           "too:\n  #{remove}"}
 
       {:ok, %{report | warnings: report.warnings ++ [warning]}}
     else
@@ -1288,7 +1323,9 @@ defmodule Ehosctl.Server do
       - its network;
       - its public address, which goes back to #{provider}, who can give it to anyone:
         remove it from each rule that admits it, such as the rule of a mail relay.
-    EHOS makes no backups yet, so you cannot get back what this removes.
+    You cannot get back what this removes. EHOS makes no backups by itself.
+    `ehosctl server backup --installation #{name}` writes a copy of the database of EHOS to this
+    computer. The copy does not hold the databases of the applications.
     #{serves}
     Type the name of the installation, #{name}, to remove its server:\
     """

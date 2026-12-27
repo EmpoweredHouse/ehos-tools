@@ -129,6 +129,8 @@ next commands of the person write again, and what holds a credential of this com
 - `tofu/`, the working directory of OpenTofu, with its providers.
 - `kubeconfig`, which holds the certificate of this computer.
 - The files of the tunnel, `tunnel.*`.
+- `backups/`, the copies of the database of EHOS that `ehosctl server backup` wrote. They stay on
+  this computer.
 - What a command that stopped can leave: `adopt.tfstate` and `adopt.tfplan`, a plan
   (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
   `.<file>.<random>.tmp` of a write that did not finish.
@@ -152,13 +154,13 @@ that `ehosctl` can use, or the command cannot read it, the command says how to r
 from the file. It then writes nothing to the keychain.
 
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
-moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it
-moves the folder, it keeps the state passphrase of that installation in the keychain under the
-name of the new folder. If the command cannot read the keychain, the keychain cannot keep the
-passphrase, or that folder exists, the command moves nothing. The command
-prints how to read that passphrase with the tool of the system, and how to remove it. Remove it
-when you remove the moved folder: no ehosctl command removes it. If the copy cannot be written, the
-command puts the installation that was there back. If the keychain keeps the same passphrase
+moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it moves
+the folder, it keeps the state passphrase of that installation in the keychain under the name of the
+new folder. If the command cannot read the keychain, the keychain cannot keep the passphrase, or
+that folder exists, the command moves nothing. The command prints how to read that passphrase with
+the tool of the system, and how to remove it. Remove it when you remove the moved folder, if no
+backup of its database opens with it: no ehosctl command removes it. If the copy cannot be written,
+the command puts the installation that was there back. If the keychain keeps the same passphrase
 under the name of the installation, the command prints how to remove the copy that it kept.
 Otherwise, as when another import wrote there, it prints how to read the copy. Keep the copy. If
 `ehosctl server` cannot open the installation, set `EHOS_STATE_PASSPHRASE` to it. If the command
@@ -170,21 +172,22 @@ these commands only if it is safe to paste into a shell. Otherwise it prints onl
 which the keychain keeps the passphrase.
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
-from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
-If the folder holds no state and the keychain keeps a passphrase for its name, that passphrase is
-from a folder that was removed or moved. `ehosctl server up` and `ehosctl server adopt` then refuse
-to write a state with it. Set `EHOS_STATE_PASSPHRASE` to a new passphrase. If no folder that you
-moved uses the old passphrase, remove it with the command that they print. If the variable is set
+from the folder. `down` prints the command that removes it. Remove it when you remove the folder, if
+no backup of the database of EHOS opens with it. If the folder holds no state and the keychain keeps
+a passphrase for its name, that passphrase is from a folder that was removed or moved. `ehosctl
+server up` and `ehosctl server adopt` then refuse to write a state with it. Set
+`EHOS_STATE_PASSPHRASE` to a new passphrase. If no folder that you moved and no backup of its
+database uses the old passphrase, remove it with the command that they print. If the variable is set
 to another passphrase, a command uses the variable, warns, and prints that command. If the folder
-holds only a backup or a copy of a state, or `ehosctl` cannot read the folder, the commands refuse
-or warn, and say to keep the passphrase.
+holds only backups of the database, or a backup or a copy of a state, or `ehosctl` cannot read the
+folder, the commands refuse or warn, and say to keep the passphrase.
 
 The command reads the file as a file from another person. It imports nothing when the copy holds:
 
 - a path outside the directory of the installation, or a path with a `.` or an empty segment;
 - a link, or a file that is not a regular file;
 - a file that `export` leaves out, in any case of its letters. The lock file of OpenTofu is the
-  exception: `import` leaves it out of the copy that it writes;
+  exception, as is `backups/`: `import` leaves them out of the copy that it writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
   writes them;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
