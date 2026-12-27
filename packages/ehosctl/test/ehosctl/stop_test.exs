@@ -51,22 +51,26 @@ defmodule Ehosctl.StopTest do
     assert stopped(out) == "armed #{vm}\nstopped\n"
   end
 
+  # The command's process ends, and the VM goes on: OTP's handler is back, so SIGTERM stops the VM.
+  test "once the caller ends, SIGTERM stops the VM again", %{tmp_dir: tmp_dir} do
+    {launcher, out} = start(tmp_dir, :child, :caller_ends)
+    vm = armed(out)
+
+    signal("-TERM", vm)
+
+    assert_receive {^launcher, {:exit_status, 0}}, 5_000
+    assert read(out) == "armed #{vm}\n"
+  end
+
   # A VM of its own, whose parent is a shell, with its standard output a pipe to `cat`; or, as
   # `:orphan`, started in the background of a shell that ends at once, so that its parent is 1
   # (or the system's subreaper) before it arms. It arms the stop, writes `armed` and its pid to
   # `out`, and writes `stopped` there when told of a stop, then halts; with no stop in 15 seconds,
-  # it halts without the word.
-  defp start(tmp_dir, shape \\ :child) do
+  # it halts without the word. As `:caller_ends`, a process of its own arms the stop and ends, and
+  # the VM writes `survived` if it is still there after 15 seconds.
+  defp start(tmp_dir, shape \\ :child, caller \\ :caller_waits) do
     out = Path.join(tmp_dir, "out")
-
-    eval =
-      ~S|application:ensure_all_started(elixir), timer:sleep(500), | <>
-        ~S|ok = 'Elixir.Ehosctl.StopImpl':arm(), | <>
-        ~S|Out = os:getenv("OUT"), | <>
-        ~S|ok = file:write_file(Out, ["armed ", os:getpid(), "\n"]), | <>
-        ~S|receive {'Elixir.Ehosctl.Stop', stopped} -> | <>
-        ~S|ok = file:write_file(Out, <<"stopped\n">>, [append]) | <>
-        ~S|after 15000 -> ok end, halt().|
+    eval = ~S|application:ensure_all_started(elixir), timer:sleep(500), | <> eval(caller)
 
     env = %{
       "ERL" => Path.join([:code.root_dir(), "bin", "erl"]),
@@ -94,6 +98,23 @@ defmodule Ehosctl.StopTest do
       ])
 
     {launcher, out}
+  end
+
+  defp eval(:caller_waits) do
+    ~S|ok = 'Elixir.Ehosctl.StopImpl':arm(), | <>
+      ~S|Out = os:getenv("OUT"), | <>
+      ~S|ok = file:write_file(Out, ["armed ", os:getpid(), "\n"]), | <>
+      ~S|receive {'Elixir.Ehosctl.Stop', stopped} -> | <>
+      ~S|ok = file:write_file(Out, <<"stopped\n">>, [append]) | <>
+      ~S|after 15000 -> ok end, halt().|
+  end
+
+  defp eval(:caller_ends) do
+    ~S|{Caller, Ref} = spawn_monitor(fun() -> ok = 'Elixir.Ehosctl.StopImpl':arm() end), | <>
+      ~S|receive {'DOWN', Ref, process, Caller, normal} -> ok end, timer:sleep(500), | <>
+      ~S|Out = os:getenv("OUT"), | <>
+      ~S|ok = file:write_file(Out, ["armed ", os:getpid(), "\n"]), | <>
+      ~S|timer:sleep(15000), ok = file:write_file(Out, <<"survived\n">>, [append]), halt().|
   end
 
   defp armed(out) do

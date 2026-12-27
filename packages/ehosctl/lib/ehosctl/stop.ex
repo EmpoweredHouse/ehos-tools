@@ -83,11 +83,19 @@ defmodule Ehosctl.StopImpl do
         stopped(caller, caller_ref, parent)
 
       {:DOWN, ^caller_ref, :process, ^caller, _reason} ->
-        :gen_event.swap_handler(:erl_signal_server, {Handler, :swap}, {:erl_signal_handler, []})
+        restore()
 
       _other ->
         loop(caller, caller_ref, parent)
     end
+  end
+
+  # OTP's handler comes back unsupervised: a swap would keep this process as its supervisor, and
+  # OTP's signal server would drop it when this process ends. It is added before this handler goes,
+  # so that no SIGTERM comes when neither is there.
+  defp restore do
+    :ok = :gen_event.add_handler(:erl_signal_server, :erl_signal_handler, [])
+    :gen_event.delete_handler(:erl_signal_server, Handler, :restored)
   end
 
   defp stopped(caller, caller_ref, parent) do
