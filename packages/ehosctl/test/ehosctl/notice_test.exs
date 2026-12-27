@@ -80,6 +80,7 @@ defmodule Ehosctl.NoticeTest do
       {context(), %{"EHOSCTL_NO_UPDATE_NOTICE" => ""}, true},
       {context(), %{"EHOSCTL_NO_UPDATE_NOTICE" => "1"}, true},
       {context(%{json?: true}), @env, true},
+      {context(%{stopped?: true}), @env, true},
       {context(), @env, false},
       {context(%{command: :versions}), @env, true},
       {context(%{command: :changelog}), @env, true}
@@ -677,7 +678,7 @@ defmodule Ehosctl.NoticeTest do
   end
 
   defp context(fields \\ %{}),
-    do: Map.merge(%{command: :roles, json?: false, installation: nil}, fields)
+    do: Map.merge(%{command: :roles, json?: false, stopped?: false, installation: nil}, fields)
 
   defp noticed(context, notice) do
     ExUnit.CaptureIO.capture_io(:stderr, fn ->

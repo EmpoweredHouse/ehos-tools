@@ -21,8 +21,8 @@ defmodule Ehosctl.Notice do
   It never gets in the way:
 
     * it stays silent in CI (`CI` set to anything), under `--json`, when stderr is not a
-      terminal, when `EHOSCTL_NO_UPDATE_NOTICE` is set, and after `versions` and `changelog`,
-      which say it themselves;
+      terminal, when `EHOSCTL_NO_UPDATE_NOTICE` is set, after `versions` and `changelog`,
+      which say it themselves, and after a command that was stopped, which must exit soon;
     * it runs after the command has printed, and never changes its output or exit code: any
       error is swallowed;
     * what it knows is kept in `notice.json` in the user's cache directory
@@ -71,12 +71,13 @@ defmodule Ehosctl.Notice do
   @forgotten_after 7 * @day
 
   @typedoc """
-  What the command was: its `command` name, whether it printed JSON (`json?`), and the
-  `installation` it talked to, or `nil`.
+  What the command was: its `command` name, whether it printed JSON (`json?`), whether it was
+  stopped (`stopped?`, `Ehosctl.Stop`), and the `installation` it talked to, or `nil`.
   """
   @type context :: %{
           command: atom(),
           json?: boolean(),
+          stopped?: boolean(),
           installation: {Config.name(), Config.installation()} | nil
         }
 
@@ -104,7 +105,7 @@ defmodule Ehosctl.Notice do
   @spec silent?(context(), %{String.t() => String.t()}) :: boolean()
   def silent?(context, env) do
     (env["CI"] || "") != "" or Map.has_key?(env, "EHOSCTL_NO_UPDATE_NOTICE") or context.json? or
-      context.command in [:versions, :changelog] or
+      context.stopped? or context.command in [:versions, :changelog] or
       not Ehosctl.Terminal.current().error_terminal?()
   end
 

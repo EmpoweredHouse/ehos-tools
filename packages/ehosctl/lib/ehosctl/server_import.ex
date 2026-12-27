@@ -18,9 +18,9 @@ defmodule Ehosctl.ServerImport do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.InstallationCopy
+  alias Ehosctl.NamedPipe
   alias Ehosctl.Output
   alias EhosPlatform.Shell
-  alias EhosPlatform.TmpDir
 
   @header "age-encryption.org/v1\n"
 
@@ -87,8 +87,7 @@ defmodule Ehosctl.ServerImport do
     with {:ok, sealed} <- sealed(file),
          {:ok, identities} <- identities(sealed, parsed.options.ssh_key),
          {:ok, age} <- Ehosctl.Age.executable("open the file"),
-         {:ok, manifest, entries} <-
-           TmpDir.with_tmp_dir("ehos-import", &opened(&1, age, file, identities)) do
+         {:ok, manifest, entries} <- opened(age, file, identities) do
       opened = %{
         manifest: manifest,
         entries: entries,
@@ -172,23 +171,44 @@ defmodule Ehosctl.ServerImport do
     end
   end
 
-  # age runs at the terminal, so that it can ask for the file's passphrase or the key's own.
-  defp opened(tmp, age, file, identities) do
-    tar = Path.join(tmp, "copy.tgz")
-    args = ["-d", "-o", tar] ++ Enum.flat_map(identities, &["-i", &1]) ++ [file]
+  # age runs at the terminal, so that it can ask for the file's passphrase or the key's own. It
+  # writes what it opened to a pipe, which `ehosctl` reads into memory.
+  defp opened(age, file, identities) do
+    keys = Enum.flat_map(identities, &["-i", &1])
 
-    case Ehosctl.Runner.current().foreground(age, args, []) do
-      0 -> unpacked(tar)
-      status -> not_opened(status, identities)
+    read =
+      NamedPipe.read(InstallationCopy.max_packed_bytes(), fn pipe ->
+        Ehosctl.Runner.current().foreground(age, ["-d", "-o", pipe] ++ keys ++ [file], [])
+      end)
+
+    case read do
+      {:ok, 0, {:ok, packed}} ->
+        unpacked(InstallationCopy.unpack(packed))
+
+      {:ok, 0, {:error, :too_large}} ->
+        unpacked(InstallationCopy.too_large())
+
+      {:ok, 0, {:error, reason}} ->
+        not_read(reason)
+
+      {:ok, status, _read} ->
+        not_opened(status, identities)
+
+      {:error, message} ->
+        {:error, :failed, Ehosctl.Failure.added(message, " ehosctl imported nothing.")}
     end
   end
 
-  defp unpacked(tar) do
-    case InstallationCopy.unpack(tar) do
-      {:ok, manifest, entries} -> {:ok, manifest, entries}
-      {:error, message} -> {:error, :failed, message <> " ehosctl imported nothing."}
-    end
-  end
+  defp unpacked({:ok, manifest, entries}), do: {:ok, manifest, entries}
+
+  defp unpacked({:error, message}),
+    do: {:error, :failed, message <> " ehosctl imported nothing."}
+
+  defp not_read(reason),
+    do:
+      {:error, :failed,
+       "ehosctl cannot read what age opened: #{:file.format_error(reason)}. ehosctl imported " <>
+         "nothing."}
 
   defp not_opened(status, []),
     do:
@@ -665,8 +685,8 @@ defmodule Ehosctl.ServerImport do
             [
               Output.commands(
                 Output.mentioned([
-                  "Add the installation to ehosctl, with the token of the machine account as " <>
-                    "GHCR_TOKEN. VERSION is the version of EHOS that runs. ",
+                  "Add the installation to ehosctl. If the cluster pulls with the token of a " <>
+                    "machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. ",
                   {:command, "ehosctl versions --installation #{n}"},
                   " shows it:"
                 ]),

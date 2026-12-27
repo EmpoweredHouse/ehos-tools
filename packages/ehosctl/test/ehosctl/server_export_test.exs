@@ -1,7 +1,8 @@
 defmodule Ehosctl.ServerExportTest do
   # `ehosctl server export` and `import` (T-45): one installation administrator writes a copy of
-  # an installation, another puts it on their computer. No test runs age: the mock of the runner
-  # stands in for it, and copies the file as it would encrypt or open it. Not async:
+  # an installation, another puts it on their computer. No test here runs age, as
+  # `Ehosctl.ServerExportAgeTest` does: the mock of the runner stands in for it, and copies the
+  # file as it would encrypt or open it. Not async:
   # capture_io(:stderr) captures stderr for every process.
   use Ehosctl.Case, async: false
 
@@ -42,6 +43,7 @@ defmodule Ehosctl.ServerExportTest do
 
     Hammox.stub(Ehosctl.OSMock, :find_executable, fn
       "mise" -> "/mise"
+      "mkfifo" -> System.find_executable("mkfifo")
       _other -> nil
     end)
 
@@ -86,7 +88,7 @@ defmodule Ehosctl.ServerExportTest do
       assert (File.stat!(file).mode &&& 0o777) == 0o600
       refute File.exists?(file <> ".part")
 
-      {:ok, manifest, entries} = Ehosctl.InstallationCopy.unpack(file)
+      {:ok, manifest, entries} = Ehosctl.InstallationCopy.unpack(File.read!(file))
 
       assert manifest == %{
                "format" => 1,
@@ -131,7 +133,9 @@ defmodule Ehosctl.ServerExportTest do
                  "`ehosctl server down` refuse on this computer.\n"
 
       {:ok, manifest, _entries} =
-        Ehosctl.InstallationCopy.unpack(Path.join(giver, "ehos-office-2026-12-03.age"))
+        Ehosctl.InstallationCopy.unpack(
+          File.read!(Path.join(giver, "ehos-office-2026-12-03.age"))
+        )
 
       assert manifest["owner"] == true
 
@@ -449,6 +453,46 @@ defmodule Ehosctl.ServerExportTest do
       assert giver |> File.ls!() |> Enum.sort() == [".ehos", "office.age", "office.age.part"]
     end
 
+    test "writes nothing, and says so, when it cannot make a pipe", %{giver: giver, age: age} do
+      installation(giver)
+      mock_check()
+
+      Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise", ["which", "age" | _tool], _opts ->
+        {age <> "\n", 0}
+      end)
+
+      stub(Ehosctl.OSMock, :find_executable, fn
+        "mise" -> "/mise"
+        "mkfifo" -> nil
+      end)
+
+      assert ehosctl(~w(server export --installation office --passphrase), []) ==
+               {Ehosctl.Output.code(:failed), "",
+                "ehosctl cannot find mkfifo, with which it passes a secret to a program " <>
+                  "without a file on the disk. ehosctl wrote nothing.\n"}
+    end
+
+    test "writes nothing when age says that it succeeded and did not read the copy", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      mock_check()
+      mock_age_found(age)
+
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, _pipe], [] ->
+        File.write!(out, "an encrypted part")
+        0
+      end)
+
+      {code, "", stderr} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr == "ehosctl: age did not read the whole copy. ehosctl wrote nothing.\n"
+      refute File.exists?(Path.join(giver, "office.age"))
+    end
+
     test "refuses to write without --to or --passphrase, or with both", %{giver: giver} do
       installation(giver)
       {line, _key} = public_key()
@@ -570,6 +614,8 @@ defmodule Ehosctl.ServerExportTest do
 
       mock_installed_age({age <> "\n", 0})
 
+      mock_mkfifo()
+
       Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
         File.cp!(tar, out)
         0
@@ -665,6 +711,8 @@ defmodule Ehosctl.ServerExportTest do
         {age <> "\n", 0}
       end)
 
+      mock_mkfifo()
+
       Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
         File.cp!(tar, out)
         0
@@ -746,7 +794,7 @@ defmodule Ehosctl.ServerExportTest do
                   ehosctl server allow --installation office
                   ehosctl server tunnel --installation office
 
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
 
@@ -1237,7 +1285,7 @@ defmodule Ehosctl.ServerExportTest do
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office
 
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
 
@@ -1348,7 +1396,7 @@ defmodule Ehosctl.ServerExportTest do
                 Then write a kubeconfig with a certificate of your own:
                   ehosctl server tunnel --installation office
 
-                Add the installation to ehosctl, with the token of the machine account as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
                   ehosctl install --installation office --version VERSION
                   ehosctl login --installation office
 
@@ -2006,6 +2054,24 @@ defmodule Ehosctl.ServerExportTest do
       refute File.exists?(Path.join(receiver, ".ehos/office"))
     end
 
+    # age writes more than a copy may be packed: `ehosctl` keeps none of it, and age still ends.
+    test "refuses a file whose packed copy is larger than an installation's folder", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+      big = :binary.copy(<<0>>, Ehosctl.InstallationCopy.max_packed_bytes() + 1)
+      file = crafted_from(receiver, age, big)
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:failed)
+
+      assert stderr ==
+               "ehosctl: The copy holds more than 64 MiB, more than an installation's folder. " <>
+                 "ehosctl reads none of it. ehosctl imported nothing.\n"
+    end
+
     test "refuses a copy of more files than an installation's folder", %{
       receiver: receiver,
       age: age
@@ -2434,6 +2500,15 @@ defmodule Ehosctl.ServerExportTest do
     end)
   end
 
+  # The pipe that age reads or writes is a real one.
+  defp mock_mkfifo do
+    mkfifo = System.find_executable("mkfifo")
+
+    Hammox.expect(Ehosctl.RunnerMock, :run, fn ^mkfifo, ["-m", "600", _pipe] = args, [] ->
+      Ehosctl.RunnerImpl.run(mkfifo, args, [])
+    end)
+  end
+
   defp mock_age_found(age) do
     Hammox.expect(Ehosctl.RunnerMock, :run, fn "/mise",
                                                [
@@ -2445,6 +2520,8 @@ defmodule Ehosctl.ServerExportTest do
                                                _opts ->
       {age <> "\n", 0}
     end)
+
+    mock_mkfifo()
   end
 
   # age opens the file: the copy without the header that `exported/2` put before it.

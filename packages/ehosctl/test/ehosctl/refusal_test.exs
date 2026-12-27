@@ -19,7 +19,9 @@ defmodule Ehosctl.RefusalTest do
   # (ehos-tools#1581): `not_yours`, `not_permitted` and `denied` Refused, `no_github_app` a
   # Conflict, and `github_unavailable` and `too_many_attempts` Unavailable. `image_not_allowed`,
   # Invalid, is later still, from eh-os D-237 (ehos-tools#1662). `enterprise_required`, a
-  # Conflict, is later still, from eh-os D-247 (EmpoweredHouse/eh-os#2907).
+  # Conflict, is later still, from eh-os D-247 (EmpoweredHouse/eh-os#2907). The requirement of a
+  # second factor's `no_second_factor`, a Conflict, and `date_passed`, Invalid, are later still,
+  # from eh-os D-257 (EmpoweredHouse/eh-os#2952).
   @refusals_md %{
     not_signed_in:
       ~w(bad_signature disabled expired malformed missing no_actor no_credential no_keys
@@ -42,7 +44,7 @@ defmodule Ehosctl.RefusalTest do
                 unknown_audience unknown_scope used would_be_refused wider_than_asked domain_not_asked
                 no_route too_many_entries too_many_callers no_hosts hosts_changed callers_changed
                 callers_not_held already_open already_ended too_many_sessions no_database
-                outside_installation session_refused binding_ends no_github_app),
+                outside_installation session_refused binding_ends no_github_app no_second_factor),
     invalid: ~w(across_the_line application_required body_is_not_a_json_object
                  confirmation_required correlation_id_is_not_a_uuid ephemeral expiry_too_long
                  idempotency_key_invalid idempotency_key_required invalid invalid_email
@@ -51,7 +53,7 @@ defmodule Ehosctl.RefusalTest do
                  production_only rejected repository_required schema_reserved schema_too_long
                  schema_too_long_elsewhere too_large unknown_role unreadable_body value_in_query
                  wrong_application platform_role environment_only reason_required
-                 invalid_reason invalid_duration not_expiring image_not_allowed),
+                 invalid_reason invalid_duration not_expiring image_not_allowed date_passed),
     unreachable: ~w(being_removed cluster_refused ehos_unavailable logs_unavailable not_mailed
                      not_supplied secrets_unavailable temporarily_unavailable too_many_calls
                      too_many_invitations too_many_tails mail_disabled too_many_messages

@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Security
+body: |-
+    Helm, `kubectl`, `ssh`, `mise` and the other tools that `ehosctl` runs no longer get `GHCR_TOKEN` in their environment.
+time: 2026-12-27T23:32:49.457621+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1829

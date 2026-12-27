@@ -133,6 +133,16 @@ next commands of the person write again, and what holds a credential of this com
   (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
   `.<file>.<random>.tmp` of a write that did not finish.
 
+`export` makes the copy in memory and gives it to age through a named pipe. `import` reads what age
+opens in the same way. Neither command writes the unencrypted archive to the disk. After age opens
+the file, `import` writes the files of the installation to `~/.ehos/office/`.
+
+A copy holds at most 64 MiB and 1000 files, and one of them is the manifest that `export` adds.
+`installation.json` and `server.tfvars.json` hold at most
+1 MiB each. If the installation passes a limit, `export` writes no file, and says which limit it is.
+Move the files that do not belong to the installation out of the directory, then run `export` again.
+`export` also refuses each other thing that `import` refuses, such as a file named `Kubeconfig`.
+
 ## Import the file
 
 The person runs this on their computer:
