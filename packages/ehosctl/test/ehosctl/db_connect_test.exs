@@ -830,8 +830,8 @@ defmodule Ehosctl.DbConnectTest do
       assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
     end
 
-    # Stopped while EHOS opened the session: the session is ended at once, with no document for a
-    # script to read, since it no longer opens anything.
+    # Stopped after EHOS opened the session, before its wait: the session is ended at once, with no
+    # document for a script to read, since it no longer opens anything.
     test "ends a session stopped before its wait, and prints none of its values", %{
       provider: provider,
       opts: opts,

@@ -452,7 +452,7 @@ defmodule Ehosctl.Db do
          # From before EHOS opens the session until the VM halts, a stop ends the wait, not
          # `ehosctl`, so the session is ended below, also when the stop comes twice.
          :ok <- Ehosctl.Stop.current().arm(),
-         # A stop that came before EHOS is asked for a session opens none.
+         # A stop already told before EHOS is asked opens no session; a later one ends it below.
          :ok <- not_stopped(),
          {:ok, session} <- DataSession.open(installation, app, env, level, seconds, opts),
          {:ok, session} <- DataSession.listen(session, printer(session), opts) do
