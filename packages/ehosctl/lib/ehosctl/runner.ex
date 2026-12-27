@@ -65,7 +65,8 @@ defmodule Ehosctl.Runner do
 
   @typedoc """
   How one program of `c:piped/4` ended: its exit status, or 128 and the number of the signal that
-  ended it, and what it printed on stderr. The status is `nil` when the time limit stopped it.
+  ended it, and what it printed on stderr. The status is `nil` when the time limit or a stop of
+  `ehosctl` ended it.
   """
   @type ended :: {status :: non_neg_integer() | nil, stderr :: String.t()}
 
@@ -84,7 +85,8 @@ defmodule Ehosctl.Runner do
 
   `opts[:idle]` (required) is the longest wait, in milliseconds, for the next bytes, and for the
   programs to end after the last ones. After it, every program is killed: each one still running
-  has no status, and there is no SHA-256.
+  has no status, and there is no SHA-256. A stop that reaches the caller (`Ehosctl.Stop`) kills
+  them in the same way, and is left in the caller's mailbox, as in `c:foreground/3`.
   """
   @callback piped(
               source :: [String.t(), ...],
@@ -416,6 +418,7 @@ defmodule Ehosctl.RunnerImpl do
     receive do
       {^port, {:data, bytes}} -> hashed(port, group, idle, :crypto.hash_update(hash, bytes))
       {^port, :eof} -> exited(port, group, idle, hash)
+      {Ehosctl.Stop, :stopped} -> killed_on_stop(port, group)
     after
       idle -> killed(port, group)
     end
@@ -426,9 +429,19 @@ defmodule Ehosctl.RunnerImpl do
       {^port, {:exit_status, _status}} ->
         Port.close(port)
         hash |> :crypto.hash_final() |> Base.encode16(case: :lower)
+
+      {Ehosctl.Stop, :stopped} ->
+        killed_on_stop(port, group)
     after
       idle -> killed(port, group)
     end
+  end
+
+  # The stop is sent again, for the caller.
+  defp killed_on_stop(port, group) do
+    no_sha256 = killed(port, group)
+    send(self(), {Ehosctl.Stop, :stopped})
+    no_sha256
   end
 
   # OTP starts a port's program in a session of its own, so `sh` leads the process group that
@@ -455,7 +468,7 @@ defmodule Ehosctl.RunnerImpl do
     end
   end
 
-  # A program the time limit stopped wrote no status: `sh`, which writes it, was killed too.
+  # A program the time limit or a stop ended wrote no status: `sh`, which writes it, was killed too.
   defp ended(dir, name) do
     status =
       case File.read(Path.join(dir, name <> ".status")) do

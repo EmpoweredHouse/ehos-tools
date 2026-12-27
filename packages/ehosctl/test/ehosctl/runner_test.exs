@@ -165,6 +165,26 @@ defmodule Ehosctl.RunnerTest do
       assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
     end
 
+    test "stops every program on a stop of ehosctl, and leaves the stop for the caller", %{
+      tmp_dir: dir
+    } do
+      pid = Path.join(dir, "pid")
+      # The stop comes once the program runs.
+      source = sh(~s(echo $$ > "$1.new"; mv "$1.new" "$1"; exec sleep 60), [pid])
+      test = self()
+
+      Task.start_link(fn ->
+        written(pid)
+        send(test, {Ehosctl.Stop, :stopped})
+      end)
+
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil} ==
+               RunnerImpl.piped(source, sh("cat >/dev/null"), [], idle: 15_000)
+
+      assert_received {Ehosctl.Stop, :stopped}
+      assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
+    end
+
     test "stops a sink that does not end after the last byte" do
       assert %{source: {0, ""}, sink: {nil, ""}, sha256: nil} =
                RunnerImpl.piped(sh("printf all"), sh("cat >/dev/null; exec sleep 60"), [],
@@ -404,6 +424,13 @@ defmodule Ehosctl.RunnerTest do
       {^port, {:exit_status, status}} -> {output, status}
     after
       15_000 -> flunk("The terminal did not end: #{inspect(output)}")
+    end
+  end
+
+  defp written(file) do
+    if not File.exists?(file) do
+      Process.sleep(20)
+      written(file)
     end
   end
 

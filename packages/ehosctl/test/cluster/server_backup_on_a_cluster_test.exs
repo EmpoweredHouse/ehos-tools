@@ -172,6 +172,41 @@ defmodule Ehosctl.ServerBackupOnAClusterTest do
     assert left_in(cluster) == []
   end
 
+  test "a stopped ehosctl removes its pod and frees the Lease, though its dump still waits", %{
+    ehos: cluster,
+    home: home,
+    backups: backups,
+    tmp_dir: dir
+  } do
+    key = Path.join(dir, "key")
+
+    {_printed, 0} =
+      System.cmd(program("ssh-keygen"), ["-q", "-t", "ed25519", "-N", "", "-f", key])
+
+    argv = ~w(server backup --installation #{@name} --to #{key}.pub)
+    lock = locked(cluster)
+    on_exit(fn -> unlocked(cluster) end)
+    ehosctl = process("System.halt(Ehosctl.Application.run(System.argv()))", argv, home)
+
+    eventually(60, fn ->
+      refute_received {^ehosctl, {:exit_status, _status}}, "ehosctl ended before its dump"
+      dumps(cluster) == 1
+    end)
+
+    stop!(ehosctl)
+
+    # Sooner than the 2 minutes after which the pod would end by itself.
+    assert_receive {^ehosctl, {:exit_status, 143}}, 60_000
+    assert left_in(cluster) == []
+    assert files(backups) == []
+    eventually(30, fn -> dumps(cluster) == 0 end)
+    unlocked(cluster)
+    Task.shutdown(lock, :brutal_kill)
+
+    # The Lease is free: the next backup is not refused.
+    assert {0, _stdout, _stderr} = ehosctl(argv, [])
+  end
+
   # The one copy in `backups`, with its JSON beside it and nothing else, which only this user reads.
   defp finished_copy(backups) do
     assert [copy, _json] = names = files(backups)

@@ -81,13 +81,21 @@ though it installs nothing: an install would change the database under the dump.
 is; the messages of the Lease now say "another ehosctl command". The last migration and the image
 of EHOS are read before and after the dump, and a change fails the command. A Lease that was lost
 after the pod was made, with neither changed, gives a warning, and the copy stays, if the dump
-ended before the pod did.
+ended before the pod did. `ehosctl` asks the cluster for it, since its own clock stops while the
+computer sleeps.
 
 **The end.** `ehosctl` gives the pod a sign of life every 30 seconds, and the pod ends after 2
 minutes without one. Before each sign it asks the cluster whether this run still holds the Lease,
 and gives none without it: the locks of its dump would block the upgrade that took the Lease. The session of `pg_dump` has PostgreSQL look every 10 seconds whether its
 client is there (`client_connection_check_interval`): without it, a dump that waits for a lock kept
 its own locks after its pod had ended.
+
+A stop that `ehosctl` can see, SIGTERM or the end of the process that started it, ends the dump at
+once, as in
+[T-62](0062-ehosctl-db-cleans-up-on-a-stop-in-the-vm-which-handles-sigterm-and-watches-its-parent.md).
+`ehosctl` then removes the pod and frees the Lease, leaves no copy, and exits with 143. Without it,
+`kill $!` would end only the launcher, and the dump would keep the upgrade waiting to its end. A stop
+that comes once the copy has its name changes nothing.
 
 Each run's Job, network policy and `.part` file have a name of their own, so a run never uses
 another's. Each backup first removes the `.part` files, and what an earlier backup left in the
@@ -128,7 +136,7 @@ Lease by then fails, with no pod made.
 - `Ehosctl.ServerBackupOnAClusterTest` and `Ehosctl.BackupPodOnAClusterTest`, tagged `:cluster` and
   not in `mix check`: on a local cluster with EHOS, the copy opened by plain `age` and loaded by
   `pg_restore` equals the source; a cut `kubectl` and a killed `ehosctl` leave no finished copy;
-  the pod's log is empty.
+  a stopped one also leaves no pod and no Lease; the pod's log is empty.
 
 ## Pros and cons of the options
 

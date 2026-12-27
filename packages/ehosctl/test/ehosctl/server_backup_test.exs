@@ -339,19 +339,56 @@ defmodule Ehosctl.ServerBackupTest do
     assert stderr =~ "Another ehosctl command runs on acme: abc other@desk holds"
   end
 
-  test "keeps the copy and warns when the Lease was lost and nothing changed", %{opts: opts} do
-    # The renewals stop passing while the dump runs.
-    mock_stream(fn _sink, _env ->
-      stub(Ehosctl.ClockMock, :monotonic, fn -> 90_000 end)
-      :ok
-    end)
+  test "keeps the copy and warns when the Lease was lost, or did not answer, and nothing changed",
+       %{opts: opts, backups: backups} do
+    # The renewals still seem to pass, as they do after this computer slept.
+    losses = [
+      fn lease -> FakeLease.taken(lease, "abc other@desk") end,
+      fn _lease -> stub(ClusterLeaseMock, :read, fn _platform -> {:error, "no answer"} end) end
+    ]
 
-    mock_read_back(@dump)
+    for lost <- losses do
+      lease = FakeLease.stub()
+      mock_stream(fn _sink, _env -> lost.(lease) end)
+      mock_read_back(@dump)
 
-    assert {0, stdout, stderr} = ehosctl(@backup, opts)
-    assert stdout =~ "✓ ehosctl wrote a backup"
-    assert stderr =~ "! This run lost the installation's Lease"
-    assert stderr =~ "were the same before and after the copy, so ehosctl keeps it."
+      assert {0, stdout, stderr} = ehosctl(@backup, opts)
+      assert stdout =~ "✓ ehosctl wrote a backup"
+      assert stderr =~ "! ehosctl could not confirm that it held the installation's Lease"
+      assert stderr =~ "were the same before and after the copy, so ehosctl keeps it."
+      File.rm_rf!(backups)
+    end
+  end
+
+  describe "when ehosctl is stopped" do
+    test "in the dump, or before the copy has its name, leaves no copy, pod or Lease", %{
+      opts: opts,
+      backups: backups,
+      lease: lease
+    } do
+      killed = %{sha256: nil, source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}}
+
+      # `Ehosctl.Runner` killed the stream; or the stop came after its last byte.
+      for {ended, read_back?} <- [{killed, false}, {%{}, true}] do
+        mock_stream(fn _sink, _env -> stop() end, ended)
+        if read_back?, do: mock_read_back(@dump)
+
+        assert {143, "", stderr} = ehosctl(@backup, opts)
+        assert stderr =~ "ehosctl was stopped, and made no backup."
+        refute stderr =~ "No data of EHOS's database arrived"
+        assert File.ls!(backups) == []
+        assert ["delete job/" <> name, "delete networkpolicy/" <> name] = last_steps()
+        assert FakeLease.lease(lease).holder == nil
+      end
+    end
+
+    test "before the pod is made, makes none", %{opts: opts, backups: backups} do
+      expect(Ehosctl.StopMock, :arm, fn -> stop() end)
+
+      assert {143, "", _stderr} = ehosctl(@backup, opts)
+      refute "create -f" in steps()
+      assert File.ls!(backups) == []
+    end
   end
 
   test "makes no pod, and removes none, when another run took the Lease first", %{
@@ -478,6 +515,11 @@ defmodule Ehosctl.ServerBackupTest do
 
     assert {1, "", stderr} = ehosctl(@backup, opts)
     assert stderr =~ "Other users of this computer can open #{backups}."
+  end
+
+  defp stop do
+    send(self(), {Ehosctl.Stop, :stopped})
+    :ok
   end
 
   defp touch(dir, file), do: File.write!(Path.join(dir, file), "x")

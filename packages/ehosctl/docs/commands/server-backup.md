@@ -128,6 +128,8 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 - If your computer sleeps for more than 2 minutes, the pod ends and the command fails. Run the
   command again.
 - The command stops if no data arrives for 5 minutes.
+- If a process manager or `kill` stops the command, it ends the dump and removes its pod. It leaves
+  no copy, and exits with code 143. You can then upgrade.
 - Do not run `ehosctl server import --force` for the same installation during a backup. It moves the
   folder that the backup writes to, and the backup fails.
 - `ehosctl server export` leaves the copies out of its file.

@@ -91,7 +91,7 @@ defmodule Ehosctl.Cluster do
   @doc """
   Holds a table of EHOS's database against every reader, pg_dump among them, until `unlocked/1`,
   for ten minutes at most: a dump then waits in its middle. The table is the first by name but the
-  one of the migrations, which the backup itself reads.
+  one of the migrations, which the backup itself reads. Returns once the database gave the lock.
   """
   @spec locked(t()) :: Task.t()
   def locked(cluster) do
@@ -102,8 +102,19 @@ defmodule Ehosctl.Cluster do
     """
 
     [kubectl | args] = exec(cluster, psql("BEGIN; #{lock}; SELECT pg_sleep(600)"))
-    Task.async(fn -> System.cmd(kubectl, args, stderr_to_stdout: true) end)
+    lock = Task.async(fn -> System.cmd(kubectl, args, stderr_to_stdout: true) end)
+    eventually(30, fn -> locks(cluster) > 0 end)
+    lock
   end
+
+  defp locks(cluster),
+    do:
+      count(
+        cluster,
+        "SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid) " <>
+          "WHERE locktype = 'relation' AND mode = 'AccessExclusiveLock' AND granted " <>
+          "AND query LIKE '%pg_sleep(600)%' AND pid <> pg_backend_pid()"
+      )
 
   @doc "Ends what `locked/1` holds."
   @spec unlocked(t()) :: :ok
@@ -119,8 +130,14 @@ defmodule Ehosctl.Cluster do
 
   @doc "How many pg_dump EHOS's database serves now."
   @spec dumps(t()) :: non_neg_integer()
-  def dumps(cluster) do
-    sql = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'pg_dump'"
+  def dumps(cluster),
+    do:
+      count(
+        cluster,
+        "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'pg_dump'"
+      )
+
+  defp count(cluster, sql) do
     [kubectl | args] = exec(cluster, psql(sql))
     {count, 0} = System.cmd(kubectl, args)
     count |> String.trim() |> String.to_integer()
@@ -168,9 +185,15 @@ defmodule Ehosctl.Cluster do
 
   @doc "Kills the VM of `process/3`, as `kill -KILL` does."
   @spec kill!(port()) :: :ok
-  def kill!(process) do
+  def kill!(process), do: signal!(process, "-KILL")
+
+  @doc "Stops the VM of `process/3`, as `kill` does."
+  @spec stop!(port()) :: :ok
+  def stop!(process), do: signal!(process, "-TERM")
+
+  defp signal!(process, signal) do
     {:os_pid, pid} = Port.info(process, :os_pid)
-    {_printed, 0} = System.cmd("kill", ["-KILL", Integer.to_string(pid)])
+    {_printed, 0} = System.cmd("kill", [signal, Integer.to_string(pid)])
     :ok
   end
 

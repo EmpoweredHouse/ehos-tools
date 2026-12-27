@@ -16,7 +16,8 @@ defmodule Ehosctl.ServerBackup do
 
   It runs under `ehosctl server`, on the platform plane, and holds the installation's Lease
   (`Ehosctl.InstallLease`), so no install changes the database under it. A migration or an image
-  of EHOS that changed all the same fails the command.
+  of EHOS that changed all the same fails the command. A stop of `ehosctl` (`Ehosctl.Stop`) ends the
+  dump, removes the pod and frees the Lease, so it does not keep an upgrade waiting.
   """
 
   @behaviour Ehosctl.Command
@@ -30,6 +31,7 @@ defmodule Ehosctl.ServerBackup do
   alias Ehosctl.PrivateFile
   alias Ehosctl.Refusal
   alias Ehosctl.Runner
+  alias Ehosctl.Stop
   alias EhosPlatform.Server.AuthorizedKeys
 
   # The format of the JSON file.
@@ -88,7 +90,8 @@ defmodule Ehosctl.ServerBackup do
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, sealed} <- sealed(keys, name, parsed, opts),
          {:ok, age} <- Age.executable("encrypt the copy"),
-         {:ok, dir} <- directory(name, opts) do
+         {:ok, dir} <- directory(name, opts),
+         :ok <- Stop.current().arm() do
       copy = %{
         name: name,
         dir: dir,
@@ -97,9 +100,24 @@ defmodule Ehosctl.ServerBackup do
         platform: Install.platform_options(name, opts)
       }
 
-      InstallLease.held(name, opts, &copied(copy, &1, opts))
+      name |> InstallLease.held(opts, &copied(copy, &1, opts)) |> ended()
     end
   end
+
+  # A stop also fails the step it interrupts, so it is what the command says. One that came once
+  # the copy was finished changes nothing: the copy is there.
+  defp ended({:ok, _output} = finished), do: finished
+
+  defp ended(result) do
+    if result == Output.stopped() or Stop.stopped?() do
+      Output.aside(Output.outcome(:failed, "ehosctl was stopped, and made no backup."))
+      Output.stopped()
+    else
+      result
+    end
+  end
+
+  defp not_stopped, do: if(Stop.stopped?(), do: Output.stopped(), else: :ok)
 
   defp sealed([_ | _] = keys, _name, _parsed, _opts), do: {:ok, {:to, keys}}
 
@@ -183,6 +201,7 @@ defmodule Ehosctl.ServerBackup do
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),
          {:ok, copy} <- copy |> named(installed, ehos, postgresql) |> fresh(),
+         :ok <- not_stopped(),
          do: written(copy, installed, lease)
   end
 
@@ -215,8 +234,9 @@ defmodule Ehosctl.ServerBackup do
            ),
          copy = Map.merge(copy, dumped),
          :ok <- read_back(copy),
+         :ok <- not_stopped(),
          {:ok, copy} <- published(copy) do
-      warnings = unsettled(installed.last, copy.name) ++ lost(InstallLease.check(lease))
+      warnings = unsettled(installed.last, copy.name) ++ lost(InstallLease.confirm(lease))
       {:ok, %{text: text(copy), json: json(copy, warnings), warnings: warnings}}
     end
   after
@@ -497,9 +517,11 @@ defmodule Ehosctl.ServerBackup do
 
   defp lost(:ok), do: []
 
-  defp lost({:error, message}),
+  # Lost, or the cluster gave no answer: the copy was checked, so neither takes it away.
+  defp lost({:error, _kind, _message}),
     do: [
-      {message,
+      {"ehosctl could not confirm that it held the installation's Lease until the end, so " <>
+         "another ehosctl command may have run.",
        "The version of EHOS and its last migration were the same before and after the copy, so " <>
          "ehosctl keeps it."}
     ]
