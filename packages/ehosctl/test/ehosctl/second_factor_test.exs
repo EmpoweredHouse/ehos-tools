@@ -67,8 +67,8 @@ defmodule Ehosctl.SecondFactorTest do
 
     test "says EHOS's refusal in its words", %{provider: provider, opts: opts} do
       message =
-        "The requirement of a second factor needs ehos.second_factor_requirement.manage. " <>
-          "Ask an administrator of EHOS."
+        "Reading and changing the requirement of a second factor needs " <>
+          "ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
 
       api(provider, "GET", @path, 403, %{"error" => "missing_capability", "message" => message})
 
