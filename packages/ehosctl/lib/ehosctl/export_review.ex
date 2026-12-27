@@ -86,10 +86,7 @@ defmodule Ehosctl.ExportReview do
       when state in ~w(paused none),
       do:
         lines(
-          [
-            "No view of #{app} leaves the installation from #{to}, with or without this version."
-            | refused(candidate)
-          ] ++ later_states(export, to)
+          [no_view(export["changed"], app, to) | refused(candidate)] ++ later_states(export, to)
         )
 
   def text(%{"views" => []} = export, _app, to),
@@ -101,20 +98,36 @@ defmodule Ehosctl.ExportReview do
   def text(%{"views" => views} = export, app, to),
     do:
       lines(
-        production(export["from"], app, to) ++
+        production(export["from"], export["changed"], app, to) ++
           Enum.flat_map(views, &view/1) ++
           candidate(export["to"], app, to) ++ later_states(export, to) ++ widening(views, to)
       )
 
+  # EHOS compares with production's document at the request. Once that one changed (`changed`), what
+  # leaves production now is not in the review, so nothing here says it.
+  defp no_view(true, app, to),
+    do:
+      "With this version, no view of #{app} leaves the installation from #{to}. At the request, " <>
+        "none left either."
+
+  defp no_view(false, app, to),
+    do: "No view of #{app} leaves the installation from #{to}, with or without this version."
+
   # Each view of the candidate then reads as one that starts to leave, though a recipient may have
   # read it before EHOS refused the document.
-  defp production(%{"state" => "paused"}, app, to),
+  defp production(%{"state" => "paused"}, true, app, to),
+    do: [
+      "At the request, no view of #{app} left the installation from #{to}, because EHOS refused " <>
+        "the export document of the deployment there."
+    ]
+
+  defp production(%{"state" => "paused"}, false, app, to),
     do: [
       "No view of #{app} leaves the installation from #{to} now, because EHOS refused the " <>
         "export document of the deployment there."
     ]
 
-  defp production(_from, _app, _to), do: []
+  defp production(_from, _changed, _app, _to), do: []
 
   defp candidate(%{"state" => "paused"} = candidate, app, to),
     do: [

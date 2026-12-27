@@ -1033,6 +1033,17 @@ defmodule Ehosctl.PromotionsTest do
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
         assert recipients(stdout) == said
       end
+
+      # The review compares with production's document at the request, so once that one changed, it
+      # does not know what leaves now.
+      since = %{unchanged(paused, none) | "changed" => true}
+      api(provider, "GET", @review_path, 200, exporting(since))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) ==
+               "With this version, no view of ledger leaves the installation from production. At " <>
+                 "the request, none left either.\n"
     end
 
     test "says that no view leaves with a candidate whose export document EHOS refused, or " <>
@@ -1075,7 +1086,8 @@ defmodule Ehosctl.PromotionsTest do
       end
     end
 
-    test "says that no view leaves production now when EHOS refused the export document there",
+    test "says that no view leaves production now, or none left at the request once its document " <>
+           "changed, when EHOS refused the export document there",
          %{provider: provider, opts: opts} do
       reason = "export document: the export document must be a JSON object"
       paused = %{"state" => "paused", "reasons" => [reason]}
@@ -1088,6 +1100,15 @@ defmodule Ehosctl.PromotionsTest do
 
       assert recipients(stdout) == """
              No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
+             - orders: starts to leave the installation. Label: "Label of orders".
+               - id: as it is. Label: "Label of id".
+             """
+
+      api(provider, "GET", @review_path, 200, exporting(%{export | "changed" => true}))
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
              - orders: starts to leave the installation. Label: "Label of orders".
                - id: as it is. Label: "Label of id".
              """

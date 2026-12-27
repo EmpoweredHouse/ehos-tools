@@ -61,8 +61,8 @@ defmodule Ehosctl.Deploy do
   Its assistant document goes after them, as the part `assistant`, when the installation's EHOS
   reads `ehos.bundle/v3`, and its export document last, as the part `ei_export`, when it reads `v4`
   (`Ehosctl.Bundle.for_installation/3`); otherwise each is left out, with a warning on stderr,
-  unless under `--json`. An export document that EHOS refuses does not refuse the deployment, which
-  then exports nothing (eh-os D-260).
+  unless under `--json`. An export document that EHOS refuses does not refuse the deployment: no
+  view of it then leaves the installation (eh-os D-260).
   Deploying from files stays, for an application built outside CI (D-146).
 
   `--commit` and `--ref` state where the image came from, sent as the parameters `commit` and
