@@ -203,6 +203,12 @@ Paths: every `*.ex`, `*.exs` and `*.eex` file.
   its OS pid, since a release's `stop` needs distribution, which a generated project turns off
   (#882).
 - A test that writes to the filesystem does it under its own `tmp_dir`.
+- Code that reads a shell command to tell data from what runs (`EhosApp.Review.Shell`) is
+  attacked with the shell's own rules, in bash and in zsh, which the Bash tool may run: a `#`
+  that is not a comment inside `$(…)#` or `(( … ))`, a subscript or `printf -v` that runs a
+  quoted `$(…)`, an assignment that changes which program a name runs, a program that a copy or
+  an alias stands in for. Two rounds of review found such a bypass in each rule written to allow
+  one more case; a rule that refuses whatever the shell expands held (#1803).
 - A parser given text from outside (a release's notes, a document) has a bound on its size and
   its time, together for all the texts one command reads, and catches what it raises: 4 KB of
   nested brackets kept EarmarkParser busy for 13 seconds, a byte that is not UTF-8 raised, and

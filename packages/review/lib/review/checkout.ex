@@ -1,0 +1,176 @@
+defmodule Review.Checkout do
+  @moduledoc """
+  What `Review.EhOs` asks of another repository's checkout, as a way out, so that its tests can
+  say what the checkout holds and what its gate answers (T-20).
+  """
+
+  @doc """
+  The repository's main working tree, the first one `git worktree list` names, for the working
+  tree `dir`: what it has checked out judges every worktree of it. `{:error, message}` when git
+  fails or the repository is bare.
+  """
+  @callback main_worktree(dir :: Path.t()) :: {:ok, Path.t()} | {:error, String.t()}
+
+  @doc """
+  The URL of the remote `origin` of the checkout `dir`, or `nil` when it has none.
+  """
+  @callback origin(dir :: Path.t()) :: String.t() | nil
+
+  @doc """
+  Runs eh-os's review gate, `mix ehos.review gate`, in the checkout `main`, with the hook's input
+  `json` on its standard input, as eh-os's own hook does. Returns `:ok` when it lets the command
+  through (status 0), `:refused` when it refuses it (status 2), and `{:error, reason}` when it
+  did not answer in time, could not start, or failed in any other way. Its output is not
+  returned: it names commands built from another repository's settings (ehos-tools#848).
+  """
+  @callback gate(main :: Path.t(), json :: String.t()) ::
+              :ok | :refused | {:error, :timeout | :not_installed | {:exit, pos_integer()}}
+
+  # The hook has 120 seconds, and lets the command through after them. Before this wait, the gate
+  # checks the plugins with two calls to `claude` of up to 20 seconds each: 40 + 60 leaves 20
+  # for Mix to start. Raise neither without the other.
+  @doc "How long `gate/2` waits for eh-os's gate, in seconds."
+  @spec timeout_seconds() :: pos_integer()
+  def timeout_seconds, do: 60
+end
+
+defmodule Review.CheckoutImpl do
+  @moduledoc false
+  @behaviour Review.Checkout
+
+  # The hook's input goes in a file only this user reads, never on a command line, which every
+  # user of the machine can read; `exec` keeps mix under the timeout, and a failed `cd` exits 3.
+  # Mix's own variables are unset, so that ehos-tools' build settings do not reach eh-os's.
+  @script ~s(cd "$1" || exit 3; exec mix ehos.review gate < "$2")
+  @mix_variables ~w(MIX_ENV MIX_EXS MIX_BUILD_PATH MIX_DEPS_PATH MIX_TARGET)
+
+  @impl true
+  def main_worktree(dir) do
+    with {:ok, list} <- git(dir, ["worktree", "list", "--porcelain"]) do
+      first_worktree(
+        Regex.run(~r/\Aworktree (.+)\n(bare$)?/m, list, capture: :all_but_first),
+        dir
+      )
+    end
+  end
+
+  defp first_worktree([main], _dir), do: {:ok, main}
+
+  defp first_worktree([main, "bare"], _dir),
+    do: {:error, "#{main} is a bare repository, with no working tree to judge"}
+
+  defp first_worktree(nil, dir),
+    do: {:error, "`git worktree list` named no main working tree for #{dir}"}
+
+  @impl true
+  def origin(dir) do
+    case git(dir, ["remote", "get-url", "origin"]) do
+      {:ok, url} -> url
+      {:error, _message} -> nil
+    end
+  end
+
+  @impl true
+  def gate(main, json), do: gate(main, json, Review.Checkout.timeout_seconds() * 1000)
+
+  @doc false
+  # The same, waiting `timeout` milliseconds.
+  @spec gate(Path.t(), String.t(), pos_integer()) ::
+          :ok | :refused | {:error, :timeout | :not_installed | {:exit, pos_integer()}}
+  def gate(main, json, timeout) do
+    case System.find_executable("env") do
+      nil -> {:error, :not_installed}
+      env -> with_input(json, &run(env, main, &1, timeout))
+    end
+  end
+
+  # The file is made in a directory of its own that only this user can enter, before the file
+  # exists, so that no other user can open it in the moment before it is closed to them. The
+  # directory's name is random, so that no other user makes it first, and one left by a run that
+  # was killed never stops the next.
+  defp with_input(json, fun) do
+    name = Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+    dir = Path.join(System.tmp_dir!(), "ehos-tools-review-gate-" <> name)
+    File.mkdir!(dir)
+
+    try do
+      File.chmod!(dir, 0o700)
+      path = Path.join(dir, "input.json")
+      File.write!(path, json, [:exclusive])
+      fun.(path)
+    after
+      File.rm_rf(dir)
+    end
+  end
+
+  defp run(env, main, input, timeout) do
+    unset = Enum.flat_map(@mix_variables, &["-u", &1])
+
+    port =
+      Port.open({:spawn_executable, env}, [
+        :binary,
+        :exit_status,
+        :hide,
+        :stderr_to_stdout,
+        args: unset ++ ["sh", "-c", @script, "sh", main, input]
+      ])
+
+    deadline = System.monotonic_time(:millisecond) + timeout
+    wait(port, deadline)
+  end
+
+  # The time left is read before each receive: a message already waiting is taken before `after`,
+  # so a gate that keeps writing would otherwise outlast its deadline.
+  defp wait(port, deadline),
+    do: wait(port, deadline, deadline - System.monotonic_time(:millisecond))
+
+  defp wait(port, _deadline, left) when left <= 0, do: kill(port)
+
+  defp wait(port, deadline, left) do
+    receive do
+      {^port, {:data, _output}} -> wait(port, deadline)
+      {^port, {:exit_status, 0}} -> :ok
+      {^port, {:exit_status, 2}} -> :refused
+      {^port, {:exit_status, status}} -> {:error, {:exit, status}}
+    after
+      left -> kill(port)
+    end
+  end
+
+  # Kills the shell that became mix, unless its exit is already known, since its pid may belong
+  # to another process by now; what the port still sends is taken out of the mailbox.
+  defp kill(port) do
+    receive do
+      {^port, {:exit_status, _status}} -> flush(port)
+    after
+      0 -> kill_running(port)
+    end
+  end
+
+  defp kill_running(port) do
+    with {:os_pid, pid} <- Port.info(port, :os_pid),
+         kill when is_binary(kill) <- System.find_executable("kill") do
+      System.cmd(kill, ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+    end
+
+    Port.close(port)
+    flush(port)
+  catch
+    :error, :badarg -> flush(port)
+  end
+
+  defp flush(port) do
+    receive do
+      {^port, _message} -> flush(port)
+    after
+      0 -> {:error, :timeout}
+    end
+  end
+
+  defp git(dir, args) do
+    case System.cmd("git", ["-C", dir | args], stderr_to_stdout: true) do
+      {output, 0} -> {:ok, String.trim(output)}
+      {_output, status} -> {:error, "`git #{Enum.join(args, " ")}` exited with #{status}"}
+    end
+  end
+end

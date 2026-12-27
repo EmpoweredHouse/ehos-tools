@@ -33,6 +33,7 @@ System.delete_env("PULL_REQUEST_BODY")
 Hammox.defmock(EhosApp.EnvMock, for: EhosApp.Env)
 Hammox.defmock(EhosApp.ClaudeMock, for: EhosApp.Claude)
 Hammox.defmock(EhosApp.CommandMock, for: EhosApp.Command)
+Hammox.defmock(EhosApp.OtherRepositoryMock, for: EhosApp.Review.OtherRepository)
 
 # The tests of a generated project (`test/generated_project/`) need one, its dependencies and its
 # database: CI's `e2e` job runs them, after `ehosctl init`.

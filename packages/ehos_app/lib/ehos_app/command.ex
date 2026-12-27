@@ -39,9 +39,14 @@ defmodule EhosApp.CommandImpl do
     gather(port, [], System.monotonic_time(:millisecond) + @timeout)
   end
 
-  defp gather(port, output, deadline) do
-    left = max(deadline - System.monotonic_time(:millisecond), 0)
+  # The time left is read before each receive: a message already waiting is taken before `after`,
+  # so a program that keeps writing would otherwise outlast its deadline.
+  defp gather(port, output, deadline),
+    do: gather(port, output, deadline, deadline - System.monotonic_time(:millisecond))
 
+  defp gather(port, _output, _deadline, left) when left <= 0, do: kill(port)
+
+  defp gather(port, output, deadline, left) do
     receive do
       {^port, {:data, data}} -> gather(port, [output | data], deadline)
       {^port, {:exit_status, 0}} -> {:ok, IO.iodata_to_binary(output)}
