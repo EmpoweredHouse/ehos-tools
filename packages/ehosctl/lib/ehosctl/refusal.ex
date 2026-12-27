@@ -47,7 +47,7 @@ defmodule Ehosctl.Refusal do
              wider_than_asked domain_not_asked too_many_callers no_hosts hosts_changed
              callers_changed callers_not_held already_open already_ended too_many_sessions
              no_database outside_installation session_refused not_outside binding_ends
-             no_github_app enterprise_required no_second_factor)
+             no_github_app enterprise_required no_second_factor taken two_keys not_enabled)
   @invalid ~w(invalid repository_required rejected invalid_image too_large across_the_line
               schema_too_long
               schema_too_long_elsewhere schema_reserved idempotency_key_required idempotency_key_invalid

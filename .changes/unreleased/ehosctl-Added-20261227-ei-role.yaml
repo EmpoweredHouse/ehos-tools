@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl install` and `ehosctl upgrade` take `--ei`, which runs EHOS's role `ei`, and `--no-ei`, which stops it. With neither, they keep the role as it runs, and so do the commands that change the list of databases outside the installation: before, each of them stopped a role that somebody had turned on with Helm. They print the address of the role, say if it needs a DNS record, and tell you once on each machine to back up the pseudonym key. `ehosctl server handover` names that key too.
+time: 2026-12-27T23:21:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

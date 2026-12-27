@@ -17,6 +17,7 @@ defmodule EhosPlatform.Secret do
     * `:owner`: the recovery kit of the company that owns the installation alone (T-36);
     * `:own`: the person alone;
     * `:one_person`: the one person it is for;
+    * `:recipient`: the recipient of the role `ei` it is for, a system outside the installation;
     * `:cluster`: nobody, the cluster keeps it;
     * `:none`: nobody, it ends with the session or within 10 minutes;
     * `:public`: anyone may have it.
@@ -45,6 +46,7 @@ defmodule EhosPlatform.Secret do
           | :openbao_key
           | :second_factor_key
           | :ei_pseudonym_key
+          | :ei_key_file
           | :console_tls_key
           | :refresh_token
           | :cached_credentials
@@ -56,7 +58,15 @@ defmodule EhosPlatform.Secret do
           | :trusted_ca
 
   @type keeper ::
-          :shared | :shared_and_owner | :owner | :own | :one_person | :cluster | :none | :public
+          :shared
+          | :shared_and_owner
+          | :owner
+          | :own
+          | :one_person
+          | :recipient
+          | :cluster
+          | :none
+          | :public
 
   @type t :: %__MODULE__{
           kind: kind(),
@@ -197,6 +207,13 @@ defmodule EhosPlatform.Secret do
         "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put the older key back.",
       guide: @pseudonym
     },
+    ei_key_file: %{
+      label: "Key file",
+      weight:
+        "With the key file, a person can read what production applications export to the recipient, until its key ends.",
+      keeper: :recipient,
+      note: "EHOS gives it one time. If you lose it, remove the key and add another one."
+    },
     console_tls_key: %{
       label: "Console TLS key",
       weight: "With the TLS key of the console, a person can answer as the console.",
@@ -254,7 +271,8 @@ defmodule EhosPlatform.Secret do
     owner:
       "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share.",
     own: "Keep it to yourself. Do not share it.",
-    one_person: "Give it only to that person."
+    one_person: "Give it only to that person.",
+    recipient: "Give it only to the recipient. Then remove it from this computer."
   }
 
   @doc """

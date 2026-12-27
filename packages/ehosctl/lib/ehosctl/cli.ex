@@ -51,6 +51,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.Roles,
     Ehosctl.RoleBindings,
     Ehosctl.AssistantClients,
+    Ehosctl.EiRecipients,
     Ehosctl.Trusts,
     Ehosctl.GitHubAccounts,
     Ehosctl.Audit,

@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl ei-recipients` lists the recipients of EHOS's role `ei`, the systems outside the installation that read what production applications export, with the end of each key. `add` and `keys add` make a key and write its key file, readable only by you; `ehosctl` prints nothing of the private key and writes over no file. `remove` and `keys remove` ask first, unless `--yes`. A new recipient needs an Enterprise license.
+time: 2026-12-27T23:20:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

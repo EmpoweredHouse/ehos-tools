@@ -28,6 +28,7 @@ defmodule EhosPlatform.SecretTest do
              :openbao_key,
              :second_factor_key,
              :ei_pseudonym_key,
+             :ei_key_file,
              :console_tls_key,
              :refresh_token,
              :cached_credentials,
@@ -49,6 +50,7 @@ defmodule EhosPlatform.SecretTest do
                :owner,
                :own,
                :one_person,
+               :recipient,
                :cluster,
                :none,
                :public
@@ -74,6 +76,7 @@ defmodule EhosPlatform.SecretTest do
              openbao_key: "OpenBao's key",
              second_factor_key: "Key of second factors",
              ei_pseudonym_key: "Pseudonym key",
+             ei_key_file: "Key file",
              console_tls_key: "Console TLS key",
              refresh_token: "Sign-in",
              cached_credentials: "Cached credentials",
@@ -102,6 +105,7 @@ defmodule EhosPlatform.SecretTest do
              refresh_token: :own,
              pull_credential: :shared_and_owner,
              invitation_link: :one_person,
+             ei_key_file: :recipient,
              ca_key: :cluster,
              acme_account_key: :cluster,
              acme_dns_account: :cluster,
@@ -149,6 +153,11 @@ defmodule EhosPlatform.SecretTest do
                 "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. " <>
                 "If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put the older key back.\nThe installation guide says how: " <>
                 @pseudonym}
+
+    assert warning(:ei_key_file) ==
+             {"With the key file, a person can read what production applications export to the recipient, until its key ends.",
+              "Give it only to the recipient. Then remove it from this computer. " <>
+                "EHOS gives it one time. If you lose it, remove the key and add another one."}
 
     assert warning(:shared_ssh_key) ==
              {"The shared SSH key gives a shell on the server, as root, to each person who holds it.",

@@ -1,7 +1,8 @@
 defmodule Ehosctl.PrivateFile do
   @moduledoc """
   Files only the user can read, in directories only the user can write to: the configuration
-  (T-07) and the sign-ins (T-08).
+  (T-07) and the sign-ins (T-08). And a file only the user can read wherever they asked for it,
+  made before the secret it is for (`create/1`).
   """
 
   import Bitwise
@@ -108,4 +109,63 @@ defmodule Ehosctl.PrivateFile do
   """
   @spec write(Path.t(), iodata()) :: :ok | {:error, File.posix()}
   defdelegate write(file, contents), to: EhosPlatform.PrivateFile
+
+  @typedoc "A file that `create/1` made and holds open: its path and its device."
+  @type created :: {Path.t(), :file.fd()}
+
+  @doc """
+  Makes `file`, empty and readable only by the user, for a secret that is given one time: its
+  place is certain before the secret is asked for. Then `fill/2` it, or `discard/1` it. What is at
+  `file` already, a link included, is `{:error, :eexist}`, and stays as it is.
+  """
+  @spec create(Path.t()) :: {:ok, created()} | {:error, File.posix()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def create(file) do
+    with {:ok, device} <- :file.open(file, [:write, :exclusive, :raw, :binary]) do
+      case File.chmod(file, 0o600) do
+        :ok ->
+          {:ok, {file, device}}
+
+        {:error, reason} ->
+          discard({file, device})
+          {:error, reason}
+      end
+    end
+  end
+
+  @doc """
+  Writes `contents` to the file that `create/1` made, and closes it. They go to that file alone:
+  when it is at its path no more, nothing is written, not to what took its place either, and the
+  answer is `{:error, :enoent}`. After an error, `discard/1` it.
+  """
+  @spec fill(created(), iodata()) :: :ok | {:error, File.posix()}
+  def fill({_file, device} = created, contents) do
+    with true <- in_place?(created) || {:error, :enoent},
+         :ok <- :file.write(device, contents),
+         :ok <- :file.sync(device),
+         do: :file.close(device)
+  end
+
+  @doc "Closes the file that `create/1` made and removes it, unless something took its place."
+  @spec discard(created()) :: :ok
+  # sobelow_skip ["Traversal.FileModule"]
+  def discard({file, device} = created) do
+    if in_place?(created), do: File.rm(file)
+    _closed = :file.close(device)
+    :ok
+  end
+
+  defp in_place?({file, device}) do
+    with {:ok, created} <- :file.read_file_info(device),
+         {:ok, there} <- :file.read_link_info(file) do
+      identity(created) == identity(there)
+    else
+      {:error, _reason} -> false
+    end
+  end
+
+  defp identity(info) do
+    %File.Stat{major_device: device, inode: inode} = File.Stat.from_record(info)
+    {device, inode}
+  end
 end
