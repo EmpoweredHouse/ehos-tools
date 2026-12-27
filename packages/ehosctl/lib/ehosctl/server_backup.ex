@@ -177,16 +177,21 @@ defmodule Ehosctl.ServerBackup do
   end
 
   # Under the Lease: what runs is read here, so that nothing changes it before the dump. No other
-  # backup runs now, so each partial file is of one that stopped.
+  # backup runs now, so each partial file is of one that stopped. At the end this may not hold, if
+  # the Lease was lost, so `written/3` removes its own file alone.
   defp copied(copy, lease, opts) do
     partial_removed(copy.dir)
 
     with {:ok, installed} <- Install.installed(copy.name, opts),
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),
-         copy = named(copy, installed, ehos, postgresql),
-         {:ok, dumped} <-
-           BackupPod.with_pod(copy.platform, postgresql, fn -> dumped(copy) end),
+         do: copy |> named(installed, ehos, postgresql) |> written(installed, lease)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp written(copy, installed, lease) do
+    with {:ok, dumped} <-
+           BackupPod.with_pod(copy.platform, copy.postgresql, fn -> dumped(copy) end),
          copy = Map.merge(copy, dumped),
          :ok <- read_back(copy),
          {:ok, copy} <- published(copy) do
@@ -194,7 +199,7 @@ defmodule Ehosctl.ServerBackup do
       {:ok, %{text: text(copy), json: json(copy, warnings), warnings: warnings}}
     end
   after
-    partial_removed(copy.dir)
+    File.rm(copy.part)
   end
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -254,16 +259,17 @@ defmodule Ehosctl.ServerBackup do
 
   defp path, do: Ehosctl.SystemEnv.current().all()["PATH"] || "/usr/bin:/bin"
 
-  # A sink that fails ends the source too, so the sink is asked first.
+  # A sink that fails ends the source too, or leaves it to wait until the time limit, so the sink
+  # is asked first. One that the limit stopped has no status.
+  defp whole(%{sink: {status, printed}}) when is_integer(status) and status != 0,
+    do: stopped("age stopped with status #{status}.", [{"age", printed}])
+
   defp whole(%{sha256: nil, source: {_status, printed}}),
     do:
       stopped(
         "No data of EHOS's database arrived for #{div(@idle, 60_000)} minutes.",
         [{"kubectl", said(printed)}]
       )
-
-  defp whole(%{sink: {status, printed}}) when status != 0,
-    do: stopped("age stopped with status #{status}.", [{"age", printed}])
 
   defp whole(%{source: {status, printed}}) when status != 0,
     do:
@@ -331,12 +337,22 @@ defmodule Ehosctl.ServerBackup do
     with {:ok, sha256} <- file_sha256(copy.part),
          :ok <- File.rename(copy.part, copy.file),
          copy = Map.merge(copy, %{sha256: sha256, about: Path.rootname(copy.file) <> ".json"}),
-         :ok <- PrivateFile.write(copy.about, Output.pretty_json(about(copy)) <> "\n") do
+         :ok <- described(copy) do
       {:ok, copy}
     else
       {:error, reason} ->
         {:error, :failed,
          "ehosctl cannot write the backup in #{copy.dir}: #{:file.format_error(reason)}."}
+    end
+  end
+
+  # A copy with no JSON beside it would look like one of a command that succeeded.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp described(copy) do
+    with {:error, reason} <-
+           PrivateFile.write(copy.about, Output.pretty_json(about(copy)) <> "\n") do
+      File.rm(copy.file)
+      {:error, reason}
     end
   end
 

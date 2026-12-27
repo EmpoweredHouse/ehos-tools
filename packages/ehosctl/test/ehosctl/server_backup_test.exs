@@ -267,6 +267,8 @@ defmodule Ehosctl.ServerBackupTest do
         {%{source: {0, ""}}, "What arrived is not what the pod sent."},
         {%{sha256: sha256("half")}, "What arrived is not what the pod sent."},
         {%{sink: {1, "no space left"}, source: {141, ""}}, "age stopped with status 1."},
+        {%{sha256: nil, sink: {1, "no space left"}, source: {nil, ""}},
+         "age stopped with status 1."},
         {%{copier: {1, "tee: failed"}}, "tee stopped with status 1."},
         {%{sha256: nil, source: {nil, ""}, sink: {nil, ""}},
          "No data of EHOS's database arrived for 5 minutes."}
@@ -296,6 +298,20 @@ defmodule Ehosctl.ServerBackupTest do
         assert File.ls!(backups) == []
       end
     end
+  end
+
+  test "leaves no copy when the JSON beside it cannot be written", %{
+    opts: opts,
+    backups: backups
+  } do
+    about = "ehos-acme-0.48.0-20261226T100000Z.json"
+
+    mock_stream(fn _sink, _env -> File.mkdir_p!(Path.join([backups, about, "in the way"])) end)
+    mock_read_back(@dump)
+
+    assert {1, "", stderr} = ehosctl(@backup, opts)
+    assert stderr =~ "ehosctl cannot write the backup in #{backups}"
+    assert File.ls!(backups) == [about]
   end
 
   test "is refused, with no pod made, for a database EHOS's chart did not make", %{
@@ -404,7 +420,10 @@ defmodule Ehosctl.ServerBackupTest do
   end
 
   defp refute_cluster,
-    do: stub(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit -> flunk("ran #{inspect(args)}") end)
+    do:
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit ->
+        flunk("ran #{inspect(args)}")
+      end)
 
   defp answer(["get", "deployment" | _rest], cluster) do
     key = %{"name" => cluster.secret || "ehos-governance-db-app", "key" => "uri"}
