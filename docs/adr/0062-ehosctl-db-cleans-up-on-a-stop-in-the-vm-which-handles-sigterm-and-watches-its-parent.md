@@ -56,9 +56,9 @@ keep, and the commands that hold something open are the only ones that need it.
   `:gen_event.swap_sup_handler/3`, so SIGTERM becomes a message, and a failure of the handler
   reaches the process and counts as a stop; SIGUSR1 and SIGQUIT keep OTP's behaviour;
 - runs a shell loop that reads the VM's parent each second (`/proc/<pid>/stat` on Linux, `ps` on
-  macOS) and ends when it changes or is `init`, or when the VM is gone. `kill -0 <launcher>` would
-  not do: a launcher that ended stays a zombie, which `kill -0` finds, until its own parent reaps
-  it;
+  macOS) and ends when it changes, or when the VM is gone. A first parent of 1 is watched like any
+  other, since the launcher is process 1 in a container. `kill -0 <launcher>` would not do: a
+  launcher that ended stays a zombie, which `kill -0` finds, until its own parent reaps it;
 - tells the command `{Ehosctl.Stop, :stopped}` on either, and gives OTP's handler back when the
   command ends.
 
@@ -84,12 +84,16 @@ program that SIGTERM stopped. The update notice stays silent after a stop.
 - Bad, because SIGTERM to a whole process group while a wait runs at a terminal on macOS also ends
   `script`, which leaves the terminal raw; `stty sane` restores it. util-linux's `script` 2.41
   gives the terminal back on SIGTERM. Accepted in the plan's red team.
+- Bad, because a launcher that ends before the command arms the stop looks like a launcher that is
+  process 1, as in a container, so that stop is missed. The window is the VM's start, before the
+  session opens; the session then lasts until its time to live, as without this decision.
 - Neutral: the loop forks `ps` or `sed` and `sleep` once a second while a data session is open.
 
 ### Confirmation
 
 - `Ehosctl.StopTest`: in a VM of its own whose parent is a shell, SIGTERM to the VM and the end of
-  the shell are each a stop, and the loop ends with the VM. Each case fails without its part.
+  the shell are each a stop, and the loop ends with the VM; a VM whose parent is 1 from the start
+  is not stopped until SIGTERM. Each case fails without its part.
 - `Ehosctl.RunnerTest`: in a pseudo-terminal, a stop ends the program, also one that ignores
   SIGTERM or has not started yet, and the terminal is back in canonical mode.
 - `Ehosctl.DbConnectTest`: a stop during the wait, before it, or while `psql` runs, ends the

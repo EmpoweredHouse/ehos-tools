@@ -37,14 +37,30 @@ defmodule Ehosctl.StopTest do
     assert eventually(fn -> watching(vm) end) == false
   end
 
-  # A VM of its own, whose parent is a shell, with its standard output a pipe to `cat`. It arms
-  # the stop, writes `armed` and its pid to `out`, and writes `stopped` there when told of a stop,
-  # then halts; with no stop in 15 seconds, it halts without the word.
-  defp start(tmp_dir) do
+  # As in a container whose first process is the launcher: the VM's parent is 1 from its start,
+  # and stays 1 while the VM lives, so that is no stop.
+  test "a parent that is 1 from the start is no stop", %{tmp_dir: tmp_dir} do
+    {launcher, out} = start(tmp_dir, :orphan)
+    assert_receive {^launcher, {:exit_status, 0}}, 15_000
+    vm = armed(out)
+
+    Process.sleep(2_500)
+    assert read(out) == "armed #{vm}\n"
+
+    signal("-TERM", vm)
+    assert stopped(out) == "armed #{vm}\nstopped\n"
+  end
+
+  # A VM of its own, whose parent is a shell, with its standard output a pipe to `cat`; or, as
+  # `:orphan`, started in the background of a shell that ends at once, so that its parent is 1
+  # (or the system's subreaper) before it arms. It arms the stop, writes `armed` and its pid to
+  # `out`, and writes `stopped` there when told of a stop, then halts; with no stop in 15 seconds,
+  # it halts without the word.
+  defp start(tmp_dir, shape \\ :child) do
     out = Path.join(tmp_dir, "out")
 
     eval =
-      ~S|application:ensure_all_started(elixir), | <>
+      ~S|application:ensure_all_started(elixir), timer:sleep(500), | <>
         ~S|ok = 'Elixir.Ehosctl.StopImpl':arm(), | <>
         ~S|Out = os:getenv("OUT"), | <>
         ~S|ok = file:write_file(Out, ["armed ", os:getpid(), "\n"]), | <>
@@ -60,7 +76,11 @@ defmodule Ehosctl.StopTest do
       "OUT" => out
     }
 
-    vm = ~S("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" | cat)
+    vm =
+      case shape do
+        :child -> ~S("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" | cat)
+        :orphan -> ~S|("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" </dev/null >/dev/null 2>&1 &)|
+      end
 
     launcher =
       Port.open({:spawn_executable, "/bin/sh"}, [

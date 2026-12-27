@@ -36,14 +36,20 @@ defmodule Ehosctl.StopImpl do
 
   alias Ehosctl.StopImpl.Handler
 
+  # A watcher that fails before it is armed raises here, rather than leaving the command waiting.
   @impl true
   def arm do
     caller = self()
     ref = make_ref()
-    spawn(fn -> watch(caller, ref) end)
+    {watcher, monitor} = spawn_monitor(fn -> watch(caller, ref) end)
 
     receive do
-      {^ref, :armed} -> :ok
+      {^ref, :armed} ->
+        Process.demonitor(monitor, [:flush])
+        :ok
+
+      {:DOWN, ^monitor, :process, ^watcher, reason} ->
+        raise "ehosctl could not watch for a stop: #{inspect(reason)}"
     end
   end
 
@@ -91,20 +97,19 @@ defmodule Ehosctl.StopImpl do
 
   # The VM's parent is read where every system has it: `/proc` on Linux, where `ps` may be
   # BusyBox's, which takes no `-p`; `ps` on macOS. The loop ends when the parent is no longer the
-  # one it first read, or is already `init`, as when the launcher ended before ehosctl started to
-  # watch, or when the VM is gone. It asks again each second: an exit that the parent's death
-  # would send does not exist, and `kill -0` still finds a parent that ended until its own parent
-  # reaps it.
+  # one it first read, or when the VM is gone. A first parent of 1 is watched like any other: in a
+  # container, the launcher is process 1, and a launcher that ended before ehosctl started to
+  # watch looks the same. It asks again each second: an exit that the parent's death would send
+  # does not exist, and `kill -0` still finds a parent that ended until its own parent reaps it.
   @parent ~S"""
   parent() {
     if [ -r "/proc/$1/stat" ]; then
       sed 's/.*) [^ ]* \([0-9]*\).*/\1/' "/proc/$1/stat"
     else
-      ps -o ppid= -p "$1" | tr -d ' '
+      ps -o ppid= -p "$1" 2>/dev/null | tr -d ' '
     fi
   }
-  first=$(parent "$1") || exit 0
-  [ -n "$first" ] && [ "$first" -ne 1 ] || exit 0
+  first=$(parent "$1") && [ -n "$first" ] || exit 0
   while now=$(parent "$1") && [ "$now" = "$first" ]; do sleep 1; done
   """
 
