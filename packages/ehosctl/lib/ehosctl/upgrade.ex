@@ -182,18 +182,8 @@ defmodule Ehosctl.Upgrade do
       |> Enum.sort()
       |> Enum.map_join(fn {key, value} -> " --sign-in-#{key} #{value}" end)
 
-    four_eyes =
-      case Install.given_four_eyes(parsed) do
-        nil -> ""
-        given -> " " <> Install.four_eyes_argument(given)
-      end
-
-    role =
-      case Install.given_ei(parsed) do
-        nil -> ""
-        given -> " " <> Install.ei_argument(given)
-      end
-
+    four_eyes = parsed |> Install.given_four_eyes() |> Install.four_eyes_argument() |> spaced()
+    role = parsed |> Install.given_ei() |> Install.ei_argument() |> spaced()
     mail = Install.mail_arguments(Install.given_mail(parsed))
     mail = if parsed.flags[:no_mail], do: mail <> " --no-mail", else: mail
 
@@ -568,6 +558,10 @@ defmodule Ehosctl.Upgrade do
   defp and_list([only]), do: only
   defp and_list([first, second]), do: "#{first} and #{second}"
   defp and_list([first | rest]), do: "#{first}, #{and_list(rest)}"
+
+  # A flag as it follows a command, after a space; nothing for one not given.
+  defp spaced(""), do: ""
+  defp spaced(flag), do: " " <> flag
 
   defp domain_arguments(parsed) do
     given =

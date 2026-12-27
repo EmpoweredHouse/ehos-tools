@@ -16,9 +16,9 @@ defmodule Ehosctl.ServerHandover do
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
   writes nothing and reads no secret's value. What it says is built as data first, `facts/2` and
   then `sections/1`, whose commands `pasted/1` filters once for the words and `--json` (T-28). The secrets it names are
-  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key and the key of second
-  factors are not ones it hands over, since the person reads them from the cluster, and the copy
-  outside the server is a backup.
+  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key, the key of second factors and
+  the pseudonym key of the role `ei` are not ones it hands over, since the person reads them from
+  the cluster, and the copy outside the server is a backup.
   """
 
   @behaviour Ehosctl.Command

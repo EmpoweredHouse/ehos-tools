@@ -660,9 +660,10 @@ defmodule Ehosctl.InstallTest do
                  --ei                               Run the role ei. A recipient, a system
                                                     outside the installation, reads through
                                                     it what production applications export.
-                                                    To add a recipient, the installation
-                                                    needs an Enterprise license. Needs EHOS
-                                                    0.50.0 or later.
+                                                    Make sure first that your data processing
+                                                    agreement covers it. To add a recipient,
+                                                    the installation needs an Enterprise
+                                                    license. Needs EHOS 0.50.0 or later.
                  --no-ei                            Stop the role ei: no recipient can read.
                                                     The recipients, their keys and the
                                                     pseudonym key stay.

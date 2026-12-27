@@ -23,6 +23,8 @@ ehosctl ei-recipients remove "Empowered Intelligence"
   [Run the role `ei`](install.md#run-the-role-ei) says.
 - You must hold the role `ehos.administrator` for the whole platform. Without it, EHOS refuses each
   command and records the refusal.
+- Production data leaves the installation to a recipient. Make sure first that the data processing
+  agreement of your company covers the recipient. EHOS does not check this.
 - To add a recipient, the installation needs an Enterprise license that turns on the feature
   `empowered_intelligence_export`. [The license of the installation](license.md) tells how to get
   one.
@@ -42,12 +44,15 @@ If the Enterprise license ends, a recipient reads until its last key ends.
 
 ## Add a recipient
 
-1. Select a file for the key that no file has yet, on your own computer.
+1. Select a path on your own computer where no file exists.
 2. Run `ehosctl ei-recipients add NAME --key-file PATH`. NAME is a name that you select, such as the
    name of the system.
 3. Give the file, over a private channel, to the person who connects the recipient. In Empowered
    Intelligence, that person connects the installation with this file.
-4. Remove the file from your computer.
+4. If the installation uses its own CA, give the person the certificate of the CA too. The recipient
+   must trust it before it can read. Send the SHA-256 fingerprint of the certificate over another
+   channel. The installation administrator has the file, `~/.ehos/<installation>/ca.crt`.
+5. Remove the key file from your computer.
 
 `ehosctl` prints the place of the file, the id of the key, its end and the address of the role:
 
@@ -64,6 +69,8 @@ If the Enterprise license ends, a recipient reads until its last key ends.
 
 - `ehosctl` makes the file, readable only by you, before it asks EHOS for the key. It writes over no
   file. The file holds the private key, and `ehosctl` prints it nowhere else.
+- Most USB sticks keep no permissions of files, so they cannot protect the file. There, `ehosctl`
+  makes no file, and EHOS makes no key.
 - A key lives 365 days. `--expires-in-days` gives another number, from 1 to 365.
 - If the license in force does not turn on the feature, EHOS refuses as `enterprise_required`.
 - If EHOS does not answer, a key can exist that nobody has. `ehosctl` then says how to find it.

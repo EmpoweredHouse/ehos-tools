@@ -298,7 +298,11 @@ includes a value that a person set with Helm.
 
 A system outside the installation, such as Empowered Intelligence, can read what production
 applications export. Such a system is a recipient, and it reads through the role `ei` of EHOS. EHOS
-runs the role only after you turn it on. The role needs EHOS 0.50.0 or later.
+runs the role only after you turn it on. The role needs EHOS 0.50.0 or later, and adds 2 pods to the
+cluster.
+
+Production data then leaves the installation. Before you turn the role on, make sure that the data
+processing agreement of your company covers the recipient. EHOS does not check this.
 
 1. If the installation runs the newest release of EHOS, run
    `ehosctl install --installation acme --ei`. If a newer release is there, run
@@ -312,9 +316,12 @@ runs the role only after you turn it on. The role needs EHOS 0.50.0 or later.
 `ehosctl` prints the address of the role, `https://ei.<host>/`, after each install. A host of
 sslip.io needs no DNS record, and the DNS records of public certificates cover the address.
 
-`install` and `upgrade` keep the role as it runs unless you give `--ei` or `--no-ei`. `--no-ei` stops
-the role, and no recipient can read. The recipients, their keys and the pseudonym key stay, so
-they read again after you turn the role on. A recipient then starts an interrupted read again.
+`install` and `upgrade` keep the role on or off unless you give `--ei` or `--no-ei`. They also keep the
+names of its Secrets, and no other value under `ei` that a person set with Helm.
+
+`--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
+stay, so they read again after you turn the role on. A recipient then starts an interrupted read
+again.
 
 If you move EHOS to another host, the address of the role changes too. Each key file names the old
 address, so [give each recipient a new key](ei-recipients.md#give-a-recipient-a-new-key).

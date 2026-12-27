@@ -1308,8 +1308,9 @@ defmodule Ehosctl.Install do
         long: "--ei",
         help:
           "Run the role ei. A recipient, a system outside the installation, reads through it " <>
-            "what production applications export. To add a recipient, the installation needs an " <>
-            "Enterprise license. Needs EHOS #{@ei_since} or later."
+            "what production applications export. Make sure first that your data processing " <>
+            "agreement covers it. To add a recipient, the installation needs an Enterprise " <>
+            "license. Needs EHOS #{@ei_since} or later."
       ],
       no_ei: [
         long: "--no-ei",
