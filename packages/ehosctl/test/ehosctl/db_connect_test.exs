@@ -997,9 +997,13 @@ defmodule Ehosctl.DbConnectTest do
     :ok
   end
 
+  # Ends also once the command has, so that a command that never waits leaves no poller behind.
   defp waiting(command) do
     case Process.info(command, :current_function) do
       {:current_function, {Ehosctl.Db, :wait, 5}} ->
+        :ok
+
+      nil ->
         :ok
 
       _elsewhere ->

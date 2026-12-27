@@ -171,23 +171,23 @@ defmodule Ehosctl.RunnerImpl do
   # made it lead, so a pager or a shell that it started ends with it. SIGTERM goes to `script`
   # itself only when no program came within 2 seconds: it ends BSD's `script` before it gives the
   # person's terminal back, and leaves it raw. SIGKILL follows after a deadline, for a program
-  # that ignores SIGTERM, and `script` with it. A `script` that ended before the stop was read gets
-  # no signal, since its pid may be another process's by now. The stop is sent again once `script`
+  # that ignores SIGTERM, and `script` with it. A `script` that has ended before its program is found
+  # gets no signal, since its pid may be another process's by now. The stop is sent again once `script`
   # has ended, for the caller.
   @stop_deadline_ms 5_000
 
   defp stopping(port, script) do
-    receive do
-      {^port, {:exit_status, status}} ->
-        send(self(), {Ehosctl.Stop, :stopped})
-        status
-    after
-      0 -> ending(port, script)
-    end
+    status =
+      case program_of(port, script) do
+        {:ended, status} -> status
+        {:found, program} -> ending(port, script, program)
+      end
+
+    send(self(), {Ehosctl.Stop, :stopped})
+    status
   end
 
-  defp ending(port, script) do
-    program = program_of(script)
+  defp ending(port, script, program) do
     signal("-TERM", group(program, script))
     deadline = Process.send_after(self(), {__MODULE__, :deadline}, @stop_deadline_ms)
     status = stopped(port, script, program)
@@ -199,7 +199,6 @@ defmodule Ehosctl.RunnerImpl do
       0 -> :ok
     end
 
-    send(self(), {Ehosctl.Stop, :stopped})
     status
   end
 
@@ -227,19 +226,32 @@ defmodule Ehosctl.RunnerImpl do
     do: System.cmd("/bin/kill", [signal, "--", target], stderr_to_stdout: true)
 
   # The program `script` started, asked for again for up to 2 seconds while `script` has not
-  # started it yet; `nil` when it never comes. On Linux it is read from `/proc`, where `ps` may be
-  # BusyBox's; on macOS from `ps`.
-  defp program_of(script, tries \\ 40)
-  defp program_of(_script, 0), do: nil
+  # started it yet: `{:found, nil}` when it never comes, and `{:ended, status}` as soon as
+  # `script` has ended, so that its pid, which may be another process's by then, gets no signal.
+  # On Linux it is read from `/proc`, where `ps` may be BusyBox's; on macOS from `ps`.
+  defp program_of(port, script, tries \\ 40)
+  defp program_of(_port, _script, 0), do: {:found, nil}
 
-  defp program_of(script, tries) do
+  defp program_of(port, script, tries) do
+    receive do
+      {^port, {:exit_status, status}} -> {:ended, status}
+    after
+      0 -> child_of(port, script, tries)
+    end
+  end
+
+  defp child_of(port, script, tries) do
     case Enum.find(processes(), fn {_pid, parent} -> parent == script end) do
-      {pid, _parent} ->
-        pid
+      {pid, _parent} -> {:found, pid}
+      nil -> again(port, script, tries)
+    end
+  end
 
-      nil ->
-        Process.sleep(50)
-        program_of(script, tries - 1)
+  defp again(port, script, tries) do
+    receive do
+      {^port, {:exit_status, status}} -> {:ended, status}
+    after
+      50 -> program_of(port, script, tries - 1)
     end
   end
 

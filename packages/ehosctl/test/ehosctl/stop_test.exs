@@ -78,8 +78,11 @@ defmodule Ehosctl.StopTest do
 
     vm =
       case shape do
-        :child -> ~S("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" | cat)
-        :orphan -> ~S|("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" </dev/null >/dev/null 2>&1 &)|
+        :child ->
+          ~S("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" | cat)
+
+        :orphan ->
+          ~S|("$ERL" -noshell -pa "$EHOSCTL" "$ELIXIR" -eval "$EVAL" </dev/null >/dev/null 2>&1 &)|
       end
 
     launcher =

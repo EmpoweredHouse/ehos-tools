@@ -93,7 +93,8 @@ program that SIGTERM stopped. The update notice stays silent after a stop.
 
 - `Ehosctl.StopTest`: in a VM of its own whose parent is a shell, SIGTERM to the VM and the end of
   the shell are each a stop, and the loop ends with the VM; a VM whose parent is 1 from the start
-  is not stopped until SIGTERM. Each case fails without its part.
+  is not stopped until SIGTERM. Each case fails without its part, the last where an orphan's
+  parent is 1 and not a subreaper, as on macOS.
 - `Ehosctl.RunnerTest`: in a pseudo-terminal, a stop ends the program, also one that ignores
   SIGTERM or has not started yet, and the terminal is back in canonical mode.
 - `Ehosctl.DbConnectTest`: a stop during the wait, before it, or while `psql` runs, ends the
