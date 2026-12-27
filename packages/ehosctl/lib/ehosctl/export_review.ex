@@ -104,7 +104,9 @@ defmodule Ehosctl.ExportReview do
       )
 
   # EHOS compares with production's document at the request. Once that one changed (`changed`), what
-  # leaves production now is not in the review, so nothing here says it.
+  # leaves production now is not in the review, so `no_view/3` and `production/4` speak of the
+  # request. The lines on each view compare with it too, as the review's notice of the change says
+  # above them (`Ehosctl.PromotionReview`).
   defp no_view(true, app, to),
     do:
       "With this version, no view of #{app} leaves the installation from #{to}. At the request, " <>
