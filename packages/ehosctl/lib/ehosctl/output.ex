@@ -13,6 +13,7 @@ defmodule Ehosctl.Output do
   | 3 | `:refused` | EHOS refused the request |
   | 4 | `:not_signed_in` | No installation is signed in to, or its sign-in has expired |
   | 5 | `:unreachable` | The installation did not answer, or what a command waited for may still change |
+  | 143 | | `ehosctl db tunnel` or `ehosctl db connect` was stopped, by SIGTERM or the end of the process that started it, and ended its data session first (`stopped/0`) |
 
   `ehosctl init` is the exception it was before: when a step fails, it exits with that step's
   own exit code.
@@ -79,6 +80,13 @@ defmodule Ehosctl.Output do
   @doc "The exit code of each kind of error."
   @spec codes() :: keyword(pos_integer())
   def codes, do: @codes
+
+  @doc """
+  The exit code of a command that was stopped and cleaned up first (`Ehosctl.Stop`): 143, as a
+  shell gives for a program that SIGTERM ended.
+  """
+  @spec stopped() :: pos_integer()
+  def stopped, do: 143
 
   @doc "The exit code of a kind of error."
   @spec code(kind()) :: pos_integer()
