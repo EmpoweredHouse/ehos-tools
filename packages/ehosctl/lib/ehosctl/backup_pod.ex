@@ -168,9 +168,9 @@ defmodule Ehosctl.BackupPod do
   `held` says whether this run still holds the Lease. It is asked before the clean-up, and again
   after one that removed something: when it does not, its refusal is returned, no pod is made, and
   no pod of a later run is removed. It is asked before each sign of life too, in another process:
-  a pod whose run lost the Lease gets none, and ends within 2 minutes. The pod and its network
-  policy are removed after it, also when `fun` raises: when that fails, a warning says so, and what
-  `fun` returned stands. `opts` may name `:sign_every`, the milliseconds between two signs.
+  a pod whose run lost the Lease gets none, and ends 2 minutes after its last one. The pod and its
+  network policy are removed after it, also when `fun` raises: when that fails, a warning says so,
+  and what `fun` returned stands. `opts` may name `:sign_every`, the milliseconds between two signs.
   """
   @spec with_pod(keyword(), String.t(), (-> :ok | refused), (job() -> result), keyword()) ::
           result | refused

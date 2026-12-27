@@ -80,7 +80,8 @@ Helm recorded.
 though it installs nothing: an install would change the database under the dump. T-58 stands as it
 is; the messages of the Lease now say "another ehosctl command". The last migration and the image
 of EHOS are read before and after the dump, and a change fails the command. A Lease that was lost
-after the pod was made, with neither changed, gives a warning, and the copy stays.
+after the pod was made, with neither changed, gives a warning, and the copy stays, if the dump
+ended before the pod did.
 
 **The end.** `ehosctl` gives the pod a sign of life every 30 seconds, and the pod ends after 2
 minutes without one. Before each sign it asks the cluster whether this run still holds the Lease,

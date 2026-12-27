@@ -1,6 +1,6 @@
 defmodule Ehosctl.BackupPodOnAClusterTest do
   # The pod of `ehosctl server backup` in a real cluster (ehos-tools#1795): what its log holds, what
-  # it reaches, and how it ends with and without ehosctl. `Ehosctl.Cluster` says how to run it. Two
+  # it reaches, and how it ends with and without ehosctl. `Ehosctl.Cluster` says how to run it. Three
   # tests wait for longer than the 2 minutes a pod lives without a sign.
   use Ehosctl.Case, async: false
 
