@@ -111,12 +111,12 @@ defmodule Ehosctl.Age do
     given
     |> Enum.reduce_while({:ok, []}, fn given, {:ok, acc} ->
       case recipient(given) do
-        {:ok, key} -> {:cont, {:ok, acc ++ [key]}}
+        {:ok, key} -> {:cont, {:ok, [key | acc]}}
         error -> {:halt, error}
       end
     end)
     |> then(fn
-      {:ok, keys} -> {:ok, Enum.uniq(keys)}
+      {:ok, keys} -> {:ok, keys |> Enum.reverse() |> Enum.uniq()}
       error -> error
     end)
   end

@@ -1968,7 +1968,8 @@ defmodule Ehosctl.Install do
         "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
         EhosPlatform.Shell.word(wanted["version"])
 
-    advice = "Once no other install of #{name} runs, run the install again, which does them"
+    advice =
+      "Once no other ehosctl command runs on #{name}, run the install again, which does them"
 
     case Keyword.get(opts, :left_after_helm) do
       nil ->

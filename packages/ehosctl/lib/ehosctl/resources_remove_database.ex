@@ -170,7 +170,7 @@ defmodule Ehosctl.ResourcesRemoveDatabase do
   # another command wrote for a database of the same name, is kept.
   defp read_first,
     do:
-      "EHOS runs without the database. Once the server answers and no other install runs, " <>
+      "EHOS runs without the database. Once the server answers and no other ehosctl command runs, " <>
         "delete the Secret. Kubernetes refuses this delete once the Secret changed since ehosctl " <>
         "read it:"
 

@@ -753,7 +753,7 @@ defmodule Ehosctl.Doctor do
       ]),
       "",
       Output.fields([
-        {"For `ehosctl server export` and `import`, which install it with mise",
+        {"For `ehosctl server export`, `import` and `backup`, which install it with mise",
          [tool_field(report.age, :unchanged)]}
       ])
     ]

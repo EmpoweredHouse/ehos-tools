@@ -314,7 +314,7 @@ defmodule Ehosctl.UpgradeTest do
                "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
                  "restarts.\n" <>
                  "What to do:\n" <>
-                 "  Once no other install of trial runs, run the install again, which does them:\n" <>
+                 "  Once no other ehosctl command runs on trial, run the install again, which does them:\n" <>
                  "  ehosctl install --installation trial --version 0.7.0\n"
     end
 

@@ -229,8 +229,8 @@ defmodule Ehosctl.ResourcesListChangeTest do
                  "ehosctl could not delete the Secret ehos-data/ehos-external-ledger of its " <>
                  "managing role:\nkubectl could not reach the cluster\n" <>
                  "What to do:\n" <>
-                 "  EHOS runs without the database. Once the server answers and no other install " <>
-                 "runs, delete the Secret. Kubernetes refuses this delete once the Secret changed " <>
+                 "  EHOS runs without the database. Once the server answers and no other ehosctl " <>
+                 "command runs, delete the Secret. Kubernetes refuses this delete once the Secret changed " <>
                  "since ehosctl read it:\n" <>
                  ~s[  printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
                  ~s["preconditions":{"resourceVersion":"41","uid":"5f1c"}}' | kubectl ] <>
@@ -272,7 +272,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
                "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
                  "restarts.\n" <>
                  "What to do:\n" <>
-                 "  Once no other install of acme runs, run the install again, which does them, " <>
+                 "  Once no other ehosctl command runs on acme, run the install again, which does them, " <>
                  "with the first command. Then, once `ehosctl resources list --installation " <>
                  "acme` no longer lists ledger, delete the Secret ehos-data/ehos-external-ledger " <>
                  "of its managing role with the second. Kubernetes refuses that delete once the " <>
@@ -301,7 +301,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
       assert stderr ==
                "ehosctl: Lost after Helm.\n" <>
                  "What to do:\n" <>
-                 "  Once no other install of acme runs, run the install again, which does them:\n" <>
+                 "  Once no other ehosctl command runs on acme, run the install again, which does them:\n" <>
                  "  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install " <>
                  "--installation acme --version 0.30.0\n"
     end
