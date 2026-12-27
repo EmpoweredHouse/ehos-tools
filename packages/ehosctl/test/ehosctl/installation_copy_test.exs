@@ -66,9 +66,13 @@ defmodule Ehosctl.InstallationCopyTest do
   # header says that it is empty.
   @tag timeout: 10_000
   test "refuses a sparse member, before its holes are read" do
-    sparse = header("office/x", 0, "S", String.duplicate(<<0>>, 226) <> octal(1024 ** 3, 12))
+    # The size with the holes, where GNU tar's header has it: at byte 483, 218 after the magic.
+    sparse = header("office/x", 0, "S", String.duplicate(<<0>>, 218) <> octal(1024 ** 3, 12))
 
-    for tar <- [sparse, extended("size=0") <> sparse] do
+    # `:erl_tar` reads a blank checksum as 0, and adds the bytes as signed numbers too.
+    unsummed = blank_checksum(sparse)
+
+    for tar <- [sparse, extended("size=0") <> sparse, extended("size=0") <> unsummed] do
       assert InstallationCopy.unpack(copy(tar)) ==
                {:error,
                 "The copy holds a link or a special file. ehosctl reads regular files alone."}
@@ -84,6 +88,24 @@ defmodule Ehosctl.InstallationCopyTest do
     long = String.duplicate("a", 100_000)
     assert_not_a_copy(copy(extended("path=" <> long)))
     assert_not_a_copy(packed(member("ehos-export.json", String.duplicate("[", 100_000))))
+  end
+
+  test "refuses many extended headers, and opens a copy with one before every file" do
+    chained = String.duplicate(extended("comment=x"), 5_000) <> member("office/x", "")
+    assert_not_a_copy(copy(chained))
+
+    each =
+      for n <- 1..999, into: "", do: extended("path=office/file #{n}") <> member("office/x", "")
+
+    assert {:ok, @manifest, files} = InstallationCopy.unpack(copy(each))
+    assert length(files) == 999
+  end
+
+  test "refuses a record that import decodes when it is far larger than a real one" do
+    for name <- ["installation.json", "server.tfvars.json"] do
+      nested = String.duplicate("[", 1024 * 1024 + 1)
+      assert_not_a_copy(copy(member("office/" <> name, nested)))
+    end
   end
 
   test "refuses a header with a value that is no number" do
@@ -130,6 +152,17 @@ defmodule Ehosctl.InstallationCopyTest do
     rest = rest <> :binary.copy(<<0>>, 356 - byte_size(rest))
     sum = (before <> "        " <> rest) |> :binary.bin_to_list() |> Enum.sum()
     before <> String.pad_leading(Integer.to_string(sum, 8), 6, "0") <> <<0, ?\s>> <> rest
+  end
+
+  # `header` with an empty checksum, and a signed sum of 0: bytes that count as negative, after the
+  # zero byte that ends the name of a link, where nothing reads them.
+  defp blank_checksum(header) do
+    <<before::binary-size(148), _sum::binary-size(8), type, _link::binary-size(100),
+      rest::binary>> = header
+
+    sum = Enum.sum(:binary.bin_to_list(before <> "        " <> <<type>> <> rest))
+    negative = :binary.copy(<<128>>, div(sum, 128)) <> <<256 - rem(sum, 128)>>
+    before <> <<0::64, type>> <> padded(<<0>> <> negative, 100) <> rest
   end
 
   # A sparse member is GNU tar's own.

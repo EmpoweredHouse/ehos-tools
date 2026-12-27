@@ -26,7 +26,12 @@ defmodule Ehosctl.InstallationCopy do
   # A long path or a file's attributes take far less than this in a member's extended header, and
   # the manifest holds a few short values.
   @max_header_bytes 16 * 1024
+  # All of them together, with a block for each: room for one before every file.
+  @max_headers_bytes 2 * 1024 * 1024
   @max_manifest_bytes 64 * 1024
+  # The records that `import` decodes hold a few KB.
+  @records ~w(installation.json server.tfvars.json)
+  @max_record_bytes 1024 * 1024
 
   @typedoc """
   What `ehos-export.json` holds: the format of the copy, the installation's name, the state
@@ -259,28 +264,32 @@ defmodule Ehosctl.InstallationCopy do
   # What `:erl_tar` would read without a bound: a sparse member of a few bytes, whose holes it
   # fills in memory or reads for ever, and an extended header of any size. It reads a header only
   # at a whole block, so each block that could be one is looked at, wherever the members start.
-  defp readable(<<block::binary-size(512), rest::binary>>) do
+  defp readable(tar), do: readable(tar, 0)
+
+  defp readable(<<block::binary-size(512), rest::binary>>, headers) do
     case unbounded(block) do
-      :no -> readable(rest)
       :sparse -> special_file()
-      :header -> not_a_copy()
+      :too_large -> not_a_copy()
+      bytes when headers + bytes > @max_headers_bytes -> not_a_copy()
+      bytes -> readable(rest, headers + bytes)
     end
   end
 
-  defp readable(_padding), do: :ok
+  defp readable(_padding, _headers), do: :ok
 
+  # The bytes of an extended header, its own block among them, and 0 for any other block.
   defp unbounded(<<_before::binary-size(156), type, _rest::binary>> = block)
        when type in ~c"SxgLK",
-       do: if(header?(block), do: unbounded(type, block), else: :no)
+       do: if(header?(block), do: unbounded(type, block), else: 0)
 
-  defp unbounded(_block), do: :no
+  defp unbounded(_block), do: 0
 
   defp unbounded(?S, _block), do: :sparse
 
   defp unbounded(_extended, <<_before::binary-size(124), size::binary-size(12), _rest::binary>>) do
     case octal(size) do
-      {:ok, size} when size <= @max_header_bytes -> :no
-      _large_or_not_octal -> :header
+      {:ok, size} when size <= @max_header_bytes -> 512 + size
+      _large_or_not_octal -> :too_large
     end
   end
 
@@ -292,9 +301,10 @@ defmodule Ehosctl.InstallationCopy do
     octal(sum) in [{:ok, Enum.sum(bytes)}, {:ok, signed}]
   end
 
-  # As `:erl_tar` reads a number: spaces and zero bytes count for nothing, wherever they are.
+  # As `:erl_tar` reads a number: spaces and zero bytes count for nothing, wherever they are, and a
+  # field of nothing else is 0, also a checksum.
   defp octal(field) do
-    case field |> String.replace([" ", <<0>>], "") |> Integer.parse(8) do
+    case Integer.parse("0" <> String.replace(field, [" ", <<0>>], ""), 8) do
       {number, ""} -> {:ok, number}
       _other -> :error
     end
@@ -390,6 +400,11 @@ defmodule Ehosctl.InstallationCopy do
         {:error,
          "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which " <>
            "`ehosctl server export` leaves out. ehosctl imports nothing from it."}
+
+      Enum.any?(entries, fn {path, contents} ->
+        path in @records and byte_size(contents) > @max_record_bytes
+      end) ->
+        not_a_copy()
 
       # On macOS, `INSTALLATION.JSON` would be the record that the import marks as a copy,
       # unmarked.
