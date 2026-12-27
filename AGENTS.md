@@ -118,7 +118,7 @@ ehosctl init shop
 - `packages/review` is the review gate, never released: `mix review record` marks a reviewed
   commit, and the hook in `.claude/settings.json` runs `mix review gate` before `gh pr create`.
   The gate is `EhosApp.Review`, every application's (T-17), with ehos-tools' marks and messages;
-  a pull request in a checkout of eh-os goes to eh-os's own gate (`Review.EhOs`, T-62).
+  a pull request in a checkout of eh-os goes to eh-os's own gate (`Review.EhOs`, T-63).
   CI's `changelog` check runs its `mix review.changelog`, which fails a change to a released
   version's section of a changelog, and its `mix review.plugins`, which fails a change to a plugin
   in `plugins/` under a version already tagged. It also hosts the repository's own diagrams:

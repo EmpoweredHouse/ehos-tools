@@ -7,7 +7,7 @@ defmodule EhosApp.Review.OtherRepository do
   repository's. The gate's own checks still run first: the command opens a pull request from the
   tree's `HEAD`, without `--head`, `--repo` or `GH_REPO`, moves no `HEAD` before it, and changes
   directory in a way the gate can follow. Only the mark is left to the module, which may hand the
-  hook's input to that repository's own gate. ehos-tools' `Review.EhOs` is one (ehos-tools T-62).
+  hook's input to that repository's own gate. ehos-tools' `Review.EhOs` is one (ehos-tools T-63).
   """
 
   @doc """

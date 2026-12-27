@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: []
 ---
 
-# T-62 · A pull request opened in a checkout of eh-os, from a session started here, is handed to eh-os's own review gate
+# T-63 · A pull request opened in a checkout of eh-os, from a session started here, is handed to eh-os's own review gate
 
 ## In short
 

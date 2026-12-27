@@ -15,12 +15,12 @@ defmodule Review do
   directory, and messages that name this repository's skill and task. What a mark is, what the
   hook refuses and what a description must hold are documented there. A pull request opened in a
   checkout of eh-os, from a session started here, is handed to eh-os's own gate (`Review.EhOs`,
-  T-62).
+  T-63).
   """
 
   @opts [
     marks: "ehos-tools-review",
-    # A checkout of eh-os goes to eh-os's own gate, and any other repository's is refused (T-62).
+    # A checkout of eh-os goes to eh-os's own gate, and any other repository's is refused (T-63).
     other_repository: {Review.EhOs, []},
     unreviewed:
       "Follow the ehos-dev:pre-pr-review skill (this repository's part is .claude/review.md): " <>

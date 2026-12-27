@@ -1,7 +1,7 @@
 defmodule Review.EhOs do
   @moduledoc """
   Hands a pull request opened in a checkout of eh-os to eh-os's own review gate, for a session
-  started in ehos-tools (T-62).
+  started in ehos-tools (T-63).
 
   A session here can work in a checkout of eh-os, whose review marks and rules are eh-os's.
   ehos-tools' gate is `EhosApp.Review.gate/2`, which runs its own checks first and then asks this
