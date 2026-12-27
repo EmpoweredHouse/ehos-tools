@@ -152,6 +152,10 @@ defmodule Ehosctl.Db do
     end
   end
 
+  defp stopped_in_cleanup(result) do
+    if result != Output.stopped() and stopped?(), do: Output.stopped(), else: result
+  end
+
   # At a terminal, Ctrl-C ends the wait, and a session that ends sooner is said there. Without
   # one, as in a script, the wait lasts until the session's end, or until a tunnel says that it
   # ended (`printer/1`), or until `ehosctl` is stopped (`Ehosctl.Stop`), which exits 143.
@@ -448,7 +452,8 @@ defmodule Ehosctl.Db do
          :ok <- Ehosctl.Stop.current().arm(),
          {:ok, session} <- DataSession.open(installation, app, env, level, seconds, opts),
          {:ok, session} <- DataSession.listen(session, printer(session), opts) do
-      # Whatever happens to the program, the session ends here, and its files go.
+      # Whatever happens to the program, the session ends here, and its files go. A stop that comes
+      # while EHOS ends the session still makes the command's result a stop.
       try do
         if stopped?(),
           do: Output.stopped(),
@@ -456,6 +461,7 @@ defmodule Ehosctl.Db do
       after
         Output.aside(DataSession.close(session, opts))
       end
+      |> stopped_in_cleanup()
     end
   end
 

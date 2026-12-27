@@ -71,6 +71,32 @@ defmodule Ehosctl.DbConnectTest do
       assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
     end
 
+    # psql ended on its own, and the stop came while ehosctl closed the tunnel and ended the session.
+    test "exits 143 when stopped while it ends the session", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      expect(Ehosctl.RunnerMock, :foreground, fn @psql, [], _env -> 0 end)
+
+      expect(Ehosctl.TunnelMock, :close, fn ^listener ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        :ok
+      end)
+
+      {code, "", stderr} = ehosctl(["db", "connect", "ledger", "--env", "staging"], opts)
+
+      assert {code, String.ends_with?(stderr, "✓ Ended the data session #{@id}.\n")} ==
+               {143, true}
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
     test "opens a session with a verifier and a key, runs psql through the tunnel, and ends it",
          %{
            provider: provider,
