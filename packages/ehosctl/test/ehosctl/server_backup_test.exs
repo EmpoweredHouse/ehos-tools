@@ -281,7 +281,7 @@ defmodule Ehosctl.ServerBackupTest do
         assert stderr =~ "ehosctl made no backup.\n  " <> reason
         refute stderr =~ "ehos-sha256"
         assert File.ls!(backups) == []
-        assert last_steps() == ["delete job", "delete networkpolicy"]
+        assert ["delete job/" <> name, "delete networkpolicy/" <> name] = last_steps()
       end
     end
 
@@ -351,7 +351,41 @@ defmodule Ehosctl.ServerBackupTest do
     assert stderr =~ "were the same before and after the copy, so ehosctl keeps it."
   end
 
-  test "warns, and copies, when Helm's last change failed or is not ended", %{opts: opts} do
+  test "makes no pod, and removes none, when another run took the Lease first", %{
+    opts: opts,
+    backups: backups,
+    lease: lease
+  } do
+    # This computer slept after it took the Lease, and another backup runs now.
+    stub_cluster(%{on_list: fn -> FakeLease.taken(lease, "abc other@desk") end})
+
+    assert {1, "", stderr} = ehosctl(@backup, opts)
+    assert stderr =~ "This run lost the installation's Lease: another ehosctl command took it"
+    assert File.ls!(backups) == []
+    assert Enum.filter(steps(), &(&1 =~ ~r/^(create|delete)/)) == []
+  end
+
+  test "replaces no earlier copy, nor its JSON, when the clock repeats a time", %{
+    opts: opts,
+    backups: backups
+  } do
+    for name <- ~w(ehos-acme-0.48.0-20261226T100000Z.age ehos-acme-0.48.0-20261226T100000Z.json) do
+      File.mkdir_p!(backups)
+      File.chmod!(backups, 0o700)
+      touch(backups, name)
+
+      assert {1, "", stderr} = ehosctl(@backup, opts)
+      assert stderr =~ "#{Path.join(backups, name)} is there already"
+      assert File.read!(Path.join(backups, name)) == "x"
+      refute "create -f" in steps()
+      File.rm_rf!(backups)
+    end
+  end
+
+  test "warns, and copies, when Helm's last change failed or is not ended", %{
+    opts: opts,
+    backups: backups
+  } do
     for status <- ["failed", "pending-upgrade"] do
       runs(%{last: %{revision: 7, status: status, description: "x"}})
       mock_stream()
@@ -359,6 +393,7 @@ defmodule Ehosctl.ServerBackupTest do
 
       assert {0, _stdout, stderr} = ehosctl(@backup, opts)
       assert stderr =~ "! The last change to EHOS on acme, revision 7 of Helm, is #{status}."
+      File.rm_rf!(backups)
     end
   end
 
@@ -410,7 +445,12 @@ defmodule Ehosctl.ServerBackupTest do
   # kubectl, as the platform runs it: each step is sent to the test.
   defp stub_cluster(changes) do
     test = self()
-    cluster = Map.merge(%{ehos: @ehos, migration: "20261214101500", secret: nil}, changes)
+
+    cluster =
+      Map.merge(
+        %{ehos: @ehos, migration: "20261214101500", secret: nil, on_list: fn -> :ok end},
+        changes
+      )
 
     stub(CommandRunnerMock, :run_bounded, fn "kubectl", args, _limit ->
       [verb, what | _rest] = args = command(args)
@@ -435,6 +475,11 @@ defmodule Ehosctl.ServerBackupTest do
   defp answer(["get", "pods" | _rest], _cluster) do
     containers = [%{"name" => "postgres", "image" => @postgresql}]
     JSON.encode!(%{"items" => [%{"spec" => %{"containers" => containers}}]})
+  end
+
+  defp answer(["get", "job,networkpolicy" | _rest], cluster) do
+    cluster.on_list.()
+    "job.batch/ehosctl-backup-of-another\n"
   end
 
   defp answer(["exec" | _rest], cluster), do: cluster.migration <> "\n"

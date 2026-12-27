@@ -285,6 +285,25 @@ defmodule Ehosctl.InstallLeaseTest do
 
     # A read after a renewal with no answer shows this run as holder whether the write went
     # through or not: only the renewal time it wrote moves the deadline.
+    test "confirm/1 asks the cluster who holds the Lease", %{opts: opts} do
+      agent = Ehosctl.FakeLease.stub()
+
+      InstallLease.held("acme", opts, fn lease ->
+        assert InstallLease.confirm(lease) == :ok
+
+        Ehosctl.FakeLease.taken(agent, "abc other@desk")
+        # Its own clock, which stops while a Mac sleeps, does not know it yet.
+        assert InstallLease.check(lease) == :ok
+
+        assert {:error, :failed, "This run lost the installation's Lease" <> _} =
+                 InstallLease.confirm(lease)
+
+        stub(Ehosctl.ClusterLeaseMock, :read, fn _platform -> {:error, "no answer"} end)
+        assert {:error, :failed, _message} = InstallLease.confirm(lease)
+        {:ok, ""}
+      end)
+    end
+
     test "a renewal with no answer moves the deadline only once the Lease shows it",
          %{opts: opts, monotonic: monotonic} do
       test = self()

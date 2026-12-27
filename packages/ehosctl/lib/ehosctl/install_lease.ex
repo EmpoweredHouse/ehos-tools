@@ -76,6 +76,27 @@ defmodule Ehosctl.InstallLease do
             "ehosctl command may run now."}
   end
 
+  @doc """
+  `:ok` when the cluster's Lease names this run now. It asks the cluster, which `check/1` does not:
+  the clock of `check/1` stops while a Mac sleeps, so after the sleep it can answer yes for a
+  Lease that another run took.
+  """
+  @spec confirm(t()) ::
+          :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
+  def confirm(%__MODULE__{holder: holder} = lease) do
+    case lease().read(lease.platform) do
+      {:ok, %{holder: ^holder}} ->
+        :ok
+
+      {:ok, _another_or_none} ->
+        {:error, :failed,
+         "This run lost the installation's Lease: another ehosctl command took it, and may run now."}
+
+      {:error, message} ->
+        {:error, :failed, Ehosctl.PlatformReport.failure(message)}
+    end
+  end
+
   # A random id of the run, which tells two runs of one computer apart, and who runs it.
   defp holder do
     id = 6 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)

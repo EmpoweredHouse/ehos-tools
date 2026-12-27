@@ -185,13 +185,37 @@ defmodule Ehosctl.ServerBackup do
     with {:ok, installed} <- Install.installed(copy.name, opts),
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),
-         do: copy |> named(installed, ehos, postgresql) |> written(installed, lease)
+         {:ok, copy} <- copy |> named(installed, ehos, postgresql) |> fresh(),
+         do: written(copy, installed, lease)
+  end
+
+  # The name has the time to the second, which a clock that was set back repeats: an earlier copy
+  # is never replaced.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp fresh(copy) do
+    case Enum.find([copy.file, copy.about], &File.exists?/1) do
+      nil ->
+        {:ok, copy}
+
+      earlier ->
+        {:error, :failed,
+         Failure.new(@no_copy,
+           reason: "#{earlier} is there already, and ehosctl replaces no earlier copy.",
+           advice:
+             "Make sure that the clock of this computer is right, then run the command again."
+         )}
+    end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp written(copy, installed, lease) do
     with {:ok, dumped} <-
-           BackupPod.with_pod(copy.platform, copy.postgresql, fn -> dumped(copy) end),
+           BackupPod.with_pod(
+             copy.platform,
+             copy.postgresql,
+             fn -> InstallLease.confirm(lease) end,
+             &dumped(copy, &1)
+           ),
          copy = Map.merge(copy, dumped),
          :ok <- read_back(copy),
          {:ok, copy} <- published(copy) do
@@ -217,6 +241,7 @@ defmodule Ehosctl.ServerBackup do
       made_at: made_at,
       file: file,
       part: file <> ".part",
+      about: Path.rootname(file) <> ".json",
       ehos: ehos,
       recorded_digest: installed.digest,
       postgresql: postgresql
@@ -233,13 +258,13 @@ defmodule Ehosctl.ServerBackup do
 
   defp version(_installed, _ehos), do: nil
 
-  defp dumped(copy) do
-    with {:ok, migration} <- BackupPod.migration(copy.platform),
-         {:ok, dump} <- BackupPod.dump(copy.platform),
+  defp dumped(copy, job) do
+    with {:ok, migration} <- BackupPod.migration(copy.platform, job),
+         {:ok, dump} <- BackupPod.dump(copy.platform, job),
          :ok <- Output.progress("Copying EHOS's database to this computer"),
          {sink, env} = sealing(copy),
          {:ok, sum} <- whole(Runner.current().piped(dump, sink, env, idle: @idle)),
-         {:ok, migration_after} <- BackupPod.migration(copy.platform),
+         {:ok, migration_after} <- BackupPod.migration(copy.platform, job),
          {:ok, ehos_after} <- BackupPod.own_database(copy.platform),
          :ok <- unchanged({migration, copy.ehos}, {migration_after, ehos_after}),
          do: {:ok, %{migration: migration, dump_sha256: sum}}
@@ -336,7 +361,7 @@ defmodule Ehosctl.ServerBackup do
   defp published(copy) do
     with {:ok, sha256} <- file_sha256(copy.part),
          :ok <- File.rename(copy.part, copy.file),
-         copy = Map.merge(copy, %{sha256: sha256, about: Path.rootname(copy.file) <> ".json"}),
+         copy = Map.put(copy, :sha256, sha256),
          :ok <- described(copy) do
       {:ok, copy}
     else

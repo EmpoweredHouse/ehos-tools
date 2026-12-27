@@ -37,19 +37,19 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
     assert {:ok, image} = BackupPod.image(platform)
     assert image == cluster.image
 
-    BackupPod.with_pod(platform, image, fn ->
-      assert {:ok, <<_year::binary-size(4), _rest::binary>>} = BackupPod.migration(platform)
-      assert {:ok, source} = BackupPod.dump(platform)
+    BackupPod.with_pod(platform, image, &held/0, fn job ->
+      assert {:ok, <<_year::binary-size(4), _rest::binary>>} = BackupPod.migration(platform, job)
+      assert {:ok, source} = BackupPod.dump(platform, job)
 
       assert %{source: {0, printed}, copier: {0, ""}, sink: {0, ""}, sha256: sha256} =
                dumped(source, dump)
 
       assert BackupPod.sum(printed) == {:ok, sha256}
-      assert kubectl!(cluster.kubeconfig, ~w(logs job/ehosctl-backup)) == ""
+      assert kubectl!(cluster.kubeconfig, ["logs", job]) == ""
 
       # The policy holds: the database answers, and the cluster's API does not.
-      assert reaches?(cluster, "ehos-governance-db-rw", 5432)
-      refute reaches?(cluster, "kubernetes.default.svc", 443)
+      assert reaches?(cluster, job, "ehos-governance-db-rw", 5432)
+      refute reaches?(cluster, job, "kubernetes.default.svc", 443)
     end)
 
     assert <<"PGDMP", _rest::binary>> = File.read!(dump)
@@ -60,10 +60,10 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
     ehos: cluster,
     platform: platform
   } do
-    BackupPod.with_pod(platform, cluster.image, fn ->
+    BackupPod.with_pod(platform, cluster.image, &held/0, fn job ->
       Process.sleep(140_000)
       assert [_pod] = running(cluster)
-      assert {:ok, _version} = BackupPod.migration(platform)
+      assert {:ok, _version} = BackupPod.migration(platform, job)
     end)
 
     assert left_in(cluster) == []
@@ -81,8 +81,8 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
     alias Ehosctl.BackupPod
     platform = Ehosctl.Install.platform_options(#{inspect(installation())}, [])
     {:ok, image} = BackupPod.image(platform)
-    BackupPod.with_pod(platform, image, fn ->
-      {:ok, source} = BackupPod.dump(platform)
+    BackupPod.with_pod(platform, image, fn -> :ok end, fn job ->
+      {:ok, source} = BackupPod.dump(platform, job)
       Ehosctl.RunnerImpl.piped(source, ["cat"], [], idle: 600_000)
     end)
     """
@@ -108,26 +108,32 @@ defmodule Ehosctl.BackupPodOnAClusterTest do
     unlocked(cluster)
     Task.shutdown(lock, :brutal_kill)
 
-    assert BackupPod.with_pod(platform, cluster.image, fn -> length(running(cluster)) end) == 1
+    assert BackupPod.with_pod(platform, cluster.image, &held/0, fn _job ->
+             length(running(cluster))
+           end) == 1
+
     assert left_in(cluster) == []
   end
+
+  defp held, do: :ok
 
   defp dumped(source, file) do
     sink = ["/bin/sh", "-c", ~s(cat > "$1"), "sh", file]
     Ehosctl.RunnerImpl.piped(source, sink, [], idle: 60_000)
   end
 
-  defp reaches?(cluster, host, port) do
+  defp reaches?(cluster, job, host, port) do
     connect = "timeout 5 bash -c '</dev/tcp/#{host}/#{port}' 2>/dev/null && echo yes || echo no"
 
-    kubectl!(cluster.kubeconfig, ["exec", "job/ehosctl-backup", "--", "bash", "-c", connect]) =~
+    kubectl!(cluster.kubeconfig, ["exec", job, "--", "bash", "-c", connect]) =~
       "yes"
   end
 
   # What `/proc` shows of the programs in the pod, without the program that reads it.
   defp arguments(cluster) do
     read = "for file in /proc/[0-9]*/cmdline; do tr '\\0' ' ' <\"$file\"; echo; done 2>/dev/null"
-    kubectl!(cluster.kubeconfig, ["exec", "job/ehosctl-backup", "--", "bash", "-c", read])
+    [pod] = running(cluster)
+    kubectl!(cluster.kubeconfig, ["exec", pod, "--", "bash", "-c", read])
   end
 
   defp password(cluster) do
