@@ -524,7 +524,8 @@ defmodule EhosPlatform.Server do
        "Then remove the copy of the folder and the state passphrase from the password manager " <>
        "that the installation administrators share, and from the recovery kit of the company " <>
        "that owns the installation.\n" <>
-       "Keep the passphrase if another installation uses it.\n" <>
+       "Keep the passphrase if another installation uses it, or while a backup of the database " <>
+       "of EHOS opens with it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
        "Keep OpenBao's key while you keep its snapshots.\n" <>
        "Keep the key of second factors while you keep a copy of the governance database.\n" <>

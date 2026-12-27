@@ -695,9 +695,15 @@ defmodule Ehosctl.Upgrade do
   # It promises no way back: no command of ehosctl loads a copy yet (ehos-tools#1795).
   defp backup(name),
     do:
-      "EHOS keeps no backup of that database. To write a copy of it first, answer no and run " <>
-        "`ehosctl server backup --installation #{EhosPlatform.Shell.word(name)}`. No ehosctl " <>
-        "command puts a copy back."
+      Ehosctl.Output.mentioned(
+        [
+          "EHOS keeps no backup of that database. To write a copy of it first, answer no and run ",
+          {:command, "ehosctl server backup --installation #{EhosPlatform.Shell.word(name)}"},
+          ". No ehosctl command puts a copy back."
+        ],
+        "EHOS keeps no backup of that database. To write a copy of it first, answer no and run " <>
+          "ehosctl server backup. No ehosctl command puts a copy back."
+      )
 
   defp migrations_said(migrating, unread, left_out) do
     Enum.reject(

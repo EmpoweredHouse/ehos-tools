@@ -1107,6 +1107,14 @@ defmodule Ehosctl.ServerTest do
         File.rm!(path)
       end
 
+      # Backups that cannot be looked at may need the passphrase too.
+      backups = Path.join([home, "office", "backups"])
+      File.chmod!(backups, 0o000)
+      on_exit(fn -> File.chmod(backups, 0o700) end)
+      assert {1, "", stderr} = ehosctl(~w(server up --installation office), opts)
+      assert stderr =~ "Keep that passphrase while the folder can need it."
+      File.rmdir!(backups)
+
       File.write!(Path.join([home, "office", "terraform.tfstate.backup"]), "{}")
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
@@ -1755,8 +1763,8 @@ defmodule Ehosctl.ServerTest do
                 """
                 ✓ down done.
 
-                ! #{backups} holds backups of the database of EHOS.
-                  Move them to another place before you remove the folder. Keep the state passphrase, or the private key of --to, as long as you keep them.
+                ! If you remove the folder of the installation, you remove the backups of the database of EHOS in #{backups} with it.
+                  Move them to another place first. Keep the state passphrase, or the private key of --to, as long as you keep them.
                 """, ""}
     end
 

@@ -91,7 +91,7 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
 - `GHCR_TOKEN`, which `ehosctl install` needs later.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
   exit code, because `up` does not need it.
-- age 1.3.2, which `ehosctl server export` and `import` run. These commands install it with mise
+- age 1.3.2, which `ehosctl server export`, `import` and `backup` run. These commands install it with mise
   if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
 
 `doctor` exits 0 when the tools, `ssh` and the GitHub token are there, and it finds the account of

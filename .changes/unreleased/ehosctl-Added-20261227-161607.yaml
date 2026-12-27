@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Added
-body: '`ehosctl server backup` writes an encrypted copy of EHOS''s own database to `~/.ehos/<name>/backups`, with a JSON file that says what the copy is, and checks that it arrived whole. The state passphrase opens it, or the SSH keys that `--to` gives; plain `age` and `pg_restore` read it. It does not hold the databases of the applications, and no command puts a copy back yet. The questions of `upgrade` and `server down` name the command, `server export` leaves the copies out, and ehosctl says to keep the state passphrase while a copy needs it.'
+body: |-
+    `ehosctl server backup` writes an encrypted copy of EHOS's own database to `~/.ehos/<name>/backups`, with a JSON file that says what the copy is, and checks that it arrived whole. The state passphrase opens it, or the SSH keys that `--to` gives; plain `age` and `pg_restore` read it. It does not hold the databases of the applications, and no command puts a copy back yet. The questions of `upgrade` and `server down` name the command, `server export` leaves the copies out, and ehosctl says to keep the state passphrase while a copy needs it.
 time: 2026-12-27T16:16:07.121883+01:00
 custom:
     Breaking: "No"

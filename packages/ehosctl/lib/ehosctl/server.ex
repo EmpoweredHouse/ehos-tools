@@ -1107,15 +1107,16 @@ defmodule Ehosctl.Server do
   defp applied?({:error, message}), do: EhosPlatform.Failure.applied?(message)
 
   # What `down` removed was the database: the copies in the folder that `down` says how to remove
-  # may be all that is left of it.
+  # may be all that is left of it. So it comes before the warning with the command that does.
   defp backups_warning({:ok, %Report{} = report}, dir) do
     if backups?(dir) do
       warning =
-        {"#{Path.join(dir, "backups")} holds backups of the database of EHOS.",
-         "Move them to another place before you remove the folder. Keep the state passphrase, " <>
-           "or the private key of --to, as long as you keep them."}
+        {"If you remove the folder of the installation, you remove the backups of the database " <>
+           "of EHOS in #{Path.join(dir, "backups")} with it.",
+         "Move them to another place first. Keep the state passphrase, or the private key of " <>
+           "--to, as long as you keep them."}
 
-      {:ok, %{report | warnings: report.warnings ++ [warning]}}
+      {:ok, %{report | warnings: [warning | report.warnings]}}
     else
       {:ok, report}
     end
@@ -1127,7 +1128,8 @@ defmodule Ehosctl.Server do
   defp backups?(dir) do
     case File.ls(Path.join(dir, "backups")) do
       {:ok, names} -> Enum.any?(names, &(Path.extname(&1) == ".age"))
-      {:error, _reason} -> false
+      # As `maybe?/2`: a folder that cannot be looked into may hold one.
+      {:error, reason} -> reason != :enoent
     end
   end
 
@@ -1316,6 +1318,12 @@ defmodule Ehosctl.Server do
         url -> "The installation #{name} serves #{url}.\n"
       end
 
+    backup =
+      Output.mentioned(
+        [{:command, "ehosctl server backup --installation #{Shell.word(name)}"}],
+        "The command ehosctl server backup"
+      )
+
     """
     This removes the server of the installation #{name}#{where}, permanently:
       - the server ehos-#{name} and its disk, with the database of EHOS and the database of
@@ -1324,7 +1332,7 @@ defmodule Ehosctl.Server do
       - its public address, which goes back to #{provider}, who can give it to anyone:
         remove it from each rule that admits it, such as the rule of a mail relay.
     You cannot get back what this removes. EHOS makes no backups by itself.
-    `ehosctl server backup --installation #{name}` writes a copy of the database of EHOS to this
+    #{backup} writes a copy of the database of EHOS to this
     computer. The copy does not hold the databases of the applications.
     #{serves}
     Type the name of the installation, #{name}, to remove its server:\
