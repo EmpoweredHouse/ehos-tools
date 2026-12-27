@@ -223,7 +223,19 @@ defmodule Ehosctl.ServerBackup do
     File.rm(copy.part)
   end
 
-  defp partial(dir), do: dir |> Path.join("ehos-*.part") |> Path.wildcard()
+  # Not `Path.wildcard/1`, which reads a bracket in the path of the home folder as a pattern.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp partial(dir) do
+    case File.ls(dir) do
+      {:ok, files} ->
+        for file <- files,
+            file =~ ~r/\Aehos-.*\.age(\.[0-9a-f]+)?\.part\z/,
+            do: Path.join(dir, file)
+
+      {:error, _reason} ->
+        []
+    end
+  end
 
   defp partial_removed([], _lease), do: :ok
 

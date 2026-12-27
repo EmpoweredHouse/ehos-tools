@@ -130,7 +130,7 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 - The command stops if no data arrives for 5 minutes.
 - `ehosctl server export` leaves the copies out of its file.
   An `ehosctl` that has no `server backup` puts them in. Before you export with it, move the copies.
-  If you did not, and the other `ehosctl` refuses the file as too large, import the file with an
+  If you did not, and `ehosctl server import` refuses the file as too large, import the file with an
   `ehosctl` that has `server backup`.
 
 ## JSON

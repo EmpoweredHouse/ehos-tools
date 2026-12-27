@@ -437,6 +437,37 @@ defmodule Ehosctl.ServerBackupTest do
     assert steps() == []
   end
 
+  test "leaves the partial file of a backup that started after the files were listed", %{
+    tmp_dir: dir,
+    opts: opts,
+    lease: lease
+  } do
+    # A home folder with a bracket in its path, which is no pattern.
+    home = Path.join(dir, "home [1]")
+    File.cp_r!(opts[:home], home)
+    backups = Path.join([home, "acme", "backups"])
+    File.mkdir_p!(backups)
+    File.chmod!(backups, 0o700)
+    stopped = "ehos-acme-0.48.0-20261225T100000Z.age.0123456789ab.part"
+    later = "ehos-acme-0.48.0-20261226T100200Z.age.ba9876543210.part"
+    not_ours = "ehos-acme-0.47.0-20261201T100000Z.json.part"
+    for file <- [stopped, not_ours], do: touch(backups, file)
+
+    expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
+
+    expect(ClusterLeaseMock, :read, fn _platform ->
+      touch(backups, later)
+      {:ok, FakeLease.lease(lease)}
+    end)
+
+    stub(ClusterLeaseMock, :read, fn _platform -> {:ok, FakeLease.lease(lease)} end)
+
+    mock_stream(fn _sink, _env -> :ok end, %{source: {1, ""}})
+
+    assert {1, "", _stderr} = ehosctl(@backup, Keyword.put(opts, :home, home))
+    assert backups |> File.ls!() |> Enum.sort() == Enum.sort([later, not_ours])
+  end
+
   test "is refused when other users can open the folder of the backups", %{
     opts: opts,
     backups: backups
