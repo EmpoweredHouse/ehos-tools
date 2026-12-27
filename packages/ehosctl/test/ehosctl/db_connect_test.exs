@@ -719,6 +719,56 @@ defmodule Ehosctl.DbConnectTest do
       refute stdout =~ ~r/Schema|search_path|currentSchema/
     end
 
+    # A script that started `db tunnel &` stops it with `kill $!`, or a process manager with
+    # SIGTERM: either reaches `ehosctl` as a stop, here twice, as a repeated `kill` sends it.
+    test "without a terminal, ends the session and exits 143 when stopped while it waits", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      expect(Ehosctl.TunnelMock, :close, fn ^listener -> :ok end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+      expect(Ehosctl.StopMock, :arm, fn -> stop_later(self(), 2) end)
+
+      {code, stdout, stderr} = ehosctl(["db", "tunnel", "ledger", "--env", "staging"], opts)
+      [_all, passfile] = Regex.run(~r/Password +in the password file (\S+)/, stdout)
+      [_all, root_cert] = Regex.run(~r/CA +(\S+)/, stdout)
+
+      assert {code, stderr} == {143, "✓ Ended the data session #{@id}.\n"}
+      assert {File.exists?(passfile), File.exists?(root_cert)} == {false, false}
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
+    # Stopped while EHOS opened the session: the session is ended at once, with no document for a
+    # script to read, since it no longer opens anything.
+    test "ends a session stopped before its wait, and prints none of its values", %{
+      provider: provider,
+      opts: opts,
+      data: data,
+      gateway: gateway,
+      host: host,
+      listener: listener
+    } do
+      answer_session(provider, session(host, data, gateway))
+      expect(Ehosctl.TunnelMock, :listen, fn _listen -> {:ok, listener} end)
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
+
+      expect(Ehosctl.StopMock, :arm, fn ->
+        send(self(), {Ehosctl.Stop, :stopped})
+        :ok
+      end)
+
+      assert ehosctl(["db", "tunnel", "ledger", "--env", "staging", "--json"], opts) ==
+               {143, "", "✓ Ended the data session #{@id}.\n"}
+
+      assert length(FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")) == 1
+    end
+
     test "with --json, prints the values as one JSON document, then waits", %{
       provider: provider,
       opts: opts,
@@ -876,4 +926,16 @@ defmodule Ehosctl.DbConnectTest do
 
   defp given(%{certificate: pem, key_sha256: key_sha256}),
     do: %{"certificate" => pem, "keySha256" => key_sha256}
+
+  # Stops `command` `times` times, a moment after it is armed: while it waits.
+  defp stop_later(command, times) do
+    spawn(fn ->
+      for _time <- 1..times do
+        Process.sleep(100)
+        send(command, {Ehosctl.Stop, :stopped})
+      end
+    end)
+
+    :ok
+  end
 end

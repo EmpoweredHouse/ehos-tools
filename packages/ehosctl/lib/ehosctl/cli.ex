@@ -160,7 +160,7 @@ defmodule Ehosctl.CLI do
 
       # After the command has printed, so the notice never comes before its output, and
       # whatever it does, the command's exit code is the one returned.
-      if notice, do: notice(notice, command, installation, opts, json?)
+      if notice, do: notice(notice, command, installation, opts, json?, code)
 
       code
     end
@@ -168,8 +168,14 @@ defmodule Ehosctl.CLI do
 
   # `installation` is the one the command was handed or chose (`run/5`), so the notice reads no
   # configuration again.
-  defp notice(notice, command, installation, opts, json?) do
-    context = %{command: command.name(), json?: json?, installation: installation}
+  defp notice(notice, command, installation, opts, json?, code) do
+    context = %{
+      command: command.name(),
+      json?: json?,
+      stopped?: code == Output.stopped(),
+      installation: installation
+    }
+
     opts = Config.trusting(opts, installation)
     Ehosctl.Notice.after_command(context, Keyword.merge(opts, notice))
   end
