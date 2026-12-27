@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Security
+body: |-
+    An installation with public certificates gets a new image of its DNS server, acme-dns. It has the fixes of 11 HIGH advisories in Go, Alpine, OpenSSL and BusyBox. Run `ehosctl install` again to get it.
+time: 2026-12-28T00:44:47.211818+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1502
