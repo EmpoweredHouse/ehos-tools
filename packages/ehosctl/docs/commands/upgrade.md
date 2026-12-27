@@ -40,6 +40,9 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
   app on GitHub after you confirm the move.
 - the Secret of your own that holds the key of second factors, from EHOS 0.48.0. No option changes
   it: name it in the chart's `governance.secondFactorKey.existingSecret` with Helm.
+- your own Secrets for the other keys of EHOS, and the ids of the keys of OpenBao.
+  [Installing EHOS on the server](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)
+  lists them.
 
 [Installing EHOS on the server](install.md) says what each of these settings does.
 
@@ -60,7 +63,8 @@ Before `upgrade` changes anything:
   backup of that database, and you cannot go back after a change. To write a copy first, answer no
   and run `ehosctl server backup` ([Backing up the database of EHOS](server-backup.md)). The
   `release.json` of a release says this with `migrates`. A release that does not say counts as a
-  change. `upgrade` also asks before each downgrade.
+  change. `upgrade` also asks before each downgrade, and when it could not check each failed change
+  with Helm ([Keep the other keys of EHOS](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
 - `--yes` answers the question. A run with no answer changes nothing.
 - After its question, `upgrade` takes the lock of the installation, a Lease in the cluster, and
   holds it until it ends. While another `ehosctl` command, such as `install` or
