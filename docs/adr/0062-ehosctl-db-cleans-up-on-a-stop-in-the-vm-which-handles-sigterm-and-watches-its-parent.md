@@ -60,7 +60,8 @@ keep, and the commands that hold something open are the only ones that need it.
   other, since the launcher is process 1 in a container. `kill -0 <launcher>` would not do: a
   launcher that ended stays a zombie, which `kill -0` finds, until its own parent reaps it;
 - tells the command `{Ehosctl.Stop, :stopped}` on either, and gives OTP's handler back when the
-  command ends.
+  command ends: it adds `erl_signal_handler` again before it deletes its own, since a swap would
+  keep the watcher as the handler's supervisor, and OTP would drop the handler with the watcher.
 
 At a terminal, `Ehosctl.RunnerImpl` ends the program that waits under `script` (`sleep` or
 `psql`) with SIGTERM to its process group, never `script` first, and SIGKILL after 5 seconds; then

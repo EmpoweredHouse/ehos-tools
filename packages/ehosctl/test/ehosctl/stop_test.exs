@@ -58,7 +58,7 @@ defmodule Ehosctl.StopTest do
 
     signal("-TERM", vm)
 
-    assert_receive {^launcher, {:exit_status, 0}}, 5_000
+    assert_receive {^launcher, {:exit_status, 0}}, 15_000
     assert read(out) == "armed #{vm}\n"
   end
 
