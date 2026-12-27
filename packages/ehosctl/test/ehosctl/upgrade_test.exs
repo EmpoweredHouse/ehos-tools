@@ -467,6 +467,34 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == []
     end
 
+    # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
+    test "asks before it goes on over revisions it did not check, with no migration", %{
+      github: github,
+      opts: opts
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.7.0", %{"migrates" => false}),
+        release("0.6.0", %{"migrates" => false})
+      ])
+
+      runs(recorded("0.6.0"), %{
+        unchecked: [5],
+        warnings: [{"ehosctl did not check revision 5 of Helm.", "Finish that change first."}]
+      })
+
+      test_pid = self()
+
+      stub(Ehosctl.TerminalMock, :gets, fn question ->
+        send(test_pid, {:asked, question})
+        "n\n"
+      end)
+
+      assert {0, stdout, stderr} = ehosctl(~w(upgrade), opts)
+      assert stdout =~ "ehosctl changed nothing."
+      assert stderr =~ "ehosctl did not check revision 5 of Helm."
+      assert said() == [{:asked, "Install EHOS all the same? [y/N] "}]
+    end
+
     test "frames the notes as another program's text, a line a terminal would act on escaped", %{
       github: github,
       opts: opts
@@ -1970,6 +1998,24 @@ defmodule Ehosctl.UpgradeTest do
            ]
   end
 
+  # ehos-tools#1804: with another key or id, OpenBao cannot read its data.
+  test "upgrade keeps the other Secrets of the installation's own", %{opts: opts, github: github} do
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.49.0", %{"migrates" => false}),
+      release("0.48.0", %{"migrates" => false})
+    ])
+
+    own = %{
+      "secrets.seal.existingSecret" => "office-seal",
+      "secrets.seal.currentKeyId" => "ehos-2"
+    }
+
+    runs(recorded("0.48.0"), %{own_secrets: own})
+
+    assert {0, _moved, ""} = ehosctl(~w(upgrade --yes), opts)
+    assert said() == [{:server, install(opts, "trial", "0.49.0", own_secrets: own)}]
+  end
+
   # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
   describe "upgrade's GitHub App owner" do
     setup %{github: github} do
@@ -2114,7 +2160,10 @@ defmodule Ehosctl.UpgradeTest do
              github_app: nil,
              github_app_owner: nil,
              second_factor_key_secret: nil,
+             own_secrets: %{},
              warnings: [],
+             failed_seal: nil,
+             unchecked: [],
              revision: 3,
              last: nil
            },
@@ -2148,6 +2197,7 @@ defmodule Ehosctl.UpgradeTest do
         external_databases: nil,
         external_under_development: nil,
         second_factor_key_secret: nil,
+        own_secrets: %{},
         smtp_password: nil,
         github_app: nil,
         token: "ghp_token",
