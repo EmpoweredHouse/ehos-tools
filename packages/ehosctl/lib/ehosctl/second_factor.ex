@@ -1,0 +1,208 @@
+defmodule Ehosctl.SecondFactor do
+  @moduledoc """
+  `ehosctl second-factor show | require --from DAY | off`: the second factor that EHOS requires
+  of every person from a day, through EHOS's API (eh-os
+  [`docs/installation-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/installation-api.md),
+  "The second factor that EHOS requires of everyone"), as the console's tab **Second factor** of
+  the installation sets it. Each call needs `ehos.second_factor_requirement.manage` at the whole
+  platform; EHOS decides and records each change, and its refusal is printed in its words.
+
+  Before the day, EHOS mails each person who has no second factor and asks them at each sign-in to
+  add one; from the day, which starts at 00:00 UTC, such a person can open only the page that adds
+  one, and their terminal cannot sign in. `require` sets the day or moves it: turning the
+  requirement on, or bringing the day earlier, needs the Enterprise feature
+  `required_second_factor`, refused as `enterprise_required` otherwise, and the person who sets
+  the day must have a second factor of their own. `off` turns the requirement off, which needs no
+  license, so it asks first, unless `--yes`: turning it on again does. Each answers EHOS's
+  reading: the day, whether it is in force, and how many enabled people have no second factor.
+  `--json` prints that reading, kept to those fields.
+  """
+
+  @behaviour Ehosctl.Command
+
+  alias Ehosctl.Api
+  alias Ehosctl.Output
+  alias Ehosctl.Terminal
+
+  @path "/api/v1/installation/second-factor-requirement"
+  @look "ehosctl second-factor show"
+  @fields ~w(starts_on in_force without_second_factor)
+  @day ~r/\A\d{4}-\d{2}-\d{2}\z/
+
+  @impl Ehosctl.Command
+  def name, do: :"second-factor"
+
+  @impl Ehosctl.Command
+  def plane, do: :governed
+
+  @impl Ehosctl.Command
+  def group, do: :installation
+
+  @impl Ehosctl.Command
+  def summary, do: "Require a second factor of every person from a day."
+
+  @impl Ehosctl.Command
+  def spec do
+    [
+      about:
+        "Require a second factor of every person from a day, or turn the requirement off. " <>
+          "Before the day, EHOS mails each person who has no second factor. From the day, " <>
+          "such a person can open only the page that adds one, and cannot sign in a terminal.",
+      subcommands: [
+        show: [
+          name: "show",
+          about:
+            "Show the day from which EHOS requires a second factor, if it is in force, and the " <>
+              "number of people who have no second factor.",
+          flags: Output.json_flag()
+        ],
+        require: [
+          name: "require",
+          about:
+            "Require a second factor of every person from a day, or move the day. To turn the " <>
+              "requirement on or to bring the day earlier, the installation needs an Enterprise " <>
+              "license. You must have a second factor of your own.",
+          options: [
+            from: [
+              long: "--from",
+              value_name: "DAY",
+              required: true,
+              parser: &day/1,
+              help:
+                "The first day of the requirement, today or later. The day starts at 00:00 UTC. " <>
+                  "Format: YYYY-MM-DD."
+            ]
+          ],
+          flags: Output.json_flag()
+        ],
+        off: [
+          name: "off",
+          about:
+            "Turn the requirement off. People keep the second factors that they added. To turn " <>
+              "it on again, the installation needs an Enterprise license.",
+          flags:
+            [yes: [long: "--yes", help: "Turn the requirement off without a question."]] ++
+              Output.json_flag()
+        ]
+      ]
+    ]
+  end
+
+  # A day as EHOS takes it, an ISO 8601 date, checked before anything is sent.
+  defp day(value) do
+    if Regex.match?(@day, value) and match?({:ok, _date}, Date.from_iso8601(value)),
+      do: {:ok, value},
+      else: {:error, "give a day as YYYY-MM-DD, such as 2030-02-01"}
+  end
+
+  @impl Ehosctl.Command
+  @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
+  def call([:show], _parsed, opts) do
+    installation = Keyword.fetch!(opts, :installation)
+
+    with {:ok, body} <- Api.read(installation, @path, opts) do
+      if reading?(body),
+        do: {:ok, %{text: shown(only(body)), json: only(body)}},
+        else: Api.unexpected(installation)
+    end
+  end
+
+  def call([:require], %{options: %{from: day}}, opts),
+    do: write({:put, @path, %{starts_on: day}}, &required/1, opts)
+
+  def call([:off], parsed, opts) do
+    with :ok <- confirmed(parsed), do: write({:delete, @path, nil}, &turned_off/1, opts)
+  end
+
+  defp write(change, said, opts),
+    do:
+      Api.write(
+        opts,
+        change,
+        [status: 200, key: nil, valid?: &reading?/1, only: &only/1, look: @look],
+        said
+      )
+
+  # Only a license turns the requirement on again, and it may have ended, so `off` asks first,
+  # unless --yes; where nobody can answer, as in a job or a pipe, it sends nothing.
+  defp confirmed(%{flags: %{yes: true}}), do: :ok
+
+  defp confirmed(_parsed) do
+    question =
+      "Turn off the requirement of a second factor? People with no second factor can then " <>
+        "sign in with a password alone. To turn it on again, the installation needs an " <>
+        "Enterprise license."
+
+    case Terminal.confirm_at_terminal(question) do
+      true ->
+        :ok
+
+      false ->
+        {:error, :invalid, "You did not confirm, so the requirement did not change."}
+
+      nil ->
+        {:error, :invalid,
+         "The requirement did not change: ehosctl asks before it turns the requirement off, " <>
+           "and nobody can answer here. Answer on a terminal, or give --yes."}
+    end
+  end
+
+  defp reading?(%{
+         "starts_on" => starts_on,
+         "in_force" => in_force,
+         "without_second_factor" => n
+       }),
+       do: starts_on?(starts_on) and is_boolean(in_force) and is_integer(n) and n >= 0
+
+  defp reading?(_body), do: false
+
+  defp starts_on?(nil), do: true
+  defp starts_on?(day) when is_binary(day), do: match?({:ok, _day}, day(day))
+  defp starts_on?(_day), do: false
+
+  defp only(reading), do: Map.take(reading, @fields)
+
+  defp shown(reading), do: Output.fields([values(reading)])
+
+  defp required(reading) do
+    Output.lines([
+      Output.outcome(
+        :done,
+        "EHOS requires a second factor of every person from #{from(reading["starts_on"])}.",
+        "Until then, EHOS mails each person who has no second factor, and asks them at each " <>
+          "sign-in to add one.\nFrom then on, a person with no second factor can open only the " <>
+          "page that adds one, and cannot sign in a terminal."
+      ),
+      "",
+      Output.values(reading |> values() |> tl())
+    ])
+  end
+
+  defp turned_off(reading) do
+    Output.lines([
+      Output.outcome(
+        :done,
+        "EHOS no longer requires a second factor.",
+        "People keep the second factors that they added."
+      ),
+      "",
+      Output.values(values(reading) -- [{"Required", "no"}])
+    ])
+  end
+
+  defp values(%{"starts_on" => nil} = reading),
+    do: [{"Required", "no"}, without(reading["without_second_factor"])]
+
+  defp values(reading),
+    do: [
+      {"Required", "from " <> from(reading["starts_on"])},
+      {"In force", if(reading["in_force"], do: "yes", else: "no")},
+      without(reading["without_second_factor"])
+    ]
+
+  defp from(day), do: Output.day(Date.from_iso8601!(day)) <> ", 00:00 UTC"
+
+  defp without(0), do: {"Without a second factor", "no one"}
+  defp without(1), do: {"Without a second factor", "1 person"}
+  defp without(n), do: {"Without a second factor", "#{n} people"}
+end
