@@ -44,7 +44,8 @@ The sections come in this order:
    not the company's moves to the company's account only as a new server. The recovery kit is the
    state passphrase, a copy of the installation, the backup of OpenBao's key, the backup of the key
    of second factors, and the sign-in and token of the machine account that the cluster pulls images
-   with. The company keeps it apart from the password manager of the installation administrators,
+   with. If the role `ei` runs, it also holds the backup of the pseudonym key. The company keeps it
+   apart from the password manager of the installation administrators,
    and uses it when no installation administrator is left. The section gives the `export --passphrase` that writes the copy for the
    recovery kit. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
    keeps its disk. On AWS and OVHcloud, the section says that a new key makes the server again.
@@ -67,27 +68,33 @@ The sections come in this order:
    in the recovery kit of the company that owns the installation. If EHOS runs on a restored
    governance database without this key, it refuses every code from an app. If `ehosctl` did not
    warn you of the key on this machine, the section gives the command that makes the backup.
-7. **What the person makes for themselves:** a sign-in to the cloud account, and a
+7. **The pseudonym key of the role `ei`, which you do not hand over.** The installation has this key
+   if the role runs, or ran. The person reads it from the cluster with their kubeconfig. The copy
+   outside the server is a backup, in the recovery kit of the company that owns the installation.
+   If the key is lost after a recipient has read, EHOS refuses every read of every recipient. If
+   `ehosctl` did not warn you of the key on this machine, the section gives the command that makes
+   the backup.
+8. **What the person makes for themselves:** a sign-in to the cloud account, and a
    `GITHUB_TOKEN` of their own, which GitHub needs only for private releases or many requests. If the
    cluster pulls with the token of a machine account, the person runs `ehosctl install` with it as
    `GHCR_TOKEN`. A person of the company that owns the installation gives the
    sign-in the role that the provider needs, such as `roles/compute.admin` on Google Cloud. On Oracle Cloud, the section names the profile of
    `~/.oci/config` that their `server up` reads, with the tenancy and the region of the server.
-8. **How to let the person into EHOS:** an invitation, and the role `ehos.administrator` on the
+9. **How to let the person into EHOS:** an invitation, and the role `ehos.administrator` on the
    whole platform.
-9. **The certificates.** With certificates from Let's Encrypt, the person signs in with no CA file.
+10. **The certificates.** With certificates from Let's Encrypt, the person signs in with no CA file.
    With the own CA of the installation, the section gives the CA file and its SHA-256 fingerprint,
    which you send over another channel.
-10. **Hand over the installation, or give a copy.** Only the owner of the state runs
+11. **Hand over the installation, or give a copy.** Only the owner of the state runs
    `ehosctl server up` and `down`, and `ehosctl` refuses them in a copy. The section first gives
    the addresses that SSH admits now, and the `up` that adds the address of the person. Run it
    before you give a copy. Then the section gives the `export --hand-over` that gives the state to
    the person, and the `export` that gives a copy.
-11. **What the person runs on their machine:** `server import` with the file, then
+12. **What the person runs on their machine:** `server import` with the file, then
    `install --version` with the version that runs, and `login`. `import` prints the `allow` and the
    `tunnel` of a hand-over, or the `tunnel` of a copy. Their `server tunnel` writes a kubeconfig
    with a certificate of their own.
-12. **The steps in the password manager.** If the 1Password CLI, `op`, is on the path, the section
+13. **The steps in the password manager.** If the 1Password CLI, `op`, is on the path, the section
    gives its commands. The state passphrase goes to `op` through a pipe, from
    `EHOS_STATE_PASSPHRASE`, so it shows on no command line. If the variable is not set or is
    empty, `op` makes no item. Without `op`, the section gives the steps in the 1Password app and
@@ -97,9 +104,10 @@ The sections come in this order:
 
 - `ehosctl` does not know the version of EHOS that runs without the cluster. The command says
   `VERSION`, and `ehosctl versions` shows it.
-- For the same reason, `ehosctl` does not know if the installation names a Secret of its own for the
-  key of second factors. The command that makes the backup reads the Secret that EHOS makes. If the
-  installation names another Secret, put its name in the command.
+- For the same reason, `ehosctl` does not know if the installation runs the role `ei`.
+- `ehosctl` also does not know if the installation names a Secret of its own for the key of second
+  factors, or for the pseudonym key. The command that makes a backup reads the Secret that EHOS
+  makes. If the installation names another Secret, put its name in the command.
 
 ## JSON
 

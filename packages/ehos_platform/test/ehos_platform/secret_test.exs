@@ -50,7 +50,6 @@ defmodule EhosPlatform.SecretTest do
                :owner,
                :own,
                :one_person,
-               :recipient,
                :cluster,
                :none,
                :public
@@ -105,7 +104,7 @@ defmodule EhosPlatform.SecretTest do
              refresh_token: :own,
              pull_credential: :shared_and_owner,
              invitation_link: :one_person,
-             ei_key_file: :recipient,
+             ei_key_file: :one_person,
              ca_key: :cluster,
              acme_account_key: :cluster,
              acme_dns_account: :cluster,
@@ -155,8 +154,8 @@ defmodule EhosPlatform.SecretTest do
                 @pseudonym}
 
     assert warning(:ei_key_file) ==
-             {"With the key file, a person can read what production applications export to the recipient, until its key ends.",
-              "Give it only to the recipient. Then remove it from this computer. " <>
+             {"The key file is a password for the person who connects the recipient: with it, a system reads what production applications export, until its key ends.",
+              "Give it only to that person. Then remove it from this computer. " <>
                 "EHOS gives it one time. If you lose it, remove the key and add another one."}
 
     assert warning(:shared_ssh_key) ==

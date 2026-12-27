@@ -25,6 +25,8 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
   names an address that the server no longer has.
 - the sign-in limits, from EHOS 0.10.0. `--sign-in-absolute` and `--sign-in-idle` give others.
 - four eyes on promotions. `--four-eyes` or `--no-four-eyes` change it.
+- the role `ei`, from EHOS 0.50.0. `--ei` or `--no-ei` change it. A move to an older EHOS stops the
+  role. The recipients, their keys and the pseudonym key stay.
 - the SMTP server that EHOS sends mail through. `--smtp-*`, `--mail-from` and `--no-mail` change it.
 - the domains of your company that a person can map, from EHOS 0.27.0. `--allowed-domain` and
   `--no-allowed-domains` change them.
@@ -40,6 +42,8 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
   app on GitHub after you confirm the move.
 - the Secret of your own that holds the key of second factors, from EHOS 0.48.0. No option changes
   it: name it in the chart's `governance.secondFactorKey.existingSecret` with Helm.
+- the Secrets of your own that hold the keys of the role `ei`. No option changes them: name them in
+  the chart's `ei.pseudonymKey.existingSecret` and `ei.cursorKey.existingSecret` with Helm.
 
 [Installing EHOS on the server](install.md) says what each of these settings does.
 
@@ -50,12 +54,13 @@ Before `upgrade` changes anything:
 - It refuses a lower version, unless you give `--allow-downgrade`. Migrations do not run backwards,
   so the older code meets the database that the newer code left.
 - If the target is the version that runs, `upgrade` changes nothing. To install it again, run
-  `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options,
-  the allowed domains and `--github-app`. It also gives the warning of
-  [the key of second factors](install.md#back-up-the-key-of-second-factors) if `ehosctl` did not
-  give it on this computer, or if an earlier run made a new key and stopped before it said so. The
-  warning repeats until the configuration of `ehosctl` on this computer has the installation, which
-  `login` or `install` adds.
+  `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, `--ei`, `--no-ei`, the
+  mail options, the allowed domains and `--github-app`. It also gives the warning of
+  [the key of second factors](install.md#back-up-the-key-of-second-factors), and of
+  [the pseudonym key](install.md#back-up-the-pseudonym-key) if the role `ei` runs. It gives a
+  warning that `ehosctl` did not give on this computer. It also gives one if an earlier run made a
+  new key and stopped before it said so. A warning repeats until the configuration of `ehosctl` on
+  this computer has the installation, which `login` or `install` adds.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade.

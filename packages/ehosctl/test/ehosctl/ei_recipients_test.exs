@@ -163,8 +163,8 @@ defmodule Ehosctl.EiRecipientsTest do
                   Ends       15 April 2030, 10:00 UTC
                   Role ei    https://ei.ehos.example.com/
 
-                ! With the key file, a person can read what production applications export to the recipient, until its key ends.
-                  Give it only to the recipient. Then remove it from this computer. EHOS gives it one time. If you lose it, remove the key and add another one.
+                ! The key file is a password for the person who connects the recipient: with it, a system reads what production applications export, until its key ends.
+                  Give it only to that person. Then remove it from this computer. EHOS gives it one time. If you lose it, remove the key and add another one.
                 """, ""}
 
       assert_received {:before, "", 0o600}
@@ -192,7 +192,7 @@ defmodule Ehosctl.EiRecipientsTest do
                  %{
                    "kind" => "ei_key_file",
                    "place" => "ei-key.json",
-                   "keeper" => "recipient",
+                   "keeper" => "one_person",
                    "new" => true
                  }
                ]
@@ -363,8 +363,8 @@ defmodule Ehosctl.EiRecipientsTest do
                   Ends       15 April 2030, 10:00 UTC
                   Role ei    https://ei.ehos.example.com/
 
-                ! With the key file, a person can read what production applications export to the recipient, until its key ends.
-                  Give it only to the recipient. Then remove it from this computer. EHOS gives it one time. If you lose it, remove the key and add another one.
+                ! The key file is a password for the person who connects the recipient: with it, a system reads what production applications export, until its key ends.
+                  Give it only to that person. Then remove it from this computer. EHOS gives it one time. If you lose it, remove the key and add another one.
                 """, ""}
 
       assert JSON.decode!(File.read!(key_file)) == @key_file

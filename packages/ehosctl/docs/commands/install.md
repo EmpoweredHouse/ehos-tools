@@ -294,6 +294,31 @@ promotion, from approving that promotion. Use it for an installation of several 
 `install` and `upgrade` keep the setting that EHOS uses unless you give one of the two flags. This
 includes a value that a person set with Helm.
 
+## Run the role `ei`
+
+A system outside the installation, such as Empowered Intelligence, can read what production
+applications export. Such a system is a recipient, and it reads through the role `ei` of EHOS. EHOS
+runs the role only after you turn it on. The role needs EHOS 0.50.0 or later.
+
+1. If the installation runs the newest release of EHOS, run
+   `ehosctl install --installation acme --ei`. If a newer release is there, run
+   `ehosctl upgrade --installation acme --ei`.
+2. If `ehosctl` prints a DNS record under the address of the role, make that record at your DNS
+   provider. Recipients cannot reach the role before it exists.
+3. Back up the [pseudonym key](#back-up-the-pseudonym-key).
+4. Ask an administrator of EHOS to [add a recipient](ei-recipients.md#add-a-recipient). This needs
+   an Enterprise license. The role itself needs none.
+
+`ehosctl` prints the address of the role, `https://ei.<host>/`, after each install. A host of
+sslip.io needs no DNS record, and the DNS records of public certificates cover the address.
+
+`install` and `upgrade` keep the role as it runs unless you give `--ei` or `--no-ei`. `--no-ei` stops
+the role, and no recipient can read. The recipients, their keys and the pseudonym key stay, so
+they read again after you turn the role on. A recipient then starts an interrupted read again.
+
+If you move EHOS to another host, the address of the role changes too. Each key file names the old
+address, so [give each recipient a new key](ei-recipients.md#give-a-recipient-a-new-key).
+
 ## Send mail from EHOS
 
 `--smtp-host` and `--mail-from` give EHOS the SMTP server that it sends mail through, and the
@@ -418,6 +443,29 @@ After the Secret exists, name it in the chart's `governance.secondFactorKey.exis
 Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
 has.
 
+## Back up the pseudonym key
+
+A recipient of the role `ei` gets a pseudonym in place of each identifier of a person. EHOS makes the
+pseudonyms with the pseudonym key. The chart makes this key when the role first runs, and keeps it,
+also after `--no-ei`. If you lose the server, you lose the key also.
+
+EHOS remembers the key of the first read, and refuses every read with another key. So copy the key to
+the recovery kit of the company that owns the installation, before a recipient reads. Do not give
+the key to a recipient. A person who has the key and a list of identifiers can tell who is behind
+each pseudonym. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+gives the command.
+
+`install` and `upgrade` name the Secret that holds the key while the role runs. They warn you to back
+up the key the first time that they see it from your computer. They warn you again each time that
+their run makes or changes the key.
+
+If you restore a copy of the governance database on a new server, EHOS needs the key of the first
+read. Put it in a Secret of your own, and name the Secret in the chart's
+`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
+`upgrade` have no option for the name. They keep it, and they keep the name in
+`ei.cursorKey.existingSecret` too.
+
 ## What install refuses
 
 Before it changes anything, `install` reads the version, the image and the chart from the Helm
@@ -427,6 +475,7 @@ release, in its last deployed revision.
 - If another version runs, `install` refuses. Run `ehosctl upgrade` to move to another version.
 - If the same version runs, but its release now names other digests, `install` refuses.
 - If EHOS has a GitHub App, `install` refuses an EHOS before 0.40.0, which cannot use it.
+- `install` refuses `--ei` and `--no-ei` for an EHOS before 0.50.0, which has no role `ei`.
 - If EHOS was installed with `mix ehos.install`, `install` cannot read its version and refuses. Run
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
@@ -437,4 +486,5 @@ release, in its last deployed revision.
 
 - [Upgrade EHOS](upgrade.md)
 - [Invite the first person](server-invite.md)
+- [Add a recipient of the role `ei`](ei-recipients.md)
 - [Read what the installation uses](status.md)

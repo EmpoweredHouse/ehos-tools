@@ -17,7 +17,6 @@ defmodule EhosPlatform.Secret do
     * `:owner`: the recovery kit of the company that owns the installation alone (T-36);
     * `:own`: the person alone;
     * `:one_person`: the one person it is for;
-    * `:recipient`: the recipient of the role `ei` it is for, a system outside the installation;
     * `:cluster`: nobody, the cluster keeps it;
     * `:none`: nobody, it ends with the session or within 10 minutes;
     * `:public`: anyone may have it.
@@ -58,15 +57,7 @@ defmodule EhosPlatform.Secret do
           | :trusted_ca
 
   @type keeper ::
-          :shared
-          | :shared_and_owner
-          | :owner
-          | :own
-          | :one_person
-          | :recipient
-          | :cluster
-          | :none
-          | :public
+          :shared | :shared_and_owner | :owner | :own | :one_person | :cluster | :none | :public
 
   @type t :: %__MODULE__{
           kind: kind(),
@@ -210,9 +201,10 @@ defmodule EhosPlatform.Secret do
     ei_key_file: %{
       label: "Key file",
       weight:
-        "With the key file, a person can read what production applications export to the recipient, until its key ends.",
-      keeper: :recipient,
-      note: "EHOS gives it one time. If you lose it, remove the key and add another one."
+        "The key file is a password for the person who connects the recipient: with it, a system reads what production applications export, until its key ends.",
+      keeper: :one_person,
+      note:
+        "Then remove it from this computer. EHOS gives it one time. If you lose it, remove the key and add another one."
     },
     console_tls_key: %{
       label: "Console TLS key",
@@ -271,8 +263,7 @@ defmodule EhosPlatform.Secret do
     owner:
       "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share.",
     own: "Keep it to yourself. Do not share it.",
-    one_person: "Give it only to that person.",
-    recipient: "Give it only to the recipient. Then remove it from this computer."
+    one_person: "Give it only to that person."
   }
 
   @doc """
