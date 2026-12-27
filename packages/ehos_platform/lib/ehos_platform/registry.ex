@@ -18,7 +18,7 @@ end
 defmodule EhosPlatform.RegistryImpl do
   @moduledoc """
   The `EhosPlatform.Registry` that asks GHCR, with Req, for the token that a client with no
-  credential pulls with. GHCR gives one for a public package alone. The token is not kept.
+  credential pulls with. GHCR gives one for a public package alone. The token is not read.
   """
 
   @behaviour EhosPlatform.Registry
@@ -29,6 +29,8 @@ defmodule EhosPlatform.RegistryImpl do
          {:ok, %Req.Response{status: 200}} <-
            Req.get("https://ghcr.io/token",
              params: [service: "ghcr.io", scope: "repository:#{path}:pull"],
+             # The status is the answer: the body, which holds the token, is not read.
+             into: fn {:data, _data}, answer -> {:halt, answer} end,
              redirect: false,
              retry: false,
              connect_options: [timeout: 10_000],

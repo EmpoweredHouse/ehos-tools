@@ -74,8 +74,8 @@ defmodule EhosPlatform.PublicCertificates do
   Gives `ehos-acme-dns` the pull credential for GHCR, which acme-dns's image is pulled with: written
   from `registry_auth`, `{username, token}`, as `EhosPlatform.Install.write_pull_credential/5`
   writes it, or, when that is `nil`, copied from `ehos-system`'s, which an earlier install wrote.
-  Without either, nothing is written, and the image is pulled without a credential, which GHCR
-  allows for a public package.
+  Without either, a copy that an earlier install left there is removed, and the image is pulled
+  without a credential, which GHCR allows for a public package.
   """
   @spec pull_credential(Install.t(), {String.t(), String.t()} | nil) ::
           :ok | {:error, Failure.message()}
@@ -83,7 +83,16 @@ defmodule EhosPlatform.PublicCertificates do
     do: Install.write_pull_credential(target, "ghcr.io", username, token, namespace())
 
   def pull_credential(%Install{} = target, nil) do
-    with :none <- Install.copy_pull_credential(target, namespace()), do: :ok
+    with :none <- Install.copy_pull_credential(target, namespace()),
+         do:
+           Install.kubectl(target, [
+             "delete",
+             "secret",
+             @pull_credential,
+             "-n",
+             @namespace,
+             "--ignore-not-found"
+           ])
   end
 
   # The Namespace of acme-dns.yaml, which goes whole in the server-side apply of the pull

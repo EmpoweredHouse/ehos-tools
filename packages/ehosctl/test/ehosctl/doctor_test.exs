@@ -683,8 +683,8 @@ defmodule Ehosctl.DoctorTest do
     assert {0, output, ""} = ehosctl(["doctor"], [])
 
     assert ("GitHub token   · not set. Recommended: without a token, GitHub allows 60 requests " <>
-              "an hour from one address, and shows no private repository. Set " <>
-              "MISE_GITHUB_TOKEN or GITHUB_TOKEN.") in String.split(
+              "an hour from one address. `ehosctl server up` needs one if the releases of EHOS " <>
+              "are private. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN.") in String.split(
              output,
              "\n"
            )

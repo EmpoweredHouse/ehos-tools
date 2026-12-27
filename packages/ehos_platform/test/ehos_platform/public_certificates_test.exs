@@ -669,11 +669,22 @@ defmodule EhosPlatform.PublicCertificatesTest do
              }
     end
 
-    test "writes nothing when no token is given and ehos-system holds no credential" do
+    test "removes an old copy when no token is given and ehos-system holds no credential" do
       {calls, _files} = record(fn _args -> {"", 0} end)
 
       assert PublicCertificates.pull_credential(@target, nil) == :ok
-      assert calls.() == [@held_read]
+
+      assert calls.() == [
+               @held_read,
+               [
+                 "delete",
+                 "secret",
+                 "ehos-pull-credential",
+                 "-n",
+                 "ehos-acme-dns",
+                 "--ignore-not-found"
+               ]
+             ]
     end
 
     test "says what kubectl said when it cannot read the credential" do

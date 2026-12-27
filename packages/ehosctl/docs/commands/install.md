@@ -42,16 +42,23 @@ settings that the other command installed. A change that starts after the last r
 
 ## Give a token for private packages
 
-`install` needs no token for public packages. Without `GHCR_TOKEN`, it asks GHCR, the registry of
-GitHub, if each package of EHOS is public. If GHCR refuses one, the package is private or does not
-exist. `install` then stops before it changes the cluster, and names the package.
+`install` needs no token for public packages. Without `GHCR_TOKEN`, it first pulls the chart. If the
+cluster has no pull credential, it also asks GHCR, the registry of GitHub, if each image of EHOS is
+public. If GHCR refuses a package, the package is private or does not exist. `install` then stops
+before it changes the cluster.
 
 Set `GHCR_TOKEN` when a package is private: a package of EHOS, or the image of one of your
-applications. It is a classic GitHub token with `read:packages` only.
+applications. It is a classic GitHub token with `read:packages` only. Give it to one command in a
+subshell. In zsh, the shell of macOS:
 
 ```sh
-read -rs GHCR_TOKEN && export GHCR_TOKEN
-ehosctl install --installation acme
+(unset v; set +ax; IFS= read -rs 'v?GHCR token: ' && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+```
+
+In bash:
+
+```sh
+(unset v; set +ax; IFS= read -rsp 'GHCR token: ' v && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
 ```
 
 - **With `GHCR_TOKEN`**, Helm pulls the chart with it. The cluster keeps it as its pull credential,
@@ -60,8 +67,10 @@ ehosctl install --installation acme
   none, it pulls every image without a credential, so it cannot run a private image of an
   application. To add a credential later, run `install` again with `GHCR_TOKEN`.
 
-If the token in the cluster expired, GHCR can refuse it for a public package too. Run `install` with
-a new token.
+`install` does not check the credential that the cluster holds. If its token expired, GHCR can refuse
+it for a public package too, and the install fails after 10 minutes. Run `install` with a new token.
+If every package is public, you can remove the credential instead. Delete the Secret
+`ehos-pull-credential` in the namespace `ehos-system`, and then run `install` without a token.
 
 Use the token of a machine account, not a token of your own. The machine account sees only the
 packages of the installation.

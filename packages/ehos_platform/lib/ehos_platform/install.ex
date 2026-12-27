@@ -217,9 +217,9 @@ defmodule EhosPlatform.Install do
   alone, the pull credential is written from it and kept in the cluster, for EHOS's image and for
   the private images of applications. Without it, a credential the cluster already holds is kept,
   and with none there either, the images are pulled without a credential. Helm pulls a release's
-  chart with the token, or without one. Each package of EHOS that is to be pulled without a
-  credential is asked of GHCR first (`EhosPlatform.Registry`), and one GHCR refuses, as it does a
-  private one, ends the install before anything changes.
+  chart with the token, or without one. Without it, the chart is pulled once, and GHCR is asked for
+  each image that is to be pulled without a credential (`EhosPlatform.Registry`), before anything
+  changes: a package that GHCR refuses, as it does a private one, ends the install there.
 
   A server made before EHOS installed its own Traefik runs k3s's, and is switched, with
   `:switch_traefik` alone, since it takes the console and its applications down for a few minutes
@@ -291,7 +291,7 @@ defmodule EhosPlatform.Install do
       an EHOS release (`--version` for `ehosctl`). None: the sentences name the release in words.
     * `:token` — the pull credential's token. Defaults to `GHCR_TOKEN`. None keeps the credential
       the cluster holds, or installs without one, above.
-    * `:registry` — the `EhosPlatform.Registry` asked, without a token, whether EHOS's packages can
+    * `:registry` — the `EhosPlatform.Registry` asked, without a token, whether EHOS's images can
       be pulled. Defaults to `EhosPlatform.RegistryImpl`.
     * `:username` — the GitHub user the token belongs to. Defaults to `GHCR_USERNAME`, or the
       GitHub CLI's user.
@@ -3459,7 +3459,8 @@ defmodule EhosPlatform.Install do
     case given_token(opts) do
       nil ->
         with {:ok, held?} <- pull_credential(target),
-             :ok <- pulled_anonymously(uncredentialed(target, public, held?), opts) do
+             :ok <- chart_pulls(target),
+             :ok <- pulled_anonymously(uncredentialed(public, held?), target, opts) do
           target.progress.({:step, without_token(held?)})
           {:ok, nil, held?, false}
         end
@@ -3485,30 +3486,42 @@ defmodule EhosPlatform.Install do
       "Installing without a pull credential: GHCR_TOKEN is not set, and the cluster holds no " <>
         "credential"
 
-  # EHOS's packages that a run without a token pulls with no credential: a release's chart, which
-  # Helm pulls here, and, when the cluster holds no credential, the images its nodes pull.
-  defp uncredentialed(target, public, held?) do
-    chart_repository(target.source) ++
-      if(held?, do: [], else: [@repository]) ++
-      if(held? or is_nil(public), do: [], else: [PublicCertificates.image_repository()])
+  # A release's chart, pulled once before anything changes, as Helm pulls it later: an old login
+  # Helm finds for GHCR, in its own store, in Docker's or in the system's keychain, is then met
+  # before the cluster changes, and no option of Helm's leaves all of them out.
+  defp chart_pulls(%__MODULE__{source: %Source{chart: {:oci, _reference}}} = target) do
+    TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
+      with {:ok, _package} <- chart_reference(target, dir, nil), do: :ok
+    end)
   end
 
-  defp chart_repository(%Source{chart: {:oci, "oci://" <> reference}}),
-    do: [reference |> String.split("@") |> hd()]
+  defp chart_pulls(_checkout), do: :ok
 
-  defp chart_repository(_checkout), do: []
+  # The images of EHOS that the nodes pull with no credential: none while the cluster holds one.
+  defp uncredentialed(_public, true), do: []
+  defp uncredentialed(nil, false), do: [@repository]
+  defp uncredentialed(_public, false), do: [@repository, PublicCertificates.image_repository()]
 
   # Asked before anything changes: a node that cannot pull an image shows only in Helm's wait, ten
-  # minutes later. No answer is no refusal: Helm may reach GHCR through a proxy that Req does not
-  # use, and says so itself when it does not.
-  defp pulled_anonymously(repositories, opts) do
-    registry = Keyword.get(opts, :registry, RegistryImpl)
+  # minutes later. No answer is no refusal, since the nodes may reach GHCR where this machine does
+  # not, but it is said.
+  defp pulled_anonymously([], _target, _opts), do: :ok
 
-    case Enum.find(repositories, &(registry.anonymous_pull(&1) == :refused)) do
-      nil ->
-        :ok
+  defp pulled_anonymously([repository | rest], target, opts) do
+    case Keyword.get(opts, :registry, RegistryImpl).anonymous_pull(repository) do
+      :ok ->
+        pulled_anonymously(rest, target, opts)
 
-      repository ->
+      {:error, reason} ->
+        target.progress.(
+          {:warning, "ehosctl could not check that #{repository} is public (#{reason}).",
+           "The install goes on. If the package is private, the cluster cannot pull it, and the " <>
+             "install fails after 10 minutes. Then set GHCR_TOKEN, and run the command again."}
+        )
+
+        pulled_anonymously(rest, target, opts)
+
+      :refused ->
         {:error,
          "GHCR refuses to give #{repository} without a token: the package is private, or does " <>
            "not exist. Set GHCR_TOKEN to a classic GitHub token with read:packages alone. Then " <>
@@ -5496,9 +5509,27 @@ defmodule EhosPlatform.Install do
             "10m"
           ] ++ values
         )
+        |> or_expired(opts)
       end
     end)
   end
+
+  # A credential the cluster held before this run was tested by nothing in it, and a node does not
+  # pull a public image without a credential that GHCR refuses.
+  defp or_expired({:error, message} = error, opts) do
+    if opts[:own_pull_credential?] && !opts[:registry_auth],
+      do:
+        {:error,
+         Failure.added(
+           message,
+           "\nThe cluster pulls images with the pull credential it held before this run, " <>
+             "#{@namespace}/#{@pull_credential}. If its token expired, GHCR refuses it: set " <>
+             "GHCR_TOKEN to a new token, and run the command again"
+         )},
+      else: error
+  end
+
+  defp or_expired(result, _opts), do: result
 
   # eh-os D-170: the databases outside the installation go to Helm in a values file only this
   # user reads, removed after, never in an argument: each holds a CA's PEM, an RDS bundle is

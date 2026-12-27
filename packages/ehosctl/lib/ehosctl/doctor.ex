@@ -719,7 +719,8 @@ defmodule Ehosctl.Doctor do
         do: "set in #{report.github_token_variable}, for the releases of EHOS",
         else:
           "not set. Recommended: without a token, GitHub allows 60 requests an hour from one " <>
-            "address, and shows no private repository. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN."
+            "address. `ehosctl server up` needs one if the releases of EHOS are private. Set " <>
+            "MISE_GITHUB_TOKEN or GITHUB_TOKEN."
 
     [
       verdict(report.ready),
