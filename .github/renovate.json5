@@ -254,6 +254,13 @@
       prHeader: "No issue: a dependency update by Renovate (T-41).\n\nBefore merging, check that Burrito's CDN has the ERTS of this OTP version (packages/ehosctl/.tool-versions), and add a fragment with `changie new --projects ehosctl`.",
     },
     {
+      // The age that ehosctl's tests run is the one `EhosPlatform.Tools` pins, which a person moves
+      // by hand (T-45), and this line with it: `Ehosctl.ServerExportAgeTest` holds them equal.
+      matchFileNames: ["packages/ehosctl/.tool-versions"],
+      matchDepNames: ["age"],
+      enabled: false,
+    },
+    {
       // `ehos_app`'s tests build their projects with the `phx_new` its mix.lock holds, which
       // `Ehosctl.TemplateTest` holds equal to the pin. Renovate cannot move that lock: its Mix
       // manager is off, and a lock's checksums need `mix` (T-41). So the pull request says how.
