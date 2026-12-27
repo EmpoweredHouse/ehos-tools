@@ -156,11 +156,20 @@ defmodule Ehosctl.RunnerImpl do
         [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
       )
 
-    {:os_pid, script} = Port.info(port, :os_pid)
-    running(port, script)
+    running(port, Port.info(port, :os_pid))
   end
 
-  defp running(port, script) do
+  # A `script` that has already ended has no pid left to read: only its status is waited for, and
+  # a stop stays for the caller.
+  defp running(port, nil) do
+    receive do
+      {^port, {:exit_status, status}} -> status
+    end
+  end
+
+  defp running(port, {:os_pid, script}), do: running_script(port, script)
+
+  defp running_script(port, script) do
     receive do
       {^port, {:exit_status, status}} -> status
       {Ehosctl.Stop, :stopped} -> stopping(port, script)
@@ -168,14 +177,14 @@ defmodule Ehosctl.RunnerImpl do
   end
 
   # A stop (`Ehosctl.Stop`) ends the program with SIGTERM to its process group, which `script`
-  # made it lead, so a pager or a shell that it started ends with it. SIGTERM goes to `script`
-  # itself only when no program came within 2 seconds: it ends BSD's `script` before it gives the
-  # person's terminal back, and leaves it raw. After a deadline, a program that ignores SIGTERM
-  # gets SIGKILL, and `script`, which then gives the terminal back as after any end of its
-  # program, gets SIGKILL only if it has not ended after a second deadline: a killed `script`
-  # leaves the terminal raw. A `script` that has ended before its program is found gets no
-  # signal, since its pid may be another process's by now. The stop is sent again once `script`
-  # has ended, for the caller.
+  # made it lead, so a pager or a shell that it started ends with it. SIGTERM, and SIGKILL after
+  # a deadline, go to `script` itself only when no program came within 2 seconds: either ends
+  # BSD's `script` before it gives the person's terminal back, and leaves it raw. After the
+  # deadline, a program that ignores SIGTERM gets SIGKILL, and `script`, which then gives the
+  # terminal back as after any end of its program, gets SIGKILL only if it has not ended after a
+  # second deadline: a killed `script` leaves the terminal raw. A `script` that has ended before
+  # its program is found gets no signal, since its pid may be another process's by now. The stop
+  # is sent again once `script` has ended, for the caller.
   @stop_deadline_ms 5_000
   @script_deadline_ms 2_000
 
@@ -212,8 +221,7 @@ defmodule Ehosctl.RunnerImpl do
 
       {__MODULE__, :program} ->
         signal("-KILL", group(program, script))
-        timer = Process.send_after(self(), {__MODULE__, :script}, @script_deadline_ms)
-        stopped(port, script, program, timer)
+        stopped(port, script, program, script_deadline(program, timer))
 
       {__MODULE__, :script} ->
         signal("-KILL", Integer.to_string(script))
@@ -223,6 +231,12 @@ defmodule Ehosctl.RunnerImpl do
         stopped(port, script, program, timer)
     end
   end
+
+  # With no program, `script` itself has had SIGKILL already.
+  defp script_deadline(nil, timer), do: timer
+
+  defp script_deadline(_program, _timer),
+    do: Process.send_after(self(), {__MODULE__, :script}, @script_deadline_ms)
 
   defp group(nil, script), do: Integer.to_string(script)
   defp group(program, _script), do: "-" <> Integer.to_string(program)
