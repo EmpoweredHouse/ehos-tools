@@ -214,7 +214,6 @@ defmodule Ehosctl.BackupPodTest do
       assert watchers() == watchers
     end
 
-    # Its dump holds locks that the run which took the Lease would wait for.
     test "waits no longer for a pod once the run may not go on, and removes it", %{
       platform: platform
     } do
@@ -242,6 +241,7 @@ defmodule Ehosctl.BackupPodTest do
              ]
     end
 
+    # Its dump holds locks that the run which took the Lease would wait for.
     test "gives the pod no more signs of life once the Lease is lost", %{platform: platform} do
       test = self()
       lost = :atomics.new(1, [])

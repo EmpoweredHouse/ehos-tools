@@ -205,6 +205,7 @@ defmodule Ehosctl.ServerBackup do
   defp copied(copy, lease, opts) do
     with :ok <- copy.dir |> partial() |> partial_removed(lease),
          {:ok, installed} <- Install.installed(copy.name, opts),
+         :ok <- not_stopped(),
          {:ok, ehos} <- BackupPod.own_database(copy.platform),
          {:ok, postgresql} <- BackupPod.image(copy.platform),
          {:ok, copy} <- copy |> named(installed, ehos, postgresql) |> fresh(),
@@ -240,6 +241,7 @@ defmodule Ehosctl.ServerBackup do
            ),
          copy = Map.merge(copy, dumped),
          :ok <- read_back(copy),
+         :ok <- not_stopped(),
          {:ok, copy} <- published(copy) do
       warnings = unsettled(installed.last, copy.name) ++ lost(InstallLease.confirm(lease))
       {:ok, %{text: text(copy), json: json(copy, warnings), warnings: warnings}}

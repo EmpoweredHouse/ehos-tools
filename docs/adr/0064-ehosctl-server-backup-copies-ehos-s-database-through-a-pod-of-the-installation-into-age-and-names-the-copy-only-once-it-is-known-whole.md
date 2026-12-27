@@ -117,8 +117,8 @@ Lease by then fails, with no pod made.
 - Bad, because a computer that sleeps for more than 2 minutes during a backup loses it, and the
   operator runs the command again.
 - Bad, because a stop outside the dump waits for the step that runs: up to 10 seconds while the pod
-  gets ready, and as long as OpenTofu, Helm or a delete in the cluster takes. A process manager that
-  kills `ehosctl` before that leaves the pod and the Lease to their 2 minutes.
+  gets ready, and as long as the keychain, mise, OpenTofu, Helm or a delete in the cluster takes. A
+  process manager that kills `ehosctl` before that leaves the pod and the Lease to their 2 minutes.
 - Bad, because `server import --force` of the same name can move the installation's folder while a
   backup writes in it, as it can under `install` and `upgrade`
   ([T-54](0054-ehosctl-server-tunnel-and-server-import-hold-the-installation-s-lock-too.md)). The
