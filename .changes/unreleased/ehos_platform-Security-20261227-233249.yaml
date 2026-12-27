@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Security
+body: The programs that `EhosPlatform.CommandRunnerImpl` starts, such as Helm, `kubectl` and the GitHub CLI, no longer get `GHCR_TOKEN` from the environment of the caller. `withheld/0` names it.
+time: 2026-12-27T23:32:49.45762+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1829
