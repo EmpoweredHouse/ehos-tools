@@ -44,6 +44,7 @@ defmodule EhosPlatform.Secret do
           | :github_app_client_secret
           | :openbao_key
           | :second_factor_key
+          | :ei_pseudonym_key
           | :console_tls_key
           | :refresh_token
           | :cached_credentials
@@ -68,6 +69,7 @@ defmodule EhosPlatform.Secret do
   @share "#{@guide}#share-an-installation-with-another-installation-administrator"
   @openbao "#{@guide}#backing-up-and-restoring-openbao"
   @second_factor "#{@guide}#back-up-the-key-of-second-factors"
+  @pseudonym "#{@guide}#back-up-the-pseudonym-key-of-the-role-ei"
   @pull "#{@guide}#a-token-for-the-cluster"
 
   # Each kind: its label, its weight, its keeper, and, where it has them, a sentence of its own
@@ -183,6 +185,17 @@ defmodule EhosPlatform.Secret do
       note:
         "Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",
       guide: @second_factor
+    },
+    # EHOS pins the key of the first read: another key stops the reads, and only that one starts
+    # them again. So an older key in the recovery kit is never replaced by the one a new server made.
+    ei_pseudonym_key: %{
+      label: "Pseudonym key",
+      weight:
+        "If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
+      keeper: :owner,
+      note:
+        "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put the older key back.",
+      guide: @pseudonym
     },
     console_tls_key: %{
       label: "Console TLS key",

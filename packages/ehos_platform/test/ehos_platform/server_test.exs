@@ -6659,6 +6659,7 @@ defmodule EhosPlatform.ServerTest do
               "Keep the SSH key if you use it for another server.\n" <>
               "Keep OpenBao's key while you keep its snapshots.\n" <>
               "Keep the key of second factors while you keep a copy of the governance database.\n" <>
+              "If the role ei ran, keep the pseudonym key as long as that copy.\n" <>
               "If no other installation pulls with the machine account, revoke each of its " <>
               "tokens. Remove the account, or its access to the packages. Then remove its " <>
               "sign-in and its token from the shared password manager and from the recovery kit."}

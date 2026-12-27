@@ -133,6 +133,9 @@ defmodule EhosPlatform.Install do
   # eh-os D-257: the Secret of the key of second factors the chart makes when
   # `governance.secondFactorKey.existingSecret` is empty.
   @second_factor_key "ehos-governance-second-factor-key"
+  # The Secret of the pseudonym key the chart makes for the role `ei` when
+  # `ei.pseudonymKey.existingSecret` is empty.
+  @ei_pseudonym_key "ehos-ei-pseudonym-key"
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
   # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
@@ -328,6 +331,14 @@ defmodule EhosPlatform.Install do
       leaves it to the chart, which makes a Secret of its own and keeps it. A caller that leaves
       the option out is warned through `:progress` when EHOS then reads another key from another
       Secret than before; one that gives it, `nil` included, asked for that Secret.
+    * `:ei` — whether the role `ei` runs, at `https://ei.<host>/`, through which a recipient, a
+      system outside the installation, reads what production applications export: `true` or
+      `false`, written into the chart's `ei.enabled`. None leaves it to the chart, which does not
+      run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster.
+    * `:ei_pseudonym_key_secret` and `:ei_cursor_key_secret` — the names of the installation's own
+      Secrets that hold the role's two keys, written into the chart's
+      `ei.pseudonymKey.existingSecret` and `ei.cursorKey.existingSecret`, as `installed/1` reads
+      them back. None leaves each to the chart, which makes a Secret of its own.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -450,6 +461,9 @@ defmodule EhosPlatform.Install do
              github_app: github_app_client_id(Keyword.get(opts, :github_app)),
              github_app_owner: github_app_owner(Keyword.get(opts, :github_app)),
              second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
+             ei: Keyword.get(opts, :ei),
+             ei_pseudonym_key_secret: Keyword.get(opts, :ei_pseudonym_key_secret),
+             ei_cursor_key_secret: Keyword.get(opts, :ei_cursor_key_secret),
              registry_auth: registry_auth,
              public_certificates: if(public, do: []),
              allowed_domains: allowed_domains,
@@ -464,7 +478,7 @@ defmodule EhosPlatform.Install do
          # Written after the last read of the release before the cluster changes: refused later,
          # they would be left beside another command's release.
          written = fn -> held_written(target, smtp_password, github_app, opts) end,
-         keys_before = keys(target),
+         keys_before = keys(target, opts),
          switched =
            switch(
              target,
@@ -476,7 +490,7 @@ defmodule EhosPlatform.Install do
            ),
          # Whatever the switch answered: Helm makes the Secrets of the keys before its wait, which
          # can fail after it.
-         keys_after = keys(target),
+         keys_after = keys(target, opts),
          :ok <-
            untold(dir, :openbao_key, seal_new?(keys_before.openbao, keys_after.openbao)),
          second_factor =
@@ -487,6 +501,8 @@ defmodule EhosPlatform.Install do
            ),
          :ok <- untold(dir, :second_factor_key, second_factor not in [:kept, :none]),
          :ok <- second_factor_replaced(target, second_factor),
+         pseudonym = pseudonym_change(keys_before.pseudonym, keys_after.pseudonym),
+         :ok <- untold(dir, :ei_pseudonym_key, pseudonym not in [:kept, :none]),
          {:ok, waiting} <- switched,
          # After what runs is recorded: a restart that fails leaves the record true, and the
          # Secret marked, so the next run restarts the plane again. The databases first, so the
@@ -499,7 +515,7 @@ defmodule EhosPlatform.Install do
              [{@smtp_secret, smtp_password}, {@github_app_secret, github_app}],
              opts
            ),
-         {:ok, untold} <- told(dir, second_factor) do
+         {:ok, untold} <- told(dir, unsaid(second_factor, pseudonym)) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
 
@@ -511,7 +527,8 @@ defmodule EhosPlatform.Install do
           {pull_held?, :pull_credential in untold}
         ) ++
           seal_secret(keys_after.openbao, :openbao_key in untold) ++
-          second_factor_secret(second_factor, keys_after, :second_factor_key in untold)
+          second_factor_secret(second_factor, keys_after, :second_factor_key in untold) ++
+          pseudonym_secret(pseudonym, keys_after, :ei_pseudonym_key in untold)
 
       {:ok, %{running(host, digest, public, opts) | secrets: secrets}}
     end
@@ -619,6 +636,27 @@ defmodule EhosPlatform.Install do
 
   defp second_factor_secret(_change, _keys, _new?), do: []
 
+  # What the run did to the pseudonym key of the role `ei`, by a hash of the key: `:unread` when
+  # that cannot be told after the chart, and `:none` where the role does not run.
+  defp pseudonym_change(_before, :none), do: :none
+  defp pseudonym_change(_before, :unread), do: :unread
+  defp pseudonym_change(_before, {_name, nil}), do: :none
+  defp pseudonym_change({_name, hash}, {_name_after, hash}), do: :kept
+  defp pseudonym_change(_before, _after), do: :new
+
+  defp pseudonym_secret(change, %{pseudonym: {name, _hash}}, new?) when change in [:new, :kept],
+    do: [%Secret{kind: :ei_pseudonym_key, place: "#{@namespace}/#{name}", new?: new?}]
+
+  defp pseudonym_secret(_change, _keys, _new?), do: []
+
+  # The keys whose warning stays for the next run, which may then warn of a key that did not
+  # change: a key of second factors this run could not read, or that replaced another, and a
+  # pseudonym key it could not read.
+  defp unsaid(second_factor, pseudonym) do
+    if(second_factor in [:new, :kept, :none], do: [], else: [:second_factor_key]) ++
+      if(pseudonym == :unread, do: [:ei_pseudonym_key], else: [])
+  end
+
   # How long kubectl waits for the API server on a read.
   @request_timeout "--request-timeout=10s"
 
@@ -636,22 +674,21 @@ defmodule EhosPlatform.Install do
   end
 
   # The kinds a run made new and no run reported yet, the file removed, since this run reports
-  # them, all but a key of second factors it could not read, or that replaced another, which
-  # stays for the next run: that one may then warn of a key that did not change.
+  # them, all but the `unsaid` ones, which stay for the next run.
   # sobelow_skip ["Traversal.FileModule"]
-  defp told(dir, second_factor) do
+  defp told(dir, unsaid) do
     kinds = read_untold(dir)
 
     # A file left behind only makes the next run warn again: EHOS is installed all the same.
     _removed = File.rm(Path.join(dir, @untold))
-    _kept = untold(dir, :second_factor_key, second_factor not in [:new, :kept, :none])
+    Enum.each(unsaid, &untold(dir, &1, true))
     {:ok, Enum.flat_map(kinds, &known_kind/1)}
   end
 
-  # Whether a run left the key of second factors untold, which this call reports: the other kinds
-  # stay for the next `server/1`.
-  defp told_second_factor?(dir) do
-    {told, left} = dir |> read_untold() |> Enum.split_with(&(&1 == "second_factor_key"))
+  # Whether a run left `kind` untold, which this call reports: the other kinds stay for the next
+  # `server/1`.
+  defp told_now?(dir, kind) do
+    {told, left} = dir |> read_untold() |> Enum.split_with(&(&1 == Atom.to_string(kind)))
 
     # As in `told/2`: a file that cannot be written only makes the next run warn again.
     if told != [], do: write_file(Path.join(dir, @untold), Jason.encode_to_iodata!(left))
@@ -671,17 +708,19 @@ defmodule EhosPlatform.Install do
   defp known_kind("pull_credential"), do: [:pull_credential]
   defp known_kind("openbao_key"), do: [:openbao_key]
   defp known_kind("second_factor_key"), do: [:second_factor_key]
+  defp known_kind("ei_pseudonym_key"), do: [:ei_pseudonym_key]
   defp known_kind(_other), do: []
 
   # The keys whose loss nobody can undo, each as `{name, hash}` of the Secret that holds it, the
   # hash nil when the cluster holds none, or `:unread` when kubectl or Helm could not say. A hash
   # is computed in memory and never kept. Never fails the run.
-  defp keys(target) do
+  defp keys(target, opts) do
     values = release_values(target)
 
     %{
       openbao: key_secret(target, seal_name(values), &seal_hash/1),
-      second_factor: second_factor_read(target, values)
+      second_factor: second_factor_read(target, values),
+      pseudonym: pseudonym_read(target, opts)
     }
   end
 
@@ -693,6 +732,16 @@ defmodule EhosPlatform.Install do
     name = secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"]))
     key_secret(target, name || @second_factor_key, &second_factor_hash/1)
   end
+
+  # The pseudonym key where this run installs the role `ei`, from the Secret its options name, else
+  # the chart's; `:none` where it does not, though the Secret of a role turned off stays.
+  defp pseudonym_read(target, opts) do
+    if Keyword.get(opts, :ei) == true,
+      do: key_secret(target, pseudonym_name(opts[:ei_pseudonym_key_secret]), &pseudonym_hash/1),
+      else: :none
+  end
+
+  defp pseudonym_name(name), do: name || @ei_pseudonym_key
 
   defp key_secret(target, name, hash) do
     args =
@@ -726,6 +775,11 @@ defmodule EhosPlatform.Install do
     do: :crypto.hash(:sha256, key)
 
   defp second_factor_hash(_none), do: nil
+
+  defp pseudonym_hash({:ok, %{"data" => %{"key" => key}}}) when is_binary(key),
+    do: :crypto.hash(:sha256, key)
+
+  defp pseudonym_hash(_none), do: nil
 
   # The release's `secrets.seal.existingSecret`, else the name the chart gives the Secret it makes
   # when that value is empty, as before a release is installed.
@@ -906,7 +960,8 @@ defmodule EhosPlatform.Install do
   defp running(host, digest, public, opts) do
     %Report{
       outcome: "EHOS is running at https://#{host}.",
-      values: [{"Image", "#{@repository}@#{digest}"} | trusted(public)],
+      values:
+        [{"Image", "#{@repository}@#{digest}"} | trusted(public)] ++ role(host, public, opts),
       next: [command(opts, "invite EMAIL") | repositories(public, host, opts)]
     }
   end
@@ -924,6 +979,23 @@ defmodule EhosPlatform.Install do
        "From Let's Encrypt, which browsers trust. The CA file holds its roots, for " <>
          "EHOSCTL_CA_FILE in a pipeline."}
     ]
+
+  # The address of the role `ei`, and the DNS record it needs. sslip.io answers for every name under
+  # its host, and the records of public certificates name each one under the console's
+  # (`EhosPlatform.DomainRecords`), so only another host of the company's own may lack the record.
+  defp role(host, public, opts) do
+    if Keyword.get(opts, :ei) == true,
+      do: [{"Role ei", "https://ei.#{host}/"} | role_record(host, public, sslip_address(host))],
+      else: []
+  end
+
+  defp role_record(host, nil, nil),
+    do: [
+      {"DNS record",
+       "ei.#{host} needs an A record with the address of the server, unless *.#{host} has one."}
+    ]
+
+  defp role_record(_host, _public, _sslip), do: []
 
   # The CI that ehos_app generates reads two variables of its repository: the address, which a
   # new host changes, and the CA, which a move to Let's Encrypt makes stale (ehos-tools#901). Only
@@ -1585,6 +1657,11 @@ defmodule EhosPlatform.Install do
     * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
       of second factors (eh-os D-257), its `governance.secondFactorKey.existingSecret`; `nil`
       when it was given none and runs with the Secret the chart makes;
+    * `:ei` — whether that revision runs the role `ei`, its `ei.enabled`; `nil` when it was given
+      none, and does not run it;
+    * `:ei_pseudonym_key_secret` and `:ei_cursor_key_secret` — the names of the installation's own
+      Secrets that hold the role's keys, its `ei.pseudonymKey.existingSecret` and
+      `ei.cursorKey.existingSecret`; `nil` for each it was given none for;
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
     * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
@@ -1620,6 +1697,9 @@ defmodule EhosPlatform.Install do
           github_app: String.t() | :unreadable | nil,
           github_app_owner: String.t() | nil,
           second_factor_key_secret: String.t() | nil,
+          ei: boolean() | nil,
+          ei_pseudonym_key_secret: String.t() | nil,
+          ei_cursor_key_secret: String.t() | nil,
           allowed_domains: [String.t()] | nil,
           allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
@@ -1731,12 +1811,24 @@ defmodule EhosPlatform.Install do
   nothing in the cluster. Options as `installed/1`'s.
   """
   @spec second_factor_key(String.t() | nil, keyword()) :: Secret.t() | nil
-  def second_factor_key(name, opts) when is_binary(name) or is_nil(name) do
+  def second_factor_key(name, opts) when is_binary(name) or is_nil(name),
+    do: key_held(:second_factor_key, name || @second_factor_key, &second_factor_hash/1, opts)
+
+  @doc """
+  The pseudonym key of the role `ei`, as `second_factor_key/2` gives the key of second factors, for
+  an installation that runs the role. `name` is the installation's own Secret, `installed/1`'s
+  `:ei_pseudonym_key_secret`, or `nil` for the one the chart makes. `nil` when that Secret holds
+  no key, and when it could not be read.
+  """
+  @spec ei_pseudonym_key(String.t() | nil, keyword()) :: Secret.t() | nil
+  def ei_pseudonym_key(name, opts) when is_binary(name) or is_nil(name),
+    do: key_held(:ei_pseudonym_key, pseudonym_name(name), &pseudonym_hash/1, opts)
+
+  defp key_held(kind, name, hash, opts) do
     with {:ok, target} <- tunnel_target(opts),
-         {name, hash} when is_binary(hash) <-
-           key_secret(target, name || @second_factor_key, &second_factor_hash/1) do
-      new? = told_second_factor?(Path.dirname(target.kubeconfig))
-      %Secret{kind: :second_factor_key, place: "#{@namespace}/#{name}", new?: new?}
+         {name, read} when is_binary(read) <- key_secret(target, name, hash) do
+      new? = told_now?(Path.dirname(target.kubeconfig), kind)
+      %Secret{kind: kind, place: "#{@namespace}/#{name}", new?: new?}
     else
       _none -> nil
     end
@@ -1941,6 +2033,9 @@ defmodule EhosPlatform.Install do
       github_app: nil,
       github_app_owner: nil,
       second_factor_key_secret: nil,
+      ei: nil,
+      ei_pseudonym_key_secret: nil,
+      ei_cursor_key_secret: nil,
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
@@ -2077,6 +2172,9 @@ defmodule EhosPlatform.Install do
       github_app_owner: owner_read(at(values, ["governance", "github", "app", "owner"])),
       second_factor_key_secret:
         secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])),
+      ei: role_runs(at(values, ["ei", "enabled"])),
+      ei_pseudonym_key_secret: secret_name(at(values, ["ei", "pseudonymKey", "existingSecret"])),
+      ei_cursor_key_secret: secret_name(at(values, ["ei", "cursorKey", "existingSecret"])),
       allowed_domains: allowed_domains(values),
       allowed_image_prefixes:
         ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
@@ -2116,6 +2214,9 @@ defmodule EhosPlatform.Install do
       value -> value not in [false, "false"]
     end
   end
+
+  # The chart takes a boolean alone, and refuses to render anything else.
+  defp role_runs(enabled), do: if(is_boolean(enabled), do: enabled)
 
   # eh-os D-155: a list of names, as `server/1` writes it; anything else is the chart's to refuse,
   # and is not carried into the next install.
@@ -5455,6 +5556,11 @@ defmodule EhosPlatform.Install do
       allows none.
     * `:second_factor_key_secret` — the chart's `governance.secondFactorKey.existingSecret`
       (eh-os D-257), the name of a Secret. None leaves it to the chart, which makes one.
+    * `:ei` — the chart's `ei.enabled`: `true` runs the role `ei`, `false` does not. None leaves
+      it to the chart, which does not run it.
+    * `:ei_pseudonym_key_secret` and `:ei_cursor_key_secret` — the chart's
+      `ei.pseudonymKey.existingSecret` and `ei.cursorKey.existingSecret`, each the name of a
+      Secret. None leaves each to the chart, which makes one.
     * `:external_databases` — the chart's `dataResources.external` (eh-os D-170), a list of
       `t:EhosPlatform.ExternalDatabases.entry/0`. None leaves it to the chart, which lists none.
     * `:external_under_development` — the chart's `dataResources.externalUnderDevelopment`, which
@@ -5728,7 +5834,20 @@ defmodule EhosPlatform.Install do
         owner_args(Keyword.get(opts, :github_app_owner))
 
     # eh-os D-257: the installation's own Secret with the key of second factors. None: the chart's.
-    second_factor_key = second_factor_key_args(Keyword.get(opts, :second_factor_key_secret))
+    second_factor_key =
+      secret_name_args(
+        "governance.secondFactorKey.existingSecret",
+        Keyword.get(opts, :second_factor_key_secret)
+      )
+
+    # The role `ei`, and the installation's own Secrets with its keys. None: the chart's.
+    ei =
+      ei_args(Keyword.get(opts, :ei)) ++
+        secret_name_args(
+          "ei.pseudonymKey.existingSecret",
+          Keyword.get(opts, :ei_pseudonym_key_secret)
+        ) ++
+        secret_name_args("ei.cursorKey.existingSecret", Keyword.get(opts, :ei_cursor_key_secret))
 
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
@@ -5753,7 +5872,8 @@ defmodule EhosPlatform.Install do
       chart_values(target, repository, digest, ca_file, prefixes, pull?, {secret, issuers}) ++
       described ++
       recorded ++
-      sign_in ++ four_eyes ++ mail ++ github_app ++ second_factor_key ++ allowed ++ own ++ public
+      sign_in ++
+      four_eyes ++ mail ++ github_app ++ second_factor_key ++ ei ++ allowed ++ own ++ public
   end
 
   # eh-os D-158: the chart's `publicCertificates`, with cert-manager's own HTTP-01 solver, so its
@@ -5822,10 +5942,13 @@ defmodule EhosPlatform.Install do
   defp owner_args(nil), do: []
 
   # JSON, as the owner is: a Secret's name may be digits alone.
-  defp second_factor_key_args(name) when is_binary(name),
-    do: ["--set-json", "governance.secondFactorKey.existingSecret=#{Jason.encode!(name)}"]
+  defp secret_name_args(path, name) when is_binary(name),
+    do: ["--set-json", "#{path}=#{Jason.encode!(name)}"]
 
-  defp second_factor_key_args(nil), do: []
+  defp secret_name_args(_path, nil), do: []
+
+  defp ei_args(given) when is_boolean(given), do: ["--set-json", "ei.enabled=#{given}"]
+  defp ei_args(nil), do: []
 
   # A server reached with a user gets the Secret its password is in.
   defp smtp_with_secret(smtp) do

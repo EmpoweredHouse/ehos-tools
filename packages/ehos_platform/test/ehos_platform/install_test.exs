@@ -60,6 +60,12 @@ defmodule EhosPlatform.InstallTest do
     "data" => %{"second-factor-key" => Base.encode64("the key of the first Secret")}
   }
   @second_factor_place "ehos-system/ehos-governance-second-factor-key"
+  # The pseudonym key of the role `ei` as the chart made it.
+  @pseudonym %{
+    "metadata" => %{"name" => "ehos-ei-pseudonym-key"},
+    "data" => %{"key" => Base.encode64("the first pseudonym key")}
+  }
+  @pseudonym_place "ehos-system/ehos-ei-pseudonym-key"
   # The `.dockerconfigjson` of the pull credential ehos-system holds.
   @held_credential Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}}))
   # eh-os D-117: the console's Certificate as a chart that makes it renders it, its keys in another
@@ -212,7 +218,7 @@ defmodule EhosPlatform.InstallTest do
                 variables.names.size() > 0 &&
                 (request.namespace == 'ehos-system'
                   ? variables.names.all(name, name == 'ehos.152-70-8-238.sslip.io')
-                  : variables.mcp || variables.environment != '' && variables.names.all(name,
+                  : variables.own || variables.environment != '' && variables.names.all(name,
                       name.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.' +
                         variables.environment + '\\.ehos\\.152-70-8-238\\.sslip\\.io$'))))
                """)
@@ -223,14 +229,16 @@ defmodule EhosPlatform.InstallTest do
       assert variables["environment"] ==
                "request.namespace == 'ehos-addresses' ? variables.labelled : ''"
 
-      # eh-os D-215: the MCP server's address in ehos-addresses, with no environment.
-      assert namespaces["expression"] =~ "variables.environment != '' || variables.mcp ||"
+      # eh-os D-215: the MCP server's address or the role ei's in ehos-addresses, one alone, with no
+      # environment, and no other name.
+      assert namespaces["expression"] =~ "variables.environment != '' || variables.own ||"
 
-      assert variables["mcp"] ==
+      assert variables["own"] ==
                "request.namespace == 'ehos-addresses' && " <>
                  "!('ehos.empowered.house/environment' in object.metadata.?labels.orValue({})) && " <>
                  "variables.names.size() > 0 && " <>
-                 "variables.names.all(name, name == 'mcp.ehos.152-70-8-238.sslip.io')"
+                 "(variables.names.all(name, name == 'mcp.ehos.152-70-8-238.sslip.io') ||\n " <>
+                 "variables.names.all(name, name == 'ei.ehos.152-70-8-238.sslip.io'))"
     end
 
     test "writes the CoreDNS rule for another host, and nothing broader" do
@@ -1426,6 +1434,32 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
+    test "runs the role ei with the Secrets that hold its keys, as strings, and stops it", %{
+      opts: opts,
+      dir: dir
+    } do
+      for {given, extra, role} <- [
+            {[ei: true], ["--set-json", "ei.enabled=true"], []},
+            {[ei: false], ["--set-json", "ei.enabled=false"], nil},
+            {[ei: true, ei_pseudonym_key_secret: "1234", ei_cursor_key_secret: "5678"],
+             [
+               "--set-json",
+               "ei.enabled=true",
+               "--set-json",
+               ~s(ei.pseudonymKey.existingSecret="1234"),
+               "--set-json",
+               ~s(ei.cursorKey.existingSecret="5678")
+             ], [name: "1234"]}
+          ] do
+        calls = record_calls([{pseudonym_step("1234"), {Jason.encode!(@pseudonym), 0}}])
+
+        assert opts |> Keyword.merge(given) |> Install.server() ==
+                 {:ok, running(dir, ei: role)}
+
+        assert calls.() == server_calls(dir, server_steps(dir, extra: extra, ei: role))
+      end
+    end
+
     test "refuses an owner of the GitHub App that is not a GitHub organization's name, before anything changes",
          %{opts: opts} do
       for owner <- [
@@ -2204,6 +2238,67 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), fn {_program, args} ->
                "ehos-governance-second-factor-key" in args
              end)
+    end
+
+    test "names the pseudonym key as new when the chart makes its Secret or its key changes",
+         %{opts: opts, dir: dir} do
+      opts = Keyword.put(opts, :ei, true)
+
+      for {before, after_, new?} <- [
+            {nil, @pseudonym, true},
+            {@pseudonym, put_in(@pseudonym, ["metadata", "uid"], "another"), false},
+            {@pseudonym, put_in(@pseudonym, ["data", "key"], Base.encode64("another key")), true},
+            {:failed, @pseudonym, true}
+          ] do
+        record_calls(key_answers(before, after_, "ehos-ei-pseudonym-key"))
+        assert Install.server(opts) == {:ok, running(dir, ei: [new?: new?])}
+      end
+    end
+
+    test "names the pseudonym key as new on the run after one that failed once the chart made it, or could not read it",
+         %{opts: opts, dir: dir} do
+      opts = Keyword.put(opts, :ei, true)
+
+      record_calls([
+        {{:kubectl, ["get", "clusters.postgresql.cnpg.io"]}, {"The connection was refused", 1}}
+        | key_answers(nil, @pseudonym, "ehos-ei-pseudonym-key")
+      ])
+
+      assert {:error, _failed} = Install.server(opts)
+
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir, ei: [new?: true])}
+
+      record_calls(key_answers(@pseudonym, :failed, "ehos-ei-pseudonym-key"))
+      assert {:ok, report} = Install.server(opts)
+
+      assert report.secrets ==
+               Enum.reject(running(dir, ei: []).secrets, &(&1.kind == :ei_pseudonym_key))
+
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir, ei: [new?: true])}
+
+      record_calls()
+      assert Install.server(opts) == {:ok, running(dir, ei: [])}
+    end
+
+    # The names under an sslip.io host, and under one with public certificates, resolve already.
+    test "says which DNS record the role ei needs under a host of the company's own", %{
+      opts: opts
+    } do
+      record_calls([
+        {{:kubectl, ["get", "secret", "ehos-local-ca"]}, {Base.encode64(@example_org_pem), 0}}
+      ])
+
+      assert {:ok, report} =
+               opts |> Keyword.merge(ei: true, host: "ehos.example.org") |> Install.server()
+
+      assert Enum.take(report.values, -2) == [
+               {"Role ei", "https://ei.ehos.example.org/"},
+               {"DNS record",
+                "ei.ehos.example.org needs an A record with the address of the server, unless " <>
+                  "*.ehos.example.org has one."}
+             ]
     end
 
     test "keeps the credential the cluster holds when no token is given", %{opts: opts, dir: dir} do
@@ -4239,6 +4334,15 @@ defmodule EhosPlatform.InstallTest do
                  &1
                )
              )
+    end
+
+    test "says no DNS record for the role ei: the wildcard of public certificates answers for it",
+         %{opts: opts} do
+      public_calls(issuer: "ehos-acme-console ehos.client.example", held: true)
+      serve_zone(public_zone())
+
+      assert {:ok, report} = opts |> Keyword.put(:ei, true) |> Install.server()
+      assert List.last(report.values) == {"Role ei", "https://ei.ehos.client.example/"}
     end
 
     # ehos-tools#901: the note on the network is not a change of the records.
@@ -6292,6 +6396,48 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    test "ei_pseudonym_key/2 reads the Secret the installation names, or the chart's, and changes nothing",
+         %{opts: opts} do
+      for {named, name} <- [
+            {nil, "ehos-ei-pseudonym-key"},
+            {"office-key", "office-key"}
+          ] do
+        {:kubectl, read} = pseudonym_step(name)
+
+        expect(CommandRunnerMock, :run, fn "kubectl", given ->
+          assert step(given) == read
+          {Jason.encode!(@pseudonym), 0}
+        end)
+
+        assert Install.ei_pseudonym_key(named, opts) ==
+                 %Secret{kind: :ei_pseudonym_key, place: "ehos-system/#{name}"}
+      end
+    end
+
+    test "ei_pseudonym_key/2 is new once after a run that did not report it, and leaves the other kinds",
+         %{opts: opts, home: home} do
+      untold = Path.join([home, "acme", "secrets-untold.json"])
+      File.write!(untold, ~s(["second_factor_key","ei_pseudonym_key"]))
+      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {Jason.encode!(@pseudonym), 0} end)
+
+      key = %Secret{kind: :ei_pseudonym_key, place: @pseudonym_place}
+      assert Install.ei_pseudonym_key(nil, opts) == %{key | new?: true}
+      assert File.read!(untold) == ~s(["second_factor_key"])
+      assert Install.ei_pseudonym_key(nil, opts) == key
+    end
+
+    test "ei_pseudonym_key/2 is nil where the Secret holds no key, and when kubectl cannot read it",
+         %{opts: opts} do
+      for answer <- [
+            {"", 0},
+            {Jason.encode!(put_in(@pseudonym, ["data"], %{})), 0},
+            {"The connection to the server was refused", 1}
+          ] do
+        expect(CommandRunnerMock, :run, fn "kubectl", _args -> answer end)
+        assert Install.ei_pseudonym_key(nil, opts) == nil
+      end
+    end
+
     test "mark/1 reads the release's last revision, whatever its status, from the history alone",
          %{opts: opts, home: home} do
       for {answer, expected} <- [
@@ -6964,6 +7110,38 @@ defmodule EhosPlatform.InstallTest do
 
         assert Install.installed(opts) ==
                  {:ok, %{installed(@installed) | second_factor_key_secret: expected}}
+      end
+    end
+
+    test "reads whether the deployed revision runs the role ei, and the Secrets it was given for its keys",
+         %{opts: opts} do
+      for {given, expected} <- [
+            {%{
+               "enabled" => true,
+               "pseudonymKey" => %{"existingSecret" => "office-pseudonym-key"},
+               "cursorKey" => %{"existingSecret" => 1234}
+             },
+             %{
+               ei: true,
+               ei_pseudonym_key_secret: "office-pseudonym-key",
+               ei_cursor_key_secret: "1234"
+             }},
+            {%{
+               "enabled" => false,
+               "pseudonymKey" => %{"existingSecret" => ""},
+               "cursorKey" => %{}
+             }, %{ei: false}},
+            {%{"enabled" => "true"}, %{}},
+            {%{}, %{}},
+            {nil, %{}}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{"installed" => @installed, "ei" => given}), 0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) == {:ok, Map.merge(installed(@installed), expected)}
       end
     end
 
@@ -7929,6 +8107,10 @@ defmodule EhosPlatform.InstallTest do
       ["get", "secret", "ehos-governance-second-factor-key" | _] ->
         {Jason.encode!(@second_factor), 0}
 
+      # The pseudonym key of the role ei, the same before the chart and after it.
+      ["get", "secret", "ehos-ei-pseudonym-key" | _] ->
+        {Jason.encode!(@pseudonym), 0}
+
       ["get", "secret", "ehos-local-ca" | _] ->
         {"Warning: a line first\n" <> Base.encode64(@ca_pem), 0}
 
@@ -8550,6 +8732,9 @@ defmodule EhosPlatform.InstallTest do
       github_app: nil,
       github_app_owner: nil,
       second_factor_key_secret: nil,
+      ei: nil,
+      ei_pseudonym_key_secret: nil,
+      ei_cursor_key_secret: nil,
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
@@ -8748,19 +8933,21 @@ defmodule EhosPlatform.InstallTest do
   defp mock_nothing_runs,
     do: expect(CommandRunnerMock, :run, 0, fn _program, _args -> {"", 0} end)
 
-  # What server/1 says once EHOS runs, its CA in `dir`.
+  # What server/1 says once EHOS runs, its CA in `dir`; `:ei` as `installed_secrets/2`'s.
   defp running(dir, opts \\ []) do
     host = Keyword.get(opts, :host, @host)
     invite = Keyword.get(opts, :invite, "ehosctl server invite EMAIL")
+    role = if opts[:ei], do: [{"Role ei", "https://ei.#{host}/"}], else: []
 
     %Report{
       outcome: "EHOS is running at https://#{host}.",
-      values: [
-        {"Image", "ghcr.io/empoweredhouse/ehos@#{@digest}"},
-        {"Certificate",
-         "Signed by the CA of the installation. A browser and a pipeline trust it once given " <>
-           "the CA file."}
-      ],
+      values:
+        [
+          {"Image", "ghcr.io/empoweredhouse/ehos@#{@digest}"},
+          {"Certificate",
+           "Signed by the CA of the installation. A browser and a pipeline trust it once given " <>
+             "the CA file."}
+        ] ++ role,
       next: [invite],
       secrets: installed_secrets(dir, opts)
     }
@@ -8774,8 +8961,9 @@ defmodule EhosPlatform.InstallTest do
     do: Enum.reject(report.secrets, &(&1.kind == :second_factor_key))
 
   # What an installation under its own CA keeps (ehos-tools T-30): the pull credential, new when
-  # `:pull_new?` says, the SMTP password when `:smtp?`, OpenBao's key, new when `:seal_new?`, and
-  # the key of second factors, new when `:second_factor_new?`.
+  # `:pull_new?` says, the SMTP password when `:smtp?`, OpenBao's key, new when `:seal_new?`, the
+  # key of second factors, new when `:second_factor_new?`, and, with `:ei`, the pseudonym key, in
+  # the Secret of its `:name`, new when its `:new?`.
   defp installed_secrets(dir, opts) do
     [
       %Secret{
@@ -8806,15 +8994,27 @@ defmodule EhosPlatform.InstallTest do
           place: @second_factor_place,
           new?: Keyword.get(opts, :second_factor_new?, false)
         }
-      ]
+      ] ++ pseudonym_secret(opts[:ei])
   end
+
+  defp pseudonym_secret(nil), do: []
+
+  defp pseudonym_secret(role),
+    do: [
+      %Secret{
+        kind: :ei_pseudonym_key,
+        place: "ehos-system/" <> Keyword.get(role, :name, "ehos-ei-pseudonym-key"),
+        new?: Keyword.get(role, :new?, false)
+      }
+    ]
 
   # What server/1 runs on a cluster that answers as a fresh one does, part by part, in order: its
   # checks, the SMTP password looked for, the pull credential written, the SMTP password written,
   # the server switched from k3s's Traefik, the prerequisites, the CA and the host's name in the
   # cluster, the chart, the databases whose pods are not on their spec restarted, and the
   # governance plane restarted. An option named for a part replaces
-  # its steps; `:k3s` says the cluster is k3s's, so its Traefik is looked for; `:host` and the
+  # its steps; `:k3s` says the cluster is k3s's, so its Traefik is looked for; `:ei`, as
+  # `installed_secrets/2`'s, that the role ei runs, so its pseudonym key is read; `:host` and the
   # rest are `ehos_values/2`'s.
   defp server_steps(dir, opts \\ []) do
     host = Keyword.get(opts, :host, @host)
@@ -8829,12 +9029,14 @@ defmodule EhosPlatform.InstallTest do
       earlier_service: [earlier_service_step()],
       switch: [],
       prerequisites: prerequisite_steps(k3s?),
-      ca: ca_steps() ++ [abandoned_step()] ++ seal_steps(),
+      ca: ca_steps() ++ [abandoned_step()] ++ seal_steps(opts[:ei]),
       # After the last read of the release before the cluster's names change.
       smtp_written: [],
       github_app_written: [],
       names: name_steps(host) ++ [ca_secret_step()],
-      chart: chart_steps(ehos_values(dir, opts), Keyword.get(opts, :adopt, [])) ++ seal_steps(),
+      chart:
+        chart_steps(ehos_values(dir, opts), Keyword.get(opts, :adopt, [])) ++
+          seal_steps(opts[:ei]),
       databases: database_list_steps(),
       restart: []
     ]
@@ -9095,8 +9297,16 @@ defmodule EhosPlatform.InstallTest do
   end
 
   # OpenBao's key and the key of second factors, read before the chart and after it (ehos-tools
-  # T-30): the names the release's values give, and the Secrets of those names.
-  defp seal_steps,
+  # T-30): the names the release's values give, and the Secrets of those names; with `role`, as
+  # `installed_secrets/2`'s `:ei`, also the pseudonym key.
+  defp seal_steps(role \\ nil)
+
+  defp seal_steps([_ | _] = role),
+    do: seal_steps() ++ [pseudonym_step(Keyword.get(role, :name, "ehos-ei-pseudonym-key"))]
+
+  defp seal_steps([]), do: seal_steps() ++ [pseudonym_step()]
+
+  defp seal_steps(nil),
     do: [
       {:helm, ["get", "values", "ehos", "--namespace", "ehos-system", "--all", "-o", "json"]},
       {:kubectl,
@@ -9114,7 +9324,10 @@ defmodule EhosPlatform.InstallTest do
       second_factor_step()
     ]
 
-  defp second_factor_step(name \\ "ehos-governance-second-factor-key"),
+  defp second_factor_step(name \\ "ehos-governance-second-factor-key"), do: key_step(name)
+  defp pseudonym_step(name \\ "ehos-ei-pseudonym-key"), do: key_step(name)
+
+  defp key_step(name),
     do:
       {:kubectl,
        [
