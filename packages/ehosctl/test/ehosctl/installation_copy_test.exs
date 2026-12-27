@@ -135,6 +135,21 @@ defmodule Ehosctl.InstallationCopyTest do
              {:ok, @manifest, [{"release/release.json", "{}"}, {"terraform.tfstate", "state"}]}
   end
 
+  # `ehosctl server backup` writes to a `Backups` that is there, where the file system ignores case.
+  test "packs a directory without its backups, in any case of their letters", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "Backups"))
+    File.write!(Path.join(dir, "Backups/a.age"), "a backup")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
+
+    assert files == [
+             ~c"ehos-export.json",
+             ~c"office/release/release.json",
+             ~c"office/terraform.tfstate"
+           ]
+  end
+
   # A block of a file's contents can look like a header, as in a file that is a tar itself.
   test "opens a copy with a file that is a tar with what a copy may not hold", %{dir: dir} do
     sparse = header("x", 0, "S", String.duplicate(<<0>>, 218) <> octal(1024 ** 3, 12))

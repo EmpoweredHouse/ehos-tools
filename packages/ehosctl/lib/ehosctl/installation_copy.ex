@@ -243,7 +243,9 @@ defmodule Ehosctl.InstallationCopy do
         names
         |> Enum.sort()
         |> Enum.map(&(Path.join(under, &1) |> String.trim_leading("/")))
-        |> Enum.reject(&left_out?/1)
+        # What `unpack/1` drops with no word stays out too, in any case of its letters: `opens/1`
+        # does not find it.
+        |> Enum.reject(&(left_out?(&1) or dropped?(String.downcase(&1))))
         |> Enum.reduce_while({:ok, found}, &add(dir, &1, &2))
 
       {:error, reason} ->

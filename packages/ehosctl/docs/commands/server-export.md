@@ -202,7 +202,8 @@ The command reads the file as a file from another person. It imports nothing whe
   writes them;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
   than 1 MB. The backups that an earlier version of `ehosctl` exported count too. If they pass a
-  limit, export again with this version, which leaves them out.
+  limit, export again with this version, which leaves them out. After a hand-over, export a copy
+  without `--hand-over`. The person who imports it then [takes the state over](#take-the-state-over).
 
 The command then prints the next commands:
 
