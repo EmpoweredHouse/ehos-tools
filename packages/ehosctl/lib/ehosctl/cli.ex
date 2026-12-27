@@ -58,6 +58,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.Status,
     Ehosctl.Versions,
     Ehosctl.License,
+    Ehosctl.SecondFactor,
     Ehosctl.Changelog,
     Ehosctl.Doctor,
     Ehosctl.Server,

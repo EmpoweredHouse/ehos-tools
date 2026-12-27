@@ -125,6 +125,7 @@ INSTALLATION:
     status          Show where the installation runs and what it uses.
     versions        Show the version in use and the newest of each component.
     license         Show, install and get the licenses of the installation.
+    second-factor   Require a second factor of every person from a day.
     changelog       Print what changed in the releases newer than yours.
     doctor          Check that this machine has what the platform commands need.
     server          Make, reach, read and remove the server of an installation.
