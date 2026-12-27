@@ -164,9 +164,10 @@ defmodule Ehosctl.BackupPod do
   @doc """
   Removes what an earlier backup left, makes the pod with `image`, waits until the database
   answers it, and returns what `fun` returns for its Job, while it gives the pod its sign of life.
-  `held` says whether this run still holds the Lease: when it does not, its refusal is returned,
-  and no pod is made and none of another run is removed. The pod and its network policy are removed after it, also when `fun`
-  raises: when that fails, a warning says so, and what `fun` returned stands.
+  `held` says whether this run still holds the Lease. It is asked before the clean-up, and again
+  after one that removed something: when it does not, its refusal is returned, no pod is made, and
+  no pod of a later run is removed. The pod and its network policy are removed after it, also when
+  `fun` raises: when that fails, a warning says so, and what `fun` returned stands.
   """
   @spec with_pod(keyword(), String.t(), (-> :ok | refused), (job() -> result)) ::
           result | refused
