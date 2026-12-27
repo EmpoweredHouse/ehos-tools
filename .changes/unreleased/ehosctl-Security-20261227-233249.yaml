@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Security
-body: The programs that `ehosctl` starts, such as Helm, `kubectl` and the GitHub CLI, no longer get `GHCR_TOKEN` in their environment.
+body: |-
+    Helm, `kubectl`, `ssh`, `mise` and the other tools that `ehosctl` runs no longer get `GHCR_TOKEN` in their environment. A plugin or a log of one of them can thus not show it.
 time: 2026-12-27T23:32:49.457621+01:00
 custom:
     Breaking: "No"
