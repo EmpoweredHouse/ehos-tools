@@ -178,7 +178,18 @@ defmodule Ehosctl.SecondFactor do
 
   defp only(reading), do: Map.take(reading, @fields)
 
-  defp shown(reading), do: Output.fields([values(reading)])
+  defp shown(%{"starts_on" => nil} = reading),
+    do: Output.fields([[required_row(nil), without_row(reading["without_second_factor"])]])
+
+  defp shown(reading),
+    do:
+      Output.fields([
+        [
+          required_row(reading["starts_on"]),
+          in_force_row(reading["in_force"]),
+          without_row(reading["without_second_factor"])
+        ]
+      ])
 
   defp required(reading) do
     Output.lines([
@@ -188,7 +199,10 @@ defmodule Ehosctl.SecondFactor do
         what_follows(reading["in_force"])
       ),
       "",
-      Output.values(reading |> values() |> tl())
+      Output.values([
+        in_force_row(reading["in_force"]),
+        without_row(reading["without_second_factor"])
+      ])
     ])
   end
 
@@ -213,23 +227,19 @@ defmodule Ehosctl.SecondFactor do
         "People keep the second factors that they added."
       ),
       "",
-      Output.values(values(reading) -- [{"Required", "no"}])
+      Output.values([without_row(reading["without_second_factor"])])
     ])
   end
 
-  defp values(%{"starts_on" => nil} = reading),
-    do: [{"Required", "no"}, without(reading["without_second_factor"])]
+  defp required_row(nil), do: {"Required", "no"}
+  defp required_row(day), do: {"Required", "from " <> from(day)}
 
-  defp values(reading),
-    do: [
-      {"Required", "from " <> from(reading["starts_on"])},
-      {"In force", if(reading["in_force"], do: "yes", else: "no")},
-      without(reading["without_second_factor"])
-    ]
+  defp in_force_row(true), do: {"In force", "yes"}
+  defp in_force_row(false), do: {"In force", "no"}
 
   defp from(day), do: Output.day(Date.from_iso8601!(day)) <> ", 00:00 UTC"
 
-  defp without(0), do: {"Without a second factor", "no one"}
-  defp without(1), do: {"Without a second factor", "1 person"}
-  defp without(n), do: {"Without a second factor", "#{n} people"}
+  defp without_row(0), do: {"Without a second factor", "no one"}
+  defp without_row(1), do: {"Without a second factor", "1 person"}
+  defp without_row(n), do: {"Without a second factor", "#{n} people"}
 end
