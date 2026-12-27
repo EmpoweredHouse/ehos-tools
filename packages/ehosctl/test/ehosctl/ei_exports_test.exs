@@ -18,7 +18,8 @@ defmodule Ehosctl.EiExportsTest do
         "document" => false,
         "fields" => ["order_id", "due_on"]
       },
-      %{"name" => "notes", "label" => nil, "document" => true, "fields" => ["text"]}
+      %{"name" => "notes", "label" => nil, "document" => true, "fields" => ["text"]},
+      %{"name" => "colours", "label" => "Colours", "document" => false, "fields" => []}
     ],
     "notExported" => [
       %{"name" => "operator_notes", "reason" => "blocked"},
@@ -46,7 +47,8 @@ defmodule Ehosctl.EiExportsTest do
        %{provider: provider, opts: opts} do
     none = %{@paused | "application" => "stock", "state" => "none", "reasons" => []}
     later = %{none | "application" => "team", "state" => "delayed"}
-    exported(provider, [@paused, @exported, none, later])
+    blocked = %{@exported | "application" => "vault", "views" => [], "notExported" => []}
+    exported(provider, [@paused, @exported, none, later, blocked])
 
     assert ehosctl(~w(ei-exports), opts) ==
              {0,
@@ -61,6 +63,7 @@ defmodule Ehosctl.EiExportsTest do
               State            Its views leave to each recipient
               Leaves           orders: order_id, due_on
                                notes, also as documents: text
+                               colours: <none>
               Does not leave   operator_notes: the contract blocks the view
                                drafts: the view has no table
                                salaries: the check of the contracts refuses the view
@@ -75,13 +78,22 @@ defmodule Ehosctl.EiExportsTest do
               Version          sha256:1a2b3c4d5e6f
               State            A state that this ehosctl does not know, delayed
 
+              vault in production
+              Version          sha256:1a2b3c4d5e6f
+              State            The export document lets no view leave
+
               Each recipient also reads the description of the business of each application.
               """, ""}
   end
 
   test "prints EHOS's answer with --json, kept to the fields it reads",
        %{provider: provider, opts: opts} do
-    exported(provider, [Map.put(@exported, "later", 1)])
+    later =
+      @exported
+      |> Map.update!("views", &Enum.map(&1, fn view -> Map.put(view, "later", 1) end))
+      |> Map.update!("notExported", &Enum.map(&1, fn stay -> Map.put(stay, "later", 1) end))
+
+    exported(provider, [Map.put(later, "later", 1)])
     assert {0, json, ""} = ehosctl(~w(ei-exports --json), opts)
     assert JSON.decode!(json) == %{"exports" => [@exported]}
   end

@@ -111,7 +111,10 @@ defmodule Ehosctl.EiExports do
   defp group(export),
     do:
       {"#{Refusal.shown(export["application"])} in #{Refusal.shown(export["environment"])}",
-       [{"Version", Refusal.shown(export["version"])}, {"State", state(export["state"])}] ++
+       [
+         {"Version", Refusal.shown(export["version"])},
+         {"State", state(export["state"], export["views"])}
+       ] ++
          listed("Reasons", Enum.map(export["reasons"], &Refusal.shown/1)) ++
          listed("Leaves", Enum.map(export["views"], &view/1)) ++
          listed("Does not leave", Enum.map(export["notExported"], &stay/1))}
@@ -119,16 +122,23 @@ defmodule Ehosctl.EiExports do
   defp listed(_label, []), do: []
   defp listed(label, lines), do: [{label, Enum.join(lines, "\n")}]
 
-  defp state("exported"), do: "Its views leave to each recipient"
-  defp state("paused"), do: "EHOS refused the export document, so no view leaves"
-  defp state("none"), do: "The deployment has no export document, so no view leaves"
-  defp state(later), do: "A state that this ehosctl does not know, #{Refusal.shown(later)}"
+  defp state("exported", []), do: "The export document lets no view leave"
+  defp state("exported", _views), do: "Its views leave to each recipient"
+  defp state("paused", _views), do: "EHOS refused the export document, so no view leaves"
+  defp state("none", _views), do: "The deployment has no export document, so no view leaves"
+
+  defp state(later, _views),
+    do: "A state that this ehosctl does not know, #{Refusal.shown(later)}"
 
   defp view(view) do
     also = if view["document"], do: ", also as documents", else: ""
 
-    "#{Refusal.shown(view["name"])}#{also}: #{Enum.map_join(view["fields"], ", ", &Refusal.shown/1)}"
+    "#{Refusal.shown(view["name"])}#{also}: #{fields(view["fields"])}"
   end
+
+  # Each field of a view can be one that EHOS leaves out.
+  defp fields([]), do: Output.none()
+  defp fields(fields), do: Enum.map_join(fields, ", ", &Refusal.shown/1)
 
   defp stay(%{"name" => name, "reason" => reason}), do: "#{Refusal.shown(name)}: #{why(reason)}"
 

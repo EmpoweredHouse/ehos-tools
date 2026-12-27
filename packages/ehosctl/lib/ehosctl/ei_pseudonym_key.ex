@@ -10,8 +10,9 @@ defmodule Ehosctl.EiPseudonymKey do
   offered another key, the reading says to restore the old one from the recovery kit, which changes
   nothing for the recipients, or, when it is lost, to `accept` the new one. That gives every recipient
   a new pseudonym for each person and cannot be undone, so it asks first, unless `--yes`. A key
-  that EHOS replaced before cannot be accepted: a pod of the role still runs with it. `--json` prints
-  EHOS's answer, kept to the fields read.
+  that EHOS replaced before cannot be accepted: the role's Secret holds it, or a pod still runs with
+  it. `--json` prints EHOS's answer, kept to the fields read, with what the text warns of under
+  `warnings`, so that a script reads it before it accepts a key.
 
   It runs under `ehosctl ei-recipients` (`c:Ehosctl.Command.mounted/0`).
   """
@@ -28,6 +29,7 @@ defmodule Ehosctl.EiPseudonymKey do
   @path "/api/v1/ei-pseudonym-key"
   @look "ehosctl ei-recipients pseudonym-key"
   @fields ~w(pinned pinnedAt offered offeredAt acceptable)
+  @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei"
 
   @impl Ehosctl.Command
   def name, do: :"pseudonym-key"
@@ -78,10 +80,10 @@ defmodule Ehosctl.EiPseudonymKey do
   def call([], _parsed, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
-    with {:ok, body} <- Api.read(installation, @path, opts) do
-      if key?(body),
-        do: {:ok, %{text: shown(only(body), installation), json: only(body)}},
-        else: Api.unexpected(installation)
+    with {:ok, body} <- Api.read(installation, @path, opts),
+         true <- key?(body) || Api.unexpected(installation) do
+      key = only(body)
+      {:ok, %{text: shown(key, installation), json: with_warnings(key, warnings(key))}}
     end
   end
 
@@ -90,19 +92,18 @@ defmodule Ehosctl.EiPseudonymKey do
   def call([:accept], parsed, opts) do
     fingerprint = parsed.args.fingerprint
 
-    with :ok <- confirmed(fingerprint, parsed.flags.yes) do
-      Api.write(
-        opts,
-        {:post, @path, %{fingerprint: fingerprint}},
-        [
-          status: 200,
-          key: nil,
-          valid?: &(key?(&1) and &1["pinned"] == fingerprint),
-          only: &only/1,
-          look: @look
-        ],
-        &accepted/1
-      )
+    expect = [
+      status: 200,
+      key: nil,
+      valid?: &(key?(&1) and &1["pinned"] == fingerprint),
+      only: &only/1,
+      look: @look
+    ]
+
+    with :ok <- confirmed(fingerprint, parsed.flags.yes),
+         {:ok, accepted} <-
+           Api.write(opts, {:post, @path, %{fingerprint: fingerprint}}, expect, &accepted/1) do
+      {:ok, %{accepted | json: with_warnings(accepted.json, accepted.warnings)}}
     end
   end
 
@@ -110,9 +111,9 @@ defmodule Ehosctl.EiPseudonymKey do
 
   defp confirmed(fingerprint, false) do
     question =
-      "Accept the pseudonym key #{Refusal.shown(fingerprint)}? #{follows()} You cannot undo this. " <>
-        "If the recovery kit holds the old key, answer no and restore it: then nothing changes " <>
-        "for the recipients."
+      "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)}? #{follows()} " <>
+        "You cannot undo this. If the recovery kit holds the old key, answer no and restore it: " <>
+        "then nothing changes for the recipients."
 
     case Terminal.confirm_at_terminal(question) do
       true ->
@@ -123,8 +124,10 @@ defmodule Ehosctl.EiPseudonymKey do
 
       nil ->
         {:error, :invalid,
-         "The pseudonym key did not change: ehosctl asks before EHOS takes another one, and " <>
-           "nobody can answer here. Answer on a terminal, or give --yes."}
+         "The pseudonym key did not change, because nobody can answer here. If the recovery kit " <>
+           "holds the old key, restore it: then nothing changes for the recipients. If you accept " <>
+           "another key, each recipient gets a new pseudonym for each person, and you cannot undo " <>
+           "this. To accept it, answer on a terminal, or give --yes."}
     end
   end
 
@@ -159,56 +162,76 @@ defmodule Ehosctl.EiPseudonymKey do
 
   defp shown(key, installation),
     do:
-      Output.lines([
-        Output.fields([
-          key_fields({"In use", "Since"}, key["pinned"], key["pinnedAt"]) ++
-            key_fields({"Offered", "At"}, key["offered"], key["offeredAt"])
-        ])
-        | offer(key, installation)
-      ])
+      Output.lines(
+        [
+          Output.fields([
+            {"Fingerprint of the pseudonym key",
+             key_fields({"EHOS takes", "Since"}, key["pinned"], key["pinnedAt"]) ++
+               key_fields({"Role offered", "At"}, key["offered"], key["offeredAt"])}
+          ])
+          | Enum.map(warnings(key), fn {head, explanation} ->
+              Output.warning(head, explanation)
+            end)
+        ] ++ command(key, installation)
+      )
 
   defp key_fields(_labels, nil, _at), do: []
 
   defp key_fields({key, at}, fingerprint, time),
     do: [{key, Refusal.shown(fingerprint)}, {at, Output.date(time)}]
 
-  defp offer(%{"offered" => nil}, _installation), do: []
+  # What a person must know of another key before anything else, in the text and under `--json`.
+  defp warnings(%{"offered" => nil}), do: []
 
-  defp offer(%{"acceptable" => true, "offered" => offered}, installation) do
-    command = Config.command("#{@look} accept #{Shell.word(offered)}", installation)
-
-    [
-      Output.warning(
-        refused(),
-        "If the recovery kit holds the old key, restore it and restart the role. Then nothing " <>
-          "changes for the recipients. If you did this already, the next read clears this " <>
-          "warning."
-      ),
-      Output.commands(
-        "\nIf the old key is lost, accept the offered one. Each recipient then gets a new " <>
-          "pseudonym for each person. You cannot undo this:",
-        [command]
-      )
-    ]
-  end
-
-  defp offer(_replaced_before, _installation),
+  defp warnings(%{"acceptable" => true}),
     do: [
-      Output.warning(
-        refused(),
-        "EHOS replaced that key before, and you cannot accept it again. A pod of the role still " <>
-          "runs with it: restart the role."
-      )
+      {refused(),
+       "If the recovery kit holds the old key, restore it and restart the role. Then nothing " <>
+         "changes for the recipients. If you did this already, the next read clears this " <>
+         "warning.\nIf the old key is lost, accept the offered one. #{follows()} You cannot undo " <>
+         "this."}
+    ]
+
+  defp warnings(_replaced_before),
+    do: [
+      {refused(),
+       "EHOS replaced that key before, and you cannot accept it again. If the Secret of the role " <>
+         "holds that key, restore the key that EHOS takes. If not, a pod of the role still runs " <>
+         "with it. In both cases, restart the role. If you did this already, the next read clears " <>
+         "this warning."}
     ]
 
   defp refused,
     do: "EHOS refused the last read, because the role ei used another pseudonym key."
 
+  defp command(%{"acceptable" => true, "offered" => offered}, installation)
+       when is_binary(offered) do
+    [
+      "",
+      Output.commands("Only if the old key is lost:", [
+        Config.command("#{@look} accept #{Shell.word(offered)}", installation)
+      ])
+    ]
+  end
+
+  defp command(_key, _installation), do: []
+
+  # The fingerprint gives nothing of the key back, so the copy is of the key in its Secret.
   defp accepted(key),
     do:
-      Output.outcome(
-        :done,
-        "EHOS now takes the pseudonym key #{Refusal.shown(key["pinned"])}.",
-        "#{follows()} Copy this key to the recovery kit of the company that owns the installation."
-      )
+      {Output.outcome(
+         :done,
+         "EHOS now takes the pseudonym key with the fingerprint #{Refusal.shown(key["pinned"])}.",
+         "#{follows()} Tell the owner of each recipient. EHOS does not take the old key again."
+       ),
+       [
+         {"Copy the new pseudonym key to the recovery kit of the company that owns the installation.",
+          "If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself " <>
+            "from its Secret, and not the fingerprint.\nThe installation guide says how: #{@guide}"}
+       ]}
+
+  defp with_warnings(json, []), do: json
+
+  defp with_warnings(json, warnings),
+    do: Map.put(json, "warnings", Output.warnings_json(warnings))
 end

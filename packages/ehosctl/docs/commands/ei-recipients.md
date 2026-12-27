@@ -155,11 +155,16 @@ If EHOS refused the last read because of another key, the command shows that key
 2. If the old key is lost, run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
 
 **`accept` gives each recipient a new pseudonym for each person.** Each recipient must then read every
-view again from the start. It cannot connect the new pseudonyms to the old ones. You cannot undo
-this. `ehosctl` asks first. Give `--yes` to accept without a question.
+view again from the start, so tell its owner. It cannot connect the new pseudonyms to the old ones.
+You cannot undo this. `ehosctl` asks first. Give `--yes` to accept without a question.
 
-After `accept`, copy the new key to the recovery kit. EHOS does not take a key that it replaced
-before. If it is offered, a pod of the role still runs with it: restart the role.
+After `accept`, copy the new key from its Secret to the recovery kit. The fingerprint is not the key.
+EHOS does not take a key that it replaced before. If the role offers such a key:
+
+1. If the Secret of the role holds it, restore the key that EHOS takes.
+2. Restart the role. A pod can still run with the replaced key.
+
+The command shows the offered key until a recipient reads again.
 
 ## JSON
 
@@ -172,7 +177,9 @@ before. If it is offered, a pod of the role still runs with it: restart the role
 - `ehosctl ei-exports --json` gives `exports`, each with its `environment`, `application`,
   `deployment`, `version`, `state`, `reasons`, `views` and `notExported`.
 - `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
-  `acceptable`.
+  `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
+  what to do. Read them before a script accepts a key. The `warnings` of `accept --json` say what to
+  copy to the recovery kit.
 
 ## Next steps
 
