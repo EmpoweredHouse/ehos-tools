@@ -148,18 +148,83 @@ defmodule Ehosctl.InstallationCopyTest do
     assert length(files) == 999
 
     File.write!(Path.join(dir, "release/998"), "")
-    assert InstallationCopy.pack(dir, "office", @manifest) == over("#{dir} holds", "999 files")
+    assert InstallationCopy.pack(dir, "office", @manifest) == over(dir, "999 files")
   end
 
-  test "refuses to pack a directory over the limit of size", %{dir: dir} do
-    sparse_file(Path.join(dir, "release/backup.bin"), 64 * 1024 * 1024)
-    assert InstallationCopy.pack(dir, "office", @manifest) == over("#{dir} holds", "64 MiB")
+  test "packs a directory of the limit of size, and refuses one over it", %{dir: dir} do
+    # The setup's files and the manifest count too.
+    rest = 64 * 1024 * 1024 - byte_size("{}" <> "state" <> JSON.encode!(@manifest))
+    hollow_file(Path.join(dir, "release/backup.bin"), rest)
+    assert {:ok, _packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    hollow_file(Path.join(dir, "release/backup.bin"), rest + 1)
+    assert InstallationCopy.pack(dir, "office", @manifest) == over(dir, "64 MiB")
   end
 
-  test "refuses to pack a record that import refuses", %{dir: dir} do
+  test "packs a record of the limit that import has, and refuses one over it", %{dir: dir} do
     record = Path.join(dir, "installation.json")
-    sparse_file(record, 1024 * 1024 + 1)
-    assert InstallationCopy.pack(dir, "office", @manifest) == over("#{record} is", "1 MiB")
+    hollow_file(record, 1024 * 1024)
+    assert {:ok, _packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    hollow_file(record, 1024 * 1024 + 1)
+
+    assert InstallationCopy.pack(dir, "office", @manifest) ==
+             {:error,
+              "#{record} is more than 1 MiB, and ehosctl server import refuses such a record."}
+  end
+
+  test "refuses to pack what import refuses for another reason", %{dir: dir} do
+    long = Map.put(@manifest, "exported_by", String.duplicate("a", 70_000))
+    {:error, message} = InstallationCopy.pack(dir, "office", long)
+
+    assert message =~
+             "ehosctl server import would refuse the copy: The file opened, but it is not"
+
+    File.write!(Path.join(dir, "Kubeconfig"), "")
+    {:error, message} = InstallationCopy.pack(dir, "office", @manifest)
+    assert message =~ "ehosctl server import would refuse the copy: The copy holds a kubeconfig"
+  end
+
+  test "names a file that it cannot read", %{dir: dir} do
+    file = Path.join(dir, "release/root.json")
+    File.write!(file, "{}")
+    File.chmod!(file, 0)
+
+    assert InstallationCopy.pack(dir, "office", @manifest) ==
+             {:error, "ehosctl cannot read #{file}: permission denied."}
+  end
+
+  # A process appends while the copies are made, so some of them meet a file that changed.
+  test "packs a file that grows as it was, or says that it changed", %{dir: dir} do
+    file = Path.join(dir, "release/log")
+    writer = spawn_link(fn -> appended(File.open!(file, [:append, :raw])) end)
+
+    for _copy <- 1..50 do
+      case InstallationCopy.pack(dir, "office", @manifest) do
+        {:ok, packed} -> assert {:ok, @manifest, _files} = InstallationCopy.unpack(packed)
+        refused -> assert refused == {:error, "#{file} changed while ehosctl read it. Try again."}
+      end
+    end
+
+    Process.unlink(writer)
+    Process.exit(writer, :kill)
+  end
+
+  test "refuses many members before their names take memory" do
+    many = String.duplicate(header(String.duplicate("a", 100), 0, "0", ""), 50_000)
+    packed = copy(many)
+
+    refused =
+      Task.async(fn ->
+        # In words of 8 bytes: 32 MB. The names in a table of the members take 80 MB.
+        Process.flag(:max_heap_size, %{size: 4_000_000, kill: true, error_logger: false})
+        InstallationCopy.unpack(packed)
+      end)
+
+    assert Task.await(refused) ==
+             {:error,
+              "The copy holds more than 1000 files, more than an installation's folder. " <>
+                "ehosctl reads none of it."}
   end
 
   test "refuses a header with a value that is no number" do
@@ -175,14 +240,19 @@ defmodule Ehosctl.InstallationCopyTest do
     assert_not_a_copy(packed(member("ehos-export.json", absurd)))
   end
 
-  defp over(path, limit),
+  defp over(dir, limit),
     do:
       {:error,
-       "#{path} more than #{limit}, and ehosctl server import refuses such a copy. Move what " <>
-         "does not belong to the installation out of its directory."}
+       "#{dir} holds more than #{limit}, and ehosctl server import refuses such a copy. Move " <>
+         "what does not belong to the installation out of the directory."}
+
+  defp appended(file) do
+    :ok = :file.write(file, "a line\n")
+    appended(file)
+  end
 
   # A file of `size` bytes that takes no room on the disk.
-  defp sparse_file(path, size) do
+  defp hollow_file(path, size) do
     {:ok, file} = :file.open(path, [:write, :raw])
     {:ok, ^size} = :file.position(file, size)
     :ok = :file.truncate(file)

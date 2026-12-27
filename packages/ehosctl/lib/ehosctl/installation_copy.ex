@@ -114,27 +114,20 @@ defmodule Ehosctl.InstallationCopy do
   @doc """
   The copy of the installation `name`, whose directory is `dir`, with `manifest`, as the bytes of a
   `tar.gz`. A link or a special file in the directory is refused: the copy holds regular files
-  alone. So is a directory over a limit of `unpack/1`: the receiver could not open the copy.
+  alone. So is all else that `unpack/1` refuses, since the receiver could not open the copy.
   """
   @spec pack(Path.t(), String.t(), manifest()) :: {:ok, binary()} | {:error, String.t()}
   def pack(dir, name, manifest) do
     manifest = JSON.encode!(manifest)
 
-    with {:ok, files} <- files(dir, ""),
-         :ok <- within_limits(dir, [{@manifest, byte_size(manifest)} | files]) do
-      members = [
-        {manifest, @manifest}
-        | Enum.map(files, fn {path, _size} ->
-            {String.to_charlist(Path.join(dir, path)), "#{name}/#{path}"}
-          end)
-      ]
-
-      case tar(members) do
-        {:ok, tar} -> {:ok, :zlib.gzip(tar)}
-        {:error, :efbig} -> over(dir, "holds", "#{mib(@max_bytes)} MiB")
-        {:error, reason} -> {:error, "ehosctl cannot write the copy: #{inspect(reason)}."}
-      end
-    end
+    with {:ok, files} <- files(dir),
+         :ok <- within_limits(dir, [{@manifest, byte_size(manifest)} | files]),
+         {:ok, contents} <- contents(dir, files),
+         members = Enum.map(contents, fn {path, bytes} -> {"#{name}/#{path}", bytes} end),
+         {:ok, tar} <- tar([{@manifest, manifest} | members]),
+         packed = :zlib.gzip(tar),
+         :ok <- opens(packed),
+         do: {:ok, packed}
   end
 
   defp within_limits(dir, files) do
@@ -143,37 +136,72 @@ defmodule Ehosctl.InstallationCopy do
 
     cond do
       record ->
-        over(Path.join(dir, elem(record, 0)), "is", "#{mib(@max_record_bytes)} MiB")
+        {:error,
+         "#{Path.join(dir, elem(record, 0))} is more than #{mib(@max_record_bytes)} MiB, and " <>
+           "ehosctl server import refuses such a record."}
 
       length(files) > @max_files ->
-        over(dir, "holds", "#{@max_files - 1} files")
+        over(dir, "#{@max_files - 1} files")
 
       Enum.sum_by(files, &elem(&1, 1)) > @max_bytes ->
-        over(dir, "holds", "#{mib(@max_bytes)} MiB")
+        over(dir, "#{mib(@max_bytes)} MiB")
 
       true ->
         :ok
     end
   end
 
-  defp over(path, verb, limit),
+  defp over(dir, limit),
     do:
       {:error,
-       "#{path} #{verb} more than #{limit}, and ehosctl server import refuses such a copy. " <>
-         "Move what does not belong to the installation out of its directory."}
+       "#{dir} holds more than #{limit}, and ehosctl server import refuses such a copy. " <>
+         "Move what does not belong to the installation out of the directory."}
 
   defp mib(bytes), do: div(bytes, 1024 * 1024)
 
-  # `:erl_tar` writes to a file or to what `init/3` is given: here, a file in memory. A member is
-  # its contents, a binary, or the path of its file, a charlist, and its name in the tar.
-  # A file can grow after its size was read, so what is written is bounded too: `in_memory/2` throws,
-  # since `:erl_tar` crashes on the error of a write.
-  defp tar(members) do
-    with {:ok, memory} <- :file.open("", [:ram, :read, :write, :binary]) do
-      added = added(memory, members)
-      _closed = :file.close(memory)
-      added
+  # The contents of each file, of the size that the limits were checked on.
+  defp contents(dir, files) do
+    Enum.reduce_while(files, {:ok, []}, fn {path, size}, {:ok, read} ->
+      case content(Path.join(dir, path), size) do
+        {:ok, bytes} -> {:cont, {:ok, [{path, bytes} | read]}}
+        {:error, message} -> {:halt, {:error, message}}
+      end
+    end)
+    |> reversed()
+  end
+
+  # One byte more is asked for, so that a file that grew does not pass for a whole one, and is not
+  # read to its end, wherever that is now.
+  defp content(path, size) do
+    case File.open(path, [:read, :raw, :binary], &:file.read(&1, size + 1)) do
+      {:ok, {:ok, bytes}} when byte_size(bytes) == size -> {:ok, bytes}
+      {:ok, :eof} when size == 0 -> {:ok, ""}
+      {:ok, {:error, reason}} -> unreadable(path, reason)
+      {:ok, _more_or_less} -> {:error, "#{path} changed while ehosctl read it. Try again."}
+      {:error, reason} -> unreadable(path, reason)
     end
+  end
+
+  defp unreadable(path, reason),
+    do: {:error, "ehosctl cannot read #{path}: #{:file.format_error(reason)}."}
+
+  # The rest of what `unpack/1` refuses, such as a file whose name only differs in case from one that
+  # stays out of the copy: `export` can give the state away with the copy, so it asks first.
+  defp opens(packed) do
+    case unpack(packed) do
+      {:ok, _manifest, _entries} -> :ok
+      {:error, message} -> {:error, "ehosctl server import would refuse the copy: #{message}"}
+    end
+  end
+
+  # `:erl_tar` writes to a file or to what `init/3` is given: here, a file in memory.
+  defp tar(members) do
+    {:ok, memory} = :file.open("", [:ram, :read, :write, :binary])
+    added = added(memory, members)
+    _closed = :file.close(memory)
+
+    with {:error, reason} <- added,
+         do: {:error, "ehosctl cannot write the copy: #{inspect(reason)}."}
   end
 
   defp added(memory, members) do
@@ -182,23 +210,14 @@ defmodule Ehosctl.InstallationCopy do
          :ok <- :erl_tar.close(tar),
          {:ok, size} <- :file.position(memory, :eof),
          do: :file.pread(memory, 0, size)
-  catch
-    {:error, :efbig} -> {:error, :efbig}
   end
 
-  defp in_memory(:write, {memory, bytes}) do
-    {:ok, position} = :file.position(memory, :cur)
-
-    if position + IO.iodata_length(bytes) > @max_tar_bytes,
-      do: throw({:error, :efbig}),
-      else: :file.write(memory, bytes)
-  end
-
+  defp in_memory(:write, {memory, bytes}), do: :file.write(memory, bytes)
   defp in_memory(:position, {memory, position}), do: :file.position(memory, position)
   defp in_memory(:close, _memory), do: :ok
 
   defp add_all(tar, members) do
-    Enum.reduce_while(members, :ok, fn {contents, name}, :ok ->
+    Enum.reduce_while(members, :ok, fn {name, contents}, :ok ->
       case :erl_tar.add(tar, contents, String.to_charlist(name), []) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
@@ -206,35 +225,37 @@ defmodule Ehosctl.InstallationCopy do
     end)
   end
 
+  # The files of the copy, each by its path under `dir`, and its size.
+  defp files(dir), do: dir |> files("", {:ok, []}) |> reversed()
+
   # sobelow_skip ["Traversal.FileModule"]
-  defp files(dir, under) do
+  defp files(dir, under, {:ok, found}) do
     case File.ls(Path.join(dir, under)) do
       {:ok, names} ->
         names
         |> Enum.sort()
         |> Enum.map(&(Path.join(under, &1) |> String.trim_leading("/")))
         |> Enum.reject(&left_out?/1)
-        |> Enum.reduce_while({:ok, []}, &add(dir, &1, &2))
+        |> Enum.reduce_while({:ok, found}, &add(dir, &1, &2))
 
       {:error, reason} ->
-        {:error, "ehosctl cannot read #{Path.join(dir, under)}: #{:file.format_error(reason)}."}
+        unreadable(Path.join(dir, under), reason)
     end
   end
 
-  defp add(dir, path, {:ok, acc}) do
-    case kind(dir, path) do
-      {:ok, :regular, size} -> {:cont, {:ok, acc ++ [{path, size}]}}
-      {:ok, :directory, _size} -> directory(dir, path, acc)
-      {:error, message} -> {:halt, {:error, message}}
-    end
+  defp add(dir, path, {:ok, found}) do
+    added =
+      case kind(dir, path) do
+        {:ok, :regular, size} -> {:ok, [{path, size} | found]}
+        {:ok, :directory, _size} -> files(dir, path, {:ok, found})
+        {:error, message} -> {:error, message}
+      end
+
+    {if(match?({:ok, _found}, added), do: :cont, else: :halt), added}
   end
 
-  defp directory(dir, path, acc) do
-    case files(dir, path) do
-      {:ok, files} -> {:cont, {:ok, acc ++ files}}
-      error -> {:halt, error}
-    end
-  end
+  defp reversed({:ok, list}), do: {:ok, Enum.reverse(list)}
+  defp reversed({:error, message}), do: {:error, message}
 
   # sobelow_skip ["Traversal.FileModule"]
   defp kind(dir, path) do
@@ -248,7 +269,7 @@ defmodule Ehosctl.InstallationCopy do
            "Move it out of the directory."}
 
       {:error, reason} ->
-        {:error, "ehosctl cannot read #{Path.join(dir, path)}: #{:file.format_error(reason)}."}
+        unreadable(Path.join(dir, path), reason)
     end
   end
 
@@ -308,25 +329,29 @@ defmodule Ehosctl.InstallationCopy do
   # What `:erl_tar` would read without a bound: a sparse member of a few bytes, whose holes it
   # fills in memory or reads for ever, and an extended header of any size. The members are walked as
   # it walks them, by the size in each one's own header, which an extended header does not change
-  # there. The contents of a file are skipped: a file may be a tar itself.
-  defp readable(tar), do: readable(tar, 0)
+  # there. The contents of a file are skipped: a file may be a tar itself. The members are counted,
+  # because the names of many take gigabytes in `:erl_tar`'s table.
+  defp readable(tar), do: readable(tar, 0, 0)
 
   # The first empty block ends a tar, or makes `:erl_tar` refuse it.
-  defp readable(<<0::size(512)-unit(8), _rest::binary>>, _headers), do: :ok
+  defp readable(<<0::size(512)-unit(8), _rest::binary>>, _members, _headers), do: :ok
 
-  defp readable(<<block::binary-size(512), rest::binary>>, headers) do
+  defp readable(_tar, members, _headers) when members > @max_files, do: too_many()
+
+  defp readable(<<block::binary-size(512), rest::binary>>, members, headers) do
     with true <- header?(block),
          {:ok, type, size} <- member(block),
-         headers = headers + extended(type, size),
-         true <- headers <= @max_headers_bytes do
-      readable(after_contents(rest, size), headers)
+         extended = extended(type, size),
+         true <- headers + extended <= @max_headers_bytes do
+      members = if extended == 0, do: members + 1, else: members
+      readable(after_contents(rest, size), members, headers + extended)
     else
       :sparse -> special_file()
       _too_large_or_no_header -> not_a_copy()
     end
   end
 
-  defp readable(_end, _headers), do: :ok
+  defp readable(_end, _members, _headers), do: :ok
 
   # The type of a member, and how many bytes of contents follow its header.
   defp member(<<_name::binary-size(156), ?S, _rest::binary>>), do: :sparse
@@ -394,7 +419,7 @@ defmodule Ehosctl.InstallationCopy do
   defp special_file,
     do: {:error, "The copy holds a link or a special file. ehosctl reads regular files alone."}
 
-  defp bounded(members) when length(members) > @max_files,
+  defp too_many,
     do:
       {:error,
        "The copy holds more than #{@max_files} files, more than an installation's folder. " <>
