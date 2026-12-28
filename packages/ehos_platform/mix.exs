@@ -32,8 +32,9 @@ defmodule EhosPlatform.MixProject do
       # The kubeconfig k3s writes on the server.
       {:yaml_elixir, "~> 2.13"},
       # eh-os D-158: whether a host is a registered domain itself, by the Public Suffix List.
-      # 0.10.20261223 asks for idna 8, which fixes EEF-CVE-2026-117678 (ehos-tools#1000), and no
-      # longer raises on some invalid UTF-8; Hex retired every earlier 0.8 and 0.9.
+      # 0.10.20261223 no longer raises on some invalid UTF-8; Hex retired every earlier 0.8 and
+      # 0.9. Since 0.8.20261117 it asks for idna 8 itself, which fixes EEF-CVE-2026-117678
+      # (ehos-tools#1000).
       {:public_sufx, "~> 0.10.20261223"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
