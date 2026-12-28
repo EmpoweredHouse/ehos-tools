@@ -306,6 +306,36 @@ defmodule EhosApp.ReviewTest do
       end
     end
 
+    test "refuses a pull request opened through gh api, reviewed or not", %{repo: repo} do
+      {:ok, _message} = EhosApp.Review.record(repo)
+
+      for command <- [
+            "gh api repos/o/r/pulls -f head=fix -f base=main -f title=Fix",
+            "gh api -X POST /repos/o/r/pulls --input body.json",
+            "gh api --method=post repos/{owner}/{repo}/pulls/",
+            "/usr/bin/gh api -XPOST repos/o/r/pulls",
+            "gh api graphql -f query='mutation { createPullRequest(input: $i) { clientMutationId } }'"
+          ] do
+        assert gate(hook(repo, command)) ==
+                 {:error,
+                  "a pull request opened through `gh api` names its branch itself, so the " <>
+                    "review mark of HEAD does not cover it; open it with `gh pr create` from " <>
+                    "a checkout of its branch"},
+               command
+      end
+    end
+
+    test "passes a gh api call that reads pull requests or comments on one", %{repo: repo} do
+      for command <- [
+            "gh api repos/o/r/pulls",
+            "gh api -X GET repos/o/r/pulls -f state=open",
+            "gh api repos/o/r/pulls/12/comments -f body=Thanks",
+            "gh api graphql -f query='{ viewer { login } }'"
+          ] do
+        assert gate(hook(repo, command)) == :ok, command
+      end
+    end
+
     test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 

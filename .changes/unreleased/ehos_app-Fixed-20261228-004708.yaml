@@ -1,7 +1,7 @@
 project: ehos_app
 kind: Fixed
 body: |-
-    The review gate reads a word of a command without the quotes and backslashes in it. It also refuses a word after `gh pr` that is neither a flag nor one of gh's subcommands, since the shell may build a subcommand from it, as from `cr$()eate`. The hook that the installer writes does not yet start the gate for such a command.
+    The review gate reads a word of a command without the quotes and backslashes in it. It also refuses a word after `gh pr` that is neither a flag nor one of gh's subcommands, since the shell may build a subcommand from it, as from `cr$()eate`. It refuses a `gh api` call that POSTs to a repository's `pulls` or sends a `createPullRequest` mutation, since such a call names its branch itself. The hook that the installer writes does not yet start the gate for these commands.
 time: 2026-12-28T00:47:08.212354+01:00
 custom:
     Breaking: "No"

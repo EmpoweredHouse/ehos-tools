@@ -52,6 +52,25 @@ defmodule ReviewHookTest do
     end
   end
 
+  test "runs the gate for a gh api call that names pulls or createPullRequest", context do
+    for command <- [
+          "gh api repos/o/r/pulls -f head=fix",
+          "gh api graphql -f query='mutation { createPullRequest(input: $i) { clientMutationId } }'"
+        ] do
+      assert ran_gate?(command, context), command
+    end
+  end
+
+  test "runs the gate when a program of its filter fails", %{bin: bin} = context do
+    for program <- ["sed", "tr", "grep"] do
+      broken = Path.join(bin, program)
+      File.write!(broken, "#!/bin/sh\nexit 3\n")
+      File.chmod!(broken, 0o755)
+      assert ran_gate?("git status", context), program
+      File.rm!(broken)
+    end
+  end
+
   test "does not run the gate for a command that names no gh pr create", context do
     for command <- [
           "git status",

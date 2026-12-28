@@ -258,9 +258,11 @@ defmodule EhosApp.Review do
   `GIT_DIR` or `GIT_WORK_TREE`, is refused too: the gate reads HEAD before the command runs. So
   is one that names `gh` and is longer than 64 KiB, or too intricate for its regexes to read.
 
+  A `gh api` call that POSTs to a repository's `pulls`, or sends GraphQL's `createPullRequest`,
+  is refused whatever the mark: it names its branch itself, which the mark of HEAD does not cover.
+
   The gate reads shell text, so it guards against an honest mistake, not an adversary: a pull
-  request opened through the API (`gh api`) or a tool other than Bash, and a push to an open
-  pull request, are not seen.
+  request opened by a tool other than Bash, and a push to an open pull request, are not seen.
   """
   @spec gate(String.t(), [option()]) :: :ok | {:error, String.t()}
   def gate(json, opts \\ []) do
@@ -271,10 +273,60 @@ defmodule EhosApp.Review do
   end
 
   defp gate_command(json, input, command, opts) do
-    with :ok <- not_too_long(command) do
+    with :ok <- not_too_long(command),
+         :ok <- not_through_api(command) do
       gate_opening({json, input}, command, openings(command), opts)
     end
   end
+
+  # A pull request opened through gh's REST or GraphQL API names its branch itself, so the mark
+  # of the checked-out HEAD says nothing about it (ehos-tools#1832): a `gh api` call that POSTs to
+  # a repository's `pulls`, or sends a `createPullRequest` mutation, is refused, reviewed or not.
+  defp not_through_api(command) do
+    if command |> EhosApp.Review.Shell.mask() |> simple_commands() |> Enum.any?(&api_opening?/1),
+      do:
+        {:error,
+         "a pull request opened through `gh api` names its branch itself, so the review mark " <>
+           "of HEAD does not cover it; open it with `gh pr create` from a checkout of its branch"},
+      else: :ok
+  end
+
+  defp api_opening?(words) do
+    words
+    |> Enum.map(fn {_at, word} -> word end)
+    |> api_calls()
+    |> Enum.any?(&posts_pull_request?/1)
+  end
+
+  # The arguments after each `gh api`, gh by any path.
+  defp api_calls([gh, "api" | rest]) do
+    if Path.basename(gh) == "gh", do: [rest | api_calls(rest)], else: api_calls(["api" | rest])
+  end
+
+  defp api_calls([_word | rest]), do: api_calls(rest)
+  defp api_calls([]), do: []
+
+  # A GraphQL query is split into words at its spaces, so the mutation's name is looked for in
+  # each. A REST path is the repository's `pulls` itself, not a pull request's comments under it.
+  defp posts_pull_request?(args) do
+    Enum.any?(args, &String.contains?(&1, "createPullRequest")) or
+      (Enum.any?(args, &matches?(~r{(^|/)pulls/?(\?.*)?$}, &1)) and posts?(args))
+  end
+
+  # gh sends a GET unless `--method` names another, or a field or an input gives a body.
+  defp posts?(args) do
+    case method(args) do
+      nil -> Enum.any?(args, &matches?(~r/^(-[fF]|--field|--raw-field|--input)/, &1))
+      method -> String.upcase(method) == "POST"
+    end
+  end
+
+  defp method(["-X", method | _rest]), do: method
+  defp method(["--method", method | _rest]), do: method
+  defp method(["--method=" <> method | _rest]), do: method
+  defp method(["-X" <> method | _rest]), do: method
+  defp method([_arg | rest]), do: method(rest)
+  defp method([]), do: nil
 
   defp gate_opening(_hook, _command, [], _opts), do: :ok
 
