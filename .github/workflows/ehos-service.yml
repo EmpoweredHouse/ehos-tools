@@ -34,7 +34,7 @@ on:
 # release's pull request to change this file, which the release App may not push.
 jobs:
   # `ehos.yaml` checked and the bundle written, as `ehosctl verify` does it in the service's
-  # directory: the file against `ehos.yaml/v8`, EHOS's reasons for what a utility service may not
+  # directory: the file against its `ehos.yaml` version, EHOS's reasons for what a utility service may not
   # give, and `_build/ehos.bundle/` with the manifest written from the file. Nothing here is signed
   # in to EHOS, so EHOS's own check is left out, and `verify` says so.
   check:

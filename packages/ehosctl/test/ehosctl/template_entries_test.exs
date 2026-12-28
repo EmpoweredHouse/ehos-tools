@@ -344,7 +344,8 @@ defmodule Ehosctl.TemplateEntriesTest do
                {0,
                 "· The environment template sandbox holds no people agreement for office.\n" <>
                   "  A people agreement shows here when a person gives one in advance.\n\n" <>
-                  "Next:\n  ehosctl env template people agree sandbox --app office\n", ""}
+                  "Next:\n  ehosctl env template people agree sandbox --app office --list LIST\n",
+                ""}
     end
 
     test "says there is none without the command to give one when the environment template's name holds a character a terminal acts on",

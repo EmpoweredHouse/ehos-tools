@@ -410,7 +410,7 @@ defmodule Ehosctl.TemplateEntries do
             "for #{Refusal.shown(app)}.",
           "A people agreement shows here when a person gives one in advance."
         ),
-        Output.next(["ehosctl env template people agree #{shown_place(place)}"])
+        Output.next(["ehosctl env template people agree #{shown_place(place)} --list LIST"])
       ])
 
   defp agreement_said(agreement, place), do: Output.outcome(:done, held_said(agreement, place))

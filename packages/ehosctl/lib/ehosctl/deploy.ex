@@ -577,7 +577,6 @@ defmodule Ehosctl.Deploy do
 
   # ehos-tools#364: the answer's fields read, so one a later EHOS adds reaches no script under
   # `--json`, as a history and a preview are kept.
-  @people_fields ~w(removes adds added list capabilities)
   @answered ~w(deployment image digest authority_digest state source failure build)
 
   defp answered({:ok, %{status: 201, body: body}}, installation, application, env) do
@@ -1155,7 +1154,12 @@ defmodule Ehosctl.Deploy do
 
   defp signs_in?(_application), do: false
 
-  # One of the two forms eh-os sends, and only it: `--json` keeps the keys read.
+  # One of the two forms eh-os sends, and only it: `--json` keeps the keys read of each.
+  @people_fields ~w(adds added list capabilities)
+
+  defp only_people(%{"removes" => true}), do: %{"removes" => true}
+  defp only_people(people), do: people && Map.take(people, @people_fields)
+
   defp people?(nil), do: true
   defp people?(%{"removes" => true} = people), do: not Map.has_key?(people, "adds")
 
@@ -1223,7 +1227,7 @@ defmodule Ehosctl.Deploy do
       "needs" => Enum.map(preview["needs"], &Map.take(&1, ~w(need engine version bound refused))),
       "egress" => Enum.map(Map.get(preview, "egress", []), &only_egress/1),
       "sign_in" => sign_in,
-      "people" => preview["people"] && Map.take(preview["people"], @people_fields),
+      "people" => only_people(preview["people"]),
       "mail" => only_mail(preview["mail"]),
       "mail_in_force" => only_mail(preview["mail_in_force"]),
       "compute" => preview["compute"] && Map.take(preview["compute"], ~w(cpu memory)),

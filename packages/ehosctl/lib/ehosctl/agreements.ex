@@ -781,7 +781,7 @@ defmodule Ehosctl.Agreements do
        when is_binary(app) and is_binary(env),
        do:
          app != "" and env != "" and state?(request) and parts_or_none?(request["asked"]) and
-           parts_or_none?(request["agreement"]) and
+           parts_or_none?(request["agreement"]) and agreed_as_said?(request) and
            (is_nil(request["from_template"]) or is_binary(request["from_template"]))
 
   defp people_request?(_request), do: false
@@ -790,6 +790,10 @@ defmodule Ehosctl.Agreements do
   # answers neither key.
   defp parts_or_none?(nil), do: true
   defp parts_or_none?(parts), do: PeopleParts.parts?(parts)
+
+  # A row must not show "not agreed" for an agreement that stands, nor the reverse.
+  defp agreed_as_said?(%{"agreed" => agreed, "agreement" => parts}), do: agreed == is_map(parts)
+  defp agreed_as_said?(_request), do: true
 
   defp only_people_request(request) do
     request

@@ -67,9 +67,11 @@ A people agreement has two parts. You can agree to less than the application ask
 - EHOS gives the shorter list only to a request that names it. If you change an agreement from
   `company` to `application`, EHOS refuses the next request of the application for everyone. Before
   you change it, ask the developers of the application if its requests name the list.
-- If you give neither option, EHOS does not change a people agreement that exists. If there is none,
-  EHOS agrees to everyone in the company, but only for a deployment that asks with `people: read`.
-  `ehosctl` prints what the application can do now.
+- If you give neither option, a people agreement that exists keeps its two parts. If it came from an
+  environment template, it becomes yours. If there is none, EHOS agrees to everyone in the company,
+  but only for a deployment that asks with `people: read`. EHOS refuses the agreement for a
+  deployment that names its list in `ehos.yaml`: give `--list`. `ehosctl` prints what the
+  application can do now.
 
 An EHOS before 0.50.0 does not know the two parts. It would agree to everyone in the company, also
 for `--list application`. So `ehosctl` first asks EHOS if it knows the parts. If it does not,

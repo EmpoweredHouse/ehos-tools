@@ -26,8 +26,9 @@ defmodule Ehosctl.PeopleParts do
         value_name: "LIST",
         help:
           "Whose people the application can list. application: only the people with a role in " <>
-            "it. company: everyone in the company. Without it, an agreement that exists does not " <>
-            "change, and a new one is for everyone in the company."
+            "it. company: everyone in the company. Without it, an agreement that exists keeps its " <>
+            "list, and a new one is for everyone in the company. EHOS refuses a new one without " <>
+            "it if the deployment in the environment names its list in ehos.yaml."
       ],
       capabilities: [
         long: "--capabilities",

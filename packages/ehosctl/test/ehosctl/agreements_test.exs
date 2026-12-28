@@ -649,10 +649,18 @@ defmodule Ehosctl.AgreementsTest do
 
       for {options, status, code, sentence, exit} <- [
             {~w(--list company), 409, "wider_than_asked",
-             "That application asks for less there, so no wider agreement is given.", 1},
+             "That application asks for less than that there. Agree to what it asks, or to less. To " <>
+               "agree to more, first deploy a version that asks for it. To agree to less, use the " <>
+               "console, or an ehosctl that can name the parts.", 1},
             {~w(--capabilities check), 422, "invalid",
              "A people agreement says whose people the application may list: company or " <>
-               "application.", 2}
+               "application. It can also say capabilities: check. Agree in the console, or use an " <>
+               "ehosctl that can name these parts.", 2},
+            # An empty value, such as an unset variable's, is sent: never read as no part.
+            {["--list", ""], 422, "invalid",
+             "A people agreement says whose people the application may list: company or " <>
+               "application. It can also say capabilities: check. Agree in the console, or use an " <>
+               "ehosctl that can name these parts.", 2}
           ] do
         api(provider, "POST", @people, status, %{"error" => code, "message" => sentence})
 

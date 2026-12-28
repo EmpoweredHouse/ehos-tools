@@ -106,8 +106,8 @@ ehosctl env template people withdraw sandbox --app office
   holds. If it holds none, `agree` gives one for everyone in the company, without the check.
 - `show` says what the application can do with the people agreement.
 
-If the environment template holds no people agreement for the
-application, EHOS refuses `withdraw` with `not_found`, and `ehosctl` exits with 1.
+If the environment template holds no people agreement for the application, EHOS refuses `withdraw`
+with `not_found`, and `ehosctl` exits with 1.
 
 ## Copy a utility service into the ephemeral environments of an application
 
