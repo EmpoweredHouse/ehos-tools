@@ -314,6 +314,10 @@ defmodule EhosApp.ReviewTest do
             "gh api -X POST /repos/o/r/pulls --input body.json",
             "gh api --method=post repos/{owner}/{repo}/pulls/",
             "/usr/bin/gh api -XPOST repos/o/r/pulls",
+            "gh api -X=POST repos/o/r/pulls -f head=fix",
+            "gh api -X GET -X POST repos/o/r/pulls",
+            "gh api https://api.github.com/repos/o/r/pulls -f head=fix",
+            "gh api repos/o/r/pulls --jq '.html_url | ascii_downcase' -f head=fix",
             "gh api graphql -f query='mutation { createPullRequest(input: $i) { clientMutationId } }'"
           ] do
         assert gate(hook(repo, command)) ==
@@ -330,6 +334,9 @@ defmodule EhosApp.ReviewTest do
             "gh api repos/o/r/pulls",
             "gh api -X GET repos/o/r/pulls -f state=open",
             "gh api repos/o/r/pulls/12/comments -f body=Thanks",
+            "gh api repos/o/r/issues/5/comments -f body='Both pulls merged'",
+            "gh api repos/o/r/issues/5/comments -f body='see https://github.com/o/r/pulls'",
+            "gh api repos/o/r/pulls/12/comments -f body='it now refuses createPullRequest'",
             "gh api graphql -f query='{ viewer { login } }'"
           ] do
         assert gate(hook(repo, command)) == :ok, command

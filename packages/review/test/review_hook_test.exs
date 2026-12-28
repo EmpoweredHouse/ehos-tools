@@ -78,7 +78,9 @@ defmodule ReviewHookTest do
           "mix test",
           # A `$` after gh's subcommand, which the gate reads as it is.
           "gh pr view $N --json title",
-          "gh pr checks 12; echo $?"
+          "gh pr checks 12; echo $?",
+          # A read of one pull request's data, which the gate would let through.
+          "gh api repos/o/r/pulls/12/comments"
         ] do
       refute ran_gate?(command, context), command
     end

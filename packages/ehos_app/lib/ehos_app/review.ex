@@ -258,8 +258,9 @@ defmodule EhosApp.Review do
   `GIT_DIR` or `GIT_WORK_TREE`, is refused too: the gate reads HEAD before the command runs. So
   is one that names `gh` and is longer than 64 KiB, or too intricate for its regexes to read.
 
-  A `gh api` call that POSTs to a repository's `pulls`, or sends GraphQL's `createPullRequest`,
-  is refused whatever the mark: it names its branch itself, which the mark of HEAD does not cover.
+  A `gh api` call that POSTs to a repository's `pulls`, or sends a `createPullRequest` mutation
+  written in the command, is refused whatever the mark: it names its branch itself, which the mark
+  of HEAD does not cover. A mutation read from a file (`-F query=@file`, `--input`) is not seen.
 
   The gate reads shell text, so it guards against an honest mistake, not an adversary: a pull
   request opened by a tool other than Bash, and a push to an open pull request, are not seen.
@@ -282,8 +283,16 @@ defmodule EhosApp.Review do
   # A pull request opened through gh's REST or GraphQL API names its branch itself, so the mark
   # of the checked-out HEAD says nothing about it (ehos-tools#1832): a `gh api` call that POSTs to
   # a repository's `pulls`, or sends a `createPullRequest` mutation, is refused, reviewed or not.
+  # The words are read per line, not per simple command: a value such as `--jq '.a | .b'` holds a
+  # `|` in quotes, and the fields after it are still gh's.
   defp not_through_api(command) do
-    if command |> EhosApp.Review.Shell.mask() |> simple_commands() |> Enum.any?(&api_opening?/1),
+    lines =
+      command
+      |> EhosApp.Review.Shell.mask()
+      |> String.replace("\\\n", "  ")
+      |> String.split("\n")
+
+    if Enum.any?(lines, &api_opening?/1),
       do:
         {:error,
          "a pull request opened through `gh api` names its branch itself, so the review mark " <>
@@ -291,9 +300,10 @@ defmodule EhosApp.Review do
       else: :ok
   end
 
-  defp api_opening?(words) do
-    words
-    |> Enum.map(fn {_at, word} -> word end)
+  defp api_opening?(line) do
+    ~r/[^\s;&|()`<>]+/
+    |> Regex.scan(line)
+    |> Enum.map(fn [word] -> bare(word) end)
     |> api_calls()
     |> Enum.any?(&posts_pull_request?/1)
   end
@@ -306,27 +316,36 @@ defmodule EhosApp.Review do
   defp api_calls([_word | rest]), do: api_calls(rest)
   defp api_calls([]), do: []
 
-  # A GraphQL query is split into words at its spaces, so the mutation's name is looked for in
-  # each. A REST path is the repository's `pulls` itself, not a pull request's comments under it.
+  # A GraphQL query written in the command is split into words at its spaces, so the mutation's
+  # name is looked for in each word of a call to `graphql`. A REST endpoint is a repository's
+  # `pulls` itself, not a pull request's comments under it, nor a word of a body that names it.
   defp posts_pull_request?(args) do
-    Enum.any?(args, &String.contains?(&1, "createPullRequest")) or
-      (Enum.any?(args, &matches?(~r{(^|/)pulls/?(\?.*)?$}, &1)) and posts?(args))
+    ("graphql" in args and Enum.any?(args, &String.contains?(&1, "createPullRequest"))) or
+      (Enum.any?(
+         args,
+         &matches?(~r{^(https?://[^/]+(/api/v3)?)?/?repos/[^/]+/[^/]+/pulls/?(\?.*)?$}, &1)
+       ) and
+         posts?(args))
   end
 
   # gh sends a GET unless `--method` names another, or a field or an input gives a body.
   defp posts?(args) do
-    case method(args) do
+    case method(args, nil) do
       nil -> Enum.any?(args, &matches?(~r/^(-[fF]|--field|--raw-field|--input)/, &1))
       method -> String.upcase(method) == "POST"
     end
   end
 
-  defp method(["-X", method | _rest]), do: method
-  defp method(["--method", method | _rest]), do: method
-  defp method(["--method=" <> method | _rest]), do: method
-  defp method(["-X" <> method | _rest]), do: method
-  defp method([_arg | rest]), do: method(rest)
-  defp method([]), do: nil
+  # The last method given, as gh takes it; `-X=POST` is `POST`.
+  defp method(["-X", method | rest], _method), do: method(rest, method)
+  defp method(["--method", method | rest], _method), do: method(rest, method)
+  defp method(["--method=" <> method | rest], _method), do: method(rest, method)
+
+  defp method(["-X" <> method | rest], _method),
+    do: method(rest, String.trim_leading(method, "="))
+
+  defp method([_arg | rest], method), do: method(rest, method)
+  defp method([], method), do: method
 
   defp gate_opening(_hook, _command, [], _opts), do: :ok
 
