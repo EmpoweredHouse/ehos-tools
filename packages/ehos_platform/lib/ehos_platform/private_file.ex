@@ -113,9 +113,10 @@ defmodule EhosPlatform.PrivateFile do
 
   The answer is `{:error, :shared}` where others could read the file all the same: on a filesystem
   that keeps no mode, and in a directory where they can rename what is in it, and so put a
-  directory of their own in the place of the new one. What the secret needs is tried here, before
-  it is asked for: a filesystem that has no room, or cannot flush a file or link it, gives its own
-  error.
+  directory of their own in the place of the new one. The directories above that one are not looked
+  at: whoever can rename one of them can still get the secret. What the secret needs is tried here,
+  before it is asked for: a filesystem that has no room, or cannot flush a file or link it, gives
+  its own error.
   """
   @spec create(Path.t()) :: {:ok, created()} | {:error, :shared | File.posix()}
   def create(file) do

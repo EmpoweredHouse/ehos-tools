@@ -343,13 +343,19 @@ defmodule Ehosctl.EiRecipientsTest do
       assert code != 0
       assert stderr =~ " EHOS possibly made a key.#{lost}"
 
-      # The answer holds a key in a form ehosctl does not read: nothing of it is printed.
-      api(provider, "POST", @path, 201, Map.delete(@key_file, "roleAddress"))
+      # The answer holds a key in a form ehosctl does not read, or its public half alone: nothing of
+      # it is printed.
+      for answer <- [
+            Map.delete(@key_file, "roleAddress"),
+            Map.update!(@key_file, "privateJwk", &Map.delete(&1, "d"))
+          ] do
+        api(provider, "POST", @path, 201, answer)
 
-      assert ehosctl(argv, opts) ==
-               {1, "",
-                "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. EHOS " <>
-                  "said that it made a key.#{lost}"}
+        assert ehosctl(argv, opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. EHOS " <>
+                    "said that it made a key.#{lost}"}
+      end
 
       assert File.ls!(opts[:dir]) == []
     end
@@ -566,7 +572,7 @@ defmodule Ehosctl.EiRecipientsTest do
                {0,
                 """
                 ✓ Removed the key #{@older} of Empowered Intelligence.
-                  EHOS refuses the next read with it. The recipient has another key, which ends on 15 April 2030, 10:00 UTC.
+                  EHOS refuses the next read with it. The recipient had another key, which ends on 15 April 2030, 10:00 UTC.
                 """, ""}
 
       assert {0, json, ""} = ehosctl(argv ++ ["--json"], opts)
@@ -582,7 +588,7 @@ defmodule Ehosctl.EiRecipientsTest do
                {0,
                 """
                 ✓ Removed the key #{@kid} of Empowered Intelligence.
-                  EHOS refuses the next read with it. The recipient has no other key, so it cannot read until you add one.
+                  EHOS refuses the next read with it. The recipient had no other key, so it cannot read until you add one.
                 """, ""}
     end
 
