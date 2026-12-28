@@ -15,8 +15,13 @@ defmodule Ehosctl.SecondFactor do
   `required_second_factor`, refused as `enterprise_required` otherwise, and the person who sets
   the day must have a second factor of their own. `off` turns the requirement off, which needs no
   license, so it asks first, unless `--yes`: turning it on again does. Each answers EHOS's
-  reading: the day, whether it is in force, and how many enabled people have no second factor.
-  `--json` prints that reading, kept to those fields.
+  reading: the day, whether it is in force, and how many enabled people it covers have no second
+  factor. After the last Enterprise license that turns on `required_second_factor` ends, the
+  requirement covers only the people whose accounts existed then, and does not start if its day
+  had not come; the reading then also says when the license ended and how many people the
+  requirement does not cover, and `ehosctl` says why. An EHOS before that change answers without
+  those fields, and `ehosctl` shows what it gives. `--json` prints that reading, kept to those
+  fields.
   """
 
   @behaviour Ehosctl.Command
@@ -28,6 +33,8 @@ defmodule Ehosctl.SecondFactor do
   @path "/api/v1/installation/second-factor-requirement"
   @look "ehosctl second-factor show"
   @fields ~w(starts_on in_force without_second_factor)
+  # Answered by an EHOS that covers only some people after the license ends; an older one has none.
+  @cover_fields ~w(lapsed_on started not_covered)
   @day ~r/\A\d{4}-\d{2}-\d{2}\z/
 
   @impl Ehosctl.Command
@@ -55,7 +62,8 @@ defmodule Ehosctl.SecondFactor do
           name: "show",
           about:
             "Show the day from which EHOS requires a second factor, if it is in force, and the " <>
-              "number of people who have no second factor.",
+              "number of people who have no second factor. After the Enterprise license ends, " <>
+              "also show how many people the requirement does not cover.",
           flags: Output.json_flag()
         ],
         require: [
@@ -164,20 +172,28 @@ defmodule Ehosctl.SecondFactor do
     end
   end
 
-  defp reading?(%{
-         "starts_on" => starts_on,
-         "in_force" => in_force,
-         "without_second_factor" => n
-       }),
-       do: starts_on?(starts_on) and is_boolean(in_force) and is_integer(n) and n >= 0
+  defp reading?(
+         %{
+           "starts_on" => starts_on,
+           "in_force" => in_force,
+           "without_second_factor" => n
+         } = reading
+       ),
+       do:
+         starts_on?(starts_on) and is_boolean(in_force) and count?(n) and
+           starts_on?(Map.get(reading, "lapsed_on")) and
+           is_boolean(Map.get(reading, "started", true)) and
+           count?(Map.get(reading, "not_covered", 0))
 
   defp reading?(_body), do: false
+
+  defp count?(n), do: is_integer(n) and n >= 0
 
   defp starts_on?(nil), do: true
   defp starts_on?(day) when is_binary(day), do: match?({:ok, _day}, day(day))
   defp starts_on?(_day), do: false
 
-  defp only(reading), do: Map.take(reading, @fields)
+  defp only(reading), do: Map.take(reading, @fields ++ @cover_fields)
 
   defp shown(%{"starts_on" => nil} = reading),
     do: Output.fields([[required_row(nil), without_row(reading["without_second_factor"])]])
@@ -187,9 +203,8 @@ defmodule Ehosctl.SecondFactor do
       Output.fields([
         [
           required_row(reading["starts_on"]),
-          in_force_row(reading["in_force"]),
-          without_row(reading["without_second_factor"])
-        ]
+          in_force_row(reading)
+        ] ++ cover_rows(reading) ++ [without_row(reading["without_second_factor"])]
       ])
 
   defp required(reading) do
@@ -197,13 +212,13 @@ defmodule Ehosctl.SecondFactor do
       Output.outcome(
         :done,
         "EHOS requires a second factor of every person from #{from(reading["starts_on"])}.",
-        what_follows(reading["in_force"])
+        what_follows(reading)
       ),
       "",
-      Output.values([
-        in_force_row(reading["in_force"]),
-        without_row(reading["without_second_factor"])
-      ])
+      Output.values(
+        [in_force_row(reading)] ++
+          cover_rows(reading) ++ [without_row(reading["without_second_factor"])]
+      )
     ])
   end
 
@@ -212,9 +227,14 @@ defmodule Ehosctl.SecondFactor do
 
   # EHOS mails only when the day is set or moves and the installation sends mail, so the mail is said
   # with both conditions.
-  defp what_follows(true), do: "This is in force now: " <> @locked
+  defp what_follows(%{"started" => false}),
+    do:
+      "The Enterprise license ended before the day, so the requirement does not start.\n" <>
+        "A new Enterprise license starts it, and gives each person it covers 7 days."
 
-  defp what_follows(false),
+  defp what_follows(%{"in_force" => true}), do: "This is in force now: " <> @locked
+
+  defp what_follows(%{"in_force" => false}),
     do:
       "Until then, EHOS asks each person who has no second factor at each sign-in to add one.\n" <>
         "If the day is set or moves and the installation sends mail, EHOS mails them too.\n" <>
@@ -235,12 +255,33 @@ defmodule Ehosctl.SecondFactor do
   defp required_row(nil), do: {"Required", "no"}
   defp required_row(day), do: {"Required", "from " <> from(day)}
 
-  defp in_force_row(true), do: {"In force", "yes"}
-  defp in_force_row(false), do: {"In force", "no"}
+  defp in_force_row(%{"started" => false}),
+    do: {"In force", "no: the Enterprise license ended before the day"}
+
+  defp in_force_row(%{"in_force" => true}), do: {"In force", "yes"}
+  defp in_force_row(%{"in_force" => false}), do: {"In force", "no"}
+
+  # After the Enterprise license ends, the requirement covers only the people whose accounts
+  # existed then; none at all if its day had not come.
+  defp cover_rows(%{"lapsed_on" => day} = reading) when is_binary(day),
+    do: [
+      {"License ended", Output.day(Date.from_iso8601!(day))},
+      {"Not covered", not_covered(reading)}
+    ]
+
+  defp cover_rows(_reading), do: []
+
+  defp not_covered(%{"started" => false, "not_covered" => n}),
+    do: "#{people(n)}: the requirement did not start"
+
+  defp not_covered(%{"not_covered" => n}),
+    do: "#{people(n)}, who joined after the license ended"
+
+  defp people(0), do: "no one"
+  defp people(1), do: "1 person"
+  defp people(n), do: "#{n} people"
 
   defp from(day), do: Output.day(Date.from_iso8601!(day)) <> ", 00:00 UTC"
 
-  defp without_row(0), do: {"Without a second factor", "no one"}
-  defp without_row(1), do: {"Without a second factor", "1 person"}
-  defp without_row(n), do: {"Without a second factor", "#{n} people"}
+  defp without_row(n), do: {"Without a second factor", people(n)}
 end

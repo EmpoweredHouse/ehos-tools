@@ -1,6 +1,7 @@
 defmodule Ehosctl.SecondFactorTest do
   # `ehosctl second-factor show | require | off` (EmpoweredHouse/eh-os#2952): the second factor
   # that EHOS requires of every person from a day, at `/api/v1/installation/second-factor-requirement`.
+  # After the Enterprise license ends, it covers only some people (EmpoweredHouse/eh-os#2961).
   use Ehosctl.SignInCase
 
   import Hammox
@@ -19,6 +20,84 @@ defmodule Ehosctl.SecondFactorTest do
 
   defp reading(starts_on, in_force, without),
     do: %{"starts_on" => starts_on, "in_force" => in_force, "without_second_factor" => without}
+
+  # After the license ended on 25 January 2030, as an EHOS that covers only some people answers.
+  defp ended(reading, started, not_covered),
+    do:
+      Map.merge(reading, %{
+        "lapsed_on" => "2030-01-25",
+        "started" => started,
+        "not_covered" => not_covered
+      })
+
+  describe "second-factor show after the Enterprise license ended" do
+    test "says when it ended, and how many people the requirement does not cover",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", @path, 200, ended(reading("2030-01-15", true, 2), true, 3))
+
+      assert ehosctl(~w(second-factor show), opts) ==
+               {0,
+                """
+                Required                  from 15 January 2030, 00:00 UTC
+                In force                  yes
+                License ended             25 January 2030
+                Not covered               3 people, who joined after the license ended
+                Without a second factor   2 people
+                """, ""}
+
+      api(provider, "GET", @path, 200, ended(reading("2030-01-15", true, 2), true, 3))
+
+      assert {0, json, ""} = ehosctl(~w(second-factor show --json), opts)
+      assert JSON.decode!(json) == ended(reading("2030-01-15", true, 2), true, 3)
+    end
+
+    test "says that a requirement whose day had not come does not start",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", @path, 200, ended(reading("2030-02-01", false, 0), false, 14))
+
+      assert ehosctl(~w(second-factor show), opts) ==
+               {0,
+                """
+                Required                  from 1 February 2030, 00:00 UTC
+                In force                  no: the Enterprise license ended before the day
+                License ended             25 January 2030
+                Not covered               14 people: the requirement did not start
+                Without a second factor   no one
+                """, ""}
+    end
+
+    test "a day moved later says that the requirement does not start",
+         %{provider: provider, opts: opts} do
+      api(provider, "PUT", @path, 200, ended(reading("2030-03-01", false, 0), false, 14))
+
+      assert ehosctl(~w(second-factor require --from 2030-03-01), opts) ==
+               {0,
+                """
+                ✓ EHOS requires a second factor of every person from 1 March 2030, 00:00 UTC.
+                  The Enterprise license ended before the day, so the requirement does not start.
+                  A new Enterprise license starts it, and gives each person it covers 7 days.
+
+                  In force                  no: the Enterprise license ended before the day
+                  License ended             25 January 2030
+                  Not covered               14 people: the requirement did not start
+                  Without a second factor   no one
+                """, ""}
+    end
+
+    test "refuses fields that are not a reading", %{provider: provider, opts: opts} do
+      for answer <- [
+            ended(reading("2030-01-15", true, 2), "yes", 3),
+            ended(reading("2030-01-15", true, 2), true, -1),
+            Map.put(reading("2030-01-15", true, 2), "lapsed_on", "25 January 2030")
+          ] do
+        api(provider, "GET", @path, 200, answer)
+
+        assert ehosctl(~w(second-factor show), opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"}
+      end
+    end
+  end
 
   describe "second-factor show" do
     test "shows the day, whether it is in force, and the people without a second factor",
