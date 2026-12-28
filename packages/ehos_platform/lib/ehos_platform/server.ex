@@ -1419,8 +1419,9 @@ defmodule EhosPlatform.Server do
   end
 
   # ssh can fail after the server answered, and what came is shown: whole, cut in a hash, or with
-  # the words of ssh and the line ends of a terminal in it. So a hash is found by its digits alone.
-  defp without_hashes(output), do: String.replace(output, ~r/[0-9a-fA-F]{16,}/, "…")
+  # the words of ssh and the line ends of a terminal in it. So a hash is found by its digits alone:
+  # half of one or more, since the name of a server in a cloud can have 17 such digits.
+  defp without_hashes(output), do: String.replace(output, ~r/[0-9a-fA-F]{32,}/, "…")
 
   defp kit_check(output) do
     case String.split(output, ~r/^#{@kit_line}\r?\n/m, parts: 2) do

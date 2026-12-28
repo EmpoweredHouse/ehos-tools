@@ -6082,7 +6082,7 @@ defmodule EhosPlatform.ServerTest do
     end
 
     test "shows no hash of a key when ssh fails after the server answered", %{opts: opts} do
-      node = "---\nstatus: done\n---\nNAME\n"
+      node = "---\nstatus: done\n---\nNAME\ni-0123456789abcdef0\n"
       answer = kit_answer(@hash, @other_hash)
       kit = "--- recovery kit\n" <> answer
       closed = "client_loop: send disconnect: Broken pipe\n"
@@ -6106,7 +6106,7 @@ defmodule EhosPlatform.ServerTest do
         said = to_string(failure)
         assert said =~ node
         assert said =~ "Broken pipe" == (printed =~ "Broken pipe")
-        refute said =~ ~r/[ab]{16}/
+        refute said =~ ~r/[ab]{32}/
       end
     end
 
