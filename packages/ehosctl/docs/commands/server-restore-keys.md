@@ -12,8 +12,7 @@ ehosctl server restore-keys ehos-office-recovery-kit-2026-12-28.age --installati
 
 > **The command restores no data.** The snapshot of OpenBao and the backups of the databases are
 > steps of your own. If the kit holds the pseudonym key of the role `ei`, you also put that key back by
-> hand. [What the command does with the pseudonym key](#what-the-command-does-with-the-pseudonym-key)
-> says when.
+> hand.
 
 ## Before you start
 
@@ -34,6 +33,9 @@ If you restore a lost installation, first restore the data:
 2. Force the snapshot of OpenBao into the new installation
    ([Back up and restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
    OpenBao needs the key of that snapshot after its next restart.
+
+If the kit holds the pseudonym key of the role `ei`, keep that role [off](install.md#run-the-role-ei)
+until the key is back ([What the command does with the pseudonym key](#what-the-command-does-with-the-pseudonym-key)).
 
 `ehosctl server up` and `ehosctl install` can tell you to write a new recovery kit. Keep the old
 kit, and write the new one after you put the keys back.
