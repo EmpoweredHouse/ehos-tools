@@ -309,8 +309,8 @@ defmodule Ehosctl.SealedCopy do
 
   # The server of a network disk can rename the file and its answer get lost, so what has the new
   # name tells, not the error: it can be the one kit with a key. An open asks that server, where
-  # the size alone can be the one that this computer read before. A disk that went away shows no
-  # byte, and nothing then says that the file is there.
+  # the size alone can be the one that this computer read before. A disk that went away tells
+  # nothing, and the error then says so, with both names.
   defp not_renamed({:ok, <<_byte>>}, _name, _reason), do: :ok
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -319,10 +319,18 @@ defmodule Ehosctl.SealedCopy do
     {:error, reason}
   end
 
-  defp not_renamed(_unread, _name, reason), do: {:error, reason}
+  defp not_renamed({:error, :enoent}, _name, reason), do: {:error, reason}
+  defp not_renamed(_unread, _name, reason), do: {:unknown, reason}
 
   defp aside(:ok, _output, kept), do: {:ok, kept}
   defp aside({:error, :enoent}, _output, _kept), do: {:ok, nil}
+
+  defp aside({:unknown, reason}, output, kept),
+    do:
+      {:error, :failed,
+       "ehosctl cannot see whether #{output} now has the name #{kept}: " <>
+         "#{:file.format_error(reason)}. The file that was there has one of these names. Look at " <>
+         "both before you remove one. ehosctl wrote nothing."}
 
   defp aside({:error, reason}, output, kept),
     do:
@@ -331,6 +339,12 @@ defmodule Ehosctl.SealedCopy do
          "nothing.#{again(reason)}"}
 
   defp beside(:ok, kept, _output), do: {:ok, kept}
+
+  defp beside({:unknown, reason}, kept, output),
+    do:
+      {:error, :failed,
+       "ehosctl cannot see whether it wrote #{output}: #{:file.format_error(reason)}." <>
+         "#{was_there(kept)} Run the command again."}
 
   defp beside({:error, reason}, kept, output),
     do: {:error, :failed, "#{not_written(output, reason)}#{was_there(kept)}#{again(reason)}"}

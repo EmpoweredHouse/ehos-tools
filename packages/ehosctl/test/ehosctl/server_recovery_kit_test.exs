@@ -350,17 +350,19 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     end
   end
 
-  test "with --force, takes no file for renamed when the disk no longer shows it",
+  test "with --force, says that it cannot see what a rename did when the disk goes away",
        %{dir: dir, sealed: file} do
     kept = Path.join(dir, @kept_name)
     mock_cluster()
 
     for {lost, before, message} <- [
           {@kept_name, file,
-           "ehosctl cannot give #{@file_name} the name #{@kept_name}: I/O error. It wrote nothing."},
+           "ehosctl cannot see whether #{@file_name} now has the name #{@kept_name}: I/O error. " <>
+             "The file that was there has one of these names. Look at both before you remove one. " <>
+             "ehosctl wrote nothing."},
           {@file_name, kept,
-           "ehosctl cannot write #{@file_name}: I/O error. The file that was there is now " <>
-             "#{@kept_name}."}
+           "ehosctl cannot see whether it wrote #{@file_name}: I/O error. The file that was there " <>
+             "is now #{@kept_name}. Run the command again."}
         ] do
       File.write!(file, "the kit before")
 
