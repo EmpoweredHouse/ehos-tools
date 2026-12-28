@@ -350,6 +350,34 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     end
   end
 
+  test "with --force, takes no file for renamed when the disk no longer shows it",
+       %{dir: dir, sealed: file} do
+    kept = Path.join(dir, @kept_name)
+    mock_cluster()
+
+    for {lost, before, message} <- [
+          {@kept_name, file,
+           "ehosctl cannot give #{@file_name} the name #{@kept_name}: I/O error. It wrote nothing."},
+          {@file_name, kept,
+           "ehosctl cannot write #{@file_name}: I/O error. The file that was there is now " <>
+             "#{@kept_name}."}
+        ] do
+      File.write!(file, "the kit before")
+
+      stub(Ehosctl.FileSystemMock, :rename, fn
+        _source, ^lost -> lose(lost)
+        source, target -> Ehosctl.FileSystemImpl.rename(source, target)
+      end)
+
+      {code, "", stderr} = kit(["--force"])
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ message
+      assert File.read!(before) == "the kit before"
+      refute_received {:recorded, _record}
+      Enum.each([file, kept], &File.rm/1)
+    end
+  end
+
   test "with --force, writes over no file that takes the name of the one it moved",
        %{dir: dir, sealed: file} do
     mock_cluster()
@@ -683,6 +711,13 @@ defmodule Ehosctl.ServerRecoveryKitTest do
       :ok = Ehosctl.FileSystemImpl.rename(source, target)
       answer
     end)
+  end
+
+  # The disk goes away. A link to itself stands for a file on it, which root cannot open either.
+  defp lose(name) do
+    File.rm!(name)
+    File.ln_s!(name, name)
+    {:error, :eio}
   end
 
   # The cluster in a rotation of OpenBao's key, with no role `ei`. `answers` replaces what Helm gives

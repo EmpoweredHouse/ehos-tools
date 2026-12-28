@@ -309,15 +309,17 @@ defmodule Ehosctl.SealedCopy do
 
   # The server of a network disk can rename the file and its answer get lost, so what has the new
   # name tells, not the error: it can be the one kit with a key. An open asks that server, where
-  # the size alone can be the one that this computer read before.
+  # the size alone can be the one that this computer read before. A disk that went away shows no
+  # byte, and nothing then says that the file is there.
+  defp not_renamed({:ok, <<_byte>>}, _name, _reason), do: :ok
+
   # sobelow_skip ["Traversal.FileModule"]
   defp not_renamed({:ok, :eof}, name, reason) do
     _removed = File.rm(name)
     {:error, reason}
   end
 
-  defp not_renamed({:error, :enoent}, _name, reason), do: {:error, reason}
-  defp not_renamed(_there, _name, _reason), do: :ok
+  defp not_renamed(_unread, _name, reason), do: {:error, reason}
 
   defp aside(:ok, _output, kept), do: {:ok, kept}
   defp aside({:error, :enoent}, _output, _kept), do: {:ok, nil}
