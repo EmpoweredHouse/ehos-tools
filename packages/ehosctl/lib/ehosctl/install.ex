@@ -1842,9 +1842,10 @@ defmodule Ehosctl.Install do
   EHOS runs its image. Each command is given through `Ehosctl.Output.mentioned/2`, and in words
   when it cannot be pasted.
 
-  A pending revision's `:seal` goes first (ehos-tools#1811): with two keys of OpenBao, the text says
-  how to choose the revision, and gives no command, since only OpenBao's data tells which key it
-  needs. When the seal could not be read, a sentence before the way out says what to look for.
+  A pending revision's `:seal` goes first (ehos-tools#1811): with other keys of OpenBao, the text
+  names each revision that has one, and says how to end the change and give OpenBao the key that
+  its data needs. It gives no command, since only OpenBao's data tells which key that is. When the
+  seal could not be read, the same is said before the way out, for the case that there is one.
   """
   @spec settled(Platform.installed(), String.t(), keyword()) ::
           :ok | {:error, :failed, Ehosctl.Failure.message()}
@@ -1890,18 +1891,15 @@ defmodule Ehosctl.Install do
     listed = if own?, do: known <> ", " <> deployed(installed), else: known
 
     " These revisions of Helm have different Secrets or ids for the key of OpenBao: #{listed}." <>
-      unread_seals(seal) <>
-      " OpenBao opens its data only with the key that the data is under, and the data names the " <>
-      "id of that key. If more than one of them has that id, compare the keys in their Secrets." <>
-      ended(last, own?, deployed(installed)) <>
-      " Keep each key until OpenBao starts, and do not put one key under the id of another."
+      unread_seals(seal) <> key_kept(last, own?, installed)
   end
 
   defp way_out(%{seal: :unread} = last, installed, helm, kubectl),
     do:
       " ehosctl could not check if a change since #{deployed(installed)} set another key for " <>
-        "OpenBao. If one did, roll back only to a revision that has the key that the data of " <>
-        "OpenBao is under: the data names the id of that key. If none did, do the next step." <>
+        "OpenBao. If none did, do only the last step below." <>
+        key_kept(last, installed.running != :none, installed) <>
+        " The last step, if no change set another key:" <>
         way_out(Map.delete(last, :seal), installed, helm, kubectl)
 
   defp way_out(%{applied: true, revision: revision}, _installed, helm, _kubectl),
@@ -1933,25 +1931,37 @@ defmodule Ehosctl.Install do
     Output.mentioned([" Run ", {:command, command}, tail], " " <> capitalized(words))
   end
 
-  # ehos-tools#1253: EHOS of a pending upgrade that may run can have migrated the database, so it
-  # goes on, and its key is set after it. A rollback that stopped has the older EHOS, and one that
-  # Helm did not apply changed nothing: both can go either way.
-  defp ended(%{status: status, applied: applied, revision: revision}, true, deployed)
-       when status == "pending-rollback" or applied == false,
-       do:
-         " If #{deployed} is the only one that gives OpenBao that key under that id, roll back " <>
-           "the Helm release ehos to it. Else roll back to revision #{revision}." <>
-           set_after(revision)
+  # A rollback applies the manifest its revision was rendered with, and the chart renders the
+  # data of its own Secret there: an older key can take the place of a newer one.
+  defp key_kept(last, own?, installed),
+    do:
+      " OpenBao opens its data only with the key that the data is under, and the data names the " <>
+        "id of that key. If more than one revision has that id, compare the keys in their " <>
+        "Secrets. First copy the Secret ehos-openbao-seal, if there is one, to a Secret of " <>
+        "another name: a rollback can write an older key into it." <>
+        ended(last, own?, deployed(installed)) <>
+        " Keep each key until OpenBao starts, and do not put one key under the id of another."
+
+  # ehos-tools#1253: EHOS of a pending revision that may run can have migrated the database, so
+  # it goes on, and its key is set after it. That is so for a rollback too: it can be one to the
+  # newer EHOS, as the way out of a stopped upgrade is. Only a revision that Helm did not apply
+  # changed nothing, and can go either way.
+  defp ended(%{applied: false, revision: revision}, true, deployed),
+    do:
+      " If #{deployed} is the only one that gives OpenBao that key under that id, roll back " <>
+        "the Helm release ehos to it. Else roll back to revision #{revision}." <>
+        set_after(revision)
 
   defp ended(%{revision: revision}, _own?, _deployed),
     do:
       " Roll back the Helm release ehos to revision #{revision}, which ends the stopped change. " <>
-        "Do not go back to an earlier one: its EHOS can fail on a database that a newer EHOS " <>
-        "changed." <> set_after(revision)
+        "Do not go back to a revision with an older EHOS than that one: it can fail on a " <>
+        "database that a newer EHOS changed." <> set_after(revision)
 
   defp set_after(revision),
     do:
-      " If revision #{revision} does not give OpenBao that key under that id, then set the Secret " <>
+      " If the rollback changed the key in ehos-openbao-seal, put it back from the copy. If " <>
+        "revision #{revision} does not give OpenBao that key under that id, then set the Secret " <>
         "and the ids of the revision that does with Helm."
 
   defp unread_seals(%{all_read?: true}), do: ""

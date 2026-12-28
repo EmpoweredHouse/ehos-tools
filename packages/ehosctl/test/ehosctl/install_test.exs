@@ -1030,15 +1030,31 @@ defmodule Ehosctl.InstallTest do
 
       older = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
 
-      keys = fn listed, ended ->
-        "These revisions of Helm have different Secrets or ids for the key of OpenBao: " <>
-          "#{listed} OpenBao opens its data only with the key that the data is under, and the " <>
-          "data names the id of that key. If more than one of them has that id, compare the " <>
-          "keys in their Secrets. " <>
+      itself =
+        "A Deployment of EHOS names the image of revision 34. Run `#{helm} rollback ehos 34` to " <>
+          "end it. That rollback writes a new revision from revision 34 and marks it deployed."
+
+      kept = fn ended ->
+        "OpenBao opens its data only with the key that the data is under, and the data names " <>
+          "the id of that key. If more than one revision has that id, compare the keys in " <>
+          "their Secrets. First copy the Secret ehos-openbao-seal, if there is one, to a " <>
+          "Secret of another name: a rollback can write an older key into it. " <>
           ended <>
-          " If revision 34 does not give OpenBao that key under that id, then set the Secret and " <>
+          " If the rollback changed the key in ehos-openbao-seal, put it back from the copy. " <>
+          "If revision 34 does not give OpenBao that key under that id, then set the Secret and " <>
           "the ids of the revision that does with Helm. Keep each key until OpenBao starts, and " <>
           "do not put one key under the id of another."
+      end
+
+      keys = fn listed, ended ->
+        "These revisions of Helm have different Secrets or ids for the key of OpenBao: " <>
+          "#{listed} " <> kept.(ended)
+      end
+
+      unread = fn ended ->
+        "ehosctl could not check if a change since revision 32 set another key for OpenBao. " <>
+          "If none did, do only the last step below. " <>
+          kept.(ended) <> " The last step, if no change set another key: "
       end
 
       either =
@@ -1048,7 +1064,8 @@ defmodule Ehosctl.InstallTest do
       # ehos-tools#1253: a newer EHOS may have migrated the database.
       forward =
         "Roll back the Helm release ehos to revision 34, which ends the stopped change. Do not " <>
-          "go back to an earlier one: its EHOS can fail on a database that a newer EHOS changed."
+          "go back to a revision with an older EHOS than that one: it can fail on a database " <>
+          "that a newer EHOS changed."
 
       deployed = %{revision: 32, running: @running}
       none = %{revision: nil, running: :none}
@@ -1058,7 +1075,9 @@ defmodule Ehosctl.InstallTest do
       for {installed, status, applied, seal, way_out} <- [
             {deployed, "pending-upgrade", false, nil, older},
             {deployed, "pending-upgrade", false, own, keys.("revision 34, revision 32.", either)},
-            {deployed, "pending-rollback", true, own, keys.("revision 34, revision 32.", either)},
+            # The rollback can be one to the newer EHOS, as the way out of a stopped upgrade is.
+            {deployed, "pending-rollback", true, own,
+             keys.("revision 34, revision 32.", forward)},
             {deployed, "pending-upgrade", true, own, keys.("revision 34, revision 32.", forward)},
             {deployed, "pending-upgrade", nil, own, keys.("revision 34, revision 32.", forward)},
             {deployed, "pending-upgrade", true, earlier,
@@ -1073,11 +1092,8 @@ defmodule Ehosctl.InstallTest do
              )},
             {none, "pending-rollback", false, earlier,
              keys.("revision 34, revision 33.", forward)},
-            {deployed, "pending-upgrade", false, :unread,
-             "ehosctl could not check if a change since revision 32 set another key for OpenBao. " <>
-               "If one did, roll back only to a revision that has the key that the data of " <>
-               "OpenBao is under: the data names the id of that key. If none did, do the next " <>
-               "step. " <> older}
+            {deployed, "pending-upgrade", false, :unread, unread.(either) <> older},
+            {deployed, "pending-upgrade", true, :unread, unread.(forward) <> itself}
           ] do
         last = %{
           revision: 34,
