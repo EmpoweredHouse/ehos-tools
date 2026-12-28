@@ -218,6 +218,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ComponentPod,
           Ehosctl.MountedKey,
           Ehosctl.OwnKeyCommands,
+          Ehosctl.RecoveryCheck,
+          Ehosctl.RecoveryCheckImpl,
           Ehosctl.ServerImport,
           Ehosctl.SealedCopy,
           Ehosctl.InstallationCopy,

@@ -674,6 +674,24 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     refute stdout =~ "(unset"
   end
 
+  test "Helm that does not answer while the Lease is held stops before the key is written", %{
+    sealed: file
+  } do
+    cluster = cluster()
+    answer(["y"])
+
+    # The names are read with no limit before the question, and with one while the Lease is held.
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn
+      "helm", _args, timeout when timeout in 1..60_000 -> {:error, :timeout}
+      program, args, _timeout -> FakeKeyCluster.run(cluster, program, args)
+    end)
+
+    {1, "", stderr} = restore(file)
+
+    assert stderr =~ "`helm` did not answer in time. ehosctl did not change this key."
+    assert FakeKeyCluster.changes(cluster) == []
+  end
+
   test "a Lease that another run holds stops the key at hand alone", %{sealed: file} do
     cluster = cluster()
 

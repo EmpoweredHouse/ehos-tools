@@ -77,6 +77,50 @@ The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. 
 write the record, it says so. The file is good in that case. If the cluster has the record of a later
 kit, that record stays.
 
+These commands help you to see that a kit is old:
+
+| Command | What it says about the kit |
+| --- | --- |
+| `ehosctl server status` | The date of the last kit, and a warning when the installation uses other keys |
+| `ehosctl install`, `ehosctl upgrade` | A warning when the installation uses other keys than the last kit holds |
+| `ehosctl server up`, `allow`, `admin remove` | After they succeed, that a kit from before can be old |
+
+`status`, `install` and `upgrade` also warn when no kit is recorded.
+
+> **No warning does not mean that the kit is current.** `ehosctl` compares only the keys. It does
+> not see that the state of the server changed after the kit.
+
+### Why does `ehosctl` say that it did not compare the keys?
+
+The warning gives the reason. The command itself succeeds. The most common reasons are:
+
+- Kubernetes or Helm did not answer.
+- `ehosctl` cannot read the record or a key. The warning names the Secret.
+- The comparison took more than a minute.
+- A change to EHOS did not succeed, and it names another Secret or id for a key. Finish the change
+  first.
+- EHOS before 0.48.0 runs, and it has no key of second factors. First back up OpenBao's key by hand,
+  then upgrade EHOS, then write the kit ([Before you start](#before-you-start)).
+
+### What do I do when the keys differ?
+
+> **Do not restart OpenBao or EHOS before you know why a key differs.** If nobody changed the key on
+> purpose, the kit can hold the only copy of the right key.
+
+1. Find who changed the key, and why.
+2. If the change is right, write a new kit.
+3. If a key of the kit is the right one, put it back with `ehosctl server restore-keys`
+   ([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)). The command
+   asks about each key. Answer yes only for a key that is wrong in the cluster.
+4. Keep the old kit while you keep data from before the change: a snapshot of OpenBao or a copy of
+   the governance database. The old kit holds the keys that open them.
+
+> **Do not put an old key of OpenBao back.** If OpenBao's key was changed on purpose after the kit,
+> OpenBao does not open its data with the key of the kit after its next restart. If
+> `restore-keys` then says that the ids of the keys differ, do not run the command that it prints.
+> Put the key of second factors back by hand
+> ([Take a key from the file without ehosctl](#take-a-key-from-the-file-without-ehosctl)).
+
 ## Open the kit
 
 On another computer, run:

@@ -32,6 +32,9 @@ If you restore a lost installation, first restore the data:
    ([Back up and restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
    OpenBao needs the key of that snapshot after its next restart.
 
+`ehosctl server up` and `ehosctl install` can tell you to write a new recovery kit. Keep the old
+kit, and write the new one after you put the keys back.
+
 ## Put the keys back
 
 1. Run `ehosctl server restore-keys FILE --installation office`.

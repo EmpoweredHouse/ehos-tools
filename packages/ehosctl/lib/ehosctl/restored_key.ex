@@ -131,8 +131,8 @@ defmodule Ehosctl.RestoredKey do
          "EHOS changed while ehosctl waited for your answer, and reads a key from another place " <>
            "or by another id. ehosctl did not change the key. Run the command again."}
 
-      error ->
-        error
+      {:error, message} ->
+        {:error, message <> " ehosctl did not change this key."}
     end
   end
 

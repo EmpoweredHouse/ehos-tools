@@ -167,9 +167,16 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp unpacked({:error, message}),
     do: {:error, :failed, message <> " ehosctl changed nothing."}
 
-  defp names(name, opts) do
-    with {:error, message} <- Install.recovery_key_secrets(cluster(name, opts)),
+  defp names(name, opts, limit \\ []) do
+    with {:error, message} <- Install.recovery_key_secrets(cluster(name, opts) ++ limit),
          do: {:error, message |> PlatformReport.failure() |> sentence()}
+  end
+
+  # The names are read again while the installation's Lease is held, which stops every install, so
+  # Helm must not wait there on a tunnel that no longer answers.
+  defp within_a_minute do
+    clock = Ehosctl.Clock.current()
+    [clock: clock, deadline: clock.monotonic() + 60_000]
   end
 
   defp cluster(name, opts), do: Ehosctl.Install.platform_options(name, opts)
@@ -193,7 +200,7 @@ defmodule Ehosctl.ServerRestoreKeys do
         names: names,
         kit: kit,
         server: fn -> server(name, parsed, opts) end,
-        names_again: fn -> names(name, opts) end,
+        names_again: fn -> names(name, opts, within_a_minute()) end,
         opts: opts
       }
 
