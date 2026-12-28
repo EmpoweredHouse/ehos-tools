@@ -61,7 +61,7 @@ defmodule Ehosctl.SecondFactorTest do
                 Required                  from 1 February 2030, 00:00 UTC
                 In force                  no: the Enterprise license ended before the day
                 License ended             25 January 2030
-                Not covered               14 people: the requirement did not start
+                Not covered               14 people: the requirement does not start
                 Without a second factor   no one
                 """, ""}
     end
@@ -73,14 +73,33 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor require --from 2030-03-01), opts) ==
                {0,
                 """
-                ✓ EHOS requires a second factor of every person from 1 March 2030, 00:00 UTC.
+                ✓ The day of the requirement is 1 March 2030, 00:00 UTC.
                   The Enterprise license ended before the day, so the requirement does not start.
-                  A new Enterprise license starts it, and gives each person it covers 7 days.
+                  A new Enterprise license starts it, and gives each person it covers at least 7 days.
 
                   In force                  no: the Enterprise license ended before the day
                   License ended             25 January 2030
-                  Not covered               14 people: the requirement did not start
+                  Not covered               14 people: the requirement does not start
                   Without a second factor   no one
+                """, ""}
+    end
+
+    test "a day moved later, after the day had come, says whom the requirement covers",
+         %{provider: provider, opts: opts} do
+      api(provider, "PUT", @path, 200, ended(reading("2030-03-01", false, 2), true, 3))
+
+      assert ehosctl(~w(second-factor require --from 2030-03-01), opts) ==
+               {0,
+                """
+                ✓ EHOS requires a second factor from 1 March 2030, 00:00 UTC of each person whose account existed when the Enterprise license ended.
+                  Until then, EHOS asks each covered person with no second factor to add one at each sign-in.
+                  If the day is set or moves and the installation sends mail, EHOS mails them too.
+                  From the day, a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+
+                  In force                  no
+                  License ended             25 January 2030
+                  Not covered               3 people, who joined after the license ended
+                  Without a second factor   2 people
                 """, ""}
     end
 
@@ -88,7 +107,9 @@ defmodule Ehosctl.SecondFactorTest do
       for answer <- [
             ended(reading("2030-01-15", true, 2), "yes", 3),
             ended(reading("2030-01-15", true, 2), true, -1),
-            Map.put(reading("2030-01-15", true, 2), "lapsed_on", "25 January 2030")
+            Map.put(reading("2030-01-15", true, 2), "lapsed_on", "25 January 2030"),
+            Map.put(reading("2030-01-15", true, 2), "lapsed_on", "2030-01-25"),
+            Map.put(reading("2030-01-15", true, 2), "started", false)
           ] do
         api(provider, "GET", @path, 200, answer)
 
@@ -182,7 +203,7 @@ defmodule Ehosctl.SecondFactorTest do
                {0,
                 """
                 ✓ EHOS requires a second factor of every person from 1 February 2030, 00:00 UTC.
-                  Until then, EHOS asks each person who has no second factor at each sign-in to add one.
+                  Until then, EHOS asks each covered person with no second factor to add one at each sign-in.
                   If the day is set or moves and the installation sends mail, EHOS mails them too.
                   From the day, a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
 

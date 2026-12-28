@@ -180,12 +180,19 @@ defmodule Ehosctl.SecondFactor do
          } = reading
        ),
        do:
-         starts_on?(starts_on) and is_boolean(in_force) and count?(n) and
-           starts_on?(Map.get(reading, "lapsed_on")) and
-           is_boolean(Map.get(reading, "started", true)) and
-           count?(Map.get(reading, "not_covered", 0))
+         starts_on?(starts_on) and is_boolean(in_force) and count?(n) and cover?(reading)
 
   defp reading?(_body), do: false
+
+  # The rows of an ended license need all three fields; an older EHOS sends none of them, and a
+  # requirement that did not start always has an end.
+  defp cover?(%{"lapsed_on" => day} = reading) when is_binary(day),
+    do: starts_on?(day) and is_boolean(reading["started"]) and count?(reading["not_covered"])
+
+  defp cover?(reading),
+    do:
+      Map.get(reading, "lapsed_on") == nil and Map.get(reading, "started", true) == true and
+        count?(Map.get(reading, "not_covered", 0))
 
   defp count?(n), do: is_integer(n) and n >= 0
 
@@ -211,7 +218,7 @@ defmodule Ehosctl.SecondFactor do
     Output.lines([
       Output.outcome(
         :done,
-        "EHOS requires a second factor of every person from #{from(reading["starts_on"])}.",
+        headline(reading),
         what_follows(reading)
       ),
       "",
@@ -222,6 +229,17 @@ defmodule Ehosctl.SecondFactor do
     ])
   end
 
+  defp headline(%{"started" => false} = reading),
+    do: "The day of the requirement is #{from(reading["starts_on"])}."
+
+  defp headline(%{"lapsed_on" => day} = reading) when is_binary(day),
+    do:
+      "EHOS requires a second factor from #{from(reading["starts_on"])} of each person " <>
+        "whose account existed when the Enterprise license ended."
+
+  defp headline(reading),
+    do: "EHOS requires a second factor of every person from #{from(reading["starts_on"])}."
+
   @locked "a person with no second factor can open only the page that adds one, and cannot " <>
             "sign in a terminal."
 
@@ -230,13 +248,13 @@ defmodule Ehosctl.SecondFactor do
   defp what_follows(%{"started" => false}),
     do:
       "The Enterprise license ended before the day, so the requirement does not start.\n" <>
-        "A new Enterprise license starts it, and gives each person it covers 7 days."
+        "A new Enterprise license starts it, and gives each person it covers at least 7 days."
 
   defp what_follows(%{"in_force" => true}), do: "This is in force now: " <> @locked
 
   defp what_follows(%{"in_force" => false}),
     do:
-      "Until then, EHOS asks each person who has no second factor at each sign-in to add one.\n" <>
+      "Until then, EHOS asks each covered person with no second factor to add one at each sign-in.\n" <>
         "If the day is set or moves and the installation sends mail, EHOS mails them too.\n" <>
         "From the day, " <> @locked
 
@@ -272,7 +290,7 @@ defmodule Ehosctl.SecondFactor do
   defp cover_rows(_reading), do: []
 
   defp not_covered(%{"started" => false, "not_covered" => n}),
-    do: "#{people(n)}: the requirement did not start"
+    do: "#{people(n)}: the requirement does not start"
 
   defp not_covered(%{"not_covered" => n}),
     do: "#{people(n)}, who joined after the license ended"

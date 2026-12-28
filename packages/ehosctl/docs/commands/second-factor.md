@@ -29,7 +29,8 @@ ehosctl second-factor off
 
 - When the day is set or moves, EHOS mails each person whom the requirement covers and who has no
   second factor, if the installation sends mail. EHOS does not mail them again when the same day is sent again.
-- Before the day, EHOS asks each person who has no second factor to add one at each sign-in.
+- Before the day, EHOS asks each person whom the requirement covers and who has no second factor
+  to add one at each sign-in.
 - From the day, a person with no second factor can open only the page that adds one. EHOS refuses
   the sign-in of their terminal, and does not renew its credential.
 - The day starts at 00:00 UTC. A day of today puts the requirement in force at once.
@@ -47,9 +48,9 @@ A gap before a license that you bought ahead is not an end.
 - A person who joins later is not covered. They can sign in without a second factor, and can add
   one of their own.
 - If the day had not come, the requirement does not start.
-- A new Enterprise license covers everyone again. Each person that it adds needs a second factor
-  from 7 days after the day on which it is installed. EHOS mails them, and asks them at each
-  sign-in.
+- A new Enterprise license covers everyone again. Each person that it adds gets at least 7 days:
+  they need a second factor from the day, or from 7 days after the license is installed if that
+  is later. EHOS mails them, and asks them at each sign-in.
 - You can turn the requirement off, or move the day later, with no license.
 
 `ehosctl second-factor show` then says when the license ended, and how many people the
@@ -76,8 +77,11 @@ Without a second factor   12 people
 
 `ehosctl second-factor show --json` prints the same as one JSON object: `starts_on`, the day or
 `null`; `in_force`; and `without_second_factor`. An EHOS that covers only some people after the
-license ends also gives `lapsed_on`, the day on which the license ended or `null`; `started`,
-`false` if the license ended before the day; and `not_covered`.
+license ends also gives these fields:
+
+- `lapsed_on`: the day on which the license ended, or `null`.
+- `started`: `false` if the license ended before the day.
+- `not_covered`: the number of people whom the requirement does not cover.
 
 ## Require a second factor from a day
 
