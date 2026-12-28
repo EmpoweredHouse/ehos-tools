@@ -78,8 +78,12 @@ A value that does not start with the type of a key, such as `ssh-ed25519`, is a 
 file is not there, the command says so. age encrypts only to an `ssh-ed25519` key.
 
 `--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
-terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
-channel than the file. For the recovery kit of the company that owns the installation, use
+terminal. If you give none, age makes one and prints it. Run the command at a terminal, and do not
+redirect its output: the passphrase can be in it. If you redirect the output, the command refuses
+and writes nothing. With `--json`, age asks on standard error, and the same rule applies to
+standard error ([JSON](#json)). Tell the person the passphrase by another channel than the file.
+
+For the recovery kit of the company that owns the installation, use
 [`ehosctl server recovery-kit`](server-recovery-kit.md). Its file also holds the keys of the
 installation.
 
@@ -286,7 +290,11 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 ## JSON
 
 With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
-open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
+open it: the fingerprint of each key, or `passphrase`. With `--passphrase`, age asks for the
+passphrase on standard error, which must be a terminal. Standard output holds only the JSON, so you
+can redirect it.
+
+`import` prints the installation, the
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
 and the keychain that keeps the state passphrase. `recovery_kit` is true when the file is a
 [recovery kit](server-recovery-kit.md). `kept_state_passphrase_as` is the name under which the
