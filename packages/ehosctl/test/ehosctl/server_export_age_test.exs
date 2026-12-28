@@ -261,7 +261,8 @@ defmodule Ehosctl.ServerExportAgeTest do
       Ehosctl.FakeKeyCluster.start(%{
         secrets: %{
           "ehos-openbao-seal" => %{"current" => :binary.copy(<<1>>, 32)},
-          "ehos-governance-second-factor-key" => %{"second-factor-key" => other}
+          "ehos-governance-second-factor-key" => %{"second-factor-key" => other},
+          "ehos-ei-pseudonym-key" => %{"key" => other}
         },
         data_key: @openbao_key,
         openbao: %{key: :binary.copy(<<1>>, 32), running?: true},
@@ -290,15 +291,28 @@ defmodule Ehosctl.ServerExportAgeTest do
     assert_only_pipe()
     assert Ehosctl.FakeKeyCluster.secrets(cluster) == before
 
+    # T-67: a person puts the pseudonym key back, which the command names.
     mock_terminal(age, [@passphrase])
-    assert {0, stdout, stderr} = restore_keys(file)
+    assert {^code, "", stderr} = restore_keys(file)
+
+    assert stderr =~
+             "ehos-system/ehos-ei-pseudonym-key does not hold the pseudonym key of the kit."
+
     assert_only_pipe()
-    assert_no_key(stdout <> stderr)
+    assert_no_key(stderr)
 
     assert %{
              "ehos-openbao-seal" => %{"current" => @openbao_key},
-             "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor_key}
+             "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor_key},
+             "ehos-ei-pseudonym-key" => %{"key" => ^other}
            } = Ehosctl.FakeKeyCluster.secrets(cluster)
+
+    Ehosctl.FakeKeyCluster.put(cluster, "ehos-ei-pseudonym-key", %{"key" => @pseudonym_key})
+    mock_terminal(age, [@passphrase])
+    assert {0, stdout, stderr} = restore_keys(file)
+    assert stdout =~ "office has the keys of the recovery kit already."
+    assert_only_pipe()
+    assert_no_key(stdout <> stderr)
 
     # Each path that kubectl was given, but for the kubeconfig, was a pipe.
     kubeconfig = Path.join(giver, ".ehos/office/kubeconfig")
