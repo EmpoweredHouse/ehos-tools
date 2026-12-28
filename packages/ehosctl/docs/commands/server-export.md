@@ -209,12 +209,11 @@ The keychain keeps the passphrase after `ehosctl server down`, because `up` make
 from the folder. If `down` used that passphrase, it prints the command that removes it. A folder
 that you moved, or a backup of its database, can need the passphrase. If none does, remove it when
 you remove the folder. Do not run that command after you import the installation again: it then
-removes the passphrase of that import. If the folder holds no state, `down` does not print that
-command, because a folder that you moved, or a backup of its database, can need the passphrase. If
-the folder holds no state and the keychain keeps a passphrase for its name, that passphrase is from
-a folder that was removed or moved. `ehosctl server up` and `ehosctl server adopt` then refuse to
-write a state with it. Set `EHOS_STATE_PASSPHRASE` to a new passphrase. If no folder that you moved
-and no backup of its database uses the old passphrase, remove it with the command that they print.
+removes the passphrase of that import. If the folder holds no state and the keychain keeps a
+passphrase for its name, that passphrase is from a folder that was removed or moved. `ehosctl server
+up` and `ehosctl server adopt` then refuse to write a state with it. Set `EHOS_STATE_PASSPHRASE` to
+a new passphrase. If no folder that you moved and no backup of its database uses the old passphrase,
+remove it with the command that they print. `ehosctl server down` refuses each folder with no state.
 If the variable is set to another passphrase, a command uses the variable, warns, and prints that
 command. If the folder holds only backups of the database, or a backup or a copy of a state, or
 `ehosctl` cannot read the folder, the commands refuse or warn, and say to keep the passphrase.
