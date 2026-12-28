@@ -903,9 +903,10 @@ defmodule Ehosctl.Server do
   end
 
   # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
-  # it: with no file of a state in the folder, the keychain's passphrase is from a folder removed
-  # after `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new
-  # state with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
+  # it, or beside one of another folder that it could not keep apart: with no file of a state in
+  # the folder, the keychain's passphrase is from a folder removed after `down`, or moved aside,
+  # as `adopt` asks, and unsetting the variable would make the new state with it
+  # (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
   defp differs_advice(name, :none),
     do:
       "The folder of the installation holds no state, so that passphrase is from a folder " <>
@@ -929,14 +930,28 @@ defmodule Ehosctl.Server do
     store = Ehosctl.StatePassphrase.current()
 
     case remove_command(name) do
-      nil -> "#{unused("that")}, remove it from #{store.where()}."
-      remove -> "#{unused("that")}, remove it:\n  #{remove}"
+      nil ->
+        "#{unused("that")}, remove it from #{store.where()}."
+
+      remove ->
+        removes_by_name(name) <> " #{unused("that")}, remove it:\n  #{remove}"
     end
   end
 
   # A backup that `ehosctl server backup` wrote opens with the state passphrase of its day.
   defp unused(which),
     do: "If no folder that you moved and no backup of its database uses #{which} passphrase"
+
+  @doc """
+  What to say before a command that removes the keychain's passphrase of the installation `name`.
+  The command names the item and not the passphrase, so once an import has written its own there, a
+  command printed earlier removes that one, which can be the only copy.
+  """
+  @spec removes_by_name(String.t()) :: String.t()
+  def removes_by_name(name),
+    do:
+      "Do not run the next command after you import #{name} again: it then removes the " <>
+        "passphrase of that import."
 
   # The command that removes the keychain's item of `name`, when a person can paste it.
   defp remove_command(name) do
@@ -1038,7 +1053,7 @@ defmodule Ehosctl.Server do
       remove ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice: "#{set} #{unused("the old")}, remove it:",
+          advice: "#{set} #{removes_by_name(name)} #{unused("the old")}, remove it:",
           to_do: [remove]
         )
     end
@@ -1095,7 +1110,7 @@ defmodule Ehosctl.Server do
       |> server.down()
       |> backups_warning(Platform.dir(platform_opts))
       |> forget_warning(platform_opts[:name], opts)
-      |> keychain_warning(platform_opts[:name])
+      |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
       |> platform()
 
   # T-48: `--ssh-from` goes over two releases. This one still takes it, and says what replaces it.
@@ -1168,18 +1183,20 @@ defmodule Ehosctl.Server do
 
   # The folder stays after `down`, and `up` reads its passphrase from the keychain, so the item
   # stays too; a warning says how to remove it with the folder. Else a later installation of the
-  # same name reads it, and its state does not open (ehos-tools#1389).
-  defp keychain_warning({:ok, %Report{} = report}, name) do
+  # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
+  # passphrase `down` used can be the only one of a folder that was moved, which an import could
+  # not keep apart: this does not offer to remove it.
+  defp keychain_warning({:ok, %Report{} = report}, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
-    with {:ok, _passphrase} <- store.get(name),
+    with {:ok, ^passphrase} <- store.get(name),
          %{remove: remove} <- store.commands(name),
          true <- Output.pastable?(remove) do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
-         "ehosctl server up reads it there to make the server again. If you remove the " <>
-           "folder, and no backup of its database needs the passphrase, remove the passphrase " <>
-           "too:\n  #{remove}"}
+         "ehosctl server up reads it there to make the server again. #{removes_by_name(name)} " <>
+           "If you remove the folder, and no backup of its database needs the passphrase, " <>
+           "remove the passphrase too:\n  #{remove}"}
 
       {:ok, %{report | warnings: report.warnings ++ [warning]}}
     else
@@ -1187,7 +1204,7 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp keychain_warning(result, _name), do: result
+  defp keychain_warning(result, _name, _passphrase), do: result
 
   defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 
