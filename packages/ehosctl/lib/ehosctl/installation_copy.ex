@@ -24,9 +24,15 @@ defmodule Ehosctl.InstallationCopy do
   @manifest "ehos-export.json"
   @format 1
   @kit_format 2
-  # A kit with a key that the first kits did not have.
-  @later_kit_format 3
-  @first_kit_keys ["openbao-current", "openbao-previous", "second-factor"]
+  # The first format whose kits can hold each key. A key that comes later needs a later format: an
+  # `ehosctl` without it then says to upgrade, and not that the keys in the file are wrong.
+  @key_formats %{
+    "openbao-current" => @kit_format,
+    "openbao-previous" => @kit_format,
+    "second-factor" => @kit_format,
+    "ei-pseudonym" => 3
+  }
+  @last_format @key_formats |> Map.values() |> Enum.max()
   # No installation has a `.` in its name (`EhosPlatform.Server.valid_name?/1`), so no file of one
   # is under this directory.
   @keys_dir "ehos-keys.d/"
@@ -82,12 +88,11 @@ defmodule Ehosctl.InstallationCopy do
   """
   @spec kit_format([RecoveryKey.t()]) :: pos_integer()
   def kit_format(keys),
-    do:
-      if(Enum.all?(keys, &(&1.name in @first_kit_keys)), do: @kit_format, else: @later_kit_format)
+    do: Enum.max([@kit_format | Enum.map(keys, &Map.fetch!(@key_formats, &1.name))])
 
   @doc "Whether the copy with `manifest` is a recovery kit, which holds keys."
   @spec kit?(manifest()) :: boolean()
-  def kit?(manifest), do: manifest["format"] in [@kit_format, @later_kit_format]
+  def kit?(manifest), do: manifest["format"] in @kit_format..@last_format
 
   @doc "Whether the copy with `manifest`, as `unpack/1` gives it, holds the key `name`."
   @spec holds?(manifest(), String.t()) :: boolean()
@@ -566,12 +571,12 @@ defmodule Ehosctl.InstallationCopy do
     with {_path, contents} when byte_size(contents) <= @max_manifest_bytes <-
            List.keyfind(files, @manifest, 0),
          {:ok, %{"format" => format} = manifest}
-         when format in [@format, @kit_format, @later_kit_format] <-
+         when format in @format..@last_format <-
            JSON.decode(contents) do
       {:ok, manifest}
     else
       {:ok, %{"format" => format}}
-      when is_integer(format) and format > @later_kit_format and format < 1_000 ->
+      when is_integer(format) and format > @last_format and format < 1_000 ->
         {:error,
          "The copy is of format #{format}, which a later ehosctl wrote. Upgrade ehosctl, then " <>
            "import it again."}

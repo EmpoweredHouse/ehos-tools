@@ -130,25 +130,37 @@ defmodule EhosPlatform.RecoveryKeyTest do
       end
     end
 
-    test "gives the other keys, and no warning, where the role ei never ran", %{opts: opts} do
+    test "gives the other keys, and no warning, where the role ei is off and no Secret is named",
+         %{opts: opts} do
       for values <- [@values, Map.put(@values, "ei", ei(false))] do
         mock_cluster([{1, "deployed", values}], chart_secrets())
         assert {:ok, [_current, _second_factor], []} = RecoveryKey.read(opts)
       end
     end
 
-    test "gives the other keys, and warns, where the role ei runs and its key is missing",
+    test "gives the other keys, and warns, where the pseudonym key must be there and is missing",
          %{opts: opts} do
-      values = Map.put(@values, "ei", ei(true, "own-pseudonyms"))
+      missing =
+        "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key. Put the Secret back"
 
-      for {secrets, why} <- [
-            {%{},
-             "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key. Put the Secret back"},
-            {%{"own-pseudonyms" => %{"key" => ""}},
-             "The Secret ehos-system/own-pseudonyms has no key in its field `key`. EHOS reads " <>
-               "the pseudonym key from there. Put the key in that field first"}
+      empty =
+        "The Secret ehos-system/own-pseudonyms has no key in its field `key`. EHOS reads the " <>
+          "pseudonym key from there. Put the key in that field first"
+
+      for {runs?, secrets, why} <- [
+            {true, %{}, missing},
+            {true, %{"own-pseudonyms" => %{"key" => ""}}, empty},
+            {false, %{}, missing}
           ] do
-        mock_cluster([{1, "deployed", values}], Map.merge(chart_secrets(), secrets))
+        mock_cluster(
+          [{1, "deployed", Map.put(@values, "ei", ei(runs?, "own-pseudonyms"))}],
+          Map.merge(chart_secrets(), secrets)
+        )
+
+        pods =
+          if runs?,
+            do: "Do not restart the role: its pods can hold the last copy of the key. ",
+            else: ""
 
         assert {:ok, [_current, _second_factor], [{head, explanation}]} = RecoveryKey.read(opts)
         assert head == "The recovery kit does not hold the pseudonym key of the role ei."
@@ -156,11 +168,16 @@ defmodule EhosPlatform.RecoveryKeyTest do
         assert explanation ==
                  why <>
                    ", as the installation guide says: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei\n" <>
-                   "Do not restart the role before that: its pods can hold the last copy of the " <>
-                   "key. Then write a new kit. If the key is lost, EHOS refuses every read until " <>
-                   "an administrator of EHOS accepts a new key. Each recipient then gets new " <>
-                   "pseudonyms, for good."
+                   "Before that, do not run `ehosctl install` or `ehosctl upgrade`: EHOS can then " <>
+                   "get another key. #{pods}Then write a new kit. If an earlier kit holds the " <>
+                   "key, keep that kit.\n" <>
+                   "If the key is lost, EHOS refuses every read until an administrator of EHOS " <>
+                   "accepts a new key. Each recipient then gets new pseudonyms, for good."
       end
+
+      # The chart's own Secret is named by nobody, so only a role that runs says that it was there.
+      mock_cluster([{1, "deployed", Map.put(@values, "ei", ei(true))}], chart_secrets())
+      assert {:ok, [_current, _second_factor], [_warning]} = RecoveryKey.read(opts)
     end
 
     # A kit that lacks the key because kubectl failed would lack it in silence.

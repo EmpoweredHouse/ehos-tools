@@ -380,8 +380,8 @@ defmodule Ehosctl.ServerHandover do
         say(
           "Give the file to the company that owns the installation. When the company has it, " <>
             "remove it from the disk. Tell the passphrase by another channel. " <>
-            "Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and " <>
-            "after a key changes."
+            "Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, after a " <>
+            "key changes, and when the role ei first runs."
         ),
         say(
           "The company keeps the passphrase of the file too, and the sign-in and the token of " <>

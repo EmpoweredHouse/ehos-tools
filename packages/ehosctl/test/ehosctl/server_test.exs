@@ -3057,10 +3057,11 @@ defmodule Ehosctl.ServerTest do
                             contacts nothing.
         recovery-kit        Write one encrypted file for the company that owns the
                             installation. It holds a copy of the installation, its
-                            state passphrase, OpenBao's key and the key of second
-                            factors. age asks for a passphrase of the file at the
-                            terminal. The command reads the keys through the tunnel
-                            that ehosctl server tunnel opens.
+                            state passphrase, OpenBao's key, the key of second
+                            factors and, if the role ei has one, the pseudonym key.
+                            age asks for a passphrase of the file at the terminal.
+                            The command reads the keys through the tunnel that
+                            ehosctl server tunnel opens.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 

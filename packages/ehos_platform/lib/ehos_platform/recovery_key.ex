@@ -89,9 +89,9 @@ defmodule EhosPlatform.RecoveryKey do
   the previous one's.
 
   The pseudonym key is there when the cluster has it, also while the role `ei` is off: EHOS refuses
-  every read with another one once the role runs again. Where the role never ran, there is none, and
-  no warning. Where it runs and its key is missing, the other keys are worth a kit without it, so
-  that is the warning.
+  every read with another one once the role runs again. Where the role is off and the release names
+  no Secret for the key, there may never have been one, so its absence is no warning. Else it is
+  one, and not an error: the other keys are worth a kit without it.
   """
   @spec read(keyword()) ::
           {:ok, [t()], [{String.t(), String.t()}]} | {:error, Failure.message()}
@@ -105,40 +105,50 @@ defmodule EhosPlatform.RecoveryKey do
          {:ok, second_factor} <-
            key(factors, named.second_factor, "second-factor-key", "second-factor", nil),
          {:ok, held} <- held(target, named.pseudonym) do
-      {pseudonym, lacking} = pseudonym(held, named.pseudonym, named.ei)
+      {pseudonym, lacking} = pseudonym(held, named)
       {:ok, [current | previous] ++ [second_factor | pseudonym], lacking}
     end
   end
 
-  # `held/2`'s data of the Secret `name`, and whether the role `ei` runs.
-  defp pseudonym(nil, _name, false), do: {[], []}
+  # `held/2`'s data of the Secret of the key. An installation that never ran the role has none, and
+  # one that lost it looks the same, unless the role runs or the release names a Secret for it.
+  defp pseudonym(nil, %{ei: false, own_pseudonym: false}), do: {[], []}
 
-  defp pseudonym(nil, name, true),
+  defp pseudonym(nil, named),
     do:
       {[],
        [
          lacking(
-           "The cluster has no Secret #{@namespace}/#{name}, which holds the key. Put the Secret " <>
-             "back"
+           "The cluster has no Secret #{@namespace}/#{named.pseudonym}, which holds the key. Put " <>
+             "the Secret back",
+           named.ei
          )
        ]}
 
-  defp pseudonym(data, name, _runs?) do
-    case key(data, name, "key", "ei-pseudonym", nil) do
+  defp pseudonym(data, named) do
+    case key(data, named.pseudonym, "key", "ei-pseudonym", nil) do
       {:ok, key} -> {[key], []}
-      {:error, no_key} -> {[], [lacking(no_key)]}
+      {:error, no_key} -> {[], [lacking(no_key, named.ei)]}
     end
   end
 
-  # While the role runs, a pod's file can be the last copy of the key.
-  defp lacking(no_key),
+  # Where the chart's Secret has no key, the next install makes another and restarts the pods, whose
+  # file can be the last copy.
+  defp lacking(no_key, runs?),
     do:
       {"The recovery kit does not hold the pseudonym key of the role ei.",
        "#{no_key}, as the installation guide says: " <>
          "#{@guide}#back-up-the-pseudonym-key-of-the-role-ei\n" <>
-         "Do not restart the role before that: its pods can hold the last copy of the key. Then " <>
-         "write a new kit. If the key is lost, EHOS refuses every read until an administrator of " <>
-         "EHOS accepts a new key. Each recipient then gets new pseudonyms, for good."}
+         "Before that, do not run `ehosctl install` or `ehosctl upgrade`: EHOS can then get " <>
+         "another key. #{pods(runs?)}Then write a new kit. If an earlier kit holds the key, keep " <>
+         "that kit.\n" <>
+         "If the key is lost, EHOS refuses every read until an administrator of EHOS accepts a " <>
+         "new key. Each recipient then gets new pseudonyms, for good."}
+
+  defp pods(true),
+    do: "Do not restart the role: its pods can hold the last copy of the key. "
+
+  defp pods(false), do: ""
 
   # With no id, the chart gives OpenBao no previous key, and an emptied field holds none.
   defp previous(seal, %{previous_id: nil} = named) do

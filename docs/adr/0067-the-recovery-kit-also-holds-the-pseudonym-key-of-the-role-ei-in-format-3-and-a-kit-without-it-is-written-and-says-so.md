@@ -64,11 +64,16 @@ a name that cannot be read exactly, and a later revision that did not succeed an
 Secret, refuse the kit. So does this key, when it changed, came or went while `age` asked. The record in
 the cluster has the field `ei-pseudonym-sha256`.
 
-**Without it.** Where the role does not run and the cluster has no such Secret, the command says that the
-kit holds no pseudonym key. Where the role runs, or the Secret has no key in its field, a warning
-names the Secret and says not to restart the role before the key is back. `--json` has the warning too.
+**Without it.** Where the role is off, the release names no Secret of the installation's own for the key,
+and the cluster has none, the command says that the kit holds no pseudonym key. Everywhere else, a
+missing key is a warning, which `--json` has too. It names the Secret, and says to put the key back
+before an `install` or an `upgrade`, with which the chart makes another key.
 
-**The import.** `server import` opens both formats, writes no key, and names the keys that the file holds.
+**The earlier kit.** The command says to keep it until a recipient has read with the key of the new one.
+On a restored server the chart makes another key, and EHOS refuses it at the next read alone.
+
+**The import.** `server import` opens both formats, writes no key, and says which keys the file holds, and
+that it holds no pseudonym key where it has none.
 
 ### Consequences
 
@@ -81,15 +86,21 @@ names the Secret and says not to restart the role before the key is back. `--jso
 - Bad, because whoever opens the file and has a list of the identifiers of people can tell who is behind each
   pseudonym. The command and its page say so.
 - Bad, because the command reads what the Secret holds, and does not compare it with the key that EHOS
-  took. A Secret with a key that EHOS refuses gives a kit with that key.
+  took. A Secret with a key that EHOS refuses gives a kit with that key, and only the words on the
+  earlier kit guard against it. The later command of
+  [#1820](https://github.com/EmpoweredHouse/ehos-tools/issues/1820) that compares the record can warn of
+  a key that changed in the same cluster.
+- Bad, because an installation that lost the chart's Secret with the role off looks like one that never
+  ran the role. The words on the earlier kit cover it too.
 
 ### Confirmation
 
 - `Ehosctl.ServerExportAgeTest`, with the pinned `age`: the opened kit has the exact bytes of the key, and
   no file or argument has them.
-- `Ehosctl.InstallationCopyTest`: the format of a kit with the key and of one without it.
-- `EhosPlatform.RecoveryKeyTest`: the chart's Secret and one of the installation's own, the role on, off
-  and never run, a missing key, a name that cannot be read, and a `kubectl` that fails.
+- `Ehosctl.InstallationCopyTest`: the format of a kit with the key and of one without it, and a format for
+  each key that a kit can hold.
+- `EhosPlatform.RecoveryKeyTest`: the chart's Secret and one of the installation's own, the role on and
+  off, a missing key, a name that cannot be read, and a `kubectl` that fails.
 
 ## Pros and cons of the options
 

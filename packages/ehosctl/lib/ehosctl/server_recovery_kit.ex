@@ -284,7 +284,9 @@ defmodule Ehosctl.ServerRecoveryKit do
       "",
       Output.commands(changes(), [
         "ehosctl server recovery-kit --installation #{Shell.word(kit.name)}"
-      ])
+      ]),
+      "",
+      earlier(kit.keys)
     ])
   end
 
@@ -312,8 +314,19 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   defp changes,
     do:
-      "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, and " <>
-        "until one of these keys changes. Then write a new kit:"
+      "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, until " <>
+        "one of these keys changes, and until the role ei first runs. Then write a new kit:"
+
+  # On a restored server, the chart makes another key, which EHOS refuses at the next read alone.
+  defp earlier(keys) do
+    if pseudonym?(keys),
+      do:
+        "Keep the earlier kit until a recipient reads with this pseudonym key. If EHOS refuses " <>
+          "the read, the earlier kit can hold the right key.",
+      else:
+        "If an earlier kit holds a pseudonym key, keep that kit: EHOS refuses every read with " <>
+          "another key."
+  end
 
   # The names, the ids and the file. Neither a key nor its hash.
   defp json(kit, warnings),

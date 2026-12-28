@@ -1911,8 +1911,9 @@ defmodule EhosPlatform.Install do
   Where the keys that a recovery kit holds are, as the deployed revision names them: the Secrets of
   OpenBao's key (`:seal`), of the key of second factors and of the pseudonym key of the role `ei`
   (`:pseudonym`), in `ehos-system`, and the ids of the keys in OpenBao's, the previous one `nil`
-  when it is not named. `:ei` says whether that revision runs the role: an installation that never
-  ran it has no pseudonym key.
+  when it is not named. `:ei` says whether that revision runs the role, and `:own_pseudonym`
+  whether it names a Secret of the installation's own for that key. With neither, the installation
+  may never have run the role, and then has no pseudonym key.
   """
   @type recovery_key_secrets :: %{
           seal: String.t(),
@@ -1920,7 +1921,8 @@ defmodule EhosPlatform.Install do
           previous_id: String.t() | nil,
           second_factor: String.t(),
           pseudonym: String.t(),
-          ei: boolean()
+          ei: boolean(),
+          own_pseudonym: boolean()
         }
 
   @doc """
@@ -1943,7 +1945,12 @@ defmodule EhosPlatform.Install do
          {:ok, named} <- key_secrets(values),
          {:ok, later} <- later_revisions(revisions, deployed),
          :ok <- same_key_secrets(later, named, &values(target.runner, on_release, &1, opts)),
-         do: {:ok, Map.put(named, :ei, recorded(values).ei == true)}
+         do:
+           {:ok,
+            Map.merge(named, %{
+              ei: recorded(values).ei == true,
+              own_pseudonym: named.pseudonym != @ei_pseudonym_key
+            })}
   end
 
   defp key_revision(nil), do: {:error, "EHOS is not installed there: Helm deployed no revision"}

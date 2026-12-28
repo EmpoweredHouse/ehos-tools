@@ -728,7 +728,8 @@ defmodule Ehosctl.ServerImport do
   defp kit_keys(true),
     do: "OpenBao's key, the key of second factors and the pseudonym key of the role ei"
 
-  defp kit_keys(false), do: "OpenBao's key and the key of second factors"
+  defp kit_keys(false),
+    do: "OpenBao's key and the key of second factors, and no pseudonym key of the role ei"
 
   defp reach(%{owner?: true} = imported, n, key),
     do: [

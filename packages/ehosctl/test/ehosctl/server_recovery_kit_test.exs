@@ -96,8 +96,10 @@ defmodule Ehosctl.ServerRecoveryKitTest do
               To open the file on another computer:
                 ehosctl server import #{@file_name}
 
-              The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, and until one of these keys changes. Then write a new kit:
+              The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, until one of these keys changes, and until the role ei first runs. Then write a new kit:
                 ehosctl server recovery-kit --installation office
+
+              If an earlier kit holds a pseudonym key, keep that kit: EHOS refuses every read with another key.
               """, ""}
 
     assert (File.stat!(file).mode &&& 0o777) == 0o600
@@ -157,6 +159,12 @@ defmodule Ehosctl.ServerRecoveryKitTest do
                "pseudonym. Give the file to the company"
 
     refute stdout =~ "No pseudonym key"
+
+    assert String.ends_with?(stdout, """
+
+           Keep the earlier kit until a recipient reads with this pseudonym key. If EHOS refuses the read, the earlier kit can hold the right key.
+           """)
+
     {:ok, manifest, _entries, keys} = InstallationCopy.unpack_kit(File.read!(file))
     assert manifest["format"] == 3
     assert List.last(manifest["keys"]) == %{"name" => "ei-pseudonym", "id" => nil}
@@ -171,7 +179,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     head = "The recovery kit does not hold the pseudonym key of the role ei."
 
     {0, stdout, stderr} = kit([])
-    refute stdout =~ "seudonym"
+    refute stdout =~ "No pseudonym key"
     assert stderr =~ "! #{head}\n  The cluster has no Secret ehos-system/ehos-ei-pseudonym-key"
 
     assert {:ok, %{"format" => 2}, _entries, _keys} =
@@ -408,7 +416,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
       assert String.ends_with?(stdout, """
 
              ! Keep the file #{file}. It is a recovery kit, and holds the keys of the installation.
-               ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key and the key of second factors. If the server is lost, the company that owns the installation needs them to restore the data.
+               ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key and the key of second factors, and no pseudonym key of the role ei. If the server is lost, the company that owns the installation needs them to restore the data.
              """)
 
       refute stdout =~ ~r/\brm\b/

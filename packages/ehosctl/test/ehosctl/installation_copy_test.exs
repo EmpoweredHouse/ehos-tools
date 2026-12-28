@@ -276,6 +276,10 @@ defmodule Ehosctl.InstallationCopyTest do
       end
 
       refute InstallationCopy.holds?(%{"format" => 1, "keys" => "junk"}, "ei-pseudonym")
+
+      # A key with no format of its own would make a kit that an earlier `ehosctl` calls wrong.
+      for name <- RecoveryKey.names(),
+          do: assert(InstallationCopy.kit_format([%RecoveryKey{name: name, bytes: "k"}]) in 2..3)
     end
 
     test "is not what export writes", %{dir: dir} do

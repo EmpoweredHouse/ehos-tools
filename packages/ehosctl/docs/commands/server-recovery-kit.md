@@ -61,10 +61,14 @@ or a Secret of your own. If a key is missing, the command writes no file, and na
 An installation can run without the pseudonym key, so the command does not refuse without it:
 
 - If the role `ei` does not run and the cluster has no such key, the command says so.
-- If the role runs and its key is missing, the command writes the file and warns you. Put the key back,
-  then write a new kit.
-- If the role ran before and is off now, the file still holds the key. The recipients need the same key
-  when the role runs again.
+- If the role runs and its key is missing, the command writes the file and warns you. It also warns you
+  if EHOS names a Secret of your own for the key, and the key is not there. Put the key back before you
+  run `install` or `upgrade`. Then write a new kit.
+- If the role ran before and is off now, the file still holds the key. EHOS needs the same key when the
+  role runs again.
+
+**Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the
+identifiers of people, a person can tell who is behind each pseudonym.
 
 The command writes no key to the disk before age encrypts it. No message and no JSON shows a key.
 
@@ -78,9 +82,15 @@ The company also needs these to restore the installation:
 
 ## When to write a new kit
 
-Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
-The first three change the state of the server. An old kit does not open data that a new key
-encrypted.
+Write a new kit:
+
+- after each `ehosctl server up`, `allow` and `admin remove`, which change the state of the server;
+- after a key changes, because an old kit does not open data that a new key encrypted;
+- when the role `ei` first runs, because it then has a pseudonym key.
+
+**Keep the earlier kit until a recipient reads with the new pseudonym key.** A new server makes another
+pseudonym key, and the command cannot see if EHOS takes it. If EHOS refuses the read, put the key of
+the earlier kit back.
 
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
@@ -143,8 +153,9 @@ This does the same for the pseudonym key:
 )
 ```
 
-If age does not open the file, or the file is damaged or does not hold the key, the command creates
-no Secret. Run it again, or use another copy of the file.
+If age does not open the file, or the file is damaged, neither command creates a Secret. Run it again,
+or use another copy of the file. If the file holds no pseudonym key, the second command also creates no
+Secret.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |
