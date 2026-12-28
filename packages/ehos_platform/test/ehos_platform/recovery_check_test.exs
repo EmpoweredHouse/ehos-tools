@@ -169,7 +169,12 @@ defmodule EhosPlatform.RecoveryCheckTest do
             {ei(false, @pseudonyms), %{}, @kit,
              %{secret: @pseudonyms, empty: false, ei: false, own: true}, nil},
             {ei(false), %{}, with_pseudonym,
-             %{secret: @pseudonyms, empty: false, ei: false, own: false}, holds_no_more}
+             %{secret: @pseudonyms, empty: false, ei: false, own: false}, holds_no_more},
+            # A Secret with no key that EHOS can read says that there was one.
+            {ei(false), %{@pseudonyms => %{"key" => ""}}, @kit,
+             %{secret: @pseudonyms, empty: true, ei: false, own: false}, nil},
+            {ei(false), %{@pseudonyms => %{"key" => String.duplicate("k", 4097)}}, @kit,
+             %{secret: @pseudonyms, empty: true, ei: false, own: false}, nil}
           ] do
         revisions = [{1, "deployed", Map.put(@values, "ei", ei)}]
         secrets = Map.merge(@secrets, secrets)
@@ -198,6 +203,21 @@ defmodule EhosPlatform.RecoveryCheckTest do
             assert explanation =~ different
             assert compared == "The installation uses other keys now"
         end
+      end
+    end
+
+    test "take the role ei from the revision that runs, not from a later one that failed",
+         context do
+      for {runs?, lacking} <- [
+            {true, %{secret: @pseudonyms, empty: false, ei: true, own: false}},
+            {false, nil}
+          ] do
+        revisions = [
+          {1, "deployed", Map.put(@values, "ei", ei(runs?))},
+          {2, "failed", Map.put(@values, "ei", ei(not runs?))}
+        ]
+
+        assert both(cluster(revisions: revisions), context).lacking == lacking
       end
     end
 
