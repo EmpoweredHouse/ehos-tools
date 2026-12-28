@@ -59,8 +59,8 @@ Before `upgrade` changes anything:
   give it on this computer, or if an earlier run made a new key and stopped before it said so. The
   warning repeats until the configuration of `ehosctl` on this computer has the installation, which
   `login` or `install` adds. As after an upgrade, `upgrade` also compares the keys with
-  [the last recovery kit](server-recovery-kit.md#when-to-write-a-new-kit), and warns when they
-  differ.
+  [the last recovery kit](server-recovery-kit.md#when-to-write-a-new-kit), and gives the same
+  warnings as `install`.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
   does not say counts as a change. `upgrade` also asks before each downgrade, and when it could not

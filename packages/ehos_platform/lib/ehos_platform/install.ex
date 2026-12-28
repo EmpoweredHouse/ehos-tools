@@ -29,6 +29,7 @@ defmodule EhosPlatform.Install do
 
   alias EhosPlatform.AllowedDomains
   alias EhosPlatform.ClockImpl
+  alias EhosPlatform.CommandRunner
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.DomainRecords
   alias EhosPlatform.Env
@@ -1819,8 +1820,8 @@ defmodule EhosPlatform.Install do
   It is an error when EHOS was never deployed, when a name or an id cannot be told as the chart
   read it, and when a later revision, one that failed or that has not ended, names another Secret or
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
-  `installed/1`'s, and `:helm_timeout`, the most milliseconds that each call of Helm may take. None:
-  no limit.
+  `installed/1`'s, and `:deadline`, the `System.monotonic_time(:millisecond)` at which Helm is
+  stopped. None: no limit.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
@@ -2106,7 +2107,7 @@ defmodule EhosPlatform.Install do
 
   # The release's revisions, oldest first; none when there is no release.
   defp history(runner, on_release, opts) do
-    case helm(runner, ["history" | on_release], opts) do
+    case CommandRunner.run_until(runner, "helm", ["history" | on_release], opts[:deadline]) do
       {output, 0} ->
         case last_json(output) do
           {:ok, revisions} when is_list(revisions) ->
@@ -2124,14 +2125,6 @@ defmodule EhosPlatform.Install do
 
       result ->
         failure("helm", result)
-    end
-  end
-
-  # Helm has no time limit of its own for a read.
-  defp helm(runner, args, opts) do
-    case opts[:helm_timeout] do
-      nil -> runner.run("helm", args)
-      timeout -> runner.run_bounded("helm", args, timeout)
     end
   end
 
@@ -2155,7 +2148,9 @@ defmodule EhosPlatform.Install do
   end
 
   defp values(runner, on_release, revision, opts) do
-    case helm(runner, ["get", "values" | on_release] ++ ["--revision", "#{revision}"], opts) do
+    args = ["get", "values" | on_release] ++ ["--revision", "#{revision}"]
+
+    case CommandRunner.run_until(runner, "helm", args, opts[:deadline]) do
       {output, 0} ->
         case last_json(output) do
           {:ok, values} when is_map(values) or is_nil(values) ->

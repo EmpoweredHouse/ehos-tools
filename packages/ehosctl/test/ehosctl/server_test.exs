@@ -2728,12 +2728,12 @@ defmodule Ehosctl.ServerTest do
         ehosctl server allow --installation #{name} --name NAME#{Enum.map_join(blocks, &" --address #{&1}")}
     """
 
-  # What a command that changed the server says last: the last kit holds an earlier state.
+  # What a command that changed the server says last: a kit from before holds an earlier state.
   defp kit_reminder(name),
     do: """
 
-    ! The last recovery kit of the installation #{name} can be old now.
-      It does not hold this change of the server. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit, and give it to the company that owns the installation:
+    ! A recovery kit of the installation #{name} from before this command can be old.
+      A kit holds a copy of the state of the server, which this command can change. Keep the old kit while you keep data from before: a snapshot of OpenBao or a copy of the governance database. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit on the computer that owns the state of the server, and give it to the company that owns the installation:
         ehosctl server recovery-kit --installation #{name}
     """
 
@@ -2741,8 +2741,8 @@ defmodule Ehosctl.ServerTest do
   defp copy_reminder(name),
     do: """
 
-    ! The last recovery kit of the installation #{name} can be old now.
-      It does not hold this change of the server. This computer does not own the state of the server: ask the person who owns it to write a new kit.
+    ! A recovery kit of the installation #{name} from before this command can be old.
+      A kit holds a copy of the state of the server, which this command can change. This computer does not own the state of the server: ask the person who owns it to write a new kit.
     """
 
   # T-47: the commands that change the state hold the installation's lock from their start to

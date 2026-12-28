@@ -110,7 +110,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
                     "first, and do not restart OpenBao or EHOS: the kit can hold the only copy " <>
                     "of the right key. Keep the old kit while you keep a snapshot of OpenBao or " <>
                     "a copy of the governance database from before the change. If the change is " <>
-                    "right, write a new kit:\n  #{@recovery_kit}"}
+                    "right, write a new kit on the computer that owns the state of the server:\n  #{@recovery_kit}"}
                ]
 
         check = both(cluster(secrets: secrets, kit: new_kit), context)
@@ -148,8 +148,8 @@ defmodule EhosPlatform.RecoveryCheckTest do
                {"No recovery kit of the installation acme is recorded.",
                 "Without a kit, the company that owns the installation can lose the secret " <>
                   "values and the second factors with the server. If a person has a kit that " <>
-                  "ehosctl could not record, keep it. Write a kit, and give it to the " <>
-                  "company:\n  #{@recovery_kit}"}
+                  "ehosctl could not record, keep it. Write a kit on the computer that owns " <>
+                  "the state of the server, and give it to the company:\n  #{@recovery_kit}"}
              ]
     end
 
@@ -208,6 +208,27 @@ defmodule EhosPlatform.RecoveryCheckTest do
       end
     end
 
+    # Helm drops a default that is set to null, and the chart reads a number or a boolean as text.
+    test "read null, numbers and booleans in the Helm values as the chart does", context do
+      for {field, value, previous} <- [
+            {"existingSecret", nil, %{}},
+            {"existingSecret", 123, %{}},
+            {"previousKeyId", nil, %{}},
+            {"previousKeyId", 0, %{"previous" => @previous}},
+            {"previousKeyId", false, %{"previous" => @previous}}
+          ] do
+        values = put_in(@values, ["secrets", "seal", field], value)
+        seal = Map.merge(@secrets[@seal], previous)
+        secrets = Map.merge(@secrets, %{@seal => seal, "123" => seal})
+
+        kit =
+          if previous == %{}, do: @kit, else: Map.put(@kit, "openbao-previous", @previous)
+
+        cluster = cluster(revisions: [{1, "deployed", values}], secrets: secrets, kit: kit)
+        assert RecoveryCheck.warnings(both(cluster, context), "acme") == []
+      end
+    end
+
     test "compare the keys when a later change that did not succeed names the same", context do
       revisions = [{1, "deployed", @values}, {2, "failed", @values}]
       check = both(cluster(revisions: revisions), context)
@@ -242,13 +263,16 @@ defmodule EhosPlatform.RecoveryCheckTest do
   end
 
   describe "read/1" do
-    test "gives each call of Helm a time limit, and says when one is over", %{opts: opts} do
+    test "gives all the calls together a minute, and says when it is over", %{opts: opts} do
       cluster = cluster()
 
-      stub(CommandRunnerMock, :run, fn "kubectl", args -> kubectl(step(args), cluster) end)
+      expect(CommandRunnerMock, :run_bounded, 2, fn
+        "kubectl", args, left when left in 1..60_000 ->
+          Process.sleep(20)
+          kubectl(step(args), cluster)
 
-      expect(CommandRunnerMock, :run_bounded, fn "helm", ["history" | _args], 30_000 ->
-        {:error, :timeout}
+        "helm", ["history" | _args], left when left in 1..59_980 ->
+          {:error, :timeout}
       end)
 
       assert %RecoveryCheck{keys: {:error, reason}} = check = RecoveryCheck.read(opts)
@@ -257,7 +281,9 @@ defmodule EhosPlatform.RecoveryCheckTest do
     end
 
     test "says why when Kubernetes does not answer, without what kubectl printed", %{opts: opts} do
-      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {"a word of kubectl\n", 1} end)
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl", _args, _left ->
+        {"a word of kubectl\n", 1}
+      end)
 
       assert %RecoveryCheck{record: {:error, reason}, keys: :not_asked} =
                check = RecoveryCheck.read(opts)
@@ -272,6 +298,46 @@ defmodule EhosPlatform.RecoveryCheckTest do
     test "says that Kubernetes did not answer, and ends 0", %{tmp_dir: tmp_dir} do
       assert run_script("echo a word of kubectl; exit 1", tmp_dir) ==
                {~s({"stopped": ["kubernetes"]}\n), 0}
+    end
+
+    # The user of the script cannot stop `sudo`, so root's `timeout` stops kubectl.
+    test "gives each call of kubectl a time limit under sudo", %{tmp_dir: tmp_dir} do
+      asked = Path.join(tmp_dir, "asked")
+      {_printed, 0} = run_script(~s(echo "$1 $2 $3" >> #{Shell.word(asked)}), tmp_dir)
+      assert File.read!(asked) =~ ~r/\A(timeout 1[45] k3s\n){2}\z/
+    end
+
+    test "keeps the record that it read when the keys cannot be read", %{tmp_dir: tmp_dir} do
+      cluster = cluster()
+      server = server(cluster, tmp_dir)
+      {printed, 0} = run_script(~s|case "$*" in *" -l "*) exit 124;; esac\n| <> server, tmp_dir)
+
+      assert %RecoveryCheck{record: {:ok, %{written_at: ~U[2026-12-28 10:00:00Z]}}} =
+               check = RecoveryCheck.answered(printed)
+
+      assert check.keys == {:error, "Kubernetes on the server did not answer"}
+    end
+
+    test "reads no Helm release that unpacks to more than a release holds", %{tmp_dir: tmp_dir} do
+      dir = Path.join(tmp_dir, "server")
+      File.mkdir_p!(dir)
+      packed = " " |> String.duplicate(33 * 1024 * 1024) |> :zlib.gzip() |> Base.encode64()
+      name = "sh.helm.release.v1.ehos.v1"
+      File.write!(Path.join(dir, name), secret(%{"release" => packed}))
+
+      {printed, 0} =
+        run_script(
+          """
+          cd #{Shell.word(dir)}
+          case "$*" in
+            *" -l "*) echo "#{name} 1 deployed";;
+            *#{name}*) cat #{name};;
+          esac
+          """,
+          tmp_dir
+        )
+
+      assert printed == ~s({"record": null, "stopped": ["unread"]}\n)
     end
 
     test "says that it did not run on a server with no Python, and ends 0", %{tmp_dir: tmp_dir} do
@@ -290,7 +356,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
       assert RecoveryCheck.warnings(check, "acme") == []
 
       assert RecoveryCheck.value(check) ==
-               {"Recovery kit", "none recorded. EHOS is not installed there"}
+               {"Recovery kit", "none recorded. Helm deployed no EHOS there"}
     end
   end
 
@@ -309,7 +375,14 @@ defmodule EhosPlatform.RecoveryCheckTest do
           Jason.encode!(%{"record" => nil}),
           Jason.encode!(%{"record" => nil, "keys" => %{hashes | "second-factor-sha256" => "x"}}),
           Jason.encode!(%{"record" => nil, "stopped" => ["a private word"]}),
-          Jason.encode!(%{"stopped" => "a private word"})
+          Jason.encode!(%{"stopped" => "a private word"}),
+          Jason.encode!(%{"record" => nil, "stopped" => ["change", "7\n  a private word"]}),
+          Jason.encode!(%{"record" => nil, "stopped" => ["missing", "x\n  private", "openbao"]}),
+          Jason.encode!(%{"record" => nil, "stopped" => ["field", "x", "current", "private"]}),
+          Jason.encode!(%{
+            "record" => nil,
+            "stopped" => ["field", "x", "private", "second-factor"]
+          })
         ] do
       check = RecoveryCheck.answered(printed)
       assert [{_head, explanation}] = RecoveryCheck.warnings(check, "acme")
@@ -354,10 +427,9 @@ defmodule EhosPlatform.RecoveryCheckTest do
   end
 
   defp mock_cluster(cluster) do
-    stub(CommandRunnerMock, :run, fn "kubectl", args -> kubectl(step(args), cluster) end)
-
-    stub(CommandRunnerMock, :run_bounded, fn "helm", args, 30_000 ->
-      helm(args, cluster.revisions)
+    stub(CommandRunnerMock, :run_bounded, fn
+      "kubectl", args, _left -> kubectl(step(args), cluster)
+      "helm", args, _left -> helm(args, cluster.revisions)
     end)
   end
 
@@ -424,6 +496,8 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
     """
     cd #{Shell.word(dir)} || exit 1
+    test "$1" = timeout || exit 1
+    shift 2
     test "$1 $2 $3" = "k3s kubectl get" || exit 1
     test "$4 $5 $6 $7 $8" = "--request-timeout=10s -n ehos-system --ignore-not-found secret" || exit 1
     if test "$9" = -l; then exec cat revisions; fi

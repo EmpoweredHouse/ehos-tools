@@ -17,6 +17,8 @@ defmodule Ehosctl.RecoveryCheck do
   @doc "Reads the record of the last kit and the keys, with the options of `EhosPlatform.Install`."
   @callback read(opts :: keyword()) :: Platform.t()
 
+  @holds "A kit holds a copy of the state of the server, which this command can change."
+
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
 
   @doc "The implementation the configuration chose."
@@ -54,22 +56,27 @@ defmodule Ehosctl.RecoveryCheck do
   @doc "The warning of `reminded/3`, a head and its explanation."
   @spec reminder(String.t(), :owner | :copy) :: {String.t(), String.t()}
   def reminder(name, owns),
-    do: {"The last recovery kit of the installation #{name} can be old now.", advice(name, owns)}
+    do:
+      {"A recovery kit of the installation #{name} from before this command can be old.",
+       advice(name, owns)}
 
   # A kit needs an EHOS that has the key of second factors, and a person with an earlier one must
   # not upgrade it before OpenBao's key is safe.
   defp advice(name, :owner),
     do:
-      "It does not hold this change of the server. The command that writes a kit needs an open " <>
+      @holds <>
+        " Keep the old kit while you keep data from before: a snapshot of OpenBao or a " <>
+        "copy of the governance database. The command that writes a kit needs an open " <>
         "tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up " <>
         "OpenBao's key by hand, as the installation guide of EHOS says in \"Backing up and " <>
         "restoring OpenBao\", and then upgrade EHOS. If EHOS runs on the server, write a new " <>
-        "kit, and give it to the company that owns the installation:\n  " <>
+        "kit on the computer that owns the state of the server, and give it to the company that owns the installation:\n  " <>
         "ehosctl server recovery-kit --installation #{Shell.word(name)}"
 
   defp advice(_name, :copy),
     do:
-      "It does not hold this change of the server. This computer does not own the state of the " <>
+      @holds <>
+        " This computer does not own the state of the " <>
         "server: ask the person who owns it to write a new kit."
 end
 

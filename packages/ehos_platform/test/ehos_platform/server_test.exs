@@ -6670,7 +6670,6 @@ defmodule EhosPlatform.ServerTest do
        "~/.oci/config it was made with), or choose another #{option}"}
   end
 
-  # What `status` answers when the server printed only cloud-init's `status: done`.
   # What the server prints of the record of a kit whose OpenBao key has the hash `kit`, and of a
   # cluster whose key has the hash `cluster`.
   defp kit_answer(kit, cluster),

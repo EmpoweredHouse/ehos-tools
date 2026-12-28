@@ -18,6 +18,7 @@ defmodule EhosPlatform.RecoveryKey do
   printed when that can hold one. Options as `EhosPlatform.Install.installed/1`'s.
   """
 
+  alias EhosPlatform.CommandRunner
   alias EhosPlatform.Failure
   alias EhosPlatform.Install
   alias EhosPlatform.TmpDir
@@ -82,16 +83,17 @@ defmodule EhosPlatform.RecoveryKey do
   a part of them: a Secret or a field that is missing, empty or unreadable is an error that names
   it. The previous key is there when the Secret has one, and must be there when the chart names its
   id. One with no id can be left from a change of the key that ended, or be of one that has not:
-  then the id of the current key can be the previous one's.
+  then the id of the current key can be the previous one's. `opts` as
+  `EhosPlatform.Install.recovery_key_secrets/1`'s, `:deadline` included.
   """
   @spec read(keyword()) :: {:ok, [t()]} | {:error, Failure.message()}
   def read(opts) do
     with {:ok, named} <- Install.recovery_key_secrets(opts),
          {:ok, target} <- Install.lease_target(opts),
-         {:ok, seal} <- secret(target, named.seal, :openbao),
+         {:ok, seal} <- secret(target, named.seal, :openbao, opts),
          {:ok, current} <- key(seal, named.seal, "current", "openbao-current", named.current_id),
          {:ok, previous} <- previous(seal, named),
-         {:ok, factors} <- secret(target, named.second_factor, :second_factor),
+         {:ok, factors} <- secret(target, named.second_factor, :second_factor, opts),
          {:ok, second_factor} <-
            key(factors, named.second_factor, "second-factor-key", "second-factor", nil),
          do: {:ok, [current | previous] ++ [second_factor]}
@@ -131,10 +133,10 @@ defmodule EhosPlatform.RecoveryKey do
   defp what("openbao-previous"), do: "OpenBao's previous key"
   defp what("second-factor"), do: "the key of second factors"
 
-  defp secret(target, name, kind) do
+  defp secret(target, name, kind, opts) do
     args = ["get", "secret", name, "-n", @namespace, "--ignore-not-found", "-o", "json"]
 
-    case kubectl(target, args) do
+    case kubectl(target, args, opts[:deadline]) do
       {output, 0} -> data(output, name, kind)
       result -> failure(result)
     end
@@ -189,19 +191,20 @@ defmodule EhosPlatform.RecoveryKey do
   @doc """
   The record of the last kit, `nil` when the cluster has none: a kit can still exist, since the
   record is written after the file. A record in another form than `record/3` writes is an error.
+  Options as `read/1`'s.
   """
   @spec recorded(keyword()) :: {:ok, recorded() | nil} | {:error, Failure.message()}
   def recorded(opts) do
     args = ["get", "secret", @record, "-n", @namespace, "--ignore-not-found", "-o", "json"]
 
     with {:ok, target} <- Install.lease_target(opts),
-         {output, 0} <- kubectl(target, args),
+         {output, 0} <- kubectl(target, args, opts[:deadline]),
          {:ok, record} <- object(output) do
       recorded_fields(decoded(record["data"]))
     else
       :none -> {:ok, nil}
       :unreadable -> {:error, not_a_record()}
-      {:error, message} when message != :not_found -> {:error, message}
+      {:error, message} when message not in [:not_found, :timeout] -> {:error, message}
       result -> failure(result)
     end
   end
@@ -349,8 +352,12 @@ defmodule EhosPlatform.RecoveryKey do
   defp metadata(nil), do: %{"name" => @record, "namespace" => @namespace}
   defp metadata(version), do: Map.put(metadata(nil), "resourceVersion", version)
 
-  defp kubectl(target, args),
-    do: target.runner.run("kubectl", Install.kubectl_args(target, [@request_timeout | args]))
+  defp kubectl(target, args, deadline \\ nil) do
+    args = Install.kubectl_args(target, [@request_timeout | args])
+    CommandRunner.run_until(target.runner, "kubectl", args, deadline)
+  end
+
+  defp failure({:error, :timeout}), do: {:error, "`kubectl` did not answer in time"}
 
   defp failure({:error, :not_found}),
     do:

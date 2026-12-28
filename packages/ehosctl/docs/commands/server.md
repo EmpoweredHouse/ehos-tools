@@ -284,7 +284,7 @@ folder. `ehosctl` refuses to remove the last entry.
 `ehosctl server admin remove` also removes the entry of the person whose name it is.
 
 After `up`, `allow` and `allow --remove` succeed, they say to write a new
-[recovery kit](server-recovery-kit.md#when-to-write-a-new-kit): the last one holds an earlier
+[recovery kit](server-recovery-kit.md#when-to-write-a-new-kit): an older one can hold an earlier
 state of the server.
 
 ## Reach and read the server
@@ -297,9 +297,10 @@ for 12 hours
 Kubernetes, so it shows them when EHOS is stopped.
 
 `status` also gives the date of the last [recovery kit](server-recovery-kit.md), or says that none
-is recorded. It warns when the installation uses other keys than that kit holds. Only the
-SHA-256 of each key leaves the server, never a key. `status` compares only the keys. No warning does not mean that the kit is current, because the state of the server can have
-changed since. If `status` cannot compare the keys, it says why, and still succeeds.
+is recorded. It warns when the installation uses other keys than that kit holds. Of a
+key, only its SHA-256 leaves the server. `status` compares only the keys. No warning does not mean that the kit is current, because the state of the server can have
+changed since. If `status` cannot compare the keys, it says why, and still succeeds. The
+comparison takes a minute at most.
 
 ## Write a new state for a server that exists
 

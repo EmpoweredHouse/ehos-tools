@@ -454,7 +454,7 @@ defmodule Ehosctl.UpgradeTest do
 
       warned = """
       ! No recovery kit of the installation trial is recorded.
-        ehosctl cannot write one yet, because it could not read the keys. Helm did not answer. When ehosctl can read the keys, write a kit:
+        ehosctl cannot write one yet, because it could not read the keys. Helm did not answer. When ehosctl can read the keys, write a kit on the computer that owns the state of the server:
           ehosctl server recovery-kit --installation trial
       """
 

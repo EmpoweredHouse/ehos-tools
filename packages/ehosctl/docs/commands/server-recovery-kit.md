@@ -83,7 +83,7 @@ These commands help you to see that a kit is old:
 | --- | --- |
 | `ehosctl server status` | The date of the last kit, and a warning when the installation uses other keys |
 | `ehosctl install`, `ehosctl upgrade` | A warning when the installation uses other keys than the last kit holds |
-| `ehosctl server up`, `allow`, `admin remove` | After they succeed, that the last kit can be old |
+| `ehosctl server up`, `allow`, `admin remove` | After they succeed, that a kit from before can be old |
 
 `status`, `install` and `upgrade` also warn when no kit is recorded.
 
@@ -92,10 +92,11 @@ These commands help you to see that a kit is old:
 
 ### Why does `ehosctl` say that it did not compare the keys?
 
-The warning gives the reason. The command itself succeeds. These are the reasons:
+The warning gives the reason. The command itself succeeds. The most common reasons are:
 
 - Kubernetes or Helm did not answer.
 - `ehosctl` cannot read the record or a key. The warning names the Secret.
+- The comparison took more than a minute.
 - A change to EHOS did not succeed, and it names another Secret or id for a key. Finish the change
   first.
 - EHOS before 0.48.0 runs, and it has no key of second factors. First back up OpenBao's key by hand,

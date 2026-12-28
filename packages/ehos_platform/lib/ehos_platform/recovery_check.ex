@@ -7,8 +7,8 @@ defmodule EhosPlatform.RecoveryCheck do
   that `ehosctl server tunnel` wrote. `script/0` reads them on the server, for a command that is
   there over SSH, and `answered/1` takes what it printed. The script takes no value: it finds the
   names of the Secrets in the values of the deployed Helm release, as
-  `EhosPlatform.Install.recovery_key_secrets/1` does. Only the SHA-256 of each key leaves the
-  server.
+  `EhosPlatform.Install.recovery_key_secrets/1` does. Of a key, only its SHA-256 leaves the
+  server. What the server answers is checked again here before it is shown.
 
   Only the keys are compared. A kit is also old once the state of the server changed, which no
   answer here knows, so each text says what was compared.
@@ -17,6 +17,8 @@ defmodule EhosPlatform.RecoveryCheck do
   alias EhosPlatform.Failure
   alias EhosPlatform.RecoveryKey
   alias EhosPlatform.Shell
+
+  @secret_name ~r/\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z/
 
   @enforce_keys [:record, :keys]
   defstruct [:record, :keys]
@@ -34,15 +36,16 @@ defmodule EhosPlatform.RecoveryCheck do
           keys: {:ok, hashes()} | {:error, String.t()} | :not_installed | :not_asked
         }
 
-  # Helm has no time limit of its own, and a warning must not hold a command that has ended.
-  @helm_timeout 30_000
+  # For all the calls of `read/1` together: a warning must not hold a command that has ended.
+  @most 60_000
 
   @doc """
-  Reads the record and the keys through the installation's kubeconfig. Each call of a program has
-  a time limit. Options as `EhosPlatform.Install.installed/1`'s.
+  Reads the record and the keys through the installation's kubeconfig, within a minute. Options as `EhosPlatform.Install.installed/1`'s.
   """
   @spec read(keyword()) :: t()
   def read(opts) do
+    opts = Keyword.put(opts, :deadline, System.monotonic_time(:millisecond) + @most)
+
     case RecoveryKey.recorded(opts) do
       {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: keys(opts)}
       {:error, message} -> unread(reason(message))
@@ -50,7 +53,7 @@ defmodule EhosPlatform.RecoveryCheck do
   end
 
   defp keys(opts) do
-    case RecoveryKey.read(Keyword.put(opts, :helm_timeout, @helm_timeout)) do
+    case RecoveryKey.read(opts) do
       {:ok, keys} -> {:ok, Map.new(keys, &{&1.name, RecoveryKey.sha256(&1)})}
       {:error, message} -> {:error, reason(message)}
     end
@@ -74,18 +77,26 @@ defmodule EhosPlatform.RecoveryCheck do
   # Runs under `python3 -c '…'`, so it holds no single quote. Python is on each server: cloud-init,
   # which makes the first boot, is written in it. It prints one line of JSON once it has read
   # everything, and no value that it does not know the form of. As `Install.recovery_key_secrets/1`,
-  # it reads the last deployed revision and each one after it.
+  # it reads the last deployed revision and each one after it, but it takes no id that is a number
+  # with a fraction. `timeout` runs under `sudo`, since the script's user cannot stop root's
+  # program, and all the calls together end before `@script`'s limit, so what was read is printed.
   @python ~S"""
-  import base64, gzip, hashlib, json, re, subprocess
+  import base64, hashlib, json, re, subprocess, time, zlib
+
+  END = time.monotonic() + 40
+  MOST_BYTES = 32 * 1024 * 1024
 
   class Stop(Exception):
       pass
 
   def get(*args):
+      left = min(15, int(END - time.monotonic()))
+      if left < 1:
+          raise Stop("kubernetes")
       run = subprocess.run(
-          ["sudo", "k3s", "kubectl", "get", "--request-timeout=10s", "-n", "ehos-system",
-           "--ignore-not-found", *args],
-          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+          ["sudo", "timeout", str(left), "k3s", "kubectl", "get", "--request-timeout=10s",
+           "-n", "ehos-system", "--ignore-not-found", *args],
+          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
       if run.returncode != 0:
           raise Stop("kubernetes")
       return run.stdout
@@ -123,9 +134,18 @@ defmodule EhosPlatform.RecoveryCheck do
       both = {**default, **given}
       return {key: merged(value, default.get(key)) for key, value in both.items() if value is not None}
 
+  def unpacked(packed):
+      if packed[:2] != b"\x1f\x8b":
+          return packed
+      unzip = zlib.decompressobj(31)
+      release = unzip.decompress(packed, MOST_BYTES)
+      if not unzip.eof:
+          raise Stop("unread")
+      return release
+
   def values(name):
       packed = base64.b64decode(base64.b64decode(secret(name)["release"]))
-      release = json.loads(gzip.decompress(packed) if packed[:2] == b"\x1f\x8b" else packed)
+      release = json.loads(unpacked(packed))
       return merged(release.get("config") or {}, release["chart"].get("values") or {})
 
   def named(values, path, form, default, empty=(None, "", 0, False)):
@@ -188,8 +208,6 @@ defmodule EhosPlatform.RecoveryCheck do
       answer["keys"] = keys()
   except Stop as stop:
       answer["stopped"] = list(stop.args)
-  except subprocess.TimeoutExpired:
-      answer["stopped"] = ["kubernetes"]
   except Exception:
       answer["stopped"] = ["unread"]
   print(json.dumps(answer))
@@ -218,10 +236,7 @@ defmodule EhosPlatform.RecoveryCheck do
   def answered(printed) do
     case Jason.decode(printed) do
       {:ok, %{"record" => fields} = answer} ->
-        case RecoveryKey.recorded_fields(fields) do
-          {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: answered_keys(answer)}
-          {:error, message} -> unread(message)
-        end
+        fields |> RecoveryKey.recorded_fields() |> answered_record(answer)
 
       {:ok, %{"stopped" => stopped}} ->
         unread(stopped(stopped))
@@ -231,6 +246,11 @@ defmodule EhosPlatform.RecoveryCheck do
     end
   end
 
+  defp answered_record({:ok, record}, answer),
+    do: %__MODULE__{record: {:ok, record}, keys: answered_keys(answer)}
+
+  defp answered_record({:error, message}, _answer), do: unread(message)
+
   defp answered_keys(%{"keys" => %{} = fields}), do: hashes(RecoveryKey.hashes(fields))
   defp answered_keys(%{"stopped" => ["not_installed"]}), do: :not_installed
   defp answered_keys(%{"stopped" => stopped}), do: {:error, stopped(stopped)}
@@ -239,39 +259,63 @@ defmodule EhosPlatform.RecoveryCheck do
   defp hashes({:ok, hashes}), do: {:ok, hashes}
   defp hashes(:error), do: {:error, stopped(:other)}
 
-  defp stopped(["kubernetes"]), do: "Kubernetes on the server did not answer"
-  defp stopped(["record"]), do: RecoveryKey.not_a_record()
+  # Each value the server names is matched in full: a line break in one could add a command to what
+  # the operator is told to run.
+  defp stopped([code | values] = stopped) do
+    if known?(code, values), do: reason_of(stopped), else: other()
+  end
 
-  defp stopped(["names"]),
+  defp stopped(_other), do: other()
+
+  defp other, do: "The server gave something other than the hashes of the keys"
+
+  defp known?("change", [revision]), do: matches?(revision, ~r/\A[0-9]{1,10}\z/)
+
+  defp known?("missing", [secret, kind]),
+    do: matches?(secret, @secret_name) and kind in ["openbao", "second_factor"]
+
+  defp known?("field", [secret, field, name]) do
+    fields = ["current", "previous", "second-factor-key"]
+    matches?(secret, @secret_name) and field in fields and name in RecoveryKey.names()
+  end
+
+  defp known?(code, []), do: code in ["kubernetes", "record", "names", "revisions", "script"]
+  defp known?(_code, _values), do: false
+
+  defp matches?(value, form), do: is_binary(value) and value =~ form
+
+  defp reason_of(["kubernetes"]), do: "Kubernetes on the server did not answer"
+  defp reason_of(["record"]), do: RecoveryKey.not_a_record()
+
+  defp reason_of(["names"]),
     do:
       "The names of the Secrets of OpenBao's key and of the key of second factors, or the ids of " <>
         "OpenBao's keys, cannot be read exactly from the Helm release ehos. Set each again as " <>
         "text with Helm and --set-string"
 
-  defp stopped(["revisions"]),
+  defp reason_of(["revisions"]),
     do:
       "Too many changes to EHOS did not succeed since the one that runs, and one can have " <>
-        "changed a key. Run `ehosctl upgrade` or `ehosctl install` until it succeeds first"
+        "changed a key. Back up OpenBao's key by hand, then run `ehosctl upgrade` or `ehosctl " <>
+        "install` until it succeeds"
 
-  defp stopped(["change", revision]) when is_binary(revision),
+  defp reason_of(["change", revision]),
     do:
       "A change to EHOS, revision #{revision} of Helm, names another Secret or id for OpenBao's " <>
         "key or the key of second factors, and it did not succeed or has not ended. EHOS can use " <>
         "either key. Finish that change first"
 
-  defp stopped(["missing", secret, "openbao"]) when is_binary(secret),
+  defp reason_of(["missing", secret, "openbao"]),
     do: RecoveryKey.missing(secret, :openbao)
 
-  defp stopped(["missing", secret, "second_factor"]) when is_binary(secret),
+  defp reason_of(["missing", secret, "second_factor"]),
     do: RecoveryKey.missing(secret, :second_factor)
 
-  defp stopped(["field", secret, field, name]) when is_binary(secret) and is_binary(field),
+  defp reason_of(["field", secret, field, name]),
     do: RecoveryKey.no_key(secret, field, name)
 
-  defp stopped(["script"]),
+  defp reason_of(["script"]),
     do: "The script that compares the keys did not run on the server, or took more than a minute"
-
-  defp stopped(_other), do: "The server gave something other than the hashes of the keys"
 
   @doc """
   The last kit as a value of a report: its date, or that none is recorded, and what the
@@ -283,7 +327,7 @@ defmodule EhosPlatform.RecoveryCheck do
   defp said(%{record: {:error, _reason}}), do: "not read"
 
   defp said(%{record: {:ok, nil}, keys: :not_installed}),
-    do: "none recorded. EHOS is not installed there"
+    do: "none recorded. Helm deployed no EHOS there"
 
   defp said(%{record: {:ok, nil}}), do: "none recorded"
 
@@ -320,7 +364,8 @@ defmodule EhosPlatform.RecoveryCheck do
       {"No recovery kit of the installation #{name} is recorded.",
        "Without a kit, the company that owns the installation can lose the secret values and " <>
          "the second factors with the server. If a person has a kit that ehosctl could not " <>
-         "record, keep it. Write a kit, and give it to the company:\n  " <> command(name)}
+         "record, keep it. Write a kit on the computer " <>
+         "that owns the state of the server, and give it to the company:\n  " <> command(name)}
     ]
 
   # The reason says what to do first: an EHOS before 0.48.0 has no key of second factors, and the
@@ -329,7 +374,8 @@ defmodule EhosPlatform.RecoveryCheck do
     do: [
       {"No recovery kit of the installation #{name} is recorded.",
        "ehosctl cannot write one yet, because it could not read the keys. #{reason}. When " <>
-         "ehosctl can read the keys, write a kit:\n  " <> command(name)}
+         "ehosctl can read the keys, write a kit on the computer that owns the state of the " <>
+         "server:\n  " <> command(name)}
     ]
 
   def warnings(%__MODULE__{keys: {:error, reason}}, _name), do: [not_compared(reason)]
@@ -358,7 +404,8 @@ defmodule EhosPlatform.RecoveryCheck do
          "only the keys. If nobody changed a key on purpose, find the cause first, and do not " <>
          "restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep the " <>
          "old kit while you keep a snapshot of OpenBao or a copy of the governance database " <>
-         "from before the change. If the change is right, write a new kit:\n  " <> command(name)}
+         "from before the change. If the change is right, write a new kit on the computer " <>
+         "that owns the state of the server:\n  " <> command(name)}
 
   defp command(name), do: "ehosctl server recovery-kit --installation #{Shell.word(name)}"
 

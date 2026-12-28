@@ -45,6 +45,20 @@ defmodule EhosPlatform.CommandRunner do
   """
   @callback run_bounded(program :: String.t(), args :: [String.t()], timeout :: pos_integer()) ::
               result() | {:error, :not_found} | {:error, :timeout}
+
+  @doc """
+  Runs `program` with `args` through `runner`: as `c:run_bounded/3` until `deadline`, a
+  `System.monotonic_time(:millisecond)` that several calls can share, or as `c:run/2` with `nil`.
+  Past the deadline it runs nothing.
+  """
+  @spec run_until(module(), String.t(), [String.t()], integer() | nil) ::
+          result() | {:error, :not_found} | {:error, :timeout}
+  def run_until(runner, program, args, nil), do: runner.run(program, args)
+
+  def run_until(runner, program, args, deadline) do
+    left = deadline - System.monotonic_time(:millisecond)
+    if left > 0, do: runner.run_bounded(program, args, left), else: {:error, :timeout}
+  end
 end
 
 defmodule EhosPlatform.CommandRunnerImpl do
