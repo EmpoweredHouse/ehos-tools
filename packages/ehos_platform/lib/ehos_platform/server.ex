@@ -1394,7 +1394,7 @@ defmodule EhosPlatform.Server do
       case ssh(server, address, [script]) do
         {output, 0} ->
           {output, kit} = kit_check(output)
-          {resources, tool_output} = status_report(output)
+          {resources, tool_output} = output |> without_hashes() |> status_report()
 
           {:ok,
            %Report{
@@ -1418,12 +1418,12 @@ defmodule EhosPlatform.Server do
     end
   end
 
-  # ssh can fail after the server answered, and the error shows what came.
-  defp without_hashes(output),
-    do: String.replace(output, ~r/^#{@kit_line}\n(\{.*\n?)?/m, "")
+  # ssh can fail after the server answered, and what came is shown: whole, cut in a hash, or with
+  # the words of ssh and the line ends of a terminal in it. So a hash is found by its digits alone.
+  defp without_hashes(output), do: String.replace(output, ~r/[0-9a-fA-F]{16,}/, "…")
 
   defp kit_check(output) do
-    case String.split(output, ~r/^#{@kit_line}\n/m, parts: 2) do
+    case String.split(output, ~r/^#{@kit_line}\r?\n/m, parts: 2) do
       [status, kit] -> {status, RecoveryCheck.answered(kit)}
       [status] -> {status, RecoveryCheck.answered("")}
     end

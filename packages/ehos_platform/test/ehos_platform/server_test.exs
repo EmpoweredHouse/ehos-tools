@@ -6084,24 +6084,59 @@ defmodule EhosPlatform.ServerTest do
     test "shows no hash of a key when ssh fails after the server answered", %{opts: opts} do
       node = "---\nstatus: done\n---\nNAME\n"
       answer = kit_answer(@hash, @other_hash)
-      closed = "Connection to #{@address} closed by remote host.\n"
+      kit = "--- recovery kit\n" <> answer
+      closed = "client_loop: send disconnect: Broken pipe\n"
 
       for status <- [255, 130],
-          {printed, shown} <- [
-            {"--- recovery kit\n" <> answer <> closed, node <> closed},
-            {"--- recovery kit\n" <> binary_part(answer, 0, 60), node},
-            {"--- recovery kit\n", node},
-            {closed, node <> closed}
+          printed <- [
+            kit <> closed,
+            String.trim_trailing(kit) <> closed,
+            "--- recovery kit\n" <> closed <> answer,
+            "mux: " <> kit,
+            String.replace(kit, "\n", "\r\n"),
+            "--- recovery kit\n" <> Jason.encode!(Jason.decode!(answer), pretty: true),
+            # Cut in the middle of a hash.
+            String.replace(kit, ~r/a{24}".*/s, ""),
+            closed
           ] do
         mock_tofu()
         mock_ssh_once(node <> printed, status)
 
         assert {:error, failure} = Server.status(opts)
         said = to_string(failure)
-        assert said =~ shown
-        refute said =~ "recovery kit\n"
-        refute said =~ "sha256"
+        assert said =~ node
+        assert said =~ "Broken pipe" == (printed =~ "Broken pipe")
+        refute said =~ ~r/[ab]{16}/
       end
+    end
+
+    test "shows no hash of a key that it could not find in the answer", %{opts: opts} do
+      printed =
+        "---\nstatus: done\n---\nNAME\nmux: --- recovery kit\n" <> kit_answer(@hash, @hash)
+
+      mock_tofu()
+      mock_ssh_once(printed, 0)
+
+      assert {:ok, %Report{values: values, tool_output: shown}} = Server.status(opts)
+      assert List.last(values) == {"Recovery kit", "not read"}
+      assert [_cloud_init, {"kubectl get nodes", "NAME\nmux: --- recovery kit\n" <> rest}] = shown
+      assert rest =~ "openbao-current-sha256"
+      refute rest =~ @hash
+    end
+
+    # `RequestTTY force` in the person's ssh configuration does this.
+    test "compares the keys when a terminal changed the ends of the lines", %{opts: opts} do
+      printed = "---\nstatus: done\n---\nNAME\n--- recovery kit\n" <> kit_answer(@hash, @hash)
+      mock_tofu()
+      mock_ssh_once(String.replace(printed, "\n", "\r\n"), 0)
+
+      assert {:ok, %Report{values: values, warnings: [], tool_output: shown}} =
+               Server.status(opts)
+
+      assert {"Recovery kit", "written 28 December 2026, 10:00 UTC. Its keys" <> _} =
+               List.last(values)
+
+      refute inspect(shown) =~ "recovery kit"
     end
 
     test "says what it could not read of the node's resources, whatever else was printed" do
