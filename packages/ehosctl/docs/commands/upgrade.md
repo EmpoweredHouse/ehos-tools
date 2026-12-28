@@ -69,7 +69,7 @@ Before `upgrade` changes anything:
   with Helm ([Keep the other keys of EHOS](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
 - `--yes` answers the question. A run with no answer changes nothing.
 - After its question, `upgrade` takes the lock of the installation, a Lease in the cluster, and
-  holds it until it ends. While another `ehosctl` command, such as `install` or
+  holds it until its work on the cluster ends. While another `ehosctl` command, such as `install` or
   `server backup`, holds it, from any computer,
   `upgrade` changes nothing and registers no GitHub App. The refusal says who holds the lock and
   until when. Run it again once that command ended. A run that stopped holds the lock for

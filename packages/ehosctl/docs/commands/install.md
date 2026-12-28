@@ -24,7 +24,7 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
 
 `install` keeps the settings that EHOS has, as each section below says. Before it registers a GitHub
 App or changes the cluster, `install` takes the lock of the installation, a Lease in the cluster. It
-holds the lock until it ends. While another `ehosctl` command, such as `upgrade` or `server backup`,
+holds the lock until its work on the cluster ends. While another `ehosctl` command, such as `upgrade` or `server backup`,
 holds it, from any computer, `install` changes nothing. The refusal says who holds the lock and
 until when: run `install` again once that command ended. If a computer whose clock is ahead of this
 one holds the lock, the refusal gives the `kubectl` command that deletes it. Run it only when you
