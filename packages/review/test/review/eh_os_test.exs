@@ -181,6 +181,14 @@ defmodule Review.EhOsTest do
       assert gone?(child)
     end
 
+    test "stops a gate that keeps writing, at its deadline", %{tmp_dir: tmp_dir} do
+      main = fake_eh_os!(tmp_dir)
+      :ok = Review.CheckoutImpl.gate(main, "pass")
+
+      # A line every 100 ms: a wait that starts again with each message would never end.
+      assert Review.CheckoutImpl.gate(main, "trickle", 5_000) == {:error, :timeout}
+    end
+
     test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
       assert Review.CheckoutImpl.gate(Path.join(tmp_dir, "missing"), "{}") ==
                {:error, {:exit, 3}}
@@ -204,6 +212,7 @@ defmodule Review.EhOsTest do
           "refuse" -> System.halt(2)
           "fail" -> System.halt(5)
           "hang" -> hang()
+          "trickle" -> Stream.interval(100) |> Stream.each(fn _ -> IO.puts("x") end) |> Stream.run()
         end
       end
 
