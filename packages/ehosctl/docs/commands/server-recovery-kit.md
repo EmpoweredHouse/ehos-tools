@@ -93,14 +93,16 @@ Write a new kit:
 **Keep each earlier kit.** It can hold the only copy of a key that EHOS needs. It can also hold the
 only key that opens an older snapshot of OpenBao or an older copy of the governance database.
 
-**On a new server, put the pseudonym key of the earlier kit back before a recipient reads**
-([Open the kit](#open-the-kit)). The chart makes another key there, and the command cannot see which key
-is the right one. What occurs with the new key depends on the copy of the governance database that you
-restore:
+**On a new server, put back the pseudonym key that EHOS took last, before a recipient reads**
+([Open the kit](#open-the-kit)). Look for it in the last kit from the old server. Do not put back a key
+that you replaced on purpose, for example because it leaked.
+
+The chart makes another key on the new server, and the command cannot see which key is the right one.
+What occurs with another key depends on the copy of the governance database that you restore:
 
 - If the copy is from after the first read of a recipient, EHOS refuses every read.
-- If the copy is from before the first read, EHOS takes the new key and refuses nothing. Each recipient
-  then gets a new pseudonym for each person. You cannot undo this.
+- If the copy is from before the first read, EHOS takes the other key and refuses nothing. Each
+  recipient then gets a new pseudonym for each person. You cannot undo this.
 
 If you restore no copy, you add the recipients again. They then get new pseudonyms with any key.
 
@@ -150,8 +152,8 @@ The warning can also name the pseudonym key of the role `ei`:
 - **The kit does not hold it.** The most common cause is that the role first ran after the last kit.
   Then write a new kit.
 - **The cluster no longer holds it.** Another warning says what to do, and what not to do until the
-  key is back. If you did not remove the key on purpose, look for it in the kit
-  ([Open the kit](#open-the-kit)) and in the Secret that the role used before.
+  key is back. Look for the key in the kit ([Open the kit](#open-the-kit)), and in the Secret that the
+  role used before.
 - **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
   ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).
 
@@ -198,7 +200,7 @@ program:
 )
 ```
 
-This does the same for the pseudonym key. Do it before a recipient reads:
+This does the same for the pseudonym key. Do this step and the next one before a recipient reads:
 
 ```sh
 (
@@ -210,6 +212,9 @@ This does the same for the pseudonym key. Do it before a recipient reads:
       --from-file=key=/dev/stdin
 )
 ```
+
+Then name the new Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. The guide in the
+table says how. Until then, the role uses the key that the chart made.
 
 If age does not open the file, or the file is damaged, neither command creates a Secret. Run it again,
 or use another copy of the file. If the file holds no pseudonym key, the second command also creates no

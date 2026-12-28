@@ -306,9 +306,9 @@ defmodule Ehosctl.ServerRecoveryKit do
       "",
       # The command cannot see which pseudonym key EHOS takes, and a first read takes any key.
       "Keep each earlier kit: it can hold the only copy of a key that EHOS or an older backup " <>
-        "needs. If this server is new and an earlier kit holds a pseudonym key, put that key back " <>
-        "before a recipient reads. With another key, EHOS refuses every read, or it takes that " <>
-        "key and each recipient gets new pseudonyms, for good."
+        "needs. If this server is new and an earlier kit holds the pseudonym key that EHOS took " <>
+        "last, put that key back before a recipient reads. With another key, EHOS refuses every " <>
+        "read, or it takes that key and each recipient gets new pseudonyms, for good."
     ])
   end
 

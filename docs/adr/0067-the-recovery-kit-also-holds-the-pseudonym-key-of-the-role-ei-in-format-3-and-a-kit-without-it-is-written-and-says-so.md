@@ -79,9 +79,11 @@ the role does not start where the release names a Secret.
 
 **The earlier kit.** The command gives no time after which a person can remove it: it can hold the only key
 that opens an older snapshot of OpenBao or an older copy of the governance database. On a new server, the
-command says to put its pseudonym key back before a recipient reads. The chart makes another key there. EHOS
-refuses that key where the database holds the fingerprint of the first. A database from before the first
-read holds none, so EHOS takes the new key with no refusal, and each recipient gets new pseudonyms.
+command says to put back the pseudonym key that EHOS took last, before a recipient reads. The chart makes
+another key there. EHOS refuses that key where the database holds the fingerprint of the first. A database
+from before the first read holds none, so EHOS takes the new key with no refusal, and each recipient gets
+new pseudonyms. The same database takes a key that a person replaced after a leak, so the command does not
+say to put back whichever key an earlier kit holds.
 
 **The file that is there.** The command cannot see what an encrypted file holds, and it can be the one kit
 with a key. So `--force` gives it the name `<file>.before-<unix time>`, as `server import --force` keeps an
