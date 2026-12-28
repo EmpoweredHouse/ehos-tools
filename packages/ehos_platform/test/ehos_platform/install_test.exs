@@ -2187,6 +2187,9 @@ defmodule EhosPlatform.InstallTest do
 
     test "names a key that a failed run made as new, also when the run between could not read it",
          %{opts: opts, dir: dir} do
+      test = self()
+      opts = Keyword.put(opts, :progress, &send(test, {:progress, &1}))
+
       record_calls(
         [{{:kubectl, ["get", "clusters.postgresql.cnpg.io"]}, {"The connection was refused", 1}}] ++
           seal_answers(nil, @seal)
@@ -2202,6 +2205,8 @@ defmodule EhosPlatform.InstallTest do
 
       assert Enum.find(report.secrets, &(&1.kind == :openbao_key)) ==
                Enum.find(running(dir, seal_new?: true).secrets, &(&1.kind == :openbao_key))
+
+      refute unsure_seal("ehos-openbao-seal") in for({:progress, event} <- drain(), do: event)
     end
 
     test "does not say that OpenBao's key is new when Helm could not name its Secret before the chart",
@@ -9743,7 +9748,6 @@ defmodule EhosPlatform.InstallTest do
   defp data_credential_steps,
     do: [held_credential_step() | secret_steps("ehos-pull-credential", "ehos-data")]
 
-  # The answers to OpenBao's Secret `name`, as `key_answers/3` gives them.
   defp unsure_seal(name),
     do:
       {:warning,
@@ -9751,6 +9755,7 @@ defmodule EhosPlatform.InstallTest do
        "Without this key, nobody can read the secret values in OpenBao or in its snapshots. " <>
          "Make sure that your recovery kit holds it. If you are not sure, write a new recovery kit with `ehosctl server recovery-kit`."}
 
+  # The answers to OpenBao's Secret `name`, as `key_answers/3` gives them.
   defp seal_answers(before, after_, name \\ "ehos-openbao-seal"),
     do: key_answers(before, after_, name)
 

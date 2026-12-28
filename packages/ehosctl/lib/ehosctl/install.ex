@@ -1883,14 +1883,16 @@ defmodule Ehosctl.Install do
   # chart's own after a value left out by mistake, so no revision is the right one in each case.
   # Helm takes a rollback under a pending revision, and refuses an upgrade.
   defp way_out(%{seal: seal} = last, installed, _helm, _kubectl) when is_integer(seal) do
-    other =
-      if installed.running == :none, do: "revision #{last.revision}", else: deployed(installed)
+    # A revision before the pending one that has the other key: the pending one has the first key.
+    own? = seal == last.revision
+    first = if own?, do: deployed(installed), else: "revision #{last.revision}"
+    second = if own?, do: first, else: "revision #{seal}"
 
-    " Revision #{seal} of Helm has another Secret or id for the key of OpenBao than #{other}. " <>
+    " Revision #{seal} of Helm has another Secret or id for the key of OpenBao than #{first}. " <>
       "OpenBao opens its data only with the key that the data is under, and the data names the " <>
-      "id of that key. Roll back the Helm release ehos to the one of the two revisions that " <>
-      "gives OpenBao that key under that id. If both do, choose revision #{seal}. " <>
-      "Keep both keys until OpenBao starts, and do not put one key under the id of another."
+      "id of that key. If both revisions have that id, compare the keys in their Secrets." <>
+      ended(last, own?, second) <>
+      " Keep both keys until OpenBao starts, and do not put one key under the id of another."
   end
 
   defp way_out(%{seal: :unread} = last, installed, helm, kubectl),
@@ -1928,6 +1930,23 @@ defmodule Ehosctl.Install do
     {command, tail, words} = way_back(installed, helm)
     Output.mentioned([" Run ", {:command, command}, tail], " " <> capitalized(words))
   end
+
+  # ehos-tools#1253: EHOS of a pending upgrade that may run can have migrated the database, so it
+  # goes on, and its key is set after it. A rollback that stopped has the older EHOS, and one that
+  # Helm did not apply changed nothing: both can go either way.
+  defp ended(%{status: status, applied: applied, revision: revision}, true, second)
+       when status == "pending-rollback" or applied == false,
+       do:
+         " Roll back the Helm release ehos to the one of the two revisions that gives OpenBao " <>
+           "that key under that id: revision #{revision}, or #{second} if only that " <>
+           "one does."
+
+  defp ended(%{revision: revision}, _own?, second),
+    do:
+      " Roll back the Helm release ehos to revision #{revision}, which ends the stopped change. " <>
+        "Do not go back to an earlier one: its EHOS can fail on a database that a newer EHOS " <>
+        "changed. If revision #{revision} does not give OpenBao that key under that id, then " <>
+        "set the Secret and the ids of #{second} with Helm."
 
   defp capitalized(words) do
     {first, rest} = String.split_at(words, 1)

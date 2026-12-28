@@ -586,15 +586,18 @@ defmodule EhosPlatform.Install do
   defp seal_secret(_unread, _new?), do: []
 
   # What the run did to OpenBao's key: `:unread` when it cannot be read after the chart, and
-  # `:unsure` when it was not read before, or by the last run, so that nobody can tell if it is new.
+  # `:unsure` when it was not read before, or by the last run, so that nobody can tell if it is
+  # new. A key that an earlier run made, and that no run reported yet, is new all the same.
   defp seal_change(_untold, _before, :unread), do: :unread
   defp seal_change(_untold, _before, {_name, nil}), do: :none
-  defp seal_change(_untold, :unread, _after), do: :unsure
+  defp seal_change(untold, :unread, _after), do: unsure(untold)
 
   defp seal_change(untold, {_name, hash}, {_name_after, hash}),
-    do: if("openbao_key_unread" in untold, do: :unsure, else: :kept)
+    do: if("openbao_key_unread" in untold, do: unsure(untold), else: :kept)
 
   defp seal_change(_untold, _before, _after), do: :new
+
+  defp unsure(untold), do: if("openbao_key" in untold, do: :new, else: :unsure)
 
   # ehos-tools#1869: said at once, as `second_factor_replaced/2` is, since a run that fails after
   # the chart gives no report.
