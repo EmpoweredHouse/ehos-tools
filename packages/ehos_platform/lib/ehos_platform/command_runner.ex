@@ -132,16 +132,18 @@ defmodule EhosPlatform.CommandRunnerImpl do
     end
   end
 
-  # The passphrase that opens an installation's state, and the token its images are pulled with,
-  # which ehosctl and eh-os's Mix tasks read from their own environment: a kubectl exec-credential
-  # plugin, a Helm plugin or an ssh `SendEnv` line would otherwise receive them (ehos-tools#1106,
-  # ehos-tools#1829).
-  @withheld ["EHOS_STATE_PASSPHRASE", "GHCR_TOKEN"]
+  # The passphrase that opens an installation's state, the token its images are pulled with, the
+  # password of its mail server and the client secret of its GitHub App, which ehosctl and eh-os's
+  # Mix tasks read from their own environment: a kubectl exec-credential plugin, a Helm plugin or
+  # an ssh `SendEnv` line would otherwise receive them (ehos-tools#1106, ehos-tools#1829,
+  # ehos-tools#1834). `EhosPlatform.Install` gives the last two to the cluster itself.
+  @withheld ["EHOS_STATE_PASSPHRASE", "GHCR_TOKEN", "SMTP_PASSWORD", "GITHUB_APP_CLIENT_SECRET"]
 
   @doc """
   The variables a program started here does not get from this process's environment, unless its
-  caller sets them: `EHOS_STATE_PASSPHRASE` and `GHCR_TOKEN`. `ehosctl`'s own runner withholds
-  them too.
+  caller sets them: `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `SMTP_PASSWORD` and
+  `GITHUB_APP_CLIENT_SECRET`. `ehosctl`'s own runner withholds them too, but gives an
+  application's programs the last two, which an application's secrets can be named.
   """
   @spec withheld() :: [String.t()]
   def withheld, do: @withheld

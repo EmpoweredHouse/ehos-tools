@@ -1,6 +1,7 @@
 defmodule Ehosctl.RunnerTest do
-  # Not async: it sets the variables a Burrito release sets in this process's own environment,
-  # which every async test would otherwise see. ExUnit runs this module after them, alone.
+  # Not async: it sets the variables a Burrito release sets, and secrets, in this process's own
+  # environment, which every async test would otherwise see. ExUnit runs this module after them,
+  # alone.
   use Ehosctl.Case, async: false
 
   alias Ehosctl.RunnerImpl
@@ -11,7 +12,9 @@ defmodule Ehosctl.RunnerTest do
     "__BURRITO" => "1",
     "__BURRITO_BIN_PATH" => "/usr/local/bin/ehosctl",
     "_IS_TTY" => "1",
-    "EHOS_STATE_PASSPHRASE" => "a passphrase of 16+"
+    "EHOS_STATE_PASSPHRASE" => "a passphrase of 16+",
+    "SMTP_PASSWORD" => "a password",
+    "GITHUB_APP_CLIENT_SECRET" => "a client secret"
   }
 
   @print ~s(printf '%s|' "${RELEASE_ROOT-unset}" "${RELEASE_SYS_CONFIG-unset}" "${__BURRITO-unset}" "${__BURRITO_BIN_PATH-unset}" "${_IS_TTY-unset}" "${HOME-unset}")
@@ -43,10 +46,25 @@ defmodule Ehosctl.RunnerTest do
              {"set", 0}
   end
 
+  test "a program run does not get the mail server's password or the GitHub App's secret" do
+    print = ~s(printf '%s|' "${SMTP_PASSWORD-unset}" "${GITHUB_APP_CLIENT_SECRET-unset}")
+
+    assert RunnerImpl.run("/bin/sh", ["-c", print], []) == {"unset|unset|", 0}
+  end
+
   test "a streamed program does not get the passphrase of the state" do
     print = ~s(printf '%s' "${EHOS_STATE_PASSPHRASE-unset}")
 
     assert RunnerImpl.streamed("/bin/sh", ["-c", print], [], "", &(&2 <> &1)) == {0, "unset"}
+  end
+
+  # A streamed program is an application's, in `init` and `verify`, and an application's secret
+  # can have either name (eh-os D-99).
+  test "a streamed program keeps SMTP_PASSWORD and GITHUB_APP_CLIENT_SECRET" do
+    print = ~s(printf '%s|' "${SMTP_PASSWORD-unset}" "${GITHUB_APP_CLIENT_SECRET-unset}")
+
+    assert RunnerImpl.streamed("/bin/sh", ["-c", print], [], "", &(&2 <> &1)) ==
+             {0, "a password|a client secret|"}
   end
 
   test "a streamed program does not get the variables ehosctl's release set" do
