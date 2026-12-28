@@ -297,6 +297,8 @@ defmodule Ehosctl.Upgrade do
       Ehosctl.InstallLease.held(name, opts, fn lease ->
         upgraded(parsed, installed, {name, host, wanted}, Keyword.put(opts, :lease, lease))
       end)
+      # T-64: after the move, which can itself make or change a key.
+      |> Ehosctl.RecoveryCheck.compared(name, Install.platform_options(name, opts))
     else
       :not_confirmed -> unchanged()
     end
@@ -310,8 +312,6 @@ defmodule Ehosctl.Upgrade do
          :ok <- Install.unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)
-      # T-64: after the move, which can itself make or change a key.
-      Ehosctl.RecoveryCheck.warn(name, Install.platform_options(name, opts))
       {:ok, done}
     end
   end

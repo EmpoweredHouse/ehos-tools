@@ -30,8 +30,9 @@ defmodule EhosPlatform.RecoveryCheck do
 
   @typedoc """
   What was read: the record of the last kit, `nil` for none, and the keys of the cluster, each an
-  error with its reason when it could not be read. `:not_installed` when no EHOS is there, and
-  `:not_asked` when the record could not be read.
+  error with its reason when it could not be read. `:not_asked` when the record could not be read.
+  `:not_installed` when the server's own script found no EHOS; `read/1` gives that as an error,
+  since its callers ask only where EHOS runs.
   """
   @type t :: %__MODULE__{
           record: {:ok, RecoveryKey.recorded() | nil} | {:error, String.t()},
@@ -39,16 +40,17 @@ defmodule EhosPlatform.RecoveryCheck do
         }
 
   # For all the calls of `read/1` together: a warning must not hold a command that has ended.
-  @most_seconds 60
+  @most 60_000
 
   @doc """
-  Reads the record and the keys through the installation's kubeconfig, within a minute. Options as
+  Reads the record and the keys through the installation's kubeconfig. Helm and kubectl run for a
+  minute at most, together; a runner that looks for them first adds that time. Options as
   `EhosPlatform.Install.installed/1`'s, and `:clock`, an `EhosPlatform.Clock`.
   """
   @spec read(keyword()) :: t()
   def read(opts) do
     clock = Keyword.get(opts, :clock, ClockImpl)
-    opts = Keyword.put(opts, :deadline, DateTime.add(clock.utc_now(), @most_seconds))
+    opts = Keyword.put(opts, :deadline, clock.monotonic() + @most)
 
     case RecoveryKey.recorded(opts) do
       {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: keys(opts)}

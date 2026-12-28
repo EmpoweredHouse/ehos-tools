@@ -395,7 +395,9 @@ copy of the governance database.
 After `install` or `upgrade` succeeds, `ehosctl` compares the keys that EHOS uses with the last
 recovery kit. It warns when they differ, when no kit is recorded, and when it cannot compare them.
 The warning does not make the command fail. If you change a key with Helm or `kubectl`, `ehosctl`
-sees it at the next `install`, `upgrade` or `ehosctl server status`. So write a new kit at once.
+sees it at the next `install`, `upgrade` or `ehosctl server status`. If you changed the key on
+purpose, write a new kit at once, and keep the old one. If nobody changed it on purpose, find the
+cause before you write a kit: the old kit can hold the only copy of the right key.
 `ehosctl` compares only the keys: no warning does not mean that the kit is current
 ([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)).
 

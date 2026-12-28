@@ -39,6 +39,19 @@ defmodule Ehosctl.RecoveryCheck do
   end
 
   @doc """
+  `result`, what an install gave, after `warn/2` when it succeeded. Called once the installation's
+  Lease is free (T-58): the comparison can take a minute, and finding kubectl and Helm with mise has
+  no limit, so it must not hold up another run.
+  """
+  @spec compared(Ehosctl.Command.result(), String.t(), keyword()) :: Ehosctl.Command.result()
+  def compared({:ok, _done} = result, name, opts) do
+    warn(name, opts)
+    result
+  end
+
+  def compared(failed, _name, _opts), do: failed
+
+  @doc """
   `result`, what a command that changed the server of the installation `name` gave, with a
   warning to write a new kit when it succeeded. `:copy` when this computer does not own the state:
   a kit from here would hold an old one, so the owner writes it.

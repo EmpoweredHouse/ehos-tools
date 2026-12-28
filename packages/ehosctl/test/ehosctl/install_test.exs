@@ -201,6 +201,7 @@ defmodule Ehosctl.InstallTest do
       kit = %{written_at: ~U[2026-12-28 10:00:00Z], hashes: hashes}
       keys = %{hashes | "openbao-current" => String.duplicate("c", 64)}
       kit_compared(%{record: {:ok, kit}, keys: {:ok, keys}})
+      mock_lease_freed()
 
       assert ehosctl(~w(install --installation acme), opts) ==
                {0, installed("acme"),
@@ -210,11 +211,12 @@ defmodule Ehosctl.InstallTest do
                     ehosctl server recovery-kit --installation acme
                 """}
 
-      # The install can itself make a key, so the comparison comes after it.
+      # The install can itself make a key, so the comparison comes after it, and it can take a
+      # minute, so the Lease is free by then (T-58).
       {:messages, messages} = Process.info(self(), :messages)
 
-      assert for({said, _opts} when said in [:server, :compared] <- messages, do: said) ==
-               [:server, :compared]
+      assert for({said, _opts} when said in [:server, :freed, :compared] <- messages, do: said) ==
+               [:server, :freed, :compared]
     end
 
     test "does not compare the keys when the install fails", %{opts: opts} do
@@ -2745,5 +2747,15 @@ defmodule Ehosctl.InstallTest do
     {progress, given} = Keyword.pop!(server, :progress)
     assert is_function(progress, 1)
     Map.new(given)
+  end
+
+  # The Lease is written again only to renew it, after 30 seconds, and to free it.
+  defp mock_lease_freed do
+    test = self()
+
+    stub(Ehosctl.ClusterLeaseMock, :replace, fn _platform, spec, _version ->
+      send(test, {:freed, spec})
+      {:ok, "2"}
+    end)
   end
 end

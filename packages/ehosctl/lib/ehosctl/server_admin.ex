@@ -22,6 +22,7 @@ defmodule Ehosctl.ServerAdmin do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.PlatformReport
+  alias Ehosctl.SealedCopy
 
   @impl Ehosctl.Command
   def name, do: :admin
@@ -166,12 +167,17 @@ defmodule Ehosctl.ServerAdmin do
     entries
     |> entry(person)
     |> removed(administrators, server, person, platform_opts)
-    |> Ehosctl.RecoveryCheck.reminded(platform_opts[:name], owns(entries))
+    |> Ehosctl.RecoveryCheck.reminded(platform_opts[:name], owns(entries, platform_opts))
     |> reported()
   end
 
-  defp owns({:ok, %{copy?: true}}), do: :copy
-  defp owns(_owner_or_unread), do: :owner
+  defp owns({:ok, %{copy?: copy?}}, _platform_opts), do: if(copy?, do: :copy, else: :owner)
+
+  # Entries that cannot be read do not say whose folder it is; its record does.
+  defp owns({:error, _message}, platform_opts) do
+    place = platform_opts[:home] |> Path.join(platform_opts[:name]) |> SealedCopy.place()
+    if SealedCopy.owns_state?(place), do: :owner, else: :copy
+  end
 
   defp removed(entry, administrators, server, person, platform_opts) do
     case entry do

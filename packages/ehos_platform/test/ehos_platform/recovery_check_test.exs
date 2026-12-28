@@ -269,9 +269,9 @@ defmodule EhosPlatform.RecoveryCheckTest do
       cluster = cluster()
 
       # The start, then the time before each call: the third call would start after the minute.
-      times = [~U[2026-12-28 10:00:00Z], ~U[2026-12-28 10:00:00Z], ~U[2026-12-28 10:00:45Z]]
-      for now <- times, do: expect(ClockMock, :utc_now, fn -> now end)
-      expect(ClockMock, :utc_now, fn -> ~U[2026-12-28 10:01:00Z] end)
+      times = [5_000, 5_000, 50_000]
+      for now <- times, do: expect(ClockMock, :monotonic, fn -> now end)
+      expect(ClockMock, :monotonic, fn -> 65_000 end)
 
       expect(CommandRunnerMock, :run_bounded, 2, fn
         "kubectl", args, 60_000 -> kubectl(step(args), cluster)
@@ -480,7 +480,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
   defp secret(fields) do
     data = Map.new(fields, fn {field, bytes} -> {field, Base.encode64(bytes)} end)
-    Jason.encode!(%{"kind" => "Secret", "data" => data})
+    Jason.encode!(%{"kind" => "Secret", "data" => data}, pretty: true)
   end
 
   # The body of a `sudo` that answers the script's `k3s kubectl get` from files, with the Secrets

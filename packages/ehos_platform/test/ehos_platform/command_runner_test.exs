@@ -36,8 +36,8 @@ defmodule EhosPlatform.CommandRunnerTest do
 
   describe "run_until/4" do
     test "stops the program at the first of the deadline and the most it can take" do
-      stub(ClockMock, :utc_now, fn -> ~U[2026-12-28 10:00:00Z] end)
-      in_30_s = [deadline: ~U[2026-12-28 10:00:30Z], clock: ClockMock]
+      stub(ClockMock, :monotonic, fn -> 5_000 end)
+      in_30_s = [deadline: 35_000, clock: ClockMock]
 
       for {opts, limit} <- [
             {[at_most: 60_000], 60_000},
@@ -56,8 +56,8 @@ defmodule EhosPlatform.CommandRunnerTest do
     end
 
     test "runs nothing past the deadline" do
-      expect(ClockMock, :utc_now, fn -> ~U[2026-12-28 10:00:30Z] end)
-      opts = [at_most: 60_000, deadline: ~U[2026-12-28 10:00:30Z], clock: ClockMock]
+      expect(ClockMock, :monotonic, fn -> 35_000 end)
+      opts = [at_most: 60_000, deadline: 35_000, clock: ClockMock]
 
       assert CommandRunner.run_until(CommandRunnerMock, "helm", ["list"], opts) ==
                {:error, :timeout}

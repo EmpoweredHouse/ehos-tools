@@ -48,8 +48,9 @@ defmodule EhosPlatform.CommandRunner do
 
   @doc """
   Runs `program` with `args` through `runner`, stopped as `c:run_bounded/3` stops it at the first of
-  two limits: `opts[:deadline]`, a time in UTC that several calls can share, and `opts[:at_most]`,
-  the milliseconds this call can take. With neither, it runs as `c:run/2`. Past the deadline it
+  two limits: `opts[:deadline]`, a time of `c:EhosPlatform.Clock.monotonic/0` that several calls can
+  share, and `opts[:at_most]`, the milliseconds this call can take. With neither, it runs as
+  `c:run/2`. Past the deadline it
   runs nothing. `opts[:clock]` is the `EhosPlatform.Clock` that says the time, `ClockImpl` by default.
   """
   @spec run_until(module(), String.t(), [String.t()], keyword()) ::
@@ -61,10 +62,8 @@ defmodule EhosPlatform.CommandRunner do
 
   defp left(nil, _opts), do: nil
 
-  defp left(deadline, opts) do
-    now = Keyword.get(opts, :clock, EhosPlatform.ClockImpl).utc_now()
-    DateTime.diff(deadline, now, :millisecond)
-  end
+  defp left(deadline, opts),
+    do: deadline - Keyword.get(opts, :clock, EhosPlatform.ClockImpl).monotonic()
 
   defp run_within(runner, program, args, nil), do: runner.run(program, args)
 
