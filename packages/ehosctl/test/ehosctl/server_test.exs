@@ -1373,6 +1373,25 @@ defmodule Ehosctl.ServerTest do
                 """ <> kit_reminder("trial"), ""}
     end
 
+    test "remove from a copy whose entries cannot be read asks the owner for the new kit", %{
+      opts: opts,
+      home: home
+    } do
+      answer_platform(:entries, {:error, "ssh_from.json cannot be read"})
+      record = Path.join([home, "trial", "installation.json"])
+
+      for {place, reminder} <- [
+            {~s({"provider":"oci","owner":false}), copy_reminder("trial")},
+            {~s({"provider":"oci","handed_over":{"at":"2026-12-28T10:00:00Z"}}),
+             copy_reminder("trial")},
+            {~s({"provider":"oci"}), kit_reminder("trial")}
+          ] do
+        File.write!(record, place)
+
+        assert ehosctl(~w(server admin remove ana), opts) == {0, "✓ Done.\n" <> reminder, ""}
+      end
+    end
+
     test "remove from a copy that holds only the person's entry asks the owner, whose entries " <>
            "may differ",
          %{opts: opts} do

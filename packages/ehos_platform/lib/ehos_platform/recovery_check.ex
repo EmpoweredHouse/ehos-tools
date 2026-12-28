@@ -30,8 +30,9 @@ defmodule EhosPlatform.RecoveryCheck do
 
   @typedoc """
   What was read: the record of the last kit, `nil` for none, and the keys of the cluster, each an
-  error with its reason when it could not be read. `:not_installed` when no EHOS is there, and
-  `:not_asked` when the record could not be read.
+  error with its reason when it could not be read. `:not_asked` when the record could not be read.
+  `:not_installed` when the server's own script found no EHOS; `read/1` gives that as an error,
+  since its caller has just installed one.
   """
   @type t :: %__MODULE__{
           record: {:ok, RecoveryKey.recorded() | nil} | {:error, String.t()},

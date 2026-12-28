@@ -475,7 +475,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
   defp secret(fields) do
     data = Map.new(fields, fn {field, bytes} -> {field, Base.encode64(bytes)} end)
-    Jason.encode!(%{"kind" => "Secret", "data" => data})
+    Jason.encode!(%{"kind" => "Secret", "data" => data}, pretty: true)
   end
 
   # The body of a `sudo` that answers the script's `k3s kubectl get` from files, with the Secrets
