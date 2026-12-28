@@ -13,10 +13,11 @@ defmodule Ehosctl.InstallationCopy do
 
   The copy leaves out what the next commands write again on the other workstation: OpenTofu's
   working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
-  kubeconfig, the cluster's administrator credential. A copy that is read back holds only regular
-  files under one directory, the installation's, so that it cannot write anywhere else, and none
-  of those: a kubeconfig or a tunnel's record from the sender would point the receiver's commands
-  at a cluster of the sender's choice.
+  kubeconfig, the cluster's administrator credential. It leaves out the backups of EHOS's database
+  too (`Ehosctl.ServerBackup`), which can be larger than all the rest. A copy that is read back
+  holds only regular files under one directory, the installation's, so that it cannot write anywhere
+  else, and none of those: a kubeconfig or a tunnel's record from the sender would point the
+  receiver's commands at a cluster of the sender's choice.
   """
 
   alias EhosPlatform.RecoveryKey
@@ -91,6 +92,11 @@ defmodule Ehosctl.InstallationCopy do
       iex> Ehosctl.InstallationCopy.left_out?("terraform.tfstate")
       false
 
+  The backups of EHOS's database stay on the computer that made them:
+
+      iex> Ehosctl.InstallationCopy.left_out?("backups/ehos-office-0.48.0-20261226T100000Z.age")
+      true
+
   A command that stopped can leave a plan, the plain state of an `adopt`, or the directory of a
   write that `EhosPlatform.PrivateFile` had not finished, which may hold the kubeconfig:
 
@@ -112,6 +118,8 @@ defmodule Ehosctl.InstallationCopy do
   @spec left_out?(Path.t()) :: boolean()
   def left_out?("tofu"), do: true
   def left_out?("tofu/" <> _rest), do: true
+  def left_out?("backups"), do: true
+  def left_out?("backups/" <> _rest), do: true
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
   def left_out?("adopt." <> _rest), do: true
@@ -280,7 +288,9 @@ defmodule Ehosctl.InstallationCopy do
         names
         |> Enum.sort()
         |> Enum.map(&(Path.join(under, &1) |> String.trim_leading("/")))
-        |> Enum.reject(&left_out?/1)
+        # What `unpack/1` drops with no word stays out too, in any case of its letters: `opens/1`
+        # does not find it.
+        |> Enum.reject(&(left_out?(&1) or dropped?(String.downcase(&1))))
         |> Enum.reduce_while({:ok, found}, &add(dir, &1, &2))
 
       {:error, reason} ->
@@ -325,6 +335,9 @@ defmodule Ehosctl.InstallationCopy do
   installation's directory, or one of more than 64 MiB or 1000 files is refused. Whoever has the
   receiver's public key can write the file, so what it inflates to is bounded before it is read.
   Of a recovery kit, it checks the keys and gives none of them.
+
+  The backups of EHOS's database that an export of an earlier `ehosctl` holds are left out. They
+  count towards the limits, as all that the file inflates to does.
   """
   @spec unpack(binary()) :: {:ok, manifest(), [entry()]} | {:error, String.t()}
   def unpack(packed) do
@@ -573,13 +586,12 @@ defmodule Ehosctl.InstallationCopy do
     inside = Enum.all?(files, fn {path, _contents} -> inside?(path, prefix) end)
 
     # A copy written during an apply, by an ehosctl that did not leave it out yet, holds OpenTofu's
-    # lock file: it says only that the apply ran there, so it is dropped rather than refused.
+    # lock file: it says only that the apply ran there, so it is dropped rather than refused. So are
+    # the backups that an ehosctl that did not know them exported with the folder.
     entries =
       files
       |> Enum.map(fn {path, contents} -> {String.replace_prefix(path, prefix, ""), contents} end)
-      |> Enum.reject(fn {path, _contents} ->
-        String.downcase(path) == ".terraform.tfstate.lock.info"
-      end)
+      |> Enum.reject(fn {path, _contents} -> path |> String.downcase() |> dropped?() end)
 
     cond do
       not inside ->
@@ -609,6 +621,11 @@ defmodule Ehosctl.InstallationCopy do
         {:ok, manifest, entries}
     end
   end
+
+  defp dropped?(".terraform.tfstate.lock.info"), do: true
+  defp dropped?("backups"), do: true
+  defp dropped?("backups/" <> _rest), do: true
+  defp dropped?(_path), do: false
 
   defp respelled?(path) do
     lower = String.downcase(path)

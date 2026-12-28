@@ -177,7 +177,7 @@ defmodule Ehosctl.UpgradeTest do
       # The console stays where it is; eh-os#823: the switch, for a server running k3s's Traefik,
       # only when asked.
       assert said() == [
-               {:asked, migrates("0.6.0", "0.7.0")},
+               {:asked, migrates("0.6.0", "0.7.0", "acme")},
                {:server, install(opts, "acme", "0.7.0")}
              ]
     end
@@ -190,7 +190,7 @@ defmodule Ehosctl.UpgradeTest do
         ehosctl(~w(upgrade --installation acme --switch-traefik --ssh-key /keys/acme), opts)
 
       assert said() == [
-               {:asked, migrates("0.6.0", "0.7.0")},
+               {:asked, migrates("0.6.0", "0.7.0", "acme")},
                {:server,
                 install(opts, "acme", "0.7.0",
                   switch_traefik: true,
@@ -314,7 +314,7 @@ defmodule Ehosctl.UpgradeTest do
                "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
                  "restarts.\n" <>
                  "What to do:\n" <>
-                 "  Once no other install of trial runs, run the install again, which does them:\n" <>
+                 "  Once no other ehosctl command runs on trial, run the install again, which does them:\n" <>
                  "  ehosctl install --installation trial --version 0.7.0\n"
     end
 
@@ -398,8 +398,7 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked,
                 "EHOS 0.5.0 will run on the governance database as 0.7.0 left it, and " <>
-                  "possibly cannot read it. EHOS keeps no backup of the database. Move " <>
-                  "down to 0.5.0? [y/N] "},
+                  "possibly cannot read it. " <> backup() <> " Move down to 0.5.0? [y/N] "},
                {:server, install(opts, "trial", "0.5.0")}
              ]
     end
@@ -677,8 +676,8 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked,
                 "ehosctl could not read the release.json of EHOS 0.6.0 to see if it changes " <>
-                  "the governance database. EHOS keeps no backup of that database: after a " <>
-                  "change, you cannot go back. Move to 0.7.0? [y/N] "}
+                  "the governance database. After a change, you cannot go back. " <>
+                  backup() <> " Move to 0.7.0? [y/N] "}
              ]
     end
 
@@ -705,8 +704,8 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked,
                 "ehosctl did not read 2 older releases on the way, which can change the " <>
-                  "governance database. EHOS keeps no backup of that database: after a change, " <>
-                  "you cannot go back. Move to 1.0.52? [y/N] "}
+                  "governance database. After a change, you cannot go back. " <>
+                  backup() <> " Move to 1.0.52? [y/N] "}
              ]
     end
 
@@ -1903,7 +1902,7 @@ defmodule Ehosctl.UpgradeTest do
       assert {3, _stdout, stderr} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
 
       assert stderr =~
-               "Another install of trial runs: abc other@desk holds the installation's Lease"
+               "Another ehosctl command runs on trial: abc other@desk holds the installation's Lease"
 
       assert said() == []
     end
@@ -2247,16 +2246,20 @@ defmodule Ehosctl.UpgradeTest do
   end
 
   # The question asked before a move to `target` past `version`, which migrates.
-  defp migrates(version, target),
+  defp migrates(version, target, name \\ "trial"),
     do:
-      "EHOS #{version} changes the governance database, or does not say if it does. EHOS " <>
-        "keeps no backup of that database: after a change, you cannot go back. Move to " <>
-        "#{target}? [y/N] "
+      "EHOS #{version} changes the governance database, or does not say if it does. " <>
+        "After a change, you cannot go back. " <> backup(name) <> " Move to #{target}? [y/N] "
 
   defp unrecorded(target),
     do:
-      "The move to #{target} can change the governance database, and EHOS keeps no backup " <>
-        "of it. Continue? [y/N] "
+      "The move to #{target} can change the governance database. After a change, you cannot " <>
+        "go back. " <> backup() <> " Continue? [y/N] "
+
+  defp backup(name \\ "trial"),
+    do:
+      "EHOS keeps no backup of that database. To write a copy of it first, answer no and run " <>
+        "`ehosctl server backup --installation #{name}`. No ehosctl command puts a copy back."
 
   defp not_recorded(why),
     do:

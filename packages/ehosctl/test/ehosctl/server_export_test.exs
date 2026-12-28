@@ -1132,7 +1132,7 @@ defmodule Ehosctl.ServerExportTest do
                   State passphrase     Kept in macOS's keychain
                   Earlier passphrase   In macOS's keychain, as #{kept}
 
-                The keychain had another state passphrase for the name office. ehosctl kept it apart as #{kept}. A folder that you moved, or a copy of that installation, can need it. This prints it:
+                The keychain had another state passphrase for the name office. ehosctl kept it apart as #{kept}. A folder that you moved, or a copy of that installation or a backup of its database, can need it. This prints it:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
 
                 If nothing needs that passphrase, remove it:
@@ -1224,7 +1224,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
-                 ehosctl cannot read whether the keychain keeps an earlier passphrase for the name office: macOS's keychain did not answer (status 36). ehosctl wrote nothing there. If the keychain keeps one, keep it while a folder that you moved can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                 ehosctl cannot read whether the keychain keeps an earlier passphrase for the name office: macOS's keychain did not answer (status 36). ehosctl wrote nothing there. If the keychain keeps one, keep it while a folder that you moved, or a backup of its database, can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
                """
 
       assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
@@ -1249,7 +1249,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
-                 The keychain keeps another passphrase for the name office, and ehosctl cannot keep it apart: the keychain is locked. ehosctl did not write over it. That passphrase does not open this copy. Keep it while a folder that you moved can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                 The keychain keeps another passphrase for the name office, and ehosctl cannot keep it apart: the keychain is locked. ehosctl did not write over it. That passphrase does not open this copy. Keep it while a folder that you moved, or a backup of its database, can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
                """
 
       refute stdout =~ "the earlier one"
@@ -1337,7 +1337,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "\n\nThe keychain had another state passphrase for the name office. ehosctl kept " <>
                  "it apart as #{kept}. A folder that you moved, or " <>
-                 "a copy of that installation, can need it. If nothing needs that passphrase, " <>
+                 "a copy of that installation or a backup of its database, can need it. If nothing needs that passphrase, " <>
                  "remove it.\n\n"
     end
 
@@ -1510,7 +1510,7 @@ defmodule Ehosctl.ServerExportTest do
                 If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another folder that you moved before. This prints it:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
 
-                If you remove the folder that was moved, and no other folder or copy needs that passphrase, remove the passphrase too:
+                If you remove the folder that was moved, and no other folder, copy or backup of its database needs that passphrase, remove the passphrase too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
@@ -1623,7 +1623,7 @@ defmodule Ehosctl.ServerExportTest do
                   State passphrase     Kept in macOS's keychain
                   Earlier passphrase   In macOS's keychain, as #{kept}
 
-                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another folder that you moved before. If you remove the folder that was moved, and no other folder or copy needs that passphrase, remove the passphrase too.
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another folder that you moved before. If you remove the folder that was moved, and no other folder, copy or backup of its database needs that passphrase, remove the passphrase too.
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
 
@@ -2546,7 +2546,7 @@ defmodule Ehosctl.ServerExportTest do
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
                  "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. Do not run " <>
                  "the next command after you import office again: it then removes the passphrase " <>
-                 "of that import. If no folder that you moved uses that passphrase, remove it:\n" <>
+                 "of that import. If no folder that you moved and no backup of its database uses that passphrase, remove it:\n" <>
                  "    security delete-generic-password -s ehosctl-state-passphrase -a office\n"
 
       Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" -> nil end)
@@ -2558,7 +2558,7 @@ defmodule Ehosctl.ServerExportTest do
                  "keychain keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
                  "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it from macOS's keychain.\n"
+                 "folder that you moved and no backup of its database uses that passphrase, remove it from macOS's keychain.\n"
     end
 
     test "names the commands of the system's tool that read and remove an item" do
@@ -2671,6 +2671,8 @@ defmodule Ehosctl.ServerExportTest do
     File.write!(Path.join(dir, "tofu/providers/registry.opentofu.org/provider"), "binary")
     File.write!(Path.join(dir, "kubeconfig"), "admin")
     File.write!(Path.join(dir, "tunnel.pid"), "123")
+    File.mkdir_p!(Path.join(dir, "backups"))
+    File.write!(Path.join(dir, "backups/ehos-office-0.48.0-20261203T090000Z.age"), "a backup")
     # What a command that stopped can leave.
     File.write!(Path.join(dir, "adopt.tfstate"), "plain state")
     File.write!(Path.join(dir, "up.tfplan"), "plan")

@@ -78,8 +78,8 @@ defmodule Ehosctl.RecoveryCheck do
   defp advice(name, :owner),
     do:
       @holds <>
-        " Keep the old kit while you keep data from before: a snapshot of OpenBao or a " <>
-        "copy of the governance database. The command that writes a kit needs an open " <>
+        " Keep the old kit while you keep a snapshot of OpenBao or a copy of the governance " <>
+        "database from before the new kit. The command that writes a kit needs an open " <>
         "tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up " <>
         "OpenBao's key by hand, as the installation guide of EHOS says in \"Backing up and " <>
         "restoring OpenBao\", and then upgrade EHOS. If EHOS runs on the server, write a new " <>

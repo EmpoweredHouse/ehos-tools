@@ -658,13 +658,13 @@ defmodule Ehosctl.ServerImport do
     do:
       "ehosctl cannot read whether the keychain keeps an earlier passphrase for the name " <>
         "#{name}: #{message}. ehosctl wrote nothing there. If the keychain keeps one, keep it while " <>
-        "a folder that you moved can need it."
+        "a folder that you moved, or a backup of its database, can need it."
 
   defp not_replaced_said(name, message),
     do:
       "The keychain keeps another passphrase for the name #{name}, and ehosctl cannot keep it " <>
         "apart: #{message}. ehosctl did not write over it. That passphrase does not open this " <>
-        "copy. Keep it while a folder that you moved can need it."
+        "copy. Keep it while a folder that you moved, or a backup of its database, can need it."
 
   defp put_passphrase(earlier, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
@@ -858,7 +858,8 @@ defmodule Ehosctl.ServerImport do
   defp earlier_said(name, as, commands) do
     said =
       "The keychain had another state passphrase for the name #{name}. ehosctl kept it apart as " <>
-        "#{as}. A folder that you moved, or a copy of that installation, can need it."
+        "#{as}. A folder that you moved, or a copy of that installation or a backup of its " <>
+        "database, can need it."
 
     if commands && Output.pastable?(commands.read),
       do: [
@@ -883,8 +884,8 @@ defmodule Ehosctl.ServerImport do
         [read]
       ),
       Output.commands(
-        "If you remove the folder that was moved, and no other folder or copy needs that " <>
-          "passphrase, remove the passphrase too:",
+        "If you remove the folder that was moved, and no other folder, copy or backup of its " <>
+          "database needs that passphrase, remove the passphrase too:",
         [remove]
       )
     ]
@@ -897,7 +898,7 @@ defmodule Ehosctl.ServerImport do
       "If you put the installation that was there back in its place, set " <>
         "EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another " <>
         "folder that you moved before. If you remove the folder that was moved, and no other " <>
-        "folder or copy needs that passphrase, remove the passphrase too."
+        "folder, copy or backup of its database needs that passphrase, remove the passphrase too."
     ]
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []

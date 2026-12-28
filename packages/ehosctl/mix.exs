@@ -9,7 +9,7 @@ defmodule Ehosctl.MixProject do
   # first, then the local commands, signing in, the governed commands, and the platform's last.
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
-                    status domains assistant-clients license second-factor versions server install upgrade add-database server-invite
+                    status domains assistant-clients license second-factor versions server install upgrade server-backup add-database server-invite
                     server-admin server-handover server-export server-recovery-kit)
 
   def project do
@@ -127,6 +127,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.TokenStore.SecretService,
           Ehosctl.TokenStore.File,
           Ehosctl.FileLock,
+          Ehosctl.BackupPod,
           Ehosctl.InstallLease,
           Ehosctl.KubectlDelete,
           Ehosctl.PrivateFile,
@@ -206,6 +207,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerAdmin,
           Ehosctl.ServerAdminKey,
           Ehosctl.ServerAllow,
+          Ehosctl.ServerBackup,
           Ehosctl.ServerHandover,
           Ehosctl.ServerExport,
           Ehosctl.ServerRecoveryKit,
