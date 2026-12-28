@@ -473,14 +473,15 @@ up the key the first time that they see it from your computer. They warn you aga
 their run makes or changes the key. After they succeed, `ehosctl` also compares this key with the
 last recovery kit, as [it does with the other keys](#back-up-the-key-of-second-factors).
 
-If you restore a copy of the governance database on a new server, EHOS needs the key that it took when
-the copy was made. Put it in a Secret of your own, and name the Secret in the chart's
-`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
-`upgrade` have no option for the name. They keep it, as the next section says.
+If you restore a copy of the governance database on a new server, EHOS needs the pseudonym key that it
+took last. Put it in a Secret of your own
+([Open the kit](server-recovery-kit.md#open-the-kit)). Then name the Secret in the chart's
+`ei.pseudonymKey.existingSecret` with Helm. `install` and `upgrade` have no option for the name. They
+keep it, as the next section says.
 
-**Do this before a recipient reads.** If the copy is from before the first read, EHOS takes any key,
-and refuses nothing. With a new key, each recipient then gets a new pseudonym for each person. You
-cannot undo this.
+**Keep the role off until you have done this.** If the copy is from before the first read, EHOS takes
+any key, and refuses nothing. With a new key, each recipient then gets a new pseudonym for each person.
+You cannot undo this.
 
 If the key is lost for good, [accept a new one](ei-recipients.md#show-or-replace-the-pseudonym-key).
 

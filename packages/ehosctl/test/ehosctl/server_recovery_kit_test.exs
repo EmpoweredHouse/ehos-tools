@@ -103,7 +103,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
               The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, until one of these keys changes, and until the role ei first runs. Then write a new kit:
                 ehosctl server recovery-kit --installation office
 
-              Keep each earlier kit: it can hold the only copy of a key that EHOS or an older backup needs. If this server is new and an earlier kit holds the pseudonym key that EHOS took last, put that key back before a recipient reads. With another key, EHOS refuses every read, or it takes that key and each recipient gets new pseudonyms, for good.
+              Keep each earlier kit: it can hold the only copy of a key that EHOS or an older backup needs. If this server is new and an earlier kit holds the pseudonym key that EHOS took last, keep the role ei off until that key is back. With another key, EHOS refuses every read, or it takes that key and each recipient gets new pseudonyms, for good.
               """, ""}
 
     assert (File.stat!(file).mode &&& 0o777) == 0o600

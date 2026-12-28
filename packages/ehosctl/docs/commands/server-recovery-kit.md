@@ -96,9 +96,13 @@ governance database. A [backup of the database of EHOS](server-backup.md) is suc
 holds the present passphrase and keys. During a change of OpenBao's key, it also holds the previous
 one.
 
-**On a new server, put back the pseudonym key that EHOS took last, before a recipient reads**
-([Open the kit](#open-the-kit)). Look for it in the newest kit from the old server that holds a
-pseudonym key. Do not put back a key that you replaced on purpose, for example because it leaked.
+**On a new server, keep the role `ei` off until EHOS has the pseudonym key that it took last.** If the
+role is on, [turn it off](install.md#run-the-role-ei). No recipient can read while it is off.
+
+1. Look for the key in the newest kit from the old server that holds a pseudonym key. Do not take a key
+   that you replaced on purpose, for example because it leaked.
+2. Put the key back, and name its Secret ([Open the kit](#open-the-kit)).
+3. Turn the role on.
 
 The chart makes another key on the new server, and the command cannot see which key is the right one.
 What occurs with another key depends on the copy of the governance database that you restore:
@@ -106,6 +110,9 @@ What occurs with another key depends on the copy of the governance database that
 - If the copy is from after the first read of a recipient, EHOS refuses every read.
 - If the copy is from before the first read, EHOS takes the other key and refuses nothing. Each
   recipient then gets a new pseudonym for each person. You cannot undo this.
+
+If you replaced the key after the copy was made, EHOS can refuse the right key too. An administrator of
+EHOS then [accepts that key](ei-recipients.md#show-or-replace-the-pseudonym-key).
 
 If you restore no copy, you add the recipients again. They then get new pseudonyms with any key.
 
@@ -202,7 +209,8 @@ program:
 )
 ```
 
-This does the same for the pseudonym key. Do this step and the next one before a recipient reads:
+This does the same for the pseudonym key. Keep the role `ei` [off](install.md#run-the-role-ei) until
+you have done this step and the next one:
 
 ```sh
 (
@@ -215,8 +223,9 @@ This does the same for the pseudonym key. Do this step and the next one before a
 )
 ```
 
-Then name the new Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. The guide in the
-table says how. Until then, the role uses the key that the chart made.
+Then name the new Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. `ehosctl install`
+and `upgrade` have no option for the name, and keep it. If you do not name the Secret, the role uses the
+key that the chart makes.
 
 If age does not open the file, or the file is damaged, neither command creates a Secret. Run it again,
 or use another copy of the file. If the file holds no pseudonym key, the second command also creates no

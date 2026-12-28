@@ -189,15 +189,15 @@ defmodule EhosPlatform.Secret do
       guide: @second_factor
     },
     # EHOS takes one key, of the first read or one accepted since. Another key stops the reads, but a
-    # database from before the first read takes any key, with no refusal: so on a new server, the key
-    # of an earlier kit goes back before a read.
+    # database from before the first read takes any key, with no refusal: so on a new server, the role
+    # stays off until the key of an earlier kit is back. A recipient reads when it chooses.
     ei_pseudonym_key: %{
       label: "Pseudonym key",
       weight:
         "If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
       keeper: :owner,
       note:
-        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. An earlier kit can hold another pseudonym key, and so can the Secret that the role used before. If you did not replace that key on purpose, put it back before a recipient reads. Without it, EHOS refuses every read, or it takes the new key and each recipient gets new pseudonyms.",
+        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. An earlier kit can hold another pseudonym key, and so can the Secret that the role used before. If you did not replace that key on purpose, keep the role `ei` off until that key is back. Without it, EHOS refuses every read, or it takes the new key and each recipient gets new pseudonyms.",
       guide: @pseudonym
     },
     ei_key_file: %{
