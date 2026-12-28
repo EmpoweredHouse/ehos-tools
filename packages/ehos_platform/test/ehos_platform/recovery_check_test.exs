@@ -321,7 +321,8 @@ defmodule EhosPlatform.RecoveryCheckTest do
     test "reads no Helm release that unpacks to more than a release holds", %{tmp_dir: tmp_dir} do
       dir = Path.join(tmp_dir, "server")
       File.mkdir_p!(dir)
-      packed = " " |> String.duplicate(33 * 1024 * 1024) |> :zlib.gzip() |> Base.encode64()
+      release = ~s({"chart": {}, "manifest": "#{String.duplicate("a", 33 * 1024 * 1024)}"})
+      packed = release |> :zlib.gzip() |> Base.encode64()
       name = "sh.helm.release.v1.ehos.v1"
       File.write!(Path.join(dir, name), secret(%{"release" => packed}))
 
