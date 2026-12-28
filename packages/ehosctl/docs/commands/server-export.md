@@ -171,7 +171,8 @@ keychain cannot keep it apart, the command imports the copy, and does not write 
 passphrase. It then says how to read the passphrase of the copy from the file.
 
 On Linux, unlock the keyring before you import. If you dismiss the question that unlocks it,
-`ehosctl` can read the keyring as one that has no passphrase for the name.
+`ehosctl` can read the keyring as one that has no passphrase for the name. The import can then write
+over that passphrase.
 
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
 moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it
@@ -283,9 +284,9 @@ and the keychain that keeps the state passphrase. `recovery_kit` is true when th
 [recovery kit](server-recovery-kit.md). `kept_state_passphrase_as` is the name under
 which the keychain keeps an earlier passphrase apart. That passphrase is of the installation that
 `import --force` moved aside, or is another one that the keychain had for the name. The field is
-null when the command kept no passphrase apart. If `state_passphrase_kept_in` is null, the keychain
-does not keep the passphrase of the copy, and can have another one for the name. Set
-`EHOS_STATE_PASSPHRASE` for the commands of `ehosctl server`. Neither prints a secret.
+null when the command kept no passphrase apart. If `state_passphrase_kept_in` is null, the
+command did not keep the passphrase of the copy, and the keychain can have another one for the name.
+Set `EHOS_STATE_PASSPHRASE` for the commands of `ehosctl server`. Neither prints a secret.
 
 ## Next steps
 

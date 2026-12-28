@@ -1124,7 +1124,7 @@ defmodule Ehosctl.Server do
   # stays too; a warning says how to remove it with the folder. Else a later installation of the
   # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
   # passphrase `down` used can be the only one of a folder that was moved, which an import could
-  # not keep apart: nothing offers to remove it.
+  # not keep apart: this does not offer to remove it.
   defp keychain_warning({:ok, %Report{} = report}, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
