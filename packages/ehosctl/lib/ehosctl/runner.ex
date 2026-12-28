@@ -90,6 +90,8 @@ defmodule Ehosctl.Runner do
 
   `opts[:while]` is a function and a number of milliseconds: a process of its own asks the function
   each time they passed, and once it answers `false`, every program is killed in the same way.
+
+  `cut` says what killed them: `:idle`, `:stop`, `:while`, or `nil` when they ended by themselves.
   """
   @callback piped(
               source :: [String.t(), ...],
@@ -104,7 +106,8 @@ defmodule Ehosctl.Runner do
               source: ended(),
               copier: ended(),
               sink: ended(),
-              sha256: String.t() | nil
+              sha256: String.t() | nil,
+              cut: :idle | :stop | :while | nil
             }
 
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
@@ -391,14 +394,15 @@ defmodule Ehosctl.RunnerImpl do
 
       {:os_pid, group} = Port.info(port, :os_pid)
       watch = watched(opts[:while])
-      sha256 = hashed(port, {group, watch}, idle, :crypto.hash_init(:sha256))
+      {sha256, cut} = hashed(port, {group, watch}, idle, :crypto.hash_init(:sha256))
       unwatched(watch)
 
       %{
         source: ended(dir, "source"),
         copier: ended(dir, "copier"),
         sink: ended(dir, "sink"),
-        sha256: sha256
+        sha256: sha256,
+        cut: cut
       }
     end)
   end
@@ -471,9 +475,9 @@ defmodule Ehosctl.RunnerImpl do
       {^port, {:data, bytes}} -> hashed(port, running, idle, :crypto.hash_update(hash, bytes))
       {^port, :eof} -> exited(port, running, idle, hash)
       {Ehosctl.Stop, :stopped} -> killed_on_stop(port, group)
-      {^watch, :over} -> killed(port, group)
+      {^watch, :over} -> killed(port, group, :while)
     after
-      idle -> killed(port, group)
+      idle -> killed(port, group, :idle)
     end
   end
 
@@ -481,36 +485,38 @@ defmodule Ehosctl.RunnerImpl do
     receive do
       {^port, {:exit_status, _status}} ->
         Port.close(port)
-        hash |> :crypto.hash_final() |> Base.encode16(case: :lower)
+        {hash |> :crypto.hash_final() |> Base.encode16(case: :lower), nil}
 
       {Ehosctl.Stop, :stopped} ->
         killed_on_stop(port, group)
 
       {^watch, :over} ->
-        killed(port, group)
+        killed(port, group, :while)
     after
-      idle -> killed(port, group)
+      idle -> killed(port, group, :idle)
     end
   end
 
   # The stop is sent again, for the caller.
   defp killed_on_stop(port, group) do
-    no_sha256 = killed(port, group)
+    cut = killed(port, group, :stop)
     send(self(), {Ehosctl.Stop, :stopped})
-    no_sha256
+    cut
   end
 
   # OTP starts a port's program in a session of its own, so `sh` leads the process group that
   # holds the three programs, and no other. There is no SHA-256 of bytes that were cut.
-  defp killed(port, group) do
+  defp killed(port, group, cut) do
     {_printed, _status} =
       System.cmd("/bin/sh", ["-c", ~s(kill -KILL "-$1"), "sh", Integer.to_string(group)],
         stderr_to_stdout: true
       )
 
     receive do
-      {^port, {:exit_status, _status}} -> forgotten(port)
+      {^port, {:exit_status, _status}} -> :ok = forgotten(port)
     end
+
+    {nil, cut}
   end
 
   # What the killed programs had already written stays in this process's mailbox otherwise.
@@ -520,7 +526,7 @@ defmodule Ehosctl.RunnerImpl do
     after
       0 ->
         Port.close(port)
-        nil
+        :ok
     end
   end
 

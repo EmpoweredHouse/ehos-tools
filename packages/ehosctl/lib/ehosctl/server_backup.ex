@@ -254,7 +254,7 @@ defmodule Ehosctl.ServerBackup do
 
   # What `Ehosctl.BackupPod` asks before it goes on. The process that gives the signs of life asks
   # too: no stop comes to that one, and it ends with this one.
-  # `check/1` first: it says no 30 seconds before the Lease expires, and gives the last sign then.
+  # `check/1` first: it says no 30 seconds before the Lease expires, so no sign is given from then on.
   defp held(lease) do
     with :ok <- not_stopped(), :ok <- kept(lease), do: InstallLease.confirm(lease)
   end
@@ -319,7 +319,8 @@ defmodule Ehosctl.ServerBackup do
          :ok <- Output.progress("Copying EHOS's database to this computer"),
          {sink, env} = sealing(copy),
          :ok <- not_stopped(),
-         {:ok, sum} <- dump |> Runner.current().piped(sink, env, under(lease)) |> whole(lease),
+         :ok <- kept(lease),
+         {:ok, sum} <- dump |> Runner.current().piped(sink, env, under(lease)) |> whole(),
          {:ok, migration_after} <- BackupPod.migration(copy.platform, job),
          {:ok, ehos_after} <- BackupPod.own_database(copy.platform),
          :ok <- unchanged({migration, copy.ehos}, {migration_after, ehos_after}),
@@ -344,19 +345,18 @@ defmodule Ehosctl.ServerBackup do
 
   defp path, do: Ehosctl.SystemEnv.current().all()["PATH"] || "/usr/bin:/bin"
 
-  defp whole(%{sha256: nil, sink: {nil, _printed}} = cut, lease) do
-    case InstallLease.check(lease) do
-      :ok -> whole(cut)
-      {:error, said} -> stopped(said, [])
-    end
-  end
-
-  defp whole(ended, _lease), do: whole(ended)
-
   # A sink that fails ends the source too, or leaves it to wait until the time limit, so the sink
   # is asked first. One that the limit stopped has no status.
   defp whole(%{sink: {status, printed}}) when is_integer(status) and status != 0,
     do: stopped("age stopped with status #{status}.", [{"age", printed}])
+
+  defp whole(%{cut: :while}),
+    do:
+      stopped(
+        "This run lost the installation's Lease: it could not renew it in time, and another " <>
+          "ehosctl command may run now.",
+        []
+      )
 
   defp whole(%{sha256: nil, source: {_status, printed}}),
     do:

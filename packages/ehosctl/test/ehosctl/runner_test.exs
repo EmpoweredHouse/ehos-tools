@@ -101,7 +101,8 @@ defmodule Ehosctl.RunnerTest do
                source: {0, "reading\n"},
                copier: {0, ""},
                sink: {0, "writing\n"},
-               sha256: sha256(content)
+               sha256: sha256(content),
+               cut: nil
              }
 
       assert File.read!(out) == content
@@ -122,7 +123,8 @@ defmodule Ehosctl.RunnerTest do
                source: {7, "connection lost\n"},
                copier: {0, ""},
                sink: {0, ""},
-               sha256: sha256("half")
+               sha256: sha256("half"),
+               cut: nil
              }
 
       assert File.read!(out) == "half"
@@ -137,7 +139,7 @@ defmodule Ehosctl.RunnerTest do
 
     test "ends when the source writes nothing, with the SHA-256 of nothing" do
       assert RunnerImpl.piped(sh("exit 5"), sh("cat >/dev/null"), [], idle: 15_000) ==
-               %{source: {5, ""}, copier: {0, ""}, sink: {0, ""}, sha256: sha256("")}
+               %{source: {5, ""}, copier: {0, ""}, sink: {0, ""}, sha256: sha256(""), cut: nil}
     end
 
     test "gives 127 for a program that does not start", %{tmp_dir: dir} do
@@ -159,7 +161,7 @@ defmodule Ehosctl.RunnerTest do
       pid = Path.join(dir, "pid")
       source = sh(~s(printf part; echo $$ > "$1"; exec sleep 60), [pid])
 
-      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil} ==
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :idle} ==
                RunnerImpl.piped(source, sh("cat >/dev/null"), [], idle: 1_000)
 
       assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
@@ -178,7 +180,7 @@ defmodule Ehosctl.RunnerTest do
         send(test, {Ehosctl.Stop, :stopped})
       end)
 
-      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil} ==
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :stop} ==
                RunnerImpl.piped(source, sh("cat >/dev/null"), [], idle: 15_000)
 
       assert_received {Ehosctl.Stop, :stopped}
@@ -191,7 +193,7 @@ defmodule Ehosctl.RunnerTest do
       source =
         sh(~s(echo $$ > "$1.new"; mv "$1.new" "$1"; while :; do echo x; sleep 0.05; done), [pid])
 
-      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil} ==
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :while} ==
                RunnerImpl.piped(source, sh("cat >/dev/null"), [],
                  idle: 15_000,
                  while: {fn -> not File.exists?(pid) end, 20}

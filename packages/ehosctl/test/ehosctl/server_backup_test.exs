@@ -270,11 +270,11 @@ defmodule Ehosctl.ServerBackupTest do
         {%{source: {0, ""}}, "What arrived is not what the pod sent."},
         {%{sha256: sha256("half")}, "What arrived is not what the pod sent."},
         {%{sink: {1, "no space left"}, source: {141, ""}}, "age stopped with status 1."},
-        {%{sha256: nil, sink: {1, "no space left"}, source: {nil, ""}},
+        {%{sha256: nil, cut: :idle, sink: {1, "no space left"}, source: {nil, ""}},
          "age stopped with status 1."},
         {%{copier: {1, "tee: failed"}}, "tee stopped with status 1."},
         {%{sink: {nil, ""}}, "age did not say that it finished the copy."},
-        {%{sha256: nil, source: {nil, ""}, sink: {nil, ""}},
+        {%{sha256: nil, cut: :idle, source: {nil, ""}, sink: {nil, ""}},
          "No data of EHOS's database arrived for 5 minutes."}
       ]
 
@@ -301,7 +301,7 @@ defmodule Ehosctl.ServerBackupTest do
         send(test, {:held, holds_lease?.()})
         lost.()
         send(test, {:held, holds_lease?.()})
-        %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil}
+        %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :while}
       end)
 
       assert {1, "", stderr} = ehosctl(@backup, opts)
@@ -391,7 +391,7 @@ defmodule Ehosctl.ServerBackupTest do
       backups: backups,
       lease: lease
     } do
-      killed = %{sha256: nil, source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}}
+      killed = %{sha256: nil, cut: :stop, source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}}
 
       # `Ehosctl.Runner` killed the stream; or the stop came after its last byte.
       for {ended, read_back?} <- [{killed, false}, {%{}, true}] do
@@ -441,6 +441,25 @@ defmodule Ehosctl.ServerBackupTest do
 
     assert File.ls!(backups) == []
     assert Enum.filter(steps(), &(&1 =~ ~r/^(create|delete)/)) == []
+  end
+
+  test "makes no pod, removes none and starts no dump once the Lease was not renewed for 90 seconds",
+       %{opts: opts} do
+    # The cluster's Lease still names this run, until 120 seconds.
+    late = fn -> stub(Ehosctl.ClockMock, :monotonic, fn -> 90_000 end) end
+    stub_cluster(%{on_list: late})
+
+    assert {1, "", stderr} = ehosctl(@backup, opts)
+    assert stderr =~ "This run lost the installation's Lease: it could not renew it in time"
+    assert Enum.filter(steps(), &(&1 =~ ~r/^(create|delete)/)) == []
+
+    stub(Ehosctl.ClockMock, :monotonic, fn -> 0 end)
+    stub_cluster(%{on_exec: late})
+
+    # `Ehosctl.RunnerMock` has no `piped` here, so a dump would fail the test.
+    assert {1, "", stderr} = ehosctl(@backup, opts)
+    assert stderr =~ "This run lost the installation's Lease: it could not renew it in time"
+    assert ["delete job/" <> name, "delete networkpolicy/" <> name] = last_steps()
   end
 
   test "replaces no earlier copy, nor its JSON, when the clock repeats a time", %{
@@ -589,7 +608,13 @@ defmodule Ehosctl.ServerBackupTest do
 
     cluster =
       Map.merge(
-        %{ehos: @ehos, migration: "20261214101500", secret: nil, on_list: fn -> :ok end},
+        %{
+          ehos: @ehos,
+          migration: "20261214101500",
+          secret: nil,
+          on_list: fn -> :ok end,
+          on_exec: fn -> :ok end
+        },
         changes
       )
 
@@ -623,7 +648,11 @@ defmodule Ehosctl.ServerBackupTest do
     "job.batch/ehosctl-backup-of-another\n"
   end
 
-  defp answer(["exec" | _rest], cluster), do: cluster.migration <> "\n"
+  defp answer(["exec" | _rest], cluster) do
+    cluster.on_exec.()
+    cluster.migration <> "\n"
+  end
+
   defp answer(_args, _cluster), do: ""
 
   defp command([option, _value | rest]) when option in ~w(--kubeconfig --context --namespace),
@@ -657,7 +686,8 @@ defmodule Ehosctl.ServerBackupTest do
           source: {0, "ehos-sha256 #{sha256(@dump)}\n"},
           copier: {0, ""},
           sink: {0, ""},
-          sha256: sha256(@dump)
+          sha256: sha256(@dump),
+          cut: nil
         },
         changes
       )
@@ -669,7 +699,7 @@ defmodule Ehosctl.ServerBackupTest do
     expect(RunnerMock, :piped, fn ["/usr/bin/env" | source], ["cat"], [], opts ->
       assert ["-d", _part] = Enum.take(source, -2)
       assert opts[:source_env] == [{"AGE_PASSPHRASE", @passphrase}]
-      %{source: {0, ""}, copier: {0, ""}, sink: {0, ""}, sha256: sha256(opened)}
+      %{source: {0, ""}, copier: {0, ""}, sink: {0, ""}, sha256: sha256(opened), cut: nil}
     end)
   end
 end

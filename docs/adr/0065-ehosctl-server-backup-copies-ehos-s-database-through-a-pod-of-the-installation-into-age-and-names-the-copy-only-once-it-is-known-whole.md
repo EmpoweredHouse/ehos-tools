@@ -120,7 +120,8 @@ Lease by then fails, with no pod made.
 - Bad, because the copy is as safe as the state passphrase: whoever has both reads the database.
 - Bad, because a run that lost its Lease while `kubectl create` ran can make its Job after the next
   backup looked for it and removed its network policy. That pod runs without the policy until its
-  run removes it, or for 2 minutes. The two requests are milliseconds apart.
+  run removes it, or for 2 minutes. The two requests are normally
+  milliseconds apart, so this needs a computer that sleeps, or a connection that stalls, between them.
 - Bad, because a computer that sleeps for more than 2 minutes during a backup loses it, and the
   operator runs the command again.
 - Bad, because a stop outside the dump waits for the step that runs: up to 10 seconds while the pod
