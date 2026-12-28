@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: '`ehosctl install` refuses to install over an uninstalled release whose last revision used Secrets or ids of keys of your own. It tells you how to keep the data, or how to start with new keys.'
+time: 2026-12-28T22:53:18.458477+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1811

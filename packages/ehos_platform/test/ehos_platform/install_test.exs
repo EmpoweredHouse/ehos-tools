@@ -2141,16 +2141,69 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) == {:ok, running(dir, seal_new?: true)}
     end
 
-    test "says nothing of OpenBao's key when kubectl cannot read it after the chart", %{
-      opts: opts,
-      dir: dir
-    } do
-      record_calls(seal_answers(@seal, :failed))
+    # ehos-tools#1869: the installation may name another Secret than the chart's own.
+    test "says that it could not read OpenBao's key after the chart, and names it as new on the next run",
+         %{opts: opts, dir: dir} do
+      test = self()
+      opts = Keyword.put(opts, :progress, &send(test, {:progress, &1}))
+      without_key = Enum.reject(running(dir).secrets, &(&1.kind == :openbao_key))
+
+      warning =
+        {:warning, "ehosctl could not read OpenBao's key, so it does not say where the key is.",
+         "The Helm release ehos names the Secret of the key in secrets.seal.existingSecret. If that value is empty, the Secret is ehos-system/ehos-openbao-seal. " <>
+           "Read that value before you copy a key by hand. `ehosctl server recovery-kit` reads the key again, and writes it in the recovery kit."}
+
+      values_unread =
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> if Process.get(:charted), do: {"Error: timed out", 1} end}
+
+      for answers <- [
+            seal_answers(@seal, :failed),
+            [values_unread | seal_answers(@seal, @seal)]
+          ] do
+        Process.delete(:charted)
+        record_calls(answers)
+        assert {:ok, report} = Install.server(opts)
+
+        assert Enum.reject(report.secrets, &(&1.kind == :second_factor_key)) ==
+                 Enum.reject(without_key, &(&1.kind == :second_factor_key))
+
+        assert warning in for({:progress, event} <- drain(), do: event)
+
+        record_calls()
+        assert {:ok, report} = Install.server(opts)
+
+        assert Enum.find(report.secrets, &(&1.kind == :openbao_key)) ==
+                 %Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal", new?: true}
+
+        refute warning in for({:progress, event} <- drain(), do: event)
+      end
+    end
+
+    test "does not say that OpenBao's key is new when Helm could not name its Secret before the chart",
+         %{opts: opts} do
+      test = self()
+      opts = Keyword.put(opts, :progress, &send(test, {:progress, &1}))
+      named = Jason.encode!(%{"secrets" => %{"seal" => %{"existingSecret" => "office-seal"}}})
+
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> if Process.get(:charted), do: {named, 0}, else: {"Error: timed out", 1} end}
+        | seal_answers(@seal, @seal, "office-seal")
+      ])
 
       assert {:ok, report} = Install.server(opts)
 
-      assert report.secrets ==
-               Enum.reject(running(dir).secrets, &(&1.kind == :openbao_key))
+      assert Enum.find(report.secrets, &(&1.kind == :openbao_key)) ==
+               %Secret{kind: :openbao_key, place: "ehos-system/office-seal"}
+
+      assert {:warning,
+              "ehosctl could not read OpenBao's key before it changed EHOS, so it cannot tell if the key in ehos-system/office-seal is new.",
+              "Without this key, nobody can read the secret values in OpenBao or in its snapshots. " <>
+                "Make sure that your recovery kit holds it. If you are not sure, write a new recovery kit with `ehosctl server recovery-kit`."} in for(
+               {:progress, event} <- drain(),
+               do: event
+             )
     end
 
     test "names the key of second factors as new when the chart makes its Secret or its key changes",
@@ -2310,15 +2363,17 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) == {:ok, running(dir)}
     end
 
-    test "does not name the chart's own Secret when Helm cannot say which one holds the key of second factors",
+    test "does not name the chart's own Secrets when Helm cannot say which ones hold the keys",
          %{opts: opts, dir: dir} do
       calls = record_calls([{{:helm, ["get", "values", "ehos"]}, {"Error: timed out", 1}}])
 
       assert {:ok, report} = Install.server(opts)
-      assert report.secrets == without_second_factor(running(dir))
+
+      assert report.secrets ==
+               Enum.reject(running(dir).secrets, &(&1.kind in [:openbao_key, :second_factor_key]))
 
       refute Enum.any?(calls.(), fn {_program, args} ->
-               "ehos-governance-second-factor-key" in args
+               "ehos-governance-second-factor-key" in args or "ehos-openbao-seal" in args
              end)
     end
 
@@ -6685,38 +6740,27 @@ defmodule EhosPlatform.InstallTest do
     # migrated the database, and 6 stopped before Helm applied any of it.
     test "cannot tell whether a pending revision is applied when a Deployment names a failed revision's image",
          %{opts: opts, home: home} do
-      # Without the deployed image, the revisions between are not read.
-      for {deployments, between} <- [
-            {[deployment([@digest]), deployment([@failed_digest])], [5]},
-            {[deployment([@failed_digest])], []}
+      for deployments <- [
+            [deployment([@digest]), deployment([@failed_digest])],
+            [deployment([@failed_digest])]
           ] do
-        mock_runs(
-          [
-            {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
-            {"helm", values(@digest)},
-            {"helm", manifest(nil)},
-            {"helm", values(@pending_digest)},
-            {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
-          ] ++ for(_revision <- between, do: {"helm", values(@failed_digest)})
-        )
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@pending_digest)},
+          {"helm", values(@failed_digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
 
         assert Install.installed(opts) ==
-                 {:ok,
-                  %{
-                    pending_upgrade(nil)
-                    | mark: mark(6, "pending-upgrade"),
-                      last: %{
-                        revision: 6,
-                        status: "pending-upgrade",
-                        description: "pending-upgrade at 6",
-                        applied: nil
-                      }
-                  }}
+                 {:ok, pending_at_6(nil)}
 
         assert drain() ==
-                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
-                   [{:kubectl, deployments_read(home)}] ++
-                   for(revision <- between, do: {:helm, pending_values(home, revision)})
+                 Enum.map(
+                   helm_reads(home, 4) ++ [pending_values(home, 6), pending_values(home, 5)],
+                   &{:helm, &1}
+                 ) ++ [{:kubectl, deployments_read(home)}]
       end
     end
 
@@ -6745,20 +6789,20 @@ defmodule EhosPlatform.InstallTest do
           {"helm", values(@digest, first)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest, third)},
-          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}},
-          {"helm", failed}
+          {"helm", failed},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
         ])
 
         assert Install.installed(opts) == {:ok, pending_at_6(applied)}
 
         assert drain() ==
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
-                   [{:kubectl, deployments_read(home)}, {:helm, pending_values(home, 5)}]
+                   [{:helm, pending_values(home, 5)}, {:kubectl, deployments_read(home)}]
       end
     end
 
-    # The pending image running, or no Deployment, says it without the revisions between, which
-    # are not read: one may be unreadable.
+    # The pending image running, or no Deployment, says it without the revisions between, of which
+    # one may be unreadable. It may have changed OpenBao's key, though.
     test "says whether a pending revision is applied without the revisions between, when its image runs or no Deployment is there",
          %{opts: opts, home: home} do
       for {deployments, applied} <- [
@@ -6771,24 +6815,26 @@ defmodule EhosPlatform.InstallTest do
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest)},
+          {"helm", {"Error: timed out\n", 1}},
           {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
         ])
 
-        assert Install.installed(opts) == {:ok, pending_at_6(applied)}
+        assert Install.installed(opts) == {:ok, pending_at_6(applied, :unread)}
 
         assert drain() ==
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 6)], &{:helm, &1}) ++
-                   [{:kubectl, deployments_read(home)}]
+                   [{:helm, pending_values(home, 5)}, {:kubectl, deployments_read(home)}]
       end
     end
 
     # A revision between that names no digest may run any image.
     test "cannot tell whether a pending revision is applied when a revision between names no digest or cannot be read",
          %{opts: opts, home: home} do
-      for last <- [
-            {"helm",
-             {Jason.encode!(%{"image" => %{"repository" => "registry-b.example.com/ehos"}}), 0}},
-            {"helm", {"Error: timed out\n", 1}}
+      for {last, seal} <- [
+            {{"helm",
+              {Jason.encode!(%{"image" => %{"repository" => "registry-b.example.com/ehos"}}), 0}},
+             nil},
+            {{"helm", {"Error: timed out\n", 1}}, :unread}
           ] do
         mock_runs([
           {"helm",
@@ -6796,9 +6842,9 @@ defmodule EhosPlatform.InstallTest do
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
           {"helm", values(@pending_digest)},
-          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}},
           {"helm", values(@failed_digest)},
-          last
+          last,
+          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}
         ])
 
         assert Install.installed(opts) ==
@@ -6810,14 +6856,15 @@ defmodule EhosPlatform.InstallTest do
                         revision: 7,
                         status: "pending-upgrade",
                         description: "pending-upgrade at 7",
-                        applied: nil
+                        applied: nil,
+                        seal: seal
                       }
                   }}
 
         assert drain() ==
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 7)], &{:helm, &1}) ++
-                   [{:kubectl, deployments_read(home)}] ++
-                   Enum.map([pending_values(home, 5), pending_values(home, 6)], &{:helm, &1})
+                   Enum.map([pending_values(home, 5), pending_values(home, 6)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
       end
     end
 
@@ -6834,9 +6881,10 @@ defmodule EhosPlatform.InstallTest do
            )},
           {"helm", values(@digest)},
           {"helm", manifest(nil)},
-          {"helm", values(@pending_digest)},
-          {"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}
-        ] ++ for(_revision <- between, do: {"helm", values(@failed_digest)})
+          {"helm", values(@pending_digest)}
+        ] ++
+          for(_revision <- between, do: {"helm", values(@failed_digest)}) ++
+          [{"kubectl", {Jason.encode!(%{"items" => [deployment([@digest])]}, pretty: true), 0}}]
       )
 
       assert Install.installed(opts) ==
@@ -6848,14 +6896,15 @@ defmodule EhosPlatform.InstallTest do
                       revision: 25,
                       status: "pending-upgrade",
                       description: "pending-upgrade at 25",
-                      applied: false
+                      applied: false,
+                      seal: nil
                     }
                 }}
 
       assert drain() ==
                Enum.map(helm_reads(home, 4) ++ [pending_values(home, 25)], &{:helm, &1}) ++
-                 [{:kubectl, deployments_read(home)}] ++
-                 for(revision <- between, do: {:helm, pending_values(home, revision)})
+                 for(revision <- between, do: {:helm, pending_values(home, revision)}) ++
+                 [{:kubectl, deployments_read(home)}]
     end
 
     # Helm removed the revisions past its history's limit, or there are too many to read.
@@ -6881,7 +6930,8 @@ defmodule EhosPlatform.InstallTest do
                         revision: pending,
                         status: "pending-upgrade",
                         description: "pending-upgrade at #{pending}",
-                        applied: nil
+                        applied: nil,
+                        seal: :unread
                       }
                   }}
 
@@ -6951,7 +7001,8 @@ defmodule EhosPlatform.InstallTest do
                         revision: 1,
                         status: status,
                         description: "#{status} at 1",
-                        applied: applied
+                        applied: applied,
+                        seal: nil
                       }
                   }}
 
@@ -6965,13 +7016,14 @@ defmodule EhosPlatform.InstallTest do
 
     test "cannot tell whether a pending revision is applied when it names the deployed image or cannot be read",
          %{opts: opts, home: home} do
-      for {answers, read_deployments?} <- [
-            {[{"helm", values(@digest)}], false},
-            {[{"helm", {Jason.encode!(%{"installed" => @installed}), 0}}], false},
-            {[{"helm", {"Error: timed out\n", 1}}], false},
-            {[{"helm", {:error, :timeout}}], false},
-            {[{"helm", values(@pending_digest)}, {"kubectl", {"Unable to connect\n", 1}}], true},
-            {[{"helm", values(@pending_digest)}, {"kubectl", {"[]\n", 0}}], true}
+      for {answers, read_deployments?, seal} <- [
+            {[{"helm", values(@digest)}], false, nil},
+            {[{"helm", {Jason.encode!(%{"installed" => @installed}), 0}}], false, nil},
+            {[{"helm", {"Error: timed out\n", 1}}], false, :unread},
+            {[{"helm", {:error, :timeout}}], false, :unread},
+            {[{"helm", values(@pending_digest)}, {"kubectl", {"Unable to connect\n", 1}}], true,
+             nil},
+            {[{"helm", values(@pending_digest)}, {"kubectl", {"[]\n", 0}}], true, nil}
           ] do
         mock_runs(
           [
@@ -6981,7 +7033,7 @@ defmodule EhosPlatform.InstallTest do
           ] ++ answers
         )
 
-        assert Install.installed(opts) == {:ok, pending_upgrade(nil)}
+        assert Install.installed(opts) == {:ok, pending_upgrade(nil, seal)}
 
         kubectl = if read_deployments?, do: [{:kubectl, deployments_read(home)}], else: []
 
@@ -6989,6 +7041,78 @@ defmodule EhosPlatform.InstallTest do
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
                    kubectl
       end
+    end
+
+    # ehos-tools#1811: a rollback past the change would give OpenBao its old key again.
+    test "names the last revision since the deployed one that changed OpenBao's key", %{
+      opts: opts
+    } do
+      own = &Jason.encode!(%{"secrets" => %{"seal" => &1}})
+      given = %{"existingSecret" => "office-seal", "currentKeyId" => "1"}
+      other = %{"existingSecret" => "office-seal", "currentKeyId" => "2"}
+      chart = %{"existingSecret" => "ehos-openbao-seal", "currentKeyId" => "ehos-1"}
+
+      for {running, failed, pending, seal} <- [
+            {given, given, given, nil},
+            {%{}, chart, chart, nil},
+            {given, given, other, 6},
+            {given, other, given, 5},
+            {given, other, other, 6},
+            {given, given, %{}, 6}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", {own.(running), 0}},
+          {"helm", manifest(nil)},
+          {"helm", {own.(pending), 0}},
+          {"helm", {own.(failed), 0}}
+        ])
+
+        assert {:ok, %{last: %{revision: 6, seal: ^seal}, failed_seal: nil}} =
+                 Install.installed(opts)
+      end
+    end
+
+    # What `helm uninstall --keep-history` leaves: OpenBao's data can still need the keys.
+    test "names what an uninstalled release's last revision set for its keys", %{
+      opts: opts,
+      home: home
+    } do
+      set = %{
+        "governance" => %{"secondFactorKey" => %{"existingSecret" => "office-key"}},
+        "secrets" => %{"seal" => %{"existingSecret" => "office-seal"}}
+      }
+
+      chart = %{
+        "secrets" => %{
+          "seal" => %{"existingSecret" => "ehos-openbao-seal", "currentKeyId" => "ehos-1"}
+        }
+      }
+
+      names = [
+        "governance.secondFactorKey.existingSecret=office-key",
+        "secrets.seal.existingSecret=office-seal"
+      ]
+
+      for {values, removed} <- [
+            {set, %{revision: 3, names: names}},
+            {chart, nil},
+            {%{}, nil}
+          ] do
+        mock_helm([
+          history([{2, "superseded"}, {3, "uninstalled"}]),
+          {Jason.encode!(values), 0}
+        ])
+
+        assert {:ok, %{running: :none, removed: ^removed}} = Install.installed(opts)
+
+        assert drain() ==
+                 Enum.map([hd(helm_reads(home, 3)), pending_values(home, 3)], &{:helm, &1})
+      end
+
+      mock_helm([history([{3, "uninstalled"}]), {"Error: timed out\n", 1}])
+      assert {:error, message} = Install.installed(opts)
+      assert to_string(message) =~ "timed out"
     end
 
     # ehos-tools#1850
@@ -8883,7 +9007,7 @@ defmodule EhosPlatform.InstallTest do
   end
 
   # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade.
-  defp pending_upgrade(applied),
+  defp pending_upgrade(applied, seal \\ nil),
     do: %{
       installed(@installed)
       | digest: @digest,
@@ -8892,13 +9016,14 @@ defmodule EhosPlatform.InstallTest do
           revision: 5,
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
-          applied: applied
+          applied: applied,
+          seal: seal
         },
         mark: mark(5, "pending-upgrade")
     }
 
   # What installed/1 reads with revision 4 deployed, 5 failed and 6 left pending-upgrade.
-  defp pending_at_6(applied),
+  defp pending_at_6(applied, seal \\ nil),
     do: %{
       pending_upgrade(nil)
       | mark: mark(6, "pending-upgrade"),
@@ -8906,7 +9031,8 @@ defmodule EhosPlatform.InstallTest do
           revision: 6,
           status: "pending-upgrade",
           description: "pending-upgrade at 6",
-          applied: applied
+          applied: applied,
+          seal: seal
         }
     }
 
@@ -9079,6 +9205,7 @@ defmodule EhosPlatform.InstallTest do
       external_under_development: nil,
       warnings: [],
       failed_seal: nil,
+      removed: nil,
       unchecked: [],
       revision: if(running != :none, do: 1),
       last: nil,
