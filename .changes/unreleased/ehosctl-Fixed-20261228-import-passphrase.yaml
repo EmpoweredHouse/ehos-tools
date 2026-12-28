@@ -6,6 +6,8 @@ body: |-
       `--force` does, and prints how to read it and how to remove it. If it cannot keep it apart, it
       writes nothing to the keychain. In `--json`, `kept_state_passphrase_as` gives the name of that
       passphrase also without `--force`.
+      With `--force`, `import` says to remove the passphrase that it kept apart only if no other
+      folder or copy needs it.
       `ehosctl server down` prints the command that removes the passphrase from the keychain only
       if `down` used that passphrase.
 time: 2026-12-28T19:30:00.000000+01:00

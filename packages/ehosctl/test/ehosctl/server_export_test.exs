@@ -1302,7 +1302,8 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
                  "the earlier passphrase for the name office, which does not open this copy. " <>
-                 "Remove it, so that `ehosctl server` does not read it: " <>
+                 "Remove it before you import office again, so that `ehosctl server` does not read it. " <>
+                 "After another import, this command removes the passphrase of that import: " <>
                  "security delete-generic-password -s ehosctl-state-passphrase -a office"
 
       assert stdout =~
@@ -1496,17 +1497,17 @@ defmodule Ehosctl.ServerExportTest do
                {0,
                 """
                 ✓ ehosctl imported the installation office.
-                  Directory          ~/.ehos/office
-                  Exported by        jan
-                  Exported           3 December 2026, 10:00 UTC
-                  Kept               ~/.ehos/#{kept}
-                  State passphrase   Kept in macOS's keychain
-                  Its passphrase     In macOS's keychain, as #{kept}
+                  Directory            ~/.ehos/office
+                  Exported by          jan
+                  Exported             3 December 2026, 10:00 UTC
+                  Kept                 ~/.ehos/#{kept}
+                  State passphrase     Kept in macOS's keychain
+                  Earlier passphrase   In macOS's keychain, as #{kept}
 
-                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints. It can be of another folder that you moved before:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
 
-                If you remove the folder that was moved, remove the passphrase of that installation too:
+                If you remove the folder that was moved, and no other folder or copy needs that passphrase, remove the passphrase too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
@@ -1612,14 +1613,14 @@ defmodule Ehosctl.ServerExportTest do
                {0,
                 """
                 ✓ ehosctl imported the installation office.
-                  Directory          ~/.ehos/office
-                  Exported by        jan
-                  Exported           3 December 2026, 10:00 UTC
-                  Kept               ~/.ehos/#{kept}
-                  State passphrase   Kept in macOS's keychain
-                  Its passphrase     In macOS's keychain, as #{kept}
+                  Directory            ~/.ehos/office
+                  Exported by          jan
+                  Exported             3 December 2026, 10:00 UTC
+                  Kept                 ~/.ehos/#{kept}
+                  State passphrase     Kept in macOS's keychain
+                  Earlier passphrase   In macOS's keychain, as #{kept}
 
-                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, remove its passphrase too.
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another folder that you moved before. If you remove the folder that was moved, and no other folder or copy needs that passphrase, remove the passphrase too.
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
 
@@ -1663,7 +1664,7 @@ defmodule Ehosctl.ServerExportTest do
       {0, stdout, ""} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
 
-      assert stdout =~ "  Its passphrase     In macOS's keychain, as #{kept}\n"
+      assert stdout =~ "  Earlier passphrase   In macOS's keychain, as #{kept}\n"
     end
 
     test "with --force, moves nothing when the keychain keeps a passphrase under the new name",
@@ -1795,7 +1796,8 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
                  "the earlier passphrase for the name office, which does not open this copy. " <>
-                 "Remove it, so that `ehosctl server` does not read it: " <>
+                 "Remove it before you import office again, so that `ehosctl server` does not read it. " <>
+                 "After another import, this command removes the passphrase of that import: " <>
                  "security delete-generic-password -s ehosctl-state-passphrase -a office"
 
       # Where the moved installation's passphrase is, although the copy's was not kept.

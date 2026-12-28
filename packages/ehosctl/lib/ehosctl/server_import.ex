@@ -672,7 +672,9 @@ defmodule Ehosctl.ServerImport do
   end
 
   # The keychain still holds the earlier passphrase under the name of this copy. That one is kept
-  # under another name too, so the item under `name` is only a copy of it, and removing it is safe.
+  # under another name too, so the item under `name` is only a copy of it, and removing it is safe
+  # until another import writes its own passphrase there: the command names the item, not the
+  # passphrase, so the advice says when it stops being safe.
   defp stale(:none, _name), do: ""
 
   defp stale({_moved_or_earlier, _as}, name) do
@@ -680,16 +682,18 @@ defmodule Ehosctl.ServerImport do
       " The keychain still holds the earlier passphrase for the name #{name}, which does not " <>
         "open this copy."
 
-    said <> stale_removed(Ehosctl.StatePassphrase.current().commands(name))
+    said <> stale_removed(name, Ehosctl.StatePassphrase.current().commands(name))
   end
 
-  defp stale_removed(%{remove: remove}) do
+  defp stale_removed(name, %{remove: remove}) do
     if Output.pastable?(remove),
-      do: " Remove it, so that `ehosctl server` does not read it: #{remove}",
+      do:
+        " Remove it before you import #{name} again, so that `ehosctl server` does not read it. " <>
+          "After another import, this command removes the passphrase of that import: #{remove}",
       else: ""
   end
 
-  defp stale_removed(nil), do: ""
+  defp stale_removed(_name, nil), do: ""
 
   # The sender writes the manifest: a value with a character a terminal would act on, such as an
   # escape sequence, is not known rather than shown (ehos-tools#1392).
@@ -832,13 +836,7 @@ defmodule Ehosctl.ServerImport do
 
   defp passphrase_value({:ok, where, :none}), do: [{"State passphrase", "Kept in #{where}"}]
 
-  defp passphrase_value({:ok, where, {:moved, as}}),
-    do: [
-      {"State passphrase", "Kept in #{where}"},
-      {"Its passphrase", "In #{where}, as #{as}"}
-    ]
-
-  defp passphrase_value({:ok, where, {:earlier, as}}),
+  defp passphrase_value({:ok, where, {_moved_or_earlier, as}}),
     do: [
       {"State passphrase", "Kept in #{where}"},
       {"Earlier passphrase", "In #{where}, as #{as}"}
@@ -851,6 +849,9 @@ defmodule Ehosctl.ServerImport do
   # folder, since nothing else does (ehos-tools#1389, ehos-tools#1451).
   # Said whether or not the copy's passphrase was kept: the moved installation's is where it is
   # either way, and only these lines say so.
+  # ehosctl cannot tell whether that passphrase opens the moved folder. An import that could not
+  # keep an earlier one apart left it under the name, and it can be the only one of a folder that
+  # was moved by hand: the advice never says to remove it with the moved folder alone.
   defp moved_said(%{previous: {:moved, as}}),
     do: kept_apart_said(Ehosctl.StatePassphrase.current().commands(as))
 
@@ -882,11 +883,13 @@ defmodule Ehosctl.ServerImport do
     do: [
       Output.commands(
         "If you put the installation that was there back in its place, set " <>
-          "EHOS_STATE_PASSPHRASE to the passphrase that this prints:",
+          "EHOS_STATE_PASSPHRASE to the passphrase that this prints. It can be of another " <>
+          "folder that you moved before:",
         [read]
       ),
       Output.commands(
-        "If you remove the folder that was moved, remove the passphrase of that installation too:",
+        "If you remove the folder that was moved, and no other folder or copy needs that " <>
+          "passphrase, remove the passphrase too:",
         [remove]
       )
     ]
@@ -897,8 +900,9 @@ defmodule Ehosctl.ServerImport do
   defp kept_apart_said(_commands, false),
     do: [
       "If you put the installation that was there back in its place, set " <>
-        "EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, " <>
-        "remove its passphrase too."
+        "EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another " <>
+        "folder that you moved before. If you remove the folder that was moved, and no other " <>
+        "folder or copy needs that passphrase, remove the passphrase too."
     ]
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
