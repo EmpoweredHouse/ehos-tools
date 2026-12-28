@@ -79,6 +79,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
               ✓ The keys of the recovery kit are in office.
                 The Secret ehos-system/#{@seal} holds OpenBao's key of the kit. OpenBao started with it, and is unsealed.
                 The Secret ehos-system/#{@factor} holds the kit's key of second factors. The key is right: it reads the phone that was added last.
+                The kit holds no pseudonym key of the role ei. If that role ran on an earlier server, look for its key in another kit, as the page of this command says.
 
               ! The cluster keeps each key that ehosctl replaced.
                 ehos-system/#{@kept_seal}
@@ -649,15 +650,36 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         assert stdout =~ "office has the keys of the recovery kit already."
 
         assert stdout =~
-                 "The Secret ehos-system/#{name} holds the pseudonym key of the kit already."
+                 "The Secret ehos-system/#{name} holds the pseudonym key of the kit already. The " <>
+                   "role ei reads it only when it starts."
+
+        refute stdout =~ "The kit holds no pseudonym key"
 
         assert FakeKeyCluster.changes(cluster) == []
       end
     end
 
     test "that its Secret does not hold is not written, and is named", %{sealed: file} do
-      for secret <- [%{}, %{@pseudonym => %{"key" => @other_pseudonym_key}}] do
-        cluster = others_in_place(secret)
+      on = %{values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":true}})}
+      other = %{@pseudonym => %{"key" => @other_pseudonym_key}}
+
+      keep_off =
+        "If EHOS took the key of the kit last, keep the role ei off until that key is back."
+
+      last_copy =
+        "Find that out before you stop or restart the role ei: its pods can hold the last copy " <>
+          "of that key."
+
+      for {secret, state, first} <- [
+            {%{}, %{}, keep_off},
+            {other, %{}, keep_off},
+            {other, on,
+             "If EHOS took the key of the kit last, turn the role ei off until that key is back, " <>
+               "as the page of `ehosctl install` says."},
+            {%{}, on, last_copy},
+            {%{@pseudonym => %{"key" => ""}}, on, last_copy}
+          ] do
+        cluster = others_in_place(secret, state)
         answer([])
 
         {1, "", stderr} = restore(file)
@@ -666,9 +688,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         assert stderr =~
                  "The Secret ehos-system/#{@pseudonym} does not hold the pseudonym key of the kit. " <>
                    "This command does not write that key, because it cannot see which key EHOS " <>
-                   "took last. If EHOS took the key of the kit last, keep the role ei off until " <>
-                   "that key is back. The page of `ehosctl server recovery-kit` says how to put " <>
-                   "it back by hand. If you replaced the key on purpose, change nothing."
+                   "took last. #{first} The page of `ehosctl server recovery-kit` says how to put " <>
+                   "the key of the kit back by hand. If you replaced that key on purpose, do not " <>
+                   "put it back. ehosctl restored no data. Restore OpenBao's snapshot and the " <>
+                   "databases by hand"
 
         {1, "", stderr} = restore(file, ["--json"])
         assert %{"error" => %{"keys" => keys}} = JSON.decode!(stderr)
@@ -682,6 +705,15 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
         assert FakeKeyCluster.changes(cluster) == []
       end
+    end
+
+    test "is not the last step while another key is not in place", %{sealed: file} do
+      cluster()
+      answer(["n", "n"])
+
+      {1, "", stderr} = restore(file)
+      assert stderr =~ "does not hold the pseudonym key of the kit."
+      refute stderr =~ "ehosctl restored no data."
     end
   end
 
@@ -959,7 +991,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   end
 
   # OpenBao and governance run with the keys of the kit, and `secret` is all that differs.
-  defp others_in_place(secret, state \\ %{}) do
+  defp others_in_place(secret, state) do
     cluster(
       Map.merge(state, %{
         secrets:

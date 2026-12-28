@@ -26,6 +26,9 @@ ehosctl server restore-keys ehos-office-recovery-kit-2026-12-28.age --installati
   ([Give the state passphrase](server.md#give-the-state-passphrase)) and your SSH key. `--ssh-key`
   gives another key than the usual one.
 
+If the role `ei` ran on the old server, keep it [off](install.md#run-the-role-ei) until its pseudonym key
+is back. The command says [whether it is](#what-the-command-does-with-the-pseudonym-key).
+
 If you restore a lost installation, first restore the data:
 
 1. Restore the backup of the governance database. `ehosctl server backup` can have written it
@@ -33,9 +36,6 @@ If you restore a lost installation, first restore the data:
 2. Force the snapshot of OpenBao into the new installation
    ([Back up and restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
    OpenBao needs the key of that snapshot after its next restart.
-
-If the kit holds the pseudonym key of the role `ei`, keep that role [off](install.md#run-the-role-ei)
-until the key is back ([What the command does with the pseudonym key](#what-the-command-does-with-the-pseudonym-key)).
 
 `ehosctl server up` and `ehosctl install` can tell you to write a new recovery kit. Keep the old
 kit, and write the new one after you put the keys back.
@@ -149,15 +149,25 @@ the role reads:
 | The Secret | What ehosctl does |
 | --- | --- |
 | The key of the kit | It says that the Secret holds the key already |
-| Another key, or no Secret | It says that the Secret does not hold the key, and the exit code is 1 |
+| Another key, or no key | It says that the Secret does not hold the key, and the exit code is 1 |
+
+> **If the role runs and the Secret has no key, do not stop or restart the role.** Its pods can hold the
+> last copy of the key that EHOS took last. First find out which key that is.
 
 If the Secret does not hold the key of the kit, find out which key EHOS took last
 ([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)):
 
-- **EHOS took the key of the kit last.** Keep the role [off](install.md#run-the-role-ei) until you put
-  that key back by hand ([Take a key from the file without ehosctl](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)).
+- **EHOS took the key of the kit last.** Turn the role [off](install.md#run-the-role-ei), or keep it off,
+  until you put that key back by hand
+  ([Take a key from the file without ehosctl](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)).
   Then run `ehosctl server restore-keys` again.
 - **You replaced the key on purpose, for example because it leaked.** Do not put the key of the kit back.
+
+The role reads the key only when it starts. If you write the key in the Secret that the role uses
+already, restart the role.
+
+A kit from before the role first ran holds no pseudonym key. If the other keys are in place, ehosctl says
+so, and the exit code is 0. If the role ran on an earlier server, look for its key in another kit.
 
 ## The keys that ehosctl replaced
 
@@ -174,9 +184,9 @@ kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-sys
 
 ## If a key is in a Secret of your own
 
-The chart can take a key from a Secret that you made
+The chart can take OpenBao's key and the key of second factors from Secrets that you made
 ([Keep the other keys of EHOS in Secrets of your own](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
-ehosctl does not write that Secret. If the Secret holds the key of the kit already, ehosctl says so. It does
+ehosctl does not write such a Secret. If the Secret holds the key of the kit already, ehosctl says so. It does
 not ask OpenBao or governance. If not, ehosctl prints a command that puts the key of the kit in that
 Secret. Run it in bash or zsh. The command writes no key to a file. If the Secret is there, the command first
 copies it to `<name>-before-restore`. If that copy exists already, the command stops and changes

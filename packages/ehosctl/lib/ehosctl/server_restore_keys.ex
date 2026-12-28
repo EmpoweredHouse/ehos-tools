@@ -31,6 +31,7 @@ defmodule Ehosctl.ServerRestoreKeys do
   alias EhosPlatform.Install
 
   @header "age-encryption.org/v1\n"
+  @no_data "ehosctl restored no data."
 
   @impl Ehosctl.Command
   def name, do: :"restore-keys"
@@ -318,20 +319,37 @@ defmodule Ehosctl.ServerRestoreKeys do
     with {:ok, secret} <- KeySecret.read(run.target, name) do
       if RestoredKey.holds?(secret, RestoredKey.fields(run, :ei_pseudonym)),
         do: {:ok, %{part | result: :unchanged, said: [pseudonym_in_place(name)]}},
-        else: {:ok, %{part | said: [pseudonym_refused(name)]}}
+        else: {:ok, %{part | said: [pseudonym_refused(name, first(run.names.ei, secret))]}}
     end
   end
 
   defp pseudonym_in_place(name),
-    do: "The Secret #{KeySecret.place(name)} holds the pseudonym key of the kit already."
+    do:
+      "The Secret #{KeySecret.place(name)} holds the pseudonym key of the kit already. The role " <>
+        "ei reads it only when it starts."
 
-  defp pseudonym_refused(name),
+  defp pseudonym_refused(name, first),
     do:
       "The Secret #{KeySecret.place(name)} does not hold the pseudonym key of the kit. This " <>
-        "command does not write that key, because it cannot see which key EHOS took last. If EHOS " <>
-        "took the key of the kit last, keep the role ei off until that key is back. The page of " <>
-        "`ehosctl server recovery-kit` says how to put it back by hand. If you replaced the key " <>
-        "on purpose, change nothing."
+        "command does not write that key, because it cannot see which key EHOS took last. " <>
+        "#{first} The page of `ehosctl server recovery-kit` says how to put the key of the kit " <>
+        "back by hand. If you replaced that key on purpose, do not put it back."
+
+  # What to do about the role before the key: `ei?` says whether it runs, and `secret` is what it
+  # reads the key from. A role with another key takes the reads of its recipients. With no key
+  # there, its pods can hold the last copy of one, as `EhosPlatform.RecoveryKey.lacking/1` says.
+  defp first(false, _secret),
+    do: "If EHOS took the key of the kit last, keep the role ei off until that key is back."
+
+  defp first(true, %{data: %{"key" => <<_byte, _more::binary>>}}),
+    do:
+      "If EHOS took the key of the kit last, turn the role ei off until that key is back, as the " <>
+        "page of `ehosctl install` says."
+
+  defp first(true, _no_key),
+    do:
+      "Find that out before you stop or restart the role ei: its pods can hold the last copy of " <>
+        "that key."
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor
@@ -389,7 +407,8 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp not_in_place(parts, name, message) do
     said =
       ["ehosctl did not put every key of the recovery kit in place in #{name}."] ++
-        Enum.flat_map(parts, & &1.said) ++ [message] ++ kept_said(kept(parts))
+        Enum.flat_map(parts, & &1.said) ++
+        [message] ++ kept_said(kept(parts)) ++ no_data(parts, message)
 
     {:error, :failed,
      Failure.new(said |> Enum.reject(&is_nil/1) |> Enum.join(" "),
@@ -397,6 +416,15 @@ defmodule Ehosctl.ServerRestoreKeys do
        to_do: Enum.flat_map(parts, & &1.to_do)
      ), json(parts, name)}
   end
+
+  # With a kit that holds the pseudonym key, a new server gets this answer first: the keys that the
+  # command writes are in place, and the data is next, as after exit code 0.
+  defp no_data(parts, nil) do
+    written = Enum.reject(parts, &(&1.key == :ei_pseudonym))
+    if Enum.all?(written, &RestoredKey.in_place?/1), do: [@no_data <> " " <> data()], else: []
+  end
+
+  defp no_data(_parts, _message), do: []
 
   defp advice(parts) do
     if Enum.any?(parts, &(&1.to_do != [])),
@@ -425,9 +453,20 @@ defmodule Ehosctl.ServerRestoreKeys do
     Output.lines(
       [Output.outcome(ending(parts), outcome(parts, name))] ++
         Enum.map(parts, &["  ", said(&1)]) ++
+        no_pseudonym(parts) ++
         kept_values(kept(parts)) ++
-        ["", Output.warning("ehosctl restored no data.", data())]
+        ["", Output.warning(@no_data, data())]
     )
+  end
+
+  # The kit can be from before the role first ran, and the chart gives a new server another key.
+  defp no_pseudonym(parts) do
+    if Enum.any?(parts, &(&1.key == :ei_pseudonym)),
+      do: [],
+      else: [
+        "  The kit holds no pseudonym key of the role ei. If that role ran on an earlier server, " <>
+          "look for its key in another kit, as the page of this command says."
+      ]
   end
 
   defp said(part), do: part.said |> Enum.reject(&is_nil/1) |> Enum.join(" ")
