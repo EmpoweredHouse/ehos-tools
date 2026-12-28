@@ -394,7 +394,12 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   } do
     File.write!(file, "the kit before")
     factors = "ehos-governance-second-factor-key"
-    changed = "A key of the installation changed while this command ran."
+
+    changed =
+      "A key of the installation, the role ei or the record of the last kit changed while this " <>
+        "command ran."
+
+    last_kit = secret(%{"ei-pseudonym-sha256" => sha256(@pseudonym_key)})
 
     with_pseudonyms = %{
       :values => @with_ei,
@@ -408,7 +413,9 @@ defmodule Ehosctl.ServerRecoveryKitTest do
           # The role ei first ran, with its key and without it, and then lost the key.
           {%{}, with_pseudonyms, changed},
           {%{}, %{values: @with_ei}, changed},
-          {with_pseudonyms, %{values: @with_ei}, changed}
+          {with_pseudonyms, %{values: @with_ei}, changed},
+          # Another person wrote a kit without the key that the last one holds.
+          {%{"ehos-recovery-kit" => last_kit}, %{}, changed}
         ] do
       mock_cluster(before)
 
@@ -591,8 +598,8 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   @secrets ["ehos-openbao-seal", "ehos-governance-second-factor-key", "ehos-ei-pseudonym-key"]
 
   # The cluster in a rotation of OpenBao's key, with no role `ei`. `answers` replaces what Helm gives
-  # for `:values`, and what kubectl prints for a Secret, or for the `:record`, whose fields the test
-  # gets.
+  # for `:values`, and what kubectl prints for a Secret, or when it writes the `:record`, whose fields
+  # the test gets.
   defp mock_cluster(answers \\ %{}) do
     test = self()
 
@@ -609,7 +616,9 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   end
 
   defp kubectl(nil, args, answers, test) do
-    if "get" in args, do: {"", 0}, else: recorded(args, answers, test)
+    if "get" in args,
+      do: Map.get(answers, "ehos-recovery-kit", {"", 0}),
+      else: recorded(args, answers, test)
   end
 
   defp kubectl("ehos-openbao-seal" = name, _args, answers, _test),

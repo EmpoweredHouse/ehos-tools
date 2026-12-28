@@ -173,7 +173,8 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the
   # keys are read again last before the file takes its name. `read` is what `keys/1` gave first,
-  # what it said of a key that is missing too: the role ei can start or stop meanwhile.
+  # what it said of a key that is missing too: the role ei can start or stop meanwhile, and another
+  # person can write a kit, whose record then says less of that key.
   defp same_keys(read, cluster) do
     case keys(cluster) do
       ^read ->
@@ -181,8 +182,9 @@ defmodule Ehosctl.ServerRecoveryKit do
 
       {:ok, _keys, _lacking} ->
         {:error, :failed,
-         "A key of the installation changed while this command ran. ehosctl wrote no recovery " <>
-           "kit. When no install or upgrade of EHOS runs, run the command again."}
+         "A key of the installation, the role ei or the record of the last kit changed while this " <>
+           "command ran. ehosctl wrote no recovery kit. When no install or upgrade of EHOS runs, " <>
+           "run the command again."}
 
       refused ->
         refused
