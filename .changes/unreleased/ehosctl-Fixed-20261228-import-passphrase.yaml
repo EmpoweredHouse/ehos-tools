@@ -9,7 +9,8 @@ body: |-
       With `--force`, `import` says to remove the passphrase that it kept apart only if no other
       folder or copy needs it.
       `ehosctl server down` prints the command that removes the passphrase from the keychain only
-      if `down` used that passphrase.
+      if `down` used that passphrase. `import`, `down`, `up` and `adopt` say not to run such a
+      command after another import of that name: it then removes the passphrase of that import.
 time: 2026-12-28T19:30:00.000000+01:00
 custom:
     Breaking: "No"

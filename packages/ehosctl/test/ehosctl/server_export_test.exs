@@ -1673,6 +1673,33 @@ defmodule Ehosctl.ServerExportTest do
       refute stdout =~ "does not open this copy"
     end
 
+    test "with --force, writes nothing under the name when the keychain stops answering after the folder moved",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_kept_apart(kept, @passphrase)
+      # The name holds the copy's own passphrase, which ehosctl can no longer read.
+      mock_get("office", {:error, "the keychain is locked"})
+      stub_keychain()
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert stdout =~
+               "ehosctl cannot read whether the keychain keeps an earlier passphrase for the " <>
+                 "name office: the keychain is locked. ehosctl wrote nothing there."
+
+      assert stdout =~
+               "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
+
+      refute stdout =~ "does not open this copy"
+      refute stdout =~ "-a office\n"
+    end
+
     test "with --force, moves nothing when the keychain keeps a passphrase under the new name",
          %{giver: giver, receiver: receiver, age: age} do
       file = exported(giver, age)

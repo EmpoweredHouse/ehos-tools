@@ -399,7 +399,8 @@ defmodule Ehosctl.ServerImport do
     to_do(
       said <>
         " The state passphrase that the keychain had for its name is in #{store.where()} as " <>
-        "#{as}. ehosctl could not read the same passphrase under the name #{name}, which `ehosctl server` reads. Keep it. If " <>
+        "#{as}. ehosctl could not read the same passphrase " <>
+        "under the name #{name}, which `ehosctl server` reads. Keep it. If " <>
         "`ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
       store.commands(as),
@@ -614,7 +615,7 @@ defmodule Ehosctl.ServerImport do
     case earlier_passphrase(previous, name, passphrase) do
       {:kept, earlier} -> {earlier, {:ok, Ehosctl.StatePassphrase.current().where(), earlier}}
       {:ok, earlier} -> {earlier, put_passphrase(earlier, name, passphrase)}
-      {:error, why} -> {:none, {:error, why}}
+      {:error, earlier, why} -> {earlier, {:error, why}}
     end
   end
 
@@ -625,12 +626,13 @@ defmodule Ehosctl.ServerImport do
   # keychain can still have a passphrase for the name, of a folder that was removed or moved by hand.
   # It may be the only copy, so `put` replaces it only once it is kept apart. The copy is in its
   # place already: a keychain that does not answer, as on a Linux computer with no session, does not
-  # stop the import. A name that holds the copy's passphrase already is not written again: if that
-  # write failed, ehosctl would say to remove the passphrase that opens the copy.
+  # stop the import. A name that holds the copy's passphrase already, or that cannot be read, is not
+  # written: if that write failed, ehosctl would say to remove the passphrase that opens the copy.
   defp earlier_passphrase({:moved, _as} = previous, name, passphrase) do
     case Ehosctl.StatePassphrase.current().get(name) do
       {:ok, ^passphrase} -> {:kept, previous}
-      _another -> {:ok, previous}
+      {:error, message} -> {:error, previous, not_read_said(name, message)}
+      _another_or_none -> {:ok, previous}
     end
   end
 
@@ -641,14 +643,14 @@ defmodule Ehosctl.ServerImport do
       :none -> {:ok, :none}
       {:ok, ^passphrase} -> {:kept, :none}
       {:ok, earlier} -> earlier_apart(store, name, earlier)
-      {:error, message} -> {:error, not_read_said(name, message)}
+      {:error, message} -> {:error, :none, not_read_said(name, message)}
     end
   end
 
   defp earlier_apart(store, name, earlier) do
     case kept_apart(store, earlier, before_import(name)) do
       {:ok, {:moved, as}} -> {:ok, {:earlier, as}}
-      {:error, message} -> {:error, not_replaced_said(name, message)}
+      {:error, message} -> {:error, :none, not_replaced_said(name, message)}
     end
   end
 
