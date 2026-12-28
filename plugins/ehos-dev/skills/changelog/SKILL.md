@@ -25,8 +25,8 @@ disagree, the repository is right and this skill is fixed.
    `changie new` asks for each field. Each repository pins changie for mise, in `mise.toml` or
    `.tool-versions`.
    - **eh-os**: the package is `ehos`.
-   - **ehos-tools**: a change to `ehos_platform` that `ehosctl` ships names both
-     (`--projects ehos_platform,ehosctl`).
+   - **ehos-tools**: a change to `ehos_platform` or `ehos_tunnel` that `ehosctl` ships names
+     that package and `ehosctl` (`--projects ehos_tunnel,ehosctl`).
    - **ehos_contract**: one of its four packages, and every kind asks one more field: add
      `--custom MovesVerdict=<Yes|No>`, or changie refuses the fragment. `Yes` is a change that can
      move a verdict, what the conformance report or the dashboard prints; its line starts with
