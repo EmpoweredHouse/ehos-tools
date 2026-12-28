@@ -172,8 +172,8 @@ defmodule Ehosctl.ServerRestoreKeys do
          do: {:error, message |> PlatformReport.failure() |> sentence()}
   end
 
-  # The names are read again while the installation's Lease is held, which stops every install, so
-  # Helm must not wait there on a tunnel that no longer answers.
+  # The names are read again while the installation's Lease is held, which stops every install
+  # and backup, so Helm must not wait there on a tunnel that no longer answers.
   defp within_a_minute do
     clock = Ehosctl.Clock.current()
     [clock: clock, deadline: clock.monotonic() + 60_000]

@@ -277,6 +277,7 @@ defmodule Ehosctl.ServerExportAgeTest do
     stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
     stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
     stub_virtual_clock()
+    Ehosctl.FakeLease.stub()
     before = Ehosctl.FakeKeyCluster.secrets(cluster)
 
     mock_terminal(age, ["another passphrase"])

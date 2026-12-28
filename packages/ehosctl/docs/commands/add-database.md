@@ -99,13 +99,13 @@ works. To change the value later, see
 6. It asks before it writes. `--yes` answers the question. With no answer, `ehosctl` changes
    nothing. Without `--yes`, standard input must be a terminal, or `ehosctl` refuses before it
    reads anything.
-7. It takes the lock of the installation, a Lease in the cluster. While another install of the
-   installation holds it, from any computer, `ehosctl` refuses and writes nothing. The refusal
-   says who holds the lock and until when. Run the command again once that install ended. The
-   lock is held until the command ends. If a computer whose clock is ahead of this one holds the
-   lock, the refusal gives the `kubectl` command that deletes it. Run it only when you know that
-   the install on that computer ended. Kubernetes refuses the delete once that install renewed
-   the lock again.
+7. It takes the lock of the installation, a Lease in the cluster. While another `ehosctl` command,
+   such as `install` or `server backup`, holds it, from any computer, `ehosctl` refuses and writes
+   nothing. The refusal says who holds the lock and until when. Run the command again once that
+   command ended. The lock is held until the command ends. If a computer whose clock is ahead of
+   this one holds the lock, the refusal gives the `kubectl` command that deletes it. Run it only
+   when you know that the command on that computer ended. Kubernetes refuses the delete once that
+   command renewed the lock again.
 8. It reads the Helm release again. If another command installed or upgraded EHOS before this
    read, `ehosctl` refuses and writes nothing. Run the command again.
 9. It reads the Secret `ehos-external-<name>` in the namespace `ehos-data`. If `ehosctl` did not

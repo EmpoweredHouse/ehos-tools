@@ -27,7 +27,8 @@ ehosctl server restore-keys ehos-office-recovery-kit-2026-12-28.age --installati
 
 If you restore a lost installation, first restore the data:
 
-1. Restore the backup of the governance database.
+1. Restore the backup of the governance database. `ehosctl server backup` can have written it
+   ([Open a copy](server-backup.md#open-a-copy)).
 2. Force the snapshot of OpenBao into the new installation
    ([Back up and restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
    OpenBao needs the key of that snapshot after its next restart.
@@ -178,8 +179,9 @@ If another program writes that Secret from a store of your own, change the key i
 - The check of the key of second factors reads one phone, the one that a person added last.
 - The command writes no key to the disk of this computer or of the server. The cluster keeps its
   Secrets on the disk of the server, encrypted by k3s.
-- While the command writes, no `ehosctl install` or `upgrade` runs. It cannot stop a person who changes
-  the cluster with Helm. If a Secret changed after the question, ehosctl does not write to it.
+- While the command writes, no `ehosctl install`, `upgrade` or `server backup` runs, from any
+  computer. If one of them runs already, the command does not change the key. Run it again when the
+  other command ended. It cannot stop a person who changes the cluster with Helm. If a Secret changed after the question, ehosctl does not write to it.
 
 ## JSON
 

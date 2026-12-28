@@ -2,8 +2,8 @@ defmodule Ehosctl.RestoredKey do
   @moduledoc """
   What the two parts of `ehosctl server restore-keys` share (T-66), `Ehosctl.RestoredOpenBao` and
   `Ehosctl.RestoredSecondFactor`: what each is given, what each answers, its question, and the
-  installation's Lease that each holds while it writes, so that no install or upgrade of EHOS
-  runs at the same time.
+  installation's Lease that each holds while it writes, so that no install, upgrade or
+  backup of EHOS runs at the same time.
   """
 
   alias Ehosctl.KeySecret
@@ -136,9 +136,16 @@ defmodule Ehosctl.RestoredKey do
     end
   end
 
-  @doc "`:ok` while this run holds the Lease, asked before each step that changes the cluster."
+  @doc """
+  `:ok` while this run holds the Lease, asked before each step that changes the cluster. It asks the
+  cluster too: after a Mac slept, the clock of this computer alone can still say yes.
+  """
   @spec still_held(Ehosctl.InstallLease.t()) :: :ok | {:error, String.t()}
-  def still_held(lease), do: Ehosctl.InstallLease.check(lease)
+  def still_held(lease) do
+    with :ok <- Ehosctl.InstallLease.check(lease),
+         {:error, _kind, message} <- Ehosctl.InstallLease.confirm(lease),
+         do: {:error, Ehosctl.Failure.sentence(message)}
+  end
 
   @doc """
   The answer of a step that ran after the keys in `kept` were kept: an error names them too.

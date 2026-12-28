@@ -1684,6 +1684,13 @@ defmodule EhosPlatform.Install do
             | nil
         }
 
+  @typedoc "What `what_runs/1` reads: three fields of `t:installed/0`."
+  @type what_runs :: %{
+          running: :none | :unknown | %{String.t() => String.t()},
+          digest: String.t() | nil,
+          last: %{revision: pos_integer(), status: String.t(), description: String.t()} | nil
+        }
+
   @typedoc """
   The release's last revision, whatever its status: its `:revision`, `:status` and Helm's
   `:updated` time, or `nil` when there is no release. Any install, upgrade, rollback or
@@ -1770,6 +1777,23 @@ defmodule EhosPlatform.Install do
         error
     end
   end
+
+  @doc """
+  What runs, and nothing of its settings: `installed/1`'s `:running` and `:digest`, and in `:last`
+  the last revision when it is not the one that runs, without `:applied`. For a caller that
+  installs nothing, such as a backup: it reads no revision after the deployed one, so it answers
+  also when `installed/1` cannot read one that failed. Options as `installed/1`'s.
+  """
+  @spec what_runs(keyword()) :: {:ok, what_runs()} | {:error, Failure.message()}
+  def what_runs(opts) do
+    with {:ok, %{values: values, last: last}} <- deployed(opts),
+         do: {:ok, values |> what_ran() |> Map.put(:last, last)}
+  end
+
+  defp what_ran(nil), do: %{running: :none, digest: nil}
+
+  defp what_ran(values),
+    do: %{running: running(values), digest: recorded_digest(at(values, ["image", "digest"]))}
 
   @doc """
   The key of second factors (eh-os D-257) the installation runs with, as a secret to report, for

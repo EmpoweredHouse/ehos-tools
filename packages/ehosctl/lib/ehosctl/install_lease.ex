@@ -1,10 +1,11 @@
 defmodule Ehosctl.InstallLease do
   @moduledoc """
-  The installation's Lease (T-58): every command that installs EHOS's chart holds it from after
-  its question until its work on the cluster ends, and `ehosctl server restore-keys` while it
-  writes a key, so that two installs of one installation, from two computers, never run at once.
-  What only reads after that, such as `Ehosctl.RecoveryCheck.compared/3`, runs once the Lease is
-  free. A second install is refused before it changes anything.
+  The installation's Lease (T-58, T-65): every command that installs EHOS's chart holds it from
+  after its question until its work on the cluster ends, `server backup` while it copies the
+  database, and `server restore-keys` while it writes a key, so that two of them never run at once
+  on one installation, from two computers. The second is refused before it changes anything, or
+  before it changes that key for `restore-keys`, which takes the Lease for each key. What only reads
+  after an install, such as `Ehosctl.RecoveryCheck.compared/3`, runs once the Lease is free.
 
   `held/3` takes the Lease, runs the command's work and frees it, however the work ends. While
   the work runs, a process of its own renews the Lease every 30 seconds for 120. The platform
@@ -74,8 +75,32 @@ defmodule Ehosctl.InstallLease do
        else:
          {:error,
           "This run lost the installation's Lease: it could not renew it in time, and another " <>
-            "install may run now."}
+            "ehosctl command may run now."}
   end
+
+  @doc """
+  `:ok` when the cluster's Lease names this run now and has not expired. It asks the cluster, which
+  `check/1` does not: the clock of `check/1` stops while a Mac sleeps, so after the sleep it can
+  answer yes for a Lease that another run took, or can take.
+  """
+  @spec confirm(t()) ::
+          :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
+  def confirm(%__MODULE__{holder: holder} = lease) do
+    case lease().read(lease.platform) do
+      {:ok, held} ->
+        if live?(held, holder, clock().now()),
+          do: :ok,
+          else:
+            {:error, :failed,
+             "This run lost the installation's Lease, and another ehosctl command may run now."}
+
+      {:error, message} ->
+        {:error, :failed, Ehosctl.PlatformReport.failure(message)}
+    end
+  end
+
+  defp live?(%{holder: holder} = lease, holder, now), do: not expired?(lease, now)
+  defp live?(_another_or_none, _holder, _now), do: false
 
   # A random id of the run, which tells two runs of one computer apart, and who runs it.
   defp holder do
@@ -107,7 +132,7 @@ defmodule Ehosctl.InstallLease do
   end
 
   # A Lease renewed ahead of this computer's clock cannot be shown to be live or dead from here:
-  # the refusal names the command that deletes it, for the person who knows its install ended,
+  # the refusal names the command that deletes it, for the person who knows its run ended,
   # and only at the version this run read, so a renewal since keeps it.
   defp deletable({:refused, :clock, lease}, name, opts),
     do: {:refused, {:clock, delete_command(lease, name, opts)}, lease}
@@ -170,9 +195,9 @@ defmodule Ehosctl.InstallLease do
   defp refused(:held, lease, name),
     do:
       {:error, :refused,
-       "Another install of #{name} runs: #{holder_said(lease)} holds the installation's Lease" <>
-         "#{until(lease)}. ehosctl changed nothing. Run the command again once that install " <>
-         "ended."}
+       "Another ehosctl command runs on #{name}: #{holder_said(lease)} holds the " <>
+         "installation's Lease#{until(lease)}. ehosctl changed nothing. Run the command again " <>
+         "once that command ended."}
 
   defp refused({:clock, command}, lease, name),
     do:
@@ -183,8 +208,8 @@ defmodule Ehosctl.InstallLease do
              "#{Ehosctl.Output.date(lease.renewed)}, later than the clock of this computer.",
          advice:
            "Set the clocks of both computers to the right time, then run the command again. If " <>
-             "the install on that computer ended without freeing the Lease, delete the Lease " <>
-             "first. Kubernetes refuses this delete once that install renewed the Lease again:",
+             "the command on that computer ended without freeing the Lease, delete the Lease " <>
+             "first. Kubernetes refuses this delete once that command renewed the Lease again:",
          to_do: [command]
        )}
 
@@ -328,7 +353,7 @@ defmodule Ehosctl.InstallLease do
   defp changed_free({:ok, _another}, _lease, name) do
     Ehosctl.Output.warn(
       "ehosctl lost the Lease of #{name} before this command ended.",
-      "Another install of #{name} took it, and may run now."
+      "Another ehosctl command took it, and may change #{name} now."
     )
   end
 
@@ -337,7 +362,7 @@ defmodule Ehosctl.InstallLease do
   defp unfreed(name) do
     Ehosctl.Output.warn(
       "ehosctl could not free the Lease of #{name}.",
-      "Another install of #{name} is refused until it expires, in 2 minutes."
+      "Another ehosctl command on #{name} is refused until it expires, in 2 minutes."
     )
   end
 

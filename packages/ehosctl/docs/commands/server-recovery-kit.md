@@ -72,6 +72,12 @@ Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and 
 The first three change the state of the server. An old kit does not open data that a new key
 encrypted.
 
+Keep an old kit while you keep a copy of the governance database, such as a
+[backup of the database of EHOS](server-backup.md), or a snapshot of OpenBao from before the new kit.
+The old kit can hold the only copy of the state passphrase or of a key that they need. A new kit
+holds the present passphrase and keys. During a change of OpenBao's key, it also holds the previous
+one.
+
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
 write the record, it says so. The file is good in that case. If the cluster has the record of a later
@@ -112,8 +118,8 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 3. If a key of the kit is the right one, put it back with `ehosctl server restore-keys`
    ([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)). The command
    asks about each key. Answer yes only for a key that is wrong in the cluster.
-4. Keep the old kit while you keep data from before the change: a snapshot of OpenBao or a copy of
-   the governance database. The old kit holds the keys that open them.
+4. Keep the old kit while you keep a copy of the governance database or a snapshot of OpenBao from
+   before the new kit ([When to write a new kit](#when-to-write-a-new-kit)).
 
 > **Do not put an old key of OpenBao back.** If OpenBao's key was changed on purpose after the kit,
 > OpenBao does not open its data with the key of the kit after its next restart. If

@@ -12,6 +12,10 @@ defmodule Ehosctl.MountedKey do
 
   alias EhosPlatform.Server
 
+  # A connection of its own: one that an SSH control master of the operator holds can hang with no
+  # limit (eh-os#291), and `keep/3` runs while the installation's Lease stops every other command.
+  @own_connection [fresh: true]
+
   # Fixed scripts. sh has no pipefail, so each step's status is read on its own, and the last line
   # says that the script came to its end.
   @hashes_script ~S"""
@@ -47,7 +51,7 @@ defmodule Ehosctl.MountedKey do
   @spec hashes(keyword()) :: {:ok, [t()]} | {:error, :unread}
   def hashes(opts) do
     with {:ok, server, address} <- Server.connect(opts),
-         {output, 0} <- Server.on_server(server, address, @hashes_script),
+         {output, 0} <- Server.on_server(server, address, @hashes_script, @own_connection),
          true <- output =~ ~r/^mounted end$/m do
       {:ok, mounted(output)}
     else
@@ -70,7 +74,13 @@ defmodule Ehosctl.MountedKey do
   @spec keep(keyword(), String.t(), String.t()) :: :ok
   def keep(opts, uid, name) do
     with {:ok, server, address} <- Server.connect(opts),
-         do: Server.on_server(server, address, @keep_script, input: "#{uid} #{name}\n")
+         do:
+           Server.on_server(
+             server,
+             address,
+             @keep_script,
+             [input: "#{uid} #{name}\n"] ++ @own_connection
+           )
 
     :ok
   end

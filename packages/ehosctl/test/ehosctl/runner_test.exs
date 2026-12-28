@@ -82,6 +82,201 @@ defmodule Ehosctl.RunnerTest do
     assert {status, parts |> Enum.reverse() |> Enum.join()} == {3, "one two\n"}
   end
 
+  describe "piped" do
+    @describetag :tmp_dir
+
+    test "gives the source's output to the sink, with both statuses and errors, and its SHA-256",
+         %{tmp_dir: dir} do
+      out = Path.join(dir, "out")
+      # More than a pipe holds, so that each program waits for the next one.
+      content = :crypto.strong_rand_bytes(300_000)
+      File.write!(Path.join(dir, "in"), content)
+
+      assert RunnerImpl.piped(
+               sh(~s(echo reading >&2; cat "$1"), [Path.join(dir, "in")]),
+               sh(~s(echo writing >&2; cat > "$1"), [out]),
+               [],
+               idle: 15_000
+             ) == %{
+               source: {0, "reading\n"},
+               copier: {0, ""},
+               sink: {0, "writing\n"},
+               sha256: sha256(content),
+               cut: nil
+             }
+
+      assert File.read!(out) == content
+      assert Bitwise.band(File.stat!(out).mode, 0o777) == 0o600
+    end
+
+    test "says that the source failed, though the sink took the part it got as a whole", %{
+      tmp_dir: dir
+    } do
+      out = Path.join(dir, "out")
+
+      assert RunnerImpl.piped(
+               sh("printf half; echo connection lost >&2; exit 7"),
+               sh(~s(cat > "$1"), [out]),
+               [],
+               idle: 15_000
+             ) == %{
+               source: {7, "connection lost\n"},
+               copier: {0, ""},
+               sink: {0, ""},
+               sha256: sha256("half"),
+               cut: nil
+             }
+
+      assert File.read!(out) == "half"
+    end
+
+    test "ends when the sink fails before it reads, with the sink's own status and error" do
+      source = sh("head -c 300000 /dev/zero 2>/dev/null; exit 0")
+
+      assert %{source: {0, ""}, sink: {3, "no recipient\n"}} =
+               RunnerImpl.piped(source, sh("echo no recipient >&2; exit 3"), [], idle: 15_000)
+    end
+
+    test "ends when the source writes nothing, with the SHA-256 of nothing" do
+      assert RunnerImpl.piped(sh("exit 5"), sh("cat >/dev/null"), [], idle: 15_000) ==
+               %{source: {5, ""}, copier: {0, ""}, sink: {0, ""}, sha256: sha256(""), cut: nil}
+    end
+
+    test "gives 127 for a program that does not start", %{tmp_dir: dir} do
+      missing = [Path.join(dir, "missing")]
+
+      assert %{source: {127, source_error}, sink: {0, ""}} =
+               RunnerImpl.piped(missing, sh("cat >/dev/null"), [], idle: 15_000)
+
+      assert %{source: {0, ""}, sink: {127, sink_error}} =
+               RunnerImpl.piped(sh("exit 0"), missing, [], idle: 15_000)
+
+      assert source_error =~ "missing"
+      assert sink_error =~ "missing"
+    end
+
+    test "stops every program when nothing arrives for the idle time, and leaves none running", %{
+      tmp_dir: dir
+    } do
+      pid = Path.join(dir, "pid")
+      source = sh(~s(printf part; echo $$ > "$1"; exec sleep 60), [pid])
+
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :idle} ==
+               RunnerImpl.piped(source, sh("cat >/dev/null"), [], idle: 1_000)
+
+      assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
+    end
+
+    test "stops every program on a stop of ehosctl, and leaves the stop for the caller", %{
+      tmp_dir: dir
+    } do
+      pid = Path.join(dir, "pid")
+      # The stop comes once the program runs.
+      source = sh(~s(echo $$ > "$1.new"; mv "$1.new" "$1"; exec sleep 60), [pid])
+      test = self()
+
+      Task.start_link(fn ->
+        written(pid)
+        send(test, {Ehosctl.Stop, :stopped})
+      end)
+
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :stop} ==
+               RunnerImpl.piped(source, sh("cat >/dev/null"), [], idle: 15_000)
+
+      assert_received {Ehosctl.Stop, :stopped}
+      assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
+    end
+
+    test "ends every program once it may not go on, though bytes still arrive", %{tmp_dir: dir} do
+      pid = Path.join(dir, "pid")
+
+      source =
+        sh(~s(echo $$ > "$1.new"; mv "$1.new" "$1"; while :; do echo x; sleep 0.05; done), [pid])
+
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil, cut: :while} ==
+               RunnerImpl.piped(source, sh("cat >/dev/null"), [],
+                 idle: 15_000,
+                 while: {fn -> not File.exists?(pid) end, 20}
+               )
+
+      assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
+      assert Process.info(self(), :messages) == {:messages, []}
+    end
+
+    test "gives the whole when it may go on, and still ends after the idle time" do
+      may = {fn -> true end, 20}
+
+      assert RunnerImpl.piped(sh("sleep 0.3; printf all"), sh("cat >/dev/null"), [],
+               idle: 15_000,
+               while: may
+             ).sha256 == sha256("all")
+
+      assert RunnerImpl.piped(sh("exec sleep 60"), sh("cat >/dev/null"), [],
+               idle: 500,
+               while: may
+             ).sha256 == nil
+
+      assert Process.info(self(), :messages) == {:messages, []}
+    end
+
+    test "stops a sink that does not end after the last byte" do
+      assert %{source: {0, ""}, sink: {nil, ""}, sha256: nil} =
+               RunnerImpl.piped(sh("printf all"), sh("cat >/dev/null; exec sleep 60"), [],
+                 idle: 1_000
+               )
+    end
+
+    test "goes on longer than the idle time while bytes arrive" do
+      source = sh("for i in 1 2 3 4 5 6; do printf $i; sleep 0.5; done")
+
+      assert RunnerImpl.piped(source, sh("cat >/dev/null"), [], idle: 2_000).sha256 ==
+               sha256("123456")
+    end
+
+    test "gives the sink's variables to the sink alone, and none of the release's to either", %{
+      tmp_dir: dir
+    } do
+      print =
+        ~s(printf '%s|%s|%s' "${AGE_PASSPHRASE-unset}" "${RELEASE_ROOT-unset}" ) <>
+          ~s("${EHOS_STATE_PASSPHRASE-unset}")
+
+      out = Path.join(dir, "out")
+
+      assert %{source: {0, "unset|unset|unset"}, sink: {0, ""}} =
+               RunnerImpl.piped(
+                 sh(print <> " >&2"),
+                 sh(~s(cat >/dev/null; #{print} > "$1"), [out]),
+                 [{"AGE_PASSPHRASE", "it's a passphrase"}],
+                 idle: 15_000
+               )
+
+      assert File.read!(out) == "it's a passphrase|unset|unset"
+
+      # The other way round, to read back a file that a passphrase opens.
+      assert %{source: {0, "it's a passphrase|unset|unset"}, sink: {0, ""}} =
+               RunnerImpl.piped(
+                 sh(print <> " >&2"),
+                 sh(~s(cat >/dev/null; #{print} > "$1"), [out]),
+                 [],
+                 idle: 15_000,
+                 source_env: [{"AGE_PASSPHRASE", "it's a passphrase"}]
+               )
+
+      assert File.read!(out) == "unset|unset|unset"
+    end
+
+    test "gives each argument as it is, whatever a shell would read in it" do
+      words = ["a b", "$HOME", "it's", "`id`", "*", ""]
+
+      assert RunnerImpl.piped(
+               ["/bin/sh", "-c", ~s(printf '<%s>' "$@"), "sh" | words],
+               sh("cat >/dev/null"),
+               [],
+               idle: 15_000
+             ).sha256 == sha256(Enum.map_join(words, &"<#{&1}>"))
+    end
+  end
+
   # ehos-tools#976: a port's program has no controlling terminal, so this runs `foreground/3` in a
   # VM of its own, in a terminal (`terminal/2`). Ctrl-C is typed once the program is ready.
   test "a foreground program has the terminal, gets Ctrl-C alone, and gives its exit status" do
@@ -265,6 +460,17 @@ defmodule Ehosctl.RunnerTest do
       15_000 -> flunk("The terminal did not end: #{inspect(output)}")
     end
   end
+
+  defp written(file) do
+    if not File.exists?(file) do
+      Process.sleep(20)
+      written(file)
+    end
+  end
+
+  defp sh(script, args \\ []), do: ["/bin/sh", "-c", script, "sh" | args]
+
+  defp sha256(content), do: :sha256 |> :crypto.hash(content) |> Base.encode16(case: :lower)
 
   defp lines(output),
     do: output |> String.replace("\r", "") |> String.split("\n", trim: true)

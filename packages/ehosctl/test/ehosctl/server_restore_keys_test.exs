@@ -5,6 +5,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   use Ehosctl.Case, async: false
 
   alias Ehosctl.FakeKeyCluster
+  alias Ehosctl.FakeLease
   alias Ehosctl.InstallationCopy
   alias Ehosctl.KeySecret
   alias EhosPlatform.RecoveryKey
@@ -43,6 +44,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     stub_home(dir)
     stub_env(%{"EHOS_STATE_PASSPHRASE" => "correct horse battery staple", "NO_COLOR" => "1"})
     stub_virtual_clock()
+    lease = FakeLease.stub()
     stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
     stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
 
@@ -58,7 +60,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     end)
 
     mock_age(kit())
-    %{sealed: file, home: Path.join(dir, ".ehos")}
+    %{sealed: file, home: Path.join(dir, ".ehos"), lease: lease}
   end
 
   test "puts both keys back, keeps the ones that were there, and restarts what reads them", %{
@@ -692,6 +694,29 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     assert FakeKeyCluster.changes(cluster) == []
   end
 
+  test "a Lease that another run took while the old key was kept stops before the write", %{
+    sealed: file,
+    lease: lease
+  } do
+    cluster = cluster()
+    answer(["y"])
+
+    # The clock of this computer still says that the Lease is held, as after a Mac slept.
+    stub(Ehosctl.CommandRunnerMock, :run, fn program, args ->
+      answered = FakeKeyCluster.run(cluster, program, args)
+      if program == "kubectl" and "create" in args, do: FakeLease.taken(lease, "abc other@desk")
+      answered
+    end)
+
+    {1, "", stderr} = restore(file)
+
+    assert stderr =~
+             "This run lost the installation's Lease, and another ehosctl command may run now. " <>
+               "ehosctl kept the key that was there in ehos-system/#{@kept_seal}."
+
+    assert FakeKeyCluster.changes(cluster) == ["create"]
+  end
+
   test "a Lease that another run holds stops the key at hand alone", %{sealed: file} do
     cluster = cluster()
 
@@ -712,6 +737,26 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     refute stderr =~ "ehosctl changed nothing"
     assert stderr =~ "ehosctl did not change this key"
     refute "rollout deployment/ehos-governance" in FakeKeyCluster.changes(cluster)
+  end
+
+  test "the server is reached on a connection of its own, not one the operator's SSH shares", %{
+    sealed: file
+  } do
+    cluster = cluster(missing_seal(%{mounted: %{"current" => @other_openbao_key}}))
+    test = self()
+    answer(["y"])
+
+    stub(Ehosctl.CommandRunnerMock, :run, fn program, args ->
+      if program in ["ssh", "sh"], do: send(test, {:connected, "ControlPath=none" in args})
+      FakeKeyCluster.run(cluster, program, args)
+    end)
+
+    {0, _stdout, _stderr} = restore(file)
+
+    # Once for the hashes before the question, and once to keep the key.
+    assert_received {:connected, true}
+    assert_received {:connected, true}
+    refute_received {:connected, _own?}
   end
 
   test "no path that kubectl is given is a file, but for the kubeconfig", %{sealed: file} do
