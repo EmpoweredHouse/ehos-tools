@@ -166,9 +166,11 @@ defmodule Ehosctl.ServerExportAgeTest do
     assert_only_pipe()
     assert_no_key(stdout)
 
-    # What kubectl was given: the names of Secrets, and the record, a file with hashes.
-    assert_received {:kubectl, _seal, []}
-    assert_received {:kubectl, _second_factor, []}
+    # What kubectl was given: the names of Secrets, each key's before and after age, and the record,
+    # a file with hashes.
+    for _read <- [:seal, :second_factor, :seal, :second_factor, :record],
+        do: assert_received({:kubectl, _secret, []})
+
     assert_received {:kubectl, _apply, [record]}
     assert_no_key(record)
     refute_received {:kubectl, _args, _files}

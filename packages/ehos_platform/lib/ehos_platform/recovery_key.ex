@@ -180,6 +180,7 @@ defmodule EhosPlatform.RecoveryKey do
 
   The record of a later kit, by `written-at`, stays, and is an error: another installation
   administrator can write a kit at the same time. So is a record that changes meanwhile.
+  Two first records at the same time are not told apart: the last one written stays.
   """
   @spec record([t()], DateTime.t(), keyword()) :: :ok | {:error, Failure.message()}
   def record(keys, written_at, opts) do

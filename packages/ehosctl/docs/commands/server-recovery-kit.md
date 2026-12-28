@@ -101,18 +101,21 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
 Do not encode the key of second factors, because `kubectl` encodes it. Open the tunnel to
-the restored installation first. These commands put the key in a new Secret there, and write no file:
+the restored installation first. This puts the key in a new Secret there, and writes no file. The
+parentheses keep the key out of your shell and out of the environment of each program:
 
 ```sh
-key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor | base64)
-[ -n "$key" ] && printf '%s' "$key" | base64 -d |
-  kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
-    create secret generic ehos-second-factor-key-restored \
-    --from-file=second-factor-key=/dev/stdin
-unset key
+(
+  unset key; set +ax
+  key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor | base64)
+  [ -n "$key" ] && printf '%s' "$key" | base64 -d |
+    kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
+      create secret generic ehos-second-factor-key-restored \
+      --from-file=second-factor-key=/dev/stdin
+)
 ```
 
-If age does not open the file, the commands create no Secret. Run them again.
+If age does not open the file, this creates no Secret. Run it again.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |
@@ -126,8 +129,8 @@ If age does not open the file, the commands create no Secret. Run them again.
   OpenBao, OpenBao can still use the key from before. `ehosctl` cannot see that.
 - If OpenBao's Secret holds a previous key that EHOS has no id for, the command writes the kit and
   gives a warning. The id of the current key can then be the id of the previous one.
-- If a key changes while age asks for the passphrase, the command writes no file. Run it again when no
-  install or upgrade of EHOS runs.
+- If a key changes, or the tunnel closes, while age asks for the passphrase, the command writes no
+  file. Run it again when the tunnel is open and no install or upgrade of EHOS runs.
 - If a change to EHOS did not succeed and names another Secret for a key, the command writes no
   file. Finish the change first.
 - The copy in the file does not own the state. If no installation administrator is left, the
