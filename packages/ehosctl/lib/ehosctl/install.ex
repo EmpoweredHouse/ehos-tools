@@ -1803,6 +1803,8 @@ defmodule Ehosctl.Install do
           {Keyword.put(opts, :lease, lease), Keyword.put(install_opts, :lease, lease)}
         )
       end)
+      # T-64: after the install, which can itself make or change a key.
+      |> Ehosctl.RecoveryCheck.compared(name, platform_options(name, opts))
     else
       :not_confirmed -> unchanged()
       error -> error

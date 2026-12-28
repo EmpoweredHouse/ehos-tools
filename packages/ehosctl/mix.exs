@@ -210,6 +210,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerHandover,
           Ehosctl.ServerExport,
           Ehosctl.ServerRecoveryKit,
+          Ehosctl.RecoveryCheck,
+          Ehosctl.RecoveryCheckImpl,
           Ehosctl.ServerImport,
           Ehosctl.SealedCopy,
           Ehosctl.InstallationCopy,
