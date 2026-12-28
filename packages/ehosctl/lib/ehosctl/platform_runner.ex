@@ -12,7 +12,8 @@ defmodule Ehosctl.PlatformRunner do
   runs no hook of its own. The tool's process gets no environment from mise at all. A pin not
   installed is a program not found, which `ehosctl doctor` says how to install; nothing is
   downloaded on the way, and no other version runs in its place. Only `install/2` downloads one,
-  when a command asks for it, as `ehosctl server export` and `import` do for `age`.
+  when a command asks for it, as `ehosctl server export`, `recovery-kit` and `import` do for
+  `age`.
 
   Every other program, `ssh` first, is the system's, from the `PATH`.
   """

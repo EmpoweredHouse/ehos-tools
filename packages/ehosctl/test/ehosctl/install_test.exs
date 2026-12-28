@@ -231,7 +231,7 @@ defmodule Ehosctl.InstallTest do
         OpenBao's key   ehos-system/ehos-openbao-seal
 
       ! Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.
-        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the snapshots.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots. The command needs EHOS 0.48.0 or later. With an earlier one, first back up the key by hand, then upgrade EHOS.
         The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao
 
       Next:

@@ -1,8 +1,10 @@
 project: ehos_platform
 kind: Security
 body: |-
-    Requires public_sufx 0.10.20261223. Hex retired 0.8.20261106 because some invalid UTF-8 input made it raise an error. public_sufx requires idna 8 itself, so `ehos_platform` no longer overrides idna. An application that overrides idna only for public_sufx can remove its override.
-time: 2026-12-28T17:46:26.315662+01:00
+    Raise public_sufx to 0.10.20261223, because the version before it is retired for a security
+      reason: some invalid UTF-8 input raised an error. `ehos_platform` no longer overrides idna.
+      A project that names public_sufx itself raises it to `~> 0.10.20261223`.
+time: 2026-12-28T12:00:04.000000+01:00
 custom:
     Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1003
+    Issue: EmpoweredHouse/ehos-tools#1820
