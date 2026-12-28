@@ -2820,7 +2820,7 @@ defmodule Ehosctl.ServerTest do
     do: """
 
     ! A recovery kit of the installation #{name} from before this command can be old.
-      A kit holds a copy of the state of the server, which this command can change. Keep the old kit while you keep a snapshot of OpenBao or a copy of the governance database from before the new kit. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit on the computer that owns the state of the server, and give it to the company that owns the installation:
+      A kit holds a copy of the state of the server, which this command can change. Keep the old kit: it can hold the only copy of a key that EHOS or an older backup needs. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit on the computer that owns the state of the server, and give it to the company that owns the installation:
         ehosctl server recovery-kit --installation #{name}
     """
 

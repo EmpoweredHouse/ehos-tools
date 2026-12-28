@@ -91,7 +91,10 @@ Write a new kit:
 - when the role `ei` first runs, because it then has a pseudonym key.
 
 **Keep each earlier kit.** It can hold the only copy of a key that EHOS needs. It can also hold the
-only key that opens an older snapshot of OpenBao or an older copy of the governance database.
+only key or state passphrase that opens an older snapshot of OpenBao or an older copy of the
+governance database. A [backup of the database of EHOS](server-backup.md) is such a copy. A new kit
+holds the present passphrase and keys. During a change of OpenBao's key, it also holds the previous
+one.
 
 **On a new server, put back the pseudonym key that EHOS took last, before a recipient reads**
 ([Open the kit](#open-the-kit)). Look for it in the last kit from the old server. Do not put back a key
@@ -105,12 +108,6 @@ What occurs with another key depends on the copy of the governance database that
   recipient then gets a new pseudonym for each person. You cannot undo this.
 
 If you restore no copy, you add the recipients again. They then get new pseudonyms with any key.
-
-Keep an old kit while you keep a copy of the governance database, such as a
-[backup of the database of EHOS](server-backup.md), or a snapshot of OpenBao from before the new kit.
-The old kit can hold the only copy of the state passphrase or of a key that they need. A new kit
-holds the present passphrase and keys. During a change of OpenBao's key, it also holds the previous
-one.
 
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
@@ -150,8 +147,7 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 
 1. Find who changed the key, and why.
 2. If the change is right, write a new kit.
-3. Keep the old kit while you keep a copy of the governance database or a snapshot of OpenBao from
-   before the new kit ([When to write a new kit](#when-to-write-a-new-kit)).
+3. Keep the old kit too ([When to write a new kit](#when-to-write-a-new-kit)).
 
 The warning can also name the pseudonym key of the role `ei`:
 

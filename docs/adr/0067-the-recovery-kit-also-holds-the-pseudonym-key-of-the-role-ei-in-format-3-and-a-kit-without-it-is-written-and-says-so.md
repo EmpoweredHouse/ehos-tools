@@ -77,13 +77,15 @@ Secret, and says to put the key back, unless a person removed it on purpose: bef
 `upgrade` where the role runs, and before the role runs again where it is off. Without the key, the chart
 makes another one in its own Secret, and the role does not start where the release names a Secret.
 
-**The earlier kit.** The command gives no time after which a person can remove it: it can hold the only key
-that opens an older snapshot of OpenBao or an older copy of the governance database. On a new server, the
-command says to put back the pseudonym key that EHOS took last, before a recipient reads. The chart makes
-another key there. EHOS refuses that key where the database holds the fingerprint of the first. A database
-from before the first read holds none, so EHOS takes the new key with no refusal, and each recipient gets
-new pseudonyms. The same database takes a key that a person replaced after a leak, so the command does not
-say to put back whichever key an earlier kit holds.
+**The earlier kit.** The command gives no time after which a person can remove it: it can hold the only
+key that opens an older snapshot of OpenBao or an older copy of the governance database. It can also hold
+the only pseudonym key that the running EHOS takes, where the Secret in the cluster was replaced. So the
+warnings of `status`, `install`, `upgrade`, `up`, `allow` and `admin remove` do not give such a time
+either. On a new server, the command says to put back the pseudonym key that EHOS took last, before a
+recipient reads. The chart makes another key there. EHOS refuses that key where the database holds the
+fingerprint of the first. A database from before the first read holds none, so EHOS takes the new key with
+no refusal, and each recipient gets new pseudonyms. The same database takes a key that a person replaced
+after a leak, so the command does not say to put back whichever key an earlier kit holds.
 
 **The file that is there.** The command cannot see what an encrypted file holds, and it can be the one kit
 with a key. So `--force` gives it the name `<file>.before-<unix time>`, as `server import --force` keeps an
