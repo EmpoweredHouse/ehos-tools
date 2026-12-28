@@ -1,8 +1,8 @@
 project: ehosctl
 kind: Security
 body: |-
-    Raise Mint, which `ehosctl` makes its HTTP requests with, to 1.12.2, for CVE-2026-155482: a server
-      that sent a very long `content-length` could make the client use much processor time.
+    Raise Mint, which `ehosctl` makes most of its HTTP requests with, to 1.12.2, for CVE-2026-155482:
+      a server that sent a very long `content-length` could make the client use much processor time.
 time: 2026-12-28T18:00:00.000000+01:00
 custom:
     Breaking: "No"
