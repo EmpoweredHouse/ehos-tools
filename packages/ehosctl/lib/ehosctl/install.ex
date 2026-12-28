@@ -1718,6 +1718,8 @@ defmodule Ehosctl.Install do
           {Keyword.put(opts, :lease, lease), Keyword.put(install_opts, :lease, lease)}
         )
       end)
+      # T-64: after the install, which can itself make or change a key.
+      |> Ehosctl.RecoveryCheck.compared(name, platform_options(name, opts))
     else
       :not_confirmed -> unchanged()
       error -> error
@@ -1782,6 +1784,18 @@ defmodule Ehosctl.Install do
   def installed(name, opts) do
     install = Keyword.get(opts, :install, Platform)
     platform(install.installed(platform_options(name, opts)))
+  end
+
+  @doc """
+  What runs on the installation `name`'s server, and nothing of its settings
+  (`EhosPlatform.Install.what_runs/1`), for a command that installs nothing. `opts` as
+  `call/3`'s.
+  """
+  @spec what_runs(String.t(), keyword()) ::
+          {:ok, Platform.what_runs()} | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
+  def what_runs(name, opts) do
+    install = Keyword.get(opts, :install, Platform)
+    platform(install.what_runs(platform_options(name, opts)))
   end
 
   @doc """
@@ -2031,7 +2045,8 @@ defmodule Ehosctl.Install do
         "ehosctl install --installation #{EhosPlatform.Shell.word(name)} --version " <>
         EhosPlatform.Shell.word(wanted["version"])
 
-    advice = "Once no other install of #{name} runs, run the install again, which does them"
+    advice =
+      "Once no other ehosctl command runs on #{name}, run the install again, which does them"
 
     case Keyword.get(opts, :left_after_helm) do
       nil ->

@@ -13,7 +13,7 @@ Most `server` commands read the state passphrase of the installation:
 ehosctl doctor                        # the tools and cloud account these commands need
 ehosctl server up --provider oci      # make the server; wait until k3s runs on it
 ehosctl server tunnel                 # an SSH tunnel to its Kubernetes API, and a kubeconfig
-ehosctl server status                 # its address, CPUs, memory and load, first boot and node
+ehosctl server status                 # its address, CPUs, memory and load, first boot, node and last recovery kit
 ehosctl server admin list             # the installation administrators, each with a key of their own
 ehosctl server adopt --provider gcp   # a new state for a server that this machine has no state of
 ehosctl server down                   # remove it and all on it, after you type its name
@@ -93,8 +93,8 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
   it in its exit code.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
   exit code, because `up` does not need it.
-- age 1.3.2, which `ehosctl server export` and `import` run. These commands install it with mise
-  if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
+- age 1.3.2, which `ehosctl server export`, `recovery-kit`, `restore-keys`, `import` and `backup` run.
+  These commands install it with mise if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
 
 `doctor` exits 0 when the tools and `ssh` are there, and it finds the account of
 at least one provider. It does not count a refused, blocked or incomplete account. Otherwise it
@@ -155,8 +155,8 @@ it. `ehosctl` reads the releases of EHOS with a GitHub token if one is set, as `
 does.
 
 `up`, `down`, `adopt`, `allow`, `admin remove` and `tunnel` run one at a time for an installation
-on this computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `import` and
-`export --hand-over` do. If another of these commands runs, the command refuses at once and
+on this computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `import`,
+`recovery-kit`, `restore-keys` and `export --hand-over` do. If another of these commands runs, the command refuses at once and
 changes nothing. `status` and `tunnel --close` hold no lock. If the refusal names lock files
 but no `ehosctl` runs, remove those files, and then run the command again.
 
@@ -283,6 +283,10 @@ folder. `ehosctl` refuses to remove the last entry.
 
 `ehosctl server admin remove` also removes the entry of the person whose name it is.
 
+After `up`, `allow` and `allow --remove` succeed, they say to write a new
+[recovery kit](server-recovery-kit.md#when-to-write-a-new-kit): an older one can hold an earlier
+state of the server.
+
 ## Reach and read the server
 
 `tunnel` opens an SSH tunnel to the Kubernetes API of the server, and writes its kubeconfig. It
@@ -291,6 +295,12 @@ name as an installation administrator. The kubeconfig holds a key of your own an
 for 12 hours
 ([The certificate in the kubeconfig](server-admin.md#the-certificate-in-the-kubeconfig)). `status` reads the CPUs, the memory and the load of the node before it asks
 Kubernetes, so it shows them when EHOS is stopped.
+
+`status` also gives the date of the last [recovery kit](server-recovery-kit.md), or says that none
+is recorded. It warns when the installation uses other keys than that kit holds. Of a key, only its
+SHA-256 leaves the server. `status` compares only the keys. No warning does not mean that the kit is
+current, because the state of the server can have changed since. If `status` cannot compare the keys,
+it says why, and still succeeds. The comparison takes a minute at most.
 
 ## Write a new state for a server that exists
 
@@ -392,14 +402,18 @@ added it.
 ([Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
 On Oracle Cloud, give `up` a profile that may change the server with `--oci-profile`, unless that
 profile is `DEFAULT`.
-Then put the new folder and the new passphrase in the recovery kit, in place of the old copy.
+Then write a new recovery kit with
+[`ehosctl server recovery-kit`](server-recovery-kit.md). Keep the old kit while you keep a copy of
+the governance database or a snapshot of OpenBao from before the new kit.
 
 `adopt` refuses AWS and OVHcloud. On these providers, a new SSH key makes the server again, without
 its disk.
 
 ## Remove the server
 
-You cannot undo `down`. EHOS makes no backups yet. `down` removes:
+You cannot undo `down`. EHOS makes no backups by itself. To keep a copy of the database of EHOS, run
+`ehosctl server backup` first ([Backing up the database of EHOS](server-backup.md)). The copy does
+not hold the databases of the applications. `down` removes:
 
 - the server and its disk, with the database of EHOS and the database of each application on it;
 - its network;
@@ -432,12 +446,15 @@ folder holds the encrypted state and the variables of the server. `ehosctl serve
 server again from them. `down` gives the place of the state, and a warning with the command that
 removes the folder. If you do not make the server again:
 
-1. Remove the folder.
+1. If the folder holds backups of the database of EHOS, in `backups/`, move them to another place.
+   `down` warns you of them. Then remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
-   installation administrators share, and from the recovery kit of the company that owns the
-   installation. Keep the passphrase if another installation uses it. Keep
-   the SSH key if you use it for another server. Keep OpenBao's key while you keep its snapshots.
-   Keep the key of second factors while you keep a copy of the governance database.
+   installation administrators share. Keep the passphrase if another installation uses it, or if a
+   backup of the database of EHOS opens with it. Keep
+   the SSH key if you use it for another server. Keep the file that `ehosctl server recovery-kit`
+   wrote while you keep a snapshot of OpenBao or a copy of the governance database: it holds their
+   keys. Keep each separate copy of these keys as long. Then the company that owns the
+   installation removes its recovery kit.
    If no other installation pulls with the machine account that the cluster pulls images with,
    revoke each of its tokens. Remove the account, or its access to the packages. Then remove its
    sign-in and its token from the shared password manager and from the recovery kit.
@@ -448,6 +465,7 @@ removes the folder. If you do not make the server again:
 ## Next steps
 
 - [Install EHOS on the server](install.md)
+- [Back up the database of EHOS](server-backup.md)
 - [Invite the first person](server-invite.md)
 - [Add and remove the installation administrators of the server](server-admin.md)
 - [Admit SSH from the addresses of a person](#admit-ssh-from-the-addresses-of-a-person)

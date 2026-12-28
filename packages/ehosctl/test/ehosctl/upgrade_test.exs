@@ -177,7 +177,7 @@ defmodule Ehosctl.UpgradeTest do
       # The console stays where it is; eh-os#823: the switch, for a server running k3s's Traefik,
       # only when asked.
       assert said() == [
-               {:asked, migrates("0.6.0", "0.7.0")},
+               {:asked, migrates("0.6.0", "0.7.0", "acme")},
                {:server, install(opts, "acme", "0.7.0")}
              ]
     end
@@ -190,7 +190,7 @@ defmodule Ehosctl.UpgradeTest do
         ehosctl(~w(upgrade --installation acme --switch-traefik --ssh-key /keys/acme), opts)
 
       assert said() == [
-               {:asked, migrates("0.6.0", "0.7.0")},
+               {:asked, migrates("0.6.0", "0.7.0", "acme")},
                {:server,
                 install(opts, "acme", "0.7.0",
                   switch_traefik: true,
@@ -314,7 +314,7 @@ defmodule Ehosctl.UpgradeTest do
                "ehosctl: Lost. Helm installed the chart, and the install stopped before the " <>
                  "restarts.\n" <>
                  "What to do:\n" <>
-                 "  Once no other install of trial runs, run the install again, which does them:\n" <>
+                 "  Once no other ehosctl command runs on trial, run the install again, which does them:\n" <>
                  "  ehosctl install --installation trial --version 0.7.0\n"
     end
 
@@ -398,8 +398,7 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked,
                 "EHOS 0.5.0 will run on the governance database as 0.7.0 left it, and " <>
-                  "possibly cannot read it. EHOS keeps no backup of the database. Move " <>
-                  "down to 0.5.0? [y/N] "},
+                  "possibly cannot read it. " <> backup() <> " Move down to 0.5.0? [y/N] "},
                {:server, install(opts, "trial", "0.5.0")}
              ]
     end
@@ -419,7 +418,7 @@ defmodule Ehosctl.UpgradeTest do
         Key of second factors   ehos-system/office-key
 
       ! If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
-        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
         The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors
 
       Next:
@@ -443,6 +442,38 @@ defmodule Ehosctl.UpgradeTest do
 
       assert ehosctl(~w(upgrade), opts) == {0, warned, ""}
       assert Config.read(opts[:config_dir]) == {:ok, before}
+    end
+
+    # T-64
+    test "compares the keys with the last recovery kit after the move, and on the version that " <>
+           "runs, and does not fail",
+         %{opts: opts} do
+      Process.put(:answer, true)
+      kit_compared(%{record: {:ok, nil}, keys: {:error, "Helm did not answer"}})
+
+      test = self()
+
+      stub(Ehosctl.ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+        send(test, {:asked, :lease_freed})
+        {:ok, "2"}
+      end)
+
+      warned = """
+      ! No recovery kit of the installation trial is recorded.
+        ehosctl cannot write one yet, because it could not read the keys. Helm did not answer. When ehosctl can read the keys, write a kit on the computer that owns the state of the server:
+          ehosctl server recovery-kit --installation trial
+      """
+
+      assert {0, _stdout, ^warned} = ehosctl(~w(upgrade), opts)
+
+      # The comparison can take a minute, so the Lease is free by then (T-58).
+      assert [{:asked, _question}, {:server, _server}, {:asked, :lease_freed}, compared] = said()
+      assert {:compared, compared} = compared
+      assert compared == Ehosctl.Install.platform_options("trial", opts)
+
+      runs(recorded("0.7.0"))
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), warned}
+      assert said() == [{:compared, compared}]
     end
 
     test "changes nothing for the version that runs, and refuses it when its release changed", %{
@@ -645,8 +676,8 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked,
                 "ehosctl could not read the release.json of EHOS 0.6.0 to see if it changes " <>
-                  "the governance database. EHOS keeps no backup of that database: after a " <>
-                  "change, you cannot go back. Move to 0.7.0? [y/N] "}
+                  "the governance database. After a change, you cannot go back. " <>
+                  backup() <> " Move to 0.7.0? [y/N] "}
              ]
     end
 
@@ -673,8 +704,8 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [
                {:asked,
                 "ehosctl did not read 2 older releases on the way, which can change the " <>
-                  "governance database. EHOS keeps no backup of that database: after a change, " <>
-                  "you cannot go back. Move to 1.0.52? [y/N] "}
+                  "governance database. After a change, you cannot go back. " <>
+                  backup() <> " Move to 1.0.52? [y/N] "}
              ]
     end
 
@@ -1390,6 +1421,7 @@ defmodule Ehosctl.UpgradeTest do
     receive do
       {:asked, question} -> [{:asked, question} | said()]
       {:server, server} -> [{:server, Keyword.delete(server, :progress)} | said()]
+      {:compared, opts} -> [{:compared, opts} | said()]
     after
       0 -> []
     end
@@ -1870,7 +1902,7 @@ defmodule Ehosctl.UpgradeTest do
       assert {3, _stdout, stderr} = ehosctl(~w(upgrade --to 0.40.0 --github-app --yes), opts)
 
       assert stderr =~
-               "Another install of trial runs: abc other@desk holds the installation's Lease"
+               "Another ehosctl command runs on trial: abc other@desk holds the installation's Lease"
 
       assert said() == []
     end
@@ -2214,16 +2246,20 @@ defmodule Ehosctl.UpgradeTest do
   end
 
   # The question asked before a move to `target` past `version`, which migrates.
-  defp migrates(version, target),
+  defp migrates(version, target, name \\ "trial"),
     do:
-      "EHOS #{version} changes the governance database, or does not say if it does. EHOS " <>
-        "keeps no backup of that database: after a change, you cannot go back. Move to " <>
-        "#{target}? [y/N] "
+      "EHOS #{version} changes the governance database, or does not say if it does. " <>
+        "After a change, you cannot go back. " <> backup(name) <> " Move to #{target}? [y/N] "
 
   defp unrecorded(target),
     do:
-      "The move to #{target} can change the governance database, and EHOS keeps no backup " <>
-        "of it. Continue? [y/N] "
+      "The move to #{target} can change the governance database. After a change, you cannot " <>
+        "go back. " <> backup() <> " Continue? [y/N] "
+
+  defp backup(name \\ "trial"),
+    do:
+      "EHOS keeps no backup of that database. To write a copy of it first, answer no and run " <>
+        "`ehosctl server backup --installation #{name}`. No ehosctl command puts a copy back."
 
   defp not_recorded(why),
     do:

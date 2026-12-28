@@ -23,22 +23,21 @@ ehosctl login --installation acme           # signs in, trusting the CA of the i
    needs no `EHOSCTL_CA_FILE`.
 
 `install` keeps the settings that EHOS has, as each section below says. Before it registers a GitHub
-App or changes the cluster, `install` takes the lock of the installation, a Lease in the cluster.
-It holds the lock until it ends. While another install of the installation holds it, from any computer,
-`install` changes nothing. The refusal says who holds the lock and until when: run `install` again
-once that install ended. If a computer whose clock is ahead of this one holds the lock, the refusal
-gives the `kubectl` command that deletes it. Run it only when you know that the install on that
-computer ended. Kubernetes refuses the delete once that install renewed the lock again. If
-`install` loses the lock after Helm installed the chart, it stops before its next step, names the
-steps that did not run, and gives the command that installs the same version again, which does
-them. If an older `ehosctl` installs or upgrades EHOS while `install` runs,
-`install` does not write over it. It reads the release of
-EHOS again before it names a new host in the cluster, and just before it installs the chart. It
-stops there if the release changed. What `install` wrote before stays, such as the prerequisites,
-and possibly the secrets you gave it.
-After a switch from the Traefik of k3s, the console is down until a command installs the chart.
-Run the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the
-settings that the other command installed. A change that starts after the last read is not seen.
+App or changes the cluster, `install` takes the lock of the installation, a Lease in the cluster. It
+holds the lock until its work on the cluster ends. While another `ehosctl` command, such as `upgrade` or `server backup`,
+holds it, from any computer, `install` changes nothing. The refusal says who holds the lock and
+until when: run `install` again once that command ended. If a computer whose clock is ahead of this
+one holds the lock, the refusal gives the `kubectl` command that deletes it. Run it only when you
+know that the command on that computer ended. Kubernetes refuses the delete once that command
+renewed the lock again. If `install` loses the lock after Helm installed the chart, it stops before
+its next step, names the steps that did not run, and gives the command that installs the same
+version again, which does them. If an older `ehosctl` installs or upgrades EHOS while `install`
+runs, `install` does not write over it. It reads the release of EHOS again before it names a new
+host in the cluster, and just before it installs the chart. It stops there if the release changed.
+What `install` wrote before stays, such as the prerequisites, and possibly the secrets you gave it.
+After a switch from the Traefik of k3s, the console is down until a command installs the chart. Run
+the command again, with the secrets you gave it, such as `SMTP_PASSWORD`: it then keeps the settings
+that the other command installed. A change that starts after the last read is not seen.
 
 ## Give a token for private packages
 
@@ -387,13 +386,19 @@ keeps it. If you lose the server, you lose the key also.
 
 `install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
 first time that they see it from your computer, and each time that their run makes or changes it.
-Copy the key to the recovery kit of the company that owns the installation. Do not keep it beside a
-copy of the governance database. The
-[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors)
-gives the command.
+To back it up, write the recovery kit with `ehosctl server recovery-kit`, and give the file to the
+company that owns the installation
+([Writing the recovery kit of an installation](server-recovery-kit.md)). Do not keep it beside a
+copy of the governance database.
 
-`ehosctl` sees a new key only when its own run makes or changes the key. If you change the key or
-name another Secret with Helm, copy the new key to the recovery kit yourself.
+After `install` or `upgrade` succeeds, `ehosctl` compares the keys that EHOS uses with the last
+recovery kit. It warns when they differ, when no kit is recorded, and when it cannot compare them.
+The warning does not make the command fail. If you change a key with Helm or `kubectl`, `ehosctl`
+sees it at the next `install`, `upgrade` or `ehosctl server status`. If you changed the key on
+purpose, write a new kit at once, and keep the old one. If nobody changed it on purpose, find the
+cause before you write a kit: the old kit can hold the only copy of the right key.
+`ehosctl` compares only the keys: no warning does not mean that the kit is current
+([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)).
 
 ## Keep the key of second factors in a Secret of your own
 

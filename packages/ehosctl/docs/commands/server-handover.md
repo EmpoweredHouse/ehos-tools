@@ -41,12 +41,12 @@ The sections come in this order:
    a copy of each for its recovery kit. You do not hand over an SSH key.
 3. **The company that owns the installation keeps a recovery kit of its own.** The company owns
    the cloud account, and only its people change the roles there. A server in an account that is
-   not the company's moves to the company's account only as a new server. The recovery kit is the
-   state passphrase, a copy of the installation, the backup of OpenBao's key, the backup of the key
-   of second factors, and the sign-in and token of the machine account that the cluster pulls images
-   with. The company keeps it apart from the password manager of the installation administrators,
-   and uses it when no installation administrator is left. The section gives the `export --passphrase` that writes the copy for the
-   recovery kit. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
+   not the company's moves to the company's account only as a new server. The section gives
+   the `ehosctl server recovery-kit` that writes the kit as one encrypted file. The file holds the
+   state passphrase, a copy of the installation, OpenBao's key and the key of second factors
+   ([Writing the recovery kit of an installation](server-recovery-kit.md)). The company also keeps
+   the sign-in and token of the machine account that the cluster pulls images with. The company keeps it apart from the password manager of the installation administrators,
+   and uses it when no installation administrator is left. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
    keeps its disk. On AWS and OVHcloud, the section says that a new key makes the server again.
 4. **How to add the person to the server.** The person makes an SSH key of their own with
    `ehosctl server admin key`, in `~/.ssh/ehos_<installation>_admin`, and sends you its `.pub`
@@ -61,12 +61,15 @@ The sections come in this order:
 5. **OpenBao's key, which you do not hand over.** The person reads it from the cluster with their
    kubeconfig. The copy outside the server is a backup for a lost server, in the recovery kit of
    the company that owns the installation. If `ehosctl install` did not warn you of the key on this
-   machine, the section gives the command that makes the backup.
+   machine, the section says that `ehosctl server recovery-kit` writes the backup. The command needs
+   EHOS 0.48.0 or later. With an earlier one, the section says to back up the key by hand first, and
+   then to upgrade.
 6. **The key of second factors, which you do not hand over.** EHOS 0.48.0 or later has this key. The
    person reads it from the cluster with their kubeconfig. The copy outside the server is a backup,
    in the recovery kit of the company that owns the installation. If EHOS runs on a restored
    governance database without this key, it refuses every code from an app. If `ehosctl` did not
-   warn you of the key on this machine, the section gives the command that makes the backup.
+   warn you of the key on this machine, the section says that `ehosctl server recovery-kit` writes
+   the backup.
 7. **What the person makes for themselves:** a sign-in to the cloud account, and a
    `GITHUB_TOKEN` of their own, which GitHub needs only for private releases or many requests. If the
    cluster pulls with the token of a machine account, the person runs `ehosctl install` with it as
@@ -97,9 +100,6 @@ The sections come in this order:
 
 - `ehosctl` does not know the version of EHOS that runs without the cluster. The command says
   `VERSION`, and `ehosctl versions` shows it.
-- For the same reason, `ehosctl` does not know if the installation names a Secret of its own for the
-  key of second factors. The command that makes the backup reads the Secret that EHOS makes. If the
-  installation names another Secret, put its name in the command.
 
 ## JSON
 
@@ -111,6 +111,7 @@ installation administrator of this workstation, the certificates, the host of th
 ## Next steps
 
 - [Giving an installation to another installation administrator in a file](server-export.md)
+- [Writing the recovery kit of an installation](server-recovery-kit.md)
 - [The server under an installation](server.md)
 - [Inviting a person as the operator](server-invite.md)
 - [The installation administrators of a server](server-admin.md)

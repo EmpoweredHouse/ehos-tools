@@ -156,6 +156,10 @@ When the key cannot come back, `remove` reads `authorized_keys` again 2 seconds 
 the ClusterRoleBindings and RoleBindings. If a key of the person is back on a line, `remove` fails,
 says what it did before, and says what to do.
 
+After `remove` succeeds, it says to write a new
+[recovery kit](server-recovery-kit.md#when-to-write-a-new-kit). On a computer that does not own the
+state, it says to ask the owner for one.
+
 ### What does `remove` refuse?
 
 `remove` refuses:

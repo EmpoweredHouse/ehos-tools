@@ -26,7 +26,9 @@ defmodule EhosTunnel.MixProject do
   # nothing of EHOS's or Phoenix's.
   defp deps do
     [
-      {:mint, "~> 1.12"},
+      # From 1.12.2, which fixes CVE-2026-155482: a project that depends on this package has a lock
+      # of its own, so only this requirement gives it the fix.
+      {:mint, "~> 1.12 and >= 1.12.2"},
       {:mint_web_socket, "~> 1.0"},
       # The test gateway the client's tests tunnel through: a WebSocket server with TLS client
       # authentication.

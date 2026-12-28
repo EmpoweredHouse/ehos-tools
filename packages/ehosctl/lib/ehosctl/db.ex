@@ -144,13 +144,7 @@ defmodule Ehosctl.Db do
 
   # A stop that came while EHOS opened the session, before there was a wait to end; or one that
   # ended a program at a terminal, which `Ehosctl.Runner` leaves for its caller.
-  defp stopped? do
-    receive do
-      {Ehosctl.Stop, :stopped} -> true
-    after
-      0 -> false
-    end
-  end
+  defp stopped?, do: Ehosctl.Stop.stopped?()
 
   defp not_stopped, do: if(stopped?(), do: Output.stopped(), else: :ok)
 
