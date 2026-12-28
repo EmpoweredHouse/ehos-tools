@@ -101,7 +101,8 @@ defmodule EhosPlatform.RecoveryKey do
   last kit, so nothing is said of it. Else it is `t:lacking/0`, whose words `lacking/1` gives, and
   not an error: the other keys are worth a kit without it.
 
-  `opts` as `EhosPlatform.Install.recovery_key_secrets/1`'s, `:deadline` included.
+  `opts` as `EhosPlatform.Install.recovery_key_secrets/1`'s, `:deadline` included, and without
+  `:same`: a kit needs the place of each key.
   """
   @spec read(keyword()) :: {:ok, [t()], lacking() | nil} | {:error, Failure.message()}
   def read(opts) do
@@ -154,11 +155,12 @@ defmodule EhosPlatform.RecoveryKey do
     do:
       "#{gone(lacking)} If you did not remove the key on purpose, put it back, as the " <>
         "installation guide says: #{@guide}#back-up-the-pseudonym-key-of-the-role-ei\n" <>
-        "Before it is back, do not #{before_back(lacking)} Then write a new kit. If an earlier " <>
-        "kit holds the key, keep that kit.\n" <>
-        "If you removed the key on purpose, or it is lost, the role needs a new key, as the same " <>
-        "guide says. If a recipient has read, EHOS refuses every read until an administrator of " <>
-        "EHOS accepts the new key. Each recipient then gets new pseudonyms, for good."
+        "Before it is back, do not #{before_back(lacking)} Once it is back, write a new kit. If " <>
+        "an earlier kit holds the key, keep that kit.\n" <>
+        "If you removed the key on purpose, or no copy of it is left, the role needs a new key, " <>
+        "as the same guide says. If a recipient has read, EHOS refuses every read until an " <>
+        "administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for " <>
+        "good."
 
   defp gone(%{empty: true, secret: secret}),
     do:
@@ -179,8 +181,9 @@ defmodule EhosPlatform.RecoveryKey do
   # An install restarts the pods of the role, whose file can be the last copy of the key.
   defp before_back(%{ei: true} = lacking),
     do:
-      "run `ehosctl install` or `ehosctl upgrade`: #{without_key(lacking)} Do not restart the " <>
-        "role: its pods can hold the last copy of the key."
+      "run `ehosctl install` or `ehosctl upgrade`: #{without_key(lacking)} Do not stop or " <>
+        "restart the role: its pods can hold the last copy of the key. The page of `ehosctl " <>
+        "server restore-keys` says how to copy it."
 
   defp before_back(lacking), do: "turn the role on: #{without_key(lacking)}"
 

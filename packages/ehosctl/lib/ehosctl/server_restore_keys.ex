@@ -337,7 +337,8 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   # What to do about the role before the key: `ei?` says whether it runs, and `secret` is what it
   # reads the key from. A role with another key takes the reads of its recipients. With no key
-  # there, its pods can hold the last copy of one, as `EhosPlatform.RecoveryKey.lacking/1` says.
+  # there, its pods can hold the last copy of one, which an install removes with them, as
+  # `EhosPlatform.RecoveryKey.lacking/1` says.
   defp first(false, _secret),
     do: "If EHOS took the key of the kit last, keep the role ei off until that key is back."
 
@@ -348,8 +349,9 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   defp first(true, _no_key),
     do:
-      "Find that out before you stop or restart the role ei: its pods can hold the last copy of " <>
-        "that key."
+      "The pods of the role ei can hold the last copy of that one: copy it first, as the page of " <>
+        "this command says. Before that, do not stop or restart the role, and do not run " <>
+        "`ehosctl install` or `ehosctl upgrade`."
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor
@@ -459,13 +461,14 @@ defmodule Ehosctl.ServerRestoreKeys do
     )
   end
 
-  # The kit can be from before the role first ran, and the chart gives a new server another key.
+  # The kit can be from before the role first ran, or from when the key was missing (T-67), and the
+  # chart gives a new server another key.
   defp no_pseudonym(parts) do
     if Enum.any?(parts, &(&1.key == :ei_pseudonym)),
       do: [],
       else: [
-        "  The kit holds no pseudonym key of the role ei. If that role ran on an earlier server, " <>
-          "look for its key in another kit, as the page of this command says."
+        "  The kit holds no pseudonym key of the role ei. If that role ran before, another kit " <>
+          "can hold its key, and the page of this command says when you need it."
       ]
   end
 

@@ -151,8 +151,8 @@ the role reads:
 | The key of the kit | It says that the Secret holds the key already |
 | Another key, or no key | It says that the Secret does not hold the key, and the exit code is 1 |
 
-> **If the role runs and the Secret has no key, do not stop or restart the role.** Its pods can hold the
-> last copy of the key that EHOS took last. First find out which key that is.
+> **If the role runs and its Secret has no key, do not stop or restart the role.** First
+> [copy the key of its pods](#if-the-role-runs-and-its-secret-has-no-key).
 
 If the Secret does not hold the key of the kit, find out which key EHOS took last
 ([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)):
@@ -166,8 +166,29 @@ If the Secret does not hold the key of the kit, find out which key EHOS took las
 The role reads the key only when it starts. If you write the key in the Secret that the role uses
 already, restart the role.
 
-A kit from before the role first ran holds no pseudonym key. If the other keys are in place, ehosctl says
-so, and the exit code is 0. If the role ran on an earlier server, look for its key in another kit.
+A kit can hold no pseudonym key, for example one from before the role first ran. If the other keys are in
+place, ehosctl says so, and the exit code is 0. If the role ran before and the cluster does not have its
+key, look for that key in another kit.
+
+### If the role runs and its Secret has no key
+
+The pods of the role can then hold the last copy of the key that EHOS took last. That copy goes with them
+if you stop or restart the role, or run `ehosctl install` or `ehosctl upgrade`. First copy the key. Log in to
+the server, and run these commands there. The key does not leave the server.
+
+```sh
+uid=$(sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.uid}')
+```
+
+```sh
+sudo k3s kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-by-hand --from-file=key=/var/lib/kubelet/pods/$uid/volumes/kubernetes.io~secret/pseudonym-key/key
+```
+
+If the recipients could read until now, this is the key that EHOS took last. Name the new Secret in the
+chart's `ei.pseudonymKey.existingSecret` with Helm. The role restarts with it, and nothing changes for the
+recipients.
+
+If EHOS refused their reads, the pods have another key. Then look for the right key in the kit, as above.
 
 ## The keys that ehosctl replaced
 

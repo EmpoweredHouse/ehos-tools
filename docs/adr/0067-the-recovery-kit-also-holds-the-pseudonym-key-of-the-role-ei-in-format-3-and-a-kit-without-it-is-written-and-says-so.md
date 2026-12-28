@@ -106,7 +106,8 @@ writes OpenBao's key and the key of second factors, and never this one. It asks 
 whether a key is right, and nothing on the platform plane tells which pseudonym key EHOS took last. A wrong
 one can go in with no refusal, as above. So the command compares this key with the Secret that the role
 reads, and says when the Secret does not hold it. The exit code is then not 0, as for each key of the kit
-that is not in place. A person puts the key back by hand.
+that is not in place. A person puts the key back by hand. Where the role runs and its Secret has no key, its
+pods can hold the last copy, and the command says to copy that one first.
 
 ### Consequences
 

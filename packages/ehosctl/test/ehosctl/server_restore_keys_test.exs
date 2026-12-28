@@ -79,7 +79,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
               ✓ The keys of the recovery kit are in office.
                 The Secret ehos-system/#{@seal} holds OpenBao's key of the kit. OpenBao started with it, and is unsealed.
                 The Secret ehos-system/#{@factor} holds the kit's key of second factors. The key is right: it reads the phone that was added last.
-                The kit holds no pseudonym key of the role ei. If that role ran on an earlier server, look for its key in another kit, as the page of this command says.
+                The kit holds no pseudonym key of the role ei. If that role ran before, another kit can hold its key, and the page of this command says when you need it.
 
               ! The cluster keeps each key that ehosctl replaced.
                 ehos-system/#{@kept_seal}
@@ -667,8 +667,9 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         "If EHOS took the key of the kit last, keep the role ei off until that key is back."
 
       last_copy =
-        "Find that out before you stop or restart the role ei: its pods can hold the last copy " <>
-          "of that key."
+        "The pods of the role ei can hold the last copy of that one: copy it first, as the page " <>
+          "of this command says. Before that, do not stop or restart the role, and do not run " <>
+          "`ehosctl install` or `ehosctl upgrade`."
 
       for {secret, state, first} <- [
             {%{}, %{}, keep_off},

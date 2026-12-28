@@ -169,6 +169,7 @@ The warning can also name the pseudonym key of the role `ei`:
   Then write a new kit.
 - **The cluster no longer holds it.** If nobody removed the key on purpose, look for it
   [in the kit](#take-a-key-from-the-file-without-ehosctl), and in the Secret that the role used before.
+  If the role runs, its [pods can still have the key](server-restore-keys.md#if-the-role-runs-and-its-secret-has-no-key).
   Another warning says what to do, and what not to do before the key is back.
 - **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
   ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).

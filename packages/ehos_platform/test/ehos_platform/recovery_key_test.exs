@@ -193,8 +193,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
         assert RecoveryKey.lacking(lacking) == """
                #{why} If you did not remove the key on purpose, put it back, as the installation guide says: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
-               Before it is back, do not #{before_back} Then write a new kit. If an earlier kit holds the key, keep that kit.
-               If you removed the key on purpose, or it is lost, the role needs a new key, as the same guide says. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
+               Before it is back, do not #{before_back} Once it is back, write a new kit. If an earlier kit holds the key, keep that kit.
+               If you removed the key on purpose, or no copy of it is left, the role needs a new key, as the same guide says. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
                """
       end
     end
@@ -374,8 +374,9 @@ defmodule EhosPlatform.RecoveryKeyTest do
   # What not to do while the key of a role that runs is missing, for the reason `why`.
   defp runs(why),
     do:
-      "run `ehosctl install` or `ehosctl upgrade`: #{why} Do not restart the role: its pods can " <>
-        "hold the last copy of the key."
+      "run `ehosctl install` or `ehosctl upgrade`: #{why} Do not stop or restart the role: its " <>
+        "pods can hold the last copy of the key. The page of `ehosctl server restore-keys` says " <>
+        "how to copy it."
 
   defp chart_secrets,
     do: %{
