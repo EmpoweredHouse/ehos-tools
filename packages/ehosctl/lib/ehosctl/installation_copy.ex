@@ -321,7 +321,7 @@ defmodule Ehosctl.InstallationCopy do
   @doc """
   Reads the copy in `packed`, the bytes that `pack/3` or `pack_kit/4` gives: its manifest, and each file under the
   installation's directory, by its path there. A copy of another format, one whose manifest names no
-  installation that may be a server's, one that holds anything but regular files under that
+  installation that may be a server's, one whose state passphrase holds a NUL, one that holds anything but regular files under that
   installation's directory, or one of more than 64 MiB or 1000 files is refused. Whoever has the
   receiver's public key can write the file, so what it inflates to is bounded before it is read.
   Of a recovery kit, it checks the keys and gives none of them.
@@ -354,6 +354,7 @@ defmodule Ehosctl.InstallationCopy do
          {:ok, files} <- extracted(tar),
          {:ok, manifest} <- manifest(files),
          {:ok, name} <- name(manifest),
+         :ok <- passphrase(manifest),
          {:ok, keys, files} <- keys(manifest, List.keydelete(files, @manifest, 0)),
          {:ok, manifest, entries} <- entries(files, name, manifest),
          do: {:ok, manifest, entries, keys}
@@ -567,6 +568,20 @@ defmodule Ehosctl.InstallationCopy do
   end
 
   defp name(_manifest), do: not_a_copy()
+
+  # No environment variable holds a NUL, so no state was written with such a passphrase, and
+  # `secret-tool` cannot be given it (ehos-tools#1865). Another control character, such as a tab,
+  # can be in a passphrase that works: refusing it would shut its owner out.
+  defp passphrase(%{"state_passphrase" => passphrase}) when is_binary(passphrase) do
+    if String.contains?(passphrase, <<0>>),
+      do:
+        {:error,
+         "The state passphrase in the copy holds a NUL character, which no state passphrase can " <>
+           "have. ehosctl reads none of the copy."},
+      else: :ok
+  end
+
+  defp passphrase(_manifest), do: :ok
 
   defp entries(files, name, manifest) do
     prefix = name <> "/"

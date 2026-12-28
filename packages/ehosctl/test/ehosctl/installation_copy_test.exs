@@ -234,6 +234,22 @@ defmodule Ehosctl.InstallationCopyTest do
     assert_not_a_copy(copy(extended("size=zz") <> member("office/x", "")))
   end
 
+  # `secret-tool` takes the passphrase from its environment, which holds no NUL.
+  test "refuses a state passphrase with a NUL, and opens one with another control character" do
+    copy = fn passphrase ->
+      manifest = JSON.encode!(Map.put(@manifest, "state_passphrase", passphrase))
+      packed(member("ehos-export.json", manifest) <> member("office/terraform.tfstate", "state"))
+    end
+
+    assert InstallationCopy.unpack(copy.("a pass\0phrase")) ==
+             {:error,
+              "The state passphrase in the copy holds a NUL character, which no state " <>
+                "passphrase can have. ehosctl reads none of the copy."}
+
+    assert {:ok, %{"state_passphrase" => "a\tpassphrase\n"}, _entries} =
+             InstallationCopy.unpack(copy.("a\tpassphrase\n"))
+  end
+
   test "names the format of a later ehosctl, and not a number that no format has" do
     later = ~s({"format":3,"installation":"office"})
     {:error, message} = InstallationCopy.unpack(packed(member("ehos-export.json", later)))
