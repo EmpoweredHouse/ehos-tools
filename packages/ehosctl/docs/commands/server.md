@@ -93,9 +93,8 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
   it in its exit code.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
   exit code, because `up` does not need it.
-- age 1.3.2, which `ehosctl server export`, `recovery-kit`, `import` and `backup` run. These commands
-  install it with mise
-  if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
+- age 1.3.2, which `ehosctl server export`, `recovery-kit`, `restore-keys`, `import` and `backup` run.
+  These commands install it with mise if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
 
 `doctor` exits 0 when the tools and `ssh` are there, and it finds the account of
 at least one provider. It does not count a refused, blocked or incomplete account. Otherwise it
@@ -157,7 +156,7 @@ does.
 
 `up`, `down`, `adopt`, `allow`, `admin remove` and `tunnel` run one at a time for an installation
 on this computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `import`,
-`recovery-kit` and `export --hand-over` do. If another of these commands runs, the command refuses at once and
+`recovery-kit`, `restore-keys` and `export --hand-over` do. If another of these commands runs, the command refuses at once and
 changes nothing. `status` and `tunnel --close` hold no lock. If the refusal names lock files
 but no `ehosctl` runs, remove those files, and then run the command again.
 

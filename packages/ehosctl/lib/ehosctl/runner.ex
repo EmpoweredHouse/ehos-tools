@@ -38,8 +38,8 @@ defmodule Ehosctl.Runner do
   Runs `program` with `args` in the foreground of the person's terminal, and returns its exit
   status: its standard input, output and error are a terminal that shows on the person's, and the
   keys that send a signal, such as Ctrl-C, reach it alone, not `ehosctl`. `env` adds variables,
-  and takes out each one given as `nil`. For `psql` in `ehosctl db connect`, and for the wait of
-  `ehosctl db tunnel`.
+  and takes out each one given as `nil`. For `psql` in `ehosctl db connect`, for the wait of
+  `ehosctl db tunnel`, and for a passphrase that `age` asks for.
 
   A stop that reaches the caller while the program runs (`Ehosctl.Stop`) ends the program, and
   the person's terminal is given back as it was. The status is then the program's, and the stop
@@ -54,8 +54,9 @@ defmodule Ehosctl.Runner do
   @doc """
   Runs `program` as `foreground/3` does, but all that its terminal shows, the echo of a key the
   person types among it, goes to `ehosctl`'s standard error, so its standard output keeps only
-  what `ehosctl` printed. For the wait of `ehosctl db tunnel --json`. A stop ends the program as
-  in `foreground/3`.
+  what `ehosctl` printed. For the wait of `ehosctl db tunnel --json`, and for a passphrase that
+  `age` asks for or makes under `--json` (`Ehosctl.SealedCopy`). A stop ends the program as in
+  `foreground/3`.
   """
   @callback foreground_on_stderr(
               program :: String.t(),

@@ -47,21 +47,30 @@ defmodule EhosPlatform.CommandRunner do
               result() | {:error, :not_found} | {:error, :timeout}
 
   @doc """
-  Runs `program` with `args` through `runner`: as `c:run_bounded/3` until `opts[:deadline]`, a
-  time of `c:EhosPlatform.Clock.monotonic/0` that several calls can share, or as `c:run/2` when there is none. Past the deadline it
+  Runs `program` with `args` through `runner`, stopped as `c:run_bounded/3` stops it at the first of
+  two limits: `opts[:deadline]`, a time of `c:EhosPlatform.Clock.monotonic/0` that several calls can
+  share, and `opts[:at_most]`, the milliseconds this call can take. With neither, it runs as
+  `c:run/2`. Past the deadline it
   runs nothing. `opts[:clock]` is the `EhosPlatform.Clock` that says the time, `ClockImpl` by default.
   """
   @spec run_until(module(), String.t(), [String.t()], keyword()) ::
           result() | {:error, :not_found} | {:error, :timeout}
-  def run_until(runner, program, args, opts),
-    do: run_until(runner, program, args, opts[:deadline], opts)
-
-  defp run_until(runner, program, args, nil, _opts), do: runner.run(program, args)
-
-  defp run_until(runner, program, args, deadline, opts) do
-    left = deadline - Keyword.get(opts, :clock, EhosPlatform.ClockImpl).monotonic()
-    if left > 0, do: runner.run_bounded(program, args, left), else: {:error, :timeout}
+  def run_until(runner, program, args, opts) do
+    limits = Enum.reject([left(opts[:deadline], opts), opts[:at_most]], &is_nil/1)
+    run_within(runner, program, args, Enum.min(limits, fn -> nil end))
   end
+
+  defp left(nil, _opts), do: nil
+
+  defp left(deadline, opts),
+    do: deadline - Keyword.get(opts, :clock, EhosPlatform.ClockImpl).monotonic()
+
+  defp run_within(runner, program, args, nil), do: runner.run(program, args)
+
+  defp run_within(runner, program, args, limit) when limit > 0,
+    do: runner.run_bounded(program, args, limit)
+
+  defp run_within(_runner, _program, _args, _past), do: {:error, :timeout}
 end
 
 defmodule EhosPlatform.CommandRunnerImpl do

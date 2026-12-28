@@ -676,6 +676,17 @@ defmodule EhosPlatform.Install do
   # How long kubectl waits for the API server on a read.
   @request_timeout "--request-timeout=10s"
 
+  # ehos-tools#1850: how long Helm gets for one read of a cluster. Helm itself limits only the TLS
+  # handshake, to 10 seconds, and then waits for a server that never answers. A read of the history
+  # gets each revision's whole Secret, up to 1 MB for each of the 10 that Helm keeps: a minute is
+  # enough for that at 1.5 Mbit/s.
+  @helm_read_timeout 60_000
+
+  # And for one download of a chart from its registry, which no cluster is part of. A chart is less
+  # than 1 MB, but the registry signs Helm in and redirects it first, through a proxy at some
+  # companies: 5 minutes, which is also what Helm itself waits by default for a slow operation.
+  @helm_pull_timeout 300_000
+
   # ehos-tools T-30: a secret this run made new stays new, in `secrets-untold.json` beside the
   # installation's other files, until a run reports it, so a run that fails after the chart made
   # one of the keys, or after the pull credential was written, still warns on the next. The file
@@ -829,7 +840,7 @@ defmodule EhosPlatform.Install do
       ["get", "values", "ehos", "--namespace", @namespace, "--all", "-o", "json"] ++
         ["--kube-context", target.context | kubeconfig]
 
-    case target.runner.run("helm", args) do
+    case helm_read(target.runner, args) do
       {output, 0} ->
         output |> last_json() |> values_or_unread()
 
@@ -1360,7 +1371,7 @@ defmodule EhosPlatform.Install do
 
         for {tool, output} <- printed, do: target.progress.({:tool_output, tool, output})
 
-        {:ok, release_records(target)}
+        release_records(target)
 
       error ->
         error
@@ -1492,7 +1503,9 @@ defmodule EhosPlatform.Install do
   defp unchanged(%{moving_from: old}), do: "EHOS did not move, and still answers at #{old}"
   defp unchanged(_public), do: "EHOS is not installed yet"
 
-  # The records' values the running release holds, or nil when it holds none or cannot be read.
+  # The records' values the running release holds, or nil when it holds none. A read that failed
+  # is an error: nil would install the chart without the records that the release has
+  # (ehos-tools#1850).
   defp release_records(target) do
     case helm_json(target, [
            "get",
@@ -1504,10 +1517,13 @@ defmodule EhosPlatform.Install do
            "json"
          ]) do
       {:ok, %{"publicCertificates" => %{"records" => records}}} ->
-        PublicCertificates.records(records)
+        {:ok, PublicCertificates.records(records)}
+
+      {:error, _message} = error ->
+        error
 
       _none ->
-        nil
+        {:ok, nil}
     end
   end
 
@@ -1945,6 +1961,16 @@ defmodule EhosPlatform.Install do
         }
 
   @doc """
+  The Secrets of OpenBao's key and of the key of second factors that the chart makes. An
+  installation whose `recovery_key_secrets/1` names another has one of its own.
+
+      iex> EhosPlatform.Install.chart_key_secrets()
+      %{seal: "ehos-openbao-seal", second_factor: "ehos-governance-second-factor-key"}
+  """
+  @spec chart_key_secrets() :: %{seal: String.t(), second_factor: String.t()}
+  def chart_key_secrets, do: %{seal: @openbao_seal, second_factor: @second_factor_key}
+
+  @doc """
   Where the running EHOS reads the keys that a recovery kit holds (`t:recovery_key_secrets/0`),
   from the values of the release's last deployed revision, the chart's defaults among them.
 
@@ -1952,7 +1978,8 @@ defmodule EhosPlatform.Install do
   read it, and when a later revision, one that failed or that has not ended, names another Secret or
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
   `installed/1`'s, and `:deadline`, the time at which Helm is stopped, of
-  `c:EhosPlatform.Clock.monotonic/0` of the `:clock`. None: no limit.
+  `c:EhosPlatform.Clock.monotonic/0` of the `:clock`. Each read of Helm also has a
+  limit of its own.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
@@ -2239,7 +2266,7 @@ defmodule EhosPlatform.Install do
 
   # The release's revisions, oldest first; none when there is no release.
   defp history(runner, on_release, opts) do
-    case CommandRunner.run_until(runner, "helm", ["history" | on_release], opts) do
+    case helm_read(runner, ["history" | on_release], opts) do
       {output, 0} ->
         case last_json(output) do
           {:ok, revisions} when is_list(revisions) ->
@@ -2254,6 +2281,9 @@ defmodule EhosPlatform.Install do
         if String.contains?(output, "release: not found"),
           do: {:ok, []},
           else: tunnel_hint(failure("helm", result), opts)
+
+      {:error, :timeout} = result ->
+        tunnel_hint(failure("helm", result), opts)
 
       result ->
         failure("helm", result)
@@ -2282,18 +2312,21 @@ defmodule EhosPlatform.Install do
   defp values(runner, on_release, revision, opts) do
     args = ["get", "values" | on_release] ++ ["--revision", "#{revision}"]
 
-    case CommandRunner.run_until(runner, "helm", args, opts) do
+    case helm_read(runner, args, opts) do
       {output, 0} ->
         case last_json(output) do
           {:ok, values} when is_map(values) or is_nil(values) ->
             {:ok, values || %{}}
 
           _other ->
-            {:error,
-             "`helm get values` gave something other than the release's values:\n" <> output}
+            # Not printed: it can hold the values, and a value can be a secret.
+            {:error, "`helm get values` gave something other than the release's values"}
         end
 
       {_output, status} = result when is_integer(status) ->
+        tunnel_hint(failure("helm", result), opts)
+
+      {:error, :timeout} = result ->
         tunnel_hint(failure("helm", result), opts)
 
       result ->
@@ -2306,7 +2339,7 @@ defmodule EhosPlatform.Install do
   # what runs is still upgraded.
   defp four_eyes_runs(runner, release, revision) do
     with {output, 0} <-
-           runner.run("helm", ["get", "manifest" | release] ++ ["--revision", "#{revision}"]),
+           helm_read(runner, ["get", "manifest" | release] ++ ["--revision", "#{revision}"]),
          [_line, value] <-
            Regex.run(~r/- name: EHOS_PROMOTION_FOUR_EYES\n\s+value: "(true|false)"/, output) do
       value == "true"
@@ -2318,6 +2351,16 @@ defmodule EhosPlatform.Install do
   defp tunnel_hint({:error, message}, opts),
     do:
       {:error, Failure.added(message, "\nIs the tunnel open? #{tunnel_command(opts)} opens it.")}
+
+  # What to check where the cluster can be one without a tunnel, and no `:server_command` is given.
+  defp connection_hint({:error, message}),
+    do:
+      {:error,
+       Failure.added(
+         message,
+         " Make sure that the server runs and, if you connect through a tunnel, that the tunnel " <>
+           "is open. Then run the command again."
+       )}
 
   # The command that opens the tunnel, quoted, as the operator runs the server's commands
   # (`:server_command`), and naming the installation when the caller asks (`:name_in_commands`):
@@ -4647,20 +4690,23 @@ defmodule EhosPlatform.Install do
         "json"
       ])
 
-  # Not helm_json/2, whose callers take any failure for "not installed": here a failure refuses.
+  # Not helm_json/2, which answers `:error` for no such release and for no Helm: here each refuses.
   defp traefik_read(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
     with {output, 0} <-
-           target.runner.run("helm", args ++ ["--kube-context", target.context | kubeconfig]),
+           helm_read(target.runner, args ++ ["--kube-context", target.context | kubeconfig]),
          {:ok, read} <- last_json(output) do
       {:ok, read}
     else
       :error ->
         {:error, "Helm's answer about Traefik's release is not JSON. Nothing was changed"}
 
-      result ->
+      {:error, :not_found} = result ->
         failure("helm", result)
+
+      result ->
+        connection_hint(failure("helm", result))
     end
   end
 
@@ -4680,7 +4726,12 @@ defmodule EhosPlatform.Install do
   end
 
   defp prerequisite(target, release) do
-    if installed?(target, release) do
+    with {:ok, installed?} <- release_installed(target, release),
+         do: prerequisite(target, release, installed?)
+  end
+
+  defp prerequisite(target, release, installed?) do
+    if installed? do
       # Not installed again, but still waited for, as `helm --wait` did: after a cluster or a
       # server restarts, cert-manager's webhook answers only once its pod is ready, and the CA
       # applied next is checked by it.
@@ -4728,7 +4779,7 @@ defmodule EhosPlatform.Install do
   # another Traefik's, is a conflict that stops the install before anything of it is changed.
   defp install_with_crds(target, release, crds) do
     TmpDir.with_tmp_dir("ehos-#{release.release}", fn dir ->
-      with :ok <- helm(target, ["pull", release.chart, "--untar", "--untardir", dir]),
+      with :ok <- pull_unpacked(target, release.chart, dir),
            {:ok, files} <- crd_files(dir, crds),
            :ok <-
              kubectl(
@@ -4742,6 +4793,16 @@ defmodule EhosPlatform.Install do
     end)
   end
 
+  defp pull_unpacked(target, chart, dir) do
+    kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
+    args = ["--untar", "--untardir", dir, "--kube-context", target.context | kubeconfig]
+
+    case helm_pull(target.runner, chart, args) do
+      {_output, 0} -> :ok
+      result -> pull_failure(chart, result)
+    end
+  end
+
   defp crd_files(dir, crds) do
     case dir |> Path.join(crds) |> Path.wildcard() |> Enum.sort() do
       [] -> {:error, "The chart pulled has no CRDs at #{crds}"}
@@ -4749,9 +4810,10 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # Deployed at the pinned version with the same values; anything Helm cannot answer, or answers
-  # otherwise, installs it again, which is what every run did before.
-  defp installed?(target, release) do
+  # Deployed at the pinned version with the same values; a release that is not there, or is there
+  # otherwise, is installed again. A read that failed is an error: it does not say that the release
+  # is not installed (ehos-tools#1850).
+  defp release_installed(target, release) do
     with {:ok, listed} <-
            helm_json(target, [
              "list",
@@ -4774,18 +4836,39 @@ defmodule EhosPlatform.Install do
              "--output",
              "json"
            ]) do
-      (values || %{}) == release.values
+      {:ok, (values || %{}) == release.values}
     else
-      _other -> false
+      {:error, message} -> {:error, message}
+      _other -> {:ok, false}
     end
   end
 
+  # What Helm printed, or `:error`, which the callers take for "not installed": no such release, or
+  # no Helm, which the install then says. A read that failed in any other way is
+  # `{:error, message}`: one stopped at its limit, one that Helm ended itself, as it does 10
+  # seconds into a TLS handshake, or an answer with no JSON, which is not printed, since it can hold
+  # the release's values.
   defp helm_json(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
-    case target.runner.run("helm", args ++ ["--kube-context", target.context | kubeconfig]) do
-      {output, 0} -> Jason.decode(output)
-      _failed -> :error
+    case helm_read(target.runner, args ++ ["--kube-context", target.context | kubeconfig]) do
+      {output, 0} ->
+        with :error <- last_json(output),
+             do:
+               {:error,
+                "Helm's answer about what is installed is not JSON. A program that Helm runs, " <>
+                  "such as a sign-in plugin of the kubeconfig, can print text beside it"}
+
+      {:error, :timeout} = result ->
+        connection_hint(failure("helm", result))
+
+      {output, status} = result when is_integer(status) ->
+        if String.contains?(output, "release: not found"),
+          do: :error,
+          else: connection_hint(failure("helm", result))
+
+      _not_run ->
+        :error
     end
   end
 
@@ -6383,13 +6466,13 @@ defmodule EhosPlatform.Install do
     with :ok <- File.mkdir(charts) |> or_cannot_write(charts),
          {:ok, args} <- registry_config(registry, auth) do
       target.progress.({:step, "Pulling EHOS's chart by its digest"})
-      pulled = target.runner.run("helm", ["pull", reference, "--destination", charts | args])
+      pulled = helm_pull(target.runner, reference, ["--destination", charts | args])
       File.rm(registry)
 
       case {pulled, Path.wildcard(Path.join(charts, "*.tgz"))} do
         {{_output, 0}, [package]} -> {:ok, package}
         {{_output, 0}, _none} -> {:error, "`helm pull` saved no single chart in #{charts}"}
-        {result, _} -> refused(failure("helm", result), auth)
+        {result, _} -> refused(pull_failure(reference, result), auth)
       end
     end
   end
@@ -6478,6 +6561,27 @@ defmodule EhosPlatform.Install do
   def kubectl_args(%__MODULE__{kubeconfig: kubeconfig, context: context}, args),
     do: ["--kubeconfig", kubeconfig, "--context", context | args]
 
+  # A read of the cluster, stopped at its limit, or at `opts[:deadline]` when that is first.
+  defp helm_read(runner, args, opts \\ []),
+    do: CommandRunner.run_until(runner, "helm", args, [{:at_most, @helm_read_timeout} | opts])
+
+  defp helm_pull(runner, reference, args),
+    do: runner.run_bounded("helm", ["pull", reference | args], @helm_pull_timeout)
+
+  defp pull_failure(reference, {:error, :timeout}) do
+    registry = URI.parse(reference).host
+
+    {:error,
+     "#{registry} did not send the chart #{reference} within " <>
+       "#{div(@helm_pull_timeout, 60_000)} minutes, so this command stopped `helm pull`. The " <>
+       "network can be slow, or #{registry} can have a problem. Make sure that this computer " <>
+       "can connect to #{registry}. Then run the command again"}
+  end
+
+  defp pull_failure(_reference, result), do: failure("helm", result)
+
+  # A change to the cluster. It has no limit here: Helm, killed in the middle of a revision, leaves
+  # it pending. Helm's own `--timeout` limits its wait for the cluster, not its download of a chart.
   defp helm(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
     run(target.runner, "helm", args ++ ["--kube-context", target.context | kubeconfig])
@@ -6496,7 +6600,10 @@ defmodule EhosPlatform.Install do
        "`#{program}` is not installed, or not at the version EHOS pins: `ehosctl doctor` says what is missing (`mix ehos.doctor` in eh-os)"}
 
   defp failure(program, {:error, :timeout}),
-    do: {:error, "`#{program}` did not answer in time"}
+    do:
+      {:error,
+       "`#{program}` did not get an answer from the cluster in the time that it has. The server " <>
+         "can have too much load, or the connection to it can be slow or broken."}
 
   defp failure(program, {output, status}),
     do: {:error, Failure.exited(program, status, output)}
