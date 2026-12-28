@@ -152,25 +152,28 @@ defmodule EhosPlatform.RecoveryKey do
   @spec lacking(lacking()) :: String.t()
   def lacking(lacking),
     do:
-      "#{gone(lacking)}, as the installation guide says: " <>
-        "#{@guide}#back-up-the-pseudonym-key-of-the-role-ei\n" <>
+      "#{gone(lacking)} If you did not remove the key on purpose, put it back, as the " <>
+        "installation guide says: #{@guide}#back-up-the-pseudonym-key-of-the-role-ei\n" <>
         "Then write a new kit. If an earlier kit holds the key, keep that kit.\n" <>
         "Until the key is back, do not #{until_back(lacking)}\n" <>
         "If the key is lost after a recipient has read, EHOS refuses every read until an " <>
         "administrator of EHOS accepts a new key. Each recipient then gets new pseudonyms, for " <>
         "good."
 
-  defp gone(%{empty: true, secret: secret}), do: no_key(secret, "key", "ei-pseudonym")
+  defp gone(%{empty: true, secret: secret}),
+    do:
+      "The Secret #{@namespace}/#{secret} has no key in its field `key`, from which EHOS reads it."
 
-  # With neither, only the record says that there was a key (`expected?/4`).
+  # With neither, only the record says that there was a key (`expected?/4`). It can have been in a
+  # Secret of the installation's own, whose name a later change of the values dropped.
   defp gone(%{ei: false, own: false, secret: secret}),
     do:
-      "The last recovery kit holds the key, but the cluster no longer has the Secret " <>
-        "#{@namespace}/#{secret}. Put the Secret back"
+      "The last recovery kit holds the key. The cluster has no Secret #{@namespace}/#{secret}, " <>
+        "and the Helm release ehos names no other one. The key can still be in a Secret that the " <>
+        "role used before."
 
   defp gone(%{secret: secret}),
-    do:
-      "The cluster has no Secret #{@namespace}/#{secret}, which holds the key. Put the Secret back"
+    do: "The cluster has no Secret #{@namespace}/#{secret}, which holds the key."
 
   # An install restarts the pods of the role, whose file can be the last copy of the key.
   defp until_back(%{ei: true} = lacking),

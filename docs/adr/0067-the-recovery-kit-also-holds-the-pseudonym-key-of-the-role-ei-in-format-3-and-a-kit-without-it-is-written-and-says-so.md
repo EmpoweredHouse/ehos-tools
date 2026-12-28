@@ -73,8 +73,8 @@ the cluster has the field `ei-pseudonym-sha256`.
 **Without it.** Where the role is off, the release names no Secret for the key, the chart's Secret is not
 there, and the record in the cluster names no such key in the last kit, the command says that the kit holds
 no pseudonym key. Everywhere else, a missing key is a warning, which `--json` has too. It names the
-Secret, and says to put the key back: before an `install` or an `upgrade` where the role runs, and before
-the role runs again where it is off. Without the key, the chart makes another one in its own Secret, and
+Secret, and says to put the key back, unless a person removed it on purpose: before an `install` or an
+`upgrade` where the role runs, and before the role runs again where it is off. Without the key, the chart makes another one in its own Secret, and
 the role does not start where the release names a Secret.
 
 **The earlier kit.** The command gives no time after which a person can remove it: it can hold the only key

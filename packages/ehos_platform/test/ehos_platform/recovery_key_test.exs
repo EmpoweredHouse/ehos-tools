@@ -143,19 +143,19 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
     test "gives the other keys, and says what to do, where the pseudonym key must be there and is not",
          %{opts: opts} do
-      own =
-        "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key. Put the Secret back"
+      own = "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key."
 
       empty =
-        "The Secret ehos-system/own-pseudonyms has no key in its field `key`. EHOS reads the " <>
-          "pseudonym key from there. Put the key in that field first"
+        "The Secret ehos-system/own-pseudonyms has no key in its field `key`, from which EHOS " <>
+          "reads it."
 
-      chart =
-        "The cluster has no Secret ehos-system/ehos-ei-pseudonym-key, which holds the key. Put the Secret back"
+      chart = "The cluster has no Secret ehos-system/ehos-ei-pseudonym-key, which holds the key."
 
+      # The chart's Secret was removed, or the release no longer names one of the installation's own.
       last_kit =
-        "The last recovery kit holds the key, but the cluster no longer has the Secret " <>
-          "ehos-system/ehos-ei-pseudonym-key. Put the Secret back"
+        "The last recovery kit holds the key. The cluster has no Secret " <>
+          "ehos-system/ehos-ei-pseudonym-key, and the Helm release ehos names no other one. The " <>
+          "key can still be in a Secret that the role used before."
 
       record = %{"ehos-recovery-kit" => %{"ei-pseudonym-sha256" => hash(@pseudonym)}}
 
@@ -179,7 +179,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         assert {:ok, [_current, _second_factor], lacking} = RecoveryKey.read(opts)
 
         assert RecoveryKey.lacking(lacking) == """
-               #{why}, as the installation guide says: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
+               #{why} If you did not remove the key on purpose, put it back, as the installation guide says: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
                Then write a new kit. If an earlier kit holds the key, keep that kit.
                Until the key is back, do not #{until_back}
                If the key is lost after a recipient has read, EHOS refuses every read until an administrator of EHOS accepts a new key. Each recipient then gets new pseudonyms, for good.\
