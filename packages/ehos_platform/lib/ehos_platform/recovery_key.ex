@@ -154,11 +154,11 @@ defmodule EhosPlatform.RecoveryKey do
     do:
       "#{gone(lacking)} If you did not remove the key on purpose, put it back, as the " <>
         "installation guide says: #{@guide}#back-up-the-pseudonym-key-of-the-role-ei\n" <>
-        "Then write a new kit. If an earlier kit holds the key, keep that kit.\n" <>
-        "Until the key is back, do not #{until_back(lacking)}\n" <>
-        "If the key is lost after a recipient has read, EHOS refuses every read until an " <>
-        "administrator of EHOS accepts a new key. Each recipient then gets new pseudonyms, for " <>
-        "good."
+        "Before it is back, do not #{before_back(lacking)} Then write a new kit. If an earlier " <>
+        "kit holds the key, keep that kit.\n" <>
+        "If you removed the key on purpose, or it is lost, the role needs a new key, as the same " <>
+        "guide says. If a recipient has read, EHOS refuses every read until an administrator of " <>
+        "EHOS accepts the new key. Each recipient then gets new pseudonyms, for good."
 
   defp gone(%{empty: true, secret: secret}),
     do:
@@ -177,12 +177,12 @@ defmodule EhosPlatform.RecoveryKey do
     do: "The cluster has no Secret #{@namespace}/#{secret}, which holds the key."
 
   # An install restarts the pods of the role, whose file can be the last copy of the key.
-  defp until_back(%{ei: true} = lacking),
+  defp before_back(%{ei: true} = lacking),
     do:
       "run `ehosctl install` or `ehosctl upgrade`: #{without_key(lacking)} Do not restart the " <>
         "role: its pods can hold the last copy of the key."
 
-  defp until_back(lacking), do: "turn the role on: #{without_key(lacking)}"
+  defp before_back(lacking), do: "turn the role on: #{without_key(lacking)}"
 
   # The chart makes a key in the Secret that is its own, and none in one that the release names,
   # without which no pod of the role starts.

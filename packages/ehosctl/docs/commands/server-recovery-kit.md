@@ -153,9 +153,9 @@ The warning can also name the pseudonym key of the role `ei`:
 
 - **The kit does not hold it.** The most common cause is that the role first ran after the last kit.
   Then write a new kit.
-- **The cluster no longer holds it.** Another warning says what to do, and what not to do until the
-  key is back. Look for the key in the kit ([Open the kit](#open-the-kit)), and in the Secret that the
-  role used before.
+- **The cluster no longer holds it.** If nobody removed the key on purpose, look for it in the kit
+  ([Open the kit](#open-the-kit)), and in the Secret that the role used before. Another warning says
+  what to do, and what not to do before the key is back.
 - **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
   ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).
 

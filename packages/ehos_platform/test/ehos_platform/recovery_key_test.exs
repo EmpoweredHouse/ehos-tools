@@ -159,7 +159,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
       record = %{"ehos-recovery-kit" => %{"ei-pseudonym-sha256" => hash(@pseudonym)}}
 
-      for {ei, secrets, why, until_back} <- [
+      for {ei, secrets, why, before_back} <- [
             {ei(true, "own-pseudonyms"), %{}, own, runs("the role cannot start without it.")},
             {ei(true, "own-pseudonyms"), %{"own-pseudonyms" => %{"key" => ""}}, empty,
              runs("the role cannot start without it.")},
@@ -180,9 +180,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
         assert RecoveryKey.lacking(lacking) == """
                #{why} If you did not remove the key on purpose, put it back, as the installation guide says: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
-               Then write a new kit. If an earlier kit holds the key, keep that kit.
-               Until the key is back, do not #{until_back}
-               If the key is lost after a recipient has read, EHOS refuses every read until an administrator of EHOS accepts a new key. Each recipient then gets new pseudonyms, for good.\
+               Before it is back, do not #{before_back} Then write a new kit. If an earlier kit holds the key, keep that kit.
+               If you removed the key on purpose, or it is lost, the role needs a new key, as the same guide says. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
                """
       end
     end
