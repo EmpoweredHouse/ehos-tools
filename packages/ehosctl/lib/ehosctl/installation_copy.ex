@@ -5,6 +5,12 @@ defmodule Ehosctl.InstallationCopy do
   `ehos-export.json`, which holds the state passphrase. It is packed and unpacked in memory, so
   that `Ehosctl.NamedPipe` can take it to and from `age` with no plain copy on the disk.
 
+  A recovery kit is such a copy that holds the installation's keys too (`pack_kit/4`, T-64). Each
+  key is a member of its own, `ehos-keys.d/<name>`, with the key's exact bytes, and the manifest
+  has the names and the ids of the keys alone. It has a format of its own, `kit_format/0`, so that
+  an `ehosctl` that does not know of keys refuses it. `unpack/1` reads both formats and gives no
+  key, `unpack_kit/1` gives a kit's keys.
+
   The copy leaves out what the next commands write again on the other workstation: OpenTofu's
   working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
   kubeconfig, the cluster's administrator credential. It leaves out the backups of EHOS's database
@@ -14,8 +20,16 @@ defmodule Ehosctl.InstallationCopy do
   receiver's commands at a cluster of the sender's choice.
   """
 
+  alias EhosPlatform.RecoveryKey
+
   @manifest "ehos-export.json"
   @format 1
+  @kit_format 2
+  # No installation has a `.` in its name (`EhosPlatform.Server.valid_name?/1`), so no file of one
+  # is under this directory.
+  @keys_dir "ehos-keys.d/"
+  # Every EHOS that a kit is written for has these; the previous key is there during a rotation.
+  @needed_keys ["openbao-current", "second-factor"]
   # An installation's folder holds a state, its records and a release's modules: a few MB. The
   # copy is read into memory, so a file that inflates past this is refused before it is.
   @max_bytes 64 * 1024 * 1024
@@ -37,9 +51,12 @@ defmodule Ehosctl.InstallationCopy do
   @typedoc """
   What `ehos-export.json` holds: the format of the copy, the installation's name, the state
   passphrase, whether the copy owns the state, when and by whom it was made, and the `ehosctl`
-  that made it.
+  that made it. A kit's has `keys` too: the `name` and the `id` of each.
   """
-  @type manifest :: %{required(String.t()) => String.t() | integer() | boolean() | nil}
+  @type manifest :: %{
+          required(String.t()) =>
+            String.t() | integer() | boolean() | nil | [%{String.t() => String.t() | nil}]
+        }
 
   @typedoc "A file of the copy: its path under the installation's directory, and its contents."
   @type entry :: {Path.t(), binary()}
@@ -48,9 +65,17 @@ defmodule Ehosctl.InstallationCopy do
   @spec manifest_name() :: String.t()
   def manifest_name, do: @manifest
 
-  @doc "The format of the copy this `ehosctl` writes and reads."
+  @doc "The format of a copy with no keys, as `ehosctl server export` writes it."
   @spec format() :: pos_integer()
   def format, do: @format
+
+  @doc "The format of a recovery kit."
+  @spec kit_format() :: pos_integer()
+  def kit_format, do: @kit_format
+
+  @doc "Whether the copy with `manifest` is a recovery kit, which holds keys."
+  @spec kit?(manifest()) :: boolean()
+  def kit?(manifest), do: manifest["format"] == @kit_format
 
   @doc """
   Whether the file at `path`, relative to the installation's directory, stays out of the copy.
@@ -125,20 +150,42 @@ defmodule Ehosctl.InstallationCopy do
   alone. So is all else that `unpack/1` refuses, since the receiver could not open the copy.
   """
   @spec pack(Path.t(), String.t(), manifest()) :: {:ok, binary()} | {:error, String.t()}
-  def pack(dir, name, manifest) do
+  def pack(dir, name, manifest),
+    do: packed(dir, name, Map.put(manifest, "format", @format), [], &unpack/1)
+
+  @doc """
+  The recovery kit of the installation `name`: `pack/3`'s copy, with `keys` as members of their own
+  and their names and ids in the manifest.
+  """
+  @spec pack_kit(Path.t(), String.t(), manifest(), [RecoveryKey.t()]) ::
+          {:ok, binary()} | {:error, String.t()}
+  def pack_kit(dir, name, manifest, keys) do
+    manifest =
+      Map.merge(manifest, %{
+        "format" => @kit_format,
+        "keys" => Enum.map(keys, &%{"name" => &1.name, "id" => &1.id})
+      })
+
+    packed(dir, name, manifest, Enum.map(keys, &{@keys_dir <> &1.name, &1.bytes}), &unpack_kit/1)
+  end
+
+  defp packed(dir, name, manifest, keys, unpack) do
     manifest = JSON.encode!(manifest)
+    added = [{@manifest, byte_size(manifest)} | Enum.map(keys, &sized/1)]
 
     with {:ok, files} <- files(dir),
-         :ok <- within_limits(dir, [{@manifest, byte_size(manifest)} | files]),
+         :ok <- within_limits(dir, added ++ files, length(added)),
          {:ok, contents} <- contents(dir, files),
          members = Enum.map(contents, fn {path, bytes} -> {"#{name}/#{path}", bytes} end),
-         {:ok, tar} <- tar([{@manifest, manifest} | members]),
+         {:ok, tar} <- tar([{@manifest, manifest} | keys] ++ members),
          packed = :zlib.gzip(tar),
-         :ok <- opens(packed),
+         :ok <- opens(unpack.(packed)),
          do: {:ok, packed}
   end
 
-  defp within_limits(dir, files) do
+  defp sized({path, bytes}), do: {path, byte_size(bytes)}
+
+  defp within_limits(dir, files, added) do
     record =
       Enum.find(files, fn {path, size} -> path in @records and size > @max_record_bytes end)
 
@@ -149,7 +196,7 @@ defmodule Ehosctl.InstallationCopy do
            "ehosctl server import refuses such a record."}
 
       length(files) > @max_files ->
-        over(dir, "#{@max_files - 1} files")
+        over(dir, "#{@max_files - added} files")
 
       Enum.sum_by(files, &elem(&1, 1)) > @max_bytes ->
         over(dir, "#{mib(@max_bytes)} MiB")
@@ -195,12 +242,10 @@ defmodule Ehosctl.InstallationCopy do
 
   # The rest of what `unpack/1` refuses, such as a file whose name only differs in case from one that
   # stays out of the copy: `export` can give the state away with the copy, so it asks first.
-  defp opens(packed) do
-    case unpack(packed) do
-      {:ok, _manifest, _entries} -> :ok
-      {:error, message} -> {:error, "ehosctl server import would refuse the copy: #{message}"}
-    end
-  end
+  defp opens({:error, message}),
+    do: {:error, "ehosctl server import would refuse the copy: #{message}"}
+
+  defp opens(_unpacked), do: :ok
 
   # `:erl_tar` writes to a file or to what `init/3` is given: here, a file in memory.
   defp tar(members) do
@@ -284,17 +329,36 @@ defmodule Ehosctl.InstallationCopy do
   end
 
   @doc """
-  Reads the copy in `packed`, the bytes `pack/3` gives: its manifest, and each file under the
+  Reads the copy in `packed`, the bytes that `pack/3` or `pack_kit/4` gives: its manifest, and each file under the
   installation's directory, by its path there. A copy of another format, one whose manifest names no
   installation that may be a server's, one that holds anything but regular files under that
   installation's directory, or one of more than 64 MiB or 1000 files is refused. Whoever has the
   receiver's public key can write the file, so what it inflates to is bounded before it is read.
+  Of a recovery kit, it checks the keys and gives none of them.
 
   The backups of EHOS's database that an export of an earlier `ehosctl` holds are left out. They
   count towards the limits, as all that the file inflates to does.
   """
   @spec unpack(binary()) :: {:ok, manifest(), [entry()]} | {:error, String.t()}
   def unpack(packed) do
+    with {:ok, manifest, entries, _keys} <- unpacked(packed), do: {:ok, manifest, entries}
+  end
+
+  @doc """
+  Reads the recovery kit in `packed`, the bytes `pack_kit/4` gives, as `unpack/1` does, with its
+  keys. A copy that `ehosctl server export` wrote holds none, and is refused.
+  """
+  @spec unpack_kit(binary()) ::
+          {:ok, manifest(), [entry()], [RecoveryKey.t()]} | {:error, String.t()}
+  def unpack_kit(packed) do
+    with {:ok, _manifest, _entries, []} <- unpacked(packed),
+         do:
+           {:error,
+            "The file holds a copy of an installation without its keys, as ehosctl server export " <>
+              "writes it. It is not a recovery kit."}
+  end
+
+  defp unpacked(packed) do
     with {:ok, tar} <- inflated(packed),
          :ok <- readable(tar),
          {:ok, members} <- members(tar),
@@ -302,10 +366,47 @@ defmodule Ehosctl.InstallationCopy do
          :ok <- bounded(members),
          {:ok, files} <- extracted(tar),
          {:ok, manifest} <- manifest(files),
-         {:ok, name} <- name(manifest) do
-      entries(List.keydelete(files, @manifest, 0), name, manifest)
-    end
+         {:ok, name} <- name(manifest),
+         {:ok, keys, files} <- keys(manifest, List.keydelete(files, @manifest, 0)),
+         {:ok, manifest, entries} <- entries(files, name, manifest),
+         do: {:ok, manifest, entries, keys}
   end
+
+  # A copy of the first format has no keys: a file under their directory is one outside the
+  # installation's, which `entries/3` refuses.
+  defp keys(%{"format" => @format}, files), do: {:ok, [], files}
+
+  defp keys(%{"keys" => [_ | _] = listed}, files) do
+    {members, files} =
+      Enum.split_with(files, fn {path, _bytes} -> String.starts_with?(path, @keys_dir) end)
+
+    keys = Enum.map(listed, &key(&1, members))
+    names = for %RecoveryKey{name: name} <- keys, uniq: true, do: name
+
+    if length(names) == length(listed) and length(members) == length(listed) and
+         @needed_keys -- names == [],
+       do: {:ok, keys, files},
+       else: wrong_keys()
+  end
+
+  defp keys(_manifest, _files), do: wrong_keys()
+
+  defp key(%{"name" => name, "id" => id}, members)
+       when is_binary(name) and (is_binary(id) or is_nil(id)) do
+    with true <- name in RecoveryKey.names(),
+         # As EHOS's chart takes an id.
+         true <- is_nil(id) or id =~ ~r/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/,
+         {_path, bytes} <- List.keyfind(members, @keys_dir <> name, 0),
+         true <- byte_size(bytes) in 1..RecoveryKey.max_bytes(),
+         do: %RecoveryKey{name: name, id: id, bytes: bytes}
+  end
+
+  defp key(_listed, _members), do: nil
+
+  defp wrong_keys,
+    do:
+      {:error,
+       "The keys in the file are not the ones that its manifest names. ehosctl reads none of it."}
 
   # A small file can inflate to any size, so it is inflated a part at a time, up to the limit.
   defp inflated(packed) do
@@ -459,11 +560,12 @@ defmodule Ehosctl.InstallationCopy do
   defp manifest(files) do
     with {_path, contents} when byte_size(contents) <= @max_manifest_bytes <-
            List.keyfind(files, @manifest, 0),
-         {:ok, %{"format" => @format} = manifest} <- JSON.decode(contents) do
+         {:ok, %{"format" => format} = manifest} when format in [@format, @kit_format] <-
+           JSON.decode(contents) do
       {:ok, manifest}
     else
       {:ok, %{"format" => format}}
-      when is_integer(format) and format > @format and format < 1_000 ->
+      when is_integer(format) and format > @kit_format and format < 1_000 ->
         {:error,
          "The copy is of format #{format}, which a later ehosctl wrote. Upgrade ehosctl, then " <>
            "import it again."}
@@ -542,5 +644,5 @@ defmodule Ehosctl.InstallationCopy do
     do:
       {:error,
        "The file opened, but it is not a copy of an installation that ehosctl server export " <>
-         "wrote."}
+         "or ehosctl server recovery-kit wrote."}
 end

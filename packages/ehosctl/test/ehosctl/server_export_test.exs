@@ -185,7 +185,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert busy ==
                "Another ehosctl command runs for the installation office: server up, down, " <>
-                 "adopt, allow, admin remove, tunnel, import or export --hand-over. When it has " <>
+                 "adopt, allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has " <>
                  "finished, run this command again. " <>
                  "If no other ehosctl runs, remove #{home}/office.lock and " <>
                  "#{home}/office.lock.break."
@@ -1336,6 +1336,7 @@ defmodule Ehosctl.ServerExportTest do
       assert JSON.decode!(json) == %{
                "installation" => "office",
                "owner" => false,
+               "recovery_kit" => false,
                "directory" => Path.join(receiver, ".ehos/office"),
                "kept" => Path.join(receiver, ".ehos/#{kept}"),
                "exported_by" => "jan",
@@ -2023,7 +2024,9 @@ defmodule Ehosctl.ServerExportTest do
       {code, "", stderr} = ehosctl(["server", "import", file], [])
 
       assert code == Ehosctl.Output.code(:invalid)
-      assert stderr =~ "is not a file that `ehosctl server export` wrote: it is not an age file."
+
+      assert stderr =~
+               "is not a file that `ehosctl server export` or `ehosctl server recovery-kit` wrote: it is not an age file."
     end
 
     test "refuses a copy with a file outside the installation's directory", %{
@@ -2201,7 +2204,7 @@ defmodule Ehosctl.ServerExportTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and " <>
         "#{home}/#{name}.lock.break."
 

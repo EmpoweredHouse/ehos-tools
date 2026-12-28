@@ -68,7 +68,8 @@ defmodule Ehosctl.CommandTest do
     [:server, :handover] => :local,
     [:server, :backup] => :platform,
     [:server, :export] => :local,
-    [:server, :import] => :local
+    [:server, :import] => :local,
+    [:server, :"recovery-kit"] => :platform
   }
 
   # Where `ehosctl --help` lists each command. A new command fails here until it is listed with

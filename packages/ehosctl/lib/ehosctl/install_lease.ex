@@ -1,6 +1,6 @@
 defmodule Ehosctl.InstallLease do
   @moduledoc """
-  The installation's Lease (T-58, T-64): every command that installs EHOS's chart holds it from
+  The installation's Lease (T-58, T-65): every command that installs EHOS's chart holds it from
   after its question until it ends, and `server backup` while it copies the database, so that two
   of them never run at once on one installation, from two computers. The second is refused before
   it changes anything.

@@ -21,11 +21,10 @@ defmodule Ehosctl.ServerExport do
   @applying ".terraform.tfstate.lock.info"
 
   alias Ehosctl.InstallationCopy
-  alias Ehosctl.NamedPipe
   alias Ehosctl.Output
+  alias Ehosctl.SealedCopy
   alias EhosPlatform.Server.AuthorizedKeys
   alias EhosPlatform.Shell
-  alias EhosPlatform.TmpDir
 
   @impl Ehosctl.Command
   def name, do: :export
@@ -95,7 +94,8 @@ defmodule Ehosctl.ServerExport do
   def call([], parsed, opts) do
     with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
-         {:ok, output} <- output(parsed.options.output, name, parsed.flags.force) do
+         {:ok, output} <-
+           SealedCopy.output(parsed.options.output, "ehos-#{name}", parsed.flags.force) do
       held(parsed.flags.hand_over, Ehosctl.Server.home(opts), name, fn ->
         exported(name, sealed, output, parsed, opts)
       end)
@@ -113,8 +113,14 @@ defmodule Ehosctl.ServerExport do
 
     with :ok <- owns(dir, name, parsed.flags.hand_over),
          :ok <- idle(dir, name, parsed.flags.hand_over),
-         {:ok, passphrase} <- passphrase(name, opts),
-         :ok <- opens(name, parsed, Keyword.put(opts, :passphrase, passphrase)),
+         {:ok, passphrase} <- SealedCopy.passphrase(name, opts),
+         :ok <-
+           SealedCopy.opens(
+             name,
+             parsed,
+             "exports a copy",
+             Keyword.put(opts, :passphrase, passphrase)
+           ),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          # Again: an install of age can take minutes, in which an export of an ehosctl that
          # holds no lock can hand the installation over, and the copy would then say that its
@@ -128,10 +134,10 @@ defmodule Ehosctl.ServerExport do
            output: output,
            hand_over?: parsed.flags.hand_over,
            force?: parsed.flags.force,
-           owns?: owns_state?(place(dir)),
+           owns?: SealedCopy.owns_state?(SealedCopy.place(dir)),
            state: Ehosctl.Server.state(dir)
          },
-         :ok <- TmpDir.with_tmp_dir("ehos-export", &written(&1, age, copy)),
+         :ok <- written(age, copy),
          :ok <- handed_over(copy, opts),
          do: {:ok, %{text: text(copy), json: json(copy)}}
   end
@@ -155,31 +161,12 @@ defmodule Ehosctl.ServerExport do
   defp sealed(keys, false),
     do: with({:ok, keys} <- Ehosctl.Age.recipients(keys), do: {:ok, {:to, keys}})
 
-  defp output(nil, name, force?), do: output("ehos-#{name}-#{today()}.age", name, force?)
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp output(path, _name, force?) do
-    cond do
-      File.dir?(path) ->
-        {:error, :invalid, "--output #{path} is a directory. Give the path of a file."}
-
-      File.exists?(path) and not force? ->
-        {:error, :invalid,
-         Ehosctl.Failure.new("#{path} is there. ehosctl wrote nothing.",
-           advice: "Give another --output, or --force to write over it."
-         )}
-
-      true ->
-        {:ok, path}
-    end
-  end
-
   # T-45: only the folder that owns the state hands it over; a copy, or a folder that handed it
   # over already, would give a state that misses the owner's changes.
   defp owns(_dir, _name, false), do: :ok
 
   defp owns(dir, name, true) do
-    case place(dir) do
+    case SealedCopy.place(dir) do
       %{"handed_over" => %{}} ->
         {:error, :invalid,
          "You handed the installation #{name} over already. Only the person who owns its state " <>
@@ -195,10 +182,6 @@ defmodule Ehosctl.ServerExport do
         :ok
     end
   end
-
-  defp owns_state?(%{"handed_over" => %{}}), do: false
-  defp owns_state?(%{"owner" => false}), do: false
-  defp owns_state?(_place), do: true
 
   # A hand-over gives the state as it is when the copy is made. An `up` or `down` that applies a
   # change meanwhile would leave the person an older state, and this folder would refuse the `up`
@@ -285,180 +268,23 @@ defmodule Ehosctl.ServerExport do
     end
   end
 
-  defp today, do: Ehosctl.Clock.current().now() |> DateTime.to_date() |> Date.to_iso8601()
-
-  defp passphrase(name, opts) do
-    passphrase = Ehosctl.Server.passphrase(name, opts)
-
-    if EhosPlatform.Server.valid_passphrase?(passphrase),
-      do: {:ok, passphrase},
-      else:
-        {:error, :failed,
-         "Set EHOS_STATE_PASSPHRASE to the passphrase of the state of this installation, at " <>
-           "least 16 characters. The copy holds it. ehosctl wrote nothing."}
-  end
-
-  defp opens(name, parsed, opts) do
-    case Ehosctl.ServerState.current().check(name, parsed, opts) do
-      :ok ->
-        :ok
-
-      {:error, kind, message} ->
-        {:error, kind,
-         Ehosctl.Failure.added(
-           message,
-           stop(message) <>
-             " ehosctl exports a copy only when it reads the server from the state with the " <>
-             "state passphrase. It wrote nothing."
-         )}
-    end
-  end
-
-  # `EhosPlatform.Server`'s messages end with no full stop.
-  defp stop(%Ehosctl.Failure{said: said}), do: stop(said)
-  defp stop(said), do: if(String.ends_with?(said, [".", "!", "?"]), do: "", else: ".")
-
-  # The directory `tmp` holds the public keys and the encrypted copy. The plain one stays in
-  # memory, and goes to age through a pipe.
-  defp written(tmp, age, copy) do
-    encrypted = Path.join(tmp, "copy.age")
-
+  # The plain copy stays in memory, and goes to age through a pipe.
+  defp written(age, copy) do
     with {:ok, packed} <- packed(copy),
-         :ok <- encrypted(tmp, age, copy.sealed, packed, encrypted),
-         do: placed(encrypted, copy.output, copy.force?, fn -> unchanged(copy) end)
+         do:
+           SealedCopy.write(packed, age, copy.sealed, copy.output, copy.force?, fn ->
+             unchanged(copy)
+           end)
   end
 
   defp packed(copy) do
-    manifest = %{
-      "format" => InstallationCopy.format(),
-      "installation" => copy.name,
-      "state_passphrase" => copy.passphrase,
-      "exported_at" => DateTime.to_iso8601(Ehosctl.Clock.current().now()),
-      "exported_by" => administrator(copy.dir),
-      "owner" => copy.hand_over?,
-      "ehosctl" => Ehosctl.version()
-    }
+    manifest = SealedCopy.manifest(copy.dir, copy.name, copy.passphrase, copy.hand_over?)
 
     case InstallationCopy.pack(copy.dir, copy.name, manifest) do
       {:ok, packed} -> {:ok, packed}
       {:error, message} -> {:error, :failed, message <> " ehosctl wrote nothing."}
     end
   end
-
-  # The installation administrator this workstation acts as, from `installation.json`, if any.
-  defp administrator(dir) do
-    case place(dir) do
-      %{"administrator" => name} when is_binary(name) -> name
-      _none -> nil
-    end
-  end
-
-  # What `installation.json` records, or an empty map.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp place(dir) do
-    with {:ok, contents} <- File.read(Path.join(dir, "installation.json")),
-         {:ok, %{} = place} <- JSON.decode(contents) do
-      place
-    else
-      _none -> %{}
-    end
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp encrypted(tmp, age, {:to, keys}, packed, encrypted) do
-    recipients = Path.join(tmp, "recipients")
-    File.write!(recipients, Enum.map_join(keys, "", fn {type, blob} -> "#{type} #{blob}\n" end))
-
-    packed
-    |> NamedPipe.write(
-      &Ehosctl.Runner.current().run(age, ["-R", recipients, "-o", encrypted, &1], [])
-    )
-    |> read_by_age()
-  end
-
-  # age reads the passphrase at the terminal itself, which ehosctl cannot.
-  defp encrypted(_tmp, age, :passphrase, packed, encrypted) do
-    packed
-    |> NamedPipe.write(
-      &{"", Ehosctl.Runner.current().foreground(age, ["-p", "-o", encrypted, &1], [])}
-    )
-    |> read_by_age()
-  end
-
-  # The encrypted copy is whole only when age succeeded and the pipe took every byte.
-  defp read_by_age({:ok, {_output, 0}, :ok}), do: :ok
-
-  defp read_by_age({:ok, {_output, 0}, {:error, _reason}}),
-    do: {:error, :failed, "age did not read the whole copy. ehosctl wrote nothing."}
-
-  defp read_by_age({:ok, {output, status}, _written}), do: age_failed(status, output)
-
-  defp read_by_age({:error, message}),
-    do: {:error, :failed, Ehosctl.Failure.added(message, " ehosctl wrote nothing.")}
-
-  defp age_failed(status, output),
-    do:
-      {:error, :failed,
-       Ehosctl.Failure.new("age stopped with status #{status}. ehosctl wrote nothing.",
-         tool_output: [{"age", output}]
-       )}
-
-  # The file is made empty and readable by its owner alone before the copy goes in, and takes
-  # its name only once it is whole. `File.copy/2` copies the bytes alone, not the mode.
-  # sobelow_skip ["Traversal.FileModule"]
-  # The file is staged beside `output` under a name of its own, so that no other file is removed.
-  # Without `--force`, a hard link publishes it, which fails when a file took `output` after the
-  # check: a rename would replace that file.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp placed(encrypted, output, force?, unchanged) do
-    part = "#{output}.#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}.part"
-
-    with :ok <- File.write(part, "", [:exclusive]) do
-      part
-      |> filled(encrypted, output, force?, unchanged)
-      |> removed(part, File.rm(part))
-    end
-    |> publication(output)
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  # The state is checked last before the file takes its name, which the folder's mark follows at
-  # once: a file with an older state is never written, and one that --force would replace stays.
-  defp filled(part, encrypted, output, force?, unchanged) do
-    with :ok <- File.chmod(part, 0o600),
-         {:ok, _bytes} <- File.copy(encrypted, part),
-         :ok <- unchanged.(),
-         do: published(part, output, force?)
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  # A refusal that leaves the part file, with the encrypted copy in it, says so.
-  defp removed({:error, kind, message}, part, {:error, reason}) when reason != :enoent,
-    do:
-      {:error, kind,
-       Ehosctl.Failure.added(
-         message,
-         " ehosctl cannot remove #{part}, which holds the encrypted copy: " <>
-           "#{:file.format_error(reason)}. Remove it."
-       )}
-
-  defp removed(result, _part, _removal), do: result
-
-  defp published(part, output, true), do: File.rename(part, output)
-  defp published(part, output, false), do: File.ln(part, output)
-
-  defp publication(:ok, _output), do: :ok
-  defp publication({:error, _kind, _message} = refused, _output), do: refused
-
-  defp publication({:error, :eexist}, output),
-    do:
-      {:error, :invalid,
-       Ehosctl.Failure.new("#{output} is there. ehosctl wrote nothing.",
-         advice: "Give another --output, or --force to write over it."
-       )}
-
-  defp publication({:error, reason}, output),
-    do: {:error, :failed, "ehosctl cannot write #{output}: #{:file.format_error(reason)}."}
 
   @doc """
   The words of the export: the file, who may open it, and what the person runs.

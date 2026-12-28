@@ -2905,7 +2905,7 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
@@ -3044,56 +3044,67 @@ defmodule Ehosctl.ServerTest do
 
     SUBCOMMANDS:
 
-        up              Make the server, or change it to match the modules, and wait
-                        until k3s runs.
-        tunnel          Open an SSH tunnel to the Kubernetes API of the server, and
-                        write its kubeconfig. If you are an installation
-                        administrator, the kubeconfig holds a key of your own and a
-                        certificate for 12 hours.
-        status          Show the address, CPUs, memory and load of the server, its
-                        first boot and its node. It works when EHOS is stopped.
-        down            Remove the server and all that was made with it, after you
-                        type the name of the installation. You cannot get back what
-                        it removes.
-        adopt           Write a new state for a server that exists, from the
-                        resources of its module in the cloud account, on GCP and
-                        Oracle Cloud. It changes nothing in the account. For the
-                        company that owns the installation, when its copy of the
-                        state is old or lost.
-        invite          Print a link that signs a person in one time, within 15
-                        minutes. It invites a new person. If the platform has no
-                        administrator, the person becomes it. The link is a
-                        password. The command goes through the tunnel that `ehosctl
-                        server tunnel` opens.
-        admin           Add, remove and list the installation administrators of the
-                        server. Each one logs in with an SSH key of their own and
-                        has a ClusterRoleBinding of their own. ehosctl changes the
-                        server over SSH. It needs the state passphrase. Only remove
-                        needs a sign-in to the cloud account, for the SSH entry of
-                        the person.
-        allow           Admit SSH to the server from the addresses of one
-                        installation administrator, or of another holder of a range,
-                        and change nothing else. Each entry has a name. ehosctl
-                        changes the firewall rule of SSH alone. It needs the state
-                        passphrase and a sign-in to the cloud account, as up does.
-                        Only the owner of the state changes the entries.
-        backup          Write an encrypted copy of EHOS's own database to
-                        ~/.ehos/<NAME>/backups, and check that it arrived whole. The
-                        state passphrase opens it, or the SSH keys of --to. The
-                        copy does not hold the databases of the applications. It
-                        needs the tunnel (ehosctl server tunnel).
-        handover        Print what another installation administrator needs to take
-                        over the installation, and the commands that each of you
-                        runs. ehosctl contacts nothing, changes nothing and shows no
-                        secret.
-        export          Write one file that holds a copy of the installation and its
-                        state passphrase, for another installation administrator.
-                        The file is encrypted to their SSH key, or with a
-                        passphrase. They open it with ehosctl server import. ehosctl
-                        contacts no server.
-        import          Open a file that ehosctl server export wrote, with your SSH
-                        key or its passphrase, and put the copy of the installation
-                        in ~/.ehos. ehosctl contacts nothing.
+        up                  Make the server, or change it to match the modules, and
+                            wait until k3s runs.
+        tunnel              Open an SSH tunnel to the Kubernetes API of the server,
+                            and write its kubeconfig. If you are an installation
+                            administrator, the kubeconfig holds a key of your own
+                            and a certificate for 12 hours.
+        status              Show the address, CPUs, memory and load of the server,
+                            its first boot and its node. It works when EHOS is
+                            stopped.
+        down                Remove the server and all that was made with it, after
+                            you type the name of the installation. You cannot get
+                            back what it removes.
+        adopt               Write a new state for a server that exists, from the
+                            resources of its module in the cloud account, on GCP and
+                            Oracle Cloud. It changes nothing in the account. For
+                            the company that owns the installation, when its copy of
+                            the state is old or lost.
+        invite              Print a link that signs a person in one time, within 15
+                            minutes. It invites a new person. If the platform has no
+                            administrator, the person becomes it. The link is a
+                            password. The command goes through the tunnel that
+                            `ehosctl server tunnel` opens.
+        admin               Add, remove and list the installation administrators of
+                            the server. Each one logs in with an SSH key of their
+                            own and has a ClusterRoleBinding of their own. ehosctl
+                            changes the server over SSH. It needs the state
+                            passphrase. Only remove needs a sign-in to the cloud
+                            account, for the SSH entry of the person.
+        allow               Admit SSH to the server from the addresses of one
+                            installation administrator, or of another holder of a
+                            range, and change nothing else. Each entry has a name.
+                            ehosctl changes the firewall rule of SSH alone. It needs
+                            the state passphrase and a sign-in to the cloud
+                            account, as up does. Only the owner of the state changes
+                            the entries.
+        backup              Write an encrypted copy of EHOS's own database to
+                            ~/.ehos/<NAME>/backups, and check that it arrived
+                            whole. The state passphrase opens it, or the SSH
+                            keys of --to. The copy does not hold the databases
+                            of the applications. It needs the tunnel (ehosctl
+                            server tunnel).
+        handover            Print what another installation administrator needs to
+                            take over the installation, and the commands that each
+                            of you runs. ehosctl contacts nothing, changes nothing
+                            and shows no secret.
+        export              Write one file that holds a copy of the installation and
+                            its state passphrase, for another installation
+                            administrator. The file is encrypted to their SSH key,
+                            or with a passphrase. They open it with ehosctl server
+                            import. ehosctl contacts no server.
+        import              Open a file that ehosctl server export or ehosctl server
+                            recovery-kit wrote, with your SSH key or its
+                            passphrase, and put the copy of the installation in
+                            ~/.ehos. Of a recovery kit, it writes no key. ehosctl
+                            contacts nothing.
+        recovery-kit        Write one encrypted file for the company that owns the
+                            installation. It holds a copy of the installation, its
+                            state passphrase, OpenBao's key and the key of second
+                            factors. age asks for a passphrase of the file at the
+                            terminal. The command reads the keys through the tunnel
+                            that ehosctl server tunnel opens.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
