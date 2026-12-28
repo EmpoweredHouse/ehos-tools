@@ -348,7 +348,10 @@ defmodule Ehosctl.EiRecipientsTest do
       # it is printed.
       for answer <- [
             Map.delete(@key_file, "roleAddress"),
-            Map.update!(@key_file, "privateJwk", &Map.delete(&1, "d"))
+            Map.update!(@key_file, "privateJwk", &Map.delete(&1, "d")),
+            put_in(@key_file, ["privateJwk", "d"], ""),
+            put_in(@key_file, ["privateJwk", "kid"], ""),
+            put_in(@key_file, ["recipient", "name"], "")
           ] do
         api(provider, "POST", @path, 201, answer)
 
@@ -589,7 +592,7 @@ defmodule Ehosctl.EiRecipientsTest do
                {0,
                 """
                 ✓ Removed the key #{@kid} of Empowered Intelligence.
-                  EHOS refuses the next read with it. The recipient had no other key, so it cannot read until you add one.
+                  EHOS refuses the next read with it. The recipient had no other key. It cannot read until it has one.
                 """, ""}
     end
 

@@ -195,7 +195,7 @@ defmodule EhosPlatform.Secret do
         "If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
       keeper: :owner,
       note:
-        "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last.",
+        "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.",
       guide: @pseudonym
     },
     ei_key_file: %{
