@@ -256,7 +256,7 @@ defmodule Ehosctl.DoctorTest do
               For `ehosctl db connect`
               psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-              For `ehosctl server export`, `recovery-kit` and `import`, which install it with mise
+              For `ehosctl server export`, `recovery-kit`, `restore-keys` and `import`, which install it with mise
               age   ✓ 1.3.2
               """, ""}
 
@@ -302,7 +302,7 @@ defmodule Ehosctl.DoctorTest do
            For `ehosctl db connect`
            psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-           For `ehosctl server export`, `recovery-kit` and `import`, which install it with mise
+           For `ehosctl server export`, `recovery-kit`, `restore-keys` and `import`, which install it with mise
            age   · 1.3.2: missing, install mise: https://mise.jdx.dev/installing-mise.html
 
            Next:
@@ -735,7 +735,7 @@ defmodule Ehosctl.DoctorTest do
               For `ehosctl db connect`
               psql   · missing. Install psql 16 or later, or use `ehosctl db tunnel` with another client.
 
-              For `ehosctl server export`, `recovery-kit` and `import`, which install it with mise
+              For `ehosctl server export`, `recovery-kit`, `restore-keys` and `import`, which install it with mise
               age   ✓ 1.3.2
               """, ""}
 

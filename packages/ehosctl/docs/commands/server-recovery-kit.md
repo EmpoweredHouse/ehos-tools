@@ -91,8 +91,12 @@ cluster. Keep the file after the import, because it still holds the keys.
 
 An `ehosctl` that does not know recovery kits refuses the file, and says to upgrade `ehosctl`.
 
-`ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
-hand. Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
+`ehosctl server restore-keys` puts the keys back into a cluster
+([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)).
+
+## Take a key from the file without ehosctl
+
+Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
 passphrase too.
 
 This prints a key of OpenBao, encoded in Base64 as the Secret in the cluster holds it:
@@ -150,6 +154,7 @@ terminal. `warnings` also says when the state in the kit can be old.
 
 ## Next steps
 
+- [Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)
 - [Giving an installation to another installation administrator in a file](server-export.md)
 - [Handing an installation to another installation administrator](server-handover.md)
 - [The server under an installation](server.md)

@@ -1,7 +1,7 @@
 defmodule Ehosctl.Age do
   @moduledoc """
-  The `age` that `ehosctl server export`, `recovery-kit` and `import` run, at the version
-  `EhosPlatform.Tools` pins (T-45). When mise has not installed it, `executable/1` installs it with mise, as
+  The `age` that `ehosctl server export`, `recovery-kit`, `restore-keys` and `import` run, at the
+  version `EhosPlatform.Tools` pins (T-45). When mise has not installed it, `executable/1` installs it with mise, as
   `ehosctl init` installs the Erlang and Elixir it pins, so that a person who has `ehosctl` and
   mise needs nothing more.
 

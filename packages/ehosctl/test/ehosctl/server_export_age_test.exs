@@ -1,8 +1,9 @@
 defmodule Ehosctl.ServerExportAgeTest do
-  # `ehosctl server export`, `recovery-kit` and `import` with the age that `EhosPlatform.Tools`
+  # `ehosctl server export`, `recovery-kit`, `import` and `restore-keys` with the age that `EhosPlatform.Tools`
   # pins, which `.tool-versions` installs: what a mock of it cannot show, that age reads and writes
   # a named pipe, and that the command ends when age stops. Every other case is
-  # `Ehosctl.ServerExportTest`'s and `Ehosctl.ServerRecoveryKitTest`'s. Not async:
+  # `Ehosctl.ServerExportTest`'s, `Ehosctl.ServerRecoveryKitTest`'s and
+  # `Ehosctl.ServerRestoreKeysTest`'s. Not async:
   # capture_io(:stderr) captures stderr for every process.
   use Ehosctl.Case, async: false
 
@@ -241,6 +242,72 @@ defmodule Ehosctl.ServerExportAgeTest do
     assert stderr =~ ~r/age stopped with status \d+\. ehosctl wrote nothing\./
     refute File.exists?(file)
     refute_received {:kubectl, _apply, [_record]}
+  end
+
+  test "restore-keys puts the exact keys of a kit back, and a wrong passphrase changes nothing",
+       %{giver: giver, age: age, sealed: file} do
+    mock_cluster()
+    mock_terminal(age, [@passphrase, @passphrase])
+    {0, _stdout, ""} = kit(["--output", file])
+    assert_only_pipe()
+
+    # The same installation, made again: its cluster has keys of its own.
+    other = Base.encode64(:binary.copy(<<8>>, 32))
+
+    cluster =
+      Ehosctl.FakeKeyCluster.start(%{
+        secrets: %{
+          "ehos-openbao-seal" => %{"current" => :binary.copy(<<1>>, 32)},
+          "ehos-governance-second-factor-key" => %{"second-factor-key" => other}
+        },
+        data_key: @openbao_key,
+        openbao: %{key: :binary.copy(<<1>>, 32), running?: true},
+        governance: %{key: other, running?: true},
+        check:
+          &{"second_factor_key: #{if &1 == @second_factor_key, do: "right", else: "wrong"}\n", 0}
+      })
+
+    stub(Ehosctl.CommandRunnerMock, :run, &Ehosctl.FakeKeyCluster.run(cluster, &1, &2))
+    stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+    stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+    stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
+    stub_virtual_clock()
+    before = Ehosctl.FakeKeyCluster.secrets(cluster)
+
+    mock_terminal(age, ["another passphrase"])
+    {code, "", stderr} = restore_keys(file)
+    assert code == Ehosctl.Output.code(:failed)
+    assert stderr =~ "age stopped with status 1: the file did not open. Check the passphrase."
+    assert_only_pipe()
+    assert Ehosctl.FakeKeyCluster.secrets(cluster) == before
+
+    mock_terminal(age, [@passphrase])
+    assert {0, stdout, stderr} = restore_keys(file)
+    assert_only_pipe()
+    assert_no_key(stdout <> stderr)
+
+    assert %{
+             "ehos-openbao-seal" => %{"current" => @openbao_key},
+             "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor_key}
+           } = Ehosctl.FakeKeyCluster.secrets(cluster)
+
+    # Each path that kubectl was given, but for the kubeconfig, was a pipe.
+    kubeconfig = Path.join(giver, ".ehos/office/kubeconfig")
+
+    for {_program, args, files} <- Ehosctl.FakeKeyCluster.calls(cluster) do
+      assert_no_key(Enum.join(args, " "))
+      for {path, type} <- files, path != kubeconfig, do: assert(type == :other)
+    end
+
+    for path <- Path.wildcard(Path.join(giver, "**"), match_dot: true),
+        File.regular?(path),
+        do: assert_no_key(File.read!(path))
+  end
+
+  defp restore_keys(file) do
+    ehosctl(["server", "restore-keys", file, "--installation", "office"],
+      runner: Ehosctl.CommandRunnerMock
+    )
   end
 
   defp kit(args) do

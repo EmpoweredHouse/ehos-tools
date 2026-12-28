@@ -341,7 +341,7 @@ defmodule Ehosctl.InstallationCopy do
     with {:ok, _manifest, _entries, []} <- unpacked(packed),
          do:
            {:error,
-            "The file holds a copy of an installation without its keys, as ehosctl server export " <>
+            "The file holds a copy of an installation without its keys, as `ehosctl server export` " <>
               "writes it. It is not a recovery kit."}
   end
 
@@ -626,6 +626,6 @@ defmodule Ehosctl.InstallationCopy do
   defp not_a_copy,
     do:
       {:error,
-       "The file opened, but it is not a copy of an installation that ehosctl server export " <>
-         "or ehosctl server recovery-kit wrote."}
+       "The file opened, but it is not a copy of an installation that `ehosctl server export` " <>
+         "or `ehosctl server recovery-kit` wrote."}
 end

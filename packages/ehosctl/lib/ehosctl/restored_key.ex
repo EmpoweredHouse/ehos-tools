@@ -1,0 +1,138 @@
+defmodule Ehosctl.RestoredKey do
+  @moduledoc """
+  What the two parts of `ehosctl server restore-keys` share (T-66), `Ehosctl.RestoredOpenBao` and
+  `Ehosctl.RestoredSecondFactor`: what each is given, what each answers, its question, and the
+  installation's Lease that each holds while it writes, so that no install or upgrade of EHOS
+  runs at the same time.
+  """
+
+  alias Ehosctl.KeySecret
+  alias Ehosctl.Output
+  alias Ehosctl.Terminal
+  alias EhosPlatform.Install
+
+  @typedoc """
+  What a part is given: the installation, its cluster, the names of its Secrets, what the kit
+  holds, a function that gives what `EhosPlatform.Server.connect/1` takes, read only when a part
+  needs the server, a function that reads the names again, and the command's options.
+  """
+  @type run :: %{
+          installation: String.t(),
+          target: Install.t(),
+          names: Install.recovery_key_secrets(),
+          kit: %{installation: String.t(), keys: [EhosPlatform.RecoveryKey.t()]},
+          server: (-> keyword()),
+          names_again: (-> {:ok, Install.recovery_key_secrets()} | {:error, String.t()}),
+          opts: keyword()
+        }
+
+  @typedoc """
+  How a part ended. The key of the kit is in place after `:restored`, `:written`, `:unproven` and
+  `:unchanged`. It is not proven right, or not there, after any other.
+  """
+  @type result ::
+          :restored
+          | :written
+          | :unproven
+          | :unchanged
+          | :sealed
+          | :wrong
+          | :not_started
+          | :refused
+          | :declined
+
+  @typedoc """
+  What a part did: its key, the Secret, how it ended, the names of the Secrets that keep what it
+  replaced, the sentences that say so (`nil` for none), and the commands that a person runs instead.
+  """
+  @type part :: %{
+          key: :openbao | :second_factor,
+          secret: String.t(),
+          result: result(),
+          kept: [String.t()],
+          said: [String.t() | nil],
+          to_do: [String.t()]
+        }
+
+  @typedoc "A part's answer. An error is a sentence, and says what the part did before it."
+  @type outcome :: {:ok, part()} | {:error, String.t()}
+
+  @doc "Whether the key of the kit is where EHOS reads it, and nothing says that it is wrong."
+  @spec in_place?(part()) :: boolean()
+  def in_place?(%{result: result}),
+    do: result in [:restored, :written, :unproven, :unchanged]
+
+  @doc """
+  Prints `review`, its sentences, and asks `question` at the terminal, whose default is no. A kit
+  of another installation is said first, with both names.
+  """
+  @spec confirmed?(run(), [String.t() | nil], String.t()) :: boolean()
+  def confirmed?(run, review, question) do
+    [first | more] = [other(run) | review] |> Enum.reject(&is_nil/1)
+    Output.before_question(Output.outcome(:warning, first, Enum.join(more, "\n")))
+    Terminal.confirm_at_terminal(question) == true
+  end
+
+  defp other(%{installation: name, kit: %{installation: name}}), do: nil
+
+  defp other(run),
+    do:
+      "The recovery kit is of the installation #{run.kit.installation}, and you restore its keys " <>
+        "into #{run.installation}."
+
+  @doc """
+  Runs `work` with the installation's Lease (`Ehosctl.InstallLease`), after it checked that EHOS
+  still reads its keys where the question said.
+  """
+  @spec held(run(), (Ehosctl.InstallLease.t() -> outcome())) :: outcome()
+  def held(run, work) do
+    # The Lease's own answer is a command's, whose text no part has yet: the part goes beside it.
+    answer =
+      Ehosctl.InstallLease.held(run.installation, run.opts, fn lease ->
+        case same_names(run, work, lease) do
+          {:ok, part} -> {:ok, %{text: [], json: part}}
+          {:error, message} -> {:error, :failed, message}
+        end
+      end)
+
+    case answer do
+      {:ok, %{json: part}} -> {:ok, part}
+      {:error, _kind, message} -> {:error, Ehosctl.Failure.sentence(message)}
+    end
+  end
+
+  defp same_names(%{names: names} = run, work, lease) do
+    case run.names_again.() do
+      {:ok, ^names} ->
+        work.(lease)
+
+      {:ok, _others} ->
+        {:error,
+         "EHOS changed while ehosctl waited for your answer, and reads a key from another place " <>
+           "or by another id. ehosctl did not change the key. Run the command again."}
+
+      error ->
+        error
+    end
+  end
+
+  @doc "`:ok` while this run holds the Lease, asked before each step that changes the cluster."
+  @spec still_held(Ehosctl.InstallLease.t()) :: :ok | {:error, String.t()}
+  def still_held(lease), do: Ehosctl.InstallLease.check(lease)
+
+  @doc """
+  The answer of a step that ran after the keys in `kept` were kept: an error names them too.
+
+      iex> Ehosctl.RestoredKey.after_keeping(["key-replaced-1"], {:error, "It failed."})
+      {:error, "It failed. ehosctl kept the key that was there in ehos-system/key-replaced-1."}
+  """
+  @spec after_keeping([String.t()], {:ok, term()} | {:error, String.t()}) ::
+          {:ok, term()} | {:error, String.t()}
+  def after_keeping([_ | _] = kept, {:error, message}),
+    do:
+      {:error,
+       "#{message} ehosctl kept the key that was there in " <>
+         "#{Enum.map_join(kept, " and ", &KeySecret.place/1)}."}
+
+  def after_keeping(_kept, answer), do: answer
+end

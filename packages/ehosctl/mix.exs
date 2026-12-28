@@ -10,7 +10,8 @@ defmodule Ehosctl.MixProject do
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
                     status domains assistant-clients license second-factor versions server install upgrade add-database server-invite
-                    server-admin server-handover server-export server-recovery-kit)
+                    server-admin server-handover server-export server-recovery-kit
+                    server-restore-keys)
 
   def project do
     [
@@ -209,6 +210,14 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerHandover,
           Ehosctl.ServerExport,
           Ehosctl.ServerRecoveryKit,
+          Ehosctl.ServerRestoreKeys,
+          Ehosctl.RestoredKey,
+          Ehosctl.RestoredOpenBao,
+          Ehosctl.RestoredSecondFactor,
+          Ehosctl.KeySecret,
+          Ehosctl.ComponentPod,
+          Ehosctl.MountedKey,
+          Ehosctl.OwnKeyCommands,
           Ehosctl.ServerImport,
           Ehosctl.SealedCopy,
           Ehosctl.InstallationCopy,
