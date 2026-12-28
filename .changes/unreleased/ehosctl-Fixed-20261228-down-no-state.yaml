@@ -1,8 +1,8 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    `ehosctl server down` does not say to remove the passphrase from the keychain when the folder of
-      the installation holds no state. A folder that you moved can need that passphrase.
+    After `ehosctl server down`, the message about the passphrase in the keychain says that a folder
+      that you moved can need it.
 time: 2026-12-28T22:00:00.000000+01:00
 custom:
     Breaking: "No"
