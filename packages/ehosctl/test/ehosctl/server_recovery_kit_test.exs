@@ -165,7 +165,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     sealed: file
   } do
     for json? <- [false, true] do
-      mock_cluster(%{apply: {"Error from server (Forbidden): secrets is forbidden\n", 1}})
+      mock_cluster(%{record: {"Error from server (Forbidden): secrets is forbidden\n", 1}})
 
       stub(Ehosctl.RunnerMock, :foreground_on_stderr, fn _age, ["-p", "-o", out, pipe], [] ->
         File.write!(out, File.read!(pipe))

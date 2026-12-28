@@ -14,7 +14,10 @@ ehosctl server recovery-kit --installation office
 ## Before you start
 
 - The installation has a server on this computer, and EHOS 0.48.0 or later runs there. An earlier
-  EHOS has no key of second factors, and the command writes no kit for it.
+  EHOS has no key of second factors, and the command writes no kit for it. First back up OpenBao's
+  key by hand
+  ([Back up OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
+  Then upgrade EHOS, and write the kit.
 - The tunnel is open. The command reads the keys from the cluster through it.
 - mise is on this computer. The command runs age 1.3.2. If mise has not installed it, the command
   installs it with mise first.

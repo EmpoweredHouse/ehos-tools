@@ -169,8 +169,9 @@ defmodule EhosPlatform.RecoveryKey do
   defp missing(name, :second_factor),
     do:
       "The cluster has no Secret #{@namespace}/#{name}, which holds the key of second factors. " <>
-        "EHOS before 0.48.0 has no such key: upgrade EHOS first. In a later EHOS, put the " <>
-        "Secret back first, as the installation guide says: " <>
+        "EHOS before 0.48.0 has no such key: first back up OpenBao's key by hand, as the " <>
+        "installation guide says in \"Backing up and restoring OpenBao\", then upgrade EHOS. In a " <>
+        "later EHOS, put the Secret back first, as the same guide says: " <>
         "#{@guide}#back-up-the-key-of-second-factors"
 
   @doc """
