@@ -14,7 +14,7 @@ defmodule Ehosctl.Upgrade do
       new key that an earlier run could not name;
     * asks first when a release on the way changes the governance database (`migrates` in its
       `release.json`, or none said), since EHOS keeps no backup of it (eh-os#249), and before any
-      downgrade; `--yes` answers, and with no answer nothing changes.
+      downgrade: the question names `ehosctl server backup`, which makes one; `--yes` answers, and with no answer nothing changes.
 
   An EHOS that `mix ehos.install` installed recorded no version. Its image's digest is matched
   against the releases' images: one that matches runs that release. One that matches none cannot
@@ -291,7 +291,7 @@ defmodule Ehosctl.Upgrade do
 
     # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
     # no app on GitHub.
-    asked = question(move, from, wanted, read) || Install.unchecked_question(installed)
+    asked = question(move, from, wanted, read, name) || Install.unchecked_question(installed)
 
     with :ok <- Install.confirmed(asked, parsed),
          :ok <- Install.replacing_confirmed(parsed, installed, name) do
@@ -693,18 +693,17 @@ defmodule Ehosctl.Upgrade do
 
   # The question before a change that cannot be taken back, or nil when there is none: the
   # database is changed, or may be, and EHOS keeps no backup of it (eh-os#249).
-  defp question(:down, %{version: from}, wanted, _read),
+  defp question(:down, %{version: from}, wanted, _read, name),
     do:
       "EHOS #{wanted["version"]} will run on the governance database as #{from} left it, and " <>
-        "possibly cannot read it. EHOS keeps no backup of the database. Move down to " <>
-        "#{wanted["version"]}?"
+        "possibly cannot read it. " <> backup(name) <> " Move down to #{wanted["version"]}?"
 
-  defp question(:unrecorded, _from, wanted, _read),
+  defp question(:unrecorded, _from, wanted, _read, name),
     do:
-      "The move to #{wanted["version"]} can change the governance database, and EHOS keeps no " <>
-        "backup of it. Continue?"
+      "The move to #{wanted["version"]} can change the governance database. After a change, " <>
+        "you cannot go back. " <> backup(name) <> " Continue?"
 
-  defp question(:up, _from, wanted, read) do
+  defp question(:up, _from, wanted, read, name) do
     migrating =
       for {release, {:ok, described}, _notes} <- read,
           not match?(%{"migrates" => false}, described),
@@ -719,10 +718,23 @@ defmodule Ehosctl.Upgrade do
 
       [first | rest] ->
         Enum.map_join([first | rest], "", &(&1 <> ". ")) <>
-          "EHOS keeps no backup of that database: after a change, you cannot go back. Move to " <>
-          "#{wanted["version"]}?"
+          "After a change, you cannot go back. " <>
+          backup(name) <> " Move to #{wanted["version"]}?"
     end
   end
+
+  # It promises no way back: no command of ehosctl loads a copy yet (ehos-tools#1795).
+  defp backup(name),
+    do:
+      Ehosctl.Output.mentioned(
+        [
+          "EHOS keeps no backup of that database. To write a copy of it first, answer no and run ",
+          {:command, "ehosctl server backup --installation #{EhosPlatform.Shell.word(name)}"},
+          ". No ehosctl command puts a copy back."
+        ],
+        "EHOS keeps no backup of that database. To write a copy of it first, answer no and run " <>
+          "ehosctl server backup. No ehosctl command puts a copy back."
+      )
 
   defp migrations_said(migrating, unread, left_out) do
     Enum.reject(
