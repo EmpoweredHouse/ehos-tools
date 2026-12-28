@@ -106,16 +106,17 @@ parentheses keep the key out of your shell and out of the environment of each pr
 
 ```sh
 (
-  unset key; set +ax
-  key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor | base64)
-  [ -n "$key" ] && printf '%s' "$key" | base64 -d |
+  unset key; set +ax -o pipefail
+  key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor | base64) &&
+    [ -n "$key" ] && printf '%s' "$key" | base64 -d |
     kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
       create secret generic ehos-second-factor-key-restored \
       --from-file=second-factor-key=/dev/stdin
 )
 ```
 
-If age does not open the file, this creates no Secret. Run it again.
+If age does not open the file, or the file is damaged, this creates no Secret. Run it again, or use
+another copy of the file.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |
