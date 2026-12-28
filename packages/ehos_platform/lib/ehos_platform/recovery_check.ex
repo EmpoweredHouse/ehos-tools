@@ -253,7 +253,8 @@ defmodule EhosPlatform.RecoveryCheck do
   @doc """
   The shell line that reads the record and the keys on the server, with the `kubectl` of k3s. It
   is fixed, ends 0 whatever Kubernetes did, within a minute, and prints one line of JSON for
-  `answered/1`: hashes, the time of the kit and the names of Secrets, never a key.
+  `answered/1`: hashes, the time of the kit, the names of Secrets and, where the pseudonym key is
+  missing, if the role `ei` runs. It prints no key.
   """
   @spec script() :: String.t()
   def script, do: @script
