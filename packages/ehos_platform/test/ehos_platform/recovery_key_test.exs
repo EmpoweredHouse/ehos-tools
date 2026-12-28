@@ -152,8 +152,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
       chart = "The cluster has no Secret ehos-system/ehos-ei-pseudonym-key, which holds the key."
 
       # The chart's Secret was removed, or the release no longer names one of the installation's own.
-      last_kit =
-        "The last recovery kit holds the key. The cluster has no Secret " <>
+      earlier_kit =
+        "An earlier recovery kit holds the key. The cluster has no Secret " <>
           "ehos-system/ehos-ei-pseudonym-key, and the Helm release ehos names no other one. The " <>
           "key can still be in a Secret that the role used before."
 
@@ -169,7 +169,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
             # The chart makes no key in a Secret that the release names, also one of the chart's name.
             {ei(false, "ehos-ei-pseudonym-key"), %{}, chart,
              "turn the role on: the role cannot start without it."},
-            {ei(false), record, last_kit, "turn the role on: EHOS can then get another key."}
+            {ei(false), record, earlier_kit, "turn the role on: EHOS can then get another key."}
           ] do
         mock_cluster(
           [{1, "deployed", Map.put(@values, "ei", ei)}],

@@ -203,6 +203,24 @@ defmodule Ehosctl.ServerRecoveryKitTest do
            ]
   end
 
+  # The record is of this kit then, which is the last one and does not hold the key.
+  test "says that an earlier kit holds the pseudonym key, when only the record names it" do
+    mock_cluster(%{
+      "ehos-recovery-kit" => secret(%{"ei-pseudonym-sha256" => sha256(@pseudonym_key)})
+    })
+
+    {0, stdout, stderr} = kit([])
+    refute stdout =~ "No pseudonym key"
+
+    assert stderr =~
+             "! The recovery kit does not hold the pseudonym key of the role ei.\n  An earlier " <>
+               "recovery kit holds the key. The cluster has no Secret " <>
+               "ehos-system/ehos-ei-pseudonym-key, and the Helm release ehos names no other one."
+
+    assert_received {:recorded, record}
+    refute is_map_key(record, "ei-pseudonym-sha256")
+  end
+
   # In each of these states, that file can be the one kit with the pseudonym key that EHOS takes.
   test "with --force, keeps the file that is there under another name, and names it",
        %{dir: dir, sealed: file} do

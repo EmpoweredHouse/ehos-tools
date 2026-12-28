@@ -97,8 +97,8 @@ holds the present passphrase and keys. During a change of OpenBao's key, it also
 one.
 
 **On a new server, put back the pseudonym key that EHOS took last, before a recipient reads**
-([Open the kit](#open-the-kit)). Look for it in the last kit from the old server. Do not put back a key
-that you replaced on purpose, for example because it leaked.
+([Open the kit](#open-the-kit)). Look for it in the newest kit from the old server that holds a
+pseudonym key. Do not put back a key that you replaced on purpose, for example because it leaked.
 
 The chart makes another key on the new server, and the command cannot see which key is the right one.
 What occurs with another key depends on the copy of the governance database that you restore:

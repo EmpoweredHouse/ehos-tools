@@ -164,11 +164,12 @@ defmodule EhosPlatform.RecoveryKey do
     do:
       "The Secret #{@namespace}/#{secret} has no key in its field `key`, from which EHOS reads it."
 
-  # With neither, only the record says that there was a key (`expected?/4`). It can have been in a
+  # With neither, only the record says that there was a key (`expected?/4`). The kit it is of is an
+  # earlier one, also for the command that has just written another. The key can have been in a
   # Secret of the installation's own, whose name a later change of the values dropped.
   defp gone(%{ei: false, own: false, secret: secret}),
     do:
-      "The last recovery kit holds the key. The cluster has no Secret #{@namespace}/#{secret}, " <>
+      "An earlier recovery kit holds the key. The cluster has no Secret #{@namespace}/#{secret}, " <>
         "and the Helm release ehos names no other one. The key can still be in a Secret that the " <>
         "role used before."
 
