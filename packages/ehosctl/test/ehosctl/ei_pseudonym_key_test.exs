@@ -42,7 +42,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 EHOS takes   #{@pinned}
                 Since        15 January 2030, 10:00 UTC
 
-                The recovery kit of the company that owns the installation must hold this key. If it does not, an installation administrator writes a new kit with `ehosctl server recovery-kit`.
+                The recovery kit of the company that owns the installation must hold this key. If it does not, an installation administrator writes a new kit with `ehosctl server recovery-kit --installation local`.
                 """, ""}
 
       api(provider, "GET", @path, 200, %{@key | "pinned" => nil, "pinnedAt" => nil})
@@ -146,7 +146,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 ! Each recipient gets a new pseudonym for each person, and must read every view again from the start.
                   Tell the owner of each recipient. EHOS does not take a replaced key again.
                 ! Write a new recovery kit. The last kit can hold the replaced key.
-                  If the new key is lost too, each recipient gets new pseudonyms again. An installation administrator writes the kit with `ehosctl server recovery-kit`, and gives it to the company that owns the installation.
+                  If the new key is lost too, each recipient gets new pseudonyms again. An installation administrator writes the kit with `ehosctl server recovery-kit --installation local`, and gives it to the company that owns the installation.
                 """}
 
       assert {0, json, ""} = ehosctl(argv ++ ["--json"], opts)

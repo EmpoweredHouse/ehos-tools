@@ -91,6 +91,7 @@ defmodule Ehosctl.EiPseudonymKey do
   # EHOS is not asked first what it is offered: the role can offer the key between two calls, so
   # the question comes before the one call, whatever EHOS then answers.
   def call([:accept], parsed, opts) do
+    installation = Keyword.fetch!(opts, :installation)
     fingerprint = parsed.args.fingerprint
 
     expect = [
@@ -103,7 +104,12 @@ defmodule Ehosctl.EiPseudonymKey do
 
     with :ok <- confirmed(fingerprint, parsed.flags.yes),
          {:ok, accepted} <-
-           Api.write(opts, {:post, @path, %{fingerprint: fingerprint}}, expect, &accepted/1) do
+           Api.write(
+             opts,
+             {:post, @path, %{fingerprint: fingerprint}},
+             expect,
+             &accepted(&1, installation)
+           ) do
       {:ok, %{accepted | json: with_warnings(accepted.json, accepted.warnings)}}
     end
   end
@@ -232,16 +238,20 @@ defmodule Ehosctl.EiPseudonymKey do
   end
 
   # A person whose `accept` got no answer looks here, and may have a new key that no kit holds.
-  defp ending(%{"offered" => nil}, _installation),
+  defp ending(%{"offered" => nil}, installation),
     do: [
       "",
-      "The recovery kit of the company that owns the installation must hold this key. If it does " <>
-        "not, an installation administrator writes a new kit with `ehosctl server recovery-kit`."
+      kit_written(
+        "The recovery kit of the company that owns the installation must hold this key. If it " <>
+          "does not, an installation administrator writes a new kit",
+        ".",
+        installation
+      )
     ]
 
   defp ending(_key, _installation), do: []
 
-  defp accepted(key),
+  defp accepted(key, installation),
     do:
       {Output.outcome(
          :done,
@@ -251,10 +261,19 @@ defmodule Ehosctl.EiPseudonymKey do
          {follows(),
           "Tell the owner of each recipient. EHOS does not take a replaced key again."},
          {"Write a new recovery kit. The last kit can hold the replaced key.",
-          "If the new key is lost too, each recipient gets new pseudonyms again. An installation " <>
-            "administrator writes the kit with `ehosctl server recovery-kit`, and gives it to the " <>
-            "company that owns the installation."}
+          kit_written(
+            "If the new key is lost too, each recipient gets new pseudonyms again. An " <>
+              "installation administrator writes the kit",
+            ", and gives it to the company that owns the installation.",
+            installation
+          )}
        ]}
+
+  # The sentence that `words` and `rest` make, with the command that writes the kit between them.
+  defp kit_written(words, rest, installation) do
+    command = Config.command("ehosctl server recovery-kit", installation)
+    Output.mentioned([words <> " with ", {:command, command}, rest], words <> rest)
+  end
 
   defp with_warnings(json, []), do: json
 
