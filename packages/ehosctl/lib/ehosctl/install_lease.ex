@@ -1,10 +1,11 @@
 defmodule Ehosctl.InstallLease do
   @moduledoc """
   The installation's Lease (T-58, T-65): every command that installs EHOS's chart holds it from
-  after its question until its work on the cluster ends, and `server backup` while it copies the
-  database, so that two of them never run at once on one installation, from two computers. The
-  second is refused before it changes anything. What only reads after an install, such as
-  `Ehosctl.RecoveryCheck.compared/3`, runs once the Lease is free.
+  after its question until its work on the cluster ends, `server backup` while it copies the
+  database, and `server restore-keys` while it writes a key, so that two of them never run at once
+  on one installation, from two computers. The second is refused before it changes anything, or
+  before it changes that key for `restore-keys`, which takes the Lease for each key. What only reads
+  after an install, such as `Ehosctl.RecoveryCheck.compared/3`, runs once the Lease is free.
 
   `held/3` takes the Lease, runs the command's work and frees it, however the work ends. While
   the work runs, a process of its own renews the Lease every 30 seconds for 120. The platform

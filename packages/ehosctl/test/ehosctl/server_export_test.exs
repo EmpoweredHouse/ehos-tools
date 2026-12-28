@@ -187,7 +187,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert busy ==
                "Another ehosctl command runs for the installation office: server up, down, " <>
-                 "adopt, allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has " <>
+                 "adopt, allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When it has " <>
                  "finished, run this command again. " <>
                  "If no other ehosctl runs, remove #{home}/office.lock and " <>
                  "#{home}/office.lock.break."
@@ -2552,7 +2552,7 @@ defmodule Ehosctl.ServerExportTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and " <>
         "#{home}/#{name}.lock.break."
 

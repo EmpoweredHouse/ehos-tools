@@ -3000,7 +3000,7 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
@@ -3200,6 +3200,12 @@ defmodule Ehosctl.ServerTest do
                             factors. age asks for a passphrase of the file at the
                             terminal. The command reads the keys through the tunnel
                             that ehosctl server tunnel opens.
+        restore-keys        Put OpenBao's key and the key of second factors of a
+                            recovery kit back into the cluster. age asks for the
+                            passphrase of the kit at the terminal. ehosctl asks
+                            before it writes each key, and keeps each key that it
+                            replaces in the cluster. It restores no data. It works
+                            through the tunnel that ehosctl server tunnel opens.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 

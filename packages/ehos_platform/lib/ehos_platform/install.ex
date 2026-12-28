@@ -1854,6 +1854,16 @@ defmodule EhosPlatform.Install do
         }
 
   @doc """
+  The Secrets of OpenBao's key and of the key of second factors that the chart makes. An
+  installation whose `recovery_key_secrets/1` names another has one of its own.
+
+      iex> EhosPlatform.Install.chart_key_secrets()
+      %{seal: "ehos-openbao-seal", second_factor: "ehos-governance-second-factor-key"}
+  """
+  @spec chart_key_secrets() :: %{seal: String.t(), second_factor: String.t()}
+  def chart_key_secrets, do: %{seal: @openbao_seal, second_factor: @second_factor_key}
+
+  @doc """
   Where the running EHOS reads the keys that a recovery kit holds (`t:recovery_key_secrets/0`),
   from the values of the release's last deployed revision, the chart's defaults among them.
 

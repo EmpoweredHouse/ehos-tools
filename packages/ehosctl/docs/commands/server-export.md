@@ -91,7 +91,7 @@ Before it writes the file, `export` reads the server from the state with the sta
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
 `export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`,
-`recovery-kit` or `import` of the installation runs on this computer. While the export runs, those commands
+`recovery-kit`, `restore-keys` or `import` of the installation runs on this computer. While the export runs, those commands
 refuse. When the other command has finished, run your command again. Each of these commands
 holds the file `~/.ehos/<installation>.lock` while it runs. If a command stopped, the next
 command removes its lock file.

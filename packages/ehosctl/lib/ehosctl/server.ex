@@ -49,7 +49,8 @@ defmodule Ehosctl.Server do
   needs to take the installation over (`Ehosctl.ServerHandover`).
 
   `recovery-kit`, mounted here, writes the encrypted file from which the company that owns the
-  installation restores it (`Ehosctl.ServerRecoveryKit`, T-64).
+  installation restores it (`Ehosctl.ServerRecoveryKit`, T-64). `restore-keys` puts its keys back
+  into a cluster (`Ehosctl.ServerRestoreKeys`, T-66).
   """
 
   @behaviour Ehosctl.Command
@@ -87,7 +88,8 @@ defmodule Ehosctl.Server do
       Ehosctl.ServerHandover,
       Ehosctl.ServerExport,
       Ehosctl.ServerImport,
-      Ehosctl.ServerRecoveryKit
+      Ehosctl.ServerRecoveryKit,
+      Ehosctl.ServerRestoreKeys
     ]
 
   @where [
@@ -435,8 +437,8 @@ defmodule Ehosctl.Server do
   returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, `allow`
   and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), `tunnel` but for
   `--close` for its whole run, `import` while it puts the copy in place (T-54),
-  `recovery-kit` from before it reads the keys until it has recorded them (T-64), and
-  `export --hand-over` until it has marked the folder as handed over. A command that finds it
+  `recovery-kit` from before it reads the keys until it has recorded them (T-64), `restore-keys`
+  once age has opened the kit (T-66), and `export --hand-over` until it has marked the folder as handed over. A command that finds it
   refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
   stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
 
@@ -450,8 +452,8 @@ defmodule Ehosctl.Server do
   def with_lock(home, name, fun) do
     busy =
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, " <>
-        "run this command again."
+        "allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When " <>
+        "it has finished, run this command again."
 
     with :ok <- home_made(home),
          do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
