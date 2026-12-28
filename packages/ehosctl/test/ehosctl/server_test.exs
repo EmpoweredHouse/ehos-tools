@@ -1816,6 +1816,7 @@ defmodule Ehosctl.ServerTest do
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
       opts = Keyword.delete(opts, :passphrase)
       stub_env(%{})
       mock_no_question()
@@ -1836,13 +1837,45 @@ defmodule Ehosctl.ServerTest do
                "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
                  "  ehosctl server up reads it there to make the server again. Do not run " <>
                  "the next command after you import acme again: it then removes the passphrase " <>
-                 "of that import. If you remove the folder, and no backup of its database needs the passphrase, remove the passphrase too:\n" <>
+                 "of that import. A folder that you moved, or a backup of its database, can need " <>
+                 "the passphrase. If none does, remove it when you remove the folder:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
+    end
+
+    # The passphrase can be the only one of a folder of that name that was moved. `down` writes an
+    # empty state there with it, so the next one finds a state.
+    test "down does not say to remove the keychain's passphrase when the folder held no state",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{})
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      mock_kept_passphrase("acme")
+
+      answer_platform(:down, fn _opts ->
+        File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
+        {:ok, %EhosPlatform.Report{outcome: "down done."}}
+      end)
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
+
+      {0, again, ""} = ehosctl(~w(server down --installation acme --yes), opts)
+
+      assert again =~
+               "A folder that you moved, or a backup of its database, can need the passphrase. " <>
+                 "If none does, remove it when you remove the folder:\n"
+
+      # A backup of a state alone may need the passphrase too.
+      state = Path.join([home, "acme", "terraform.tfstate"])
+      File.rename!(state, state <> ".backup")
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
     end
 
     test "down does not say to remove a passphrase of the keychain that it did not use",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       opts = Keyword.delete(opts, :passphrase)
