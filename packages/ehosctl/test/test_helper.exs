@@ -22,4 +22,7 @@ Ehosctl.FakeKeychain.start()
 Ehosctl.FakeIssuer.make_certificate()
 # A test waits for a message to know that something happened, not to measure how long it took:
 # a loaded machine can take more than ExUnit's 100 ms to send one (ehos-tools#1020).
-ExUnit.start(assert_receive_timeout: 5_000)
+#
+# `:cluster` needs a local cluster with EHOS: `mix test --only cluster` runs it
+# (test/cluster/server_backup_on_a_cluster_test.exs).
+ExUnit.start(assert_receive_timeout: 5_000, exclude: [:cluster])
