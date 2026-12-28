@@ -98,8 +98,8 @@ nothing, and shows both sets. Do these steps in this order:
 1. Run the command that ehosctl prints. It puts the keys of the kit in the Secret.
 2. Set `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId` to the ids of the kit with Helm,
    in one change. Use `--set-string`. OpenBao restarts.
-3. Run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed, and continues with the
-   key of second factors.
+3. Run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed, unless the key is in a
+   Secret of your own. It then continues with the key of second factors.
 
 > **Do not set the ids first.** An id with no key keeps OpenBao from starting.
 
@@ -114,16 +114,22 @@ phone that a person added last.
 | The answer of governance | What ehosctl does |
 | --- | --- |
 | Its key is right, and is not the key of the kit | It refuses. The key of the kit would refuse the codes of the phones |
-| Its key is wrong | It asks you, writes the key, restarts governance, and asks governance again |
+| Its key is wrong, and is the key of the kit | It asks nothing and changes nothing. The kit is of another installation |
+| Its key is wrong, and is another key | It asks you, writes the key, restarts governance, and asks governance again |
 | Nobody has a phone | The same, and it says that nothing proves the key |
 | This EHOS cannot check the key | The same, and it says that ehosctl cannot check the key |
+| Its key is right, and ehosctl cannot read which key it is | It refuses. Run the command again |
+
+If governance runs with the key of the kit already and its Secret does not hold that key, the command
+writes the key and does not restart governance.
 
 If the Secret holds the key of the kit already, but governance did not start with it, the command only
 restarts governance. The console does not answer for a short time during the restart.
 
 governance can run with a key that its Secret does not hold, and then has the last copy. Before a
 restart, ehosctl keeps that key in the cluster. If that key is right, ehosctl does not restart
-governance, and prints a command that puts it back in the Secret. Do not restart governance before you run it.
+governance, and prints a command that puts it back in the Secret. Do not restart governance before
+you run it.
 
 ## The keys that ehosctl replaced
 
@@ -142,9 +148,11 @@ kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-sys
 
 If the chart takes a key from a Secret that you made
 ([Keep the other keys of EHOS in Secrets of your own](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)),
-ehosctl does not write it. ehosctl prints a command that puts the key of the kit in that Secret. Run
-it in bash or zsh. The command writes no key to a file. If the Secret is there, the command first copies it to
-`<name>-before-restore`. If that copy exists already, the command stops and changes nothing.
+ehosctl does not write it. If the Secret holds the key of the kit already, ehosctl says so. It does
+not ask OpenBao or governance. If not, ehosctl prints a command that puts the key of the kit in that
+Secret. Run it in bash or zsh. The command writes no key to a file. If the Secret is there, the command first
+copies it to `<name>-before-restore`. If that copy exists already, the command stops and changes
+nothing.
 Do not delete the copy: it holds the key from before the first run. To run the command again, first
 copy it to a Secret with another name.
 
@@ -184,8 +192,8 @@ key and no hash of a key is in the output.
 | `unproven` | The key of second factors is in place, and nothing proves that it is right |
 | `unchanged` | The key was in place already |
 | `sealed` | The key is in place, and OpenBao is sealed |
-| `wrong` | The key is in place, and does not read the phone that a person added last |
-| `not-restarted` | The key is in the Secret, and ehosctl could not restart what reads it |
+| `wrong` | governance runs with the key of the kit, which does not read the phone that a person added last |
+| `not-restarted` | The key is in the Secret, and the restart did not pass. The message says why |
 | `not-started` | The key is in place, and OpenBao or governance did not start in time |
 | `refused` | ehosctl did not write the key. The message says why |
 | `declined` | You did not answer yes |

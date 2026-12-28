@@ -78,7 +78,8 @@ is refused. A missing one is made with `create`, with the labels and annotations
 chart's. After the answer it reads the cluster again, and stops if what the question said has changed.
 
 **What it keeps.** `<name>-replaced-<12 digits>`, from the SHA-256 of the fields. Two keys have two
-names, the same key has one, and nothing is written over.
+names, the same key has one, and nothing is written over. A key that OpenBao's pod or governance runs
+with, and that is not in its Secret, is kept too, before the write or the restart that would lose it.
 
 **OpenBao.** Sealed or stopped: write, restart, report. Unsealed: write, and say that only a restart
 tests the key. If the ids of the keys in the kit are not those of the deployed values, it refuses

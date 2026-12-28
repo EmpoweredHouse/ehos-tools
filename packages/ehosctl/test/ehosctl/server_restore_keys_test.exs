@@ -508,8 +508,36 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         )
 
       {1, "", stderr} = restore(file)
-      assert stderr =~ "ehosctl did not change the Secret ehos-system/#{@factor}."
+      assert stderr =~ "The Secret ehos-system/#{@factor} holds another key than the kit."
       assert FakeKeyCluster.changes(cluster) == []
+    end
+
+    test "that is right and that ehosctl cannot read is never called the kit's", %{sealed: file} do
+      for secret <- [
+            %{},
+            %{@factor => factor(@factor_key)},
+            %{@factor => factor(@other_factor_key)}
+          ] do
+        cluster =
+          cluster(
+            unsealed(%{
+              secrets: Map.put(secret, @seal, %{"current" => @openbao_key}),
+              governance: %{key: @other_factor_key, running?: true},
+              check: fn _key -> {"second_factor_key: right\n", 0} end
+            })
+          )
+
+        stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+          if Enum.any?(args, &(&1 =~ "sha256")),
+            do: {:error, :timeout},
+            else: FakeKeyCluster.run(cluster, program, args)
+        end)
+
+        {1, "", stderr} = restore(file)
+        assert stderr =~ "ehosctl could not read which key it is"
+        assert stderr =~ "Do not restart governance"
+        assert FakeKeyCluster.changes(cluster) == []
+      end
     end
 
     test "that a stopped run wrote needs only a restart", %{sealed: file} do
@@ -703,7 +731,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert stderr =~ said
 
       if verb == "rollout",
-        do: assert(stderr =~ "holds OpenBao's key of the kit, but ehosctl could not restart")
+        do: assert(stderr =~ "holds OpenBao's key of the kit, but OpenBao can still run")
 
       if verb != "rollout", do: assert(stderr =~ "Kubernetes answered Forbidden.")
 

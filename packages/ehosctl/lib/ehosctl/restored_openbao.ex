@@ -135,6 +135,9 @@ defmodule Ehosctl.RestoredOpenBao do
   defp secret_state(_write, run, %{secret: nil}),
     do: "Its Secret #{place(run)} is not in the cluster."
 
+  defp secret_state(_write, run, %{secret: %{data: data}}) when data == %{},
+    do: "Its Secret #{place(run)} is empty."
+
   defp secret_state(_write, run, _seen),
     do:
       "Its Secret #{place(run)} holds another key than the kit. ehosctl keeps that key under " <>
@@ -171,8 +174,8 @@ defmodule Ehosctl.RestoredOpenBao do
          {:ok, kept} <- kept(run, seen),
          {:ok, _written} <-
            RestoredKey.after_keeping(kept, write(change, run, seen, fields, lease)) do
-      result = restarted(change, run, seen, lease)
-      {:ok, part(run, result, kept, said(result, run))}
+      ended = restarted(change, run, seen, lease)
+      {:ok, part(run, result(ended), kept, said(ended, run))}
     end
   end
 
@@ -237,9 +240,12 @@ defmodule Ehosctl.RestoredOpenBao do
       Ehosctl.Output.progress("Waiting for OpenBao to start")
       waited(run.target, seen.uids, now(), nil)
     else
-      {:error, _message} -> :not_restarted
+      {:error, message} -> {:not_restarted, message}
     end
   end
+
+  defp result({:not_restarted, _message}), do: :not_restarted
+  defp result(result), do: result
 
   # Only a pod from after the restart has read the new key.
   defp waited(target, before, started, sealed_since) do
@@ -299,10 +305,12 @@ defmodule Ehosctl.RestoredOpenBao do
         "minutes. Run the command again: it says whether OpenBao is unsealed."
     ]
 
-  defp said(:not_restarted, run),
+  defp said({:not_restarted, message}, run),
     do: [
-      "The Secret #{place(run)} holds OpenBao's key of the kit, but ehosctl could not restart " <>
-        "ehos-openbao, which still has the key from before. Run the command again."
+      "The Secret #{place(run)} holds OpenBao's key of the kit, but OpenBao can still run with " <>
+        "the key from before.",
+      message,
+      "Run the command again."
     ]
 
   defp unpaired?(run),

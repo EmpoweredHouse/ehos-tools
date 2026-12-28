@@ -94,7 +94,8 @@ defmodule Ehosctl.RestoredSecondFactor do
 
   # The answer of governance, whether the Secret holds the kit's key, and whether governance runs
   # with it (`nil` when it did not say).
-  defp change(:right, true, runs?) when runs? != false, do: :none
+  defp change(:right, _in_secret?, nil), do: :unread
+  defp change(:right, true, true), do: :none
   defp change(:wrong, _in_secret?, true), do: :wrong
   defp change(_not_wrong, false, true), do: :write
   defp change(:right, _in_secret?, _runs?), do: :refuse
@@ -111,13 +112,24 @@ defmodule Ehosctl.RestoredSecondFactor do
          proof(seen.answer)
        ])}
 
-  defp done(:wrong, run, _seen),
+  # The key that is right can be another than the kit's, and in no Secret.
+  defp done(:unread, run, _seen),
+    do:
+      {:ok,
+       part(run, :refused, [], [
+         "governance runs with a key of second factors that is right, but ehosctl could not read " <>
+           "which key it is. ehosctl did not change the key of second factors. Do not restart " <>
+           "governance, which can have the last copy of that key. Run the command again."
+       ])}
+
+  defp done(:wrong, run, seen),
     do:
       {:ok,
        part(run, :wrong, [], [
          "governance runs with the kit's key of second factors already, and the key does not read " <>
-           "the phone that was added last. ehosctl did not change the Secret #{place(run)}. " <>
-           "Restore the kit of the installation that governance's database is from."
+           "the phone that was added last. ehosctl did not change its Secret. Restore the kit of " <>
+           "the installation that governance's database is from.",
+         wrong_secret(run, seen)
        ])}
 
   defp done(:refuse, run, seen),
@@ -131,6 +143,13 @@ defmodule Ehosctl.RestoredSecondFactor do
          part(run, :declined, [], [
            "ehosctl did not change the key of second factors, as you answered."
          ])}
+  end
+
+  defp wrong_secret(run, %{held: nil}),
+    do: "The Secret #{place(run)} holds no key, and governance cannot start again without one."
+
+  defp wrong_secret(run, seen) do
+    if only_copy?(seen), do: "The Secret #{place(run)} holds another key than the kit."
   end
 
   # Whether governance runs with a key that its Secret does not hold.
@@ -198,6 +217,9 @@ defmodule Ehosctl.RestoredSecondFactor do
 
   defp secret_state(_write, run, %{secret: nil}),
     do: "The Secret #{place(run)} is not in the cluster."
+
+  defp secret_state(_write, run, %{secret: %{data: data}}) when data == %{},
+    do: "The Secret #{place(run)} is empty."
 
   defp secret_state(_write, run, _seen),
     do:
@@ -315,7 +337,7 @@ defmodule Ehosctl.RestoredSecondFactor do
       Ehosctl.Output.progress("Waiting for governance to start")
       checked(run.target, waited(run.target, seen.uids, now()))
     else
-      {:error, _message} -> {:not_restarted, :unknown}
+      {:error, message} -> {:not_restarted, message}
     end
   end
 
@@ -374,10 +396,12 @@ defmodule Ehosctl.RestoredSecondFactor do
         "start in 5 minutes. Run the command again: it says whether the key is right."
     ]
 
-  defp said(:not_restarted, _answer, run),
+  defp said(:not_restarted, message, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors, but ehosctl could not " <>
-        "restart ehos-governance, which still has the key from before. Run the command again."
+      "The Secret #{place(run)} holds the kit's key of second factors, but governance can still " <>
+        "run with the key from before.",
+      message,
+      "Run the command again."
     ]
 
   defp proof(:right), do: "The key is right: it reads the phone that was added last."
