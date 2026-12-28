@@ -123,7 +123,8 @@ defmodule Ehosctl.ServerRecoveryKit do
              age,
              sealed(parsed.flags.json),
              output,
-             parsed.flags.force
+             parsed.flags.force,
+             fn -> same_keys(keys, cluster) end
            ) do
       {:ok,
        result(%{
@@ -155,6 +156,23 @@ defmodule Ehosctl.ServerRecoveryKit do
             |> PlatformReport.failure()
             |> stopped()
             |> Ehosctl.Failure.added(" ehosctl wrote no recovery kit.")}
+  end
+
+  # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the
+  # keys are read again last before the file takes its name.
+  defp same_keys(keys, cluster) do
+    case keys(cluster) do
+      {:ok, ^keys} ->
+        :ok
+
+      {:ok, _others} ->
+        {:error, :failed,
+         "A key of the installation changed while this command ran. ehosctl wrote no recovery " <>
+           "kit. When no install or upgrade of EHOS runs, run the command again."}
+
+      refused ->
+        refused
+    end
   end
 
   # `EhosPlatform`'s messages end with no full stop.

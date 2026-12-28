@@ -277,6 +277,9 @@ defmodule Ehosctl.ServerExportAgeTest do
       "ehos-governance-second-factor-key" in args ->
         secret("second-factor-key", @second_factor_key)
 
+      "get" in args ->
+        {"", 0}
+
       "apply" in args ->
         {"secret/ehos-recovery-kit serverside-applied\n", 0}
     end

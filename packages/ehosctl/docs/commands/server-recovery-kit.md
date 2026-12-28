@@ -71,7 +71,8 @@ encrypted.
 
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
-write the record, it says so. The file is good in that case.
+write the record, it says so. The file is good in that case. If the cluster has the record of a later
+kit, that record stays.
 
 ## Open the kit
 
@@ -100,17 +101,18 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
 Do not encode the key of second factors, because `kubectl` encodes it. Open the tunnel to
-the restored installation first. This puts the key in a new Secret there, and writes no file:
+the restored installation first. These commands put the key in a new Secret there, and write no file:
 
 ```sh
-age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor |
+key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor | base64)
+[ -n "$key" ] && printf '%s' "$key" | base64 -d |
   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
     create secret generic ehos-second-factor-key-restored \
     --from-file=second-factor-key=/dev/stdin
+unset key
 ```
 
-If age did not open the file, the new Secret can hold an empty key. Delete the Secret, and run the
-command again.
+If age does not open the file, the commands create no Secret. Run them again.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |
@@ -124,6 +126,8 @@ command again.
   OpenBao, OpenBao can still use the key from before. `ehosctl` cannot see that.
 - If OpenBao's Secret holds a previous key that EHOS has no id for, the command writes the kit and
   gives a warning. The id of the current key can then be the id of the previous one.
+- If a key changes while age asks for the passphrase, the command writes no file. Run it again when no
+  install or upgrade of EHOS runs.
 - If a change to EHOS did not succeed and names another Secret for a key, the command writes no
   file. Finish the change first.
 - The copy in the file does not own the state. If no installation administrator is left, the

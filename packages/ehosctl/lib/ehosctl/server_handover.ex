@@ -525,11 +525,17 @@ defmodule Ehosctl.ServerHandover do
         "ehosctl install told you on this machine to keep this backup. Make sure that the " <>
           "recovery kit of the company that owns the installation holds it, apart from the " <>
           "snapshots of OpenBao. If the password manager that the installation administrators " <>
-          "share holds it, move it to the recovery kit."
+          "share holds it, move it to the recovery kit. " <> kit_needs()
       )
     ]
 
-  defp backup(_facts), do: [kit_holds("the snapshots of OpenBao")]
+  defp backup(_facts), do: [kit_holds("the snapshots of OpenBao"), say(kit_needs())]
+
+  # Every EHOS has OpenBao's key, and only the cluster says which EHOS runs.
+  defp kit_needs,
+    do:
+      "`ehosctl server recovery-kit` needs EHOS 0.48.0 or later. If an earlier EHOS runs, " <>
+        "upgrade it first."
 
   # T-64: the kit replaces the copies that a person made by hand.
   defp kit_holds(data),

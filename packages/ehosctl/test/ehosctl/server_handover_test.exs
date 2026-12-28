@@ -82,6 +82,7 @@ defmodule Ehosctl.ServerHandoverTest do
              The person reads OpenBao's key from the cluster, with their kubeconfig.
              A copy outside the server is a backup for a lost server. Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.
              ehosctl has no record that it told you about this backup on this machine. The recovery kit that `ehosctl server recovery-kit` writes holds it. The company keeps the kit apart from the snapshots of OpenBao.
+             `ehosctl server recovery-kit` needs EHOS 0.48.0 or later. If an earlier EHOS runs, upgrade it first.
 
              Do not hand over the key of second factors
              EHOS 0.48.0 or later has this key. The person reads it from the cluster, with their kubeconfig.
@@ -396,7 +397,9 @@ defmodule Ehosctl.ServerHandoverTest do
                {"ehosctl install told you on this machine to keep this backup. Make sure that " <>
                   "the recovery kit of the company that owns the installation holds it, apart " <>
                   "from the snapshots of OpenBao. If the password manager that the installation " <>
-                  "administrators share holds it, move it to the recovery kit.", []}
+                  "administrators share holds it, move it to the recovery kit. `ehosctl server " <>
+                  "recovery-kit` needs EHOS 0.48.0 or later. If an earlier EHOS runs, upgrade it first.",
+                []}
     end
   end
 

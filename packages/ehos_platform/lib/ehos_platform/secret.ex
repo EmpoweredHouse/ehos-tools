@@ -171,7 +171,7 @@ defmodule EhosPlatform.Secret do
         "Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.",
       keeper: :owner,
       note:
-        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots.",
+        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots. The command needs EHOS 0.48.0 or later: upgrade an earlier one first.",
       guide: @openbao
     },
     # eh-os D-257: the last sentence is for an installation whose own Secret's name an earlier

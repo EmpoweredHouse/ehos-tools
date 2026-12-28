@@ -138,14 +138,26 @@ defmodule EhosPlatform.RecoveryKey do
 
   # What kubectl printed can hold the key, so no answer repeats it.
   defp data(output, name, kind) do
-    with [json] <- Regex.run(~r/^\{.*\}$/ms, output),
-         {:ok, %{"kind" => "Secret"} = secret} <- Jason.decode(json) do
-      {:ok, secret["data"] || %{}}
-    else
-      nil -> {:error, missing(name, kind)}
-      _other -> {:error, "kubectl gave something other than the Secret #{@namespace}/#{name}"}
+    case object(output) do
+      {:ok, secret} -> {:ok, secret["data"] || %{}}
+      :none -> {:error, missing(name, kind)}
+      :unreadable -> {:error, not_the_secret(name)}
     end
   end
+
+  # The Secret that kubectl printed, after a warning if it gave one.
+  defp object(output) do
+    with [json] <- Regex.run(~r/^\{.*\}$/ms, output),
+         {:ok, %{"kind" => "Secret"} = secret} <- Jason.decode(json) do
+      {:ok, secret}
+    else
+      nil -> :none
+      _other -> :unreadable
+    end
+  end
+
+  defp not_the_secret(name),
+    do: "kubectl gave something other than the Secret #{@namespace}/#{name}"
 
   # While OpenBao runs, its pod's file can be the last copy of its key.
   defp missing(name, :openbao),
@@ -165,16 +177,53 @@ defmodule EhosPlatform.RecoveryKey do
   Records in the cluster that a kit written at `written_at` holds `keys`: the Secret that the
   moduledoc describes, in place of the record of the kit before it. For a caller that has the
   whole kit: the record says that the company can restore these keys.
+
+  The record of a later kit, by `written-at`, stays, and is an error: another installation
+  administrator can write a kit at the same time. So is a record that changes meanwhile.
   """
   @spec record([t()], DateTime.t(), keyword()) :: :ok | {:error, Failure.message()}
   def record(keys, written_at, opts) do
     with {:ok, target} <- Install.lease_target(opts),
+         {:ok, version} <- replaceable(target, written_at),
          do:
            TmpDir.with_tmp_dir(
              "ehos-recovery-kit",
-             &applied(&1, target, manifest(keys, written_at))
+             &applied(&1, target, manifest(keys, written_at, version))
            )
   end
+
+  # The `resourceVersion` of the record there, `nil` for none. Kubernetes refuses to replace a
+  # record that is no longer at it.
+  defp replaceable(target, written_at) do
+    args = ["get", "secret", @record, "-n", @namespace, "--ignore-not-found", "-o", "json"]
+
+    with {output, 0} <- kubectl(target, args),
+         {:ok, record} <- object(output) do
+      if later?(record, written_at),
+        do: {:error, later_record()},
+        else: {:ok, get_in(record, ["metadata", "resourceVersion"])}
+    else
+      :none -> {:ok, nil}
+      :unreadable -> {:error, not_the_secret(@record)}
+      result -> failure(result)
+    end
+  end
+
+  # A time that cannot be read is no reason to keep the record that has it.
+  defp later?(record, written_at) do
+    with encoded when is_binary(encoded) <- record["data"]["written-at"],
+         {:ok, text} <- Base.decode64(encoded),
+         {:ok, recorded, _offset} <- DateTime.from_iso8601(text) do
+      DateTime.after?(recorded, written_at)
+    else
+      _no_time -> false
+    end
+  end
+
+  defp later_record,
+    do:
+      "The record there is of a later kit, and it stays. If no later kit exists, the clock of a " <>
+        "computer was wrong: delete the Secret #{record_place()} first"
 
   # Hashes and a time alone: no key is in the file.
   defp applied(dir, target, manifest) do
@@ -188,11 +237,21 @@ defmodule EhosPlatform.RecoveryKey do
 
     case kubectl(target, args) do
       {_output, 0} -> :ok
-      result -> failure(result)
+      result -> if modified?(result), do: {:error, modified()}, else: failure(result)
     end
   end
 
-  defp manifest(keys, written_at) do
+  # Kubernetes' words for a `resourceVersion` that is no longer the object's. kubectl then advises
+  # `--force-conflicts`, which does not help and is not said.
+  defp modified?({output, _status}) when is_binary(output),
+    do: output =~ "the object has been modified"
+
+  defp modified?(_not_found), do: false
+
+  defp modified,
+    do: "The record there changed at the same time, as when another kit is written, and it stays"
+
+  defp manifest(keys, written_at, version) do
     fields =
       Map.new(keys, &{record_field(&1.name), sha256(&1)})
       |> Map.put("written-at", DateTime.to_iso8601(written_at))
@@ -201,10 +260,13 @@ defmodule EhosPlatform.RecoveryKey do
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "Opaque",
-      "metadata" => %{"name" => @record, "namespace" => @namespace},
+      "metadata" => metadata(version),
       "data" => Map.new(fields, fn {field, value} -> {field, Base.encode64(value)} end)
     }
   end
+
+  defp metadata(nil), do: %{"name" => @record, "namespace" => @namespace}
+  defp metadata(version), do: Map.put(metadata(nil), "resourceVersion", version)
 
   defp kubectl(target, args),
     do: target.runner.run("kubectl", Install.kubectl_args(target, [@request_timeout | args]))

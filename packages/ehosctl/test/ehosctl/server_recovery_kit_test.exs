@@ -217,6 +217,39 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     refute_received {:recorded, _record}
   end
 
+  test "writes no kit when a key changes, or can no longer be read, while age asks", %{
+    dir: dir,
+    sealed: file
+  } do
+    File.write!(file, "the kit before")
+    factors = "ehos-governance-second-factor-key"
+
+    for {later, said} <- [
+          {%{factors => secret(%{"second-factor-key" => "another key"})},
+           "A key of the installation changed while this command ran."},
+          {%{:values => ~s({"secrets":{"seal":{"currentKeyId":"ehos-3"}}})},
+           "A key of the installation changed while this command ran."},
+          {%{factors => {"", 0}}, "no Secret ehos-system/#{factors}"}
+        ] do
+      mock_cluster()
+
+      stub(Ehosctl.RunnerMock, :foreground, fn _age, ["-p", "-o", out, pipe], [] ->
+        File.write!(out, File.read!(pipe))
+        mock_cluster(later)
+        0
+      end)
+
+      {code, "", stderr} = kit(["--force"])
+
+      assert code == Ehosctl.Output.code(:failed)
+      assert stderr =~ said
+      assert stderr =~ "ehosctl wrote no recovery kit."
+      assert File.read!(file) == "the kit before"
+      assert Path.wildcard(Path.join(dir, "*.part")) == []
+      refute_received {:recorded, _record}
+    end
+  end
+
   test "asks the cluster for no key when the passphrase does not open the state" do
     stub(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts ->
       {:error, :failed, "The state does not open"}
@@ -367,9 +400,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   end
 
   defp kubectl(nil, args, answers, test) do
-    fields = args |> List.last() |> File.read!() |> JSON.decode!() |> Map.fetch!("data")
-    send(test, {:recorded, Map.new(fields, fn {k, v} -> {k, Base.decode64!(v)} end)})
-    Map.get(answers, :apply, {"serverside-applied\n", 0})
+    if "get" in args, do: {"", 0}, else: applied(args, answers, test)
   end
 
   defp kubectl("ehos-openbao-seal" = name, _args, answers, _test),
@@ -377,6 +408,12 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
   defp kubectl(name, _args, answers, _test),
     do: Map.get(answers, name, secret(%{"second-factor-key" => @second_factor_key}))
+
+  defp applied(args, answers, test) do
+    fields = args |> List.last() |> File.read!() |> JSON.decode!() |> Map.fetch!("data")
+    send(test, {:recorded, Map.new(fields, fn {k, v} -> {k, Base.decode64!(v)} end)})
+    Map.get(answers, :apply, {"serverside-applied\n", 0})
+  end
 
   defp secret(fields) do
     data = Map.new(fields, fn {field, bytes} -> {field, Base.encode64(bytes)} end)

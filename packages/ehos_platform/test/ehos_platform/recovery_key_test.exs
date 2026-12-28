@@ -185,13 +185,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
   end
 
   test "record/3 writes the hashes of the keys and the time, and no key", %{opts: opts} do
-    test = self()
-
-    expect(CommandRunnerMock, :run, fn "kubectl", args ->
-      path = List.last(args)
-      send(test, {:applied, step(args), File.read!(path)})
-      {"secret/ehos-recovery-kit serverside-applied\n", 0}
-    end)
+    mock_record({"", 0})
 
     keys = [
       %RecoveryKey{name: "openbao-current", id: "ehos-1", bytes: @current},
@@ -216,11 +210,49 @@ defmodule EhosPlatform.RecoveryKeyTest do
            }
   end
 
-  test "record/3 says that kubectl failed", %{opts: opts} do
-    expect(CommandRunnerMock, :run, fn "kubectl", _args -> {"Error: forbidden", 1} end)
+  test "record/3 replaces the record of an earlier kit, or one with no time that can be read, " <>
+         "only while it is unchanged",
+       %{opts: opts} do
+    for written_at <- ["2026-12-28T09:59:59Z", "yesterday"] do
+      mock_record(record(written_at))
+      assert RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts) == :ok
+      assert_received {:applied, _args, applied}
 
-    assert {:error, %EhosPlatform.Failure{tool_output: [{"kubectl", "Error: forbidden"}]}} =
-             RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts)
+      assert Jason.decode!(applied)["metadata"] == %{
+               "name" => "ehos-recovery-kit",
+               "namespace" => "ehos-system",
+               "resourceVersion" => "41"
+             }
+    end
+  end
+
+  test "record/3 leaves the record of a later kit", %{opts: opts} do
+    mock_record(record("2026-12-28T10:00:01Z"))
+
+    assert {:error, message} = RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts)
+    assert message =~ "The record there is of a later kit, and it stays."
+    refute_received {:applied, _args, _applied}
+  end
+
+  test "record/3 leaves a record that changed after it was read", %{opts: opts} do
+    mock_record(
+      record("2026-12-28T09:00:00Z"),
+      {~s(error: Operation cannot be fulfilled on secrets "ehos-recovery-kit": the object has ) <>
+         "been modified\nre-run the apply command with the `--force-conflicts` flag.\n", 1}
+    )
+
+    assert RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts) ==
+             {:error,
+              "The record there changed at the same time, as when another kit is written, and it stays"}
+  end
+
+  test "record/3 says that kubectl failed, at the read or at the write", %{opts: opts} do
+    for {read, applied} <- [{{"Error: forbidden", 1}, nil}, {{"", 0}, {"Error: forbidden", 1}}] do
+      mock_record(read, applied)
+
+      assert {:error, %EhosPlatform.Failure{tool_output: [{"kubectl", "Error: forbidden"}]}} =
+               RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts)
+    end
   end
 
   defp own_values do
@@ -237,6 +269,30 @@ defmodule EhosPlatform.RecoveryKeyTest do
   end
 
   defp hash(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
+
+  # The cluster whose record of the last kit kubectl reads as `read`. The test gets what is applied.
+  defp mock_record(read, applied \\ {"secret/ehos-recovery-kit serverside-applied\n", 0}) do
+    test = self()
+
+    stub(CommandRunnerMock, :run, fn "kubectl", args ->
+      case step(args) do
+        [_timeout, "get", "secret", "ehos-recovery-kit" | _rest] ->
+          read
+
+        [_timeout, "apply" | _rest] = step ->
+          send(test, {:applied, step, File.read!(List.last(args))})
+          applied
+      end
+    end)
+  end
+
+  defp record(written_at) do
+    {Jason.encode!(%{
+       "kind" => "Secret",
+       "metadata" => %{"name" => "ehos-recovery-kit", "resourceVersion" => "41"},
+       "data" => %{"written-at" => Base.encode64(written_at)}
+     }), 0}
+  end
 
   # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes.
   defp mock_cluster(revisions, secrets) do
