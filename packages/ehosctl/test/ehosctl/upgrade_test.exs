@@ -475,7 +475,7 @@ defmodule Ehosctl.UpgradeTest do
                   Pseudonym key   ehos-system/office-key
 
                 ! If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.
-                  Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.
+                  Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` does not write it: copy it by hand. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.
                   The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
 
                 Next:
