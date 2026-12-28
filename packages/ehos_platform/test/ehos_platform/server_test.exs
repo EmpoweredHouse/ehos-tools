@@ -6713,8 +6713,8 @@ defmodule EhosPlatform.ServerTest do
               "  rm -r #{Shell.word(dir)}\n" <>
               "Then remove the copy of the folder and the state passphrase from the password " <>
               "manager that the installation administrators share.\n" <>
-              "Keep the passphrase if another installation uses it, or while a backup of the " <>
-              "database of EHOS opens with it.\n" <>
+              "Keep the passphrase if another installation uses it, such as one in a folder that " <>
+              "you moved. Keep it also while a backup of the database of EHOS opens with it.\n" <>
               "Keep the SSH key if you use it for another server.\n" <>
               "Keep the file that `ehosctl server recovery-kit` wrote while you keep a snapshot " <>
               "of OpenBao or a copy of the governance database: it holds their keys. Keep each " <>
