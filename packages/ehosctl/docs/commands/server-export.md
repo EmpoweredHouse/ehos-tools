@@ -78,8 +78,12 @@ A value that does not start with the type of a key, such as `ssh-ed25519`, is a 
 file is not there, the command says so. age encrypts only to an `ssh-ed25519` key.
 
 `--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
-terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
-channel than the file. For the recovery kit of the company that owns the installation, use
+terminal. If you give none, age makes one and prints it. Run the command at a terminal, and do not
+redirect its output: the passphrase can be in it. If you redirect the output, the command refuses
+and writes nothing. With `--json`, age asks on standard error, and the same rule applies to
+standard error ([JSON](#json)). Tell the person the passphrase by another channel than the file.
+
+For the recovery kit of the company that owns the installation, use
 [`ehosctl server recovery-kit`](server-recovery-kit.md). Its file also holds the keys of the
 installation.
 
@@ -87,7 +91,7 @@ Before it writes the file, `export` reads the server from the state with the sta
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
 `export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`,
-`recovery-kit` or `import` of the installation runs on this computer. While the export runs, those commands
+`recovery-kit`, `restore-keys` or `import` of the installation runs on this computer. While the export runs, those commands
 refuse. When the other command has finished, run your command again. Each of these commands
 holds the file `~/.ehos/<installation>.lock` while it runs. If a command stopped, the next
 command removes its lock file.
@@ -158,11 +162,12 @@ The command opens the file with each `~/.ssh/ehos_<name>_admin`, or with the key
 gives. A file with a passphrase opens with the passphrase that age asks for. The copy goes to
 `~/.ehos/office`, readable by the person alone. The command keeps the state passphrase in macOS's
 keychain, or in the Secret Service on Linux when `secret-tool` is installed. `ehosctl server` reads
-it from there when `EHOS_STATE_PASSPHRASE` is not set. If the variable is set and the keychain
-keeps another passphrase for the installation, `ehosctl server` uses the variable, and says so: to
-compare them, it reads the keychain also when the variable is set. If the computer has no keychain
-that `ehosctl` can use, or the command cannot read it, the command says how to read the passphrase
-from the file. It then writes nothing to the keychain.
+it from there when `EHOS_STATE_PASSPHRASE` is not set. If the variable is set and the keychain keeps
+another passphrase for the installation, `ehosctl server` uses the variable, and says so: to compare
+them, it reads the keychain also when the variable is set. If the computer has no keychain that
+`ehosctl` can use, or the command cannot read it, the command says how to read the passphrase from
+the file. It then writes nothing to the keychain. If the copy holds no passphrase, the command says
+to ask the person who exported it.
 
 The keychain can have another passphrase for that name when the computer has no folder of the
 installation. This occurs after you remove or move the folder. The command then keeps that
@@ -201,9 +206,11 @@ writes no key. It then says to keep the file, because the file holds the keys
 ([Open the kit](server-recovery-kit.md#open-the-kit)).
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
-from the folder. If `down` used that passphrase, it prints the command that removes it. Remove it
-when you remove the folder, if no backup of the database of EHOS opens with it. Do not run that
-command after you import the installation again: it then removes the passphrase of that import. If
+from the folder. If `down` used that passphrase, it prints the command that removes it. A folder
+that you moved, or a backup of its database, can need the passphrase. If none does, remove it when
+you remove the folder. Do not run that command after you import the installation again: it then
+removes the passphrase of that import. If the folder holds no state, `down` does not print that
+command, because a folder that you moved, or a backup of its database, can need the passphrase. If
 the folder holds no state and the keychain keeps a passphrase for its name, that passphrase is from
 a folder that was removed or moved. `ehosctl server up` and `ehosctl server adopt` then refuse to
 write a state with it. Set `EHOS_STATE_PASSPHRASE` to a new passphrase. If no folder that you moved
@@ -220,6 +227,7 @@ The command reads the file as a file from another person. It imports nothing whe
   exception, as is `backups/`: `import` leaves them out of the copy that it writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
   writes them;
+- a state passphrase with a NUL character, which no state passphrase can have;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
   than 1 MB. The backups that an earlier version of `ehosctl` exported count too. If they pass a
   limit, export again with this version, which leaves them out. After a hand-over, export a copy
@@ -286,7 +294,11 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 ## JSON
 
 With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
-open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
+open it: the fingerprint of each key, or `passphrase`. With `--passphrase`, age asks for the
+passphrase on standard error, which must be a terminal. Standard output holds only the JSON, so you
+can redirect it.
+
+`import` prints the installation, the
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
 and the keychain that keeps the state passphrase. `recovery_kit` is true when the file is a
 [recovery kit](server-recovery-kit.md). `kept_state_passphrase_as` is the name under which the

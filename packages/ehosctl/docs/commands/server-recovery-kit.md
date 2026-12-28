@@ -117,8 +117,17 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 
 1. Find who changed the key, and why.
 2. If the change is right, write a new kit.
-3. Keep the old kit while you keep a copy of the governance database or a snapshot of OpenBao from
+3. If a key of the kit is the right one, put it back with `ehosctl server restore-keys`
+   ([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)). The command
+   asks about each key. Answer yes only for a key that is wrong in the cluster.
+4. Keep the old kit while you keep a copy of the governance database or a snapshot of OpenBao from
    before the new kit ([When to write a new kit](#when-to-write-a-new-kit)).
+
+> **Do not put an old key of OpenBao back.** If OpenBao's key was changed on purpose after the kit,
+> OpenBao does not open its data with the key of the kit after its next restart. If
+> `restore-keys` then says that the ids of the keys differ, do not run the command that it prints.
+> Put the key of second factors back by hand
+> ([Take a key from the file without ehosctl](#take-a-key-from-the-file-without-ehosctl)).
 
 ## Open the kit
 
@@ -134,8 +143,12 @@ cluster. Keep the file after the import, because it still holds the keys.
 
 An `ehosctl` that does not know recovery kits refuses the file, and says to upgrade `ehosctl`.
 
-`ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
-hand. Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
+`ehosctl server restore-keys` puts the keys back into a cluster
+([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)).
+
+## Take a key from the file without ehosctl
+
+Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
 passphrase too.
 
 This prints a key of OpenBao, encoded in Base64 as the Secret in the cluster holds it:
@@ -193,6 +206,7 @@ terminal. `warnings` also says when the state in the kit can be old.
 
 ## Next steps
 
+- [Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)
 - [Giving an installation to another installation administrator in a file](server-export.md)
 - [Handing an installation to another installation administrator](server-handover.md)
 - [The server under an installation](server.md)

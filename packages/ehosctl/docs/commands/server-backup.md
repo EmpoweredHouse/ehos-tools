@@ -129,8 +129,8 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 - Nothing makes copies on a schedule. Each run of the command makes one copy, and removes no
   earlier copy.
 - A person who has the copy, and the passphrase or key that opens it, can read the whole database.
-- The command holds the lock of the installation while it runs, as `install` and `upgrade` do. Only
-  one of them runs at a time, from any computer.
+- The command holds the lock of the installation while it runs, as `install`, `upgrade` and
+  `server restore-keys` do. Only one of them runs at a time, from any computer.
 - If your computer sleeps for more than 2 minutes, the pod ends and the command fails. Run the
   command again.
 - If the command cannot reach the cluster for 90 seconds, it can lose the lock. Then it ends the dump
@@ -139,7 +139,7 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 - The command stops if no data arrives for 5 minutes.
 - If a process manager or `kill` stops the command, it ends the dump, removes its pod and leaves no
   copy. The clean-up usually takes some seconds, and can continue after `kill` returns. Until it
-  ends, `install` and `upgrade` are refused. If that occurs, run them again.
+  ends, `install`, `upgrade` and `server restore-keys` are refused. If that occurs, run them again.
 - Do not run `ehosctl server import --force` for the same installation during a backup. It moves the
   folder that the backup writes to, and the backup fails.
 - `ehosctl server export` leaves the copies out of its file.

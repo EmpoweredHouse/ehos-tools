@@ -100,7 +100,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
       for {field, value} <- [{"existingSecret", "--server=x"}, {"currentKeyId", "a b"}] do
         values = put_in(own_values(), ["secrets", "seal", field], value)
 
-        stub(CommandRunnerMock, :run, fn "helm", args ->
+        stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 ->
           helm(args, [{1, "deployed", values}])
         end)
 
@@ -168,10 +168,11 @@ defmodule EhosPlatform.RecoveryKeyTest do
             {~s({"kind":"Secret","data":{"current":"#{encoded}"}), 0},
             {~s({"kind":"Secret","data":{"current":"#{encoded}"}}), 1}
           ] do
-        stub(CommandRunnerMock, :run, fn
-          "helm", args -> helm(args, [{1, "deployed", @values}])
-          "kubectl", _args -> printed
+        stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 ->
+          helm(args, [{1, "deployed", @values}])
         end)
+
+        stub(CommandRunnerMock, :run, fn "kubectl", _args -> printed end)
 
         assert {:error, message} = RecoveryKey.read(opts)
         refute inspect(message) =~ encoded
@@ -299,10 +300,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
   # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes.
   defp mock_cluster(revisions, secrets) do
-    stub(CommandRunnerMock, :run, fn
-      "helm", args -> helm(args, revisions)
-      "kubectl", args -> secret(step(args), secrets)
-    end)
+    stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 -> helm(args, revisions) end)
+    stub(CommandRunnerMock, :run, fn "kubectl", args -> secret(step(args), secrets) end)
   end
 
   defp helm(["history" | _args], revisions) do

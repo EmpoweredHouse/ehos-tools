@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    On Linux, `ehosctl server import` does not crash when the state passphrase in the file has a NUL
+      character. On each system, it refuses such a file before it writes anything.
+time: 2026-12-28T22:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1865

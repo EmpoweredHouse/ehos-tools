@@ -73,7 +73,12 @@ defmodule Ehosctl.ServerRecoveryKit do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
-    with :ok <- at_terminal(parsed.flags.json),
+    with {:ok, sealed} <-
+           SealedCopy.by_passphrase(
+             parsed.flags.json,
+             "ehosctl server recovery-kit",
+             "ehosctl wrote no recovery kit."
+           ),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <-
            SealedCopy.output(
@@ -82,25 +87,14 @@ defmodule Ehosctl.ServerRecoveryKit do
              parsed.flags.force
            ) do
       home = Ehosctl.Server.home(opts)
-      Ehosctl.Server.with_lock(home, name, fn -> written(name, home, output, parsed, opts) end)
+
+      Ehosctl.Server.with_lock(home, name, fn ->
+        written(name, home, sealed, output, parsed, opts)
+      end)
     end
   end
 
-  # age prints a passphrase that it makes itself, so what it prints must not go to a file or a log.
-  defp at_terminal(json?) do
-    terminal = Ehosctl.Terminal.current()
-    shown? = if json?, do: terminal.error_terminal?(), else: terminal.output_terminal?()
-
-    if shown?,
-      do: :ok,
-      else:
-        {:error, :invalid,
-         "This command asks for a passphrase, and can print one, so it runs only " <>
-           "at a terminal. Do not redirect its " <>
-           "#{if json?, do: "standard error", else: "output"}. ehosctl wrote no recovery kit."}
-  end
-
-  defp written(name, home, output, parsed, opts) do
+  defp written(name, home, sealed, output, parsed, opts) do
     dir = Path.join(home, name)
     cluster = cluster(name, home, opts)
 
@@ -121,7 +115,7 @@ defmodule Ehosctl.ServerRecoveryKit do
            SealedCopy.write(
              packed,
              age,
-             sealed(parsed.flags.json),
+             sealed,
              output,
              parsed.flags.force,
              fn -> same_keys(keys, cluster) end
@@ -186,11 +180,6 @@ defmodule Ehosctl.ServerRecoveryKit do
     with {:error, message} <- InstallationCopy.pack_kit(dir, name, manifest, keys),
          do: {:error, :failed, message <> " ehosctl wrote no recovery kit."}
   end
-
-  # age prints the passphrase that it makes when the person gives none, which has no place in the
-  # JSON.
-  defp sealed(true = _json?), do: :passphrase_on_stderr
-  defp sealed(_words), do: :passphrase
 
   # The time is the manifest's, so the record names the file it is of.
   defp recorded(keys, written_at, cluster) do

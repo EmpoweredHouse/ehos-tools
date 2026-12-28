@@ -110,8 +110,9 @@ defmodule EhosPlatform.RecoveryCheckTest do
                     "compared only the keys. If nobody changed a key on purpose, find the cause " <>
                     "first, and do not restart OpenBao or EHOS: the kit can hold the only copy " <>
                     "of the right key. Keep the old kit while you keep a snapshot of OpenBao or " <>
-                    "a copy of the governance database from before the new kit. If the change is " <>
-                    "right, write a new kit on the computer that owns the state of the server:\n  #{@recovery_kit}"}
+                    "a copy of the governance database from before the new kit. If a key of the kit " <>
+                    "is the right one, put it back with `ehosctl server restore-keys`. If the " <>
+                    "change is right, write a new kit on the computer that owns the state of the server:\n  #{@recovery_kit}"}
                ]
 
         check = both(cluster(secrets: secrets, kit: new_kit), context)
@@ -280,7 +281,12 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
       opts = Keyword.put(opts, :clock, ClockMock)
       assert %RecoveryCheck{keys: {:error, reason}} = check = RecoveryCheck.read(opts)
-      assert reason == "`helm` did not answer in time"
+
+      assert reason ==
+               "`helm` did not get an answer from the cluster in the time that it has. The server " <>
+                 "can have too much load, or the connection to it can be slow or broken. Is the " <>
+                 "tunnel open? `ehosctl server tunnel` opens it"
+
       assert [{"ehosctl did not compare" <> _rest, _why}] = RecoveryCheck.warnings(check, "acme")
     end
 
