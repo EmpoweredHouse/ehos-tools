@@ -1190,7 +1190,8 @@ defmodule Ehosctl.Server do
   # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
   # passphrase `down` used can be the only one of a folder that was moved, which an import could
   # not keep apart, and so can one that `down` used on a folder with no state, which it opened
-  # nothing with (ehos-tools#1864): this does not offer to remove either.
+  # nothing with (ehos-tools#1864): this does not offer to remove either. That `down` writes an
+  # empty state with it, which the next one finds, so the offer names a moved folder too.
   defp keychain_warning({:ok, %Report{} = report}, :state, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
@@ -1200,8 +1201,8 @@ defmodule Ehosctl.Server do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
          "ehosctl server up reads it there to make the server again. #{removes_by_name(name)} " <>
-           "If you remove the folder, and no backup of its database needs the passphrase, " <>
-           "remove the passphrase too:\n  #{remove}"}
+           "If you remove the folder, and no folder that you moved and no backup of its " <>
+           "database uses the passphrase, remove the passphrase too:\n  #{remove}"}
 
       {:ok, %{report | warnings: report.warnings ++ [warning]}}
     else

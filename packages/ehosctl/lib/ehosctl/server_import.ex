@@ -905,12 +905,14 @@ defmodule Ehosctl.ServerImport do
 
   # The file has no passphrase to read, so only the person who exported it can give it
   # (ehos-tools#1866).
-  defp passphrase_warning(%{kept_passphrase: {:absent, why}}),
+  defp passphrase_warning(%{kept_passphrase: {:absent, why}, name: name}),
     do: [
       Output.warning(
         why,
         "Ask the person who exported it for the passphrase, and set it as EHOS_STATE_PASSPHRASE " <>
-          "for the commands of `ehosctl server`. Put it in your password manager."
+          "for the commands of `ehosctl server`. Put it in your password manager. If the variable " <>
+          "is not set, `ehosctl server` uses the passphrase that the keychain has for the name " <>
+          "#{name}, if there is one. It can be of another folder."
       )
     ]
 

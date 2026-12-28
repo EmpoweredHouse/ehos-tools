@@ -2317,7 +2317,7 @@ defmodule Ehosctl.ServerExportTest do
         assert stdout =~
                  """
                  ! The copy holds no state passphrase.
-                   Ask the person who exported it for the passphrase, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                   Ask the person who exported it for the passphrase, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager. If the variable is not set, `ehosctl server` uses the passphrase that the keychain has for the name office, if there is one. It can be of another folder.
                  """
 
         assert stdout =~ "\n\nRemove the file that you imported:\n  rm #{file}\n"
