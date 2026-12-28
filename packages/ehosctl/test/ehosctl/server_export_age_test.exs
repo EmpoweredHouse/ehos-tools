@@ -256,13 +256,15 @@ defmodule Ehosctl.ServerExportAgeTest do
   defp mock_cluster do
     test = self()
 
-    stub(Ehosctl.CommandRunnerMock, :run, fn
-      "helm", ["history" | _args] ->
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn
+      "helm", ["history" | _args], _limit ->
         {~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}
 
-      "helm", ["get", "values" | _args] ->
+      "helm", ["get", "values" | _args], _limit ->
         {~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}}}), 0}
+    end)
 
+    stub(Ehosctl.CommandRunnerMock, :run, fn
       "kubectl", args ->
         kubeconfig = Enum.at(args, Enum.find_index(args, &(&1 == "--kubeconfig")) + 1)
         files = for path <- args, path != kubeconfig, File.regular?(path), do: File.read!(path)

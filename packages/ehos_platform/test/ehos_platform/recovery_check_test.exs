@@ -280,7 +280,12 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
       opts = Keyword.put(opts, :clock, ClockMock)
       assert %RecoveryCheck{keys: {:error, reason}} = check = RecoveryCheck.read(opts)
-      assert reason == "`helm` did not answer in time"
+
+      assert reason ==
+               "The cluster did not answer `helm` in time, so this command stopped `helm`. The " <>
+                 "server can have too much load, or the connection to it can be broken. Is the " <>
+                 "tunnel open? `ehosctl server tunnel` opens it"
+
       assert [{"ehosctl did not compare" <> _rest, _why}] = RecoveryCheck.warnings(check, "acme")
     end
 

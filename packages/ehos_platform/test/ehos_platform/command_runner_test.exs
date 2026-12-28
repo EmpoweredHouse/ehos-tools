@@ -1,7 +1,14 @@
 defmodule EhosPlatform.CommandRunnerTest do
   use ExUnit.Case, async: true
 
+  import Hammox
+
+  alias EhosPlatform.ClockMock
+  alias EhosPlatform.CommandRunner
   alias EhosPlatform.CommandRunnerImpl, as: Runner
+  alias EhosPlatform.CommandRunnerMock
+
+  setup :verify_on_exit!
 
   describe "run_bounded/3" do
     test "returns what a program printed and its status when it ends in time" do
@@ -24,6 +31,36 @@ defmodule EhosPlatform.CommandRunnerTest do
 
     test "says when the program is not installed" do
       assert Runner.run_bounded("no-such-program-ehos", [], 1_000) == {:error, :not_found}
+    end
+  end
+
+  describe "run_until/4" do
+    test "stops the program at the first of the deadline and the most it can take" do
+      stub(ClockMock, :utc_now, fn -> ~U[2026-12-28 10:00:00Z] end)
+      in_30_s = [deadline: ~U[2026-12-28 10:00:30Z], clock: ClockMock]
+
+      for {opts, limit} <- [
+            {[at_most: 60_000], 60_000},
+            {in_30_s, 30_000},
+            {[{:at_most, 60_000} | in_30_s], 30_000},
+            {[{:at_most, 10_000} | in_30_s], 10_000}
+          ] do
+        expect(CommandRunnerMock, :run_bounded, fn "helm", ["list"], ^limit -> {"[]", 0} end)
+        assert CommandRunner.run_until(CommandRunnerMock, "helm", ["list"], opts) == {"[]", 0}
+      end
+    end
+
+    test "runs the program with no limit when given none" do
+      expect(CommandRunnerMock, :run, fn "helm", ["upgrade"] -> {"", 0} end)
+      assert CommandRunner.run_until(CommandRunnerMock, "helm", ["upgrade"], []) == {"", 0}
+    end
+
+    test "runs nothing past the deadline" do
+      expect(ClockMock, :utc_now, fn -> ~U[2026-12-28 10:00:30Z] end)
+      opts = [at_most: 60_000, deadline: ~U[2026-12-28 10:00:30Z], clock: ClockMock]
+
+      assert CommandRunner.run_until(CommandRunnerMock, "helm", ["list"], opts) ==
+               {:error, :timeout}
     end
   end
 

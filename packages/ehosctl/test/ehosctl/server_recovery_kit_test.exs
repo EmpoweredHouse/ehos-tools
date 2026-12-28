@@ -205,6 +205,19 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     end
   end
 
+  # EmpoweredHouse/ehos-tools#1850
+  test "writes no kit when the cluster does not answer Helm in time, and says what to check",
+       %{sealed: file} do
+    mock_cluster(%{history: {:error, :timeout}})
+    {code, "", stderr} = kit([])
+
+    assert code == Ehosctl.Output.code(:failed)
+    assert stderr =~ "The cluster did not answer `helm` in time, so this command stopped `helm`."
+    assert stderr =~ "Is the tunnel open?"
+    assert stderr =~ "ehosctl server tunnel --installation office"
+    refute File.exists?(file)
+  end
+
   test "records nothing when age fails, and leaves no file", %{dir: dir} do
     mock_cluster()
     stub(Ehosctl.RunnerMock, :foreground, fn _age, _args, [] -> 1 end)
@@ -382,13 +395,19 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   defp mock_cluster(answers \\ %{}) do
     test = self()
 
-    stub(Ehosctl.CommandRunnerMock, :run, fn
-      "helm", ["history" | _args] ->
-        {~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn
+      "helm", ["history" | _args], _limit ->
+        Map.get(
+          answers,
+          :history,
+          {~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}
+        )
 
-      "helm", ["get", "values" | _args] ->
+      "helm", ["get", "values" | _args], _limit ->
         {Map.get(answers, :values, @values), 0}
+    end)
 
+    stub(Ehosctl.CommandRunnerMock, :run, fn
       "kubectl", args ->
         kubectl(
           Enum.find(["ehos-openbao-seal", "ehos-governance-second-factor-key"], &(&1 in args)),
