@@ -110,9 +110,9 @@ defmodule EhosPlatform.PrivateFileTest do
     end
 
     # The name can be gone as the file is opened by it, and the open then makes one that others read.
-    test "holds no other file than the one it made", %{tmp_dir: dir} do
-      refused = [{:error, :enoent}, {:error, :shared}]
-
+    # The directory is private, so it is not what is wrong.
+    test "holds no other file than the one it made, and says that this one is gone",
+         %{tmp_dir: dir} do
       # A round in which no name went in time proves nothing, so another follows it.
       assert Enum.any?(1..20, fn round ->
                files = for n <- 1..300, do: Path.join(dir, "key-#{round}-#{n}")
@@ -123,8 +123,8 @@ defmodule EhosPlatform.PrivateFileTest do
                      do: with({:ok, made} <- PrivateFile.create(file), do: fill(made))
 
                Task.await(remover, :infinity)
-               assert Enum.uniq(filled) -- [:private | refused] == []
-               Enum.any?(filled, &(&1 in refused))
+               assert Enum.uniq(filled) -- [:private, {:error, :enoent}] == []
+               {:error, :enoent} in filled
              end)
     end
 

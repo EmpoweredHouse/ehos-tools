@@ -486,19 +486,17 @@ defmodule Ehosctl.EiRecipients do
   defp key_removal(recipient, kid),
     do:
       "Remove the key #{Refusal.shown(kid)} of #{Refusal.shown(recipient["name"])}? EHOS " <>
-        "refuses the next read with it, and you cannot undo this. #{others(recipient, kid, "has")}"
+        "refuses the next read with it, and you cannot undo this. The recipient has " <>
+        others(recipient, kid, "no other key, so it cannot read until you add one.")
 
-  # Whether the recipient can still read once `kid` is gone, as EHOS listed its keys before the
-  # question: "had" once the answer took its time, in which others can change them.
-  defp others(recipient, kid, has) do
+  # The other key that the recipient reads with once `kid` is gone, as EHOS listed its keys before
+  # the question, or `none`.
+  defp others(recipient, kid, none) do
     live = Enum.filter(recipient["keys"], &(&1["kid"] != kid and live?(&1)))
 
     case Enum.max_by(live, &ends/1, DateTime, fn -> nil end) do
-      nil ->
-        "The recipient #{has} no other key, so it cannot read until you add one."
-
-      key ->
-        "The recipient #{has} another key, which ends on #{Output.date(key["notAfter"])}."
+      nil -> none
+      key -> "another key, which ends on #{Output.date(key["notAfter"])}."
     end
   end
 
@@ -530,9 +528,11 @@ defmodule Ehosctl.EiRecipients do
          "notAfter" => not_after,
          "privateJwk" => %{"kid" => kid, "d" => private}
        }),
-       do: Enum.all?([id, name, address, kid, private], &is_binary/1) and time?(not_after)
+       do: Enum.all?([id, name, address, kid, private], &text?/1) and time?(not_after)
 
   defp key_file?(_body), do: false
+
+  defp text?(value), do: is_binary(value) and value != ""
 
   # Of a key file, what the list shows too: `--json` prints it as it is here.
   defp sayable(key_file),
@@ -669,11 +669,14 @@ defmodule Ehosctl.EiRecipients do
         "EHOS refuses its next read."
       )
 
+  # Others can change the keys while the question waits and EHOS answers. So this says what the
+  # recipient had, and of now only what is true in any case.
   defp key_removed(key, recipient),
     do:
       Output.outcome(
         :done,
         "Removed the key #{Refusal.shown(key["kid"])} of #{Refusal.shown(recipient["name"])}.",
-        "EHOS refuses the next read with it. #{others(recipient, key["kid"], "had")}"
+        "EHOS refuses the next read with it. The recipient had " <>
+          others(recipient, key["kid"], "no other key. It cannot read until it has one.")
       )
 end

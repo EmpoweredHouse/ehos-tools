@@ -117,6 +117,10 @@ defmodule EhosPlatform.PrivateFile do
   at: whoever can rename one of them can still get the secret. What the secret needs is tried here,
   before it is asked for: a filesystem that has no room, or cannot flush a file or link it, gives
   its own error.
+
+  Where another program takes the file as soon as it has its name, the answer is
+  `{:error, :enoent}`. An empty file can stay at the path then, with the mode that the umask gives
+  it: nothing tells it from one of that program's, so it is not removed. No secret goes to it.
   """
   @spec create(Path.t()) :: {:ok, created()} | {:error, :shared | File.posix()}
   def create(file) do
@@ -175,11 +179,12 @@ defmodule EhosPlatform.PrivateFile do
          do: {:ok, made}
   end
 
-  # What a secret needs of its place: a mode, room, and a flush.
+  # What a secret needs of its place: a mode, room, and a flush. The bytes are random, since a
+  # filesystem that compresses needs no room for zeros.
   # sobelow_skip ["Traversal.FileModule"]
   defp tried(device, temporary) do
     with :ok <- File.chmod(temporary, 0o600),
-         :ok <- :file.write(device, <<0::size(4096)-unit(8)>>),
+         :ok <- :file.write(device, :crypto.strong_rand_bytes(4096)),
          :ok <- :file.sync(device),
          {:ok, 0} <- :file.position(device, 0),
          :ok <- :file.truncate(device),
@@ -207,6 +212,9 @@ defmodule EhosPlatform.PrivateFile do
     do: {:ok, {file, device, identity(there)}}
 
   defp same({_file, device}, _made, {:ok, _another}), do: closed(device, :enoent)
+
+  # `tried/2` saw that the file that was made is private, so one that is not is another.
+  defp same({_file, device}, _made, {:error, :shared}), do: closed(device, :enoent)
   defp same({_file, device}, _made, {:error, reason}), do: closed(device, reason)
 
   defp closed(device, reason) do
