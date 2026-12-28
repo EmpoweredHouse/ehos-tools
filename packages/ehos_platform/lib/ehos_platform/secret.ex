@@ -173,7 +173,8 @@ defmodule EhosPlatform.Secret do
       weight:
         "Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.",
       keeper: :owner,
-      note: "Keep it in another place than the snapshots.",
+      note:
+        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots. The command needs EHOS 0.48.0 or later. With an earlier one, first back up the key by hand, then upgrade EHOS.",
       guide: @openbao
     },
     # eh-os D-257: the last sentence is for an installation whose own Secret's name an earlier
@@ -184,7 +185,7 @@ defmodule EhosPlatform.Secret do
         "If you restore the governance database without the key of second factors, EHOS refuses every code from an app.",
       keeper: :owner,
       note:
-        "Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",
+        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",
       guide: @second_factor
     },
     # EHOS takes one key, of the first read or one accepted since: another key stops the reads. So
@@ -195,7 +196,7 @@ defmodule EhosPlatform.Secret do
         "If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
       keeper: :owner,
       note:
-        "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.",
+        "`ehosctl server recovery-kit` does not write it: copy it by hand. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.",
       guide: @pseudonym
     },
     ei_key_file: %{

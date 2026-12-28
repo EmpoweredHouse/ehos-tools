@@ -10,7 +10,7 @@ defmodule Ehosctl.ServerHandover do
   `ehosctl server export` encrypts to the person's key, which `ehosctl server import` opens, either
   as a hand-over of the state or as a copy that runs neither `up` nor `down` (T-45). The company
   that owns the installation keeps its recovery kit apart from the installation administrators
-  (eh-os D-208).
+  (eh-os D-208), which `ehosctl server recovery-kit` writes (T-64).
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it reads the
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
@@ -367,23 +367,34 @@ defmodule Ehosctl.ServerHandover do
           "The company keeps a recovery kit in a password manager of its own, apart from the " <>
             "one that the installation administrators share."
         ),
-        say(
-          "The recovery kit holds the state passphrase, a copy of the installation made after " <>
-            "each `ehosctl server up`, the backup of OpenBao's key, the backup of the key of " <>
-            "second factors, and the sign-in and the token of the machine account that the " <>
-            "cluster pulls images with. If the role ei runs, it also holds the backup of the " <>
-            "pseudonym key."
-        ),
         run(
-          "Write the copy with a passphrase. age asks for it, and the recovery kit keeps it " <>
-            "beside the file:",
-          ["ehosctl server export --installation #{word(facts.name)} --passphrase"]
+          "`ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is " <>
+            "open. The file holds the state passphrase, a copy of the installation, OpenBao's " <>
+            "key and the key of second factors. It needs EHOS 0.48.0 or later. age asks for a " <>
+            "passphrase of the file:",
+          [
+            "ehosctl server tunnel --installation #{word(facts.name)}",
+            "ehosctl server recovery-kit --installation #{word(facts.name)}"
+          ]
         ),
         say(
-          "Give the file to the company that owns the installation for its recovery kit. Then " <>
-            "remove it from the disk. #{Secret.weight(:encrypted_state)} A copy does not own the " <>
-            "state: if no installation administrator is left, the company's up and down take " <>
-            "the state over with --force."
+          "Give the file to the company that owns the installation. When the company has it, " <>
+            "remove it from the disk. Tell the passphrase by another channel. " <>
+            "Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and " <>
+            "after a key changes."
+        ),
+        say(
+          "The company keeps the passphrase of the file too, and the sign-in and the token of " <>
+            "the machine account that the cluster pulls images with. The file does not hold " <>
+            "them. It does not hold the snapshots of OpenBao or the backups of the databases."
+        ),
+        say(
+          "If the role ei runs, or ran, the company also keeps a backup of the pseudonym key. The " <>
+            "file does not hold this key."
+        ),
+        say(
+          "#{Secret.weight(:encrypted_state)} The kit does not own the state: if no installation " <>
+            "administrator is left, the company's up and down take the state over with --force."
         ),
         say(way_in(facts.provider))
       ]
@@ -523,33 +534,29 @@ defmodule Ehosctl.ServerHandover do
         "ehosctl install told you on this machine to keep this backup. Make sure that the " <>
           "recovery kit of the company that owns the installation holds it, apart from the " <>
           "snapshots of OpenBao. If the password manager that the installation administrators " <>
-          "share holds it, move it to the recovery kit."
+          "share holds it, move it to the recovery kit. " <> kit_needs()
       )
     ]
 
-  defp backup(facts) do
-    n = facts.name
+  defp backup(_facts), do: [kit_holds("the snapshots of OpenBao"), say(kit_needs())]
 
-    [
-      run(
-        "ehosctl has no record that it told you about this backup on this machine. If the " <>
-          "backup does not exist, make it while the tunnel is open:",
-        [
-          "ehosctl server tunnel --installation #{word(n)}",
-          "(unset seal; set +ax; umask 077; set -C; seal=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
-            "kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && " <>
-            ~S(printf '%s' "$seal" > ) <> "#{word("openbao-seal-#{n}.json")})"
-        ]
-      ),
+  # Every EHOS has OpenBao's key, and only the cluster says which EHOS runs.
+  defp kit_needs,
+    do:
+      "`ehosctl server recovery-kit` needs EHOS 0.48.0 or later. If an earlier EHOS runs, " <>
+        "first back up the key by hand, as the installation guide of EHOS says in \"Backing up and " <>
+        "restoring OpenBao\". Then upgrade EHOS, and write the kit."
+
+  # T-64: the kit replaces the copies that a person made by hand.
+  defp kit_holds(data),
+    do:
       say(
-        "Give the file to the company that owns the installation for its recovery kit, apart " <>
-          "from the snapshots of OpenBao. Then remove it from the disk."
+        "ehosctl has no record that it told you about this backup on this machine. The recovery " <>
+          "kit that `ehosctl server recovery-kit` writes holds it. The company keeps the kit apart " <>
+          "from #{data}."
       )
-    ]
-  end
 
-  # eh-os D-257. Only the cluster says which EHOS runs, and if it names a Secret of the
-  # installation's own, so the section says both.
+  # eh-os D-257. Only the cluster says which EHOS runs.
   defp second_factor(facts) do
     %{
       id: :second_factor,
@@ -563,15 +570,21 @@ defmodule Ehosctl.ServerHandover do
           "A copy outside the server is a backup for a lost server. " <>
             Secret.weight(:second_factor_key)
         )
-        | key_backup(facts.second_factor_warned?, facts, %{
-            secret: "ehos-governance-second-factor-key",
-            field: "second-factor-key",
-            file: "second-factor-key",
-            apart: ", apart from the copies of the governance database"
-          })
+        | second_factor_backup(facts)
       ]
     }
   end
+
+  defp second_factor_backup(%{second_factor_warned?: true}),
+    do: [
+      say(
+        "ehosctl told you on this machine to keep this backup. Make sure that the recovery kit " <>
+          "of the company that owns the installation holds it, apart from the copies of the " <>
+          "governance database."
+      )
+    ]
+
+  defp second_factor_backup(_facts), do: [kit_holds("the copies of the governance database")]
 
   # As for the key of second factors, only the cluster says if the role runs.
   defp pseudonym(facts) do
@@ -584,51 +597,44 @@ defmodule Ehosctl.ServerHandover do
             "the cluster, with their kubeconfig."
         ),
         say(
-          "A copy outside the server is a backup for a lost server. " <>
-            Secret.weight(:ei_pseudonym_key)
+          "A copy outside the server is a backup for a lost server. The file that `ehosctl server " <>
+            "recovery-kit` writes does not hold this key. " <> Secret.weight(:ei_pseudonym_key)
         )
-        | key_backup(facts.pseudonym_warned?, facts, %{
-            secret: "ehos-ei-pseudonym-key",
-            field: "key",
-            file: "ei-pseudonym-key",
-            apart: ""
-          })
+        | pseudonym_backup(facts)
       ]
     }
   end
 
-  # The backup of a key that the chart makes: `field` of the Secret `secret`, in a file named for
-  # the installation. `unset` and `set +ax` keep the key out of the environment of base64 and out
-  # of a trace. The file holds the key as the guide's restore reads it, and is not left there empty
-  # when kubectl fails or the Secret has no such key.
-  defp key_backup(true, _facts, key),
+  defp pseudonym_backup(%{pseudonym_warned?: true}),
     do: [
       say(
         "ehosctl told you on this machine to keep this backup. Make sure that the recovery kit " <>
-          "of the company that owns the installation holds it#{key.apart}."
+          "of the company that owns the installation holds it."
       )
     ]
 
-  defp key_backup(false, facts, key) do
+  # `unset` and `set +ax` keep the key out of the environment of base64 and out of a trace. The
+  # file holds the key as the guide's restore reads it, and is not left there empty when kubectl
+  # fails or the Secret has no such key.
+  defp pseudonym_backup(facts) do
     n = facts.name
 
     [
       run(
         "ehosctl has no record that it told you about this backup on this machine. If the " <>
           "backup does not exist, make it while the tunnel is open. If the installation names a " <>
-          "Secret of its own for this key, put its name in place of #{key.secret}:",
+          "Secret of its own for this key, put its name in place of ehos-ei-pseudonym-key:",
         [
           "ehosctl server tunnel --installation #{word(n)}",
           "(unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
-            "kubectl -n ehos-system get secret #{key.secret} " <>
-            "-o jsonpath='{.data.#{key.field}}') && " <>
+            "kubectl -n ehos-system get secret ehos-ei-pseudonym-key -o jsonpath='{.data.key}') && " <>
             ~S([ -n "$key" ] && printf '%s' "$key" | base64 -d > ) <>
-            "#{word("#{key.file}-#{n}")})"
+            "#{word("ei-pseudonym-key-#{n}")})"
         ]
       ),
       say(
-        "Give the file to the company that owns the installation for its recovery kit" <>
-          "#{key.apart}. Then remove it from the disk."
+        "Give the file to the company that owns the installation for its recovery kit. Then " <>
+          "remove it from the disk."
       )
     ]
   end

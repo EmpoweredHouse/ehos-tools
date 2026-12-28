@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server handover`, `install` and `upgrade` name `ehosctl server recovery-kit` where they
+      told you to copy OpenBao's key and the key of second factors by hand. `ehosctl server down` says
+      to keep the recovery kit while you keep the data that its keys open.
+time: 2026-12-28T12:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820

@@ -427,7 +427,7 @@ defmodule Ehosctl.UpgradeTest do
         Key of second factors   ehos-system/office-key
 
       ! If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
-        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
         The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors
 
       Next:
@@ -475,7 +475,7 @@ defmodule Ehosctl.UpgradeTest do
                   Pseudonym key   ehos-system/office-key
 
                 ! If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.
-                  Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.
+                  Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` does not write it: copy it by hand. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.
                   The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
 
                 Next:

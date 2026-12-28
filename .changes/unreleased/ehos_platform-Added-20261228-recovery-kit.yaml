@@ -1,0 +1,10 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.RecoveryKey` reads the keys that a recovery kit holds from the Secrets that the
+      running EHOS names, and records in the cluster the SHA-256 of each key in the last kit.
+      `EhosPlatform.Install.recovery_key_secrets/1` gives the names of these Secrets.
+time: 2026-12-28T12:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820

@@ -14,8 +14,8 @@ defmodule Ehosctl.Doctor do
       `require_auth` needs (`psql --version`; a `psql` is taken to use the `libpq` of its own
       version, as PostgreSQL's packages ship them). It is reported, and the verdict on the
       platform commands does not count it;
-    * **`age`**, at the version `EhosPlatform.Tools.age/0` pins, which `ehosctl server export` and
-      `import` run, and install with mise when it is missing (`Ehosctl.Age`), found and installed as
+    * **`age`**, at the version `EhosPlatform.Tools.age/0` pins, which `ehosctl server export`,
+      `recovery-kit` and `import` run, and install with mise when it is missing (`Ehosctl.Age`), found and installed as
       they do. It is reported, and the verdict on the platform commands does not count it;
     * **the cloud accounts it can see**, as `ehosctl server up` will use them: the `DEFAULT`
       profile of `~/.oci/config` (or the one `--oci-profile` names), the AWS profile `AWS_PROFILE`
@@ -755,7 +755,7 @@ defmodule Ehosctl.Doctor do
       ]),
       "",
       Output.fields([
-        {"For `ehosctl server export` and `import`, which install it with mise",
+        {"For `ehosctl server export`, `recovery-kit` and `import`, which install it with mise",
          [tool_field(report.age, :unchanged)]}
       ])
     ]
