@@ -496,14 +496,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       argv: argv,
       github: github
     } do
-      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.50.0")])
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.51.0")])
 
       own = %{
         "ei.pseudonymKey.existingSecret" => "office-pseudonyms",
         "ei.cursorKey.existingSecret" => "office-cursors"
       }
 
-      runs(%{running: %{@running | "version" => "0.50.0"}, ei: true, own_secrets: own})
+      runs(%{running: %{@running | "version" => "0.51.0"}, ei: true, own_secrets: own})
 
       mock_secret_created()
 

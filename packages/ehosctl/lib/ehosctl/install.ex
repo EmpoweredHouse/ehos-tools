@@ -1342,7 +1342,7 @@ defmodule Ehosctl.Install do
 
   # The first EHOS whose chart takes `ei.enabled` and makes the pseudonym key. Its number is the
   # one expected: no EHOS with the role is released yet, so it is set before ehosctl's release.
-  @ei_since "0.50.0"
+  @ei_since "0.51.0"
 
   @doc "The flags that say whether EHOS runs its role `ei`, `install`'s and `upgrade`'s."
   @spec ei_flags() :: keyword()
