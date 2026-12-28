@@ -117,7 +117,8 @@ These commands help you to see that a kit is old:
 | `ehosctl install`, `ehosctl upgrade` | A warning when the installation uses other keys than the last kit holds |
 | `ehosctl server up`, `allow`, `admin remove` | After they succeed, that a kit from before can be old |
 
-`status`, `install` and `upgrade` also warn when no kit is recorded.
+`status`, `install` and `upgrade` also warn when no kit is recorded. They also warn when the
+pseudonym key of the role `ei` must be in the cluster and is missing.
 
 > **No warning does not mean that the kit is current.** `ehosctl` compares only the keys. It does
 > not see that the state of the server changed after the kit.
@@ -143,6 +144,15 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 2. If the change is right, write a new kit.
 3. Keep the old kit while you keep data from before the change: a snapshot of OpenBao or a copy of
    the governance database. The old kit holds the keys that open them.
+
+The warning can also name the pseudonym key of the role `ei`:
+
+- **The kit does not hold it.** The most common cause is that the role first ran after the last kit.
+  Then write a new kit.
+- **The cluster no longer holds it.** Do not turn the role on. Put the key back from the kit
+  ([Open the kit](#open-the-kit)).
+- **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
+  ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).
 
 ## Open the kit
 

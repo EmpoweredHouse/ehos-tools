@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-28
 decision-makers: []
-consulted: [EmpoweredHouse/ehos_contract#808; EmpoweredHouse/ehos-tools#1820]
+consulted: [EmpoweredHouse/ehos_contract#808; EmpoweredHouse/ehos-tools#1820; EmpoweredHouse/ehos-tools#1860]
 ---
 
 # T-67 · The recovery kit also holds the pseudonym key of the role ei where the cluster has one, in the copy's format 3, and a kit without it is written and says so; amends T-64
@@ -78,6 +78,10 @@ command says to put its pseudonym key back before a recipient reads. The chart m
 refuses that key where the database holds the fingerprint of the first. A database from before the first
 read holds none, so EHOS takes the new key with no refusal, and each recipient gets new pseudonyms.
 
+**The comparison.** `server status`, `install` and `upgrade` compare this key with the last kit as they do
+the others, through the kubeconfig and on the server. A missing key of the others ends the comparison, and
+a missing pseudonym key does not: the others are compared, and the warning above says that it must be there.
+
 **The import.** `server import` opens both formats, writes no key, and says which keys the file holds, and
 that it holds no pseudonym key where it has none.
 
@@ -92,10 +96,9 @@ that it holds no pseudonym key where it has none.
 - Bad, because whoever opens the file and has a list of the identifiers of people can tell who is behind each
   pseudonym. The command and its page say so.
 - Bad, because the command reads what the Secret holds, and does not compare it with the key that EHOS
-  took. A Secret with a key that EHOS refuses gives a kit with that key, and only the words on the
-  earlier kit guard against it. `--json` does not have these words: the page says them. The later command of
-  [#1820](https://github.com/EmpoweredHouse/ehos-tools/issues/1820) that compares the record can warn of
-  a key that changed in the same cluster.
+  took. A Secret with a key that EHOS refuses gives a kit with that key. In the same cluster, the comparison
+  warns of it before that kit is written. On a new server, which has no record, only the words on the
+  earlier kit guard against it. `--json` does not have these words: the page says them.
 - Bad, because an installation that lost the chart's Secret with the role off looks like one that never
   ran the role, unless the last kit holds the key. The record then says so, and the command warns. It
   warns once: the next record says what the new kit holds, as T-64 has it, so a kit after that one has only
@@ -112,6 +115,8 @@ that it holds no pseudonym key where it has none.
   each key that a kit can hold.
 - `EhosPlatform.RecoveryKeyTest`: the chart's Secret and one of the installation's own, the role on and
   off, a missing key, one that the last kit holds, a name that cannot be read, and a `kubectl` that fails.
+- `EhosPlatform.RecoveryCheckTest`: the same answer through the kubeconfig and from the script on the server,
+  for a key that is new, changed or gone, and for one that must be there and is missing.
 - `Ehosctl.ServerRecoveryKitTest`: a kit that lacks the key is not written over a file with `--force`.
 
 ## Pros and cons of the options
@@ -144,9 +149,9 @@ that it holds no pseudonym key where it has none.
 Decided under [ehos_contract#808](https://github.com/EmpoweredHouse/ehos_contract/issues/808). No red
 team has attacked this record yet.
 
-The later commands of [#1820](https://github.com/EmpoweredHouse/ehos-tools/issues/1820), which put the
-keys back in a cluster and compare the record, are to take this key as one more name. Until they do, a
-person puts it back by hand, as the page of `ehosctl server recovery-kit` says.
+The later command of [#1820](https://github.com/EmpoweredHouse/ehos-tools/issues/1820) that puts the keys
+back in a cluster is to take this key as one more name. Until it does, a person puts it back by hand, as
+the page of `ehosctl server recovery-kit` says.
 
 Revisit when EHOS gives the fingerprint of the key it took to the platform plane: the command could then
 refuse a key that EHOS does not take.

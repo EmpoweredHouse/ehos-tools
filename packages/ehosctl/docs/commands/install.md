@@ -471,8 +471,8 @@ identifiers can tell who is behind each pseudonym.
 
 `install` and `upgrade` name the Secret that holds the key while the role runs. They warn you to back
 up the key the first time that they see it from your computer. They warn you again each time that
-their run makes or changes the key. `ehosctl` does not compare this key with the last recovery kit,
-because the file does not hold it.
+their run makes or changes the key. After they succeed, `ehosctl` also compares this key with the
+last recovery kit, as [it does with the other keys](#back-up-the-key-of-second-factors).
 
 If you restore a copy of the governance database on a new server, EHOS needs the key that it took when
 the copy was made. Put it in a Secret of your own, and name the Secret in the chart's

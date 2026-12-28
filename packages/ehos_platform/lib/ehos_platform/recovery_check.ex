@@ -12,6 +12,9 @@ defmodule EhosPlatform.RecoveryCheck do
 
   Only the keys are compared. A kit is also old once the state of the server changed, which no
   answer here knows, so each text says what was compared.
+
+  Where a key is missing, nothing is compared. The pseudonym key of the role `ei` is the exception
+  (T-67): the others are compared without it, and a warning says that it must be there.
   """
 
   alias EhosPlatform.ClockImpl
@@ -23,7 +26,7 @@ defmodule EhosPlatform.RecoveryCheck do
   @secret_name ~r/\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z/
 
   @enforce_keys [:record, :keys]
-  defstruct [:record, :keys]
+  defstruct [:record, :keys, :lacking]
 
   @typedoc "The hash of each key, by the key's name, one of `EhosPlatform.RecoveryKey.names/0`."
   @type hashes :: %{String.t() => String.t()}
@@ -32,11 +35,13 @@ defmodule EhosPlatform.RecoveryCheck do
   What was read: the record of the last kit, `nil` for none, and the keys of the cluster, each an
   error with its reason when it could not be read. `:not_asked` when the record could not be read.
   `:not_installed` when the server's own script found no EHOS; `read/1` gives that as an error,
-  since its callers ask only where EHOS runs.
+  since its callers ask only where EHOS runs. `:lacking` is the pseudonym key that the cluster must
+  hold and does not, as `EhosPlatform.RecoveryKey.read/1` gives it.
   """
   @type t :: %__MODULE__{
           record: {:ok, RecoveryKey.recorded() | nil} | {:error, String.t()},
-          keys: {:ok, hashes()} | {:error, String.t()} | :not_installed | :not_asked
+          keys: {:ok, hashes()} | {:error, String.t()} | :not_installed | :not_asked,
+          lacking: RecoveryKey.lacking() | nil
         }
 
   # For all the calls of `read/1` together: a warning must not hold a command that has ended.
@@ -53,15 +58,19 @@ defmodule EhosPlatform.RecoveryCheck do
     opts = Keyword.put(opts, :deadline, clock.monotonic() + @most)
 
     case RecoveryKey.recorded(opts) do
-      {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: keys(opts)}
+      {:ok, record} -> keys({:ok, record}, opts)
       {:error, message} -> unread(reason(message))
     end
   end
 
-  defp keys(opts) do
+  defp keys(record, opts) do
     case RecoveryKey.read(opts) do
-      {:ok, keys, _lacking} -> {:ok, Map.new(keys, &{&1.name, RecoveryKey.sha256(&1)})}
-      {:error, message} -> {:error, reason(message)}
+      {:ok, keys, lacking} ->
+        hashes = Map.new(keys, &{&1.name, RecoveryKey.sha256(&1)})
+        %__MODULE__{record: record, keys: {:ok, hashes}, lacking: lacking}
+
+      {:error, message} ->
+        %__MODULE__{record: record, keys: {:error, reason(message)}}
     end
   end
 
@@ -126,7 +135,8 @@ defmodule EhosPlatform.RecoveryCheck do
 
   HASH = "[0-9a-f]{64}"
   FORMS = {"written-at": "[0-9TZ:.+-]{1,40}", "openbao-current-sha256": HASH,
-           "openbao-previous-sha256": HASH, "second-factor-sha256": HASH}
+           "openbao-previous-sha256": HASH, "second-factor-sha256": HASH,
+           "ei-pseudonym-sha256": HASH}
 
   def revisions():
       columns = "custom-columns=N:.metadata.name,V:.metadata.labels.version,S:.metadata.labels.status"
@@ -154,9 +164,13 @@ defmodule EhosPlatform.RecoveryCheck do
       release = json.loads(unpacked(packed))
       return merged(release.get("config") or {}, release["chart"].get("values") or {})
 
-  def named(values, path, form, default, empty=(None, "", 0, False)):
+  def given(values, path):
       for key in path.split("."):
           values = values.get(key) if isinstance(values, dict) else None
+      return values
+
+  def named(values, path, form, default, empty=(None, "", 0, False)):
+      values = given(values, path)
       if any(values is one or (type(values) is type(one) and values == one) for one in empty):
           return default
       if isinstance(values, bool) or (isinstance(values, int) and abs(values) < 2 ** 53):
@@ -165,16 +179,18 @@ defmodule EhosPlatform.RecoveryCheck do
           raise Stop("names")
       return values
 
-  def names(release):
-      found = values(release)
-      object_name = "[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?"
+  OBJECT_NAME = "[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?"
+  PSEUDONYM = "ei.pseudonymKey.existingSecret"
+
+  def names(found):
       key_id = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
       return (
-          named(found, "secrets.seal.existingSecret", object_name, "ehos-openbao-seal"),
+          named(found, "secrets.seal.existingSecret", OBJECT_NAME, "ehos-openbao-seal"),
           named(found, "secrets.seal.currentKeyId", key_id, "ehos-1", (None, "")),
           named(found, "secrets.seal.previousKeyId", key_id, None),
-          named(found, "governance.secondFactorKey.existingSecret", object_name,
-                "ehos-governance-second-factor-key"))
+          named(found, "governance.secondFactorKey.existingSecret", OBJECT_NAME,
+                "ehos-governance-second-factor-key"),
+          named(found, PSEUDONYM, OBJECT_NAME, "ehos-ei-pseudonym-key"))
 
   def hashed(data, name, field, key):
       value = base64.b64decode(data.get(field) or "")
@@ -191,11 +207,12 @@ defmodule EhosPlatform.RecoveryCheck do
       later = [row for row in listed if row[0] > last[0]]
       if len(later) > 20 or len(later) != listed[-1][0] - last[0]:
           raise Stop("revisions")
-      used = names(last[2])
+      running = values(last[2])
+      used = names(running)
       for row in later:
-          if names(row[2]) != used:
+          if names(values(row[2])) != used:
               raise Stop("change", str(row[0]))
-      seal, _current_id, previous_id, factors = used
+      seal, _current_id, previous_id, factors, pseudonym = used
       held = secret(seal)
       if held is None:
           raise Stop("missing", seal, "openbao")
@@ -206,6 +223,16 @@ defmodule EhosPlatform.RecoveryCheck do
       if held is None:
           raise Stop("missing", factors, "second_factor")
       found["second-factor-sha256"] = hashed(held, factors, "second-factor-key", "second-factor")
+      held = secret(pseudonym)
+      value = base64.b64decode((held or {}).get("key") or "")
+      if 0 < len(value) <= 4096:
+          found["ei-pseudonym-sha256"] = hashlib.sha256(value).hexdigest()
+          return found
+      runs = given(running, "ei.enabled") is True
+      own = named(running, PSEUDONYM, OBJECT_NAME, None) is not None
+      if held is not None or runs or own or "ei-pseudonym-sha256" in (answer["record"] or {}):
+          answer["lacking"] = {
+              "secret": pseudonym, "empty": held is not None, "ei": runs, "own": own}
       return found
 
   answer = {}
@@ -252,10 +279,28 @@ defmodule EhosPlatform.RecoveryCheck do
     end
   end
 
-  defp answered_record({:ok, record}, answer),
-    do: %__MODULE__{record: {:ok, record}, keys: answered_keys(answer)}
+  defp answered_record({:ok, record}, answer) do
+    case answered_lacking(answer["lacking"]) do
+      {:ok, lacking} ->
+        %__MODULE__{record: {:ok, record}, keys: answered_keys(answer), lacking: lacking}
+
+      :error ->
+        %__MODULE__{record: {:ok, record}, keys: {:error, stopped(:other)}}
+    end
+  end
 
   defp answered_record({:error, message}, _answer), do: unread(message)
+
+  defp answered_lacking(nil), do: {:ok, nil}
+
+  defp answered_lacking(%{"secret" => secret, "empty" => empty?, "ei" => ei?, "own" => own?})
+       when is_boolean(empty?) and is_boolean(ei?) and is_boolean(own?) do
+    if matches?(secret, @secret_name),
+      do: {:ok, %{secret: secret, empty: empty?, ei: ei?, own: own?}},
+      else: :error
+  end
+
+  defp answered_lacking(_other), do: :error
 
   defp answered_keys(%{"keys" => %{} = fields}), do: hashes(RecoveryKey.hashes(fields))
   defp answered_keys(%{"stopped" => ["not_installed"]}), do: :not_installed
@@ -357,11 +402,20 @@ defmodule EhosPlatform.RecoveryCheck do
 
   @doc """
   What the operator of the installation `name` must know, as the warnings of an
-  `EhosPlatform.Report`: that a key is not the last kit's, that no kit is recorded, or that the
-  keys were not compared, with the reason. None when the keys are the same, which does not say
-  that the kit is current, and none for a server with no EHOS and no kit.
+  `EhosPlatform.Report`: that the cluster lacks the pseudonym key, that a key is not the last
+  kit's, that no kit is recorded, or that the keys were not compared, with the reason. None when the
+  keys are the same, which does not say that the kit is current, and none for a server with no EHOS
+  and no kit.
   """
   @spec warnings(t(), String.t()) :: [{String.t(), String.t()}]
+  # First: the key goes back before a new kit is written, which the others say to do.
+  def warnings(%__MODULE__{lacking: %{} = lacking} = check, name),
+    do: [
+      {"The cluster does not have the pseudonym key of the role ei.",
+       RecoveryKey.lacking(lacking)}
+      | warnings(%{check | lacking: nil}, name)
+    ]
+
   def warnings(%__MODULE__{record: {:error, reason}}, _name), do: [not_compared(reason)]
   def warnings(%__MODULE__{record: {:ok, nil}, keys: :not_installed}, _name), do: []
 

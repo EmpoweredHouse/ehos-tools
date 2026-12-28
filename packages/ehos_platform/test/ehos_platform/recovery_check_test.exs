@@ -6,6 +6,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
   alias EhosPlatform.ClockMock
   alias EhosPlatform.CommandRunnerMock
   alias EhosPlatform.RecoveryCheck
+  alias EhosPlatform.RecoveryKey
   alias EhosPlatform.Shell
 
   doctest RecoveryCheck
@@ -20,9 +21,12 @@ defmodule EhosPlatform.RecoveryCheckTest do
   @other :binary.copy(<<200>>, 32)
   @second_factor Base.encode64(:binary.copy(<<9>>, 32))
   @other_factors Base.encode64(:binary.copy(<<8>>, 32))
+  @pseudonym Base.encode64(:binary.copy(<<11>>, 32))
+  @other_pseudonym Base.encode64(:binary.copy(<<12>>, 32))
 
   @seal "ehos-openbao-seal"
   @factors "ehos-governance-second-factor-key"
+  @pseudonyms "ehos-ei-pseudonym-key"
   @secrets %{
     @seal => %{"current" => @current},
     @factors => %{"second-factor-key" => @second_factor}
@@ -43,7 +47,8 @@ defmodule EhosPlatform.RecoveryCheckTest do
         "previousKeyId" => "key-1"
       }
     },
-    "governance" => %{"secondFactorKey" => %{"existingSecret" => "own-factors"}}
+    "governance" => %{"secondFactorKey" => %{"existingSecret" => "own-factors"}},
+    "ei" => %{"enabled" => true, "pseudonymKey" => %{"existingSecret" => "own-pseudonyms"}}
   }
 
   @recovery_kit "ehosctl server recovery-kit --installation acme"
@@ -81,6 +86,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
     test "warn after each key changes, with the key's name, until a new kit holds it", context do
       rotated = put_in(@secrets, [@seal, "previous"], @previous)
       with_previous = Map.put(@kit, "openbao-previous", @previous)
+      with_pseudonym = Map.put(@kit, "ei-pseudonym", @pseudonym)
 
       for {secrets, kit, different, new_kit} <- [
             {put_in(@secrets, [@seal, "current"], @other), @kit, "OpenBao's key",
@@ -96,7 +102,11 @@ defmodule EhosPlatform.RecoveryCheckTest do
                @seal => %{"current" => @other},
                @factors => %{"second-factor-key" => @other_factors}
              }, @kit, "OpenBao's key; the key of second factors",
-             %{"openbao-current" => @other, "second-factor" => @other_factors}}
+             %{"openbao-current" => @other, "second-factor" => @other_factors}},
+            {Map.put(@secrets, @pseudonyms, %{"key" => @pseudonym}), @kit,
+             "the pseudonym key of the role ei, which the kit does not hold", with_pseudonym},
+            {Map.put(@secrets, @pseudonyms, %{"key" => @other_pseudonym}), with_pseudonym,
+             "the pseudonym key of the role ei", Map.put(@kit, "ei-pseudonym", @other_pseudonym)}
           ] do
         check = both(cluster(secrets: secrets, kit: kit), context)
 
@@ -124,12 +134,14 @@ defmodule EhosPlatform.RecoveryCheckTest do
       secrets = %{
         "own-seal" => %{"current" => @current, "previous" => @previous},
         "own-factors" => %{"second-factor-key" => @second_factor},
+        "own-pseudonyms" => %{"key" => @pseudonym},
         # The chart's own names, which this installation does not use.
-        @seal => %{"current" => @other}
+        @seal => %{"current" => @other},
+        @pseudonyms => %{"key" => @other_pseudonym}
       }
 
       revisions = [{1, "superseded", @values}, {2, "deployed", @own_values}]
-      kit = Map.put(@kit, "openbao-previous", @previous)
+      kit = Map.merge(@kit, %{"openbao-previous" => @previous, "ei-pseudonym" => @pseudonym})
 
       check = both(cluster(revisions: revisions, secrets: secrets, kit: kit), context)
       assert RecoveryCheck.warnings(check, "acme") == []
@@ -138,6 +150,51 @@ defmodule EhosPlatform.RecoveryCheckTest do
       check = both(cluster(revisions: revisions, secrets: changed, kit: kit), context)
       assert [{_head, explanation}] = RecoveryCheck.warnings(check, "acme")
       assert explanation =~ "Different: OpenBao's key. "
+    end
+
+    # T-67: the other keys are compared all the same.
+    test "warn of a pseudonym key that the cluster must have and does not", context do
+      with_pseudonym = Map.put(@kit, "ei-pseudonym", @pseudonym)
+
+      holds_no_more =
+        "Different: the pseudonym key of the role ei, which the cluster no longer holds."
+
+      for {ei, secrets, kit, lacking, different} <- [
+            {ei(true), %{}, @kit, %{secret: @pseudonyms, empty: false, ei: true, own: false},
+             nil},
+            {ei(true), %{@pseudonyms => %{"key" => ""}}, @kit,
+             %{secret: @pseudonyms, empty: true, ei: true, own: false}, nil},
+            {ei(true, "own-pseudonyms"), %{}, with_pseudonym,
+             %{secret: "own-pseudonyms", empty: false, ei: true, own: true}, holds_no_more},
+            {ei(false, @pseudonyms), %{}, @kit,
+             %{secret: @pseudonyms, empty: false, ei: false, own: true}, nil},
+            {ei(false), %{}, with_pseudonym,
+             %{secret: @pseudonyms, empty: false, ei: false, own: false}, holds_no_more}
+          ] do
+        revisions = [{1, "deployed", Map.put(@values, "ei", ei)}]
+        secrets = Map.merge(@secrets, secrets)
+        check = both(cluster(revisions: revisions, secrets: secrets, kit: kit), context)
+
+        assert check.lacking == lacking
+        assert {:ok, %{"openbao-current" => _hash, "second-factor" => _other}} = check.keys
+
+        assert [{head, explanation} | others] = RecoveryCheck.warnings(check, "acme")
+        assert head == "The cluster does not have the pseudonym key of the role ei."
+        assert explanation == RecoveryKey.lacking(lacking)
+
+        case others do
+          [] -> assert different == nil
+          [{_head, explanation}] -> assert explanation =~ different
+        end
+      end
+    end
+
+    test "say nothing of the pseudonym key where the role ei never ran", context do
+      for values <- [@values, Map.put(@values, "ei", ei(false))] do
+        check = both(cluster(revisions: [{1, "deployed", values}]), context)
+        assert check.lacking == nil
+        assert RecoveryCheck.warnings(check, "acme") == []
+      end
     end
 
     test "warn that no kit is recorded, with the command that writes one", context do
@@ -189,9 +246,17 @@ defmodule EhosPlatform.RecoveryCheckTest do
              "A change to EHOS, revision 2 of Helm, names another Secret or id"},
             {[
                revisions: [
+                 {1, "deployed", @values},
+                 {2, "failed", Map.put(@values, "ei", ei(true, "own-pseudonyms"))}
+               ]
+             ], "A change to EHOS, revision 2 of Helm, names another Secret or id"},
+            {[
+               revisions: [
                  {1, "deployed", put_in(@values, ["secrets", "seal", "currentKeyId"], "a b")}
                ]
-             ], "cannot be read exactly from the Helm release ehos"}
+             ], "cannot be read exactly from the Helm release ehos"},
+            {[revisions: [{1, "deployed", Map.put(@values, "ei", ei(true, "a b"))}]],
+             "cannot be read exactly from the Helm release ehos"}
           ] do
         check = both(cluster(change), context)
 
@@ -387,6 +452,21 @@ defmodule EhosPlatform.RecoveryCheckTest do
           Jason.encode!(%{
             "record" => nil,
             "stopped" => ["field", "x", "private", "second-factor"]
+          }),
+          Jason.encode!(%{
+            "record" => nil,
+            "keys" => hashes,
+            "lacking" => %{
+              "secret" => "x\n  private",
+              "empty" => false,
+              "ei" => true,
+              "own" => true
+            }
+          }),
+          Jason.encode!(%{
+            "record" => nil,
+            "keys" => hashes,
+            "lacking" => %{"secret" => "x", "empty" => "private", "ei" => true, "own" => true}
           })
         ] do
       check = RecoveryCheck.answered(printed)
@@ -396,6 +476,10 @@ defmodule EhosPlatform.RecoveryCheckTest do
       refute explanation =~ "Different:"
     end
   end
+
+  # The values of the role `ei`, with a Secret of the installation's own, "" for the chart's.
+  defp ei(runs?, own \\ ""),
+    do: %{"enabled" => runs?, "pseudonymKey" => %{"existingSecret" => own}}
 
   defp cluster(change \\ []) do
     kit = Keyword.get(change, :kit, @kit)

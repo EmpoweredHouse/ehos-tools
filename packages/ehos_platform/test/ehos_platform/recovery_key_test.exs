@@ -55,7 +55,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
                 [
                   %RecoveryKey{name: "openbao-current", id: "ehos-1", bytes: @current},
                   %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
-                ], []}
+                ], nil}
     end
 
     test "reads the installation's own Secrets, and the previous key of a rotation",
@@ -71,7 +71,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
                   %RecoveryKey{name: "openbao-current", id: "key-2", bytes: @current},
                   %RecoveryKey{name: "openbao-previous", id: "key-1", bytes: @previous},
                   %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
-                ], []}
+                ], nil}
     end
 
     test "gives a previous key that the chart is not given the id of", %{opts: opts} do
@@ -80,7 +80,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
       })
 
-      {:ok, keys, []} = RecoveryKey.read(opts)
+      {:ok, keys, nil} = RecoveryKey.read(opts)
 
       assert Enum.map(keys, &{&1.name, &1.id}) ==
                [{"openbao-current", "ehos-1"}, {"openbao-previous", nil}, {"second-factor", nil}]
@@ -93,7 +93,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
       })
 
-      {:ok, keys, []} = RecoveryKey.read(opts)
+      {:ok, keys, nil} = RecoveryKey.read(opts)
       assert Enum.map(keys, & &1.name) == ["openbao-current", "second-factor"]
     end
 
@@ -125,23 +125,23 @@ defmodule EhosPlatform.RecoveryKeyTest do
           Map.put(chart_secrets(), name, %{"key" => @pseudonym})
         )
 
-        assert {:ok, [_current, _second_factor, pseudonym], []} = RecoveryKey.read(opts)
+        assert {:ok, [_current, _second_factor, pseudonym], nil} = RecoveryKey.read(opts)
         assert pseudonym == %RecoveryKey{name: "ei-pseudonym", id: nil, bytes: @pseudonym}
       end
     end
 
-    test "gives the other keys, and no warning, where nothing says that there was a pseudonym key",
+    test "gives the other keys, and lacks none, where nothing says that there was a pseudonym key",
          %{opts: opts} do
       last_kit = %{"ehos-recovery-kit" => %{"second-factor-sha256" => hash(@second_factor)}}
 
       for values <- [@values, Map.put(@values, "ei", ei(false))],
           record <- [%{}, last_kit] do
         mock_cluster([{1, "deployed", values}], Map.merge(chart_secrets(), record))
-        assert {:ok, [_current, _second_factor], []} = RecoveryKey.read(opts)
+        assert {:ok, [_current, _second_factor], nil} = RecoveryKey.read(opts)
       end
     end
 
-    test "gives the other keys, and warns, where the pseudonym key must be there and is missing",
+    test "gives the other keys, and says what to do, where the pseudonym key must be there and is not",
          %{opts: opts} do
       own =
         "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key. Put the Secret back"
@@ -176,10 +176,9 @@ defmodule EhosPlatform.RecoveryKeyTest do
           Map.merge(chart_secrets(), secrets)
         )
 
-        assert {:ok, [_current, _second_factor], [{head, explanation}]} = RecoveryKey.read(opts)
-        assert head == "The recovery kit does not hold the pseudonym key of the role ei."
+        assert {:ok, [_current, _second_factor], lacking} = RecoveryKey.read(opts)
 
-        assert explanation == """
+        assert RecoveryKey.lacking(lacking) == """
                #{why}, as the installation guide says: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
                Then write a new kit. If an earlier kit holds the key, keep that kit.
                Until the key is back, do not #{until_back}
@@ -247,7 +246,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
       })
 
-      assert {:ok, [_current, _second_factor], []} = RecoveryKey.read(opts)
+      assert {:ok, [_current, _second_factor], nil} = RecoveryKey.read(opts)
     end
 
     test "refuses when Helm no longer lists a later change, or deployed none", %{opts: opts} do

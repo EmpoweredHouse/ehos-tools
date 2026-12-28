@@ -174,7 +174,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   # With `--force`: the file that is there can be the one kit with the key that this one lacks.
   # sobelow_skip ["Traversal.FileModule"]
   defp not_over(output, lacking) do
-    if lacking != [] and File.exists?(output),
+    if lacking && File.exists?(output),
       do:
         {:error, :invalid,
          Failure.new("#{output} is there. ehosctl wrote no recovery kit.",
@@ -231,7 +231,8 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   defp result(kit) do
     warnings =
-      old_state(kit.owns?) ++ unfinished(kit.keys) ++ kit.lacking ++ warnings(kit.record)
+      old_state(kit.owns?) ++
+        unfinished(kit.keys) ++ without_pseudonym(kit.lacking) ++ warnings(kit.record)
 
     %{text: text(kit), json: json(kit, warnings), warnings: warnings}
   end
@@ -259,6 +260,14 @@ defmodule Ehosctl.ServerRecoveryKit do
       ],
       else: []
   end
+
+  defp without_pseudonym(nil), do: []
+
+  defp without_pseudonym(lacking),
+    do: [
+      {"The recovery kit does not hold the pseudonym key of the role ei.",
+       RecoveryKey.lacking(lacking)}
+    ]
 
   defp warnings(:ok), do: []
 
@@ -332,7 +341,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   end
 
   # As far as the cluster can tell.
-  defp never_ran?(%{keys: keys, lacking: lacking}), do: lacking == [] and not pseudonym?(keys)
+  defp never_ran?(%{keys: keys, lacking: lacking}), do: is_nil(lacking) and not pseudonym?(keys)
 
   defp who(keys) do
     if pseudonym?(keys),
