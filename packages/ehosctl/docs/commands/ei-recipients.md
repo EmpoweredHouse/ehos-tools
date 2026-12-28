@@ -147,14 +147,15 @@ say what to correct. The command needs no license.
 EHOS remembers the fingerprint of the key that it makes pseudonyms with, and refuses every read with
 another key. `ehosctl ei-recipients pseudonym-key` shows the fingerprint. It never shows the key.
 
-If EHOS refused the last read because of another key, the command shows that key as offered:
+If EHOS refused the last read because of another key, the command shows that key as offered. What you
+do then depends on why the key changed:
 
-1. Look for the old key in the recovery kit, and in the Secret that the role used before.
-2. If you have the old key, restore it, and restart the role. The
-   [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
-   says how. Nothing then changes for the recipients.
-3. If the old key is lost, or you replaced it on purpose, run
-   `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+- **You did not replace the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
+  in the Secret that the role used before. If you find it, restore it, and restart the role. The
+  [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+  says how. Nothing then changes for the recipients.
+- **You replaced the key on purpose, for example because it leaked, or the key that EHOS takes is lost.**
+  Run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
 
 **`accept` gives each recipient a new pseudonym for each person.** Each recipient must then read every
 view again from the start, so tell its owner. It cannot connect the new pseudonyms to the old ones.
@@ -184,8 +185,8 @@ The command shows the offered key until a recipient reads again.
   `deployment`, `version`, `state`, `reasons`, `views` and `notExported`.
 - `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
   `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
-  what to do. Read them before a script accepts a key. The `warnings` of `accept --json` say what to
-  copy to the recovery kit.
+  what to do. Read them before a script accepts a key. The `warnings` of `accept --json` first say what
+  changes for the recipients, and then what to copy to the recovery kit.
 
 ## Next steps
 

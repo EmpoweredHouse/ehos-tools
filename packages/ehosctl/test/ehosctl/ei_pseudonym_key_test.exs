@@ -42,7 +42,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 EHOS takes   #{@pinned}
                 Since        15 January 2030, 10:00 UTC
 
-                The recovery kit of the company that owns the installation must hold this key.
+                The recovery kit of the company that owns the installation must hold this key. If it does not, copy the key itself from the Secret that the role uses now, and not the fingerprint.
                 """, ""}
 
       api(provider, "GET", @path, 200, %{@key | "pinned" => nil, "pinnedAt" => nil})
@@ -55,7 +55,8 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 """, ""}
     end
 
-    test "says what to do about another key: restore the old one, or accept it",
+    # After a leak, a person replaces the key on purpose, and must not put it back.
+    test "says what to do about another key: restore the one that EHOS takes, or accept the other",
          %{provider: provider, opts: opts} do
       api(provider, "GET", @path, 200, @another)
 
@@ -69,10 +70,10 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 At             1 March 2030, 02:00 UTC
 
                 ! EHOS refused the last read, because the role ei used another pseudonym key.
-                  If you still have the old key, in the recovery kit or in an earlier Secret of the role, restore it and restart the role. Then nothing changes for the recipients. If you did this already, the next read clears this warning.
-                  If the old key is lost, or you replaced it on purpose, accept the offered one. Each recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this.
+                  The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. If you did not replace that key on purpose, restore it and restart the role. Then nothing changes for the recipients. If you did this already, the next read clears this warning.
+                  If the key that EHOS takes is lost, or you replaced it on purpose, accept the offered one. Each recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this.
 
-                Only if the old key is lost, or you replaced it on purpose:
+                Only if the key that EHOS takes is lost, or you replaced it on purpose:
                   ehosctl ei-recipients pseudonym-key accept #{@offered} --installation local
                 """, ""}
     end
@@ -107,8 +108,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       assert head =~ "used another pseudonym key"
 
       assert explanation =~
-               "If you still have the old key, in the recovery kit or in an earlier Secret of the role, " <>
-                 "restore it and restart the role."
+               "If you did not replace that key on purpose, restore it and restart the role."
 
       assert explanation =~ "You cannot undo this."
 
@@ -116,7 +116,11 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       assert {0, json, ""} = ehosctl(~w(ei-recipients pseudonym-key --json), opts)
       assert JSON.decode!(json) == @key
 
-      for answer <- [%{@key | "pinnedAt" => "soon"}, %{@key | "acceptable" => nil}, %{}] do
+      # EHOS gives each field, null for none. Of an answer without one, the text would say what EHOS
+      # did not: without `offered`, that it refused the last read.
+      without = for field <- Map.keys(@key), do: Map.delete(@key, field)
+
+      for answer <- [%{@key | "pinnedAt" => "soon"}, %{@key | "acceptable" => nil} | without] do
         api(provider, "GET", @path, 200, answer)
 
         assert ehosctl(~w(ei-recipients pseudonym-key), opts) ==
@@ -140,7 +144,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 """,
                 """
                 ! Each recipient gets a new pseudonym for each person, and must read every view again from the start.
-                  Tell the owner of each recipient. EHOS does not take the old key again.
+                  Tell the owner of each recipient. EHOS does not take a replaced key again.
                 ! Copy the new pseudonym key to the recovery kit of the company that owns the installation.
                   If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself from the Secret that the role uses now, and not the fingerprint.
                   The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
@@ -168,9 +172,10 @@ defmodule Ehosctl.EiPseudonymKeyTest do
 
       assert stderr =~
                "Accept the pseudonym key with the fingerprint #{@offered}? Each recipient gets a new pseudonym for each " <>
-                 "person, and must read every view again from the start. You cannot undo this. If " <>
-                 "you still have the old key, in the recovery kit or in an earlier Secret of the " <>
-                 "role, answer no and restore it: then nothing changes for the recipients."
+                 "person, and must read every view again from the start. You cannot undo this. The " <>
+                 "key that EHOS takes can still be in the recovery kit, or in an earlier Secret of " <>
+                 "the role. If you did not replace that key on purpose, answer no, restore it and " <>
+                 "restart the role. Then nothing changes for the recipients."
 
       assert stderr =~ "You did not confirm, so the pseudonym key did not change."
 
@@ -179,12 +184,13 @@ defmodule Ehosctl.EiPseudonymKeyTest do
 
       assert ehosctl(argv, opts) ==
                {2, "",
-                "ehosctl: The pseudonym key did not change, because nobody can answer here. If you " <>
-                  "still have the old key, in the recovery kit or in an earlier Secret of the role, " <>
-                  "restore it: then nothing changes for the recipients. If you accept another key, " <>
-                  "each recipient gets a new pseudonym for each person, and must read every view " <>
-                  "again from the start. You cannot undo this. To accept the key, answer on a " <>
-                  "terminal, or give --yes.\n"}
+                "ehosctl: The pseudonym key did not change, because nobody can answer here. The key " <>
+                  "that EHOS takes can still be in the recovery kit, or in an earlier Secret of the " <>
+                  "role. If you did not replace that key on purpose, restore it and restart the " <>
+                  "role. Then nothing changes for the recipients. If you accept another key, each " <>
+                  "recipient gets a new pseudonym for each person, and must read every view again " <>
+                  "from the start. You cannot undo this. To accept the key, answer on a terminal, " <>
+                  "or give --yes.\n"}
 
       assert FakeProvider.requests(provider, "POST " <> @path) == []
 
@@ -193,6 +199,16 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
       api(provider, "POST", @path, 200, %{@key | "pinned" => @offered})
       assert {0, "✓ EHOS now takes the pseudonym key" <> _rest, _question} = ehosctl(argv, opts)
+    end
+
+    test "says in its help when to accept a key, and when to restore one", %{opts: opts} do
+      assert {0, help, ""} = ehosctl(~w(ei-recipients pseudonym-key accept --help), opts)
+
+      assert help =~
+               "Accept the key that the role ei offers. Do this only if the key that EHOS takes is " <>
+                 "lost, or you replaced it on purpose. Each recipient then gets a new pseudonym " <>
+                 "for each person. You cannot undo this. In any other case, restore the key that " <>
+                 "EHOS takes."
     end
 
     test "says EHOS's refusal, and where to look when EHOS takes another key",
