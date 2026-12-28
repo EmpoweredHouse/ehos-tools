@@ -1018,12 +1018,13 @@ defmodule Ehosctl.Server do
     )
   end
 
-  # `adopt` takes GCP and Oracle Cloud alone. AWS refuses to remove a server that it protects.
+  # `adopt` takes GCP and Oracle Cloud alone, and refuses a server that an `up` did not finish.
+  # AWS and GCP refuse to remove a server that they protect.
   defp lost_state do
     "If the state is lost on GCP or Oracle Cloud, move the folder to another place, run " <>
-      "`ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, remove " <>
-      "the server, its network and its public address in the console of the provider. On AWS, " <>
-      "turn off the termination protection of the server first."
+      "`ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or " <>
+      "`adopt` refuses, remove the server, its network and its public address in the console of " <>
+      "the provider. On AWS and GCP, turn off the deletion protection of the server first."
   end
 
   # The passphrase came from the keychain: neither `opts` nor the variable gave one.
