@@ -5467,6 +5467,18 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
     end
 
+    # ehos-tools#1850: the answer can hold the values of the release, so it is not printed.
+    test "installs nothing when Helm's answer is not JSON", %{target: target} do
+      calls = record_calls([{{"helm", ["list"]}, {"a warning[]", 0}}])
+
+      assert Install.prerequisites(target) ==
+               {:error,
+                "Helm's answer about what is installed is not JSON. Run `helm list -A` to see " <>
+                  "what Helm prints"}
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
     test "says that Helm is not installed on this computer", %{target: target} do
       record_calls(fn
         "helm", _args -> {:error, :not_found}
@@ -7484,7 +7496,7 @@ defmodule EhosPlatform.InstallTest do
       mock_helm([history([{1, "deployed"}]), {"[1]", 0}])
 
       assert Install.installed(opts) ==
-               {:error, "`helm get values` gave something other than the release's values:\n[1]"}
+               {:error, "`helm get values` gave something other than the release's values"}
 
       mock_helm([history([{1, "deployed"}]), {"Error: timeout\n", 1}])
 

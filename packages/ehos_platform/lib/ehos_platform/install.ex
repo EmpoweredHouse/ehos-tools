@@ -2177,8 +2177,8 @@ defmodule EhosPlatform.Install do
             {:ok, values || %{}}
 
           _other ->
-            {:error,
-             "`helm get values` gave something other than the release's values:\n" <> output}
+            # Not printed: it can hold the values, and a value can be a secret.
+            {:error, "`helm get values` gave something other than the release's values"}
         end
 
       {_output, status} = result when is_integer(status) ->
@@ -4544,7 +4544,7 @@ defmodule EhosPlatform.Install do
         "json"
       ])
 
-  # Not helm_json/2, whose callers take any failure for "not installed": here a failure refuses.
+  # Not helm_json/2, which answers `:error` for no such release and for no Helm: here each refuses.
   defp traefik_read(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
@@ -4697,16 +4697,21 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # What Helm printed, or `:error`, which the callers take for "not installed": no such release, no
-  # JSON, or no Helm, which the install then says. A read that failed in any other way is
-  # `{:error, message}`: one stopped at its limit, or one that Helm ended itself, as it does 10
-  # seconds into a TLS handshake.
+  # What Helm printed, or `:error`, which the callers take for "not installed": no such release, or
+  # no Helm, which the install then says. A read that failed in any other way is
+  # `{:error, message}`: one stopped at its limit, one that Helm ended itself, as it does 10
+  # seconds into a TLS handshake, or an answer with no JSON, which is not printed, since it can hold
+  # the release's values.
   defp helm_json(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
     case helm_read(target.runner, args ++ ["--kube-context", target.context | kubeconfig]) do
       {output, 0} ->
-        last_json(output)
+        with :error <- last_json(output),
+             do:
+               {:error,
+                "Helm's answer about what is installed is not JSON. Run `helm list -A` to see " <>
+                  "what Helm prints"}
 
       {:error, :timeout} = result ->
         connection_hint(failure("helm", result))
