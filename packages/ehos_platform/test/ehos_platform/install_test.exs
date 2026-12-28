@@ -5455,6 +5455,18 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # ehos-tools#1850: a warning beside the answer does not say that a release is not installed.
+    test "takes a warning that Helm prints with what is installed", %{target: target} do
+      calls =
+        record_calls(fn program, args ->
+          with {json, 0} when program == "helm" <- deployed(program, args),
+               do: {"W1228 10:00:00 warnings.go:70] a warning\n" <> json, 0}
+        end)
+
+      assert Install.prerequisites(target) == :ok
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
     test "says that Helm is not installed on this computer", %{target: target} do
       record_calls(fn
         "helm", _args -> {:error, :not_found}

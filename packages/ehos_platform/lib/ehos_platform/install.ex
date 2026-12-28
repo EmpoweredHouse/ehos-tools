@@ -4706,7 +4706,7 @@ defmodule EhosPlatform.Install do
 
     case helm_read(target.runner, args ++ ["--kube-context", target.context | kubeconfig]) do
       {output, 0} ->
-        with {:error, _not_json} <- Jason.decode(output), do: :error
+        last_json(output)
 
       {:error, :timeout} = result ->
         connection_hint(failure("helm", result))
