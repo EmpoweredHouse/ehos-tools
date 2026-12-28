@@ -2151,7 +2151,7 @@ defmodule EhosPlatform.InstallTest do
       warning =
         {:warning, "ehosctl could not read OpenBao's key, so it does not say where the key is.",
          "The Helm release ehos names the Secret of the key in secrets.seal.existingSecret. If that value is empty, the Secret is ehos-system/ehos-openbao-seal. " <>
-           "Read that value before you copy a key by hand. `ehosctl server recovery-kit` reads the key again, and writes it in the recovery kit."}
+           "Read that value before you copy a key by hand. `ehosctl server recovery-kit --installation trial` reads the key again, and writes it in the recovery kit."}
 
       values_unread =
         {{:helm, ["get", "values", "ehos"]},
@@ -2280,7 +2280,7 @@ defmodule EhosPlatform.InstallTest do
          "EHOS now reads the key of second factors from #{@second_factor_place}, not from ehos-system/office-key.",
          "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
            "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
-           "If you keep the new key, write a new recovery kit with `ehosctl server recovery-kit`, and give it to the company that owns the installation."}
+           "If you keep the new key, write a new recovery kit with `ehosctl server recovery-kit --installation trial`, and give it to the company that owns the installation."}
 
       record_calls(renamed)
       assert {:ok, report} = Install.server(opts)
@@ -7067,7 +7067,7 @@ defmodule EhosPlatform.InstallTest do
     end
 
     # ehos-tools#1811: OpenBao's data may be under either key.
-    test "names the last revision since the deployed one that has another key of OpenBao", %{
+    test "names each revision since the deployed one that has another key of OpenBao", %{
       opts: opts
     } do
       own = &Jason.encode!(%{"secrets" => %{"seal" => &1}})
@@ -7078,10 +7078,12 @@ defmodule EhosPlatform.InstallTest do
       for {running, failed, pending, seal} <- [
             {given, given, given, nil},
             {%{}, chart, chart, nil},
-            {given, given, other, 6},
-            {given, other, given, 5},
-            {given, other, other, 6},
-            {given, given, %{}, 6}
+            {given, given, other, [6]},
+            {given, other, given, [5]},
+            {given, other, other, [6]},
+            {given, given, %{}, [6]},
+            # OpenBao may have started with the key of either.
+            {given, other, chart, [6, 5]}
           ] do
         mock_runs([
           {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
@@ -7091,9 +7093,22 @@ defmodule EhosPlatform.InstallTest do
           {"helm", {own.(failed), 0}}
         ])
 
+        seal = seal && %{revisions: seal, all_read?: true}
+
         assert {:ok, %{last: %{revision: 6, seal: ^seal}, failed_seal: nil}} =
                  Install.installed(opts)
       end
+
+      mock_runs([
+        {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+        {"helm", {own.(given), 0}},
+        {"helm", manifest(nil)},
+        {"helm", {own.(other), 0}},
+        {"helm", {"Error: timed out\n", 1}}
+      ])
+
+      assert {:ok, %{last: %{seal: %{revisions: [6], all_read?: false}}}} =
+               Install.installed(opts)
     end
 
     test "names no other key of OpenBao for a first install, but one that failed before it had",
@@ -7115,7 +7130,8 @@ defmodule EhosPlatform.InstallTest do
         {"helm", own.("first-seal")}
       ])
 
-      assert {:ok, %{running: :none, last: %{seal: 1}}} = Install.installed(opts)
+      assert {:ok, %{running: :none, last: %{seal: %{revisions: [1], all_read?: true}}}} =
+               Install.installed(opts)
     end
 
     # What `helm uninstall --keep-history` leaves: OpenBao's data can still need the keys.
@@ -7129,6 +7145,11 @@ defmodule EhosPlatform.InstallTest do
       }
 
       chart = %{
+        "governance" => %{
+          "secondFactorKey" => %{"existingSecret" => "ehos-governance-second-factor-key"},
+          "signingKeys" => %{"existingSecret" => "ehos-governance-signing-keys"},
+          "secretKeyBase" => %{"existingSecret" => "ehos-governance-secret-key-base"}
+        },
         "secrets" => %{
           "seal" => %{"existingSecret" => "ehos-openbao-seal", "currentKeyId" => "ehos-1"}
         }
@@ -9753,7 +9774,7 @@ defmodule EhosPlatform.InstallTest do
       {:warning,
        "ehosctl cannot tell if OpenBao's key in ehos-system/#{name} is new, because it could not read the key before.",
        "Without this key, nobody can read the secret values in OpenBao or in its snapshots. " <>
-         "Make sure that your recovery kit holds it. If you are not sure, write a new recovery kit with `ehosctl server recovery-kit`."}
+         "Make sure that your recovery kit holds it. If you are not sure, write a new recovery kit with `ehosctl server recovery-kit --installation trial`."}
 
   # The answers to OpenBao's Secret `name`, as `key_answers/3` gives them.
   defp seal_answers(before, after_, name \\ "ehos-openbao-seal"),

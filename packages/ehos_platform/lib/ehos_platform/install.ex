@@ -499,7 +499,7 @@ defmodule EhosPlatform.Install do
          seal = dir |> read_untold() |> seal_change(keys_before.openbao, keys_after.openbao),
          :ok <- untold(dir, :openbao_key, seal == :new),
          :ok <- untold(dir, :openbao_key_unread, seal == :unread),
-         :ok <- seal_untold(target, seal, keys_after.openbao),
+         :ok <- seal_untold(target, seal, keys_after.openbao, recovery_kit(opts)),
          second_factor =
            second_factor_change(
              keys_before.second_factor,
@@ -507,7 +507,7 @@ defmodule EhosPlatform.Install do
              second_factor_given(opts)
            ),
          :ok <- untold(dir, :second_factor_key, second_factor not in [:kept, :none]),
-         :ok <- second_factor_replaced(target, second_factor),
+         :ok <- second_factor_replaced(target, second_factor, recovery_kit(opts)),
          {:ok, waiting} <- switched,
          # After what runs is recorded: a restart that fails leaves the record true, and the
          # Secret marked, so the next run restarts the plane again. The databases first, so the
@@ -599,30 +599,36 @@ defmodule EhosPlatform.Install do
 
   defp unsure(untold), do: if("openbao_key" in untold, do: :new, else: :unsure)
 
-  # ehos-tools#1869: said at once, as `second_factor_replaced/2` is, since a run that fails after
+  # ehos-tools#1869: said at once, as `second_factor_replaced/3` is, since a run that fails after
   # the chart gives no report.
-  defp seal_untold(target, :unread, _after) do
+  defp seal_untold(target, :unread, _after, recovery_kit) do
     target.progress.(
       {:warning, "ehosctl could not read OpenBao's key, so it does not say where the key is.",
        "The Helm release ehos names the Secret of the key in secrets.seal.existingSecret. If that value is empty, the Secret is #{@namespace}/#{@openbao_seal}. " <>
-         "Read that value before you copy a key by hand. `ehosctl server recovery-kit` reads the key again, and writes it in the recovery kit."}
+         "Read that value before you copy a key by hand. #{recovery_kit} reads the key again, and writes it in the recovery kit."}
     )
 
     :ok
   end
 
-  defp seal_untold(target, :unsure, {name, _hash}) do
+  defp seal_untold(target, :unsure, {name, _hash}, recovery_kit) do
     target.progress.(
       {:warning,
        "ehosctl cannot tell if OpenBao's key in #{@namespace}/#{name} is new, because it could not read the key before.",
        "Without this key, nobody can read the secret values in OpenBao or in its snapshots. " <>
-         "Make sure that your recovery kit holds it. If you are not sure, write a new recovery kit with `ehosctl server recovery-kit`."}
+         "Make sure that your recovery kit holds it. If you are not sure, write a new recovery kit with #{recovery_kit}."}
     )
 
     :ok
   end
 
-  defp seal_untold(_target, _change, _after), do: :ok
+  defp seal_untold(_target, _change, _after, _recovery_kit), do: :ok
+
+  # With the installation's name: without it, ehosctl can take another installation, whose kit
+  # does not hold the key.
+  defp recovery_kit(opts),
+    do:
+      "`ehosctl server recovery-kit --installation #{EhosPlatform.Shell.word(Keyword.get(opts, :name, "trial"))}`"
 
   # What the run did to the key of second factors (eh-os D-257), by a hash of the key alone: the
   # same key under another Secret's name is no change. `{:replaced, from, to}` when EHOS now reads
@@ -652,19 +658,19 @@ defmodule EhosPlatform.Install do
 
   # Said at once, not in the report: a run that fails after the chart gives no report, and the
   # next one no longer sees the first Secret's name.
-  defp second_factor_replaced(target, {:replaced, from, to}) do
+  defp second_factor_replaced(target, {:replaced, from, to}, recovery_kit) do
     target.progress.(
       {:warning,
        "EHOS now reads the key of second factors from #{@namespace}/#{to}, not from #{@namespace}/#{from}.",
        "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
          "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
-         "If you keep the new key, write a new recovery kit with `ehosctl server recovery-kit`, and give it to the company that owns the installation."}
+         "If you keep the new key, write a new recovery kit with #{recovery_kit}, and give it to the company that owns the installation."}
     )
 
     :ok
   end
 
-  defp second_factor_replaced(_target, _change), do: :ok
+  defp second_factor_replaced(_target, _change, _recovery_kit), do: :ok
 
   # A key that replaced another is not reported as one to store, since the person may go back to
   # the first: the warning above says both, and the next run reports the key as new.
@@ -1708,10 +1714,11 @@ defmodule EhosPlatform.Install do
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
       `:status` (`failed`, `pending-upgrade`, …) and Helm's `:description` of it; else `nil`.
       A revision Helm left `pending-install`, `pending-upgrade` or `pending-rollback` also has
-      `:applied`, as `installed/1` says, and `:seal`: the number of the last revision after the
-      deployed one that has another Secret or id in `secrets.seal` than the running one, or left
-      one out, else `nil`, and `:unread` when one could not be read. With nothing deployed, one
-      before the pending revision that has others than it. OpenBao's data may be under either key.
+      `:applied`, as `installed/1` says, and `:seal`: `nil` when no revision after the deployed
+      one has another Secret or id in `secrets.seal` than it, or left one out; `:unread` when one
+      could not be read and no other is known to; else a map of `:revisions`, the last one with
+      each other key, the newest first, and `:all_read?`. With nothing deployed, the pending
+      revision's key is the one they are compared with. OpenBao's data may be under any of them.
     * `:removed` — when the last revision is `uninstalled`, its `:revision` and the `:names` it
       set, as text to show, of Secrets or ids that the settings above do not have; else `nil`. An
       install over it would give EHOS or OpenBao other keys;
@@ -1746,10 +1753,14 @@ defmodule EhosPlatform.Install do
               required(:status) => String.t(),
               required(:description) => String.t(),
               optional(:applied) => boolean() | nil,
-              optional(:seal) => pos_integer() | :unread | nil
+              optional(:seal) => pending_seal()
             }
             | nil
         }
+
+  @typedoc "The revisions with another key of OpenBao under a pending one, as `t:installed/0` says."
+  @type pending_seal ::
+          %{revisions: [pos_integer(), ...], all_read?: boolean()} | :unread | nil
 
   @typedoc "What `what_runs/1` reads: three fields of `t:installed/0`."
   @type what_runs :: %{
@@ -2070,18 +2081,26 @@ defmodule EhosPlatform.Install do
     kept =
       if running.running == :none, do: seal_of(values), else: seal_kept(secret_names(running))
 
-    case {last_seal([pending], kept), between} do
-      {nil, {:ok, between}} -> last_seal(between, kept)
-      {nil, _unlisted} -> :unread
-      {revision, _between} -> revision
+    {all_read?, revisions} =
+      case between do
+        {:ok, between} -> {true, [pending | between]}
+        _unread -> {false, [pending]}
+      end
+
+    case {other_seals(revisions, kept), all_read?} do
+      {[], true} -> nil
+      {[], false} -> :unread
+      {others, all_read?} -> %{revisions: others, all_read?: all_read?}
     end
   end
 
-  # `revisions` are the newest first.
-  defp last_seal(revisions, kept) do
-    Enum.find_value(revisions, fn {revision, values} ->
-      if seal_of(values) != kept, do: revision
-    end)
+  # The newest revision of each seal other than `kept`; `revisions` are the newest first.
+  defp other_seals(revisions, kept) do
+    revisions
+    |> Enum.map(fn {revision, values} -> {revision, seal_of(values)} end)
+    |> Enum.reject(fn {_revision, seal} -> seal == kept end)
+    |> Enum.uniq_by(fn {_revision, seal} -> seal end)
+    |> Enum.map(fn {revision, _seal} -> revision end)
   end
 
   defp seal_of(values), do: values |> recorded() |> secret_names() |> seal_kept()
@@ -2560,6 +2579,14 @@ defmodule EhosPlatform.Install do
     "secrets.seal.currentKeyId" => "ehos-1"
   }
 
+  # The Secrets the chart makes when no name is given: the same Secret as none given.
+  @chart_secrets %{
+    "governance.secondFactorKey.existingSecret" => @second_factor_key,
+    "governance.signingKeys.existingSecret" => "ehos-governance-signing-keys",
+    "governance.secretKeyBase.existingSecret" => "ehos-governance-secret-key-base",
+    "telemetry.store.existingSecret" => "ehos-telemetry-store"
+  }
+
   # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
   # later one that failed is left out of the next install. Each since is read, whatever its
   # status: one that ehosctl wrote after it no longer has the name, and a rollback that failed
@@ -2592,7 +2619,7 @@ defmodule EhosPlatform.Install do
 
     %{
       revision: revision,
-      names: Map.to_list(names) -- Map.to_list(kept),
+      names: Map.to_list(names) -- Map.to_list(Map.merge(@chart_secrets, kept)),
       seal?: seal(with_seal_defaults(names)) != seal(kept)
     }
   end

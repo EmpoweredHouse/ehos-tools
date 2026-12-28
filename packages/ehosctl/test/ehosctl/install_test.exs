@@ -1030,42 +1030,49 @@ defmodule Ehosctl.InstallTest do
 
       older = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
 
-      keys = fn seal, first, ended ->
-        "Revision #{seal} of Helm has another Secret or id for the key of OpenBao than " <>
-          "#{first}. OpenBao opens its data only with the key that the data is under, and the " <>
-          "data names the id of that key. If both revisions have that id, compare the keys in " <>
-          "their Secrets. " <>
+      keys = fn listed, ended ->
+        "These revisions of Helm have different Secrets or ids for the key of OpenBao: " <>
+          "#{listed} OpenBao opens its data only with the key that the data is under, and the " <>
+          "data names the id of that key. If more than one of them has that id, compare the " <>
+          "keys in their Secrets. " <>
           ended <>
-          " Keep both keys until OpenBao starts, and do not put one key under the id of another."
+          " If revision 34 does not give OpenBao that key under that id, then set the Secret and " <>
+          "the ids of the revision that does with Helm. Keep each key until OpenBao starts, and " <>
+          "do not put one key under the id of another."
       end
 
       either =
-        "Roll back the Helm release ehos to the one of the two revisions that gives OpenBao " <>
-          "that key under that id: revision 34, or revision 32 if only that one does."
+        "If revision 32 is the only one that gives OpenBao that key under that id, roll back " <>
+          "the Helm release ehos to it. Else roll back to revision 34."
 
       # ehos-tools#1253: a newer EHOS may have migrated the database.
-      forward = fn second ->
+      forward =
         "Roll back the Helm release ehos to revision 34, which ends the stopped change. Do not " <>
-          "go back to an earlier one: its EHOS can fail on a database that a newer EHOS " <>
-          "changed. If revision 34 does not give OpenBao that key under that id, then set the " <>
-          "Secret and the ids of #{second} with Helm."
-      end
+          "go back to an earlier one: its EHOS can fail on a database that a newer EHOS changed."
 
       deployed = %{revision: 32, running: @running}
       none = %{revision: nil, running: :none}
+      own = %{revisions: [34], all_read?: true}
+      earlier = %{revisions: [33], all_read?: true}
 
       for {installed, status, applied, seal, way_out} <- [
             {deployed, "pending-upgrade", false, nil, older},
-            {deployed, "pending-upgrade", false, 34, keys.(34, "revision 32", either)},
-            {deployed, "pending-rollback", true, 34, keys.(34, "revision 32", either)},
-            {deployed, "pending-upgrade", true, 34,
-             keys.(34, "revision 32", forward.("revision 32"))},
-            {deployed, "pending-upgrade", nil, 34,
-             keys.(34, "revision 32", forward.("revision 32"))},
-            {deployed, "pending-upgrade", true, 33,
-             keys.(33, "revision 34", forward.("revision 33"))},
-            {none, "pending-rollback", false, 33,
-             keys.(33, "revision 34", forward.("revision 33"))},
+            {deployed, "pending-upgrade", false, own, keys.("revision 34, revision 32.", either)},
+            {deployed, "pending-rollback", true, own, keys.("revision 34, revision 32.", either)},
+            {deployed, "pending-upgrade", true, own, keys.("revision 34, revision 32.", forward)},
+            {deployed, "pending-upgrade", nil, own, keys.("revision 34, revision 32.", forward)},
+            {deployed, "pending-upgrade", true, earlier,
+             keys.("revision 34, revision 33.", forward)},
+            {deployed, "pending-upgrade", false, %{revisions: [34, 33], all_read?: true},
+             keys.("revision 34, revision 33, revision 32.", either)},
+            {deployed, "pending-upgrade", true, %{own | all_read?: false},
+             keys.(
+               "revision 34, revision 32. ehosctl could not read each revision between them, " <>
+                 "and one of those can have another key.",
+               forward
+             )},
+            {none, "pending-rollback", false, earlier,
+             keys.("revision 34, revision 33.", forward)},
             {deployed, "pending-upgrade", false, :unread,
              "ehosctl could not check if a change since revision 32 set another key for OpenBao. " <>
                "If one did, roll back only to a revision that has the key that the data of " <>
