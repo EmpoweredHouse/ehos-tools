@@ -73,7 +73,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
-    with :ok <- at_terminal(parsed.flags.json),
+    with :ok <- SealedCopy.at_terminal(parsed.flags.json, "ehosctl wrote no recovery kit."),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <-
            SealedCopy.output(
@@ -84,20 +84,6 @@ defmodule Ehosctl.ServerRecoveryKit do
       home = Ehosctl.Server.home(opts)
       Ehosctl.Server.with_lock(home, name, fn -> written(name, home, output, parsed, opts) end)
     end
-  end
-
-  # age prints a passphrase that it makes itself, so what it prints must not go to a file or a log.
-  defp at_terminal(json?) do
-    terminal = Ehosctl.Terminal.current()
-    shown? = if json?, do: terminal.error_terminal?(), else: terminal.output_terminal?()
-
-    if shown?,
-      do: :ok,
-      else:
-        {:error, :invalid,
-         "This command asks for a passphrase, and can print one, so it runs only " <>
-           "at a terminal. Do not redirect its " <>
-           "#{if json?, do: "standard error", else: "output"}. ehosctl wrote no recovery kit."}
   end
 
   defp written(name, home, output, parsed, opts) do

@@ -43,7 +43,8 @@ defmodule Ehosctl.ServerExportAgeTest do
     age = pinned_age()
     stub_home(giver)
     stub_now(~U[2026-12-27 10:00:00Z])
-    stub_env(%{"EHOS_STATE_PASSPHRASE" => "the passphrase of the state"})
+    stub_env(%{"EHOS_STATE_PASSPHRASE" => "the passphrase of the state", "NO_COLOR" => "1"})
+    stub(Ehosctl.TerminalMock, :output_terminal?, fn -> true end)
     stub(Ehosctl.ServerStateMock, :check, fn "office", _parsed, _opts -> :ok end)
 
     stub(Ehosctl.OSMock, :find_executable, fn
@@ -244,8 +245,6 @@ defmodule Ehosctl.ServerExportAgeTest do
   end
 
   defp kit(args) do
-    stub(Ehosctl.TerminalMock, :output_terminal?, fn -> true end)
-
     ehosctl(["server", "recovery-kit", "--installation", "office" | args],
       runner: Ehosctl.CommandRunnerMock
     )

@@ -13,6 +13,10 @@ defmodule Ehosctl.ServerExport do
   hand-over holds the installation's lock, as `up`, `down` and `adopt` do, until the folder is
   marked (`Ehosctl.Server.with_lock/3`, T-47): it refuses while one of them runs, and none starts
   until it has finished.
+
+  `age` can print a passphrase that it makes, so with `--passphrase` the command refuses when what
+  `age` shows would not go to a terminal. With `--json` that goes to the standard error, and the
+  standard output holds the JSON alone.
   """
 
   @behaviour Ehosctl.Command
@@ -93,6 +97,7 @@ defmodule Ehosctl.ServerExport do
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
     with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
+         :ok <- at_terminal(sealed, parsed.flags.json),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <-
            SealedCopy.output(parsed.options.output, "ehos-#{name}", parsed.flags.force) do
@@ -134,6 +139,7 @@ defmodule Ehosctl.ServerExport do
            output: output,
            hand_over?: parsed.flags.hand_over,
            force?: parsed.flags.force,
+           json?: parsed.flags.json,
            owns?: SealedCopy.owns_state?(SealedCopy.place(dir)),
            state: Ehosctl.Server.state(dir)
          },
@@ -171,6 +177,12 @@ defmodule Ehosctl.ServerExport do
       error -> error
     end)
   end
+
+  # Only a passphrase has age at the terminal.
+  defp at_terminal(:passphrase, json?),
+    do: SealedCopy.at_terminal(json?, "ehosctl wrote nothing.")
+
+  defp at_terminal({:to, _keys}, _json?), do: :ok
 
   # A `.pub` file, or the key's line itself. A value that does not start with a key's type is a
   # file, and one that is not there is said to be missing (ehos-tools#1410).
@@ -326,10 +338,14 @@ defmodule Ehosctl.ServerExport do
   defp written(age, copy) do
     with {:ok, packed} <- packed(copy),
          do:
-           SealedCopy.write(packed, age, copy.sealed, copy.output, copy.force?, fn ->
+           SealedCopy.write(packed, age, asked(copy), copy.output, copy.force?, fn ->
              unchanged(copy)
            end)
   end
+
+  # With --json, age's terminal stays out of the standard output, which holds the JSON.
+  defp asked(%{sealed: :passphrase, json?: true}), do: :passphrase_on_stderr
+  defp asked(copy), do: copy.sealed
 
   defp packed(copy) do
     manifest = SealedCopy.manifest(copy.dir, copy.name, copy.passphrase, copy.hand_over?)

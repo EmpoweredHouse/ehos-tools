@@ -36,7 +36,9 @@ defmodule Ehosctl.ServerExportTest do
 
     stub_home(giver)
     stub_now(@now)
-    stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+    stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase, "NO_COLOR" => "1"})
+    # age shows a passphrase that it makes on the terminal.
+    stub(Ehosctl.TerminalMock, :output_terminal?, fn -> true end)
     cwd = File.cwd!()
     File.cd!(giver)
     on_exit(fn -> File.cd!(cwd) end)
@@ -383,14 +385,10 @@ defmodule Ehosctl.ServerExportTest do
       installation(giver)
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
 
-      for _run <- 1..2 do
+      for function <- [:foreground, :foreground_on_stderr] do
         mock_check()
         mock_age_found(age)
-
-        Hammox.expect(Ehosctl.RunnerMock, :foreground, fn ^age, ["-p", "-o", out, tar], [] ->
-          File.cp!(tar, out)
-          0
-        end)
+        mock_encrypted(function, age)
       end
 
       {0, _stdout, "Installation: office, from --installation\n\n"} =
@@ -398,6 +396,101 @@ defmodule Ehosctl.ServerExportTest do
 
       {0, _json, ""} =
         ehosctl(~w(server export --installation office --passphrase --output b.age --json), [])
+    end
+
+    test "with --passphrase, leaves age's terminal on the standard output", %{
+      giver: giver,
+      age: age
+    } do
+      installation(giver)
+      mock_check()
+      mock_age_found(age)
+      mock_encrypted(:foreground, age)
+      Hammox.expect(Ehosctl.RunnerMock, :foreground_on_stderr, 0, fn _age, _args, _env -> 0 end)
+
+      {0, stdout, ""} =
+        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
+
+      assert stdout =~ "  Opened by   The passphrase that you gave age\n"
+      assert File.exists?(Path.join(giver, "office.age"))
+    end
+
+    test "with --passphrase and --json, keeps age's terminal out of the JSON", %{
+      giver: giver,
+      age: age
+    } do
+      dir = installation(giver)
+      stub(Ehosctl.TerminalMock, :output_terminal?, fn -> false end)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+      mock_check()
+      mock_age_found(age)
+      mock_encrypted(:foreground_on_stderr, age)
+      Hammox.expect(Ehosctl.RunnerMock, :foreground, 0, fn _age, _args, _env -> 0 end)
+
+      {0, stdout, ""} =
+        ehosctl(
+          ~w(server export --installation office --passphrase --hand-over --output office.age
+             --json),
+          []
+        )
+
+      assert JSON.decode!(stdout) == %{
+               "installation" => "office",
+               "file" => "office.age",
+               "hand_over" => true,
+               "opened_by" => "passphrase"
+             }
+
+      assert JSON.decode!(File.read!(Path.join(dir, "installation.json")))["handed_over"]["to"] ==
+               []
+    end
+
+    test "with --passphrase, refuses where the passphrase that age makes would go to a file", %{
+      giver: giver
+    } do
+      installation(giver)
+
+      for {output?, error?, args, stream} <- [
+            {false, true, [], "output"},
+            {true, false, ["--json"], "standard error"}
+          ] do
+        stub(Ehosctl.TerminalMock, :output_terminal?, fn -> output? end)
+        stub(Ehosctl.TerminalMock, :error_terminal?, fn -> error? end)
+
+        {2, "", stderr} =
+          ehosctl(~w(server export --installation office --passphrase) ++ args, [])
+
+        assert stderr =~
+                 "age asks for a passphrase, and can print one, so this command runs only at a " <>
+                   "terminal. Do not redirect its #{stream}. ehosctl wrote nothing."
+
+        assert Path.wildcard(Path.join(giver, "*.age")) == []
+      end
+    end
+
+    test "with --to, needs no terminal, with --json or without", %{giver: giver, age: age} do
+      installation(giver)
+      {line, key} = public_key()
+      stub(Ehosctl.TerminalMock, :output_terminal?, fn -> false end)
+
+      for args <- [[], ["--force", "--json"]] do
+        mock_check()
+        mock_age_found(age)
+
+        Hammox.expect(Ehosctl.RunnerMock, :run, fn ^age, ["-R", _keys, "-o", out, tar], [] ->
+          File.cp!(tar, out)
+          {"", 0}
+        end)
+
+        {0, stdout, ""} =
+          ehosctl(
+            ["server", "export", "--installation", "office", "--to", line] ++
+              ["--output", "office.age" | args],
+            []
+          )
+
+        assert stdout =~ AuthorizedKeys.fingerprint(key)
+      end
     end
 
     test "does not write over a file, unless --force", %{giver: giver, age: age} do
@@ -2525,6 +2618,14 @@ defmodule Ehosctl.ServerExportTest do
     end)
 
     mock_mkfifo()
+  end
+
+  # age encrypts with a passphrase: `function` says where its terminal goes.
+  defp mock_encrypted(function, age) do
+    Hammox.expect(Ehosctl.RunnerMock, function, fn ^age, ["-p", "-o", out, tar], [] ->
+      File.cp!(tar, out)
+      0
+    end)
   end
 
   # age opens the file: the copy without the header that `exported/2` put before it.

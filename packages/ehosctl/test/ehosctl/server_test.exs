@@ -2914,12 +2914,16 @@ defmodule Ehosctl.ServerTest do
     end
   end
 
-  # `server export --installation NAME --passphrase --hand-over --output OUTPUT`, as the CLI
-  # parses it: run in the platform's place, it cannot print beside the command that runs it.
+  # `server export --installation NAME --to KEY --hand-over --output OUTPUT`, as the CLI parses
+  # it: run in the platform's place, it cannot print beside the command that runs it. With
+  # `--passphrase` it would need a terminal.
   defp hand_over(name, output, opts) do
+    {public, _private} = :crypto.generate_key(:eddsa, :ed25519)
+    blob = Base.encode64(<<11::32, "ssh-ed25519", 32::32, public::binary>>)
+
     parsed = %Optimus.ParseResult{
-      options: %{installation: name, to: [], output: output},
-      flags: %{passphrase: true, hand_over: true, force: false}
+      options: %{installation: name, to: ["ssh-ed25519 #{blob}"], output: output},
+      flags: %{passphrase: false, hand_over: true, force: false, json: false}
     }
 
     Ehosctl.ServerExport.call([], parsed, opts)
