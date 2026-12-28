@@ -30,7 +30,7 @@ If you restore a lost installation, first restore the data:
 1. Restore the backup of the governance database.
 2. Force the snapshot of OpenBao into the new installation
    ([Back up and restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
-   The key in the cluster does not open that data, so OpenBao is sealed after its next restart.
+   OpenBao needs the key of that snapshot after its next restart.
 
 ## Put the keys back
 
@@ -39,6 +39,12 @@ If you restore a lost installation, first restore the data:
 3. Read what ehosctl says about OpenBao's key. Type `y` to continue. Any other answer changes
    nothing.
 4. Do the same for the key of second factors.
+5. If you restored the snapshot of OpenBao and ehosctl did not restart OpenBao, restart it with the
+   command below. Then run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed.
+
+```sh
+kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system rollout restart deployment/ehos-openbao
+```
 
 If the kit is of another installation, each question gives both names.
 
@@ -115,9 +121,9 @@ phone that a person added last.
 If the Secret holds the key of the kit already, but governance did not start with it, the command only
 restarts governance. The console does not answer for a short time during the restart.
 
-If the Secret is not in the cluster, governance can have the last copy of its key. If that key is not
-the key of the kit, ehosctl keeps it in the cluster first. If that key is right, ehosctl
-prints a command that puts it back in the Secret. Do not restart governance before you run it.
+governance can run with a key that its Secret does not hold, and then has the last copy. Before a
+restart, ehosctl keeps that key in the cluster. If that key is right, ehosctl does not restart
+governance, and prints a command that puts it back in the Secret. Do not restart governance before you run it.
 
 ## The keys that ehosctl replaced
 
@@ -136,9 +142,11 @@ kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-sys
 
 If the chart takes a key from a Secret that you made
 ([Keep the other keys of EHOS in Secrets of your own](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)),
-ehosctl does not write it. ehosctl prints a command that puts the key of the kit in that Secret. The
-command writes no key to a file. If the Secret is there, the command first copies it to
+ehosctl does not write it. ehosctl prints a command that puts the key of the kit in that Secret. Run
+it in bash or zsh. The command writes no key to a file. If the Secret is there, the command first copies it to
 `<name>-before-restore`. If that copy exists already, the command stops and changes nothing.
+Do not delete the copy: it holds the key from before the first run. To run the command again, first
+copy it to a Secret with another name.
 
 Then restart what reads the key. If OpenBao is unsealed, a restart with a wrong key seals it.
 
@@ -177,6 +185,7 @@ key and no hash of a key is in the output.
 | `unchanged` | The key was in place already |
 | `sealed` | The key is in place, and OpenBao is sealed |
 | `wrong` | The key is in place, and does not read the phone that a person added last |
+| `not-restarted` | The key is in the Secret, and ehosctl could not restart what reads it |
 | `not-started` | The key is in place, and OpenBao or governance did not start in time |
 | `refused` | ehosctl did not write the key. The message says why |
 | `declined` | You did not answer yes |

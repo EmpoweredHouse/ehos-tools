@@ -12,12 +12,13 @@ defmodule Ehosctl.RestoredKey do
   alias EhosPlatform.Install
 
   @typedoc """
-  What a part is given: the installation, its cluster, the names of its Secrets, what the kit
+  What a part is given: the installation, the kit's file, its cluster, the names of its Secrets, what the kit
   holds, a function that gives what `EhosPlatform.Server.connect/1` takes, read only when a part
   needs the server, a function that reads the names again, and the command's options.
   """
   @type run :: %{
           installation: String.t(),
+          file: Path.t(),
           target: Install.t(),
           names: Install.recovery_key_secrets(),
           kit: %{installation: String.t(), keys: [EhosPlatform.RecoveryKey.t()]},
@@ -38,6 +39,7 @@ defmodule Ehosctl.RestoredKey do
           | :sealed
           | :wrong
           | :not_started
+          | :not_restarted
           | :refused
           | :declined
 
@@ -56,6 +58,23 @@ defmodule Ehosctl.RestoredKey do
 
   @typedoc "A part's answer. An error is a sentence, and says what the part did before it."
   @type outcome :: {:ok, part()} | {:error, String.t()}
+
+  @doc "The fields of the Secret of `key`, as the kit holds them."
+  @spec fields(run(), :openbao | :second_factor) :: KeySecret.fields()
+  def fields(run, :openbao) do
+    for %{name: "openbao-" <> field, bytes: bytes} <- run.kit.keys, into: %{}, do: {field, bytes}
+  end
+
+  def fields(run, :second_factor) do
+    for %{name: "second-factor", bytes: bytes} <- run.kit.keys,
+        into: %{},
+        do: {"second-factor-key", bytes}
+  end
+
+  @doc "Whether the Secret, as it was read, holds each of `fields`."
+  @spec holds?(KeySecret.t() | nil, KeySecret.fields()) :: boolean()
+  def holds?(nil, _fields), do: false
+  def holds?(%{data: data}, fields), do: Map.take(data, Map.keys(fields)) == fields
 
   @doc "Whether the key of the kit is where EHOS reads it, and nothing says that it is wrong."
   @spec in_place?(part()) :: boolean()
@@ -86,20 +105,21 @@ defmodule Ehosctl.RestoredKey do
   """
   @spec held(run(), (Ehosctl.InstallLease.t() -> outcome())) :: outcome()
   def held(run, work) do
-    # The Lease's own answer is a command's, whose text no part has yet: the part goes beside it.
+    # The Lease's own answer is a command's, whose text no part has yet: the part's goes beside it.
     answer =
       Ehosctl.InstallLease.held(run.installation, run.opts, fn lease ->
-        case same_names(run, work, lease) do
-          {:ok, part} -> {:ok, %{text: [], json: part}}
-          {:error, message} -> {:error, :failed, message}
-        end
+        {:ok, %{text: [], json: same_names(run, work, lease)}}
       end)
 
     case answer do
-      {:ok, %{json: part}} -> {:ok, part}
-      {:error, _kind, message} -> {:error, Ehosctl.Failure.sentence(message)}
+      {:ok, %{json: outcome}} -> outcome
+      {:error, _kind, message} -> {:error, this_key(Ehosctl.Failure.sentence(message))}
     end
   end
+
+  # The Lease speaks for a whole command, and this one can have changed the other key by now.
+  defp this_key(message),
+    do: String.replace(message, "ehosctl changed nothing", "ehosctl did not change this key")
 
   defp same_names(%{names: names} = run, work, lease) do
     case run.names_again.() do

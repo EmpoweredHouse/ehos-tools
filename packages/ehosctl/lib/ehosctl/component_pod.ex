@@ -10,6 +10,8 @@ defmodule Ehosctl.ComponentPod do
 
   @namespace "ehos-system"
   @timeout "--request-timeout=10s"
+  # `bin/ehos eval` starts a VM. As `EhosPlatform.Install` waits for one.
+  @exec_timeout 120_000
 
   @typedoc "A pod whose container runs: its name, its uid, and whether it is ready."
   @type t :: %{name: String.t(), uid: String.t(), ready?: boolean()}
@@ -49,11 +51,15 @@ defmodule Ehosctl.ComponentPod do
 
   defp running(_other, _component), do: []
 
-  @doc "Runs `command` in the container of `component` in the pod `name`: its output and its status."
+  @doc """
+  Runs `command` in the container of `component` in the pod `name`: its output and its status, or
+  `{:error, :timeout}` after 2 minutes, since the installation's Lease is held meanwhile.
+  """
   @spec exec(Install.t(), String.t(), String.t(), [String.t()]) ::
-          {String.t(), non_neg_integer()} | {:error, :not_found}
+          {String.t(), non_neg_integer()} | {:error, :not_found | :timeout}
   def exec(target, component, name, command) do
-    kubectl(target, ["exec", "-n", @namespace, name, "-c", component, "--" | command])
+    args = ["exec", "-n", @namespace, name, "-c", component, "--" | command]
+    target.runner.run_bounded("kubectl", Install.kubectl_args(target, args), @exec_timeout)
   end
 
   @doc "Restarts the Deployment of `component`. It does not wait for the new pod."

@@ -30,17 +30,12 @@ defmodule Ehosctl.RestoredOpenBao do
   """
   @spec run(RestoredKey.run()) :: RestoredKey.outcome()
   def run(run) do
-    fields = fields(run.kit.keys)
+    fields = RestoredKey.fields(run, :openbao)
 
     with {:ok, seen} <- seen(run),
          {:ok, seen} <- mounted(run, seen, fields) do
       done(change(seen, fields), run, seen, fields)
     end
-  end
-
-  # As the Secret names them. The bytes are the 32 of the key.
-  defp fields(keys) do
-    for %{name: "openbao-" <> field, bytes: bytes} <- keys, into: %{}, do: {field, bytes}
   end
 
   defp seen(run) do
@@ -88,13 +83,14 @@ defmodule Ehosctl.RestoredOpenBao do
 
   defp mounted(_run, seen, _fields), do: {:ok, seen}
 
+  # A previous key that the kit does not have goes with the old file too, so all fields count.
   defp other_than(mounted, fields) do
     hashes = KeySecret.hashes(fields)
-    Enum.reject(mounted, &(Map.take(&1.hashes, Map.keys(hashes)) == hashes))
+    Enum.reject(mounted, &(&1.hashes == hashes))
   end
 
-  defp change(%{secret: %{data: data}, status: status}, fields) do
-    case {Map.take(data, Map.keys(fields)) == fields, status} do
+  defp change(%{secret: secret, status: status}, fields) do
+    case {RestoredKey.holds?(secret, fields), status} do
       {true, :unsealed} -> :none
       {true, _status} -> :restart
       {false, :unsealed} -> :write
@@ -102,15 +98,13 @@ defmodule Ehosctl.RestoredOpenBao do
     end
   end
 
-  defp change(%{secret: nil, status: :unsealed}, _fields), do: :write
-  defp change(%{secret: nil}, _fields), do: :write_and_restart
-
   defp done(:none, run, _seen, _fields),
     do:
       {:ok,
        part(run, :unchanged, [], [
          "The Secret #{place(run)} holds OpenBao's key of the kit already, and OpenBao is " <>
-           "unsealed. ehosctl did not change it."
+           "unsealed. ehosctl did not change it. OpenBao can still work with a key from before: " <>
+           "only a restart tests this one."
        ])}
 
   defp done(change, run, seen, fields) do
@@ -158,8 +152,8 @@ defmodule Ehosctl.RestoredOpenBao do
 
   defp mounted_state([_ | _]),
     do:
-      "OpenBao's pod holds the last copy of a key that is not the kit's. ehosctl keeps that key " <>
-        "in the cluster first."
+      "OpenBao's pod holds the last copy of its key, which is not the same as the kit's. ehosctl " <>
+        "keeps that copy in the cluster first."
 
   defp then(:write), do: "ehosctl does not restart OpenBao. Only a restart tests the new key."
   defp then(_restart), do: "ehosctl then restarts OpenBao, and says whether it is unsealed."
@@ -177,9 +171,8 @@ defmodule Ehosctl.RestoredOpenBao do
          {:ok, kept} <- kept(run, seen),
          {:ok, _written} <-
            RestoredKey.after_keeping(kept, write(change, run, seen, fields, lease)) do
-      kept
-      |> RestoredKey.after_keeping(restarted(change, run, seen, lease))
-      |> finished(run, kept)
+      result = restarted(change, run, seen, lease)
+      {:ok, part(run, result, kept, said(result, run))}
     end
   end
 
@@ -207,16 +200,11 @@ defmodule Ehosctl.RestoredOpenBao do
   defp kept(_run, %{secret: nil}), do: {:ok, []}
 
   # `:restart` replaces nothing, and an empty Secret holds nothing.
-  defp kept(run, %{secret: %{data: data}}) do
-    if data == %{} or change_none?(data, run),
+  defp kept(run, %{secret: %{data: data} = secret}) do
+    if data == %{} or RestoredKey.holds?(secret, RestoredKey.fields(run, :openbao)),
       do: {:ok, []},
       else:
         with({:ok, name} <- KeySecret.keep(run.target, run.names.seal, data), do: {:ok, [name]})
-  end
-
-  defp change_none?(data, run) do
-    fields = fields(run.kit.keys)
-    Map.take(data, Map.keys(fields)) == fields
   end
 
   defp kept_mounted(run, %{uid: uid, hashes: hashes}) do
@@ -241,13 +229,15 @@ defmodule Ehosctl.RestoredOpenBao do
   defp put(run, secret, fields),
     do: KeySecret.replace(run.target, secret, Map.merge(%{"previous" => nil}, fields))
 
-  defp restarted(:write, _run, _seen, _lease), do: {:ok, :written}
+  defp restarted(:write, _run, _seen, _lease), do: :written
 
   defp restarted(_restart, run, seen, lease) do
     with :ok <- RestoredKey.still_held(lease),
          :ok <- ComponentPod.restart(run.target, @component) do
       Ehosctl.Output.progress("Waiting for OpenBao to start")
-      {:ok, waited(run.target, seen.uids, now(), nil)}
+      waited(run.target, seen.uids, now(), nil)
+    else
+      {:error, _message} -> :not_restarted
     end
   end
 
@@ -260,9 +250,10 @@ defmodule Ehosctl.RestoredOpenBao do
       {:sealed, nil} ->
         again(target, before, started, now())
 
-      {_answer, since} ->
+      # No answer says nothing of the key: the tunnel can have closed.
+      {answer, since} ->
         cond do
-          since != nil and now() - since >= @sealed_for -> :sealed
+          answer == :sealed and now() - since >= @sealed_for -> :sealed
           now() - started >= @start_within -> :not_started
           true -> again(target, before, started, since)
         end
@@ -281,9 +272,6 @@ defmodule Ehosctl.RestoredOpenBao do
   end
 
   defp now, do: Ehosctl.Clock.current().monotonic()
-
-  defp finished({:ok, result}, run, kept), do: {:ok, part(run, result, kept, said(result, run))}
-  defp finished(error, _run, _kept), do: error
 
   defp said(:restored, run),
     do: [
@@ -309,6 +297,12 @@ defmodule Ehosctl.RestoredOpenBao do
     do: [
       "The Secret #{place(run)} holds OpenBao's key of the kit, but OpenBao did not start in 3 " <>
         "minutes. Run the command again: it says whether OpenBao is unsealed."
+    ]
+
+  defp said(:not_restarted, run),
+    do: [
+      "The Secret #{place(run)} holds OpenBao's key of the kit, but ehosctl could not restart " <>
+        "ehos-openbao, which still has the key from before. Run the command again."
     ]
 
   defp unpaired?(run),

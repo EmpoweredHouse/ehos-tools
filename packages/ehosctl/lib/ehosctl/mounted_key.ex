@@ -6,7 +6,7 @@ defmodule Ehosctl.MountedKey do
 
   The kubelet keeps the file in memory (tmpfs), under a directory that only root reads, so both
   scripts here run with `sudo` over SSH, as the installation administrator. The key never leaves the
-  server: `hashes/1` brings back its SHA-256, and `keep/4` has the server's own `kubectl` put the
+  server: `hashes/1` brings back its SHA-256, and `keep/3` has the server's own `kubectl` put the
   file in a Secret.
   """
 

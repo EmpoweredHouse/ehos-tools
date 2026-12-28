@@ -1,7 +1,7 @@
 defmodule Ehosctl.InstallLease do
   @moduledoc """
   The installation's Lease (T-58): every command that installs EHOS's chart holds it from after
-  its question until it ends, so that two installs of one installation, from two computers, never
+  its question until it ends, and `ehosctl server restore-keys` while it writes a key, so that two installs of one installation, from two computers, never
   run at once. A second install is refused before it changes anything.
 
   `held/3` takes the Lease, runs the command's work and frees it, however the work ends. While

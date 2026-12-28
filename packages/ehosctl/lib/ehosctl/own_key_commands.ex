@@ -4,7 +4,8 @@ defmodule Ehosctl.OwnKeyCommands do
   (T-66): a key in a Secret of the company's own, OpenBao's keys while their ids differ from the
   cluster's, and a key that only governance's process still holds.
 
-  Each is one line for a POSIX shell, which a person pastes. A key goes from `age` to `kubectl`
+  Each is one line for bash or zsh, which a person pastes: `sh` can lack `pipefail`, and then stops
+  before it writes. A key goes from `age` to `kubectl`
   through pipes and one variable of a subshell: it is in no file, no argument, no environment, no
   history and no trace of `set -x`. The line stops at the first program that fails, and then it wrote
   nothing. Before it changes a Secret, it copies the Secret to `<name>-before-restore`, which it
@@ -34,13 +35,13 @@ defmodule Ehosctl.OwnKeyCommands do
   def second_factor(run, name, there?),
     do: from_kit(run, name, there?, [{"second-factor-key", "second-factor", "key"}])
 
-  @doc "Puts the key of second factors that governance runs with back in its Secret."
-  @spec running_second_factor(map(), boolean()) :: String.t()
-  def running_second_factor(run, there?) do
+  @doc "Puts the key of second factors that governance's pod `pod` runs with back in its Secret."
+  @spec running_second_factor(map(), String.t(), boolean()) :: String.t()
+  def running_second_factor(run, pod, there?) do
     name = run.names.second_factor
 
-    subshell(["running", "key", "data"], [
-      ~s|running=$(#{kubectl(run)} exec deployment/ehos-governance -c governance -- | <>
+    subshell(["running", "key", "version", "data"], [
+      ~s|running=$(#{kubectl(run)} exec #{Shell.word(pod)} -c governance -- | <>
         ~s|printenv SECOND_FACTOR_KEY)|,
       ~s|[ -n "$running" ]|,
       ~s|key=$(printf %s "$running" \| base64)|
@@ -59,15 +60,18 @@ defmodule Ehosctl.OwnKeyCommands do
 
     variables = Enum.map(fields, fn {_field, _member, variable} -> variable end)
     pairs = Enum.map(fields, fn {field, _member, variable} -> {field, variable} end)
-    subshell(variables ++ ["data"], read ++ written(run, name, there?, pairs))
+    subshell(variables ++ ["version", "data"], read ++ written(run, name, there?, pairs))
   end
 
   defp written(run, name, true, pairs),
     do: [
+      # Read first, so that a change after it stops the patch.
+      "version=$(#{kubectl(run)} get secret #{name} -o jsonpath='{.metadata.resourceVersion}')",
       "data=$(#{kubectl(run)} get secret #{name} -o jsonpath='{.data}')",
       ~s|[ -n "$data" ]|,
       ~s|printf '#{manifest(name <> "-before-restore", "%s")}' "$data" \| #{kubectl(run)} create -f -|,
-      ~s|printf '{"data":#{data(pairs)}}' #{values(pairs)} \| #{kubectl(run)} patch secret | <>
+      ~s|printf '{"metadata":{"resourceVersion":"%s"},"data":#{data(pairs)}}' "$version" | <>
+        ~s|#{values(pairs)} \| #{kubectl(run)} patch secret | <>
         "#{name} --type merge --patch-file /dev/stdin"
     ]
 

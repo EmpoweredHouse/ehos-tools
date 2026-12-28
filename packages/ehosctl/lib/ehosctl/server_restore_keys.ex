@@ -94,7 +94,8 @@ defmodule Ehosctl.ServerRestoreKeys do
          {:ok, _names} <- failed(names(name, opts)),
          {:ok, age} <- Ehosctl.Age.executable("open the file"),
          {:ok, kit} <- opened(age, file) do
-      # T-54: age waits for a person, and that wait is never under the lock.
+      # T-54: age waits before the lock is taken. The questions wait under it (T-66), since what
+      # they say has to hold until the key is written.
       Ehosctl.Server.with_lock(Ehosctl.Server.home(opts), name, fn ->
         restored(name, kit, parsed, opts)
       end)
@@ -298,20 +299,30 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp own(key, run) do
     name = secret(key, run.names)
 
-    with {:ok, there?} <- there?(run, name) do
-      {:ok,
-       %{
-         key: key,
-         secret: name,
-         result: :refused,
-         kept: [],
-         said: [
-           "#{label(key)} is in a Secret of your own, #{KeySecret.place(name)}, which ehosctl does " <>
-             "not write.#{only_copy(there?, key)}"
-         ],
-         to_do: [own_command(key, run, name, there?)]
-       }}
+    with {:ok, secret} <- KeySecret.read(run.target, name) do
+      part = %{key: key, secret: name, result: :refused, kept: [], said: [], to_do: []}
+
+      if RestoredKey.holds?(secret, RestoredKey.fields(run, key)),
+        do: {:ok, %{part | result: :unchanged, said: [own_in_place(key, name)]}},
+        else: {:ok, own_refused(part, run, secret != nil)}
     end
+  end
+
+  defp own_in_place(key, name),
+    do:
+      "Your own Secret #{KeySecret.place(name)} holds #{label(key)} of the kit already. ehosctl did " <>
+        "not check what uses it, which reads the key only when it starts."
+
+  defp own_refused(part, run, there?) do
+    %{
+      part
+      | said: [
+          "Your own Secret #{KeySecret.place(part.secret)} is where EHOS reads #{label(part.key)}, " <>
+            "and it does not hold the key of the kit. ehosctl does not write it." <>
+            only_copy(there?, part.key)
+        ],
+        to_do: [own_command(part.key, run, part.secret, there?)]
+    }
   end
 
   defp own_command(:openbao, run, name, there?), do: OwnKeyCommands.openbao(run, name, there?)
@@ -320,7 +331,7 @@ defmodule Ehosctl.ServerRestoreKeys do
     do: OwnKeyCommands.second_factor(run, name, there?)
 
   defp label(:openbao), do: "OpenBao's key"
-  defp label(:second_factor), do: "The key of second factors"
+  defp label(:second_factor), do: "the key of second factors"
 
   defp answer({parts, nil}, name) do
     if Enum.all?(parts, &RestoredKey.in_place?/1),

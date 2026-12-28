@@ -247,7 +247,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       answer(["y"])
 
       {0, stdout, stderr} = restore(file)
-      assert stderr =~ "OpenBao's pod holds the last copy of a key that is not the kit's."
+
+      assert stderr =~
+               "OpenBao's pod holds the last copy of its key, which is not the same as the kit's."
+
       assert stdout =~ "ehos-system/#{@kept_seal}"
       assert FakeKeyCluster.changes(cluster) == ["keep #{@kept_seal}", "create"]
       assert FakeKeyCluster.secrets(cluster)[@kept_seal] == %{"current" => @other_openbao_key}
@@ -266,6 +269,44 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
       refute stderr =~ "last copy"
       assert FakeKeyCluster.changes(cluster) == ["create", "rollout deployment/ehos-openbao"]
+    end
+
+    test "keeps a previous key that only the pod has", %{sealed: file} do
+      mounted = %{"current" => @openbao_key, "previous" => @other_openbao_key}
+      cluster = cluster(missing_seal(%{mounted: mounted}))
+      answer(["y"])
+      {0, _stdout, _stderr} = restore(file)
+      kept = KeySecret.kept_name(@seal, mounted)
+      assert FakeKeyCluster.secrets(cluster)[kept] == mounted
+    end
+
+    test "is not called wrong when OpenBao stops answering after one sealed answer", %{
+      sealed: file
+    } do
+      cluster = cluster(right_factor(%{data_key: :binary.copy(<<1>>, 32)}))
+      answer(["y"])
+
+      stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+        restarted? = "rollout deployment/ehos-openbao" in FakeKeyCluster.changes(cluster)
+
+        if restarted? and "bao" in args and Process.put(:asked, true),
+          do: {:error, :timeout},
+          else: FakeKeyCluster.run(cluster, program, args)
+      end)
+
+      {1, "", stderr} = restore(file)
+      refute stderr =~ "is still sealed"
+      assert stderr =~ "OpenBao did not start in 3 minutes."
+    end
+
+    test "that is written and not tested by a restart is still untested at a second run", %{
+      sealed: file
+    } do
+      cluster(right_factor(%{data_key: @other_openbao_key}))
+      answer(["y"])
+      {0, _stdout, _stderr} = restore(file)
+      {0, stdout, _stderr} = restore(file)
+      assert stdout =~ "only a restart tests this one."
     end
 
     test "is not written when the last copy could not be kept", %{sealed: file} do
@@ -407,6 +448,70 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       end
     end
 
+    test "that only governance runs with is kept before a restart, whatever its Secret holds", %{
+      sealed: file
+    } do
+      third = Base.encode64(:binary.copy(<<7>>, 32))
+      kept = KeySecret.kept_name(@factor, %{"second-factor-key" => third})
+      old = fn _key -> {"** (UndefinedFunctionError)\n", 1} end
+
+      for {secret, also} <- [
+            {factor(@other_factor_key), [@kept_factor]},
+            {factor(@factor_key), []},
+            {%{}, []}
+          ] do
+        cluster =
+          cluster(
+            unsealed(%{
+              secrets: %{@seal => %{"current" => @openbao_key}, @factor => secret},
+              governance: %{key: third, running?: true},
+              check: old
+            })
+          )
+
+        answer(["y"])
+        {0, stdout, stderr} = restore(file)
+        assert stderr =~ "governance runs with a key that is not in its Secret"
+        secrets = FakeKeyCluster.secrets(cluster)
+        assert secrets[kept] == factor(third)
+        assert Enum.sort(Map.keys(secrets)) == Enum.sort([@seal, @factor, kept | also])
+        for name <- [kept | also], do: assert(stdout =~ name)
+      end
+    end
+
+    test "that governance runs with already goes in its Secret with no restart", %{sealed: file} do
+      cluster =
+        cluster(
+          unsealed(%{
+            secrets: %{@seal => %{"current" => @openbao_key}},
+            governance: %{key: @factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: no_phone\n", 0} end
+          })
+        )
+
+      answer(["y"])
+      {0, stdout, stderr} = restore(file)
+      assert stderr =~ "governance runs with the key of the kit already."
+      assert stdout =~ "Nobody has a phone, so nothing proves that the key is right."
+      assert FakeKeyCluster.changes(cluster) == ["create"]
+    end
+
+    test "that governance runs with and that is wrong is not written over another", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          unsealed(%{
+            governance: %{key: @factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: wrong\n", 0} end
+          })
+        )
+
+      {1, "", stderr} = restore(file)
+      assert stderr =~ "ehosctl did not change the Secret ehos-system/#{@factor}."
+      assert FakeKeyCluster.changes(cluster) == []
+    end
+
     test "that a stopped run wrote needs only a restart", %{sealed: file} do
       cluster =
         cluster(
@@ -416,10 +521,11 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         )
 
       answer(["y"])
-      {0, _stdout, stderr} = restore(file)
+      {0, stdout, stderr} = restore(file)
       assert stderr =~ "holds the key of the kit already, but governance did not start with it."
       assert stderr =~ "Restart governance? [y/N]"
-      assert FakeKeyCluster.changes(cluster) == ["rollout deployment/ehos-governance"]
+      assert FakeKeyCluster.changes(cluster) == ["create", "rollout deployment/ehos-governance"]
+      assert stdout =~ @kept_factor
     end
 
     test "that is wrong after the restart is said, and is not taken back", %{sealed: file} do
@@ -434,7 +540,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       changes = FakeKeyCluster.changes(cluster)
       answer([])
       {1, "", stderr} = restore(file)
-      assert stderr =~ "governance runs with it. The key does not read the phone"
+
+      assert stderr =~
+               "governance runs with the kit's key of second factors already, and the key does not read the phone"
+
       assert FakeKeyCluster.changes(cluster) == changes
     end
 
@@ -442,7 +551,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       cluster = cluster(unsealed(%{secrets: %{@seal => %{"current" => @openbao_key}}}))
       answer(["y"])
       {0, stdout, stderr} = restore(file)
-      assert stderr =~ "governance has the last copy of a key that is not the kit's."
+
+      assert stderr =~
+               "governance runs with a key that is not in its Secret, and has the last copy."
+
       assert stdout =~ "ehos-system/#{@kept_factor}"
 
       assert FakeKeyCluster.secrets(cluster) == %{
@@ -486,10 +598,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     cluster = cluster(%{values: values, secrets: secrets})
     {1, "", stderr} = restore(file)
 
-    assert stderr =~ "OpenBao's key is in a Secret of your own, ehos-system/our-seal"
+    assert stderr =~ "Your own Secret ehos-system/our-seal is where EHOS reads OpenBao's key"
 
     assert stderr =~
-             "The key of second factors is in a Secret of your own, ehos-system/our-factor"
+             "Your own Secret ehos-system/our-factor is where EHOS reads the key of second factors"
 
     assert FakeKeyCluster.changes(cluster) == []
 
@@ -499,17 +611,61 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       "kubectl --kubeconfig #{Shell.word(Path.dirname(file) <> "/.ehos/office/kubeconfig")} --context ehos-office -n ehos-system"
 
     assert String.trim(seal) ==
-             "(unset current data; set +ax -o pipefail; " <>
+             "(unset current version data; set +ax -o pipefail; " <>
                "current=$(age -d #{Shell.word(file)} | tar -xzOf - ehos-keys.d/openbao-current | base64) && " <>
                ~s([ -n "$current" ] && ) <>
+               "version=$(#{kubectl} get secret our-seal -o jsonpath='{.metadata.resourceVersion}') && " <>
                "data=$(#{kubectl} get secret our-seal -o jsonpath='{.data}') && " <>
                ~s([ -n "$data" ] && ) <>
                ~s(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"our-seal-before-restore","namespace":"ehos-system"},"data":%s}' "$data" | #{kubectl} create -f - && ) <>
-               ~s(printf '{"data":{"current":"%s"}}' "$current" | #{kubectl} patch secret our-seal --type merge --patch-file /dev/stdin\))
+               ~s(printf '{"metadata":{"resourceVersion":"%s"},"data":{"current":"%s"}}' "$version" "$current" | #{kubectl} patch secret our-seal --type merge --patch-file /dev/stdin\))
 
     refute factor =~ "app.kubernetes.io"
     assert factor =~ ~s("name":"our-factor")
     assert factor =~ "create -f -)"
+  end
+
+  test "a Secret of the company's own that holds the key of the kit already is in place", %{
+    sealed: file
+  } do
+    values =
+      ~s({"secrets":{"seal":{"currentKeyId":"ehos-1","existingSecret":"our-seal"}},) <>
+        ~s("governance":{"secondFactorKey":{"existingSecret":"our-factor"}}})
+
+    secrets = %{
+      "our-seal" => %{"current" => @openbao_key, "other" => "x"},
+      "our-factor" => factor(@factor_key)
+    }
+
+    cluster(%{values: values, secrets: secrets})
+    {0, stdout, _stderr} = restore(file)
+
+    assert stdout =~
+             "Your own Secret ehos-system/our-seal holds OpenBao's key of the kit already."
+
+    refute stdout =~ "(unset"
+  end
+
+  test "a Lease that another run holds stops the key at hand alone", %{sealed: file} do
+    cluster = cluster()
+
+    taken = fn ->
+      lease = %{
+        holder: "anna@her-mac 0a1b2c3d",
+        duration: 120,
+        renewed: DateTime.utc_now(),
+        version: "5"
+      }
+
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform -> {:ok, lease} end)
+    end
+
+    answer(["y", taken])
+    {1, "", stderr} = restore(file)
+    assert stderr =~ "OpenBao started with it, and is unsealed."
+    refute stderr =~ "ehosctl changed nothing"
+    assert stderr =~ "ehosctl did not change this key"
+    refute "rollout deployment/ehos-governance" in FakeKeyCluster.changes(cluster)
   end
 
   test "no path that kubectl is given is a file, but for the kubeconfig", %{sealed: file} do
@@ -542,13 +698,17 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         ] do
       forbidden = {"Error from server (Forbidden): #{Base.encode64(@openbao_key)}\n", 1}
       cluster(%{fail: %{verb => forbidden}})
-      answer(["y"])
+      answer(["y", "n"])
       {1, "", stderr} = restore(file)
       assert stderr =~ said
+
+      if verb == "rollout",
+        do: assert(stderr =~ "holds OpenBao's key of the kit, but ehosctl could not restart")
+
       if verb != "rollout", do: assert(stderr =~ "Kubernetes answered Forbidden.")
 
       if verb != "create",
-        do: assert(stderr =~ "ehosctl kept the key that was there in ehos-system/#{@kept_seal}")
+        do: assert(stderr =~ @kept_seal)
     end
   end
 
@@ -631,6 +791,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
     stub(Ehosctl.CommandRunnerMock, :run, &FakeKeyCluster.run(cluster, &1, &2))
 
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+      FakeKeyCluster.run(cluster, program, args)
+    end)
+
     stub(Ehosctl.CommandRunnerMock, :run_in, fn _dir, program, args ->
       FakeKeyCluster.run(cluster, program, args)
     end)
@@ -702,15 +866,15 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     {:ok, left} = Agent.start_link(fn -> answers end)
 
     stub(Ehosctl.TerminalMock, :gets, fn "" ->
-      case Agent.get_and_update(left, fn [next | rest] -> {next, rest} end) do
-        change when is_function(change) ->
-          change.()
-          "y\n"
-
-        answer ->
-          answer <> "\n"
-      end
+      left |> Agent.get_and_update(fn [next | rest] -> {next, rest} end) |> typed()
     end)
+  end
+
+  defp typed(answer) when is_binary(answer), do: answer <> "\n"
+
+  defp typed(change) do
+    change.()
+    "y\n"
   end
 
   # The modules that `server up` kept, with which ehosctl reads the server's address.

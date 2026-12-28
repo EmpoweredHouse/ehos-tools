@@ -268,6 +268,11 @@ defmodule Ehosctl.ServerExportAgeTest do
       })
 
     stub(Ehosctl.CommandRunnerMock, :run, &Ehosctl.FakeKeyCluster.run(cluster, &1, &2))
+
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+      Ehosctl.FakeKeyCluster.run(cluster, program, args)
+    end)
+
     stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
     stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
     stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
