@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Fixed
-body: When a change to EHOS stops before it ends, `ehosctl` no longer advises a rollback past a change of OpenBao's key, which could keep OpenBao from its data. It tells you how to finish the change.
+body: |-
+    When a change to EHOS stops before it ends and has another key for OpenBao, `ehosctl` no longer advises a rollback that can keep OpenBao from its data. It names the two revisions, and says how to choose the one with the key that the data needs.
 time: 2026-12-28T22:53:17.407147+01:00
 custom:
     Breaking: "No"
